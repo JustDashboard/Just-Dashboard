@@ -18,7 +18,7 @@ import type { Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 
 /**
  * What the proxy does with a socket: the sites forwarding to it, the stream
@@ -180,22 +180,16 @@ export function FreePortFinder() {
             void find()
           }}
         >
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Protocol"
+            fill
             value={protocol}
-            onValueChange={(v) => v && setProtocol(v as "tcp" | "udp")}
-            variant="outline"
-            size="sm"
-            className="w-full"
-            aria-label="Protocol"
-          >
-            <ToggleGroupItem value="tcp" className="flex-1 text-hint">
-              TCP
-            </ToggleGroupItem>
-            <ToggleGroupItem value="udp" className="flex-1 text-hint">
-              UDP
-            </ToggleGroupItem>
-          </ToggleGroup>
+            options={[
+              { value: "tcp", label: "TCP" },
+              { value: "udp", label: "UDP" },
+            ]}
+            onChange={setProtocol}
+          />
           <FieldRow>
             <Field label="Start from" htmlFor={`${id}-from`}>
               <Input

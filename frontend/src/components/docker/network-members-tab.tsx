@@ -4,6 +4,7 @@ import { RX, TX } from "@/components/in-out"
 import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { pressInventoryRow } from "@/components/docker/shared"
 import { LockClosed, NetworkDevice, Slash, Warning } from "@/components/icons"
 import { membersKnown } from "@/lib/docker-networks"
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -22,12 +23,12 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
-import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
 
 import { CONFIGURATION_HEADER } from "./detail-views"
+import { NetworkAddress } from "./network-address"
 import type { ContainerTraffic } from "@/components/docker/network-members"
 import {
-  bareAddress,
   filterMembers,
   memberCount,
   memberNames,
@@ -219,8 +220,14 @@ const COLUMNS = {
 /** 48px: one line, its padding and the hairline under it, in every state. */
 const ROW = "grid h-12 items-center gap-x-3 border-b border-hairline"
 
-function WideTable({ members, ...row }: RowProps & { members: MemberReading[] }) {
+function useMemberPress() {
   const router = useRouter()
+  return (event: React.MouseEvent<HTMLElement>) =>
+    pressInventoryRow(event, (id) => router.push(containerHref({ id })))
+}
+
+function WideTable({ members, ...row }: RowProps & { members: MemberReading[] }) {
+  const onClick = useMemberPress()
   const columns = row.named ? COLUMNS.named : COLUMNS.plain
   return (
     <div role="table" aria-label="Containers on this network" className="min-w-0">
@@ -242,11 +249,8 @@ function WideTable({ members, ...row }: RowProps & { members: MemberReading[] })
           </div>
         </div>
       </div>
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: each row's name is the link a keyboard opens it by */}
-      <div
-        role="rowgroup"
-        onClick={(event) => pressRow(event, (id) => router.push(containerHref({ id })))}
-      >
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- each name is the row's keyboard link */}
+      <div role="rowgroup" onClick={onClick}>
         {members.map((member) => (
           <WideRow key={member.id} member={member} columns={columns} {...row} />
         ))}
@@ -313,64 +317,53 @@ function WideRow({
  * member is as tall stopped as running and before its names are read.
  */
 function NarrowList({ members, ...row }: RowProps & { members: MemberReading[] }) {
-  const router = useRouter()
+  const onClick = useMemberPress()
   return (
-    <ul aria-label="Containers on this network" className="min-w-0">
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- each name is the row's keyboard link
+    <ul aria-label="Containers on this network" className="min-w-0" onClick={onClick}>
       {members.map((member) => (
-        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the link a keyboard opens it by
-        <li
-          key={member.id}
-          data-workspace-item={member.id}
-          data-workspace-name={member.name}
-          data-slot="member-row"
-          className="group flex h-16 min-w-0 cursor-pointer items-center gap-3 border-b border-hairline transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover"
-          onClick={(event) => pressRow(event, (id) => router.push(containerHref({ id })))}
-        >
-          <Mark member={member} container={row.containers.get(member.id)} />
-          <div className="min-w-0 flex-1">
-            <div className="flex h-6 min-w-0 items-center gap-2">
-              <Name member={member} />
-              <Status
-                state={member.state}
-                label={member.state}
-                className="ml-auto shrink-0 text-hint font-normal"
-              />
-            </div>
-            <div className="flex h-5 min-w-0 items-center gap-2 text-hint">
-              <span className="max-w-[60%] min-w-0 shrink-0">
-                <Address member={member} />
-              </span>
-              {row.named && (
-                <span className="min-w-0 flex-1">
-                  <Names member={member} namesState={row.namesState} />
-                </span>
-              )}
-            </div>
-          </div>
-          {row.canDetach && <Detach member={member} onDetach={row.onDetach} />}
-        </li>
+        <NarrowRow key={member.id} member={member} {...row} />
       ))}
     </ul>
   )
 }
 
-function containerHref(member: Pick<MemberReading, "id">) {
-  return `/docker/containers/${encodeURIComponent(member.id)}`
+function NarrowRow({ member, ...row }: RowProps & { member: MemberReading }) {
+  return (
+    <li
+      data-workspace-item={member.id}
+      data-workspace-name={member.name}
+      data-slot="member-row"
+      className="group flex h-16 min-w-0 cursor-pointer items-center gap-3 border-b border-hairline transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover pointer-coarse:h-20"
+    >
+      <Mark member={member} container={row.containers.get(member.id)} />
+      <div className="min-w-0 flex-1">
+        <div className="flex h-6 min-w-0 items-center gap-2">
+          <Name member={member} />
+          <Status
+            state={member.state}
+            label={member.state}
+            className="ml-auto shrink-0 text-hint font-normal"
+          />
+        </div>
+        <div className="flex h-5 min-w-0 items-center gap-2 text-hint pointer-coarse:h-11">
+          <span className="max-w-[60%] min-w-0 shrink-0">
+            <Address member={member} />
+          </span>
+          {row.named && (
+            <span className="min-w-0 flex-1">
+              <Names member={member} namesState={row.namesState} />
+            </span>
+          )}
+        </div>
+      </div>
+      {row.canDetach && <Detach member={member} onDetach={row.onDetach} />}
+    </li>
+  )
 }
 
-/**
- * A press on a row's surface opens its container. A press on a control in
- * the row (its name, a network, a `+n`, the detach), or one that ends a text
- * selection, is left alone; so is one in a popover the row opened, which
- * React still hands up through it.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, open: (id: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const row = target.closest<HTMLElement>("[data-workspace-item]")
-  if (row?.dataset.workspaceItem) open(row.dataset.workspaceItem)
+function containerHref(member: Pick<MemberReading, "id">) {
+  return `/docker/containers/${encodeURIComponent(member.id)}`
 }
 
 function Mark({ member, container }: { member: MemberReading; container?: Container }) {
@@ -407,36 +400,16 @@ function Identity({ member, container }: { member: MemberReading; container?: Co
   )
 }
 
-/** Keep the full IPv6 address reachable on touch, even when only IPv4 fits. */
 function Address({ member }: { member: MemberReading }) {
-  const first = bareAddress(member.ipv4 || member.ipv6)
-  const second = member.ipv4 && member.ipv6 ? bareAddress(member.ipv6) : undefined
-  if (!first) {
-    return (
+  return (
+    <NetworkAddress endpoint={member} name={member.name} className="text-foreground">
       <span
-        className="font-mono text-hint text-faint"
+        className="text-faint"
         title={member.state === "running" ? "No address" : "No address while stopped"}
       >
         —
       </span>
-    )
-  }
-  const style = "block truncate font-mono text-hint text-foreground"
-  if (!member.ipv6) return <span className={style}>{first}</span>
-  return (
-    <Explain
-      face="term"
-      label={`Addresses for ${member.name}`}
-      className={cn(style, "max-w-full")}
-      tip={
-        <span className="block font-mono break-all">
-          {first}
-          {second && <span className="block">{second}</span>}
-        </span>
-      }
-    >
-      {first}
-    </Explain>
+    </NetworkAddress>
   )
 }
 
@@ -493,7 +466,8 @@ function Names({ member, namesState }: { member: MemberReading; namesState: Name
 function AlsoOn({ member }: { member: MemberReading }) {
   const [first, ...rest] = member.others
   if (!first) return null
-  const link = "min-w-0 truncate rounded-sm font-mono text-hint focus-ring hover:underline"
+  const link =
+    "min-w-0 truncate rounded-sm font-mono text-hint focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:leading-11"
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <Link href={networkHref(first)} className={cn(link, "text-foreground")} title={first}>
@@ -506,7 +480,7 @@ function AlsoOn({ member }: { member: MemberReading }) {
               <li key={name}>
                 <Link
                   href={networkHref(name)}
-                  className="block rounded-md px-2 py-1.5 font-mono text-hint wrap-anywhere focus-ring hover:bg-row-hover"
+                  className="flex items-center rounded-md px-2 py-1.5 font-mono text-hint wrap-anywhere focus-ring hover:bg-row-hover pointer-coarse:min-h-11"
                 >
                   {name}
                 </Link>
@@ -532,13 +506,15 @@ function More({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           aria-label={`+${count} more: ${label}`}
-          className="numeric flex h-6 min-w-6 shrink-0 items-center justify-center rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
+          className="numeric min-w-6 rounded-sm px-1 text-hint font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
         >
           +{count}
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         align="start"

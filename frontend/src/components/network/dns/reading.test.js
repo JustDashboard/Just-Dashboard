@@ -3,6 +3,7 @@ import {
   MOST_UPSTREAMS,
   dnssecWords,
   failing,
+  groupUpstreams,
   identify,
   lookupWords,
   port53Of,
@@ -147,6 +148,19 @@ test("without the stub programs ask resolv.conf's servers, always in the clear",
   ])
 })
 
+test("global DNS groups keep each policy and in-use marker separate from link and fallback servers", () => {
+  const host = view()
+  const [active, second, link] = upstreamsOf(host)
+  const plain = { ...second, server: "192.0.2.5", encryption: "plain" }
+  const required = { ...second, server: "9.9.9.9#dns.quad9.net", encryption: "required" }
+  const fallback = { ...plain, fallback: true }
+  const grouped = groupUpstreams(host, [active, plain, second, required, link, fallback])
+  expect(grouped.global).toEqual([[active, second], [plain], [required]])
+  expect(grouped.global[0].map((up) => up.current)).toEqual([true, false])
+  expect(grouped.other).toEqual([link, fallback])
+  expect(upstreamWords(host, true)).toEqual({ words: "Cloudflare", product: "cloudflare" })
+})
+
 test("an upstream is named only by what its address proves", () => {
   const host = view({
     listeners: [{ address: "10.0.4.9", protocol: "udp", loopback: false, kind: "adguardhome" }],
@@ -284,13 +298,26 @@ test("a bogus answer leads the DNSSEC reading", () => {
 })
 
 test("the remembered shape counts what the picture draws, the +N tile included", () => {
-  expect(shapeOf(view())).toEqual({ upstreams: 3, port53: 0, links: 1, readings: true })
+  expect(shapeOf(view())).toEqual({
+    upstreams: 3,
+    globalGroups: [2],
+    port53: 0,
+    links: 1,
+    readings: true,
+  })
   const many = view({
     resolved: {
       ...view().resolved,
-      global: scope({ servers: Array.from({ length: 14 }, (_, i) => `203.0.113.${i}`) }),
+      global: scope({
+        servers: Array.from({ length: 14 }, (_, i) => `203.0.113.${i}`),
+        currentServer: "203.0.113.13",
+      }),
     },
   })
   expect(shapeOf(many).upstreams).toBe(MOST_UPSTREAMS + 1)
+  expect(shapeOf(many).globalGroups).toEqual([MOST_UPSTREAMS])
+  const grouped = groupUpstreams(many)
+  expect(grouped.total).toBe(15)
+  expect(grouped.global[0].at(-1)).toMatchObject({ server: "203.0.113.13", current: true })
   expect(shapeOf(direct(["198.51.100.53"])).readings).toBe(false)
 })

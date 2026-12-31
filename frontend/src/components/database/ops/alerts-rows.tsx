@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils"
 import type { DbAlertKind, NotificationChannel } from "@/lib/types"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle } from "@/components/choice-card"
 import { ChoiceRow } from "@/components/choice-row"
+import { Explain } from "@/components/explain"
 import { ChannelNames } from "@/components/deploy/settings/traffic-alerts"
 import { ChannelGlyph } from "@/components/deploy/vocabulary"
 import { Meter } from "@/components/meter"
@@ -180,7 +181,7 @@ export function AlertRow({
     <Popover>
       <PopoverTrigger
         title="What it read"
-        className="flex max-w-full min-w-0 rounded-sm text-left focus-ring"
+        className="hit-area flex max-w-full min-w-0 rounded-sm text-left focus-ring"
       >
         {word}
       </PopoverTrigger>
@@ -275,21 +276,29 @@ export function GoesTo({
 /** One thing a rule told, or kept back, and what became of the message. */
 export function EventRow({ event, ruleGone }: { event: DbAlertEvent; ruleGone: boolean }) {
   const fired = event.event === "fired"
+  const rule = ALERT_KINDS[event.kind]?.label ?? event.kind
+  const subject = [event.label, ruleGone && "rule removed"].filter(Boolean).join(" · ")
   return (
     <li className="min-w-0 space-y-0.5 py-2.5 first:pt-0 last:pb-0">
-      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-body">
-        <Status tone={fired ? "danger" : "running"} label={fired ? "Fired" : "Resolved"} />
-        <span className="min-w-0 font-medium break-words">
-          {ALERT_KINDS[event.kind]?.label ?? event.kind}
-        </span>
-        <span className="min-w-0 break-words text-muted-foreground">
-          {event.label}
-          {ruleGone && " · rule removed"}
-        </span>
+      {/* Wrap when narrow so a long rule name, subject or removed state stays readable without detail. */}
+      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-body">
+        <Status
+          tone={fired ? "danger" : "running"}
+          label={fired ? "Fired" : "Resolved"}
+          className="shrink-0"
+        />
+        <span className="min-w-0 font-medium wrap-anywhere">{rule}</span>
+        {subject && <span className="min-w-0 wrap-anywhere text-muted-foreground">{subject}</span>}
+        {event.detail && (
+          <Explain
+            label={`Details for ${rule} on ${event.label}`}
+            entry={{ title: event.label, body: event.detail }}
+          />
+        )}
       </p>
-      <p className="text-hint text-pretty text-muted-foreground">
-        {relativeTime(event.createdAt)} · {eventOutcome(event)}
-        {event.detail && ` · ${event.detail}`}
+      <p className="text-hint text-muted-foreground">
+        {relativeTime(event.createdAt)} ·{" "}
+        <span className={cn(event.failed > 0 && "text-destructive")}>{eventOutcome(event)}</span>
       </p>
     </li>
   )

@@ -24,7 +24,7 @@ export type Upstream = {
   /** The routing domains of a link's scope — `~ts.net` — which say what the link is the answer for. */
   domains: string[]
   encryption: Encryption
-  /** Resolved is using this one now, so its wire is the one that moves. */
+  /** Resolved names the current server for each scope independently. */
   current: boolean
   fallback: boolean
 }
@@ -137,6 +137,32 @@ export function identify(up: Upstream, view: DNSView): UpstreamIdentity {
     return { product: "tailscale", name: "MagicDNS", tunnel: true }
   }
   return { name: address, bare: true }
+}
+
+/** Past this many servers, the chain counts the remaining ones. */
+export const MOST_UPSTREAMS = 8
+
+/**
+ * Only ordinary global servers share a transport heading. A fallback, link
+ * or tunnel has its own scope even if its configured TLS mode is the same.
+ * Keep the active global resolver in view even at the end of a long list.
+ */
+export function groupUpstreams(view: DNSView, upstreams = upstreamsOf(view)) {
+  const shown = upstreams.slice(0, MOST_UPSTREAMS)
+  const current = upstreams.find((up) => up.scope === "global" && up.current)
+  if (current && !shown.includes(current)) shown[shown.length - 1] = current
+  const global = new Map<Encryption, Upstream[]>()
+  const other: Upstream[] = []
+  for (const up of shown) {
+    if (up.scope !== "global" || up.fallback || identify(up, view).tunnel) {
+      other.push(up)
+      continue
+    }
+    const group = global.get(up.encryption)
+    if (group) group.push(up)
+    else global.set(up.encryption, [up])
+  }
+  return { global: [...global.values()], other, total: upstreams.length }
 }
 
 export type Port53 = {
@@ -269,7 +295,7 @@ function namesOf(names: string[]) {
  * opportunistic TLS". The global servers are the default route; a host with
  * none leans on each link's, and the line says that rather than name one.
  */
-export function upstreamWords(view: DNSView): { words: string; product?: string } {
+export function upstreamWords(view: DNSView, inChain = false): { words: string; product?: string } {
   const all = upstreamsOf(view).filter((up) => !up.fallback)
   if (all.length === 0) return { words: "no upstream" }
   const global = all.filter((up) => up.scope === "global" || up.scope === "resolv.conf")
@@ -295,6 +321,14 @@ export function upstreamWords(view: DNSView): { words: string; product?: string 
     }
   }
   const products = [...new Set(identities.map((i) => i.product))]
+  // The chain names the configured mode once above the addresses it applies
+  // to. The other views still need it in the short identity line.
+  if (inChain && viaStub(view) && global.length > 0 && identities.every((i) => !i.tunnel)) {
+    return {
+      words: namesOf(identities.map((i) => i.name)),
+      product: products.length === 1 ? products[0] : undefined,
+    }
+  }
   const transports = [...new Set(chosen.map((up) => up.encryption))]
   const transport = identities.every((i) => i.tunnel)
     ? "inside the tailnet"
@@ -335,18 +369,28 @@ export function dnssecWords(stats: Statistics) {
 }
 
 /** How many nodes each block draws, remembered so the next visit waits at that height. */
-export type DNSShape = { upstreams: number; port53: number; links: number; readings: boolean }
+export type DNSShape = {
+  upstreams: number
+  globalGroups: number[]
+  port53: number
+  links: number
+  readings: boolean
+}
 
-export const SHAPE_GUESS: DNSShape = { upstreams: 3, port53: 2, links: 1, readings: true }
-
-/** Past this many upstreams the picture says how many more there are rather than draw them. */
-export const MOST_UPSTREAMS = 8
+export const SHAPE_GUESS: DNSShape = {
+  upstreams: 3,
+  globalGroups: [2],
+  port53: 2,
+  links: 1,
+  readings: true,
+}
 
 export function shapeOf(view: DNSView): DNSShape {
-  const upstreams = upstreamsOf(view).length
+  const { global, total } = groupUpstreams(view)
   return {
     // The most upstreams shown, and one more that stands for the rest.
-    upstreams: upstreams > MOST_UPSTREAMS + 1 ? MOST_UPSTREAMS + 1 : upstreams,
+    upstreams: Math.min(total, MOST_UPSTREAMS + 1),
+    globalGroups: global.map((group) => group.length),
     port53: port53Of(view).length,
     links: view.resolved.links.length,
     readings: view.resolved.active,

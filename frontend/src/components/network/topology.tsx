@@ -1,14 +1,15 @@
 "use client"
 
-import { Globe, Shield, Connection } from "@/components/icons"
-import { plural, rate } from "@/lib/format"
+import { Globe, Shield, Linked } from "@/components/icons"
+import { plural } from "@/lib/format"
 import type { NetworkLink, NetworkOverview } from "@/lib/types"
-import { ProductGlyph, ProductGlyphs, imageProduct } from "@/components/product-logo"
+import { ProductGlyph, ProductGlyphs, containerProducts } from "@/components/product-logo"
 import { WireMark } from "@/components/wire/wire"
 import { Bone } from "@/components/bone"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { LinkGlyph } from "@/components/network/marks"
-import { nodeFlows } from "@/components/network/topology-reading"
+import { firewallProduct } from "@/components/network/firewall-words"
+import { linkRates } from "@/components/network/topology-reading"
 import { deviceHref } from "@/components/network/interfaces/device-facts"
 
 /** One line of the list: what it is, where it sits, and the device its rates are read from. */
@@ -31,9 +32,8 @@ type Node = {
  * it — the internet through its uplink, the tailnet, each WireGuard or other
  * tunnel — and the networks it is the gateway of — each Docker network with
  * the products its containers run, each bridge or VLAN made here. Each line
- * says its address or state and what it carries in and out, with the tracked
- * flows connection tracking holds for it, and opens the page that has the
- * rest.
+ * says its address or state and what it carries in and out. Paths in use
+ * counts the tracked flows once, across all of their endpoints.
  *
  * It was a wiring picture until 0.9.22: the same facts on nodes joined by
  * wires that moved with the bytes. The wires said nothing the rates do not.
@@ -48,7 +48,7 @@ export function Topology({
 }) {
   const nodes = buildNodes(overview, links)
   return (
-    <ReadingLines data-testid="topology">
+    <ReadingLines reflow data-testid="topology">
       <FirewallLine overview={overview} />
       <ConnectionsLine overview={overview} />
       {nodes.map((node) => (
@@ -77,10 +77,19 @@ function FirewallLine({ overview }: { overview: NetworkOverview }) {
     (source) => source.source === "firewall" && source.state === "failed",
   )
   const off = !unread && (!firewall.available || !firewall.enabled)
+  const product = !unread && !off && firewallProduct(firewall.backend)
   return (
     <ReadingLine
       href="/network/firewall"
-      mark={<ReadingMark glyph={Shield} tone={off ? "warning" : "default"} hue="var(--chart-1)" />}
+      mark={
+        product ? (
+          <WireMark tone="logo" size="md">
+            <ProductGlyph id={product} />
+          </WireMark>
+        ) : (
+          <ReadingMark glyph={Shield} tone={off ? "warning" : "default"} hue="var(--chart-1)" />
+        )
+      }
       name="Firewall"
       hint={
         overview.gateway.dropped > 0 ? (
@@ -109,7 +118,7 @@ function ConnectionsLine({ overview }: { overview: NetworkOverview }) {
   return (
     <ReadingLine
       href="/network/connections"
-      mark={<ReadingMark glyph={Connection} hue="var(--chart-2)" />}
+      mark={<ReadingMark glyph={Linked} hue="var(--chart-2)" />}
       name="Connections"
       hint={
         <span className="numeric" data-testid="hub-connections">
@@ -145,7 +154,7 @@ export function TopologyLoading({
 }) {
   const rows = 2 + outside + inside
   return (
-    <ReadingLines aria-busy>
+    <ReadingLines reflow aria-busy>
       {Array.from({ length: rows }, (_, i) => (
         <ReadingLine
           key={i}
@@ -166,31 +175,14 @@ export function TopologyLoading({
   )
 }
 
-/** In and out as words, with the tracked flows where there are any. */
-function carried(overview: NetworkOverview, id: string, devices: NetworkLink[]) {
-  const parts: string[] = []
-  if (devices.length > 0) {
-    const rx = devices.reduce((n, d) => n + d.rxRate, 0)
-    const tx = devices.reduce((n, d) => n + d.txRate, 0)
-    parts.push(`↓ ${rate(rx)} ↑ ${rate(tx)}`)
-  }
-  const flows = nodeFlows(overview.flows.edges, id)
-  if (flows > 0) parts.push(plural(flows, "tracked flow"))
-  return parts
-}
-
-/** A hint's parts on one line, the first as it is and the rest in the reading's figures. */
-function hintLine(first: React.ReactNode, rest: string[]) {
+/** Even a full IPv6 prefix leaves room for both rates on a phone. */
+function hintLine(first: React.ReactNode, devices: NetworkLink[]) {
+  const rates = linkRates(devices)
   return (
-    <>
-      {first}
-      {rest.map((part) => (
-        <span key={part} className="numeric">
-          {" · "}
-          {part}
-        </span>
-      ))}
-    </>
+    <span className="flex min-w-0 items-baseline gap-1 @max-3xs/readings:flex-wrap @max-3xs/readings:gap-y-0">
+      <span className="truncate @max-3xs/readings:whitespace-normal">{first}</span>
+      {rates && <span className="numeric max-w-full shrink-0">· {rates}</span>}
+    </span>
   )
 }
 
@@ -212,16 +204,13 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
       </WireMark>
     ),
     eyebrow: uplinks.length > 0 ? `Uplink · ${uplinks.map((l) => l.name).join(", ")}` : "No uplink",
-    title: "The internet",
+    title: unfiltered ? "The internet · no firewall filters it" : "The internet",
     hint: hintLine(
       <span className="font-mono">
         {anyPublic ? anyPublic.replace(/\/\d+$/, "") : "no public address"}
         {overview.publicAddresses.length > 1 && ` +${overview.publicAddresses.length - 1}`}
       </span>,
-      [
-        ...(unfiltered ? ["no firewall filters it"] : []),
-        ...carried(overview, "internet", uplinks),
-      ],
+      uplinks,
     ),
     tone: unfiltered ? "warning" : undefined,
     href: uplinks[0] ? deviceHref(uplinks[0].name) : "/network/interfaces",
@@ -259,7 +248,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
         ) : (
           <span className="font-mono">{address ? address.replace(/\/(32|128)$/, "") : l.name}</span>
         ),
-        carried(overview, id, down ? [] : [l]),
+        down ? [] : [l],
       ),
       href: tailnet || l.kind === "wireguard" ? "/network/vpn" : deviceHref(l.name),
     })
@@ -268,7 +257,8 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
   for (const network of overview.dockerNetworks) {
     const bridge = network.bridge ? byName.get(network.bridge) : undefined
     if (network.containers.length === 0 && network.name === "bridge") continue
-    const products = [...new Set(network.containers.map((c) => imageProduct(c.image)))]
+    // The network already carries Docker. Only named workloads add information.
+    const products = containerProducts(network.containers).filter((id) => id !== "docker")
     const id = `docker:${network.id}`
     nodes.push({
       id,
@@ -287,7 +277,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
       ),
       hint: hintLine(
         <span className="font-mono">{network.subnets[0] ?? network.bridge}</span>,
-        carried(overview, id, bridge ? [bridge] : []),
+        bridge ? [bridge] : [],
       ),
       href: `/docker/networks/${encodeURIComponent(network.name)}`,
     })
@@ -320,7 +310,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
       title: <span className="font-mono">{l.name}</span>,
       hint: hintLine(
         <span className="font-mono">{!l.adminUp ? "down" : (address ?? "no address")}</span>,
-        carried(overview, id, l.adminUp ? [l] : []),
+        l.adminUp ? [l] : [],
       ),
       href: deviceHref(l.name),
     })

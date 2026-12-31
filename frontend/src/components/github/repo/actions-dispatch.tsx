@@ -8,13 +8,7 @@ import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { dispatchInputProblem, dispatchStart, dispatchValues } from "@/components/github/repo/model"
 import { useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
@@ -97,17 +91,12 @@ export function ActionsDispatchDialog({
     >
       <div className="space-y-4" data-slot="github-dispatch">
         <Field label="Branch" htmlFor="dispatch-ref">
-          <Select value={ref} onValueChange={setRef}>
-            <SelectTrigger id="dispatch-ref" className="w-full font-mono">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {refs.map((name) => (
-                <SelectItem key={name} value={name} className="font-mono">
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select value={ref} onValueChange={setRef} id="dispatch-ref" className="w-full font-mono">
+            {refs.map((name) => (
+              <SelectItem key={name} value={name} className="font-mono">
+                {name}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         {workflow.dispatch.inputs.map((input) => {
@@ -149,17 +138,12 @@ export function ActionsDispatchDialog({
               error={problem}
             >
               {input.type === "choice" && input.options?.length ? (
-                <Select value={inputs[input.name]} onValueChange={set}>
-                  <SelectTrigger id={id} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {input.options.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select value={inputs[input.name]} onValueChange={set} id={id} className="w-full">
+                  {input.options.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option}
+                    </SelectItem>
+                  ))}
                 </Select>
               ) : (
                 <Input

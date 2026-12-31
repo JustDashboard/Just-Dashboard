@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { ctId, mockNetworkPage, netId } from "./docker-network-page-fixture"
 import { NETWORKS } from "./docker-networks-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /**
  * A network's Overview, against `docker-networks-fixture`'s host: what it is
@@ -57,6 +58,19 @@ const SHOP_BACKEND_EVENTS = [
   netEvent(MIN, "connect", "proxy", ctId("caddy")),
 ]
 
+test.describe("the network on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("a container name in Recent keeps its tap target", async ({ page }) => {
+    await mockNetworkPage(page, { events: SHOP_BACKEND_EVENTS })
+    await page.goto("/docker/networks/shop_backend")
+    const recent = section(page, "Recent")
+    const name = recent.getByRole("link", { name: "shop-api-1" })
+    await name.evaluate((link) => link.scrollIntoView({ block: "center" }))
+    await expectPressBox(name)
+  })
+})
+
 test("the Overview says what it carries, what happened and where it leads — no picture", async ({
   page,
 }) => {
@@ -69,7 +83,7 @@ test("the Overview says what it carries, what happened and where it leads — no
   // No row of tiles (§15 pass 2): a bridge's traffic is two reading lines.
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
-  // A bridge's traffic, live, in and out with their trends.
+  // The bridge's live rates, one line per direction.
   const traffic = section(page, "Traffic")
   await expect(traffic.getByText("Live", { exact: true })).toBeVisible({ timeout: 10_000 })
   await expect(traffic.locator("[data-slot=reading-line]")).toHaveCount(2)
@@ -115,6 +129,7 @@ test("traffic keeps both readings and their peaks when a refresh fails", async (
   const traffic = section(page, "Traffic")
   await expect(traffic.getByText("Live", { exact: true })).toBeVisible({ timeout: 10000 })
   await expect(traffic.getByText(/^Peak /)).toHaveCount(2)
+  await expect(traffic.locator('[data-slot=reading-line] svg[role="img"]')).toHaveCount(0)
   await page.route("**/api/v1/network/traffic/live**", (route) =>
     route.fulfill({
       status: 503,

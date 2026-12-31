@@ -4,20 +4,6 @@
  * created from.
  */
 
-/**
- * One container's recent shape, for a table row.
- *
- * Buckets are maxima rather than means: at sixty pixels wide a mean flattens
- * exactly the spike the thumbnail exists to surface.
- */
-export type ContainerSparkline = {
-  name: string
-  cpu: number[]
-  mem: number[]
-  cpuPeak: number
-  memPeak: number
-}
-
 /** One bucket of a single container's recorded history. */
 export type ContainerHistoryPoint = {
   ts: string

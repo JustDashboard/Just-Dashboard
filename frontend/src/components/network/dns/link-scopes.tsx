@@ -84,7 +84,7 @@ export function LinkScopes({
         onOpenChange={(next) => !next && setOpen(undefined)}
         title={open ? `Split DNS for ${open}` : "Split DNS"}
         description="The link's DNS servers and domains in its native persistent profile."
-        width="lg"
+        size="lg"
         initialFocus="body"
       >
         {open && (

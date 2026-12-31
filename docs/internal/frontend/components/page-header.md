@@ -25,8 +25,8 @@ page about one thing opens on (D1).
   is the arrival animation; `register` is `"reading"` or `"flow"` (§16).
 - **`PageContext`** renders the page's `h1` (screen-reader only; the rail names the page visually),
   names the browser tab, and draws the back line when there is something on it.
-- **`IdentityHeader`** is the line a page about one thing opens on: a tile (`mark`, a product-logo
-  id, or `logo`, a picture of its own), the name, its state, the facts under the name, and the verbs
+- **`IdentityHeader`** is the line a page about one thing opens on: a product logo,
+  a picture or a section symbol, then the name and state. Facts sit below the name and actions
   at the far end.
 
 ## The header placement rule
@@ -106,10 +106,10 @@ whatever its shape, and each recipe's checklist carries them.
 
 `PageContext({ title, back?, actions?, className? })`: `back` is `{ href, label }`.
 
-`BackLink({ href, children })`: the 12px `ArrowLeft` link, for a way back outside `PageContext`; a
-long list name ends in an ellipsis. It is the one way back: `PageContext`, `PageState`, `FlowHeader`
-and `DetailPage` all draw it. The `BackLink` export of `components/detail-page.tsx` is a deprecated
-name for this one, so import it from `components/page.tsx`.
+Import `BackLink({ href, children })` from `components/page.tsx` for a way back outside
+`PageContext`. `PageContext`, `PageState`, `FlowHeader` and `DetailPage` all use it. A 12px
+`ArrowLeft` leads the label, which truncates inside the link. `hit-area` gives it a 24px press
+box, 44px on touch, without making the line taller.
 
 `PageState({ title, back?, error?, onRetry?, skeleton? })`: a page that has not got its data, or
 cannot get it. Give it `skeleton` in the page's final shape. A page that opens on an identity line
@@ -124,16 +124,15 @@ dropped (0.9.1).
 
 | Prop | Use |
 | --- | --- |
-| `mark`, `fallback` | a product-logo id, and the glyph a thing with no product keeps. The glyph draws at a logo's size on the tile (20px on a 40px tile, 24px on 48px) |
+| `mark`, `fallback` | The product ID and a symbol for use when there is no logo or the file fails to load. The default is a server. Metrics specifies the processor. Other sections supply their own symbol. Product artwork keeps its tile. A symbol uses 28px of a 40px space (32px of 48px in the larger layout), with no visible frame. The phone scales the compact mark and its space together. |
 | `logo` | a picture of its own (an account's avatar, a project's mark) in place of the tile |
 | `title` | the name, at the identity rung: `text-base` 16/24, weight 600 |
 | `state` | the `Status` beside the name. With `state`, `command` or `menu` the line takes the project layout |
 | `facts` | the line under the name. `Fact` children are drawn through a `FactLine`; anything else as given |
 | `command`, `menu` | from `IdentityVerbs` |
 | `aside` | the far end of a line with no state: a health verdict |
-| `bar` | the compact framed bar (Proxy overview) |
 | `foot` | the command on a row of its own, at the line's foot, wherever the line is narrower than 42rem from `sm` up: for a line beside a rail. On a phone the verbs keep the name's row |
-| `oneLine` | in the project layout, the facts one line at every width, as on a phone: what has no room is left off whole from the end, and no fact wraps inside itself (one wider than the line is cut at its end). For a line whose facts land at different moments, where a wrap that came with the last of them moved the page (the Docker section's overview and list pages, `DockerIdentity`). Write the facts in the order they matter |
+| `oneLine` | Keep the facts on one line at every width. A phone omits even the first fact if the state leaves too little room. On a desk a single fact wider than the line clips at its end. Use this when facts arrive at different times, as in `DockerIdentity`, so a later fact cannot move the page. Write the facts in the order they matter. |
 | `label` | the landmark name ("About api"); set, the line is a region |
 | `slot` | the `data-slot`, default `host-identity`, for specs that know a header by another name |
 | `loading` | bones in the final boxes (below) |
@@ -163,14 +162,26 @@ shape while it loads and nothing under the line moves when the words land (D11).
 - The identity line is one row and one line of facts. The row holds the tile a step smaller (32px),
   the name, and the verbs at the far end as icon buttons: the command drawn as its icon alone, its
   words kept as its accessible name and said in a tooltip, then `⋯`. Each verb is a 32px square
-  with a 44px press box (`hit-area`), 12px apart so no two boxes overlap, and the row does not grow
+  with a 44px press box (`hit-area`), 14px apart so no two boxes overlap, and the row does not grow
   for them. The name stays whole when it fits; it is the last thing to give way, and truncates only
   when it is too long for the row on its own (MOB-13: "View deployment" beside the address cut it to
-  eleven characters on every deploy project page).
+  eleven characters on every deploy project page). When enlarged type leaves less than 16rem
+  for the row, reserve two lines for a plain name. Cap the mark and icon buttons at their
+  ordinary phone sizes and keep the full press boxes. A linked name keeps its own press box.
 - The state stands after the name when both fit, and otherwise leads the facts line. The line
-  measures that before it paints, so it never shows the state in one place and then the other.
-- The facts are one line that never wraps. A fact that does not fit is left off whole, at a fact's
-  edge, never cut inside a word, and it is left off for the keyboard and a screen reader too: while
+  measures that before it paints. Reattach the size observers when a loading placeholder gives
+  way to a named region or the state changes lines. A text resize must work before the next poll.
+- `identity-rows` separates the title from its facts and keeps wrapped controls apart, including
+  after rotation. On a desktop the 6px gap and 12px bottom padding keep the command on the
+  name's line without growing the header (`deploy-header.spec.ts`, `proxy-engine-overview.spec.ts`).
+  Names like `wg0` and short links
+  inside a fact keep 44px of width on touch.
+  Both the header and its `FactLine` clip horizontally so a tap above or below the words reaches
+  the right control. Where facts wrap out of sight, their container passes taps through to
+  the next row. `services-ui.spec.ts` checks the view picker below a long header.
+  `phone-actions.spec.ts` checks the receiver at each edge on touch and with a mouse.
+- Measure each fact at natural width, including a custom `FactLine`. Hide any fact that does
+  not fit in full, including from keyboard and screen reader navigation. While
   the line has no room for it the fact is `inert`, so a link in it (Remote Desktop's "over
   Tailscale") is never a Tab stop the eye cannot see. Write a fact whose link matters early. A fact that only states the expected answer ("Auto-deploy on" when
   it is on) is not on a phone's line at all: it takes `max-sm:hidden` at its call site, so the line

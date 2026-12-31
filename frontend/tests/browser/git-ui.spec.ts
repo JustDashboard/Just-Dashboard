@@ -107,7 +107,7 @@ async function json(route: Route, body: unknown) {
   await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
 }
 
-type Seen = { method: string; path: string; headers: Record<string, string> }
+type Seen = { method: string; path: string; headers: Record<string, string>; body?: unknown }
 
 /** An open pull request as the summary lists one: enough for a card's strip. */
 const pr = (number: number, title: string) => ({
@@ -154,7 +154,12 @@ async function mockGit(
     const req = route.request()
     const url = new URL(req.url())
     const path = url.pathname.replace(/^\/api\/v1/, "")
-    seen.push({ method: req.method(), path, headers: req.headers() })
+    seen.push({
+      method: req.method(),
+      path,
+      headers: req.headers(),
+      body: req.postData() ? req.postDataJSON() : undefined,
+    })
     switch (path) {
       case "/auth/session":
         return json(route, user)
@@ -500,8 +505,11 @@ test("a file staged and edited again is listed on both sides", async ({ page }) 
   await expect(page.getByRole("button", { name: "a.txt", exact: true })).toHaveCount(2)
   await expect(page.getByRole("button", { name: "b.txt", exact: true })).toHaveCount(1)
   await expect(page.getByRole("button", { name: "new.txt", exact: true })).toHaveCount(1)
-  // An untracked file's discard is a deletion, and is called one.
-  await expect(page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(1)
+  // Both actions belong to the file menu on the unstaged side only.
+  await expect(page.getByRole("button", { name: "Actions for a.txt" })).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "Actions for new.txt" })).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "Actions for b.txt" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Discard|Delete)$/ })).toHaveCount(0)
   // What was set aside is on the same screen as what is not yet committed.
   await expect(page.getByText("Set aside")).toBeVisible()
   await expect(page.getByRole("button", { name: /parked work/ })).toBeVisible()
@@ -569,15 +577,71 @@ test("discarding a file uses ordinary confirmation", async ({ page }) => {
   await page.goto("/git?repo=%2Fsrv%2Fapp")
   await expect(page.getByRole("button", { name: "a.txt", exact: true })).toHaveCount(2)
 
-  await page.getByRole("button", { name: "Discard", exact: true }).click()
-  const dialog = page.getByRole("dialog")
+  await page.getByRole("button", { name: "Actions for a.txt" }).click()
+  await page.getByRole("menuitem", { name: "Discard", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Discard changes to a.txt" })
+  await expect(dialog).toContainText("Restores a.txt to the version you staged.")
+  await expect(dialog).toContainText("The unstaged edits are not recoverable.")
   await expect(dialog.getByPlaceholder("Type the phrase above")).toHaveCount(0)
+  expect(seen.some((r) => r.path === "/git/discard")).toBe(false)
   await dialog.getByRole("button", { name: "Discard" }).click()
 
   await expect.poll(() => seen.some((r) => r.path === "/git/discard")).toBe(true)
   const discard = seen.find((r) => r.path === "/git/discard")!
   expect(discard.method).toBe("POST")
+  expect(discard.body).toEqual({ file: "a.txt" })
   expect(discard.headers["x-confirm"]).toBeUndefined()
+})
+
+test.describe("changed files on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("the edge of Stage still stages, and only the file menu can ask to delete", async ({
+    page,
+  }) => {
+    const seen = await mockGit(page)
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    const row = page.locator("[data-workspace-item='unstaged:new.txt']").locator("..")
+    const stage = row.getByRole("button", { name: "Stage", exact: true })
+    await expect(stage).toBeVisible()
+    const box = (await stage.boundingBox())!
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    await stage.tap({ position: { x: box.width - 2, y: box.height / 2 } })
+    await expect
+      .poll(() => seen.find((r) => r.path === "/git/stage")?.body)
+      .toEqual({
+        files: ["new.txt"],
+      })
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+
+    await row.getByRole("button", { name: "Actions for new.txt" }).tap()
+    await expect(page.getByRole("menu").locator("svg")).toHaveCount(0)
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).tap()
+    const dialog = page.getByRole("dialog", { name: "Delete new.txt" })
+    await expect(dialog).toContainText("has never been committed")
+    await expect(dialog).toContainText("It is not recoverable.")
+    await dialog.getByRole("button", { name: "Cancel" }).tap()
+    await expect(dialog).toHaveCount(0)
+    expect(seen.some((r) => r.path === "/git/discard")).toBe(false)
+  })
+
+  test("an operator without destructive rights can stage without a discard menu", async ({
+    page,
+  }) => {
+    const seen = await mockGit(page)
+    await page.route(/\/api\/v1\/auth\/session(?:\?|$)/, (route) =>
+      json(route, { ...user, capabilities: ["read", "service.control"] }),
+    )
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    const panel = page.locator("[data-slot=changes-panel]")
+    await expect(panel.getByRole("button", { name: "Stage", exact: true })).toHaveCount(2)
+    await expect(panel.getByRole("button", { name: /^(Actions for|Discard all)/ })).toHaveCount(0)
+    await panel.getByRole("button", { name: "Stage", exact: true }).first().press("Enter")
+    await expect
+      .poll(() => seen.filter((r) => r.path === "/git/stage").map((r) => r.body))
+      .toEqual([{ files: ["a.txt"] }])
+  })
 })
 
 /**

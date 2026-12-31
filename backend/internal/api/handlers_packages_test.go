@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
 )
 
@@ -17,6 +19,35 @@ import (
 // maintainer scripts as root, so it must be `system.admin` and not merely
 // authenticated — and whether the read routes survive a host whose package
 // manager is absent, which is every container this suite runs in.
+
+func TestPackageRoutesRefuseToOverlapAProviderInstall(t *testing.T) {
+	bareHostForTest(t, "apt-get", "dpkg", "dpkg-query")
+	c, s := newClient(t)
+	release := make(chan struct{})
+	defer close(release)
+	held, started := s.modules.jobs.StartExclusive("packages.", jobs.Spec{
+		Kind: "packages.install", Title: "Installing LXD", Target: "lxd", StartedBy: "ion",
+	}, func(context.Context, jobs.Emitter) error { <-release; return nil })
+	if !started {
+		t.Fatal("provider install refused")
+	}
+	for _, req := range []struct{ path, body string }{
+		{"packages/install", `{"packages":["htop"]}`},
+		{"packages/remove", `{"packages":["htop"]}`},
+		{"packages/upgrade", ""},
+		{"packages/refresh", ""},
+		{"certificates/certbot/install", "{}"},
+	} {
+		w := c.do(http.MethodPost, "/api/v1/"+req.path, req.body, nil)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "packages_busy") ||
+			!strings.Contains(w.Body.String(), held.Title) || !strings.Contains(w.Body.String(), held.StartedBy) {
+			t.Errorf("%s during install = %d %s", req.path, w.Code, w.Body)
+		}
+	}
+	if got := s.modules.jobs.List(); len(got) != 1 || got[0].ID != held.ID {
+		t.Fatalf("a refused request started another job: %+v", got)
+	}
+}
 
 func TestPackageReadRoutesAnswerOnAnyHost(t *testing.T) {
 	c, _ := newClient(t)

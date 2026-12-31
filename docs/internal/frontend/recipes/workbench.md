@@ -44,11 +44,15 @@ D11, D12, D13 and D14 ([`../standard.md`](../standard.md)).
 
 ## Embedded workbenches
 
-The five Docker detail pages and the GitHub repository page combine reading views and
-full-height tools. Keep the resource header and the active view in one
-`Page fill="workspace"` with `DETAIL_FRAME` from `components/detail-frame.ts`. The frame is
-centred, at most 1640px including 20px side insets (32px from `md`). Use `DETAIL_HEAD` for
-the back link and identity. The views begin 24px below the header.
+Docker details, the GitHub repository page and individual virtual machines combine reading
+views and full-height tools. Keep the resource header and the active view in one
+`DetailFrame` from `components/detail-frame.tsx`. It renders `Page fill="workspace"`,
+centred, at most 1640px including 20px side insets (32px from `md`). Pass the identity
+as children of `DetailHead` with `back` and `title`. The views begin 24px below the header.
+On short touch screens the back link becomes a 44px arrow beside the identity. At `sm`
+and above, 10px above the 24px title line keeps the status button clear of the top bar.
+The picker has 16px above it and 8px below. Check the visible height of the reading before
+scrolling and the same panel after rotating back (`tests/browser/detail-frame.spec.ts`).
 
 - Put `ViewTabList` first in `Tabs pageViews="focus"`. From `xl` with 1024px of inner width, the list
   takes 176px and leaves 24px before the panel. In less space the 44px picker sits 16px
@@ -136,6 +140,8 @@ pane. The standalone frame fills the screen. The top strip keeps
 the back arrow, the name and the command as an icon; the tools move behind the `⋯`. A canvas pans
 with one finger and pinches to zoom. The pages on the bar and their stops are listed in
 [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md).
+With enlarged type the head and pane bar keep compact spacing, leaving more room for the
+pane. Check the first and last commands and move between panes at 200% text size.
 
 ## Checklist
 

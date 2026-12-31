@@ -7,13 +7,7 @@ import { Field } from "@/components/form"
 import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import type { ToolDef } from "./tool-defs"
 import { useToolRun, type ToolPrefill } from "./use-tool-run"
 import { ToolResult } from "./tool-result"
@@ -69,7 +63,7 @@ export function ToolPanel({
             `useToolRun`, so nothing is lost, and twenty-six hidden forms no
             longer answer to "Port" beside the one on screen. */}
         {active && (
-          <div className="flex min-w-0 flex-wrap items-end gap-3">
+          <div className="flex min-w-0 flex-wrap items-end gap-3 @max-3xs/tools:compact-toolbar">
             {def.needsTarget && (
               <Field
                 label={def.targetLabel ?? "Target"}
@@ -90,33 +84,33 @@ export function ToolPanel({
             )}
             {def.recordOptions && (
               <Field label="Record type">
-                <Select value={t.record} onValueChange={t.setRecord}>
-                  <SelectTrigger className="w-24" aria-label="Record type">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {def.recordOptions.map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {r}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={t.record}
+                  onValueChange={t.setRecord}
+                  className="w-24"
+                  aria-label="Record type"
+                >
+                  {def.recordOptions.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {r}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}
             {def.optionOptions && (
               <Field label={def.optionLabel ?? "Option"}>
-                <Select value={t.option} onValueChange={t.setOption}>
-                  <SelectTrigger className="w-28" aria-label={def.optionLabel ?? "Option"}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {def.optionOptions.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>
-                        {o.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={t.option}
+                  onValueChange={t.setOption}
+                  className="w-28"
+                  aria-label={def.optionLabel ?? "Option"}
+                >
+                  {def.optionOptions.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}
@@ -187,9 +181,7 @@ export function ToolPanel({
           </div>
         )}
 
-        {t.error && (
-          <ErrorState error={t.error} onRetry={t.canRun && !t.busy ? t.run : undefined} />
-        )}
+        {t.error && <ErrorState error={t.error} />}
 
         {!t.result && (
           <div className="pt-3">

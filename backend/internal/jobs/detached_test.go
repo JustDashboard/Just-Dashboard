@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -170,7 +171,8 @@ func TestDetachedCommandShowsWhatItWasAskedToShow(t *testing.T) {
 // long as the unit runs.
 func TestDetachedCommandIsRecordedWhileItRuns(t *testing.T) {
 	m := detachedManager(t, t.TempDir(), newLocalUnits())
-	job := m.Start(Spec{Kind: "packages.install", Title: "Installing htop", Target: "htop", StartedBy: "tester", Capability: auth.CapSystemAdmin, Timeout: 10 * time.Second},
+	job := m.Start(Spec{Kind: "packages.install", Title: "Installing htop", Target: "htop", StartedBy: "tester",
+		Capability: auth.CapSystemAdmin, Timeout: 10 * time.Second, DetachedRecorder: "fixture"},
 		func(ctx context.Context, out Emitter) error {
 			_, err := out.RunDetached(ctx, nil, nil, "sh", "-c", "sleep 1")
 			return err
@@ -193,6 +195,9 @@ func TestDetachedCommandIsRecordedWhileItRuns(t *testing.T) {
 	if rec.Job.Capability != auth.CapSystemAdmin {
 		t.Errorf("record lost the capability: %+v", rec.Job)
 	}
+	if rec.Recorder != "fixture" {
+		t.Error("the detached record lost its recorder hint")
+	}
 	if rec.Job.ID != job.ID || rec.Job.Kind != "packages.install" || rec.Job.StartedBy != "tester" || rec.BootID != bootID() {
 		t.Errorf("record = %+v", rec)
 	}
@@ -202,6 +207,92 @@ func TestDetachedCommandIsRecordedWhileItRuns(t *testing.T) {
 	awaitJob(t, m, job.ID)
 	if _, err := os.Stat(d.record); !os.IsNotExist(err) {
 		t.Errorf("record still there after the job ended: %v", err)
+	}
+}
+
+func TestAdoptedRecorderOnlySeesTheMarkedTerminalOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		name, marker string
+		code         int
+		want         Status
+	}{
+		{"success", "vm.install", 0, StatusSucceeded},
+		{"failure", "vm.install", 17, StatusFailed},
+		{"unmarked package", "", 17, StatusFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			units := newLocalUnits()
+			m := detachedManager(t, t.TempDir(), units)
+			const id = "b748ce34a8e3d0ee"
+			d := m.detachedFor(id)
+			units.finished(d.unit, tc.code)
+			writeRecord(t, d, detachedRecord{
+				Job:      Job{ID: id, Kind: "packages.install", Target: "libvirt", Capability: auth.CapSystemAdmin},
+				Recorder: tc.marker, Shown: []string{"installer"}, Deadline: time.Now().Add(time.Hour),
+			})
+			var recorded []Job
+			m.AdoptWithRecorder(func() func() { return func() {} }, func(marker string, job Job) Recorder {
+				if marker != "vm.install" || job.ID != id || job.Kind != "packages.install" {
+					t.Fatalf("unexpected recorder lookup %q for %+v", marker, job)
+				}
+				return func(result Job, _ []Line) error {
+					if _, err := os.Stat(d.record); err != nil {
+						t.Error("record was removed before the outcome was saved", err)
+					}
+					recorded = append(recorded, result)
+					return nil
+				}
+			})
+			final := awaitJob(t, m, id)
+			if final.Status != tc.want || final.ExitCode != tc.code {
+				t.Fatalf("wrong outcome %+v", final)
+			}
+			if _, err := os.Stat(d.record); !os.IsNotExist(err) {
+				t.Error("a completed job left a detached record", err)
+			}
+			if tc.marker == "" {
+				if len(recorded) != 0 {
+					t.Error("an unmarked job called an outcome recorder")
+				}
+			} else if len(recorded) != 1 || recorded[0] != final {
+				t.Fatalf("expected exactly one terminal result, got %+v", recorded)
+			}
+		})
+	}
+}
+
+func TestDetachedOutcomeSurvivesAnInterruptedSave(t *testing.T) {
+	dir, units := t.TempDir(), newLocalUnits()
+	before := detachedManager(t, dir, units)
+	const id = "a68c19e2f3d82a51"
+	d := before.detachedFor(id)
+	units.finished(d.unit, 19)
+	writeRecord(t, d, detachedRecord{
+		Job: Job{ID: id, Kind: "packages.install"}, Recorder: "vm.install",
+		Shown: []string{"installer"}, Deadline: time.Now().Add(time.Hour),
+	})
+	begin := func() func() { return func() {} }
+	before.AdoptWithRecorder(begin, func(string, Job) Recorder {
+		return func(Job, []Line) error { return errors.New("fixture write interrupted") }
+	})
+	awaitJob(t, before, id)
+	if _, err := os.Stat(d.record); err != nil {
+		t.Fatal("lost the record before the outcome was saved", err)
+	}
+	after := detachedManager(t, dir, units)
+	var saved []Job
+	after.AdoptWithRecorder(begin, func(string, Job) Recorder {
+		return func(job Job, _ []Line) error {
+			saved = append(saved, job)
+			return nil
+		}
+	})
+	final := awaitJob(t, after, id)
+	if len(saved) != 1 || saved[0] != final || final.Status != StatusFailed || final.ExitCode != 19 {
+		t.Fatalf("restart lost the failed install outcome: %+v", saved)
+	}
+	if _, err := os.Stat(d.record); !os.IsNotExist(err) {
+		t.Error("the successful retry left its record behind", err)
 	}
 }
 
@@ -252,6 +343,42 @@ func TestARestartedDashboardTakesBackARunningCommand(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Errorf("an adopted command left %d files behind", len(entries))
+	}
+}
+
+func TestAdoptedCertbotInstallHoldsBothTurnsUntilTheUnitStops(t *testing.T) {
+	units := newLocalUnits()
+	m := detachedManager(t, t.TempDir(), units)
+	const id = "0123456789abcdef"
+	d := m.detachedFor(id)
+	done := make(chan struct{})
+	units.units[d.unit] = &localUnit{done: done}
+	writeRecord(t, d, detachedRecord{
+		Job: Job{ID: id, Kind: "certbot.install"}, Shown: []string{"apt-get", "install", "certbot"},
+		Deadline: time.Now().Add(time.Minute),
+	})
+	m.Adopt(func() func() { return func() {} })
+	if !m.Cancel(id) {
+		close(done)
+		t.Fatal("could not stop the adopted job")
+	}
+	waitFor(t, "the unit's stop request", func() bool {
+		units.mu.Lock()
+		defer units.mu.Unlock()
+		return len(units.stopped) == 1
+	})
+	run := func(context.Context, Emitter) error { return nil }
+	for prefix, kind := range map[string]string{"packages.": "packages.install", "certbot.": "certbot.renew"} {
+		if held, started := m.StartExclusive(prefix, Spec{Kind: kind}, run); started || held.ID != id {
+			t.Errorf("%s passed a stopping unit: %+v", kind, held)
+		}
+	}
+	close(done)
+	if end := awaitJob(t, m, id); end.Status != StatusCancelled || end.EndedAt == nil {
+		t.Fatalf("after the unit stopped: %+v", end)
+	}
+	if _, ok := m.StartExclusive("packages.", Spec{Kind: "updates.apply"}, run); !ok {
+		t.Fatal("package manager still held after cancellation finished")
 	}
 }
 

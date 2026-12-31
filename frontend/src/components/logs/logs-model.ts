@@ -1,11 +1,11 @@
 import { grouped } from "@/lib/format"
-import type { LogLine, LogSource } from "@/lib/types"
+import type { LogLine, LogSearchResult, LogSource } from "@/lib/types"
 import { fieldsEqual, fieldsOf, highlightRanges, lineValue, type LogLevel } from "@/lib/log/filter"
 import { logLineKey } from "@/lib/log/line-key"
 import { READINGS_MINUTES, type ReadingFigure } from "@/lib/log/insights"
 import { eventMeta, lensFor, type LensReading, type LensView, type LogLens } from "@/lib/log/lenses"
 import { journalSource, stackServiceOf } from "@/lib/log/sources"
-import type { LogFields, LogFilterState } from "@/components/logs/types"
+import type { LogFields, LogFilterState, LogMode } from "@/components/logs/types"
 
 /*
  * The service logs' decisions that are easy to get subtly wrong — which
@@ -14,6 +14,69 @@ import type { LogFields, LogFilterState } from "@/components/logs/types"
  * event column is, which rows the lines are drawn as — as data, tested
  * without a browser.
  */
+
+/** Keep a paused reader's view intact even while another full buffer arrives. */
+const LIVE_BUFFER = 4000
+
+type TailBuffer = { lines: LogLine[]; held: LogLine[]; paused: boolean }
+type TailAction =
+  { type: "append"; lines: LogLine[] } | { type: "pause"; paused: boolean } | { type: "clear" }
+
+function append(lines: LogLine[], batch: LogLine[]) {
+  const next = [...lines, ...batch]
+  return next.length > LIVE_BUFFER ? next.slice(-LIVE_BUFFER) : next
+}
+
+// The last batch and EOF can arrive before React paints either. Resume against
+// the latest held buffer, never against the one in the socket's closure.
+export function tailBuffer(buffer: TailBuffer, action: TailAction): TailBuffer {
+  switch (action.type) {
+    case "append":
+      return buffer.paused
+        ? { ...buffer, held: append(buffer.held, action.lines) }
+        : { ...buffer, lines: append(buffer.lines, action.lines) }
+    case "pause":
+      if (action.paused === buffer.paused) return buffer
+      return action.paused
+        ? { ...buffer, paused: true }
+        : {
+            lines: buffer.held.length ? append(buffer.lines, buffer.held) : buffer.lines,
+            held: [],
+            paused: false,
+          }
+    case "clear":
+      return { ...buffer, lines: [], held: [] }
+  }
+}
+
+/** The filter choices and the console footer count the same records. */
+export function levelTotals(
+  mode: LogMode,
+  lines: LogLine[],
+  result: LogSearchResult | null,
+  insights: LogSearchResult["facets"],
+): Record<string, number> {
+  const totals: Record<string, number> = {}
+  if (mode === "search" || mode === "insights") {
+    // A level facet counts every match. The histogram misses records without a timestamp.
+    const facet = mode === "search" ? result?.facets?.level : insights?.level
+    if (facet) return Object.fromEntries(facet.values.map((v) => [v.value, v.count]))
+    if (mode === "search") {
+      for (const bucket of result?.histogram ?? []) {
+        for (const [level, n] of Object.entries(bucket.counts)) {
+          totals[level] = (totals[level] ?? 0) + n
+        }
+      }
+    }
+    return totals
+  }
+  for (const line of lines) {
+    if (line.cont) continue
+    const level = line.level || "unknown"
+    totals[level] = (totals[level] ?? 0) + 1
+  }
+  return totals
+}
 
 /** A question as a quick view, a reading and a filter each put it: its fields and its levels. */
 export type LogQuestion = { fields?: LogFields; levels?: readonly LogLevel[] }
@@ -29,8 +92,8 @@ export function sameQuestion(a: LogQuestion, b: LogQuestion) {
 }
 
 /**
- * A narrowing a page hands the pane — the minute around a failed request,
- * narrowed to the site's names; a reading pressed on the page's own grid.
+ * A filter handed to the pane, for instance from a failed request
+ * or a daily count on the SSH page.
  * Each part replaces the filter's own only when given: a window that names
  * no fields keeps the reader's.
  */
@@ -96,8 +159,8 @@ export const READINGS_WINDOWS: Record<NonNullable<LogLens["readingsWindow"]>, Re
 /**
  * A reading's figure as it is drawn: a per-minute reading as its rate over
  * the window, a distinct count that stopped being exact with a "+". The
- * places are the ones the rounded figure needs, so a tile counting up to it
- * lands on the same text: 0.5 a minute, not 0.50.
+ * decimal places match the rounded figure so the animated count ends
+ * on the same text. A rate of 0.5 a minute needs one decimal place.
  */
 export function readingShown(
   reading: LensReading,

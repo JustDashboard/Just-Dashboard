@@ -88,21 +88,26 @@ is not a `PanelHeader` (a picture's lane, a band). Never type the arrow link by 
 hand copies, some without the focus ring, are why this exists; the databases' and the proxy's own
 head links were two of them and are gone.
 
-It is `TextLink`'s onward face (`components/inline-link.tsx`). A link inside a sentence is
-`TextLink`'s inline face, underlined at rest; never `hover:underline` alone.
+It is `TextLink`'s onward face (`components/inline-link.tsx`). For a route inside a sentence,
+use the default `TextLink` face. It inherits the sentence's colour, shows its underline at rest
+and thickens it on hover. Use `INLINE_LINK` directly where the element has a job of its own.
+An inline **Try again** stays a button. A jump to a field or a download keeps its native anchor.
+A Next `Link` that replaces the address or preserves scroll keeps those options. Keep the press
+area on a standalone action and let a link inside prose wrap with its sentence.
 
 ## States
 
 - **Loading.** The head is drawn with the page, because the title is known before the data. A
   count that is not known yet is left out rather than drawn as a bone.
 - **Empty.** The head stays and the body says so ([`states.md`](states.md)). A count of `0` is drawn.
-- **Hover and focus.** Only the link and the actions take them.
+- **Hover and focus.** The link, actions and optional help button take them.
 
 ## The phone
 
-The head wraps: the end of the line goes under the title when both do not fit, and the actions
-wrap inside it. The title truncates rather than wrapping. The link's press target is 44px under a
-finger.
+When space is tight, actions wrap under the title. Keep the title on one line. If it includes
+an `Explain` button, truncate the words inside that title as Generate does. Leave the button
+outside the part that clips. This keeps its 44px touch target intact even in a 20px heading.
+The end link has the same target size.
 
 ## Accessibility
 
@@ -115,6 +120,8 @@ finger.
 
 - `src/components/panel.test.js` holds the contract: no divider, same classes at both levels, the count's
   place and look, the link, and `Section` and `FormSection` on the one head.
+- `src/components/inline-link.test.js` checks the inline underline, focus ring, press-area class,
+  fragment navigation and the different handling of web and email links.
 - `tests/browser/metrics-ui.spec.ts` reads the Metrics sections' heads as
   `[data-slot=page] > section > [data-slot=panel-header] h2`.
 - Planned for WP-39: lint rules against a hand-typed `ArrowRight size-3` link outside

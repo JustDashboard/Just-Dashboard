@@ -5,7 +5,8 @@ import { useState } from "react"
 import { External } from "@/components/icons"
 import type { TailscalePeer } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useMediaQuery } from "@/hooks/use-mobile"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { BREAKPOINTS } from "@/lib/breakpoints"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -23,8 +24,11 @@ import {
   type MachineFilter,
 } from "./tunnel-reading"
 
-/** From here a card has room for its readings beside the name; narrower, they take a line under it. */
-const WIDE = "(min-width: 1180px)"
+/** All cards in a list share one measurement, including Headscale's nodes. */
+export function useMachineLayout() {
+  const [ref, width] = useColumnWidth<HTMLElement>()
+  return { ref, wide: width >= BREAKPOINTS.md }
+}
 
 /** A search is worth its row once the list is longer than a screen of cards. */
 const SEARCH_FROM = 9
@@ -39,6 +43,7 @@ const SEARCH_FROM = 9
  * card alike, where a table scrolled sideways for them.
  */
 export function MachineRow({
+  wide,
   logo,
   name,
   tags,
@@ -47,6 +52,7 @@ export function MachineRow({
   narrow,
   state,
 }: {
+  wide: boolean
   logo: React.ReactNode
   name: string
   tags?: React.ReactNode
@@ -57,7 +63,6 @@ export function MachineRow({
   narrow?: React.ReactNode
   state: React.ReactNode
 }) {
-  const wide = useMediaQuery(WIDE)
   return (
     <ChoiceRow
       disabled
@@ -113,6 +118,7 @@ export function TailnetMachines({
   machines: TailscalePeer[]
   controlServer: "tailscale" | "self-hosted"
 }) {
+  const { ref, wide } = useMachineLayout()
   const [filter, setFilter] = useState<MachineFilter>("all")
   const [query, setQuery] = useState("")
   const online = machines.filter((m) => m.online).length
@@ -123,7 +129,7 @@ export function TailnetMachines({
     { key: "offline", label: "Offline", count: machines.length - online },
   ]
   return (
-    <Panel plain>
+    <Panel ref={ref} plain>
       <PanelHeader
         title="Machines"
         actions={
@@ -182,7 +188,7 @@ export function TailnetMachines({
             ) : (
               <ChoiceList aria-label="Tailnet machines">
                 {shown.map((machine) => (
-                  <Machine key={machine.id} machine={machine} />
+                  <Machine key={machine.id} machine={machine} wide={wide} />
                 ))}
               </ChoiceList>
             )}
@@ -193,12 +199,13 @@ export function TailnetMachines({
   )
 }
 
-function Machine({ machine: p }: { machine: TailscalePeer }) {
+function Machine({ machine: p, wide }: { machine: TailscalePeer; wide: boolean }) {
   const state = machineState(p)
   const reach = machineReach(p)
   const moved = p.rxBytes > 0 || p.txBytes > 0
   return (
     <MachineRow
+      wide={wide}
       logo={<ProductLogo id={osProduct(p.os)} size="sm" />}
       name={p.hostName}
       tags={

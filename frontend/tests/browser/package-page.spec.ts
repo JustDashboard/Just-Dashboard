@@ -53,17 +53,22 @@ test("the address that opened the sheet lands on the package's page", async ({ p
   await expect(page).toHaveURL(/\/packages\/nginx$/)
 
   // The line it opens on: the package as the software it is, its name and its
-  // state, then the version it is at and the one an update lands on, its
-  // size, and what it is in a sentence.
+  // state, both versions and its size. The description belongs in About.
   const line = identity(page)
   await expect(line.locator("img[src='/logos/nginx.svg']")).toHaveCount(1)
   await expect(line).toContainText("nginx")
   await expect(line).toContainText("Installed")
   await expect(line).toContainText("Update available")
-  await expect(line).toContainText("1.24.0-2ubuntu7")
+  await expect(line.getByText("1.24.0-2ubuntu7", { exact: true }).first()).toBeInViewport()
+  await expect(line.locator("[data-slot=package-versions]")).toContainText("1.24.0-2ubuntu7.1")
   await expect(line.getByText(".1", { exact: true })).toHaveClass(/text-foreground/)
   await expect(line).toContainText("1.5 MB on disk")
-  await expect(line).toContainText("small, powerful, scalable web/proxy server")
+  const summary = "small, powerful, scalable web/proxy server"
+  await expect(line).not.toContainText(summary)
+  const about = page
+    .locator("[data-slot=panel]")
+    .filter({ has: page.getByRole("heading", { name: "About", exact: true }) })
+  await expect(about.getByText(summary, { exact: true })).toBeVisible()
   await expect(line.getByRole("button", { name: "Update", exact: true })).toBeVisible()
   await expect(back(page)).toHaveAttribute("href", "/packages")
 
@@ -101,7 +106,9 @@ test("the description and dependencies arrive before the manual and file list", 
     return route.fallback()
   })
   await page.goto("/packages/nginx")
-  await expect(identity(page)).toContainText("small, powerful, scalable web/proxy server")
+  await expect(
+    page.getByText("small, powerful, scalable web/proxy server", { exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole("link", { name: "Open libc6", exact: true })).toBeVisible()
   await expect(page.getByText("Reading the file list…")).toBeVisible()
   expect(identities).toBe(1)
@@ -328,7 +335,8 @@ test("a name a path cannot hold bare opens its page", async ({ page }) => {
   await link.click()
   await expect(page).toHaveURL(/\/packages\/g%2B%2B-13$/)
   await expect(identity(page)).toContainText("g++-13")
-  await expect(identity(page)).toContainText("GNU C++ compiler")
+  await expect(identity(page)).not.toContainText("GNU C++ compiler")
+  await expect(page.getByText("GNU C++ compiler", { exact: true })).toBeVisible()
   expect(asked).toContain("/api/v1/packages/g%2B%2B-13")
   expect(asked).toContain("/api/v1/packages/g%2B%2B-13/usage")
 
@@ -624,6 +632,13 @@ test("on a phone the package keeps its way back and actions in reach", async ({ 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/packages/nginx")
   await expect(identity(page)).toContainText("Installed")
+  const versions = identity(page).locator("[data-slot=package-versions]")
+  await expect(versions).toContainText("1.24.0-2ubuntu7.1")
+  await expect(versions.getByText("1.24.0-2ubuntu7", { exact: true }).first()).toBeInViewport({
+    ratio: 1,
+  })
+  await expect(versions.getByText(".1", { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(identity(page)).not.toContainText("small, powerful")
   await expect(rail(page)).toBeHidden()
   for (const control of [
     back(page),

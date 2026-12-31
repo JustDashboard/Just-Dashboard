@@ -247,7 +247,7 @@ export function QueryBar({
                     inputMode="numeric"
                     value={draft[option.field]}
                     placeholder={option.placeholder}
-                    className="numeric h-9 bg-surface-sunken px-2 font-mono shadow-none sm:h-8 sm:text-xs dark:bg-surface-sunken"
+                    className="numeric h-9 px-2 font-mono sm:h-8 sm:text-xs"
                     onChange={(event) => set(option.field, event.target.value)}
                   />
                 ) : (

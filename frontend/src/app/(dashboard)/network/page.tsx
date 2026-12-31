@@ -5,7 +5,15 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Fact, FactLine } from "@/components/fact-line"
-import { ArrowDown, ArrowUp, Crosshair, Globe, RefreshClockwise, Wrench } from "@/components/icons"
+import {
+  ArrowDown,
+  ArrowUp,
+  Crosshair,
+  Globe,
+  RefreshClockwise,
+  Topology as NetworkMark,
+  Wrench,
+} from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
 import type { NetworkLink, NetworkOverview } from "@/lib/types"
@@ -19,7 +27,6 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { TileTrend } from "@/components/sparkline"
 import { IdentityHeader } from "@/components/identity-header"
 import { ChartPanel } from "@/components/chart-panel"
 import { NetworkFact } from "@/components/client-mark"
@@ -40,12 +47,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useViewState } from "@/lib/view-state"
-import {
-  lastValues,
-  sumSeries,
-  useLiveTraffic,
-  type LiveTraffic,
-} from "@/components/network/use-live-traffic"
+import { sumSeries, useLiveTraffic, type LiveTraffic } from "@/components/network/use-live-traffic"
 import { deviceHref } from "@/components/network/interfaces/device-facts"
 import { axisRate, formatRate, RX, TX } from "@/components/in-out"
 
@@ -79,9 +81,8 @@ const FIRST_VISIT: Shape = { outside: 3, inside: 3, facts: 36 }
  * it (the internet, the tailnet, every tunnel) and the networks it is the
  * gateway of, each a line with its address and what it carries; under it the
  * paths traffic is taking through it, from connection tracking; what the
- * uplink receives and sends, each a line with its last fifteen minutes; that
- * quarter of an hour as a chart whose selection lists the devices that
- * carried it; and each family's way out.
+ * uplink receives and sends; that quarter of an hour as a chart whose
+ * selection lists the devices that carried it; and each family's way out.
  *
  * The topology was a wiring picture until 0.9.22 (#721): the same facts on
  * nodes joined by wires that moved with each device's bytes.
@@ -327,7 +328,7 @@ function NetworkIdentity({
     return (
       <IdentityHeader
         label="About the network"
-        fallback={Globe}
+        fallback={NetworkMark}
         title={
           failed ? (
             "Network"
@@ -372,7 +373,7 @@ function NetworkIdentity({
   return (
     <IdentityHeader
       label="About the network"
-      fallback={Globe}
+      fallback={NetworkMark}
       title={
         <span className="truncate font-mono">
           {(v4 ?? v6)?.replace(/\/\d+$/, "") ?? overview.hostname ?? "No public address"}
@@ -462,13 +463,12 @@ function speed(mbps: number) {
 
 /**
  * What the uplink receives and sends, each a line: its mark on the measure's
- * own hue, the rate as it is read every two seconds, and its last fifteen
- * minutes at the line's end. Each is the way to the uplink's own page. Before
- * the first read the lines stand in their place and say they are waiting.
+ * own hue and the rate as it is read every two seconds. Each is the way to the
+ * uplink's own page. Before the first read the lines stand in their place and
+ * say they are waiting.
  */
 function Readings({ links, live }: { links?: NetworkLink[]; live: LiveTraffic }) {
   const uplinks = (links ?? []).filter((l) => l.uplink)
-  const uplinkSeries = sumSeries(uplinks.map((l) => live.series[l.name] ?? []))
   const rx = uplinks.reduce((n, l) => n + l.rxRate, 0)
   const tx = uplinks.reduce((n, l) => n + l.txRate, 0)
   const href = uplinks[0] ? deviceHref(uplinks[0].name) : undefined
@@ -503,15 +503,6 @@ function Readings({ links, live }: { links?: NetworkLink[]; live: LiveTraffic })
             }
             name="In"
             hint={uplinks.length > 0 ? `from the internet · ${names}` : waiting}
-            trend={
-              uplinks.length > 0 && (
-                <TileTrend
-                  values={lastValues(uplinkSeries, "rx")}
-                  color={IN}
-                  label="Received through the uplink over the last fifteen minutes"
-                />
-              )
-            }
           >
             {uplinks.length > 0 ? (
               <>
@@ -530,15 +521,6 @@ function Readings({ links, live }: { links?: NetworkLink[]; live: LiveTraffic })
             }
             name="Out"
             hint={uplinks.length > 0 ? `to the internet · ${names}` : waiting}
-            trend={
-              uplinks.length > 0 && (
-                <TileTrend
-                  values={lastValues(uplinkSeries, "tx")}
-                  color={OUT}
-                  label="Sent through the uplink over the last fifteen minutes"
-                />
-              )
-            }
           >
             {uplinks.length > 0 ? (
               <>

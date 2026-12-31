@@ -14,17 +14,19 @@ import { risen } from "./risen"
  * behind a menu.
  */
 
-const PAGES: { name: string; path: string; ready: string | RegExp }[] = [
+// An exposure or an unread file leads the one line on a phone. Counts further
+// along are still reported on the page, but can be outside the header.
+const PAGES: { name: string; path: string; ready: string | RegExp; phone?: RegExp }[] = [
   { name: "the overview", path: "/proxy", ready: /^up \d/ },
   { name: "Alerts", path: "/proxy/alerts", ready: "No rules on" },
-  { name: "Streams", path: "/proxy/streams", ready: /forwards?$/ },
+  { name: "Streams", path: "/proxy/streams", ready: /forwards?$/, phone: /2 open to anyone$/ },
   { name: "Ports", path: "/proxy/ports", ready: /listening$/ },
   { name: "Certificates", path: "/proxy/certificates", ready: /certificates?$/ },
   { name: "the TLS report", path: "/proxy/tls?domain=app.example.com", ready: /^grade / },
   { name: "TLS for every site", path: "/proxy/tls?view=fleet", ready: /names?$/ },
   { name: "the request tester", path: "/proxy/tls?tool=request", ready: "Nothing sent" },
   { name: "Traffic", path: "/proxy/traffic", ready: "last hour" },
-  { name: "Configuration", path: "/proxy/config", ready: /folders?$/ },
+  { name: "Configuration", path: "/proxy/config", ready: /folders?$/, phone: /7 read, 3 not$/ },
   { name: "Tunnel", path: "/proxy/tunnel", ready: /edge connections?$/ },
 ]
 
@@ -63,11 +65,16 @@ for (const width of [1280, 390]) {
     await mockSection(page)
     const titles = new Set<string>()
     const tiles = new Set<number>()
-    for (const { name, path, ready } of PAGES) {
+    for (const { name, path, ready, phone } of PAGES) {
       await test.step(name, async () => {
         await page.goto(path)
         const identity = page.locator("[data-slot='host-identity']").first()
-        await expect(identity.getByText(ready).first()).toBeVisible()
+        if (phone && width < 640) {
+          await expect(identity.getByText(ready).first()).toBeAttached()
+          await expect(identity.getByText(phone)).toBeVisible()
+        } else {
+          await expect(identity.getByText(ready).first()).toBeVisible()
+        }
         await expect(identity, name).toHaveAttribute("data-layout", "project")
         // Nothing stands over the line: no way back, no row of buttons.
         await expect(page.locator("[data-slot='page-context']"), name).toHaveCount(0)

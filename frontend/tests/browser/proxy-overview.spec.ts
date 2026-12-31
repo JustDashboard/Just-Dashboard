@@ -317,6 +317,12 @@ test("on a phone a card says its state under its name, and nothing runs off the 
     api.getByText("Not answering", { exact: true }).filter({ visible: true }),
   ).toBeVisible()
   await expect(api).toContainText("api · production")
+  await expect(api.getByText("TLS · 12 days left", { exact: true })).toBeVisible()
+  const legacy = cards.filter({ hasText: "legacy.example.com" })
+  await expect(legacy.getByText("Serving", { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(
+    legacy.getByText("Plain HTTP", { exact: true }).filter({ visible: true }),
+  ).toBeVisible()
   await expect(api.locator("[data-site-reading=state]")).toBeHidden()
   await expect(api.locator("[data-site-reading=hour]")).toBeHidden()
   await risen(page)
@@ -357,7 +363,7 @@ test("the certificates that want the reader first stand beside what was changed"
   await page.goto("/proxy")
 
   const certificates = section(page, "Certificates")
-  const rows = certificates.locator("[data-slot=row]")
+  const rows = certificates.locator("[data-slot=choice-row]")
   await expect(rows).toHaveCount(5)
   await expect(certificates.locator("[data-slot=panel-count]")).toHaveText("1 expiring")
   // The engine's line says the same of them: it read "1 not valid" over a
@@ -380,7 +386,7 @@ test("the certificates that want the reader first stand beside what was changed"
   await expect(changes.filter({ hasText: "api.example.com" })).toContainText("Failed · 409")
   // A change is dated to the minute, not the second.
   await expect(changes.nth(0).getByText("14m ago", { exact: true })).toBeVisible()
-  // The two lists are drawn as one kind of row: a change stands level with
+  // A read-only change stays level with the clickable destination for
   // the certificate beside it (a mono name stood 2px over the line it was in).
   await risen(page)
   const tops = (rows: typeof changes) =>
@@ -402,7 +408,7 @@ test("an account that only reads has no changes to read, and the certificates ta
   const asked: string[] = []
   page.on("request", (request) => asked.push(new URL(request.url()).pathname))
   await page.goto("/proxy")
-  await expect(section(page, "Certificates").locator("[data-slot=row]")).toHaveCount(5)
+  await expect(section(page, "Certificates").locator("[data-slot=choice-row]")).toHaveCount(5)
   await expect(page.getByRole("heading", { name: "Recent changes" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Check upstreams" })).toHaveCount(0)
   expect(asked.filter((path) => path.startsWith("/api/v1/audit"))).toEqual([])

@@ -5,7 +5,8 @@ import Link from "next/link"
 import { useMemo } from "react"
 import { useParams, useSearchParams } from "next/navigation"
 import { ApiError, get } from "@/lib/api"
-import { plural, relativeTime } from "@/lib/format"
+import { plural } from "@/lib/format"
+import { Ago } from "@/components/ago"
 import { flowOwnerName, type FlowReport } from "@/lib/network/flows"
 import { foldHistoricalFlows, hourBounds, type ContainerTrafficDetail } from "@/lib/network/traffic"
 import { usePoll } from "@/hooks/use-poll"
@@ -24,9 +25,10 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
+import { NETWORK_ROW, TRANSFER_TOTALS } from "@/components/network/reading-layout"
 import { containerHref, containerWindow, trafficHref } from "./address"
 import { DetailPage } from "@/components/detail-page"
-import { FactGroups, FactRowHeld } from "./facts"
+import { facts } from "@/components/fact-line"
 import { WINDOW_WORDS, spanFromParams, type RecordedWindow } from "./span"
 import { decodeSegment } from "@/lib/route-params"
 import { axisRate, formatRate, InOut, inOutSeries } from "@/components/in-out"
@@ -144,35 +146,24 @@ function ContainerHeader({
           }
           facts={
             d ? (
-              <FactGroups
-                groups={[
-                  [
-                    <span key="image">
-                      <span className="font-mono">{d.image ?? "image unknown"}</span>
-                    </span>,
-                    <span key="service">
-                      <span className={d.project ? "font-mono" : undefined}>{service}</span>
-                    </span>,
-                  ],
-                  [
-                    d.networks.length > 0 && (
-                      <span key="networks">
-                        on <span className="font-mono">{d.networks.join(", ")}</span>
-                      </span>
-                    ),
-                    <span key="seen">
-                      last sample {relativeTime(new Date(d.lastSeen * 1000).toISOString())}
-                    </span>,
-                  ],
-                ]}
-              />
+              facts([
+                <span key="image">
+                  <span className="font-mono">{d.image ?? "image unknown"}</span>
+                </span>,
+                <span key="service">
+                  <span className={d.project ? "font-mono" : undefined}>{service}</span>
+                </span>,
+
+                d.networks.length > 0 && (
+                  <span key="networks">
+                    on <span className="font-mono">{d.networks.join(", ")}</span>
+                  </span>
+                ),
+              ])
             ) : missing ? (
               <span>Nothing recorded in {WINDOW_WORDS[range]}</span>
             ) : (
-              <>
-                <TextShimmer>Reading the recorded traffic…</TextShimmer>
-                <FactRowHeld />
-              </>
+              <TextShimmer>Reading the recorded traffic…</TextShimmer>
             )
           }
           command={
@@ -265,7 +256,7 @@ function ContainerBody({
           it): one height before and after the samples land. */}
       <div
         data-slot="container-chart"
-        className="flex min-h-[407px] min-w-0 flex-col sm:min-h-[391px]"
+        className="flex min-h-[407px] min-w-0 flex-col md:min-h-[391px]"
       >
         <ChartPanel
           plain
@@ -276,14 +267,15 @@ function ContainerBody({
           format={formatRate}
           axisFormat={axisRate}
           showPeaks={false}
+          lastLabel="Last average"
           height={CHART_HEIGHT}
           note={d ? "Nothing recorded for this container in this window." : "Reading the samples…"}
           footer={
-            // Two lines on a phone and one from `sm`, in every state, so
-            // the first answer fills the line instead of adding it.
+            // The plot averages each bucket. The separate rate comes from
+            // the last two samples, which may be older than this window's end.
             <p
               aria-label={`What ${name} moved`}
-              className="numeric flex flex-col gap-x-2 text-hint text-muted-foreground sm:flex-row"
+              className="numeric @container/totals flex flex-col flex-wrap gap-x-2 text-hint text-muted-foreground md:flex-row"
             >
               {d ? (
                 <>
@@ -293,19 +285,28 @@ function ContainerBody({
                       tx={d.txBytes}
                       unit="bytes"
                       plain
-                      className="text-foreground"
+                      className={`text-foreground ${TRANSFER_TOTALS}`}
                     />{" "}
                     in {WINDOW_WORDS[range]}
                   </span>{" "}
-                  <span className="max-sm:hidden">·</span>{" "}
-                  <span>
-                    now <InOut rx={d.rxRate} tx={d.txRate} unit="rate" plain />
+                  <span className="max-md:hidden">·</span>{" "}
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    <span>
+                      Latest sample{" "}
+                      {d.lastSeen > 0 ? <Ago at={d.lastSeen * 1000} /> : "time unknown"}
+                    </span>{" "}
+                    <InOut rx={d.rxRate} tx={d.txRate} unit="rate" className={TRANSFER_TOTALS} />
+                    <Explain label="How the traffic rates differ">
+                      The chart averages each interval. The sample rate uses the two newest
+                      readings. The server reports zero if it has only one reading or the latest is
+                      too old.
+                    </Explain>
                   </span>
                 </>
               ) : (
                 <>
                   <span>&nbsp;</span>
-                  <span className="sm:hidden">&nbsp;</span>
+                  <span className="md:hidden">&nbsp;</span>
                 </>
               )}
             </p>
@@ -361,11 +362,16 @@ function ContainerBody({
           ) : peers.length === 0 ? (
             <EmptyNote>No retained socket of this container in the window.</EmptyNote>
           ) : (
-            <RowList>
+            <RowList className="@container/rows">
               {peers.slice(0, 20).map((p) => (
                 <Row
+                  className={`@container/totals ${NETWORK_ROW}`}
                   key={p.address}
-                  title={<span className="font-mono">{p.address}</span>}
+                  title={
+                    <span className="font-mono @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
+                      {p.address}
+                    </span>
+                  }
                   subtitle={`${p.protocols.join(", ")} · ports ${p.localPorts.join(", ")} · ${plural(p.sockets, "socket row")}`}
                   trailing={
                     // UDP has no byte counters: said as a word, not as a coloured figure.
@@ -373,7 +379,12 @@ function ContainerBody({
                       <span className="text-hint text-muted-foreground">not counted</span>
                     ) : (
                       // In the chart's units, so the page says its bytes one way.
-                      <InOut rx={p.rxBytes} tx={p.txBytes} unit="bytes" />
+                      <InOut
+                        rx={p.rxBytes}
+                        tx={p.txBytes}
+                        unit="bytes"
+                        className={TRANSFER_TOTALS}
+                      />
                     )
                   }
                 />

@@ -10,30 +10,22 @@ import {
 } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { GitHubConnection, GitHubInstallation, GitHubProfile } from "@/lib/github-types"
-import { cn } from "@/lib/utils"
+import { PanelHeader } from "@/components/panel"
 import { ForgeFace } from "@/components/git/marks"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { blogHref, blogWords } from "@/components/github/home/model"
 
-/**
- * The connected account, as the head of a GitHub profile's left column: its
- * face, its name over its login, its bio, the people around it and where it
- * is, each fact only when GitHub has it.
- *
- * Above the calendar the face and name share a row and the facts take
- * one line, leaving the year in view.
- */
-export function ProfileColumn({
+/** The name, face and login already stand on the page's identity line. */
+export function ProfileDetails({
   connection,
   profile,
-  className,
+  loading,
 }: {
   connection: GitHubConnection
   profile?: GitHubProfile
-  className?: string
+  loading: boolean
 }) {
-  const name = profile?.name ?? connection.name
   const blog = blogHref(profile?.blog)
   const facts: { key: string; icon: typeof Users; node: React.ReactNode }[] = []
   if (profile?.company)
@@ -49,7 +41,7 @@ export function ProfileColumn({
           href={blog}
           target="_blank"
           rel="noopener noreferrer"
-          className="truncate rounded-sm text-foreground focus-ring hover:underline"
+          className="rounded-sm text-foreground focus-ring hover:underline"
         >
           {blogWords(blog)}
         </a>
@@ -60,80 +52,37 @@ export function ProfileColumn({
     <aside
       aria-label={`@${connection.login} on GitHub`}
       data-slot="github-profile"
-      className={cn("flex min-w-0 flex-col gap-4 @6xl/github:gap-5", className)}
+      className="min-w-0"
     >
-      <div className="flex min-w-0 items-center gap-4 @6xl/github:flex-col @6xl/github:items-start">
-        <a
-          href={profile?.htmlUrl ?? connection.htmlUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`@${connection.login} on GitHub`}
-          className="shrink-0 rounded-full focus-ring"
-        >
-          <ForgeFace
-            login={connection.login}
-            provider="github"
-            account
-            className="size-16 border border-hairline sm:size-20 @6xl/github:size-28"
-          />
-        </a>
-        <div className="min-w-0 space-y-0.5">
-          {name && (
-            <p className="truncate text-lg leading-6 font-semibold tracking-tight">{name}</p>
+      <PanelHeader title="Profile" plain />
+      {profile ? (
+        <div className="flex min-w-0 flex-col gap-2 text-body leading-5 text-muted-foreground">
+          {profile.bio && (
+            <p className="text-pretty wrap-anywhere text-foreground">{profile.bio}</p>
           )}
-          <p
-            className={cn(
-              "truncate font-mono text-muted-foreground",
-              name ? "text-body" : "text-lg leading-6 text-foreground",
-            )}
-          >
-            {connection.login}
+          <p className="numeric flex min-w-0 items-center gap-2">
+            <Users aria-hidden className="size-4 shrink-0" />
+            <span>
+              <span className="font-medium text-foreground">{profile.followers}</span>{" "}
+              {profile.followers === 1 ? "follower" : "followers"} ·{" "}
+              <span className="font-medium text-foreground">{profile.following}</span> following
+            </span>
           </p>
+          {facts.map(({ key, icon: Glyph, node }) => (
+            <p key={key} className="flex min-w-0 items-center gap-2">
+              <Glyph aria-hidden className="size-4 shrink-0" />
+              <span className="min-w-0 wrap-anywhere">{node}</span>
+            </p>
+          ))}
         </div>
-      </div>
-
-      {/* Reserve a line of facts and two of bio when the calendar is
-          below the profile so it holds its place as the read lands (§11). */}
-      <div className="flex min-w-0 flex-col gap-2 @max-6xl/github:h-17 @6xl/github:gap-5">
-        {profile ? (
-          <>
-            {profile.bio && (
-              <p className="text-body leading-5 text-pretty @max-6xl/github:order-last @max-6xl/github:line-clamp-2">
-                {profile.bio}
-              </p>
-            )}
-            <div className="flex min-w-0 gap-x-4 gap-y-2 text-body leading-5 text-muted-foreground @max-6xl/github:h-5 @max-6xl/github:overflow-hidden @6xl/github:flex-col">
-              <p className="numeric flex shrink-0 items-center gap-2">
-                <Users aria-hidden className="size-4 shrink-0" />
-                <span>
-                  <span className="font-medium text-foreground">{profile.followers}</span>{" "}
-                  {profile.followers === 1 ? "follower" : "followers"} ·{" "}
-                  <span className="font-medium text-foreground">{profile.following}</span> following
-                </span>
-              </p>
-              {/* A phone's one line holds the people and the first fact; the
-                  rest, cut to a letter each, said nothing there. */}
-              {facts.map(({ key, icon: Glyph, node }, index) => (
-                <p
-                  key={key}
-                  className={cn(
-                    "flex max-w-full min-w-0 items-center gap-2",
-                    index > 0 && "@max-2xl/github:hidden",
-                  )}
-                >
-                  <Glyph aria-hidden className="size-4 shrink-0" />
-                  <span className="min-w-0 truncate">{node}</span>
-                </p>
-              ))}
-            </div>
-          </>
-        ) : (
-          <div className="space-y-2" aria-hidden>
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-5 w-28" />
-          </div>
-        )}
-      </div>
+      ) : loading ? (
+        <div className="space-y-2" aria-hidden>
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-5 w-28" />
+        </div>
+      ) : (
+        <p className="text-body text-muted-foreground">Profile details unavailable.</p>
+      )}
     </aside>
   )
 }
@@ -142,21 +91,18 @@ export function ProfileColumn({
  * What the App can reach for this account: each installation as the face of
  * the account it is on, its login, and all or selected repositories, with
  * where that is changed on GitHub. Installing on another account and reading
- * the access again close it. It follows the profile in the side column
- * and moves to the foot of the page when the profile sits above the year.
+ * the access again close it.
  */
 export function AccessList({
   connection,
   installUrl,
   refreshing,
   onRefresh,
-  className,
 }: {
   connection: GitHubConnection
   installUrl?: string
   refreshing: boolean
   onRefresh: () => void
-  className?: string
 }) {
   const count = connection.installations.length
   return (
@@ -164,14 +110,9 @@ export function AccessList({
       role="group"
       aria-label="What the App can reach"
       data-slot="github-access"
-      className={cn("min-w-0 space-y-2 border-t border-hairline pt-4", className)}
+      className="min-w-0"
     >
-      <h2 className="flex items-baseline justify-between gap-2 text-body font-semibold">
-        Reaches
-        <span className="numeric text-hint font-normal text-muted-foreground">
-          {plural(count, "account")}
-        </span>
-      </h2>
+      <PanelHeader title="App access" count={plural(count, "account")} plain />
       {count === 0 ? (
         <p className="text-body text-muted-foreground">Not installed on any account yet</p>
       ) : (
@@ -181,7 +122,7 @@ export function AccessList({
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-1 pt-1">
+      <div className="flex flex-wrap items-center gap-1 pt-3">
         {installUrl && (
           <Button size="xs" variant="ghost" asChild>
             <a href={installUrl} target="_blank" rel="noreferrer">

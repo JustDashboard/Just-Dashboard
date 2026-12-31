@@ -25,6 +25,32 @@ test.beforeEach(async ({ page }) => {
   await mockWorkbench(page)
 })
 
+test.describe("saved destinations on a touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("a path or bucket and the job identify the choice before Archives and Review", async ({
+    page,
+  }) => {
+    const state = await mockImport(page)
+    await page.goto("/backups/import")
+    const flow = importPage(page)
+    const cards = flow.locator("[data-slot=choice-row]")
+    await expect(cards.filter({ hasText: "Nginx configuration" })).toContainText(
+      "/var/backups/just-dashboard · Nginx configuration",
+    )
+    const bucket = cards.filter({ hasText: "Databases nightly" })
+    await expect(bucket).toContainText("operator-backups/db · Databases nightly")
+    await bucket.tap()
+    await expect(flow.locator("[aria-current=step]")).toHaveText("Archives")
+    await expect(flow.getByRole("button", { name: /^Import \d+ archive/ })).toHaveCount(0)
+    await flow.getByRole("button", { name: "Review all 2" }).tap()
+    await expect(flow.locator("[aria-current=step]")).toHaveText("Review")
+    await expect(flow.getByRole("button", { name: "Import 2 archives" })).toBeEnabled()
+    expect(state.catalogueBodies).toEqual([{ jobId: 2 }])
+    expect(state.importBodies).toEqual([])
+  })
+})
+
 test("a fresh server reads a destination's catalogue, grouped by server and job, and imports a job's history", async ({
   page,
 }) => {
@@ -134,6 +160,7 @@ test("a destination typed in is read with its keys, and a copy can be kept here"
   await flow.getByLabel("Secret access key").fill("old-secret")
   await read.click()
   await expect(flow.getByTestId("backup-catalogue")).toBeVisible()
+  await expect(flow.locator("[aria-current=step]")).toHaveText("Archives")
   expect(state.catalogueBodies).toEqual([
     {
       targetKind: "s3",
@@ -148,6 +175,7 @@ test("a destination typed in is read with its keys, and a copy can be kept here"
   ])
   const one = flow.getByRole("button", { name: /^Review the archive of / }).first()
   await one.click()
+  await expect(flow.locator("[aria-current=step]")).toHaveText("Review")
   const keep = flow.getByRole("switch", { name: "Keep a copy of each archive on this server" })
   await keep.click()
   const folder = flow.getByLabel("Copy into")

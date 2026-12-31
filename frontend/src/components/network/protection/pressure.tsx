@@ -210,7 +210,7 @@ export function ConnectionTable({
             {b ? (
               <RankList items={ranks(rank.of(b), rank.mono)} emptyLabel="Nothing tracked" />
             ) : (
-              <RankSkeleton rows={3} />
+              <RankSkeleton rows={3} pressable={false} />
             )}
           </section>
         ))}

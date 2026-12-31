@@ -68,7 +68,6 @@ export function PurposePicker({
         return (
           <PurposeCard
             key={purpose.key}
-            size="row"
             purpose={purpose}
             selected={on}
             onSelect={() => onChange(pressPurpose(purpose.key, hidden, offered))}

@@ -52,14 +52,9 @@ import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
+import { ListToolbar } from "@/components/toolbar"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
@@ -274,6 +269,64 @@ export function ControlCenter() {
     />
   )
 
+  const effectiveGrouping = grouping === "environment" && !hasEnvironments ? "place" : grouping
+  const groupingOptions = GROUPINGS.filter(
+    (option) => option.value !== "environment" || hasEnvironments || grouping === "environment",
+  )
+  // Keep the controls in place during the fleet check. At large text sizes
+  // each selector needs the full line for its selected value.
+  const filters = (
+    <ListToolbar
+      className="@container max-sm:flex-col max-sm:items-stretch"
+      search={
+        <SearchInput
+          disabled={!fleetReady}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Filter databases"
+          aria-label="Filter databases"
+          className="min-w-0 flex-1 sm:max-w-sm"
+        />
+      }
+      sort={
+        <div className="grid min-w-0 grid-cols-2 gap-2 max-sm:w-full sm:flex sm:flex-wrap @max-3xs:grid-cols-1">
+          <Select
+            value={sort}
+            onValueChange={(value) => setSort(value as FleetSort)}
+            size="sm"
+            aria-label="Sort databases"
+            disabled={!fleetReady}
+            className="max-sm:w-full max-sm:gap-1 max-sm:has-[>svg]:px-2 sm:min-w-36"
+            leading={<span className="text-muted-foreground max-sm:hidden">Sort:</span>}
+            align="end"
+          >
+            {SORTS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </Select>
+          <Select
+            value={effectiveGrouping}
+            onValueChange={(value) => setGrouping(value as FleetGrouping)}
+            size="sm"
+            aria-label="Group databases"
+            disabled={!fleetReady}
+            className="max-sm:w-full max-sm:gap-1 max-sm:has-[>svg]:px-2 sm:min-w-36"
+            leading={<span className="text-muted-foreground max-sm:hidden">Group:</span>}
+            align="end"
+          >
+            {groupingOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </Select>
+        </div>
+      }
+    />
+  )
+
   if (!fleet.data) {
     const saved = engineFilter || query ? [] : connections
     return (
@@ -282,6 +335,7 @@ export function ControlCenter() {
         {opening(fleet.error ? "Database health unavailable" : "Reading the databases…")}
         <LoadingFleet
           saved={saved}
+          filters={filters}
           error={fleet.error}
           onRetry={fleet.refresh}
           engineFor={engineFor}
@@ -358,7 +412,6 @@ export function ControlCenter() {
 
   const narrowed = engineFilter !== "" || query !== ""
   const clear = () => address.set({ show: null, engine: null, q: null })
-  const effectiveGrouping = grouping === "environment" && !hasEnvironments ? "place" : grouping
   const groups = groupFleet(shown, effectiveGrouping, (entry) => engineFor(entry).label)
   const position = new Map(shown.map((entry, index) => [entry.id, index]))
 
@@ -399,9 +452,6 @@ export function ControlCenter() {
   const showEngineChips =
     engines.length > 1 &&
     (entries.length >= 6 || engineFilter !== "" || engines.some((e) => e.count > 1))
-  const groupingOptions = GROUPINGS.filter(
-    (option) => option.value !== "environment" || hasEnvironments || grouping === "environment",
-  )
 
   return (
     <Page rise ref={page}>
@@ -442,46 +492,7 @@ export function ControlCenter() {
         }
       >
         <div className="flex min-w-0 flex-col gap-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <SearchInput
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter databases"
-              aria-label="Filter databases"
-              className="min-w-0 flex-1 sm:max-w-sm"
-            />
-            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
-              <Select value={sort} onValueChange={(value) => setSort(value as FleetSort)}>
-                <SelectTrigger size="sm" aria-label="Sort databases" className="min-w-36">
-                  <span className="text-muted-foreground">Sort:</span>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {SORTS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select
-                value={effectiveGrouping}
-                onValueChange={(value) => setGrouping(value as FleetGrouping)}
-              >
-                <SelectTrigger size="sm" aria-label="Group databases" className="min-w-36">
-                  <span className="text-muted-foreground">Group:</span>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {groupingOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          {filters}
           {showEngineChips && (
             <ChipStrip role="group" aria-label="Narrow the databases">
               <FilterChip
@@ -560,12 +571,14 @@ export function ControlCenter() {
  */
 function LoadingFleet({
   saved,
+  filters,
   error,
   onRetry,
   engineFor,
   onFocus,
 }: {
   saved: DbConnection[]
+  filters: React.ReactNode
   error?: Error
   onRetry: () => void
   engineFor: (conn: DbConnection) => Engine
@@ -579,19 +592,11 @@ function LoadingFleet({
         <FleetProtectionLoading />
       )}
       {(!error || saved.length > 0) && (
-        <Section title="All databases">
-          {!error && (
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <SearchInput
-                value=""
-                onChange={() => {}}
-                placeholder="Filter databases"
-                aria-label="Filter databases"
-                disabled
-                className="min-w-0 flex-1 sm:max-w-sm"
-              />
-            </div>
-          )}
+        <Section
+          title="All databases"
+          actions={!error && <Skeleton aria-hidden className="h-8 w-32 pointer-coarse:h-10" />}
+        >
+          {!error && filters}
           <div
             role={error ? "group" : "status"}
             aria-label={error ? "Saved databases" : "Loading databases"}

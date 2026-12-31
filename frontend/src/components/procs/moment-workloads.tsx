@@ -54,7 +54,7 @@ export function MomentWorkloads({
   const recording = read.data?.recording ?? true
   const sampled = moment?.ts ? Date.parse(moment.ts) : null
   return (
-    <Panel data-slot="moment-workloads">
+    <Panel framed data-slot="moment-workloads">
       {/* The strip above says the pinned instant; this says when the sample
           the table reads was taken, which is the nearest one and can be a
           few seconds off. Two full timestamps side by side read as a

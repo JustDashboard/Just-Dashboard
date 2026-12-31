@@ -1,6 +1,6 @@
 import { RotateClockwise } from "@/components/icons"
 import { Logo } from "@/components/logo"
-import { Well } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 
 /**
@@ -10,15 +10,11 @@ import { Button } from "@/components/ui/button"
  * plain Ground. Nothing in it reads a provider, because `global-error` has none.
  */
 export function StandaloneState({
-  eyebrow,
   title,
-  description,
   children,
   actions,
 }: {
-  eyebrow: string
   title: string
-  description: string
   children?: React.ReactNode
   actions: React.ReactNode
 }) {
@@ -26,15 +22,9 @@ export function StandaloneState({
     <div data-slot="standalone-state" className="flex min-h-svh flex-col bg-ground">
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-4 py-6 sm:px-6 sm:py-10">
         <Logo size="md" />
-        <div className="space-y-1.5">
-          <p className="eyebrow">{eyebrow}</p>
-          <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
-            {title}
-          </h1>
-          <p className="text-body leading-relaxed text-pretty text-muted-foreground">
-            {description}
-          </p>
-        </div>
+        <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
+          {title}
+        </h1>
         {children}
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
       </main>
@@ -43,31 +33,48 @@ export function StandaloneState({
 }
 
 /**
- * The window a render error above the shell leaves, for `error.tsx` and
- * `global-error.tsx`. The way out is a real navigation rather than a router
- * link: whatever threw may be the layout a link would land back in, and a full
- * load is the one thing that starts all of it again.
+ * All render boundaries keep the diagnostic and retry. When the shell is
+ * gone, offer a full navigation too: a router link could reuse the layout
+ * that failed.
  */
 export function RenderFailure({
   error,
   reset,
+  inShell = false,
 }: {
   error: Error & { digest?: string }
   reset: () => void
+  inShell?: boolean
 }) {
+  const title = "The dashboard couldn’t display this page"
+  const retry = (
+    <Button size="sm" onClick={reset}>
+      <RotateClockwise className="size-3.5" />
+      Try again
+    </Button>
+  )
+  const diagnostic = (
+    <Well className="wrap-anywhere whitespace-pre-wrap">
+      {error.message}
+      {error.digest ? `\n\ndigest: ${error.digest}` : ""}
+    </Well>
+  )
+  if (inShell) {
+    return (
+      <Panel plain>
+        <PanelHeader title={title} actions={retry} />
+        <PanelBody>{diagnostic}</PanelBody>
+      </Panel>
+    )
+  }
   return (
     <>
       <title>Something went wrong · Just Dashboard</title>
       <StandaloneState
-        eyebrow="Error"
-        title="The dashboard stopped rendering"
-        description="This is a bug in the dashboard rather than a problem with your server. Trying again is worth one attempt — most of these come from a single bad response that the next request replaces."
+        title={title}
         actions={
           <>
-            <Button size="sm" onClick={reset}>
-              <RotateClockwise className="size-3.5" />
-              Try again
-            </Button>
+            {retry}
             <Button size="sm" variant="outline" asChild>
               {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- see above */}
               <a href="/">Back to the Overview</a>
@@ -75,10 +82,7 @@ export function RenderFailure({
           </>
         }
       >
-        <Well className="whitespace-pre-wrap">
-          {error.message}
-          {error.digest ? `\n\ndigest: ${error.digest}` : ""}
-        </Well>
+        {diagnostic}
       </StandaloneState>
     </>
   )

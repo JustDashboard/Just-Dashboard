@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Code, Connection, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
@@ -44,13 +44,7 @@ import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection } from "@/components/settings/setting-card"
 import { SaveBarProvider } from "@/components/settings/save-bar"
@@ -343,25 +337,16 @@ function PortTaken({
     <>
       {message}.{" "}
       {conflict?.kind === "site" && conflict.site ? (
-        <Link
-          href={`/proxy/sites/${encodeURIComponent(conflict.site)}`}
-          className="underline underline-offset-2"
-        >
+        <TextLink href={`/proxy/sites/${encodeURIComponent(conflict.site)}`}>
           Open the site
-        </Link>
+        </TextLink>
       ) : conflict?.kind === "stream" ? null : (
-        <Link href="/proxy/ports" className="underline underline-offset-2">
-          See who holds it
-        </Link>
+        <TextLink href="/proxy/ports">See who holds it</TextLink>
       )}
       {suggest ? (
         <>
           {" "}
-          <button
-            type="button"
-            onClick={() => onUse(suggest)}
-            className="rounded-sm underline underline-offset-2 focus-ring"
-          >
+          <button type="button" onClick={() => onUse(suggest)} className={INLINE_LINK}>
             Use {suggest}
           </button>
         </>
@@ -493,21 +478,22 @@ function StreamFields({
           info="Sets the port, protocol, UDP mode and a starting allow list for a common service."
           hint={STREAM_PRESETS.find((p) => p.id === draft.preset)?.hint}
         >
-          <Select value={draft.preset} onValueChange={draft.pickPreset}>
-            <SelectTrigger className="w-full" aria-label="Service preset">
-              <SelectValue placeholder="A common service" />
-            </SelectTrigger>
-            <SelectContent>
-              {STREAM_PRESETS.map((p) => (
-                <SelectItem
-                  key={p.id}
-                  value={p.id}
-                  hint={`${protocolLabel(p.protocol)} ${p.listen ?? p.port}${p.restricted ? " · private networks" : ""}`}
-                >
-                  {p.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={draft.preset}
+            onValueChange={draft.pickPreset}
+            className="w-full"
+            aria-label="Service preset"
+            placeholder="A common service"
+          >
+            {STREAM_PRESETS.map((p) => (
+              <SelectItem
+                key={p.id}
+                value={p.id}
+                hint={`${protocolLabel(p.protocol)} ${p.listen ?? p.port}${p.restricted ? " · private networks" : ""}`}
+              >
+                {p.label}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       )}
@@ -639,21 +625,19 @@ function StreamFields({
                     ],
                   })
               }}
+              className="w-full sm:w-44"
+              aria-label="Forward to a container"
+              placeholder="A container"
             >
-              <SelectTrigger className="w-full sm:w-44" aria-label="Forward to a container">
-                <SelectValue placeholder="A container" />
-              </SelectTrigger>
-              <SelectContent>
-                {targets.map((t) => (
-                  <SelectItem
-                    key={t.key}
-                    value={t.key}
-                    hint={`${t.upstream}/${t.protocol}${t.exposed ? " · published on every address" : ""}`}
-                  >
-                    {t.container}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {targets.map((t) => (
+                <SelectItem
+                  key={t.key}
+                  value={t.key}
+                  hint={`${t.upstream}/${t.protocol}${t.exposed ? " · published on every address" : ""}`}
+                >
+                  {t.container}
+                </SelectItem>
+              ))}
             </Select>
           )
         }
@@ -884,7 +868,7 @@ export function StreamForm({
     <SidePanel
       open={open}
       onOpenChange={(o) => !draft.busy && onOpenChange(o)}
-      width="lg"
+      size="lg"
       title={
         <>
           <ProductLogo id={portProduct(draft.spec.listen)} size="sm" fallback={Connection} />
@@ -950,7 +934,7 @@ export function StreamSettings({
   }
   return (
     <SaveBarProvider>
-      <div data-slot="stream-settings" className="settings-column space-y-8 pb-20">
+      <div data-slot="stream-settings" className="settings-column space-y-8 pb-(--form-foot)">
         <div className="space-y-4 empty:hidden">
           <StreamNotices draft={draft} onRaw={onRaw} />
         </div>

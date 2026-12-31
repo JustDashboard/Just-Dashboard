@@ -27,8 +27,8 @@ export function AssistantOff({
 }: {
   settings: AssistantSettings | undefined
   onSetUp: () => void
-  /** What it would do here, once it is on. */
-  what: string
+  /** A capability after the provider list, or the page's complete setup prompt. */
+  what: string | { prompt: string }
   /** The settings could not be read: the state says so, and its button asks again. */
   failed?: { onRetry: () => void; retrying?: boolean }
   className?: string
@@ -71,20 +71,24 @@ export function AssistantOff({
         icon={Sparkles}
         title="The assistant is off"
         description={
-          admin
-            ? `Choose who answers it — Claude, OpenAI, Gemini, OpenRouter or a model of your own — and ${what}`
-            : "An administrator turns it on by choosing who answers it."
+          !admin
+            ? "An administrator turns it on by choosing who answers it."
+            : typeof what === "string"
+              ? `Choose who answers it — Claude, OpenAI, Gemini, OpenRouter or a model of your own — and ${what}`
+              : what.prompt
         }
         action={
           admin && (
             <div className="flex flex-col items-center gap-3">
-              <span aria-hidden className="flex items-center gap-2 opacity-90">
-                {PROVIDERS.map((id) => (
-                  <ProductGlyph key={id} id={id} className="size-5" />
-                ))}
-              </span>
-              <Button size="sm" onClick={onSetUp}>
-                Set up the assistant
+              {typeof what === "string" && (
+                <span aria-hidden className="flex items-center gap-2 opacity-90">
+                  {PROVIDERS.map((id) => (
+                    <ProductGlyph key={id} id={id} className="size-5" />
+                  ))}
+                </span>
+              )}
+              <Button size="sm" aria-label="Set up the assistant" onClick={onSetUp}>
+                {typeof what === "string" ? "Set up the assistant" : "Set up"}
               </Button>
             </div>
           )

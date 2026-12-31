@@ -109,6 +109,31 @@ export function isComposingKey(event: Pick<KeyboardEvent, "isComposing" | "keyCo
   return event.isComposing || event.keyCode === 229
 }
 
+// Radix decides dismissal during document capture. Only a press we held for
+// the search field may still clear it. A nested menu owns its own Escape.
+const searchEscapes = new WeakSet<KeyboardEvent>()
+
+export function keepSearchOpen(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
+  if (isComposingKey(event)) {
+    event.preventDefault()
+    return
+  }
+  const input = event.target
+  if (
+    input instanceof HTMLInputElement &&
+    input.hasAttribute("data-search-escape") &&
+    input.value
+  ) {
+    searchEscapes.add(event)
+    event.preventDefault()
+  }
+}
+
+export function heldForSearch(event: KeyboardEvent) {
+  return searchEscapes.has(event)
+}
+
 /**
  * The names a key press answers to: its exact chord, and the `Mod` spelling
  * when one of Ctrl or ⌘ is held, so `Ctrl/⌘+K` is Ctrl+K on Linux and ⌘K on

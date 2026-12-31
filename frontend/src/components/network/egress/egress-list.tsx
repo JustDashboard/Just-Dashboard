@@ -30,6 +30,7 @@ import { EgressMark, TONE_TEXT } from "@/components/network/egress/marks"
 import {
   egressAutomationWord,
   egressCarrying,
+  egressDownCount,
   egressHref,
   egressRowLine,
 } from "@/components/network/egress/reading"
@@ -174,7 +175,7 @@ function ListIdentity({
 }) {
   const groups = data?.groups ?? []
   const members = groups.flatMap((g) => g.members)
-  const down = members.filter((m) => m.state === "down").length
+  const down = egressDownCount(members)
   const failing = groups.filter((g) => egressCarrying(g).tone === "danger").length
   const proven = members.filter((m) => m.proven).length
   return (
@@ -253,9 +254,8 @@ function LoadingCards() {
 }
 
 /**
- * One group as a card. On a phone the trailing columns have no room, so the
- * line under the name says the carrying member and how it switches instead
- * of how it pins; the card keeps its one height either way.
+ * A down standby belongs beside the name. Let the warning wrap beneath
+ * it at large text sizes so the affected group can still be identified.
  */
 function EgressRow({
   group,
@@ -276,6 +276,7 @@ function EgressRow({
     onEdit,
   })
   const carrying = egressCarrying(group)
+  const down = egressDownCount(group.members)
   const automation = egressAutomationWord(group)
   const all = simulation ? [simulation, ...verbs] : verbs
   const how = simulating ? (
@@ -288,7 +289,20 @@ function EgressRow({
       <ChoiceRow
         workspaceItem={{ id: String(group.id), name: group.name }}
         leading={<EgressMark group={group} />}
-        title={group.name}
+        title={
+          down ? (
+            <span className="flex min-w-0 items-center gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1">
+              <span className="truncate @max-3xs/choice:whitespace-normal">{group.name}</span>
+              <Status
+                className="shrink-0"
+                tone={carrying.tone === "danger" ? "danger" : "warning"}
+                label={`${plural(down, "member")} down`}
+              />
+            </span>
+          ) : (
+            group.name
+          )
+        }
         verb={`Open ${group.name}`}
         href={egressHref(group.name)}
         busy={simulating}

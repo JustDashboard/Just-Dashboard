@@ -532,7 +532,7 @@ test("resource filters keep focus while stale responses are discarded", async ({
   await expect(
     page.getByRole("table").getByText("INITIAL_FILTER_RESULT", { exact: true }),
   ).toBeVisible()
-  const action = page.getByPlaceholder("Action, e.g. docker.container")
+  const action = page.getByRole("textbox", { name: "Action", exact: true })
   await action.pressSequentially("docker", { delay: 30 })
   await expect(action).toHaveValue("docker")
   await expect(action).toBeFocused()

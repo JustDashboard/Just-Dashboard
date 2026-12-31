@@ -1,8 +1,10 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useRef, useState, useSyncExternalStore } from "react"
 import {
+  ApiKey,
   Check,
   ChevronDown,
   Copy,
@@ -16,7 +18,7 @@ import {
 import { copyText } from "@/lib/clipboard"
 import { del, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { calendarDate, plural, relativeTime } from "@/lib/format"
+import { calendarDate, duration, plural, relativeTime } from "@/lib/format"
 import { keyProduct } from "@/lib/clients"
 import type { ApiToken, DashboardUser, DbConnection, Role } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -27,6 +29,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormNote } from "@/components/form"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
+import { ListToolbar } from "@/components/toolbar"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
@@ -40,13 +43,7 @@ import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbActions, type Verb } from "@/components/verbs"
 import {
   inKeyFilter,
@@ -56,8 +53,9 @@ import {
   type KeyFilter,
   type KeyOrder,
 } from "@/components/account/key-list"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
+import { useBelow } from "@/lib/breakpoints"
 import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
 import { cn } from "@/lib/utils"
@@ -73,7 +71,7 @@ import {
   grantsWithin,
 } from "@/components/database/fleet/mcp-server"
 import { UserAvatar, displayNameOf } from "@/components/user-avatar"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
 import { ProjectMark } from "@/components/project-mark"
 import { useProjects } from "@/hooks/use-projects"
@@ -159,8 +157,9 @@ async function replacementGrants(token: ApiToken | undefined, role: Role) {
 function keyStatus(token: ApiToken, now: number) {
   if (token.revoked) return <Status tone="stopped" label="revoked" />
   if (expired(token, now)) return <Status tone="stopped" label="expired" />
-  if (expiringSoon(token, now)) {
-    return <Status tone="warning" label={`expires ${relativeTime(token.expiresAt)}`} />
+  if (token.expiresAt && expiringSoon(token, now)) {
+    const left = duration((Date.parse(token.expiresAt) - now) / 1000)
+    return <Status tone="warning" label={`expires in ${left}`} />
   }
   if (token.expiresAt) {
     return <Status tone="running" label={`until ${calendarDate(token.expiresAt)}`} />
@@ -175,46 +174,58 @@ function keyStatus(token: ApiToken, now: number) {
  * part of the secret a log line shows, so it is the second line's literal;
  * an administrator reading everyone's keys also sees whose each one is.
  *
- * A card, as the Users page draws an account: the mark, the name over its
- * literal line, and the three readings a reader compares down the list in
- * columns of one width — when it was last used, what it may do, when it
- * stops. A key opens nothing, so the card carries no arrow and takes no
- * press; what is done to one is behind its `⋯`. From `lg` the readings sit
- * beside the name; below it they go beneath it, on every card alike.
+ * The key, its owner and its access follow the same order at every width.
+ * The last two groups go below the name when its column gets narrow.
  */
 function KeyRow({
   token,
   now,
   owner,
+  mine,
   verbs,
 }: {
   token: ApiToken
   now: number
   owner?: DashboardUser
+  mine: boolean
   verbs: Verb[]
 }) {
   const wide = useBreakpoint("lg")
   const usage = token.lastUsedAt ? `used ${relativeTime(token.lastUsedAt)}` : "never used"
-  // A key narrowed to one job says the job, where the role beneath it would
-  // read as the key being able to do everything that role can.
   const job = scopeWords(token)
+  const accessClass =
+    "@max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal @max-3xs/choice:wrap-anywhere"
   const spent = token.revoked || expired(token, now)
   const readings = (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
-      <span
-        className="w-32 truncate text-xs text-muted-foreground"
-        title={token.lastUsedAt ? new Date(token.lastUsedAt).toLocaleString() : undefined}
-      >
-        {usage}
+    <span className="grid min-w-0 gap-2 text-hint lg:grid-cols-[11rem_11rem] lg:gap-6 xl:grid-cols-[14rem_13rem]">
+      <span className="flex min-w-0 items-center justify-between gap-x-2 lg:flex-col lg:items-start @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-y-1">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {owner && <UserAvatar user={owner} scope="admin" size="xs" />}
+          <span className="truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+            {mine ? "You" : owner ? displayNameOf(owner) : `User #${token.userId}`}
+          </span>
+        </span>
+        <span
+          className="shrink-0 text-muted-foreground"
+          title={token.lastUsedAt ? new Date(token.lastUsedAt).toLocaleString() : undefined}
+        >
+          {usage}
+        </span>
       </span>
-      <span className="flex w-32">
-        {job ? <Tag hue={ROLE_HUE[token.role]}>{job}</Tag> : <RoleTag role={token.role} />}
-      </span>
-      <span
-        className="flex w-44"
-        title={token.expiresAt ? new Date(token.expiresAt).toLocaleString() : undefined}
-      >
-        {keyStatus(token, now)}
+      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 lg:flex-col lg:items-start lg:gap-y-0 lg:border-0 lg:pt-0 @max-3xs/choice:flex-col @max-3xs/choice:items-start">
+        {job ? (
+          <Tag className={accessClass} hue={ROLE_HUE[token.role]}>
+            {job}
+          </Tag>
+        ) : (
+          <RoleTag className={accessClass} role={token.role} />
+        )}
+        <span
+          className="flex @max-3xs/choice:*:whitespace-normal"
+          title={token.expiresAt ? new Date(token.expiresAt).toLocaleString() : undefined}
+        >
+          {keyStatus(token, now)}
+        </span>
       </span>
     </span>
   )
@@ -222,7 +233,7 @@ function KeyRow({
     <ChoiceRow
       disabled
       verb={token.name}
-      className={spent ? "opacity-60" : undefined}
+      wrapTitle={!wide}
       leading={
         <ProductLogo
           id={keyProduct(token.name)}
@@ -234,13 +245,7 @@ function KeyRow({
       title={token.name}
       description={
         <span className="inline-flex max-w-full min-w-0 items-center gap-2">
-          <span className="shrink-0 font-mono">{token.prefix}…</span>
-          {owner && (
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <UserAvatar user={owner} scope="admin" size="xs" />
-              <span className="truncate">{displayNameOf(owner)}</span>
-            </span>
-          )}
+          <span className="shrink-0 font-mono @max-3xs/choice:shrink">{token.prefix}…</span>
           <span className="hidden shrink-0 sm:inline">made {calendarDate(token.createdAt)}</span>
           {/* Which deployments is the first thing asked of a deploy key that
               leaked, so the row answers it without opening anything. */}
@@ -252,7 +257,7 @@ function KeyRow({
       trailing={wide ? readings : undefined}
       actions={<VerbActions dim verbs={verbs} menuLabel={`More actions for ${token.name}`} />}
     >
-      {!wide && <div className="pl-10">{readings}</div>}
+      {!wide && readings}
     </ChoiceRow>
   )
 }
@@ -271,7 +276,7 @@ function CallExample() {
         title="Call the API"
         actions={
           <span className="flex items-center gap-2">
-            <Explain label="How a key is sent">
+            <Explain label="How a key is sent" layout="control">
               Send the key as a bearer token on any request; this one answers what the Overview
               shows.
             </Explain>
@@ -292,7 +297,6 @@ function CallExample() {
 }
 
 const SCOPES: { key: KeyFilter; label: string; warn?: boolean }[] = [
-  { key: "all", label: "All" },
   { key: "week", label: "Used this week" },
   { key: "unused", label: "Never used", warn: true },
   { key: "idle", label: "Unused for 30 days", warn: true },
@@ -307,34 +311,38 @@ const ORDERS: { key: KeyOrder; label: string }[] = [
 ]
 
 /**
- * The keys as one identity line, the shape Users gives the accounts: how many
- * can still be used as its name, how many carry each role in the role's own
- * hue and how soon the first of them stops among its facts, and New key as its
- * one command. The page opened on a section title over the picture, and New
- * key sat on the list's head, a screen down.
+ * The list's head counts usable keys and matches together. The identity
+ * keeps its name as the filters change and puts expiry before the roles,
+ * so a key about to stop is the first fact a phone shows.
  */
 function KeysIdentity({
   usable,
   spent,
   now,
   command,
+  failed,
 }: {
   /** Undefined while the first read is on its way. */
   usable?: ApiToken[]
   spent?: number
+  failed?: boolean
   now: number
   command?: React.ReactNode
 }) {
   if (!usable) {
     return (
       <IdentityHeader
-        fallback={Key}
+        fallback={ApiKey}
         title="API keys"
-        // Reading is said among the facts, not as a state: the loaded line
-        // has no state, and on a phone a state is a row of its own.
+        // Keep the same header when the first read fails and New key is unavailable.
+        state={null}
         facts={
           <Fact>
-            <TextShimmer>reading</TextShimmer>
+            {failed ? (
+              <Status tone="warning" label="Unavailable" />
+            ) : (
+              <TextShimmer>reading</TextShimmer>
+            )}
           </Fact>
         }
         command={command}
@@ -353,8 +361,8 @@ function KeysIdentity({
     : 0
   return (
     <IdentityHeader
-      fallback={Key}
-      title={usable.length > 0 ? plural(usable.length, "key") : "API keys"}
+      fallback={ApiKey}
+      title="API keys"
       state={usable.length === 0 ? <Status tone="unknown" label="none in use" /> : undefined}
       facts={
         // What needs doing first, so a phone's one line of facts shows it: the
@@ -387,7 +395,7 @@ function KeysIdentity({
   )
 }
 
-/** Reading register: counts stay on filters and the existing map, as on the other account pages. */
+/** Reading register: counts stay on the list and its filters. */
 export function ApiKeysView({
   keys,
   users,
@@ -398,6 +406,7 @@ export function ApiKeysView({
   const { status, can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const now = useNow(30_000)
+  const phone = useBelow("sm")
   const [scope, setScope] = useState<KeyFilter>("all")
   const [query, setQuery] = useState("")
   const [order, setOrder] = useState<KeyOrder>("newest")
@@ -427,7 +436,7 @@ export function ApiKeysView({
   if (error && !data)
     return (
       <>
-        <KeysIdentity now={now} />
+        <KeysIdentity now={now} failed />
         {/* A read: another try is always safe to offer. */}
         <ErrorState error={error} onRetry={refresh} retryable />
       </>
@@ -529,6 +538,26 @@ export function ApiKeysView({
   )
   const inactive = orderKeys(spent.filter(matches), order)
   const filtered = Boolean(query.trim() || mine || scope !== "all")
+  const yours = can("system.admin") && data.some((token) => token.userId !== me) && (
+    <FilterChip selected={mine} onClick={() => setMine(!mine)}>
+      Yours
+      <ChipCount>{usable.filter((token) => token.userId === me).length}</ChipCount>
+    </FilterChip>
+  )
+  const filters = usable.length > 0 && (
+    <ChipStrip role="group" aria-label="Show" bleed={false}>
+      <FilterChoices<KeyFilter>
+        value={scope}
+        onChange={setScope}
+        all={{ value: "all", label: "All", count: candidates.length }}
+        showAll
+        options={SCOPES.map(({ key, label, warn }) => {
+          const count = candidates.filter((token) => inKeyFilter(token, key, now)).length
+          return { value: key, label, count, warning: warn && count > 0 }
+        }).filter((option) => option.count > 0 || option.value === scope)}
+      />
+    </ChipStrip>
+  )
   const clear = () => {
     setQuery("")
     setScope("all")
@@ -545,7 +574,8 @@ export function ApiKeysView({
       key={token.id}
       token={token}
       now={now}
-      owner={token.userId === me ? undefined : ownerOf(token)}
+      mine={token.userId === me}
+      owner={ownerOf(token)}
       verbs={verbsOf(token)}
     />
   )
@@ -562,7 +592,7 @@ export function ApiKeysView({
       {error && (
         <Notice tone="warning" title="Could not refresh keys">
           These are the last keys received.{" "}
-          <button className="text-brand hover:underline" onClick={refresh}>
+          <button type="button" className={cn(INLINE_LINK, "hit-area")} onClick={refresh}>
             Retry
           </button>
         </Notice>
@@ -580,6 +610,14 @@ export function ApiKeysView({
             <PanelHeader
               title="In use"
               actions={
+                phone && (
+                  <>
+                    {filters}
+                    {yours}
+                  </>
+                )
+              }
+              count={
                 <span className="numeric text-hint text-muted-foreground" aria-live="polite">
                   {filtered
                     ? `${shown.length} of ${plural(usable.length, "key")}`
@@ -588,67 +626,47 @@ export function ApiKeysView({
               }
             />
             <PanelBody flush>
-              <div className="flex flex-wrap items-center gap-2 pt-3">
-                <SearchInput
-                  aria-label="Search keys"
-                  placeholder="Search name, prefix, role or owner…"
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    if (event.target.value.trim()) setHistoryOpen(true)
-                  }}
-                  containerClassName="sm:flex-1"
-                />
-                <Select value={order} onValueChange={(value) => setOrder(value as KeyOrder)}>
-                  <SelectTrigger size="sm" aria-label="Sort keys">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
+              <ListToolbar
+                className="max-sm:*:w-full sm:pt-3"
+                search={
+                  <SearchInput
+                    aria-label="Search keys"
+                    placeholder="Name, prefix, role or owner"
+                    value={query}
+                    onChange={(event) => {
+                      setQuery(event.target.value)
+                      if (event.target.value.trim()) setHistoryOpen(true)
+                    }}
+                    containerClassName="sm:flex-1"
+                  />
+                }
+                sort={
+                  <Select
+                    value={order}
+                    onValueChange={(value) => setOrder(value as KeyOrder)}
+                    size="sm"
+                    aria-label="Sort keys"
+                    className="max-sm:grow"
+                  >
                     {ORDERS.map((option) => (
                       <SelectItem key={option.key} value={option.key}>
                         {option.label}
                       </SelectItem>
                     ))}
-                  </SelectContent>
-                </Select>
-                {can("system.admin") && data.some((token) => token.userId !== me) && (
-                  <FilterChip selected={mine} onClick={() => setMine(!mine)}>
-                    Yours
-                    <ChipCount>{usable.filter((token) => token.userId === me).length}</ChipCount>
-                  </FilterChip>
-                )}
-                {filtered && (
-                  <Button size="xs" variant="ghost" onClick={clear}>
-                    Clear filters
-                  </Button>
-                )}
-              </div>
-              {usable.length > 0 && (
-                // The space is the box's: the strip's own padding is the room
-                // its chips' press boxes take under a finger (`ChipStrip`).
-                <div className="pt-3 pb-1">
-                  <ChipStrip role="group" aria-label="Show">
-                    {SCOPES.map(({ key, label, warn }) => {
-                      const count = candidates.filter((token) =>
-                        inKeyFilter(token, key, now),
-                      ).length
-                      if (key !== "all" && count === 0 && scope !== key) return null
-                      return (
-                        <FilterChip
-                          key={key}
-                          selected={scope === key}
-                          onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
-                        >
-                          {label}
-                          <ChipCount className={cn(warn && count > 0 && "text-warning")}>
-                            {count}
-                          </ChipCount>
-                        </FilterChip>
-                      )
-                    })}
-                  </ChipStrip>
-                </div>
-              )}
+                  </Select>
+                }
+                actions={
+                  <>
+                    {!phone && yours}
+                    {filtered && (
+                      <Button size="xs" variant="ghost" onClick={clear}>
+                        Clear filters
+                      </Button>
+                    )}
+                  </>
+                }
+                chips={!phone && filters}
+              />
               {usable.length === 0 ? (
                 <EmptyState
                   icon={Key}
@@ -658,17 +676,17 @@ export function ApiKeysView({
               ) : shown.length === 0 ? (
                 <EmptyNote className="py-4">No active key matches these filters.</EmptyNote>
               ) : (
-                <ChoiceList className="animate-rise pt-3">{shown.map(row)}</ChoiceList>
+                <ChoiceList className="mt-3 animate-rise">{shown.map(row)}</ChoiceList>
               )}
             </PanelBody>
           </Panel>
           {spent.length > 0 && (
             <Collapsible open={historyOpen} onOpenChange={setHistoryOpen}>
-              <Panel plain>
+              <Panel plain className="@container/history">
                 <PanelHeader
                   title="Revoked or expired"
                   actions={
-                    <span className="flex items-center gap-3">
+                    <span className="flex items-center gap-3 @max-3xs/history:compact-toolbar">
                       <Explain label="What these keys are">
                         These keys cannot authenticate.{" "}
                         {can("system.admin")
@@ -1023,26 +1041,14 @@ function KeyDialog({
                   : `The new key expires ${calendarDate(new Date(now + Number(ttl) * 86_400_000).toISOString())}.`
               }
             >
-              <ToggleGroup
-                type="single"
+              <Segments
+                label="Expires"
+                fill
                 value={ttl}
-                onValueChange={(next) => next && !busy && setTtl(next)}
-                variant="outline"
-                size="sm"
-                aria-label="Expires"
-                className="w-full"
-              >
-                {EXPIRY.map((e) => (
-                  <ToggleGroupItem
-                    key={e.value}
-                    value={e.value}
-                    disabled={busy}
-                    className="flex-1 text-xs"
-                  >
-                    {e.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+                options={EXPIRY}
+                disabled={busy}
+                onChange={setTtl}
+              />
             </Field>
             {deploying ? (
               <FormNote>
@@ -1073,13 +1079,13 @@ const KINDS: { value: KeyKind; title: string; hint: string; Mark: typeof Key }[]
   {
     value: "api",
     title: "API key",
-    hint: "Calls the whole API as the role you give it, from scripts and tools.",
+    hint: "Scripts and tools get the permissions of the role you choose.",
     Mark: Key,
   },
   {
     value: "deploy",
     title: "Deploy key",
-    hint: "For jd and CI: ships and configures deployments, and reaches nothing else.",
+    hint: "Only deploy and configure the projects you allow.",
     Mark: Rocket,
   },
 ]
@@ -1092,28 +1098,19 @@ function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyK
   return (
     <fieldset className="min-w-0 space-y-1.5">
       <legend className="mb-1.5 text-body font-medium">Kind</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {KINDS.map(({ value: kind, title, hint, Mark }) => {
-          const selected = value === kind
-          return (
-            <ChoiceCard
-              key={kind}
-              selected={selected}
-              onClick={() => onChange(kind)}
-              className="min-h-0 flex-row items-center gap-3 px-3 py-2.5"
-            >
-              <Mark
-                aria-hidden
-                className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
-              />
-              <span className="flex min-w-0 flex-col">
-                <ChoiceCardTitle>{title}</ChoiceCardTitle>
-                <ChoiceCardHint>{hint}</ChoiceCardHint>
-              </span>
-            </ChoiceCard>
-          )
-        })}
-      </div>
+      <ChoiceGrid mode="single" join="always" label="Kind">
+        {KINDS.map(({ value: kind, title, hint, Mark }) => (
+          <ChoiceCard
+            key={kind}
+            selected={value === kind}
+            onClick={() => onChange(kind)}
+            title={title}
+            verb={title}
+            description={hint}
+            mark={Mark}
+          />
+        ))}
+      </ChoiceGrid>
     </fieldset>
   )
 }
@@ -1181,6 +1178,9 @@ export function DeploymentChoice({
               {fleet.length > 6 && (
                 <SearchInput
                   aria-label="Search deployments"
+                  clearable
+                  clearLabel="Clear the deployment filter"
+                  stopEscape
                   placeholder="Search deployments…"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -1274,24 +1274,23 @@ function ReachList({
 function CliDownload() {
   return (
     <FormNote>
-      Another Linux machine of this server’s architecture can{" "}
-      <a href={CLI_DOWNLOAD} download="jd" className="text-brand hover:underline">
+      On Linux with the same architecture as this server,{" "}
+      <a href={CLI_DOWNLOAD} download="jd" className={INLINE_LINK}>
         download jd
-      </a>{" "}
-      from this dashboard; for anything else, build it from the repository with{" "}
-      <span className="font-mono">go build ./cmd/jd</span> in{" "}
-      <span className="font-mono">backend</span>. Generate a client from the dashboard’s{" "}
+      </a>
+      . Otherwise, run <code>go build ./cmd/jd</code> in the repository’s <code>backend</code>{" "}
+      directory. To generate a deployment API client, use the{" "}
       {/* A new tab: following it here would leave the dialog that shows the
           secret once. */}
       <a
         href={OPENAPI_DESCRIPTION}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-brand hover:underline"
+        className={INLINE_LINK}
       >
         OpenAPI description
-      </a>{" "}
-      of the deployment API.
+      </a>
+      .
     </FormNote>
   )
 }

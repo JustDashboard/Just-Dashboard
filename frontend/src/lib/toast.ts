@@ -1,4 +1,5 @@
 import { toast as sonner } from "sonner"
+import { toastTitle } from "@/components/ui/toast-title"
 import { errorMessage } from "@/lib/api"
 import { asSentence } from "@/lib/format"
 
@@ -43,15 +44,15 @@ export function failureReason(cause: unknown): string {
 
 export const notify = {
   success(title: string, options?: Options) {
-    return sonner.success(title, options)
+    return sonner.success(toastTitle("success", title), options)
   },
 
   info(title: string, options?: Options) {
-    return sonner.info(title, options)
+    return sonner.info(toastTitle("info", title), options)
   },
 
   warning(title: string, options?: Options) {
-    return sonner.warning(title, options)
+    return sonner.warning(toastTitle("warning", title), options)
   },
 
   /**
@@ -82,7 +83,7 @@ export const notify = {
     const forget = () => {
       if (standing.get(said) === id) standing.delete(said)
     }
-    const id = sonner.error(title, {
+    const id = sonner.error(toastTitle("error", title), {
       ...options,
       description,
       duration: options?.duration ?? Infinity,
@@ -94,8 +95,8 @@ export const notify = {
   },
 
   /** A toast that becomes a result. Returns sonner's id so it can be updated. */
-  loading(title: string, options?: Options) {
-    return sonner.loading(title, options)
+  loading(title: string, options?: Options & { id?: string | number }) {
+    return sonner.loading(toastTitle("loading", title), options)
   },
 
   dismiss(id?: string | number) {

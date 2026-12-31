@@ -1,6 +1,8 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
-import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
+import { choosePageView, openPageViews } from "./page-views"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -283,6 +285,18 @@ async function mockSchema(page: Page, options: SchemaMock = {}, connection = 1) 
       }
       if (connection === 7) return json(route, MAIN_CATALOG)
       return json(route, catalogOf(schema || "public"))
+    }
+    if (rest === "/server/roles") return json(route, { supported: true, roles: [] })
+    if (rest === "/rls") {
+      return json(route, {
+        schema,
+        table: url.searchParams.get("table"),
+        enabled: false,
+        forced: false,
+        owner: "app",
+        exempt: [],
+        policies: [],
+      })
     }
     if (rest === "/table") {
       sent.tables.push(url)
@@ -1213,10 +1227,10 @@ test("keys and constraints: what points where, what is dropped with what", async
   ).toBeVisible()
   await expect(panel.getByRole("row", { name: /orders_status_check/ })).toBeVisible()
   // What points at this table is a way to that table's own keys.
-  await expect(panel.getByRole("link", { name: /^items/ })).toHaveAttribute(
-    "href",
-    /table=items&view=keys/,
-  )
+  const items = panel.getByRole("link", { name: /^items/ })
+  await expect(items).toHaveAttribute("href", /table=items&view=keys/)
+  await expect(items).toContainText("(order_id) → (id)")
+  await expect(items.locator("> svg:last-child")).toHaveCount(0)
 
   await panel.getByRole("button", { name: "Drop orders_customer_id_fkey" }).click()
   const confirm = page.getByRole("dialog", { name: "Drop foreign key" })
@@ -1227,6 +1241,11 @@ test("keys and constraints: what points where, what is dropped with what", async
     path: "/ddl/foreign-key",
     body: { schema: "public", table: "orders", name: "orders_customer_id_fkey" },
   })
+
+  await page.getByRole("tab", { name: /Triggers/ }).click()
+  const trigger = panel.getByRole("link", { name: /^orders_touch/ })
+  await expect(trigger).toHaveAttribute("href", /name=orders_touch/)
+  await expect(trigger.locator("> svg:last-child")).toHaveCount(0)
 
   // An index that enforces the key is not dropped as an index.
   await page.getByRole("tab", { name: /Indexes/ }).click()
@@ -1240,6 +1259,49 @@ test("keys and constraints: what points where, what is dropped with what", async
   await expect(page.getByRole("tab", { name: /Indexes/ })).toHaveAttribute("aria-selected", "true")
 })
 
+test("all seven table readings move from tabs to the phone's picker without losing a draft", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockSchema(page)
+  await page.goto(TABLE)
+  const tabs = page.getByRole("tablist", { name: "Readings of orders" })
+  const picker = page.locator("[data-slot=page-view-picker]")
+  await expect(tabs.getByRole("tab")).toHaveCount(7)
+  await expect(picker).toHaveCount(0)
+  expect(await tabs.evaluate((list) => list.scrollWidth <= list.clientWidth + 1)).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(picker).toContainText("Columns")
+  for (const [view, label] of [
+    ["indexes", "Indexes"],
+    ["keys", "Keys & constraints"],
+    ["policies", "Row security"],
+    ["triggers", "Triggers"],
+    ["definition", "Definition"],
+    ["statistics", "Statistics"],
+    [null, "Columns"],
+  ] as const) {
+    await expect(picker).toBeInViewport({ ratio: 1 })
+    await openPageViews(page)
+    await expect(tabs.getByRole("tab")).toHaveCount(7)
+    const choice = tabs.getByRole("tab", { name: label })
+    await expect(choice).toBeInViewport({ ratio: 1 })
+    await choice.click()
+    await expect(tabs).toBeHidden()
+    await expect(picker).toContainText(label)
+    await expect(page.getByRole("tabpanel", { name: label })).toBeVisible()
+    await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe(view)
+  }
+
+  await page.getByRole("button", { name: "Add column" }).click()
+  const name = page.getByRole("dialog").getByLabel("Name", { exact: true })
+  await name.fill("priority")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(picker).toHaveCount(0)
+  await expect(name).toHaveValue("priority")
+})
+
 test("on a phone a table's indexes and keys are read down, with every verb in reach", async ({
   page,
 }) => {
@@ -1251,7 +1313,7 @@ test("on a phone a table's indexes and keys are read down, with every verb in re
   await expect(page.getByRole("button", { name: "Drop orders_status_idx" })).toBeInViewport({
     ratio: 1,
   })
-  await page.getByRole("tab", { name: /Keys/ }).click()
+  await choosePageView(page, /Keys/)
   await expect(
     page.getByRole("list", { name: "Keys and constraints" }).getByRole("listitem"),
   ).toHaveCount(3)
@@ -1899,6 +1961,11 @@ test("the inspector opens on what is chosen, and gives the canvas back when noth
   const outside = inspector.getByRole("link", { name: /sales\.regions\.id/ })
   await expect(outside).toContainText("not drawn")
   await expect(outside).toHaveAttribute("href", /schema\?schema=sales&table=regions/)
+  // The arrow between columns describes the relationship. Neither row ends in one.
+  const inside = inspector.getByRole("button", { name: /customer_id → .*customers\.id/ })
+  await expect(inside).toBeVisible()
+  await expect(inside.locator("> svg:last-child")).toHaveCount(0)
+  await expect(outside.locator("> svg:last-child")).toHaveCount(0)
 
   // Closed over the table chosen, it stays closed for that table.
   await inspector.getByRole("button", { name: "Close the inspector" }).click()
@@ -1909,6 +1976,25 @@ test("the inspector opens on what is chosen, and gives the canvas back when noth
   await expect(inspector).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(inspector).toBeHidden()
+})
+
+test.describe("touch diagram inspector", () => {
+  test.use({ hasTouch: true, viewport: { width: 1180, height: 820 } })
+  test("neighbouring colours can be picked and cleared independently", async ({ page }) => {
+    await mockSchema(page, { graphs: GRAPHS })
+    await page.goto("/databases/1/diagram?schema=public")
+    await tableNode(page, "public.orders")
+      .getByRole("button", { name: "orders", exact: true })
+      .tap()
+    const choices = page.getByRole("group", { name: "Colour", exact: true }).getByRole("button")
+    await expect(choices.last()).toBeVisible()
+    await choices.last().scrollIntoViewIfNeeded()
+    await expectPressBoxes(choices)
+    await choices.nth(1).tap({ position: { x: 2, y: 22 } })
+    await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true")
+    await choices.first().tap({ position: { x: 41, y: 22 } })
+    await expect(choices.first()).toHaveAttribute("aria-pressed", "true")
+  })
 })
 
 test("the diagram's single keys are heard in the diagram only", async ({ page }) => {
@@ -2163,17 +2249,24 @@ test("a note is kept with the table it is on, and typed work is not lost to Esca
     })
 })
 
-test("an empty schema says so on the diagram, and the picker is still there", async ({ page }) => {
-  await mockSchema(page, { graphs: GRAPHS })
-  await page.goto("/databases/1/diagram?schema=sales")
-  await expect(page.getByText("No tables in sales")).toBeVisible()
-  await expect(page.getByRole("link", { name: "New table" })).toHaveAttribute(
-    "href",
-    /schema\?schema=sales&new=table/,
-  )
-  await page.getByRole("link", { name: "Show every schema" }).click()
-  await expect(page.locator(".react-flow__node")).toHaveCount(3)
-})
+for (const width of [1280, 390]) {
+  test(`at ${width} px the empty diagram names its schema and can show them all`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockSchema(page, { graphs: GRAPHS })
+    await page.goto("/databases/1/diagram?schema=sales")
+    await expect(page.getByText("No tables in sales")).toBeVisible()
+    await expect(page.getByText(/with the keys between them/)).toHaveCount(0)
+    await expect(page.getByRole("link", { name: "New table" })).toHaveAttribute(
+      "href",
+      /schema\?schema=sales&new=table/,
+    )
+    await page.getByRole("link", { name: "Show every schema" }).click()
+    await expect(page).toHaveURL(/[?&]every=1(?:&|$)/)
+    await expect(page.locator(".react-flow__node")).toHaveCount(3)
+  })
+}
 
 /* ------------------------------------------------- the design system */
 
@@ -2281,16 +2374,28 @@ for (const [label, viewport] of [
     await expect(page.getByRole("navigation", { name: "Objects of this schema" })).toBeVisible()
     await keepsTheRules(page, "the schema, nothing chosen")
 
-    for (const view of ["columns", "indexes", "keys", "triggers", "definition", "statistics"]) {
+    for (const view of [
+      "columns",
+      "indexes",
+      "keys",
+      "policies",
+      "triggers",
+      "definition",
+      "statistics",
+    ]) {
       await page.goto(`${TABLE}&view=${view}`)
       // The table's own reading: a phone's bar at the foot has a selected stop too.
-      await expect(
-        page.locator("[data-slot=workbench-columns]").getByRole("tab", { selected: true }),
-      ).toBeVisible()
+      const workbench = page.locator("[data-slot=workbench-columns]")
+      const reading =
+        viewport.width === 390
+          ? workbench.locator("[data-slot=page-view-picker]")
+          : workbench.getByRole("tab", { selected: true })
+      await expect(reading).toBeVisible()
       await keepsTheRules(page, `a table's ${view}`)
     }
 
-    await page.getByRole("tab", { name: /Columns/ }).click()
+    if (viewport.width === 390) await choosePageView(page, /Columns/)
+    else await page.getByRole("tab", { name: /Columns/ }).click()
     await page.getByRole("button", { name: "Add column" }).click()
     await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("priority")
     await keepsTheRules(page, "the add-column form")
@@ -2477,7 +2582,8 @@ test("the schema and the diagram, state by state @shots", async ({ page }) => {
     // A phone draws the columns as cards, not cells.
     await expect(page.getByText("customer_id", { exact: true }).first()).toBeVisible()
     await shot("schema-full")
-    await page.getByRole("tab", { name: /Statistics/ }).click()
+    if (phone) await choosePageView(page, /Statistics/)
+    else await page.getByRole("tab", { name: /Statistics/ }).click()
     await expect(page.locator("[data-slot=stat-sentences]")).toBeVisible()
     await shot("schema-statistics")
     await head(page)
@@ -2504,4 +2610,228 @@ test("the schema and the diagram, state by state @shots", async ({ page }) => {
     await expect(page.getByText("customer_id", { exact: true }).first()).toBeVisible()
     await shot("schema-readonly")
   }
+})
+
+test.describe("touch schema actions", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
+
+  test("the bottom of Statistics selects the tab above Add column", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mockSchema(page)
+    await page.goto(TABLE)
+    const statistics = page.getByRole("tab", { name: "Statistics" })
+    await expectPressBox(page.getByRole("button", { name: "Add column" }))
+    await expectPressBox(statistics)
+
+    // The wrapped action used to reach into the bottom right of the last tab.
+    const box = (await statistics.boundingBox())!
+    const x = Math.floor(box.x + box.width) - 10
+    await page.touchscreen.tap(x, Math.floor(box.y + box.height) - 1)
+    await expect(statistics).toHaveAttribute("aria-selected", "true")
+    await expect(page.getByRole("dialog", { name: "Add column" })).toHaveCount(0)
+  })
+
+  test("short touch shows complete columns before opening table details", async ({ page }) => {
+    const comment = "Payment history ".repeat(100) + "x".repeat(120)
+    await mockSchema(page, { details: { "public.orders": { comment } } })
+    const columns = page.getByRole("list", { name: "Columns" }).getByRole("listitem")
+    for (const [width, height, visible] of [
+      [568, 320, 1],
+      [844, 390, 2],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.goto(TABLE)
+      await expect(columns).toHaveCount(4)
+      await expectCompactHead(page, ["Open data", "Open in Query"])
+      const last = columns.nth(visible - 1)
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await expectPressBoxes(last.getByRole("button"))
+      const trigger = page.getByRole("button", { name: "Details", exact: true })
+      await expectPressBox(trigger)
+      await trigger.press("Enter")
+      const details = page.getByRole("dialog", { name: "Details of orders" })
+      await expect(details).toContainText(comment)
+      const facts = details.locator("[data-slot=facts-line]")
+      await expect(facts).toContainText("~9,000 rows")
+      await facts.scrollIntoViewIfNeeded()
+      await expect(facts).toBeInViewport({ ratio: 1 })
+      expect(await details.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await page.keyboard.press("Escape")
+      await expect(trigger).toBeFocused()
+      await expect(last).toBeInViewport({ ratio: 1 })
+    }
+
+    await page.getByRole("button", { name: "Add column" }).tap()
+    const name = page.getByRole("dialog").getByLabel("Name", { exact: true })
+    await name.fill("priority")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(name).toHaveValue("priority")
+  })
+
+  test("short touch keeps the last reading reachable under a stale schema warning", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    const tableDown = { down: false }
+    await mockSchema(page, {
+      tableDown,
+      rows: { 1: { environment: "production", readOnly: true } },
+    })
+    await page.goto(TABLE)
+    const first = page.getByRole("list", { name: "Columns" }).getByRole("listitem").first()
+    await expect(first).toBeVisible()
+    tableDown.down = true
+    await page.getByRole("button", { name: "Read the schema again" }).tap()
+    const warning = page.getByRole("status").filter({ hasText: "last reading of orders" })
+    await expect(warning).toContainText("Not updating")
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expect(paneBar(page)).toBeVisible()
+    await expect(head(page).getByText("protected", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(warning.getByRole("button", { name: "Try again" })).toBeInViewport({ ratio: 1 })
+    await first.scrollIntoViewIfNeeded()
+    await expect(first).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole("button", { name: "Add column" })).toHaveCount(0)
+  })
+
+  test("the diagram keeps its controls reachable on a short phone and a tablet", async ({
+    page,
+  }) => {
+    await mockSchema(page, { graphs: GRAPHS, layout: { layout: { version: 2, locked: true } } })
+    await page.goto("/databases/1/diagram?schema=public")
+    const diagram = page.locator("[data-slot=diagram]")
+    const controls = diagram.getByRole("button", {
+      name: /^(Zoom |Fit$|Tidy:|Show the inspector|Full screen$|Locked · unlock)/,
+    })
+    await expect(controls).toHaveCount(8)
+    await expectPressBoxes(controls)
+    for (const [width, height] of [
+      [568, 320],
+      [844, 390],
+      [1024, 768],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await stillFrame(page)
+      await expectPressBoxes(controls)
+      const exportButton = diagram.getByRole("button", { name: "Export the diagram" })
+      await expectPressBox(exportButton)
+      await expectPressBox(diagram.getByRole("button", { name: "Diagram options" }))
+      if (width === 568) {
+        await exportButton.tap()
+        await expect(page.getByRole("menuitem", { name: "PNG" })).toBeVisible()
+        await page.keyboard.press("Escape")
+        const find = diagram.getByRole("textbox", { name: "Find a table or column" })
+        await find.fill("orders")
+        await find.press("Enter")
+        const clear = diagram.getByRole("button", { name: /orders.*clear/ })
+        await expectPressBox(clear)
+        await expectPressBoxes(controls)
+        await clear.tap()
+        await find.clear()
+      }
+    }
+    await diagram.getByRole("button", { name: "Locked · unlock" }).tap()
+    await expect(controls).toHaveCount(7)
+  })
+
+  test("the extension toggle leaves the previous function's full target clear", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mockSchema(page)
+    await page.goto("/databases/1/schema?schema=public")
+    const rail = page.getByRole("navigation", { name: "Objects of this schema" })
+    const functions = rail.getByRole("region", { name: "Functions" })
+    const toggle = functions.getByRole("button", { name: /from pgcrypto/ })
+    const links = functions.getByRole("link")
+    await expect(links).toHaveCount(1)
+    await functions.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(links.last())
+    await expectPressBox(toggle)
+    await toggle.tap()
+    await expect(links).toHaveCount(3)
+    await expectPressBox(links.last())
+    await expectPressBox(toggle)
+  })
+
+  test("Edit and the column menu have separate targets in both layouts", async ({ page }) => {
+    await mockSchema(page)
+    await page.goto(TABLE)
+    const columns = page.locator("[data-slot=columns-table]")
+    const edit = columns.getByRole("button", { name: "Edit id", exact: true })
+    const actions = columns.getByRole("button", { name: "Actions for id", exact: true })
+
+    await expect(columns.getByRole("list", { name: "Columns" })).toBeVisible()
+    expect(await columns.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expect(edit).toHaveCSS("width", "44px")
+    await expect(actions).toHaveCSS("height", "44px")
+    await edit.tap({ position: { x: 41, y: 22 } })
+    const dialog = page.getByRole("dialog", { name: "Edit column" })
+    await expect(dialog).toContainText("public.orders.id")
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(columns.getByRole("table")).toBeVisible()
+    await expect(edit).toHaveCSS("height", "44px")
+    await expect(actions).toHaveCSS("width", "44px")
+    await actions.tap({ position: { x: 2, y: 22 } })
+    await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible()
+  })
+})
+
+test.describe("touch schema reorder", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
+
+  test("the key, nullability and reorder controls stay with their column", async ({ page }) => {
+    const { sent } = await mockSchema(page)
+    await page.goto("/databases/1/schema?schema=public&new=table")
+    const panel = page.getByRole("dialog", { name: "New table" })
+    const first = panel.getByRole("group", { name: "Column 1", exact: true })
+    const name = panel.getByLabel("Name of column 1")
+    await name.fill("amount")
+    await panel.getByRole("button", { name: "Add column" }).tap()
+    await panel.getByLabel("Name of column 2").fill("currency")
+
+    // The checkbox face is small. Its label and the space for each action
+    // must contain the full touch target, even beside a default value.
+    const checkTargets = async () => {
+      const boxes = await first
+        .locator("label, [data-slot=reorder-actions] button")
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+      expect(boxes).toHaveLength(5)
+      for (const box of boxes) {
+        expect(box.width).toBeGreaterThanOrEqual(44)
+        expect(box.height).toBeGreaterThanOrEqual(44)
+      }
+      const [, key, up] = boxes
+      expect(key.bottom <= up.top || key.right <= up.left).toBe(true)
+      expect(await first.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+
+    await checkTargets()
+    const required = panel.getByRole("checkbox", { name: "amount refuses NULL" })
+    const key = panel.getByRole("checkbox", { name: "amount is part of the primary key" })
+    await required.tap()
+    await expect(required).toBeChecked()
+    await expect(key).not.toBeChecked()
+    await key.tap()
+    await expect(required).toBeDisabled()
+    await first
+      .getByRole("button", { name: "Move amount down" })
+      .tap({ position: { x: 41, y: 22 } })
+    await expect(name).toHaveValue("currency")
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await checkTargets()
+    await panel.getByRole("button", { name: "Move amount up" }).tap({ position: { x: 41, y: 22 } })
+    await expect(name).toHaveValue("amount")
+    await expect(key).toBeChecked()
+
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await checkTargets()
+    await panel.getByRole("button", { name: "Remove currency" }).tap({ position: { x: 2, y: 22 } })
+    await expect(panel.getByLabel("Name of column 2")).toHaveCount(0)
+    await expect(first.getByRole("button", { name: "Move amount down" })).toBeDisabled()
+    expect(runs(sent)).toEqual([])
+  })
 })

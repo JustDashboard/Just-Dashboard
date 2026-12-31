@@ -144,8 +144,8 @@ func TestHubPatchIsBusyWhileAPersonsUpgradeRuns(t *testing.T) {
 
 // An install or a removal a person started changes packages as an upgrade
 // does: a reboot in its middle leaves them half installed, and an upgrade
-// beside it fights it for the package manager's lock. The index refresh and
-// the page's other jobs are not package jobs.
+// beside it fights it for the package manager's lock. A refresh holds off
+// the upgrade too, but is safe for a reboot to interrupt.
 func TestHubPatchIsBusyWhileAPersonChangesPackages(t *testing.T) {
 	for _, kind := range []string{"packages.install", "packages.remove", "certbot.install"} {
 		release := make(chan struct{})
@@ -176,6 +176,30 @@ func TestHubPatchIsBusyWhileAPersonChangesPackages(t *testing.T) {
 	if what, running := h.PackageJobRunning(t.Context()); running {
 		t.Fatalf("an index refresh counted as a package job: %q", what)
 	}
+	if _, err := h.PlanUpgrade(t.Context(), false); accountlink.ReasonOf(err) != accountlink.ReasonBusy {
+		t.Fatalf("upgrade during an index refresh = %v", err)
+	}
+}
+
+// The hub planned with a free package manager. A provider can have taken it
+// before the link has finished its other checks.
+func TestHubPatchRefusesAProviderInstallThatWonAfterPlanning(t *testing.T) {
+	h, m, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+	plan, err := h.PlanUpgrade(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	defer close(release)
+	m.StartExclusive("packages.", jobs.Spec{Kind: "packages.install", Title: "Installing LXD", StartedBy: "ion"},
+		func(context.Context, jobs.Emitter) error { <-release; return nil })
+	err = h.StartUpgrade(plan, "hub:hub", func(string) error {
+		t.Error("a busy upgrade reached the budget and hub job")
+		return nil
+	})
+	if accountlink.ReasonOf(err) != accountlink.ReasonBusy || !strings.Contains(err.Error(), "Installing LXD") || len(m.List()) != 1 {
+		t.Fatalf("upgrade after a provider took the package manager = %v, jobs = %+v", err, m.List())
+	}
 }
 
 // The hub's upgrade is the Packages page's job, started by the hub.
@@ -187,18 +211,28 @@ func TestHubPatchStartsThePackagesPagesJobAndWaitsForIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := h.StartUpgrade(plan, "hub:hub")
+	var id string
+	admit := func(jobID string) error { id = jobID; return nil }
+	if err := h.StartUpgrade(plan, "hub:hub", admit); err != nil {
+		t.Fatal(err)
+	}
 	j, _, ok := m.Get(id)
 	if !ok || j.Kind != "updates.apply" || j.StartedBy != "hub:hub" || j.Title != "Installing security updates with apt-get" ||
 		j.Capability != packageUpgradeSpec("apt-get", true).Capability {
 		t.Fatalf("job = %+v", j)
+	}
+	if got, started := m.StartExclusive("packages.", jobs.Spec{Kind: "packages.install"},
+		func(context.Context, jobs.Emitter) error { return nil }); started || got.ID != id {
+		t.Fatalf("provider install passed the hub's upgrade: %+v", got)
 	}
 	finish <- nil
 	if err := h.WaitUpgrade(t.Context(), id); err != nil {
 		t.Fatalf("wait = %v", err)
 	}
 
-	id = h.StartUpgrade(plan, "hub:hub")
+	if err := h.StartUpgrade(plan, "hub:hub", admit); err != nil {
+		t.Fatal(err)
+	}
 	finish <- errors.New("apt-get exited 100")
 	if err := h.WaitUpgrade(t.Context(), id); err == nil || err.Error() != "apt-get exited 100" {
 		t.Fatalf("failed wait = %v", err)

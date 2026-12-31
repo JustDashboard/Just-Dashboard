@@ -11,7 +11,6 @@ import { useSessionState } from "@/lib/view-state"
 import type {
   ComposeStack,
   Container,
-  ContainerSparkline,
   ContainerStats,
   DockerEngineInfo,
   DockerEvent,
@@ -148,21 +147,6 @@ export function StacksTab() {
   const info = usePoll<DockerEngineInfo>(
     (signal) => get<DockerEngineInfo>("/docker/info", undefined, signal),
     300_000,
-  )
-  // An hour of shape per container, which a stack's processor adds up.
-  const trends = usePoll<ContainerSparkline[]>(
-    (signal) =>
-      get<ContainerSparkline[]>(
-        "/docker/containers/stats/history",
-        { range: "1h", points: 40 },
-        signal,
-      ),
-    120_000,
-    [],
-  )
-  const trendByName = useMemo(
-    () => new Map((trends.data ?? []).map((line) => [line.name, line])),
-    [trends.data],
   )
 
   const [containers, setContainers] = useState<Container[]>([])
@@ -359,10 +343,7 @@ export function StacksTab() {
   return (
     <Workspace
       name="Stacks"
-      refresh={() => {
-        list.refresh()
-        trends.refresh()
-      }}
+      refresh={list.refresh}
       escape={() => {
         if (choice.busy) return true
         if (query && searchHasFocus()) {
@@ -461,7 +442,7 @@ export function StacksTab() {
               onQuery={setQuery}
               counts={counts}
               state={state}
-              onState={toggleState}
+              onState={setState}
               kinds={kinds}
               kind={kind}
               onKind={setKind}
@@ -495,7 +476,6 @@ export function StacksTab() {
                 confirm={confirm}
                 act={act}
                 onOpen={openStack}
-                trends={trendByName}
                 rates={rates}
                 hostMemory={snapshot?.memory.total}
                 live={feed.flowing}

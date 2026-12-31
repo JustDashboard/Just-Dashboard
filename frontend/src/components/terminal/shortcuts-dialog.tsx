@@ -1,13 +1,15 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Cross, RotateCounterClockwise, Warning } from "@/components/icons"
 import { Modal } from "@/components/modal"
+import { Notice } from "@/components/state"
 import { ShortcutList } from "@/components/keycaps"
 import { cn } from "@/lib/utils"
 import {
   SHORTCUTS,
   type ShortcutAction,
+  type ShortcutSpec,
   bindShortcut,
   chordIsUsable,
   chordOf,
@@ -18,7 +20,7 @@ import {
   useKeymap,
 } from "@/lib/terminal/keymap"
 import { Button } from "@/components/ui/button"
-import { rowReveal } from "@/components/icon-action"
+import { IconAction } from "@/components/icon-action"
 
 /**
  * The shortcut sheet, which is also where they are changed.
@@ -45,12 +47,14 @@ export function ShortcutsDialog({
     return [...out.entries()]
   }, [])
 
-  /** Which other action already answers to a chord — a binding cannot be in two places. */
-  const conflictOf = (chord: string, self: ShortcutAction) =>
-    SHORTCUTS.find((s) => s.action !== self && map[s.action] === chord)
+  const change = (next: boolean) => {
+    setRecording(null)
+    setRejected(null)
+    onOpenChange(next)
+  }
 
   useEffect(() => {
-    if (!recording) return
+    if (!open || !recording) return
     const onKey = (event: KeyboardEvent) => {
       // Every key while recording belongs to the recorder, including the ones
       // the browser wants — otherwise Ctrl+Alt+T would open a terminal in the
@@ -71,7 +75,7 @@ export function ShortcutsDialog({
       }
       // A conflict is resolved by taking the binding rather than refusing it:
       // the operator is looking at the list and can see what moved.
-      const clash = conflictOf(chord, recording)
+      const clash = SHORTCUTS.find((s) => s.action !== recording && map[s.action] === chord)
       if (clash) bindShortcut(clash.action, "")
       bindShortcut(recording, chord)
       setRecording(null)
@@ -79,37 +83,37 @@ export function ShortcutsDialog({
     }
     window.addEventListener("keydown", onKey, { capture: true })
     return () => window.removeEventListener("keydown", onKey, { capture: true })
-  }, [recording, map]) // eslint-disable-line react-hooks/exhaustive-deps -- conflictOf reads map, which is listed
+  }, [open, recording, map])
 
   return (
     <Modal
       open={open}
-      onOpenChange={(next) => {
-        setRecording(null)
-        setRejected(null)
-        onOpenChange(next)
-      }}
+      onOpenChange={change}
       size="lg"
       title="Keyboard shortcuts"
-      description="Click a chord to rebind it. Ctrl+Alt and Ctrl+Shift are the two families neither the
-            browser nor the shell has a use for."
+      description="Select a shortcut, then press a new key combination. Try Ctrl+Alt or Ctrl+Shift."
       footer={
         <>
-          <Button size="sm" variant="ghost" onClick={() => resetAllShortcuts()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setRejected(null)
+              setRecording(null)
+              resetAllShortcuts()
+            }}
+          >
             <RotateCounterClockwise className="size-3.5" />
             Reset all
           </Button>
-          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button size="sm" variant="outline" onClick={() => change(false)}>
             Done
           </Button>
         </>
       }
     >
       {rejected && (
-        <p className="flex items-center gap-2 rounded-md border border-rule-warning bg-wash-warning px-2.5 py-1.5 text-xs text-warning">
-          <Warning className="size-3.5 shrink-0" />
-          {rejected}
-        </p>
+        <Notice tone="warning" icon={Warning} live="alert" title={rejected} className="mb-3" />
       )}
 
       <div className="max-h-[55svh] space-y-4 overflow-y-auto pr-1">
@@ -117,52 +121,18 @@ export function ShortcutsDialog({
           <section key={group}>
             <h3 className="mb-1 text-body font-medium">{group}</h3>
             <div className="space-y-0.5">
-              {specs.map((spec) => {
-                const chord = map[spec.action]
-                const isRecording = recording === spec.action
-                return (
-                  <div
-                    key={spec.action}
-                    className="group flex items-center gap-2 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-row-hover"
-                  >
-                    <span className="min-w-0 flex-1 truncate">{spec.label}</span>
-                    {isCustomised(spec.action) && !isRecording && (
-                      <button
-                        className={rowReveal()}
-                        title="Back to the default"
-                        onClick={() => resetShortcut(spec.action)}
-                      >
-                        <RotateCounterClockwise className="size-3 text-muted-foreground hover:text-foreground" />
-                      </button>
-                    )}
-                    {chord && !isRecording && (
-                      <button
-                        className={rowReveal()}
-                        title="Unbind"
-                        onClick={() => bindShortcut(spec.action, "")}
-                      >
-                        <Cross className="size-3 text-muted-foreground hover:text-destructive" />
-                      </button>
-                    )}
-                    <button
-                      onClick={() => {
-                        setRejected(null)
-                        setRecording(isRecording ? null : spec.action)
-                      }}
-                      className={cn(
-                        "min-w-28 shrink-0 rounded-md border px-2 py-0.5 text-center font-mono text-hint transition-colors",
-                        isRecording
-                          ? "border-primary bg-plot-primary text-primary"
-                          : chord
-                            ? "border-hairline bg-control text-foreground hover:border-rule-primary"
-                            : "border-dashed border-hairline text-muted-foreground hover:border-rule-primary",
-                      )}
-                    >
-                      {isRecording ? "press a chord" : formatChord(chord)}
-                    </button>
-                  </div>
-                )
-              })}
+              {specs.map((spec) => (
+                <ShortcutRow
+                  key={spec.action}
+                  spec={spec}
+                  chord={map[spec.action]}
+                  recording={recording === spec.action}
+                  onRecord={() => {
+                    setRejected(null)
+                    setRecording(recording === spec.action ? null : spec.action)
+                  }}
+                />
+              ))}
             </div>
           </section>
         ))}
@@ -191,5 +161,77 @@ export function ShortcutsDialog({
         ]}
       />
     </Modal>
+  )
+}
+
+function ShortcutRow({
+  spec,
+  chord,
+  recording,
+  onRecord,
+}: {
+  spec: ShortcutSpec
+  chord: string
+  recording: boolean
+  onRecord: () => void
+}) {
+  const recorder = useRef<HTMLButtonElement>(null)
+  const label = recording ? "press a chord" : formatChord(chord)
+  // Unbind and Reset disappear on activation. The recorder stays on this row.
+  const returnFocus = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0) recorder.current?.focus({ preventScroll: true })
+  }
+
+  return (
+    <div className="group flex flex-wrap items-center gap-1 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-row-hover">
+      <span className="min-w-20 flex-1 wrap-anywhere">{spec.label}</span>
+      <div className="ml-auto flex max-w-full items-center gap-1">
+        {isCustomised(spec.action) && !recording && (
+          <IconAction
+            type="button"
+            reveal
+            size="icon-xs"
+            label={`Reset ${spec.label}`}
+            className="text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+            onClick={(event) => {
+              returnFocus(event)
+              resetShortcut(spec.action)
+            }}
+          >
+            <RotateCounterClockwise />
+          </IconAction>
+        )}
+        {chord && !recording && (
+          <IconAction
+            type="button"
+            reveal
+            size="icon-xs"
+            label={`Unbind ${spec.label}`}
+            className="text-muted-foreground hover:text-destructive pointer-coarse:size-11"
+            onClick={(event) => {
+              returnFocus(event)
+              bindShortcut(spec.action, "")
+            }}
+          >
+            <Cross />
+          </IconAction>
+        )}
+        <Button
+          ref={recorder}
+          type="button"
+          size="xs"
+          variant="outline"
+          aria-label={`${spec.label}, ${recording || chord ? label : "unbound"}`}
+          aria-pressed={recording}
+          onClick={onRecord}
+          className={cn(
+            "h-auto min-h-6 min-w-24 shrink py-0.5 font-mono text-hint wrap-anywhere whitespace-normal pointer-coarse:min-h-11",
+            !chord && !recording && "border-dashed text-muted-foreground",
+          )}
+        >
+          {label}
+        </Button>
+      </div>
+    </div>
   )
 }

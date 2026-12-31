@@ -67,6 +67,7 @@ export function useDetailTab<T extends string>(
 export function DetailPage({
   name,
   stateKey,
+  rememberScroll,
   refresh,
   escape,
   back,
@@ -78,6 +79,8 @@ export function DetailPage({
 }: {
   name: string
   stateKey: string
+  /** Restore the desktop body on Back only when stateKey identifies the item and view. */
+  rememberScroll?: boolean
   refresh?: () => void
   /** True when the focused view handled Escape, for example to close a run. */
   escape?: () => boolean
@@ -111,6 +114,7 @@ export function DetailPage({
         </div>
         <div
           data-detail-scroll
+          data-workspace-scroll={rememberScroll || undefined}
           className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto"
         >
           {children}

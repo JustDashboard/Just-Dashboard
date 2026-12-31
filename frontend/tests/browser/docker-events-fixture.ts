@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 
 /**
@@ -357,7 +358,7 @@ export async function mockEvents(
       case "/auth/session":
         return json(route, user)
       case "/dashboard/update":
-        return json(route, { current: "0.7.1", latest: "0.7.1" })
+        return json(route, currentDashboard("0.7.1"))
       case "/docker/ping":
         return json(route, { available: true, serverVersion: "28.5.1" })
       case "/docker/containers/":

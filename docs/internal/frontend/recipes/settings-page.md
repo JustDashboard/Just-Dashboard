@@ -90,8 +90,10 @@ resets.
 
 ## The phone
 
-The column is the screen's width, and every row is one line: a `SwitchRow`'s reasoning is behind
-its ⓘ, which a tap opens. The strip's items fold under its headline. The save bar stands above a
+The column fills the screen and each `SwitchRow` normally occupies one line. A tap on the ⓘ
+opens its explanation. When less than 16rem fits, the name can wrap, the leading mark gives up
+its place and the help button and switch keep separate targets. The strip's items fold under its
+headline. The save bar stands above a
 pane bar where the page has one. A field keeps 16px text.
 
 ## Checklist

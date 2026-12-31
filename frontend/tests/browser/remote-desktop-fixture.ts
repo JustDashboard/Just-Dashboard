@@ -226,6 +226,8 @@ export async function mockRemoteDesktop(
   page: Page,
   options: {
     overview?: Record<string, unknown>
+    /** Use the calling page's fixtures for the shell and the rest of the API. */
+    remoteOnly?: boolean
     probeOpen?: () => boolean
     stream?: Record<string, unknown>
   } = {},
@@ -268,7 +270,8 @@ export async function mockRemoteDesktop(
     )
     socket.send(JSON.stringify({ type: "job", data: job }))
   })
-  await page.route("**/api/v1/**", async (route: Route) => {
+  const pattern = options.remoteOnly ? "**/api/v1/remote-desktop/**" : "**/api/v1/**"
+  await page.route(pattern, async (route: Route) => {
     const request = route.request()
     const url = new URL(request.url())
     const path = url.pathname.replace(/^\/api\/v1/, "")

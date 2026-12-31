@@ -60,6 +60,7 @@ test.describe("an address nothing answers", () => {
     const violations = policyViolations(page)
     await page.goto("/_not-found")
     await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible()
+    await expect(page.getByRole("link")).toHaveCount(1)
     await expect(page.getByRole("link", { name: "Back to the Overview" })).toHaveAttribute(
       "href",
       "/",
@@ -67,6 +68,22 @@ test.describe("an address nothing answers", () => {
     await expect(page).toHaveTitle("Page not found · Just Dashboard")
     expect(violations).toEqual([])
   })
+})
+
+test("a failed page keeps the shell and can retry its read", async ({ page }) => {
+  await mockShell(page)
+  let broken = true
+  await page.route("**/api/v1/account/sessions", (route) =>
+    json(route, broken ? { malformed: true } : []),
+  )
+  await page.goto("/account/sessions")
+  await expect(
+    page.getByRole("heading", { name: "The dashboard couldn’t display this page" }),
+  ).toBeVisible()
+  await expect(page.locator("[data-slot=standalone-state]")).toHaveCount(0)
+  broken = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByText("Signed in nowhere else.")).toBeVisible()
 })
 
 test.describe("a render that throws above the shell", () => {
@@ -77,7 +94,7 @@ test.describe("a render that throws above the shell", () => {
     const violations = policyViolations(page)
     await page.goto("/")
     await expect(
-      page.getByRole("heading", { level: 1, name: "The dashboard stopped rendering" }),
+      page.getByRole("heading", { level: 1, name: "The dashboard couldn’t display this page" }),
     ).toBeVisible()
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible()
     await expect(page.getByRole("link", { name: "Back to the Overview" })).toHaveAttribute(
@@ -100,7 +117,7 @@ test.describe("a render that throws above the shell", () => {
     const violations = policyViolations(page)
     await page.goto("/")
     await expect(
-      page.getByRole("heading", { level: 1, name: "The dashboard stopped rendering" }),
+      page.getByRole("heading", { level: 1, name: "The dashboard couldn’t display this page" }),
     ).toBeVisible()
     await expect(page.getByText("Fixture: the layout threw")).toBeVisible()
     await expect(page.locator("html")).toHaveClass(/dark/)
@@ -276,8 +293,13 @@ test.describe("an answer that is not a failure", () => {
     await expect(box).toHaveAttribute("data-kind", "missing")
     // The API's two lower-case words were the page's headline.
     await expect(box.getByText("Not found", { exact: true })).toBeVisible()
-    await expect(box).toContainText("It may have been removed or renamed since this link was made.")
-    await expect(box).not.toHaveClass(/border-rule-danger/)
+    await expect(box).toHaveRole("status")
+    const explanation = box.getByText("It may have been removed or renamed.")
+    await expect(explanation).toBeVisible()
+    const mark = (await box.locator("p svg").boundingBox())!
+    expect((await explanation.boundingBox())!.x).toBeCloseTo(mark.x, 0)
+    await expect(box).not.toHaveClass(/border-rule-|bg-wash-/)
+    await expect(box.locator("p svg.message-mark.text-muted-foreground")).toHaveCount(1)
     await expect(page.getByRole("link", { name: "Back to deployments" })).toBeVisible()
   })
 
@@ -300,8 +322,9 @@ test.describe("an answer that is not a failure", () => {
     const box = page.locator('[data-slot="error-state"]')
     await expect(box).toHaveAttribute("data-kind", "throttled")
     await expect(box.getByText("Too many requests, slow down", { exact: true })).toBeVisible()
-    await expect(box).toContainText("The server asked for a pause.")
-    await expect(box).not.toHaveClass(/border-rule-danger/)
+    await expect(box).toContainText(/Retrying in \d+ seconds?\./)
+    await expect(box).not.toHaveClass(/border-rule-|bg-wash-/)
+    await expect(box.locator("p svg.message-mark.text-muted-foreground")).toHaveCount(1)
     await expect(box.getByRole("button", { name: "Try again" })).toBeVisible()
     // Nobody presses it: the wait the server named ends and the read is made again.
     paused = false

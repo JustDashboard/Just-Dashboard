@@ -221,8 +221,8 @@ export function useFilesKeys(context: KeysContext) {
       const at = new Date()
       if (pasted.kind === "paths") void ops.paste(pasted.clip)
       else if (pasted.kind === "locations") {
-        notify.warning("The browser passed on where the files are, not the files", {
-          description: "Drag them onto the listing, or use Upload, to send them.",
+        notify.warning("The browser sent only file paths", {
+          description: "Drag the files here or use Upload.",
         })
       } else if (pasted.kind === "text") {
         const name = pastedTextName(at)
@@ -232,8 +232,8 @@ export function useFilesKeys(context: KeysContext) {
         // Read now: the clipboard's files are gone once this event returns.
         void collectTransfer(event.clipboardData!).then((incoming) => {
           if (incoming.length === 0) {
-            notify.warning("Nothing on the clipboard can be pasted here", {
-              description: "A copied folder cannot be pasted; drag it onto the listing instead.",
+            notify.warning("Could not paste this item", {
+              description: "Drag files or folders here to upload them.",
             })
             return
           }

@@ -5,12 +5,8 @@ import { Cross } from "@/components/icons"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { OVERLAY_CLOSE, OVERLAY_GROUND } from "@/components/ui/overlay-styles"
 import { usePortalContainer } from "@/lib/portal-container"
-// The close button and the dim ground are the dialog's, so the two strips put
-// their cross in one place and the two overlays fade alike. Constants only:
-// the dialog parts themselves stay `Modal`'s to assemble.
-// eslint-disable-next-line no-restricted-imports -- two class strings, not the dialog
-import { OVERLAY_CLOSE, OVERLAY_GROUND } from "@/components/ui/dialog"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />

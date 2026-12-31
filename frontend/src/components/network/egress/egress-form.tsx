@@ -18,13 +18,7 @@ import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Plus, Trash } from "@/components/icons"
 
 const THRESHOLDS: { key: keyof EgressThresholds; label: string; hint: string }[] = [
@@ -147,14 +141,11 @@ export function EgressGroupForm({
             <Select
               value={draft.family}
               onValueChange={(v) => set({ family: v as EgressDraft["family"] })}
+              id="egress-family"
+              className="w-full"
             >
-              <SelectTrigger id="egress-family" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="inet">IPv4</SelectItem>
-                <SelectItem value="inet6">IPv6</SelectItem>
-              </SelectContent>
+              <SelectItem value="inet">IPv4</SelectItem>
+              <SelectItem value="inet6">IPv6</SelectItem>
             </Select>
           </Field>
         </FieldRow>
@@ -166,17 +157,12 @@ export function EgressGroupForm({
               onValueChange={(v) =>
                 set({ policy: { ...draft.policy, kind: v as EgressDraft["policy"]["kind"] } })
               }
+              id="egress-policy"
+              className="w-full"
             >
-              <SelectTrigger id="egress-policy" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">
-                  All of this server&rsquo;s default-route traffic
-                </SelectItem>
-                <SelectItem value="selector">By source or destination network</SelectItem>
-                <SelectItem value="rule">By packet mark or incoming interface</SelectItem>
-              </SelectContent>
+              <SelectItem value="all">All of this server&rsquo;s default-route traffic</SelectItem>
+              <SelectItem value="selector">By source or destination network</SelectItem>
+              <SelectItem value="rule">By packet mark or incoming interface</SelectItem>
             </Select>
           </Field>
           {draft.policy.kind === "selector" && (
@@ -242,14 +228,11 @@ export function EgressGroupForm({
                 <Select
                   value={m.kind}
                   onValueChange={(v) => setMember(i, { kind: v as "gateway" | "tunnel" })}
+                  id={`egress-m${i}-kind`}
+                  className="w-full"
                 >
-                  <SelectTrigger id={`egress-m${i}-kind`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="gateway">Gateway</SelectItem>
-                    <SelectItem value="tunnel">Owned tunnel</SelectItem>
-                  </SelectContent>
+                  <SelectItem value="gateway">Gateway</SelectItem>
+                  <SelectItem value="tunnel">Owned tunnel</SelectItem>
                 </Select>
               </Field>
               <Field label="Gateway" htmlFor={`egress-m${i}-gw`}>
@@ -350,15 +333,12 @@ export function EgressGroupForm({
                 <Select
                   value={p.kind}
                   onValueChange={(v) => setProbe(i, { kind: v as "icmp" | "tcp" | "dns" })}
+                  id={`egress-p${i}-kind`}
+                  className="w-full"
                 >
-                  <SelectTrigger id={`egress-p${i}-kind`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="icmp">ICMP echo</SelectItem>
-                    <SelectItem value="tcp">TCP connect</SelectItem>
-                    <SelectItem value="dns">DNS answer</SelectItem>
-                  </SelectContent>
+                  <SelectItem value="icmp">ICMP echo</SelectItem>
+                  <SelectItem value="tcp">TCP connect</SelectItem>
+                  <SelectItem value="dns">DNS answer</SelectItem>
                 </Select>
               </Field>
               <Field label="Target" htmlFor={`egress-p${i}-target`}>
@@ -440,28 +420,22 @@ export function EgressGroupForm({
             <Select
               value={draft.failback}
               onValueChange={(v) => set({ failback: v as EgressDraft["failback"] })}
+              id="egress-failback"
+              className="w-full"
             >
-              <SelectTrigger id="egress-failback" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="automatic">Automatic, after a stable recovery</SelectItem>
-                <SelectItem value="manual">By hand</SelectItem>
-              </SelectContent>
+              <SelectItem value="automatic">Automatic, after a stable recovery</SelectItem>
+              <SelectItem value="manual">By hand</SelectItem>
             </Select>
           </Field>
           <Field label="Connections of a failed member" htmlFor="egress-connections">
             <Select
               value={draft.connections}
               onValueChange={(v) => set({ connections: v as EgressDraft["connections"] })}
+              id="egress-connections"
+              className="w-full"
             >
-              <SelectTrigger id="egress-connections" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="flush">Flush, so clients reconnect at once</SelectItem>
-                <SelectItem value="keep">Keep until they recover or time out</SelectItem>
-              </SelectContent>
+              <SelectItem value="flush">Flush, so clients reconnect at once</SelectItem>
+              <SelectItem value="keep">Keep until they recover or time out</SelectItem>
             </Select>
           </Field>
         </FieldRow>

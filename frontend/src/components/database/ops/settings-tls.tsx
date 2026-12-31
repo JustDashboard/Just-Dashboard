@@ -262,6 +262,7 @@ export function TransportSecuritySection() {
           info="Allowed: a client may use TLS or plain text, and this dashboard always uses TLS. Refused: a client that does not use TLS cannot connect. Save asks first: either way the container is replaced and its sessions dropped."
         >
           <Segments
+            scrollable
             label="Whether plain text is accepted"
             value={require ? "require" : "allow"}
             disabled={!mayChange || asking}
@@ -281,7 +282,6 @@ export function TransportSecuritySection() {
         <>
           {applicationsWords(data.applications) && (
             <FormNote data-slot="tls-applications">
-              <span className="font-medium text-foreground">Linked applications.</span>{" "}
               {applicationsWords(data.applications)} Their traffic stays on this server&rsquo;s
               internal network.
             </FormNote>
@@ -355,9 +355,10 @@ function TlsFacts({
   const { conn } = useDatabase()
   const on = Boolean(tls?.enabled)
   const port = tls?.port ?? conn.port
-  const waiting = <Skeleton className="inline-block h-3 w-28 align-middle" />
+  const waiting = <Skeleton className="inline-block h-3 w-28 max-w-full align-middle" />
   return (
     <DetailList
+      stackOnNarrow
       aria-label="How the connection is encrypted"
       data-slot="tls-facts"
       className="gap-y-2.5"

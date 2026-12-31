@@ -5,7 +5,7 @@ import Link from "next/link"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { ArrowCircleUp, ChevronDown, ShieldCheck } from "@/components/icons"
 import { packageHref } from "@/components/packages/inventory"
-import { OriginFact, PackageMark, VersionTo } from "@/components/packages/marks"
+import { OriginFact, PackageMark, PackageVersions } from "@/components/packages/marks"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -43,7 +43,7 @@ export function RebootStatus({ packages = [] }: { packages?: string[] }) {
         align="start"
         aria-label="Reboot required"
         collisionPadding={12}
-        className="flex max-h-(--radix-popover-content-available-height) w-80 flex-col gap-3 overflow-y-auto"
+        className="flex w-80 flex-col gap-3"
       >
         <PopoverHeader>
           <PopoverTitle>Reboot required</PopoverTitle>
@@ -159,23 +159,20 @@ export function UpdatesView({
                 workspaceItem={{ id: p.name, name: p.name }}
                 href={packageHref(p.name)}
                 leading={<PackageMark name={p.name} section={sections.get(p.name)} />}
-                title={<span className="font-mono">{p.name}</span>}
+                title={
+                  <span className="flex min-w-0 items-center justify-between gap-2">
+                    <span className="truncate font-mono">{p.name}</span>
+                    {p.security && <Status verdict="warning" label="Security" />}
+                  </span>
+                }
                 verb={p.name}
                 description={
-                  <>
-                    {p.current && (
-                      <span className="mr-1.5 hidden font-mono sm:inline">{p.current} →</span>
-                    )}
-                    <VersionTo from={p.current} to={p.candidate} security={p.security} />
-                  </>
+                  <PackageVersions from={p.current} to={p.candidate} security={p.security} />
                 }
                 trailing={
-                  <>
-                    {p.security && <Status verdict="warning" label="Security" />}
-                    <span className="hidden w-60 pl-4 text-hint text-muted-foreground md:block">
-                      <OriginFact origin={p.origin} className="max-w-full align-middle" />
-                    </span>
-                  </>
+                  <span className="hidden w-60 pl-4 text-hint text-muted-foreground md:block">
+                    <OriginFact origin={p.origin} className="max-w-full align-middle" />
+                  </span>
                 }
               />
             ))}

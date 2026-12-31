@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useMemo, useState } from "react"
-import { ArrowRight, Notes, ShieldCheck, SignIn, Terminal, Warning } from "@/components/icons"
+import { ChevronDown, Notes, ShieldCheck, SignIn, Terminal, Warning } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogo, processProduct } from "@/components/product-logo"
@@ -10,7 +10,7 @@ import { Row, RowList } from "@/components/row-list"
 import { Address } from "@/components/security/marks"
 import { EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { useAccount } from "@/components/system-users/account-page"
+import { ACCESS_ROW, useAccount } from "@/components/system-users/account-page"
 import { AccountMark } from "@/components/system-users/marks"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
@@ -88,9 +88,13 @@ export function ActivityPanel() {
       />
       {data.sessions.length > 0 && (
         <PanelBody flush>
-          <RowList className="animate-rise">
+          <RowList className="@container/access animate-rise">
             {data.sessions.map((session, index) => (
               <Row
+                className={cn(
+                  ACCESS_ROW,
+                  "@max-3xs/access:wrap-anywhere @max-3xs/access:[&_.truncate]:whitespace-normal",
+                )}
                 key={session.pid ?? session.id ?? `${session.tty}-${index}`}
                 leading={<ProductLogo size="sm" fallback={Terminal} />}
                 title={
@@ -282,14 +286,14 @@ export function HistoryPanel() {
             description="Its sign-ins, the ones that were refused, what it ran as root and what was changed here appear as they happen."
           />
         ) : (
-          <ol className="animate-rise">
+          <ol className="@container/history animate-rise">
             {shown.map((event) => {
               const Mark = KIND_MARK[event.kind]
               return (
                 <li
                   key={event.id}
                   data-slot="history-row"
-                  className="flex min-w-0 items-center gap-3 border-b border-hairline py-2 text-body last:border-b-0"
+                  className="flex min-w-0 items-center gap-3 border-b border-hairline py-2 text-body last:border-b-0 @max-3xs/history:grid @max-3xs/history:grid-cols-start-main @max-3xs/history:gap-y-1 @max-3xs/history:wrap-anywhere @max-3xs/history:[&_.truncate]:whitespace-normal"
                 >
                   <Mark
                     aria-hidden
@@ -299,10 +303,10 @@ export function HistoryPanel() {
                     )}
                   />
                   <span className={cn("shrink-0", event.bad && "text-warning")}>{event.title}</span>
-                  <span className="flex min-w-0 flex-1 items-center text-hint text-muted-foreground">
+                  <span className="flex min-w-0 flex-1 items-center text-hint text-muted-foreground @max-3xs/history:col-span-full">
                     {event.detail}
                   </span>
-                  <span className="numeric shrink-0 text-hint text-muted-foreground">
+                  <span className="numeric shrink-0 text-hint text-muted-foreground @max-3xs/history:col-span-full">
                     {relativeTime(new Date(event.at).toISOString())}
                   </span>
                 </li>
@@ -311,14 +315,16 @@ export function HistoryPanel() {
           </ol>
         )}
         {filtered.length > SHOWN && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={more}
             onClick={() => setMore((value) => !value)}
-            className="mt-2 inline-flex items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
+            className="mt-2 text-muted-foreground"
           >
             {more ? "Fewer" : `${filtered.length - SHOWN} more`}
-            <ArrowRight className={cn("size-3", more && "rotate-90")} />
-          </button>
+            <ChevronDown aria-hidden className={cn("size-3", more && "rotate-180")} />
+          </Button>
         )}
       </PanelBody>
     </Panel>

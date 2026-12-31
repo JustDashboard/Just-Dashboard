@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import { choosePageView, openPageViews } from "./page-views"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
-import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -1948,8 +1949,10 @@ test.describe("aggregations", () => {
       viewOn: "orders",
       pipeline: '[\n  { $match: { status: "paid" } },\n  { $limit: 5 }\n]',
     })
+  })
 
-    // A view is nothing to write into: a pipeline that writes is not offered as one.
+  test("a pipeline that writes cannot become a view", async ({ page }) => {
+    await mockMongo(page)
     await page.goto(`${QUERY}?db=${DB}&collection=orders`)
     await build(page, '[ { $out: "copy" } ]')
     await page.getByRole("button", { name: "Export" }).click()
@@ -2075,6 +2078,21 @@ test.describe("aggregations", () => {
   })
 })
 
+test.describe("touch command reference", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+  test("a reference row only writes the chosen command into the prompt", async ({ page }) => {
+    const mongo = await mockMongo(page)
+    await page.goto(`${QUERY}?db=${DB}&view=command`)
+    const command = page.getByTitle("Write { collStats: 1 } into the prompt")
+    await expectPressBox(command)
+    await command.tap({ position: { x: 12, y: 40 } })
+    await expect(page.getByRole("textbox", { name: "Command", exact: true })).toHaveValue(
+      "{ collStats: 1 }",
+    )
+    expect(mongo.asked("POST /mongo/command")).toHaveLength(0)
+  })
+})
+
 test.describe("schema", () => {
   test("a sample is read when asked for, and a value adds itself to the Documents filter", async ({
     page,
@@ -2101,7 +2119,7 @@ test.describe("schema", () => {
 
     // A second condition joins the first rather than replacing it.
     await page.goBack()
-    await page.getByRole("button", { name: "Find the 180 documents without legacyId" }).click()
+    await page.getByRole("button", { name: "Filter documents to the 180 without legacyId" }).click()
     await expect
       .poll(() => where(page))
       .toContain(
@@ -2493,11 +2511,12 @@ test.describe("performance", () => {
   test("a server that does not answer is said, with the way to try again", async ({ page }) => {
     const mongo = await mockMongo(page, { failing: /^\/mongo\/server/ })
     await page.goto(PERFORMANCE)
-    await expect(
-      page.getByRole("alert").filter({ hasText: "the server did not answer" }),
-    ).toBeVisible()
+    const failure = page.getByRole("alert").filter({ hasText: "the server did not answer" })
+    await expect(failure).toBeVisible()
     mongo.heal()
     await page.getByRole("button", { name: "Try again" }).click()
+    await expect(failure).toHaveCount(0)
+    await expect(page.getByText("mongo-1", { exact: true })).toBeVisible()
     await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   })
 })
@@ -2650,13 +2669,18 @@ for (const [label, viewport] of [
     await expectTheRules(page, "the query bar's options")
     await page.getByRole("button", { name: "More actions for users" }).click()
     await page.getByRole("menuitem", { name: "Delete documents…" }).click()
+    const bulkDelete = page.getByRole("dialog", { name: "Delete documents" })
+    await expect(bulkDelete).toBeVisible()
     await expectTheRules(page, "the bulk delete dialog")
     await page.keyboard.press("Escape")
+    await expect(bulkDelete).toBeHidden()
     if (!phone) {
       await rail(page).getByRole("button", { name: "New collection" }).click()
-      await expect(page.getByRole("dialog", { name: "New collection" })).toBeVisible()
+      const create = page.getByRole("dialog", { name: "New collection" })
+      await expect(create).toBeVisible()
       await expectTheRules(page, "the new collection dialog")
       await page.keyboard.press("Escape")
+      await expect(create).toBeHidden()
     }
 
     // Aggregations: empty, with stages and a result, and the console.
@@ -2894,5 +2918,211 @@ test("the MongoDB workbenches, state by state @shots", async ({ page }) => {
     await page.goto(`${SCHEMA}?db=${DB}&collection=users`)
     await expect(head(page)).toBeVisible()
     await shot("schema")
+  }
+})
+
+test.describe("MongoDB field menus on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("schema values, missing fields and each type have a full touch target", async ({ page }) => {
+    await mockMongo(page)
+    await page.goto(`${SCHEMA}?db=${DB}&collection=users`)
+    await page.getByRole("button", { name: "Analyze", exact: true }).tap()
+    const int = page.getByRole("button", {
+      name: "Find the documents where legacyId is Int32, 75%",
+      exact: true,
+    })
+    const city = page.getByRole("button", {
+      name: "Find the documents where address.city is Berlin, 60%",
+      exact: true,
+    })
+    await expect(int).toHaveText("Int32 75%")
+    await expect(city).toHaveText("Berlin 60%")
+    for (const button of [
+      city,
+      page.getByRole("button", { name: "Filter documents to the 180 without legacyId" }),
+      int,
+    ]) {
+      await button.scrollIntoViewIfNeeded()
+      await expectPressBox(button)
+    }
+    await int.tap()
+    await expect.poll(() => where(page)).toContain('filter={ "legacyId": { "$type": "int" } }')
+
+    // The smaller segment of the bar still opens the corresponding filter.
+    await page.goBack()
+    const types = page.getByRole("group", { name: "Types of legacyId" })
+    await types.locator("label").last().tap()
+    await expect.poll(() => where(page)).toContain('"legacyId": { "$type": "string" }')
+  })
+
+  test("a nested field can be copied and staged by tap, and only Update writes", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      let copied = ""
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            copied = text
+          },
+          readText: async () => copied,
+        },
+      })
+    })
+    const mongo = await mockMongo(page)
+    await page.goto(collection("users"))
+    const first = documents(page).first()
+    const choose = async (field: string, action: string) => {
+      const button = first.getByRole("button", { name: `Actions for ${field}`, exact: true })
+      await expect(button).toHaveCSS("height", "44px")
+      await button.tap()
+      await page.getByRole("menuitem", { name: action, exact: true }).tap()
+      await expect(page.getByRole("menu")).toBeHidden()
+    }
+    const expand = first.getByRole("button", { name: "Expand address" })
+    await expect(expand).toHaveCSS("width", "44px")
+    await expand.tap()
+    await choose("city", "Copy path")
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("address.city")
+    await choose("city", "Copy value")
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Bucharest")
+
+    await choose("city", "Edit")
+    const city = first.getByLabel("Value of city")
+    await expect(city).toBeFocused()
+    await expect(city).toHaveCSS("font-size", "16px")
+    await city.fill("Cluj")
+    await first.getByRole("button", { name: "Set", exact: true }).tap()
+    await choose("zip", "Remove")
+    await expect(first.getByRole("treeitem", { name: /^zip:/ })).toHaveAttribute(
+      "data-state",
+      "removed",
+    )
+    await choose("zip", "Undo")
+
+    await choose("address", "Add field")
+    const name = first.getByLabel("Field name")
+    await expect(name).toBeFocused()
+    await name.fill("country")
+    await first.getByLabel("Value of the new field").fill("Romania")
+    await first.getByRole("button", { name: "Add", exact: true }).tap()
+    expect(await first.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
+    expect(mongo.asked("PATCH /mongo/documents")).toHaveLength(0)
+    const pending = first.locator("[data-slot=mongo-pending]")
+    await pending.getByRole("button", { name: "Update" }).tap()
+    await expect(pending).toBeHidden()
+    expect(mongo.asked("PATCH /mongo/documents").map((call) => call.body.update)).toEqual([
+      '{"$set":{"address.city":"Cluj","address.country":"Romania"}}',
+    ])
+  })
+
+  test("the first field is clear of the document toolbar and protected fields only offer copy", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mockMongo(page, {
+      collections: { users: { docs: [doc('{"_id":{"code":"one"},"name":"One"}')] } },
+    })
+    await page.goto(collection("users"))
+    const first = documents(page).first()
+    const onlyCopy = async (field: string) => {
+      const trigger = first.getByRole("button", { name: `Actions for ${field}`, exact: true })
+      // The right edge of the first field used to sit underneath the document's Edit button.
+      await trigger.tap({ position: { x: 42, y: 22 } })
+      await expect(page.getByRole("menuitem")).toHaveText(["Copy path", "Copy value"])
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("menu")).toBeHidden()
+    }
+    await onlyCopy("_id")
+    await first.getByRole("button", { name: "Expand _id" }).tap()
+    await onlyCopy("code")
+
+    await page.unrouteAll({ behavior: "ignoreErrors" })
+    await mockMongo(page, { rows: { 5: { readOnly: true } } })
+    await page.goto(collection("users"))
+    await onlyCopy("address")
+  })
+})
+
+test("the MongoDB field editor leaves Enter to a type choice and to Cancel", async ({ page }) => {
+  await mockMongo(page)
+  await page.goto(collection("users"))
+  const first = documents(page).first()
+  await fieldAction(first, "age", "Edit")
+  const form = first.locator("[data-slot=bson-value-form]")
+  await form.getByLabel("Value of age").fill("21")
+  await form.getByRole("combobox", { name: "Type of age" }).press("Enter")
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(form.getByLabel("Value of age")).toHaveValue("21")
+  await form.getByRole("button", { name: "Cancel" }).press("Enter")
+  await expect(first.getByRole("treeitem", { name: "age: 19" })).toBeFocused()
+  await expect(first.locator("[data-slot=mongo-pending]")).toHaveCount(0)
+})
+
+test("the sidebar follows a collection while Schema is still opening it", async ({ page }) => {
+  const mongo = await mockMongo(page)
+  const opening = hold()
+  await page.route(
+    (url) => url.pathname === SCHEMA && url.searchParams.get("collection") === "users",
+    async (route) => {
+      await opening.until
+      await route.fallback()
+    },
+  )
+  const link = page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("link", { name: "Documents" })
+  try {
+    await page.goto(`${SCHEMA}?db=${DB}&collection=orders`)
+    const orders = rail(page).getByRole("link", { name: /orders/ })
+    await expect(orders).toHaveAttribute("aria-current", "page")
+    await expect(link).toHaveAttribute("href", collection("orders"))
+    await rail(page).getByRole("link", { name: /users/ }).first().press("Enter")
+    // Only the navigation carries the choice. Work in the visible pane still targets orders.
+    await expect(link).toHaveAttribute("href", collection("users"))
+    await expect(orders).toHaveAttribute("aria-current", "page")
+    await link.click()
+  } finally {
+    opening.release()
+  }
+  await expect(page).toHaveURL(collection("users"))
+  await expect(documents(page)).toHaveCount(2)
+  expect(mongo.asked("POST /mongo/find").at(-1)?.body.collection).toBe("users")
+})
+
+test.describe("short touch Documents", () => {
+  test.use({ hasTouch: true })
+
+  for (const [width, height] of [
+    [568, 320],
+    [844, 390],
+  ]) {
+    test(`the query bar scrolls out of the table's way at ${width}×${height}`, async ({ page }) => {
+      const docs = Array.from({ length: 60 }, (_, n) =>
+        doc(`{"_id":{"$numberInt":"${n}"},"name":"User ${n}"}`),
+      )
+      docs[0] = doc('{"_id":{"$numberInt":"0"},"name":"User 0","note":"Only in this document"}')
+      await page.setViewportSize({ width, height })
+      await mockMongo(page, { collections: { many: { docs } } })
+      await page.goto(collection("many", "&view=table"))
+      const table = page.getByRole("grid", { name: "many documents" })
+      await expect(table).toBeVisible()
+      await expectCompactHead(page, ["Insert", "Import", "Export"])
+      const pane = page.locator("[data-slot=mongo-documents]")
+      await expect(pane.getByText(/may be a field the document does not have/)).toBeVisible()
+      await pane.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      const first = table.locator('[data-row="0"] [data-col="1"]')
+      await expect(first).toHaveText("User 0")
+      await expect(first).toBeInViewport({ ratio: 1 })
+      await expect(pane.locator('[data-slot="data-grid-status"]')).toBeInViewport({ ratio: 1 })
+      const next = page.getByRole("button", { name: "Next page" })
+      await expectPressBox(next)
+      await next.tap()
+      await expect(first).toHaveText("User 50")
+      await pane.evaluate((el) => el.scrollTo(0, 0))
+      await expect(pane.getByRole("button", { name: "Find", exact: true })).toBeInViewport()
+    })
   }
 })

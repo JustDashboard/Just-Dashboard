@@ -239,6 +239,7 @@ export function SqlSchema() {
         bar={
           !beside && (
             <PaneBar<"objects" | "open">
+              until="measured"
               label="Schema"
               active={railShown ? "objects" : "open"}
               onPick={(pane) => setRailOver(pane === "objects")}

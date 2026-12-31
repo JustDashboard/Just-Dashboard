@@ -1,9 +1,9 @@
 import {
+  ApiKey,
   Archive,
-  Connection,
+  Traffic,
   Bell,
   Box,
-  ChartActivity,
   Clock,
   ClockRewind,
   CloudUpload,
@@ -62,6 +62,7 @@ import {
   Plus,
   Hub,
 } from "@/components/icons"
+import { DockerGlyph, Pm2Glyph } from "@/components/product-logo"
 import type { Capability } from "@/lib/types"
 import { sectionOf, type SectionKey } from "@/lib/sidebar-sections"
 import { ExcalidrawGlyph } from "@/components/boards/glyphs"
@@ -181,7 +182,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
           },
           { title: "Processes", href: "/processes", icon: ListOrdered, group: "Workloads" },
           { title: "Services", href: "/processes/services", icon: Servers, group: "Workloads" },
-          { title: "PM2", href: "/processes/pm2", icon: ChartActivity, group: "Workloads" },
+          { title: "PM2", href: "/processes/pm2", icon: Pm2Glyph, group: "Workloads" },
           {
             title: "Scheduled tasks",
             href: "/processes/scheduled",
@@ -235,7 +236,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
       {
         title: "Docker",
         href: "/docker",
-        icon: Box,
+        icon: DockerGlyph,
         children: [
           { title: "Overview", href: "/docker", icon: GridSquare },
           { title: "Containers", href: "/docker/containers", icon: Box },
@@ -246,6 +247,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
           { title: "Events", href: "/docker/events", icon: Rss },
         ],
       },
+      { title: "Virtual machines", href: "/vms", icon: Layers, capability: "read" },
       {
         title: "Databases",
         href: "/databases",
@@ -324,11 +326,11 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
             capability: "system.admin",
             group: "Addressing",
           },
-          { title: "Traffic", href: "/network/traffic", icon: ChartActivity, group: "Activity" },
+          { title: "Traffic", href: "/network/traffic", icon: Traffic, group: "Activity" },
           {
             title: "Connections",
             href: "/network/connections",
-            icon: Connection,
+            icon: Linked,
             group: "Activity",
           },
           {
@@ -375,7 +377,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
           { title: "Streams", href: "/proxy/streams", icon: ArrowLeftRight, needs: "nginx" },
           { title: "Ports", href: "/proxy/ports", icon: Router },
           { title: "Tunnel", href: "/proxy/tunnel", icon: CloudUpload },
-          { title: "Traffic", href: "/proxy/traffic", icon: ChartActivity },
+          { title: "Traffic", href: "/proxy/traffic", icon: Traffic },
           { title: "Alerts", href: "/proxy/alerts", icon: Bell, capability: "system.admin" },
           { title: "Configuration", href: "/proxy/config", icon: FileText, needs: "nginx" },
         ],
@@ -420,7 +422,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
           {
             title: "Operations",
             href: "/dashboard/operations",
-            icon: ChartActivity,
+            icon: Logs,
             group: "Maintenance",
           },
           {
@@ -478,7 +480,7 @@ export const PERSONAL_NAV: NavChild[] = [
   { title: "Profile", href: "/account", icon: UserSettings },
   { title: "Account security", href: "/account/security", icon: Shield },
   { title: "Sessions", href: "/account/sessions", icon: DesktopDevice },
-  { title: "API keys", href: "/account/keys", icon: Key },
+  { title: "API keys", href: "/account/keys", icon: ApiKey },
   { title: "Workspace", href: "/account/workspace", icon: GridSquare },
   { title: "Dashboard users", href: "/account/users", icon: Users, capability: "system.admin" },
 ]

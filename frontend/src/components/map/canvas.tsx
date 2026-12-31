@@ -2,22 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { ReactFlow, useReactFlow, type Edge, type Node, type Viewport } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import {
-  ArrowUpRight,
-  Check,
-  Fullscreen,
-  FullscreenClose,
-  Information,
-  Layers,
-  ServerMap,
-  SidebarRightClose,
-  SidebarRightOpen,
-  Warning,
-} from "@/components/icons"
-import { IconAction } from "@/components/icon-action"
+import { ArrowUpRight, Check, Information, Layers, ServerMap, Warning } from "@/components/icons"
+import { useStackOccupant } from "@/components/dock"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { useBelow } from "@/lib/breakpoints"
@@ -36,7 +25,7 @@ import { motionMs } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { CANVAS_MOVE, useCanvasPinch, zoomKey } from "@/components/canvas-move"
 import { arrowOf, panned } from "@/components/map/canvas-keys"
-import { CanvasZoom, CanvasZoomWord, FLOAT } from "@/components/canvas-zoom"
+import { CanvasViewControls, CanvasZoom, CanvasZoomWord, FLOAT } from "@/components/canvas-zoom"
 import { SERVER_BOARD, type MapBoard } from "@/components/map/board"
 import { edgeTypes, type WireData } from "@/components/map/edges"
 import { MapInspector, UnreadNotices } from "@/components/map/inspector"
@@ -47,30 +36,49 @@ import {
   type Port,
   type StackData,
 } from "@/components/map/nodes"
-import { SectionActionsContext, type FrameData, type SectionActions } from "@/components/map/frame"
+import {
+  sectionVerbs,
+  SectionActionsContext,
+  type FrameData,
+  type SectionActions,
+} from "@/components/map/frame"
 import type { SaveState } from "@/components/map/memory"
+import { mapPane, pickMapPane } from "@/components/map/pane-navigation"
 import { SystemRail } from "@/components/map/rail"
 import { rectOf, useArrangement } from "@/components/map/arrangement"
 import { PaneBar } from "@/components/phone-panes"
 import { unreadNotices } from "@/components/map/unread"
+import { ARRIVE, clampZoom, phoneViewport, ZOOM } from "@/components/map/viewport"
 
-/** A phone's panes: the systems, the canvas, and the inspector. */
-type MapPane = "systems" | "map" | "about"
-
-const ZOOM = { min: 0.06, max: 2 }
 /**
  * Below this, a box's name is not read: where every system at once would be
  * drawn smaller, a board with a home opens on that system instead.
  */
 const READABLE = 0.4
-/** The least the system the canvas opens on by itself is drawn at. */
-const ARRIVE = 0.5
-/** The height a phone's canvas keeps clear for the line that says what went unread. */
-const UNREAD_ROOM = 96
 /** The room `fitView` leaves round what it fits, as a share of the canvas. */
 const FIT_PADDING = 0.06
 /** A system flown to fills the canvas, but a small one is not blown up past its own size. */
 const FLY = { padding: 0.04, maxZoom: 1 }
+
+// The atlas measures boxes, ports and paths in pixels. Keep the diagram's
+// type and spacing in those same units so React Flow scales them together.
+// Pane controls, the inspector and floating actions still use the page scale.
+const DRAWING = cn(
+  "text-title leading-6 tracking-normal focus-ring-inset [--radius:8px] [--spacing:4px]",
+  "[--text-micro--line-height:14px] [--text-micro:11px] pointer-coarse:[--text-micro--line-height:15px]",
+  "[--text-hint--line-height:16px] [--text-hint:12px]",
+  "[--text-body:14px] [--text-sm:15px] [--text-title:16px]",
+)
+
+// The inspector and the diagram share a frame's current look, including
+// a resize in progress, and agree on when Reset is available.
+function frameState(
+  { id, kind }: System,
+  looks: MapDocument["sections"],
+  frames: MapDocument["frames"],
+) {
+  return { kind, look: looks[id], carried: Boolean(frames[id]) }
+}
 
 /**
  * One system over another only while it is carried, but then all of it: each
@@ -89,8 +97,6 @@ const layers = (top: string | null, count: number) => (sid: string, index: numbe
  * itself, not only inside it, brightens them.
  */
 const FRAME_NODE = { style: { pointerEvents: "none" }, className: "group" } as const
-
-const clampZoom = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z))
 
 /**
  * A box's data, one object per box per state, so a click re-renders only the
@@ -175,6 +181,7 @@ export function MapCanvas({
   const flow = useReactFlow()
   const router = useRouter()
   const canvasRef = useRef<HTMLDivElement>(null)
+  const reportsRef = useRef<HTMLDivElement>(null)
   // Where the map is nothing but the map: below the width the rail and the
   // inspector fit beside a canvas, there is no chrome at all. A tap on a box or
   // a system's head offers one way on, to its page.
@@ -215,9 +222,7 @@ export function MapCanvas({
   const [tapped, setTapped] = useState<string | null>(null)
   const [inspectorOpen, setInspectorOpen] = useState(true)
   const inspecting = inspectorOpen && !bare
-  // Which of a phone's three panes is shown. The canvas stays drawn under the
-  // other two, so it is where it was left when the reader comes back to it.
-  const [pane, setPane] = useState<MapPane>("map")
+  const pane = mapPane(useSearchParams().get("pane"))
   const stops = bare && Boolean(panes)
 
   // Held as a memo, so the boxes' memo below can trust it is not changed under it.
@@ -330,25 +335,14 @@ export function MapCanvas({
       const asked = wanted !== undefined && bySystem.has(wanted)
       const home = board.home?.(placed.map((p) => p.system))
       const width = canvasRef.current?.clientWidth
+      const height = canvasRef.current?.clientHeight
       const rect = bare
         ? frameRect(asked ? wanted : home && bySystem.has(home) ? home : placed[0].system.id)
         : null
-      if (rect && width) {
-        // Its width across the phone and its head at the top: a wide diagram
-        // centred on a tall screen leaves half of it empty above. One nobody
-        // asked for is read before it is seen whole, as on the desk: a
-        // system five boxes wide across a phone is a fifth of its size.
-        const fit = Math.min(1, (width - 16) / rect.width)
-        const zoom = clampZoom(!asked && home ? Math.max(fit, ARRIVE) : fit)
-        void flow.setViewport({
-          x:
-            rect.width * zoom <= width - 16
-              ? (width - rect.width * zoom) / 2 - rect.x * zoom
-              : 8 - rect.x * zoom,
-          // Under the line that says what went unread, where there is one.
-          y: (notices?.length ? UNREAD_ROOM : 8) - rect.y * zoom,
-          zoom,
-        })
+      if (rect && width && height) {
+        const reports = reportsRef.current
+        const bottom = reports ? reports.offsetTop + reports.offsetHeight : 0
+        void flow.setViewport(phoneViewport(rect, width, height, bottom, !asked && Boolean(home)))
       } else if (wanted && bySystem.has(wanted)) flyTo(wanted, 0)
       else if (doc.viewport) void flow.setViewport(doc.viewport)
       else {
@@ -356,7 +350,6 @@ export function MapCanvas({
         // the answer while their names can be read; past that it is a
         // scatter of boxes, and the board's own system is where to start.
         // Looked at, not chosen: it is not written down as the reader's.
-        const height = canvasRef.current?.clientHeight
         const rects = placed.map((p) => frameRect(p.system.id)).filter((r) => r !== null)
         const left = Math.min(...rects.map((r) => r.x))
         const top = Math.min(...rects.map((r) => r.y))
@@ -396,7 +389,6 @@ export function MapCanvas({
     placed,
     bare,
     board,
-    notices,
     frameRect,
     initialSystem,
     doc.focus,
@@ -419,8 +411,8 @@ export function MapCanvas({
       const rect = rectOf(a)
       const z = layer(sid, index)
       const origin = { x: a.corner.x + FRAME.pad, y: a.corner.y + FRAME.head + FRAME.pad }
-      const look = looks[sid]
-      const { tint, folded } = lookOf(p.system.kind, look)
+      const frame = frameState(p.system, looks, doc.frames)
+      const { tint, folded } = lookOf(frame.kind, frame.look)
       out.push({
         id: `frame:${sid}`,
         type: "systemFrame",
@@ -433,15 +425,13 @@ export function MapCanvas({
         selectable: false,
         zIndex: z,
         data: {
-          kind: p.system.kind,
+          ...frame,
           title: systemTitle(p.system),
           anchor: p.system.anchor,
           anchorKind: p.system.anchorKind,
           census: board.census(p.system),
           chosen: focus === sid,
           fixed: bare,
-          look,
-          carried: Boolean(doc.frames[sid]),
         } satisfies FrameData,
       })
       // Folded, a system is its head: nothing in it is drawn.
@@ -704,7 +694,21 @@ export function MapCanvas({
     setFocus(id)
     setTapped(id)
     flyTo(id, 0)
-    setPane("map")
+    pickMapPane("map")
+  }
+
+  const inspector = {
+    board,
+    systems,
+    system: chosenSeat?.system ?? focusSystem,
+    node: chosenNode,
+    notices: notices ?? undefined,
+    kinds,
+    onHover: setHovered,
+    onChoose(id: string) {
+      choose(id)
+      frameNode(id)
+    },
   }
 
   const tappedSystem = tapped ? bySystem.get(tapped)?.system : undefined
@@ -731,6 +735,7 @@ export function MapCanvas({
         <div
           ref={canvasRef}
           data-slot="server-map"
+          inert={stops && pane !== "map"}
           onFocus={noteKeyed}
           onPointerDownCapture={() => {
             framePickedRef.current = null
@@ -794,7 +799,7 @@ export function MapCanvas({
                 // A stop of its own, so the arrows reach it: a click on open
                 // ground puts the keyboard here, and Tab does.
                 tabIndex={0}
-                className="focus-ring-inset"
+                className={DRAWING}
               />
             </SectionActionsContext.Provider>
           )}
@@ -810,72 +815,59 @@ export function MapCanvas({
           )}
           {!bare && <SaveWord state={saved} />}
           {!bare && (
-            <div className={cn(FLOAT, "top-3 right-3")}>
-              <IconAction
-                label={inspecting ? "Hide the inspector (I)" : "Show the inspector (I)"}
-                aria-pressed={inspecting}
-                className="size-7"
-                onClick={() => setInspectorOpen((open) => !open)}
-              >
-                {inspecting ? <SidebarRightClose /> : <SidebarRightOpen />}
-              </IconAction>
-              <IconAction
-                label={full ? "Leave full screen" : "Full screen"}
-                aria-pressed={full}
-                className="size-7"
-                onClick={onFullscreen}
-              >
-                {full ? <FullscreenClose /> : <Fullscreen />}
-              </IconAction>
-            </div>
+            // Keep the larger controls away from the first frame's Fold and More.
+            <CanvasViewControls
+              inspecting={inspecting}
+              onInspector={() => setInspectorOpen((open) => !open)}
+              full={full}
+              onFullscreen={onFullscreen}
+              className="pointer-coarse:top-auto pointer-coarse:bottom-3"
+            />
           )}
-          {bare && wayOn && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex justify-center px-4">
-              <Button asChild className="pointer-events-auto max-w-full min-w-0">
-                <Link href={wayOn.href}>
-                  <span className="truncate">Open {wayOn.name}</span>
-                  <ArrowUpRight />
-                </Link>
-              </Button>
-            </div>
+          {bare && wayOn && (!stops || pane === "map") && (
+            <MapDestination {...wayOn} aboveBar={stops} />
           )}
-          {notices && notices.length > 0 && !inspecting && (
-            // With no inspector to say it in (it is put away, or this is a
-            // phone), the same lines float here: one per cause, never the
-            // sources' own words.
-            <div className="pointer-events-none absolute top-3 left-3 max-w-[min(26rem,calc(100%-1.5rem))]">
-              <UnreadNotices
-                notices={notices.map((notice) => ({ ...notice, raw: undefined }))}
-                className="pointer-events-auto rounded-md border border-hairline bg-popover px-3 py-2"
-              />
-            </div>
-          )}
-          {!notices && unread.length > 0 && (
-            <div className="pointer-events-none absolute top-3 left-3 max-w-[min(28rem,80%)] space-y-1">
-              {unread.map((k) => (
-                <p
-                  key={k.key}
-                  className="pointer-events-auto flex items-start gap-2 rounded-md border border-hairline bg-popover px-2.5 py-1.5 text-hint text-muted-foreground shadow-sm"
-                >
-                  <Warning className="mt-0.5 size-3.5 shrink-0 text-warning" />
-                  <span>
-                    <span className="text-foreground">{k.label}</span> not read
-                    {k.reason ? `: ${k.reason}` : ""}
-                  </span>
-                </p>
-              ))}
+          {(notices ? notices.length > 0 && !inspecting : unread.length > 0) && (
+            <div
+              ref={reportsRef}
+              data-slot="map-reports"
+              className={cn(
+                "absolute top-3 left-3 max-h-[40%] overflow-y-auto overscroll-contain",
+                notices
+                  ? "max-w-[min(26rem,calc(100%-1.5rem))]"
+                  : "max-w-[min(28rem,80%)] space-y-1",
+              )}
+            >
+              {notices ? (
+                // The source's own words stay in the inspector.
+                <UnreadNotices
+                  notices={notices.map((notice) => ({ ...notice, raw: undefined }))}
+                  className="rounded-md border border-hairline bg-popover px-3 py-2"
+                />
+              ) : (
+                unread.map((k) => (
+                  <p
+                    key={k.key}
+                    className="rounded-md border border-hairline bg-popover px-2.5 py-1.5 text-hint text-muted-foreground shadow-sm"
+                  >
+                    <Warning aria-hidden className="message-mark text-warning" />
+                    <span className="wrap-anywhere">
+                      <span className="text-foreground">{k.label}</span> not read
+                      {k.reason ? `: ${k.reason}` : ""}
+                    </span>
+                  </p>
+                ))
+              )}
             </div>
           )}
         </div>
 
         {inspecting && (
           <MapInspector
-            board={board}
-            systems={systems}
-            system={chosenSeat?.system ?? focusSystem}
-            node={chosenNode}
-            notices={notices ?? undefined}
-            kinds={kinds}
+            {...inspector}
+            frameVerbs={(system) =>
+              sectionVerbs(system.id, frameState(system, looks, doc.frames), frameActions)
+            }
             // What it shows is what its Move buttons carry: the chosen box,
             // or else the system it is reading, by its frame.
             onMove={(direction) => {
@@ -891,16 +883,11 @@ export function MapCanvas({
             }
             canSize={focusSystem && ((direction) => canSize(focusSystem.id, direction))}
             onKinds={selectKinds}
-            onChoose={(id) => {
-              choose(id)
-              frameNode(id)
-            }}
-            onHover={setHovered}
             onFocus={focusOn}
             onFrame={frameNode}
           />
         )}
-        {stops && pane === "systems" && (
+        {stops && pane === "list" && (
           <div
             data-slot="map-pane"
             data-pane="systems"
@@ -909,34 +896,25 @@ export function MapCanvas({
             <SystemRail board={board} systems={systems} focus={focus} onFocus={look} />
           </div>
         )}
-        {stops && pane === "about" && (
+        {stops && pane === "inspector" && (
           <div
             data-slot="map-pane"
             data-pane="about"
             className="absolute inset-0 z-raised flex flex-col bg-background [&>aside]:flex-1 [&>aside]:border-l-0"
           >
             <MapInspector
-              board={board}
-              systems={systems}
-              system={chosenSeat?.system ?? focusSystem}
-              node={chosenNode}
-              notices={notices ?? undefined}
-              kinds={kinds}
+              key={chosenNode?.id ?? focus ?? "server"}
+              {...inspector}
               // What is picked here is shown on the canvas, so the canvas is
               // what the reader is taken to.
               onKinds={(next) => {
                 selectKinds(next)
-                if (next) setPane("map")
+                if (next) pickMapPane("map")
               }}
-              onChoose={(id) => {
-                choose(id)
-                frameNode(id)
-              }}
-              onHover={setHovered}
               onFocus={look}
               onFrame={(id) => {
                 frameNode(id)
-                setPane("map")
+                pickMapPane("map")
               }}
             />
           </div>
@@ -946,14 +924,44 @@ export function MapCanvas({
         <PaneBar
           label="Map panes"
           stops={[
-            { key: "systems", label: board.rail.label, icon: <Layers /> },
+            { key: "list", label: board.rail.label, icon: <Layers /> },
             { key: "map", label: "Map", icon: <ServerMap /> },
-            { key: "about", label: "Inspector", icon: <Information /> },
+            { key: "inspector", label: "Inspector", icon: <Information /> },
           ]}
           active={pane}
-          onPick={setPane}
+          onPick={pickMapPane}
         />
       )}
+    </div>
+  )
+}
+
+/** Toasts and docks clear the action as well as the pane bar underneath it. */
+function MapDestination({
+  name,
+  href,
+  aboveBar,
+}: {
+  name: string
+  href: string
+  aboveBar: boolean
+}) {
+  const [element, setElement] = useState<HTMLDivElement | null>(null)
+  useStackOccupant(element, "bar", { nested: true })
+  return (
+    <div
+      ref={setElement}
+      className={cn(
+        "pointer-events-none absolute inset-x-0 flex justify-center px-4",
+        aboveBar ? "bottom-4" : "bottom-[max(1rem,env(safe-area-inset-bottom))]",
+      )}
+    >
+      <Button asChild className="pointer-events-auto max-w-full min-w-0">
+        <Link href={href}>
+          <span className="truncate">Open {name}</span>
+          <ArrowUpRight />
+        </Link>
+      </Button>
     </div>
   )
 }
@@ -973,7 +981,7 @@ export function MapCanvas({
 function SaveWord({ state }: { state: SaveState }) {
   const landed = state === "saved" ? "Saved" : state === "failed" ? "Not saved" : ""
   return (
-    <div className="pointer-events-none absolute right-3 bottom-3">
+    <div className="pointer-events-none absolute right-3 bottom-3 pointer-coarse:bottom-18">
       {state && (
         <span
           data-slot="map-saved"

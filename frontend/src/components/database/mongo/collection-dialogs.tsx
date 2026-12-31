@@ -20,13 +20,7 @@ import {
 import { DialogSubject, Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { EngineMark } from "@/components/database/kit"
 import {
   createCollection,
@@ -400,17 +394,18 @@ export function NewCollectionDialog({
         {draft.kind === "view" && (
           <>
             <Field label="View on" htmlFor="mongo-new-source">
-              <Select value={draft.viewOn} onValueChange={(viewOn) => set({ viewOn })}>
-                <SelectTrigger id="mongo-new-source" className="w-full font-mono">
-                  <SelectValue placeholder="Choose a collection" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sources.map((entry) => (
-                    <SelectItem key={entry.name} value={entry.name} className="font-mono">
-                      {entry.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={draft.viewOn}
+                onValueChange={(viewOn) => set({ viewOn })}
+                id="mongo-new-source"
+                className="w-full font-mono"
+                placeholder="Choose a collection"
+              >
+                {sources.map((entry) => (
+                  <SelectItem key={entry.name} value={entry.name} className="font-mono">
+                    {entry.name}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <Field
@@ -1045,19 +1040,20 @@ export function CollectionOptionsDialog({
         {view && (
           <>
             <Field label="View on" htmlFor="mongo-options-source">
-              <Select value={draft.viewOn} onValueChange={(viewOn) => set({ viewOn })}>
-                <SelectTrigger id="mongo-options-source" className="w-full font-mono">
-                  <SelectValue placeholder="Choose a collection" />
-                </SelectTrigger>
-                <SelectContent>
-                  {collections
-                    .filter((entry) => !entry.system && entry.name !== collection.name)
-                    .map((entry) => (
-                      <SelectItem key={entry.name} value={entry.name} className="font-mono">
-                        {entry.name}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
+              <Select
+                value={draft.viewOn}
+                onValueChange={(viewOn) => set({ viewOn })}
+                id="mongo-options-source"
+                className="w-full font-mono"
+                placeholder="Choose a collection"
+              >
+                {collections
+                  .filter((entry) => !entry.system && entry.name !== collection.name)
+                  .map((entry) => (
+                    <SelectItem key={entry.name} value={entry.name} className="font-mono">
+                      {entry.name}
+                    </SelectItem>
+                  ))}
               </Select>
             </Field>
             <Field

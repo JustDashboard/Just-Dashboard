@@ -32,14 +32,6 @@ import { CHANGE_TONE, sentence, shortRevision } from "@/components/deploy/vocabu
 import { dataPointChanges } from "@/components/deploy/data-rollback-model"
 import { DIFF_WASH } from "@/components/diff-view"
 
-const UPDATE_TEXT: Record<NonNullable<ReleaseUpdateStatus["state"]>, string> = {
-  current: "The upstream tag still resolves to the digest this release pinned.",
-  outdated: "The upstream tag now points at a different image. Deploying again would pick it up.",
-  unknown: "The registry could not be asked about this tag.",
-  local: "This release was built here. There is no upstream tag to compare against.",
-  pinned: "This release names its image by digest, so the upstream tag cannot move under it.",
-}
-
 /** The upstream image's state, as the state it is (§4): a dot and the reader's words. */
 const UPDATE_STATUS: Record<
   NonNullable<ReleaseUpdateStatus["state"]>,
@@ -185,14 +177,14 @@ export function ReleaseComparisonPage({
   return (
     <Page>
       <PageContext back={back} title="What changed" />
-      <section className="min-w-0 space-y-6" aria-label="What changed">
+      <section className="@container/comparison min-w-0 space-y-6" aria-label="What changed">
         <IdentityHeader
           fallback={ArrowLeftRight}
           label="About this comparison"
           title={
             <span
               title={`Release ${from ? `#${from.number}` : fromReleaseId} compared with release ${to ? `#${to.number}` : releaseId}`}
-              className="numeric inline-flex min-w-0 items-center gap-2"
+              className="numeric inline-flex min-w-0 items-center gap-2 @max-3xs/comparison:max-w-full @max-3xs/comparison:flex-wrap @max-3xs/comparison:gap-0.5"
             >
               <ReleaseName release={from} id={fromReleaseId} />
               <ArrowRight aria-hidden className="size-3.5 text-muted-foreground" />
@@ -227,7 +219,11 @@ export function ReleaseComparisonPage({
             <UpdateEvidence update={result.data.update} />
             {detail?.status !== "available" ? (
               <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
-                <Status tone="unknown" label="Release detail unavailable" />
+                <Status
+                  tone="unknown"
+                  label="Release detail unavailable"
+                  className="whitespace-normal"
+                />
                 {detail?.reason ?? "These releases carry no readable runtime snapshot."}
               </p>
             ) : (
@@ -275,7 +271,9 @@ function ReleaseName({ release, id }: { release?: DeploymentRelease; id: number 
   return (
     <span className="inline-flex items-center gap-1.5">
       <span>#{release.number}</span>
-      <ReleaseRevision revision={release.sourceRevision} />
+      <span className="inline-flex empty:hidden @max-3xs/comparison:sr-only">
+        <ReleaseRevision revision={release.sourceRevision} />
+      </span>
     </span>
   )
 }
@@ -304,7 +302,7 @@ function ChangeRow({ change }: { change: Change }) {
   const tone = CHANGE_TONE[change.change]
   return (
     <li className="min-w-0 space-y-1.5 py-2.5">
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2 @max-3xs/comparison:flex-wrap @max-3xs/comparison:gap-y-1">
         <span
           title={change.change}
           className={cn("w-3 shrink-0 font-mono text-xs font-semibold", tone && GIT_TEXT[tone])}
@@ -314,13 +312,17 @@ function ChangeRow({ change }: { change: Change }) {
         {change.mark}
         <span
           className={cn(
-            "min-w-0 flex-1 truncate",
+            "min-w-0 flex-1 truncate @max-3xs/comparison:basis-1/2 @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal",
             change.mono ? "font-mono text-xs" : "text-body font-medium",
           )}
         >
           {change.name}
         </span>
-        {change.secret && <Tag icon={Key}>digest only</Tag>}
+        {change.secret && (
+          <Tag icon={Key} className="@max-3xs/comparison:ml-5">
+            digest only
+          </Tag>
+        )}
       </div>
       <p
         className="ml-5 rounded-sm px-1.5 py-0.5 font-mono text-hint wrap-anywhere"
@@ -350,18 +352,27 @@ function Value({ value, className }: { value?: string; className: string }) {
  */
 function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
   const status = update.state && UPDATE_STATUS[update.state]
+  const reason =
+    update.status !== "available" || !status
+      ? update.reason || "Docker could not be asked whether a newer image exists."
+      : update.reason ||
+        (update.state === "unknown" && "The registry could not be asked about this tag.")
   return (
     <section aria-label="Upstream image" className="flex min-w-0 items-start gap-3">
       <ProductLogo id={update.reference ? imageProduct(update.reference) : undefined} size="sm" />
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="min-w-0 truncate font-mono text-xs">
+          <span className="min-w-0 truncate font-mono text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
             {update.reference ?? "Upstream image"}
           </span>
           {update.status !== "available" || !status ? (
-            <Status tone="unknown" label="Update status unavailable" />
+            <Status
+              tone="unknown"
+              label="Update status unavailable"
+              className="whitespace-normal"
+            />
           ) : (
-            <Status tone={status.tone} label={status.label} />
+            <Status tone={status.tone} label={status.label} className="whitespace-normal" />
           )}
         </div>
         {update.status === "available" && (update.localDigest || update.checkedAt) && (
@@ -380,11 +391,7 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
             {update.checkedAt && ` · checked ${relativeTime(update.checkedAt)}`}
           </p>
         )}
-        <p className="text-hint text-muted-foreground">
-          {update.status !== "available" || !update.state
-            ? (update.reason ?? "Docker could not be asked whether a newer image exists.")
-            : update.reason || UPDATE_TEXT[update.state]}
-        </p>
+        {reason && <p className="text-hint text-muted-foreground">{reason}</p>}
       </div>
     </section>
   )
@@ -393,7 +400,7 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
 function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse["artifacts"] }) {
   return (
     <section className="min-w-0 space-y-1" aria-label="Retained artifacts">
-      <div className="flex min-w-0 items-center justify-between gap-3 pb-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 pb-2">
         <h2 className="text-title leading-tight font-semibold tracking-tight">
           Retained artifacts
         </h2>
@@ -415,7 +422,9 @@ function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse
               <ProductLogo id={imageProduct(artifact.reference)} size="sm" />
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="min-w-0 truncate font-mono text-xs">{artifact.reference}</span>
+                  <span className="min-w-0 truncate font-mono text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
+                    {artifact.reference}
+                  </span>
                   <Tag>{artifact.kind}</Tag>
                   <Status
                     tone={

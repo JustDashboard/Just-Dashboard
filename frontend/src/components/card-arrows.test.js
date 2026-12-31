@@ -2,15 +2,20 @@ import { expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
-// No card and no row draws an arrow at its end (the standard's *No arrow on a
-// card*): the operator took it off page by page from 24 Nov 2026 and made it
-// the default on 14 Dec 2026 (#723), "it's self explanatory that you can click
-// it". The components keep an `arrow` prop that is off unless asked; this
-// reads the source, since no browser spec opens every page, and names a
-// caller that asks for one again, or a default that drifts back to drawing it.
+// Cards and rows open through their name and their whole surface. The same
+// rule applies to a choice that advances a flow. Check every caller, including
+// pages that a browser spec never opens.
 
 const SRC = join(import.meta.dir, "..")
-const CARDS = ["ChoiceRow", "Row", "OpenCard", "StackChoiceRow"]
+const CARDS = [
+  "ChoiceCard",
+  "ProductCard",
+  "ChoiceRow",
+  "Row",
+  "OpenCard",
+  "StackChoiceRow",
+  "ShortcutCard",
+]
 
 function sources(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -54,14 +59,20 @@ test("no card or row is asked for an arrow", () => {
   expect(asked).toEqual([])
 })
 
-test("the arrow is off unless a caller asks for it", () => {
+test("cards and rows have no arrow option or navigation glyph", () => {
+  // Check imports to catch an icon passed through a variable, as the Overview
+  // shortcuts did. A grid still needs ArrowRight as a keyboard command.
   for (const file of [
+    "components/choice-card.tsx",
     "components/choice-row.tsx",
     "components/row-list.tsx",
     "components/open-card.tsx",
+    "components/overview/shortcuts.tsx",
   ]) {
     const text = readFileSync(join(SRC, file), "utf8")
-    expect(text, file).toContain("arrow = false,")
-    expect(text, file).not.toContain("arrow = true")
+    expect(text, file).not.toMatch(/\barrow\s*\??\s*:\s*boolean\b/)
+    expect(text, file).not.toMatch(
+      /\bimport\s*\{[^}]*\b(?:ArrowRight|ArrowUpRight|ChevronRight|External)\b/,
+    )
   }
 })

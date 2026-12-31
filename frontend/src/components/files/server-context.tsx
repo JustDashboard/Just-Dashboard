@@ -6,7 +6,6 @@ import { get } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import {
   Archive,
-  ArrowUpRight,
   Database,
   FolderOpen,
   Globe,
@@ -228,12 +227,6 @@ function FactLine({ fact, now }: { fact: ContextFact; now: number }) {
     <>
       <FactMark fact={fact} className="mt-[3px]" />
       <span className="min-w-0 flex-1 break-words">{words}</span>
-      {fact.href && (
-        <ArrowUpRight
-          aria-hidden
-          className="mt-[3px] size-3.5 shrink-0 text-faint group-hover:text-foreground"
-        />
-      )}
     </>
   )
   const ink = fact.from ? "text-muted-foreground" : "text-foreground"
@@ -245,7 +238,7 @@ function FactLine({ fact, now }: { fact: ContextFact; now: number }) {
       href={fact.href}
       data-context-kind={fact.kind}
       className={cn(
-        "group flex items-start gap-2 rounded-sm text-body focus-ring hover:text-foreground",
+        "flex items-start gap-2 rounded-sm text-body focus-ring transition-colors hover:bg-row-hover hover:text-foreground",
         ink,
       )}
     >

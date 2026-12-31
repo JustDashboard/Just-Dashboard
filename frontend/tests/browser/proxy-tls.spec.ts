@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import {
   availability,
   certs,
@@ -18,7 +19,7 @@ import { risen } from "./risen"
  * that were not true: a watched mail server's link scanned the wrong port, a
  * pasted URL was watched as a host called "https", a service that is not a
  * website was told it lacked HSTS, a redirect through www read as no redirect,
- * and an error sat under "Nothing scanned yet".
+ * and an error sat under the initial suggestions.
  */
 
 /** Answers every scan with `report` and keeps each request it answered. */
@@ -33,6 +34,41 @@ async function scans(page: Page, report: (url: URL) => object = () => scan) {
 }
 
 const readOnly = { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }
+
+test.describe("a TLS scan on a phone", () => {
+  test.use({ hasTouch: true })
+
+  test("a five-digit port fits beside the domain on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    await mockShowcase(page)
+    await page.goto("/proxy/tls")
+    const port = page.getByLabel("port", { exact: true })
+    await port.fill("65535")
+    await page.evaluate(() => document.fonts.ready)
+    expect(await port.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+
+  test("both parts of the target stay editable at double text", async ({ page }) => {
+    await mockShowcase(page)
+    await page.goto("/proxy/tls")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const domain = page.getByLabel("Domain to scan")
+    const port = page.getByLabel("port", { exact: true })
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 780 })
+      for (const input of [domain, port]) {
+        await input.scrollIntoViewIfNeeded()
+        await expect(input).toBeInViewport({ ratio: 1 })
+        await expectPressBox(input)
+        await input.tap()
+        await expect(input).toBeFocused()
+      }
+    }
+    await domain.fill("app.example.com")
+    await port.fill("10443")
+    await expect(page.getByText("Scans app.example.com, port 10443")).toBeVisible()
+  })
+})
 
 test("a watched endpoint's link scans the port it names", async ({ page }) => {
   await mockShowcase(page)
@@ -131,7 +167,7 @@ test("the address follows each scan, so Back and reload ask again", async ({ pag
 
   // A bare visit asks nothing.
   await page.goto("/proxy/tls")
-  await expect(page.getByText("Nothing scanned yet")).toBeVisible()
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toBeVisible()
   await page.waitForLoadState("networkidle")
   expect(seen).toHaveLength(5)
 })
@@ -233,7 +269,7 @@ test("Cancel stops a scan in flight, with a clock until then", async ({ page }) 
   await expect(
     page.getByText(/^The scan was cancelled after \d+s\. Scan to run it again\.$/),
   ).toBeVisible()
-  await expect(page.getByText("Nothing scanned yet")).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toHaveCount(0)
   await expect.poll(() => held[0]?.aborted).toBe(true)
   const button = page.getByRole("button", { name: "Scan", exact: true })
   await expect(button).toBeEnabled()
@@ -294,7 +330,7 @@ test("Back after a cancelled scan and its answer is a page with nothing scanning
   // with nothing on screen is not taken for it.
   await page.goBack()
   await expect(page).toHaveURL(/\/proxy\/tls$/)
-  await expect(page.getByText("Nothing scanned yet")).toBeVisible()
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toBeVisible()
   await expect(progress).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0)
   await expect(field).toHaveValue("")
@@ -439,7 +475,7 @@ test("a pasted URL scans its host, and what is not an address is refused before 
   await mockProxy(page, { included: true })
   const seen = await scans(page)
   await page.goto("/proxy/tls")
-  await expect(page.getByText("Nothing scanned yet")).toBeVisible()
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toBeVisible()
 
   const field = page.getByLabel("Domain to scan")
   await field.fill("https://App.Example.com/login?next=/")
@@ -486,7 +522,7 @@ test("a failed scan request shows its error and not the empty state", async ({ p
   )
   await page.goto("/proxy/tls?domain=app.example.com")
   await expect(page.getByText("internal error")).toBeVisible()
-  await expect(page.getByText("Nothing scanned yet")).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toHaveCount(0)
 })
 
 test("a version the server refuses reads as refused, in the server's words", async ({ page }) => {
@@ -755,11 +791,21 @@ test("a network probe on the watch list reads its connection, not a certificate"
       },
     ]),
   )
+  await page.route("**/api/v1/certificates/watched/5/history", (route) =>
+    json(route, [
+      { checkedAt: new Date(Date.now() - 12 * 60_000).toISOString(), ms: 18 },
+      { checkedAt: new Date(Date.now() - 7 * 60_000).toISOString(), error: "timeout", ms: 5000 },
+      { checkedAt: new Date(Date.now() - 2 * 60_000).toISOString(), ms: 4 },
+    ]),
+  )
   await page.goto("/proxy/certificates?tab=watched")
   const watched = page.getByRole("list", { name: "Watched domains" })
   const row = watched.locator("[data-slot='choice-row']").filter({ hasText: "db.example.com" })
   await expect(row).toContainText("Network probe: connects over TCP to 10.0.0.5:5432")
   await expect(row).toContainText("connects in 4 ms")
+  await expect(row).toContainText("recent peak 18 ms")
+  await expect(row).toContainText("1 failed check")
+  await expect(row.locator("svg[role=img]")).toHaveCount(0)
   await row.getByRole("button", { name: "More actions for db.example.com:5432" }).click()
   await expect(page.getByRole("menuitem", { name: "TLS report" })).toHaveCount(0)
   await expect(page.getByRole("menuitem", { name: "Stop watching" })).toBeVisible()
@@ -971,10 +1017,16 @@ test("on a phone every watched row keeps how old its check is in full", async ({
       certificate: { ...certs[0], issuer: "A Rather Long Issuing Authority Name R11" },
     },
   ])
+  await page.route("**/api/v1/certificates/watched/1/history", (route) =>
+    json(route, [
+      { checkedAt: new Date(Date.now() - 8 * 60_000).toISOString(), daysLeft: 30 },
+      { checkedAt: new Date(Date.now() - 3 * 60_000).toISOString(), daysLeft: 29 },
+    ]),
+  )
   await page.goto("/proxy/certificates?tab=watched")
-  const age = page
-    .getByRole("list", { name: "Watched domains" })
-    .getByText(/^checked 3m( \d+s)? ago$/)
+  const watched = page.getByRole("list", { name: "Watched domains" })
+  await expect(watched.getByText("30 to 29 days left")).toBeVisible()
+  const age = watched.getByText(/^checked 3m( \d+s)? ago$/)
   await expect(age).toBeVisible()
   expect(await age.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await age.evaluate((el) => getComputedStyle(el).textOverflow)).not.toBe("ellipsis")
@@ -1207,7 +1259,7 @@ test("a failed scan says where to look next, and only where the fault can be her
     "/proxy/ports?q=:443",
   )
   await expect(page.getByText("203.0.113.4:443 · this server")).toBeVisible()
-  await expect(page.getByText("Nothing scanned yet")).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toHaveCount(0)
 
   // Scan again asks the same target once more.
   await diagnosis.getByRole("button", { name: "Scan again" }).click()
@@ -1523,7 +1575,9 @@ test("the live certificate gives its term, where it came from and its pin", asyn
 
   // A six-day certificate on its last day reads in hours, amber as the
   // Certificates page draws a certificate due for renewal.
-  const soon = Date.now() + 29 * 3_600_000
+  // The report reads the term at scan time, even when this fixture was
+  // imported by another spec hours before this test ran.
+  const soon = Date.parse(scan.checkedAt) + 29 * 3_600_000
   answer = {
     ...scan,
     domain: "short.example.com",
@@ -1542,7 +1596,7 @@ test("the live certificate gives its term, where it came from and its pin", asyn
   await page.getByRole("button", { name: "Scan", exact: true }).click()
   await expect(detail("Lifetime")).toHaveText("160 hours, renewal due in the last 80 hours")
   await expect(page.locator('dt:text-is("OCSP") + dd')).toHaveText("http://ocsp.example.test")
-  await expect(certificate).toContainText(/2[89] hours left/)
+  await expect(certificate).toContainText("29 hours left")
   await expect(certificate).toHaveAttribute("data-tone", "warning")
 })
 
@@ -1647,17 +1701,27 @@ test("the report's menu takes it elsewhere and asks again", async ({ page }) => 
   await expect(page).toHaveURL(/tool=request&url=https%3A%2F%2Fapp\.example\.com%2F$/)
 })
 
-test("before a scan the page offers this server's names", async ({ page }) => {
-  await mockShowcase(page)
-  await scans(page)
-  await page.goto("/proxy/tls")
-  await expect(page.getByRole("heading", { name: "Live TLS report" })).toBeVisible()
-  await expect(page.getByText("Nothing scanned yet")).toBeVisible()
-  await expect(page.locator("[data-slot='chain-node']")).toHaveCount(6)
-  await page.getByRole("link", { name: /^Scan app\.example\.com$/ }).click()
-  await expect(page).toHaveURL(/\/proxy\/tls\?domain=app\.example\.com$/)
-  await expect(page.locator("[data-slot='grade']")).toHaveText("grade B")
-})
+for (const width of [390, 1440]) {
+  test(`before a TLS scan the suggested domains fit without an empty chain at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockShowcase(page)
+    await scans(page)
+    await page.goto("/proxy/tls")
+    await expect(page.getByRole("heading", { name: "Live TLS report" })).toBeVisible()
+    await expect(page.getByRole("group", { name: "Suggested sites" })).toBeVisible()
+    await expect(page.locator("[data-slot='tls-chain']")).toHaveCount(0)
+    await expect(page.locator("[data-slot='chain-node']")).toHaveCount(0)
+    const links = page.getByRole("group", { name: "Suggested sites" }).getByRole("link")
+    await expect(links).toHaveCount(2)
+    await risen(page)
+    for (const link of await links.all()) await expect(link).toBeInViewport({ ratio: 1 })
+    await page.getByRole("link", { name: /^Scan app\.example\.com$/ }).click()
+    await expect(page).toHaveURL(/\/proxy\/tls\?domain=app\.example\.com$/)
+    await expect(page.locator("[data-slot='grade']")).toHaveText("grade B")
+  })
+}
 
 test("a stored report read by a read-only account offers no reload", async ({ page }) => {
   await mockProxy(page, { included: true })
@@ -1665,13 +1729,34 @@ test("a stored report read by a read-only account offers no reload", async ({ pa
   const seen = await scans(page)
   await page.route(
     (url) => url.pathname === "/api/v1/certificates/reports",
-    (route) => json(route, [{ id: 7, grade: "B", daysLeft: 44, reachable: true, checkedAt: now }]),
+    (route) =>
+      json(route, [
+        { id: 7, grade: "B", daysLeft: 44, reachable: true, checkedAt: now },
+        {
+          id: 6,
+          grade: "C",
+          daysLeft: 45,
+          reachable: true,
+          checkedAt: new Date(Date.now() - 86_400_000).toISOString(),
+        },
+      ]),
   )
   await page.route("**/api/v1/certificates/reports/7", (route) =>
-    json(route, { id: 7, report: { ...scan, origin: stale }, changes: [] }),
+    json(route, {
+      id: 7,
+      previousId: 6,
+      report: { ...scan, origin: stale },
+      changes: [{ area: "grade", title: "Grade", before: "C", after: "B" }],
+    }),
   )
   await page.goto("/proxy/tls?domain=app.example.com")
   await expect(page.getByText("Stale, renewed on disk", { exact: true })).toBeVisible()
+  const scansList = page.getByRole("list", { name: "Stored scans" })
+  await expect(scansList.getByText("44 days left")).toBeVisible()
+  await expect(scansList.getByText("45 days left")).toBeVisible()
+  await expect(scansList.getByText("C", { exact: true })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Changes since the scan before" })).toBeVisible()
+  await expect(page.getByRole("img", { name: /^(Grade|Days left) over time$/ })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Reload nginx" })).toHaveCount(0)
   await page.getByRole("button", { name: "More actions for app.example.com" }).click()
   await expect(page.getByRole("menuitem", { name: "Scan again" })).toHaveCount(0)

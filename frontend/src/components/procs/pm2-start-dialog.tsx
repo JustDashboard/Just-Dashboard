@@ -24,13 +24,7 @@ import { ProductLogo } from "@/components/product-logo"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type Mode = "fork" | "cluster" | "max"
 
@@ -235,17 +229,19 @@ export function PM2StartDialog({
                 htmlFor="pm2-account"
                 hint="Whose PM2 runs it. The script runs as this user."
               >
-                <Select value={chosenAccount} onValueChange={setAccount}>
-                  <SelectTrigger id="pm2-account" size="sm" className="w-full">
-                    <SelectValue placeholder="Account" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {daemons.map((d) => (
-                      <SelectItem key={d.account} value={d.account} hint={d.home}>
-                        {d.account}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={chosenAccount}
+                  onValueChange={setAccount}
+                  id="pm2-account"
+                  size="sm"
+                  className="w-full"
+                  placeholder="Account"
+                >
+                  {daemons.map((d) => (
+                    <SelectItem key={d.account} value={d.account} hint={d.home}>
+                      {d.account}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}

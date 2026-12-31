@@ -455,7 +455,7 @@ function ConfigEditorBody({
       <SidePanel
         open={open}
         onOpenChange={requestClose}
-        width="xl"
+        size="xl"
         title={
           <>
             {title}

@@ -69,21 +69,23 @@ export function CronJobOverview({
   const minute = Math.floor(now / 60_000) * 60_000
   const reboot = job.schedule.trim().toLowerCase() === "@reboot"
   const quiet = job.disabled || skipped
+  // CRON_TZ may change between lines of the same crontab.
+  const clock = job.timeZone ?? zone
   // What the schedule says, whether or not it runs: a switched-off line is
   // drawn as it would run, dimmed.
   const week = useMemo(
-    () => cronRunsBetween(job.schedule, minute, minute + 7 * DAY, 7 * LANE_CAP, job.timeZone),
-    [job, minute],
+    () => cronRunsBetween(job.schedule, minute, minute + 7 * DAY, 7 * LANE_CAP, clock),
+    [job.schedule, minute, clock],
   )
   const next = useMemo(
     () =>
       quiet
         ? undefined
-        : (week.times[0] ?? nextCronRun(job.schedule, new Date(minute), job.timeZone)?.getTime()),
-    [job, minute, quiet, week],
+        : (week.times[0] ?? nextCronRun(job.schedule, new Date(minute), clock)?.getTime()),
+    [job.schedule, minute, quiet, week, clock],
   )
   const color = KIND[kind].color
-  const unreadableZone = Boolean(job.timeZone && !supportsCronTimeZone(job.timeZone))
+  const unreadableZone = Boolean(clock && !supportsCronTimeZone(clock))
   const perDay = week.times.length / 7
 
   const notice = skipped ? (
@@ -116,7 +118,7 @@ export function CronJobOverview({
         flush
         sentence={reboot ? "Every time the server starts" : describeCron(job.schedule)}
         expression={job.schedule}
-        facts={[job.user && `runs as ${job.user}`, zone && `${zone} time`]}
+        facts={[job.user && `runs as ${job.user}`, clock && `${clock} time`]}
         notice={notice}
       />
 
@@ -130,13 +132,13 @@ export function CronJobOverview({
             name="Next run"
             hint={
               next !== undefined
-                ? longClock(next, zone)
+                ? longClock(next, clock)
                 : skipped
                   ? "systemd runs this work"
                   : job.disabled
                     ? "switched off"
                     : unreadableZone
-                      ? `this browser cannot read ${job.timeZone}`
+                      ? `this browser cannot read ${clock}`
                       : "the schedule never matches a date"
             }
           >
@@ -178,14 +180,14 @@ export function CronJobOverview({
           <WhenItRuns
             times={week.times}
             dense={week.dense}
-            zone={zone}
+            zone={clock}
             empty={
               unreadableZone ? "This browser cannot read its time zone." : "Not in the next week."
             }
             week={
               <WeekStrip
                 schedule={job.schedule}
-                timeZone={job.timeZone}
+                timeZone={clock}
                 color={color}
                 className={cn(quiet && "opacity-50")}
               />
@@ -231,7 +233,7 @@ export function CronJobOverview({
           </Detail>
           {job.user && <Detail label="Runs as">{job.user}</Detail>}
           <Detail label="Clock">
-            {job.timeZone ?? "This browser's, since the server's zone is unknown"}
+            {clock ?? "This browser's, since the server's zone is unknown"}
           </Detail>
           <Detail label="Program">
             <span className="font-mono">{cronProgram(job.command).name}</span>

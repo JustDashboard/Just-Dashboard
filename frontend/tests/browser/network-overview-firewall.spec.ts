@@ -394,6 +394,181 @@ const limited = {
   ],
 }
 
+test.describe("phone firewall", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  test("enlarged rule text keeps the service and port above its actions", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    const first = { ...firewall.rules[0], service: "SSH" }
+    await mockNetwork(page, [], { overrides: { "/firewall/": { ...firewall, rules: [first] } } })
+    await mockHostLogs(page)
+    await page.goto("/network/firewall")
+    await page.addStyleTag({ content: "html{font-size:200% !important}" })
+    const row = page.getByRole("list", { name: "Firewall rules" }).getByRole("listitem").first()
+    const service = row.getByText("SSH ·", { exact: true })
+    const port = row.getByText("22/tcp", { exact: true })
+    await expect(service).toBeVisible()
+    await expect(port).toBeVisible()
+    for (const value of [service, port]) {
+      expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    const menu = row.getByRole("button", { name: "Actions for rule 1" })
+    const dest = (await port.boundingBox())!
+    expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(dest.y + dest.height)
+    await menu.tap()
+    await expect(page.getByRole("dialog")).toContainText("22/tcp")
+  })
+
+  test("each rule keeps its scope, action and full address within reach", async ({ page }) => {
+    const source = "2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff/128"
+    const first = { ...firewall.rules[0], id: "fw-0000000000a1", from: source }
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations, {
+      overrides: {
+        "/firewall/": {
+          ...firewall,
+          rules: [first, { ...firewall.rules[1], direction: "FWD" }, firewall.rules[2]],
+        },
+      },
+    })
+    await mockHostLogs(page)
+    const questions: URLSearchParams[] = []
+    await page.route("**/api/v1/firewall/preflight?**", async (route) => {
+      questions.push(new URL(route.request().url()).searchParams)
+      await json(route, {
+        backend: "ufw",
+        refusal: "This would close SSH.",
+        checks: [
+          {
+            name: "SSH",
+            port: 22,
+            protocol: "tcp",
+            family: "ipv6",
+            source,
+            required: true,
+            before: "admitted",
+            verdict: "refused",
+            reason: "The inbound default would apply.",
+          },
+        ],
+      })
+    })
+    await page.goto("/network/firewall")
+    const rules = page.getByRole("list", { name: "Firewall rules" })
+    const rows = rules.getByRole("listitem")
+    await expect(rows).toHaveCount(4)
+    await expect(rows.first()).toContainText("22/tcp")
+    await expect(rows.first()).toContainText("Inbound")
+    await expect(rows.first()).toContainText("2001:db8")
+    await expect(rows.nth(1)).toContainText("Forwarded")
+    await expect(rows.last()).toContainText("Default policy")
+    await expect(rows.last().getByRole("button")).toHaveCount(0)
+    const actions = rules.getByRole("button", { name: "Actions for rule 1" })
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(actions).toBeInViewport()
+      const box = (await actions.boundingBox())!
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      const panes = page.locator('[data-slot="firewall-panes"]')
+      expect(await panes.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await actions.tap()
+      const sheet = page.getByRole("dialog")
+      await expect(sheet).toContainText(source)
+      // The sheet scales up as it opens. Measure the actions at their final size.
+      await sheet.evaluate((element) =>
+        Promise.all(element.getAnimations().map((animation) => animation.finished)),
+      )
+      for (const name of ["Edit rule", "Delete rule", "Remove in a plan", "Rule history"]) {
+        const action = sheet.getByRole("button", { name, exact: true })
+        await expect(action).toBeInViewport({ ratio: 1 })
+        expect(await height(action)).toBeGreaterThanOrEqual(44)
+      }
+      await sheet.getByRole("button", { name: "Done" }).tap()
+    }
+    await page.setViewportSize({ width: 360, height: 800 })
+    await rules.getByRole("button", { name: "Actions for rule 2" }).tap()
+    const sheet = page.getByRole("dialog")
+    await expect(sheet).toContainText("cannot preserve a forwarding rule")
+    await expect(sheet.getByRole("button", { name: "Edit rule" })).toHaveCount(0)
+    await sheet.getByRole("button", { name: "Done" }).tap()
+    await actions.tap()
+    await sheet.getByRole("button", { name: "Edit rule" }).tap()
+    await expect(page.getByRole("dialog", { name: "Edit rule 1" })).toBeVisible()
+    await sheet.getByRole("button", { name: "Cancel" }).tap()
+    await actions.tap()
+    await sheet.getByRole("button", { name: "Delete rule" }).tap()
+    const confirmation = page.getByRole("dialog", { name: "Delete firewall rule" })
+    await expect(confirmation.getByTestId("firewall-preflight")).toContainText(
+      "This would close SSH.",
+    )
+    await expect(confirmation).toContainText("1 required way in would be refused")
+    expect(questions.at(-1)?.get("ruleId")).toBe(first.id)
+    await confirmation.getByRole("button", { name: "Cancel" }).tap()
+    expect(mutations).toEqual([])
+  })
+
+  test("a proposed rule's action does not filter the installed rules", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations, { overrides: { "/firewall/": limited } })
+    await mockHostLogs(page)
+    await page.goto("/network/firewall?add=1&port=25&action=deny")
+    const form = page.getByRole("dialog", { name: "New firewall rule" })
+    await expect(form.getByLabel("Action", { exact: true })).toContainText("Deny")
+    await form.getByRole("button", { name: "Cancel" }).tap()
+    const rows = page.getByRole("list", { name: "Firewall rules" }).getByRole("listitem")
+    await expect(rows).toHaveCount(4)
+    await page.getByRole("button", { name: "Filters", exact: true }).tap()
+    await page.getByRole("menuitemcheckbox", { name: "LIMIT" }).click()
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText("2222/tcp")
+    await expect(page).toHaveURL(/ruleAction=LIMIT/)
+    expect(mutations).toEqual([])
+  })
+
+  test("a limited administrator keeps the draft across panes and cannot remove a rule", async ({
+    page,
+  }) => {
+    await mockNetwork(page, [], { session: careful })
+    await mockHostLogs(page)
+    await page.goto("/network/firewall")
+    await page.getByRole("button", { name: "Actions for rule 1" }).tap()
+    const sheet = page.getByRole("dialog")
+    await expect(sheet).toContainText("requires destructive access")
+    await expect(sheet.getByRole("button", { name: "Delete rule" })).toHaveCount(0)
+    await sheet.getByRole("button", { name: "Done" }).tap()
+    const panes = page.getByRole("navigation", { name: "Firewall", exact: true })
+    const rules = page.getByRole("list", { name: "Firewall rules" })
+    const logging = page.getByRole("radiogroup", { name: "Logging" })
+    await panes.getByRole("button", { name: "Defaults" }).tap()
+    await expect(rules).toBeHidden()
+    await logging.getByRole("radio", { name: "medium" }).tap()
+    await panes.getByRole("button", { name: "Activity" }).tap()
+    await expect(page.getByText("Recent firewall changes")).toBeVisible()
+    await expect(logging).toBeHidden()
+    await panes.getByRole("button", { name: "Defaults" }).tap()
+    await expect(logging.getByRole("radio", { name: "medium" })).toBeChecked()
+    await expect(page.getByRole("region", { name: "Save changes" })).toBeVisible()
+
+    // The phone scrolls inside the pane. Landscape hands the same draft
+    // back to the page, with the pane bar out of the way.
+    const frame = page.locator("[data-slot=page]")
+    const body = page.locator("[data-slot=firewall-panes]")
+    const bar = page.locator("[data-slot=floating-bar]")
+    await expect(frame).toHaveCSS("padding-bottom", "0px")
+    await expect
+      .poll(() => body.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom)))
+      .toBeCloseTo(800 - (await bar.boundingBox())!.y + 8, 0)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(panes).toBeHidden()
+    await expect(body).toHaveCSS("display", "contents")
+    await expect(bar).toHaveCSS("bottom", "24px")
+    await expect
+      .poll(() => frame.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom)))
+      .toBeCloseTo((await bar.boundingBox())!.height + 24 + 8, 0)
+  })
+})
+
 test("the firewall's log counts are two reading lines, and narrow the log", async ({ page }) => {
   await mockNetwork(page, [], { overrides: { "/firewall/": limited } })
   const logs = await mockHostLogs(page)

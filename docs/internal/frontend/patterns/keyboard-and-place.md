@@ -40,6 +40,15 @@ An Escape in a page search clears its filter where supported and returns to the 
 Audit keeps its shortcuts and new-arrival controls in the trail toolbar, preserving the reading
 page's opening on its figures rather than adding a context header.
 
+On a phone, **Search** opens from the top strip or the sidebar drawer. Cancel and
+[Back where supported](../components/overlays-confirm.md#the-phone) return focus to the button
+that opened it, even in a browser where a tap leaves focus elsewhere. Ctrl/⌘+K remembers the
+control that held focus. From the drawer, Back closes search first and the drawer on the next
+press. Choosing a destination closes both, even when only the query changes. Opening either
+adds no history entry. Search and ordinary links ask the same question before leaving unsaved
+work in the file editor, database grid, database account or proxy site settings. A link that opens
+another tab or downloads a file leaves the current editor in place.
+
 Page-wide keys go through `useShortcuts` (`hooks/use-shortcuts.ts`): written as the help prints
 them, guarded by `isTypingTarget` and `keyOwnedElsewhere` (`lib/keys.ts`). The proxy section's `t`,
 Shift+R, `/` and `g` then s, c or p are its layout's; Sites' `j` and `k` walk the list only while
@@ -64,7 +73,8 @@ focus is in it.
 | Backups | `?run=` selects a shareable, remembered run on the job page. Each archive remembers its filter, opened state and selected paths for the tab. Shift+click and Shift+Up/Down extend a range; Ctrl/Cmd+A selects visible entries. In the archive filter, Escape clears the text first. Within the archive, Escape clears the selected paths before leaving the run. Restore retains its existing review and confirmation. |
 | Deployment setup | `?step=source\|project\|runtime\|variables\|review` lets browser history traverse the source and configure steps. Back to source keeps the inspected flow; explicitly changing the source retains the existing discard behavior. Step visits restore field focus and scroll without storing field values. Existing flow persistence and memory-only unsaved secrets remain authoritative. |
 | Audit | Username, action, failed-only and offset are URL questions. Settled edits create one history entry; pagination commits immediately. Polls update current rows in place, while new entries wait behind a counted Show button. |
-| Security lists | Connections (`q`, `scope`), Logins (`q`, `failed`) and Firewall (`q`) expose URL filters and restore them on Back. Connections and login history hold newly arrived identities until Show is pressed; existing readings update and removed rows disappear. Login row/place memory stays in RAM because a failed username can contain a mistyped password. Firewall row numbers remain readings rather than mutation identities. |
+| Security lists | Connections (`q`, `scope`), Logins (`q`, `failed`) and Firewall (`q`, `ruleAction`) expose URL filters and restore them on Back. Firewall reserves `action` for the rule a link asks the editor to propose. Connections and login history hold newly arrived identities until Show is pressed. Existing readings update and removed rows disappear. Login row/place memory stays in RAM because a failed username can contain a mistyped password. Firewall row numbers remain readings rather than mutation identities. |
+| External checks | Below `md`, opening a result on `/network/external` pushes `?check=<id>` and focuses *Back to checks*. Back returns to the same row by ID even if a poll has moved it. On a direct link, *Back to checks* removes `check` in place. A missing or expired check never selects another result. |
 | Canvases (the server map, the databases map, a database's Diagram, a drawing) | Click open ground or Tab to the canvas. The arrows slide the picture 48px, 240 with Shift (`PAN_STEP`), and stop while 48px of it is still on screen. Walking onto a box or a system's frame picks nothing, and it shows the focus ring: the arrows go on sliding the canvas until Enter picks it, as a click does. Then they move it 8px, 40 with Shift (`MOVE_STEP`), and the move is saved as a drag is; Enter again opens a picked box. On the Diagram they move the selected tables, on the grid when it snaps; a locked layout only slides. On a drawing, Excalidraw moves a selection (1px, 5 with Shift) and the arrows slide it only when nothing is selected. A field, a dialog or a menu keeps its arrows. Escape lets a pick go and leaves the keyboard on the canvas. The model is `components/map/canvas-keys.ts` (`canvas-keys.test.js`); the legends at the foot of the inspectors say Enter, the arrows and Shift's longer step through `Keycaps`, and wrap rather than hide one. |
 | Metrics | Clicking a chart or pressing Enter/Space pins the shared instant. Left/Right, Home/End and the host page's adjacent-sample buttons move it. Each chart shows pinned values and ignores pointer movement until released with Escape or Release moment. The host page links to the journal's History view for the minute on either side, from a strip that appears only while a moment is pinned and holds at the top of the scroll. Drag zoom and the existing live pause remain available. |
 
@@ -78,14 +88,17 @@ waits for visible rows and scroll regions, retries cached-route reveals and late
 and stops after two seconds or any pointer, keyboard or wheel interaction. It runs after Next's route
 focus, and a SidePanel inside a workspace returns
 focus through the workspace's remembered row when its original trigger is no longer mounted.
-Cleanup saves the last observed scroll offsets rather than rereading DOM that a route or step commit
-may already have replaced. A long container inventory verifies both scroll and row focus on Back.
+On navigation, cleanup writes any pending scroll offsets from the last scroll event. A loading
+view that received no focus or scroll leaves no position behind, so the first scroll in the loaded
+list sticks. The container inventory and a VPN tunnel verify both scroll and row focus on Back.
 
 `useFilterHistory` owns only its named URL parameters and leaves other handoffs intact. Native
 history writes pass application state rather than copying Next's private history markers, so
 `useSearchParams` stays synchronized. Files also preserves its own folder marker when Next rewrites
-the same entry, so a router update cannot reset the Back/Forward trail; a different address or
-an explicitly supplied marker keeps its own state. `useHeldList` keeps only identities in React state;
+the same entry, so a router update cannot reset the Back/Forward trail. A different address or
+an explicitly supplied marker keeps its own state. Files reads the native path with the history
+position so a paste just after Enter cannot run against the previous folder while the router
+catches up. `useHeldList` keeps only identities in React state;
 it never stores audit, connection or login responses. The shared crosshair remains an external store;
 only its overlays subscribe to moving instants, while charts subscribe to pin status.
 
@@ -110,6 +123,14 @@ stays active even while these editors are closed or their pages are unmounted. E
 successful save/deletion and `jd-working-state-cleared` clear retained contents. Cleanup increments
 a generation so an old request cannot recreate or remove a new account's draft. These buffers are
 never persisted in Web Storage and a confirmed reload discards them.
+
+Git file drafts stay in memory per checkout/path across SPA previews, with an unload guard across
+repositories. Cron builder drafts keep their captured crontab revision in memory per account. Their
+explicit Close/discard and sign-out paths clear the retained content. File Cut clipboard entries are
+removed only for successfully moved sources, preserving canceled, skipped and failed items.
+
+## Phone panes
+
 Below 660px of available width the Git workspace shows one full-height pane at a time. A bottom bar picks
 Changes, History, Branches, GitHub or Files; pressing a row opens its preview as a full page with the strip
 and the bar hidden and a back arrow in `PreviewHeader`. `pick` closes an open preview there, so anything
@@ -118,7 +139,8 @@ More menu. The hardware back button still leaves the page rather than closing a 
 
 That layout is `components/phone-panes.tsx`, and a page with several panels uses its parts rather than
 stacking them: `paneShown(shown, until)` on each pane (hidden below the break while it is not the one
-picked, untouched from the break up), `PaneBar` at the foot of the frame (one 56px stop for each pane, a
+picked, untouched from the break up), `PaneBar` at the foot of the frame (56px per stop, or 44px
+on a short touch screen with 32rem for the bar, a
 count on a glyph's shoulder, clear of the home indicator, not drawn from the break up: a `nav` of
 buttons with the stop on screen `aria-current="page"`, its words at the hint size) and `PaneBack` in the
 head of a page a row opened. The page keeps its own state for which pane is shown, and the frame is held
@@ -129,15 +151,16 @@ to the window below the break so the pane has a height to be the whole of. These
 | Git workspace | 660px available | Changes, History, Branches, GitHub, Files | Changes |
 | Assistant chat | `lg` | Chat, Chats, What it read (and Settings on the assistant's own page) | Chat |
 | `/logs` | `md` | Log, Sources | the log |
-| `/network/tools` | `md` | Tool, Every tool | the tool, the one a link asked for |
-| `/files` | 680px available | Places, Folder, Details | the folder |
+| `/network/firewall` | `md` | Rules, Activity, Defaults | Rules unless `?tab=activity` or `?tab=defaults` asks for another pane |
+| `/network/tools` | `md` | Tool, Every tool | A tool link opens Tool. Every tool sets `?tab=catalogue`, so Back after a Search choice restores the filtered catalogue. |
+| `/files` | 680px available, 1024px on touch screens under 30rem tall | Places, Folder, Details | the folder |
 | `/files/editor` | `lg` | Files, Editor | the editor |
 | `/deploy/[id]/logs` | `md` | Requests, Insights, Output, Events | the view the address or the project asks for |
-| `/terminal` | 616px available | Sessions, Terminal, Files, Git | the emulator |
+| `/terminal` | 616px available, `lg` on landscape touch screens | Sessions, Terminal, Files, Git | the emulator |
 | A Remote Desktop session | `lg` | Screen, Tools, Computers | the screen |
 | The databases map | `lg` | Databases, Map, Inspector | the canvas |
 | The server map | `lg` | Systems, Map, Inspector | the canvas |
-| A deployment run | `lg` | Logs, Steps, Step | Logs while it runs, else Steps (how it ended over its steps) |
+| A deployment run | `lg` | Logs, Steps, Step details, plus Summary on touch screens under 30rem tall | Logs while it runs, else Steps (how it ended over its steps) |
 | A database's Logs | `lg` | Live, History, Insights, its queries and the source's own views | the view the address or the tab last read |
 | A GitHub repository's Commits | `lg` | Branches, Commits | Commits; Branches for the old `?tab=branches` address. A press on a branch shows its history |
 | A GitHub repository's Actions | `lg` | Workflows, Runs | Runs (picking a workflow returns to them); no bar when there are no workflows |
@@ -149,31 +172,49 @@ wider screen's toggle and is not drawn on a phone, where the bar reaches the sou
 were hidden at a desk. `tests/browser/phone-panes.spec.ts` holds both at 390×844 (the working control in
 view without scrolling, the bar at the foot, every row reachable), a tablet's stack and a desk's columns;
 `git-panel.spec.ts` and `database-assistant.spec.ts` hold the two that came first. A deployment's Logs
-is the pane under the project's header, which the shell holds to the window below `md`; its readings and
-alerts are not a stop but a page behind the pane's first line, with `PaneBack` and the bar out of its way
-(`deploy-logs-page.spec.ts`). The terminal keeps a hidden emulator's socket and grid and fits it again
+has its own strip above the pane. Below `lg` a request opens in place of the list, with `PaneBack`
+to return to it (`deploy-logs-page.spec.ts`). In a deployment run a step opens with focus on its
+heading. Back from *Step details* restores the list's position and focuses the selected step.
+Back from *Summary* returns to the previous pane (`deploy-run.spec.ts`).
+The terminal keeps a hidden emulator's socket and grid and fits it again
 when shown, and a session keeps its connection and its size while another pane is up
-(`features/`). The server map is not on it: below `lg` it is the canvas alone. Nor are the
-detail pages (a container, a process, a stack and the rest): each is one pane that scrolls as a whole.
+(`features/`). A detail page (a container, a process, a stack) is one pane that scrolls as a whole.
+
+Both maps keep the canvas mounted below `lg`. Opening the list (`?pane=list`) or Inspector
+(`?pane=inspector`) from Map pushes one history entry. Switching between the two replaces it.
+Back or the Map button uncovers the same selection and viewport. Forward reopens the last pane.
+On a direct link to a pane, Map removes `pane` in place so it cannot take the reader off the page
+(`components/map/pane-navigation.ts`).
 
 Files keeps its pane against the folder it was picked in, so arriving at a folder by any route (a place,
 a crumb, Back, a search result) shows the listing without an effect to put it there, and a place that is
-already open is still shown when picked. Below 680px inside the workspace, Back, the path, Find,
-New and More share one row. A tap on **More → View → Tiles** switches to the grid.
+already open is still shown when picked. In the one-pane layout, Back, the path, Find,
+New and More share one row. In this single pane a tap opens a folder. A file takes two presses,
+the first to select it. With a selection in progress or a modifier held, a folder press selects
+it too. A tap on **More → View → Tiles** switches to the grid.
+
+The full editor and Terminal follow the visible viewport as a touch keyboard opens or pans.
+The editor gives the header and pane bar's space to the file while typing with less than
+300px left. On a landscape phone with at least 616px of workspace width and less than
+240px of height, Terminal moves its pane controls to the header to leave the prompt visible.
+The bars return when the keyboard closes.
 To move or copy files by touch, use Cut or Copy on the selection bar or long-press an entry.
 Paste is on the clipboard bar and in More. Places and Details stay on the phone's pane switcher
 even when hidden on desktop. The file tree and editor stay mounted while switching between them,
 so browsing the tree preserves an unsaved draft. Picking the current file returns to the draft.
-Picking a different file asks first.
+Picking a different file asks first. Where the browser lets the editor intercept Back, open
+layers close before the editor asks to leave an unsaved file. Back or Cancel on that question
+keeps the draft and its guard. *Discard and leave* continues to the requested history entry.
 `files-ui.spec.ts` taps through the menu at 390×844 with motion enabled and reduced.
 It also checks the wider controls at 844×390 and the Details drawer at 1024px.
 
 A database's four workbenches are on it too, through `components/database/workbench/chrome.tsx`
 (`WorkbenchFrame` takes the bar as `bar` and draws it at the foot of the frame, under the head every one
-of them shares). Their break is not a window width: each shows one pane exactly where its side column
-already lay over the work instead of beside it (every one decides it from the frame's measured width
-by one rule, `useSideColumn` in `database/workbench/chrome.tsx`: a side column stands beside the work
-while the work keeps 480px), so the bar names states the page already had and adds none.
+of them shares). The frame's measured width decides when to show the bar. `useSideColumn` in
+`database/workbench/chrome.tsx` keeps a side column beside the work while the work keeps 480px.
+SQL Query also switches to one pane on a touch screen under 30rem tall. The editor and the result
+grid then take turns using the whole frame. `until="measured"` keeps the bar available whenever
+the frame needs it, even above `lg`.
 
 | Workbench | Stops | Opens on |
 | --- | --- | --- |
@@ -191,8 +232,3 @@ over a mono line of the rest, one 52px height in every state) and the row panel 
 nothing is read by scrolling sideways; a new row is staged and opened in the panel, since there is no
 grid to move to it. `database-data.spec.ts`, `database-query.spec.ts`, `database-schema.spec.ts`,
 `database-mongo.spec.ts` and `database-redis.spec.ts` each hold their own at 390×844.
-
-Git file drafts stay in memory per checkout/path across SPA previews, with an unload guard across
-repositories; cron builder drafts keep their captured crontab revision in memory per account. Their
-explicit Close/discard and sign-out paths clear the retained content. File Cut clipboard entries are
-removed only for successfully moved sources, preserving canceled, skipped and failed items.

@@ -90,12 +90,15 @@ export function UpstreamPicker({
           </InputGroupAddon>
         </InputGroup>
       </PopoverAnchor>
-      <PopoverContent align="end" className="w-(--radix-popover-trigger-width) min-w-72 p-0">
+      <PopoverContent
+        align="end"
+        className="w-(--radix-popover-trigger-width) p-0 [--menu-min:--spacing(72)]"
+      >
         {/* cmdk names its own input and list from these; an aria-label on
             either is overwritten. */}
         <Command label="Filter running services" filter={contains}>
           <CommandInput placeholder="Port, process or container" />
-          <CommandList label="Running services">
+          <CommandList label="Running services" className="@container/upstream">
             {failed ? (
               <div className="flex items-center justify-between gap-3 px-3 py-2.5 text-hint text-muted-foreground">
                 Could not read what is listening on this machine.
@@ -172,16 +175,17 @@ function Choice({
       <ProductLogo
         id={product}
         size="sm"
+        className="@max-3xs/upstream:hidden"
         fallback={option.source === "container" ? Box : Connection}
       />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">
         {/* A socket whose process the host would not name is its address
             alone, rather than the address twice. */}
-        <span className={cn("truncate", option.name ? "text-body" : "font-mono text-xs")}>
+        <span className={option.name ? "text-body" : "font-mono text-xs"}>
           {option.name || option.address}
         </span>
         {option.name && (
-          <span className="truncate font-mono text-micro text-muted-foreground">
+          <span className="font-mono text-micro text-muted-foreground">
             {reached
               ? `${option.address}${option.containerPort ? ` → ${option.containerPort}` : ""}`
               : `port ${option.containerPort}`}

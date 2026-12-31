@@ -98,13 +98,21 @@ disabled or no longer may). A change
 settled before it wrote anything (`recovered` with runtime `not_applied`) reads "not applied", never
 "restored". Read accounts do not request administrator-only native profiles.
 The route form exposes an optional preferred source and shows returned sources in the routes
-table. Policy rules include an outgoing-interface selector and validated note. The routing diagram selects
-IPv4 or IPv6 rules and family-specific table routes, starting with the browser path's family and
-following the family of an address asked about. Its highlighted policy rule is explicitly an inference.
-The diagram's target field asks the kernel through the read-only `/network/routing/lookup` endpoint
-with optional source and packet mark once the typing pauses on one literal address, and again every
-fifteen seconds, without sending traffic or claiming end-to-end reachability. Tailscale subnet drafts clear only after a successful offer;
-retry reads current preferences so an accepted offer with a lost response is not duplicated.
+table. A policy rule can specify an outgoing interface and a validated note. The **Policy rules**
+table lists both families in priority order, the selected family first. Routing starts with the family
+of this browser's reply path and follows the target address. A manual choice holds until the
+target changes. With no target, the reply path distinguishes a rule evaluated against the
+kernel's answer, a known table with no rule identified and an inference from the visible routes.
+
+Once typing pauses on one literal address, the target field asks the kernel through the read-only
+`/network/routing/lookup` endpoint, with optional source and packet mark, and repeats the lookup
+every fifteen seconds. When the kernel names a table, the page identifies a rule only if
+exactly one rule of the selected family looks up that table (`policyRows` in
+`components/network/routing/route-reading.ts`). A network prefix only narrows the rows.
+The lookup sends no traffic and cannot establish end-to-end reachability.
+
+Tailscale subnet drafts clear only after a successful offer.
+Retry reads current preferences so an accepted offer with a lost response is not duplicated.
 Resolver fallback servers and cache modes are editable through the existing confirmed apply;
 managed values are preserved, and unset defaults stay unset until explicitly chosen. Endpoint validation retains
 custom ports, interface scopes and TLS names.
@@ -289,9 +297,9 @@ are dated evidence, not proof of current attachment ownership.
   Performance's Statement history (`components/database/ops/performance-history.tsx`) reads
   `GET /databases/{id}/statements/history` every minute over the same per-connection range, and a
   statement's page (`performance-statement.tsx`) its `/statements/history/{statement}` on the same
-  cadence, for its History view and the trends beside its figures; both are the backend's
-  store, which the recorder writes every five minutes. A point no reading falls in is a gap in a
-  statement's charts, and a reset is a mark on their time axis.
+  cadence for its History view. The recorder writes to the backend store every five minutes.
+  An interval without a reading leaves a gap in the chart. A mark on its time axis records
+  a counter reset.
 - The hub link is read in two places, both through `usePoll` (`hooks/use-hub-link.tsx`).
   `HubLinkProvider`, above the dashboard layout's title and shell, reads `GET /dashboard/hub` every
   15 seconds for the switcher, the palette's Servers and the notice card — and is disabled, asking
@@ -314,6 +322,9 @@ are dated evidence, not proof of current attachment ownership.
   an endpoint that accepts, reports an error and closes is not redialled every second. `onClose` is
   told `{ byUs }`: true when the hook closed the socket itself (the page left, the path changed,
   React's development double mount), which a page that answers a failed socket with a read ignores.
+  On a query or path change, the hook detaches the old handlers and reports that close during
+  cleanup. A late close or a last frame from the previous query cannot replace the new stream's
+  status or reach its reader.
 - Persisted view/session values use individual Web Storage entries, so changing a small filter does not
   serialize unrelated editor drafts. Writes remain synchronous for reload persistence. Existing single
   documents migrate on first read, with restoration and the old persistence path if splitting exceeds
@@ -339,13 +350,19 @@ are dated evidence, not proof of current attachment ownership.
   was read from, so a save from anywhere starts it again from the server's copy — except where one
   revision covers several forms: every deployment settings form saves a new revision of the whole
   configuration, so each keys its draft on a digest of its *own* saved value (`useSettingDraft`), and
-  a save of the form beside it leaves the draft alone while its own save still restarts it. A
-  dialog's fields are
-  forgotten (`forgetSessionState`/`forgetMemoryState` by prefix) when it is closed by hand, never by
-  navigation; and `forgetWorkingState` empties both working stores on sign-out, and when another
-  account signs in. A cache held for the tab outside React (the fleet's `useProjects`, the
-  Containers list's staging and preview names) subscribes with `onWorkingStateCleared`, so the
-  next account in the tab is never drawn what the last one was shown. `useQuerySelection`
+  a save of the form beside it leaves the draft alone while its own save still restarts it.
+
+  A project's Variables page keeps one Add or Edit draft per environment in tab memory.
+  [Phone Back](../components/overlays-confirm.md#the-phone) sets the draft aside and masks a
+  revealed value. Reopening Add or the same variable at the same revision resumes the draft.
+  Cancel discards it. The `.env` import text, sensitivity and scopes also stay in memory.
+  Only the variable list's search and filter use `sessionStorage`.
+
+  A dialog's explicit close forgets its fields (`forgetSessionState`/`forgetMemoryState` by
+  prefix). Navigation leaves them alone. `forgetWorkingState` empties both working stores on
+  sign-out and when another account signs in. Caches held for the tab outside React, such as the
+  fleet's `useProjects` and the Containers list's staging and preview names, subscribe with
+  `onWorkingStateCleared` so the next account in the tab never sees the last one's data. `useQuerySelection`
   keeps a sheet's selection in the address bar and, per page and key, in the session store, so
   arriving on the rail's bare link puts the last selection back with `replaceState`. A database's
   layout does the same for the reader's place inside it — `?schema=&table=`, `?db=&collection=` — per
@@ -482,9 +499,10 @@ are dated evidence, not proof of current attachment ownership.
   establishes a new baseline after reconnects; a ten-second-stale feed says so without hiding
   recorded history, and a stopped container opens no socket at all. The Overview tab's four readings
   (`docker/container-readings.tsx`) open the same socket only while that tab is showing, so the two
-  never run together, and draw the recorded hour as each tile's trend beside the live figure rather
-  than splicing the frames into that line. `hooks/use-metrics.ts` and
-  `hooks/use-metrics-history.ts` are the React surface over those two.
+  never run together. A running container shows current readings. For a stopped container
+  the tab polls the last hour of recorded statistics once a minute for peak values. The Usage
+  view owns the charts. A deployment's live readings use the last recorded minute only until
+  the container socket sends a frame. At that point the history poll stops.
 - `hooks/use-self-update.tsx` is one poll for the whole shell, and its gotcha is the feature's design
   problem: **the API goes away in the middle of the thing it is watching**. A failed poll during a run
   renders as "restarting", never an error, and the cadence is set from the fetch rather than an effect so a

@@ -22,6 +22,8 @@ describe("the page a signed-out browser asked for survives signing in", () => {
       "/docker/containers/web-1",
       "/excalidraw/9b1c2d",
       "/account/keys",
+      "/vms/libvirt",
+      "/vms/libvirt/atlas",
     ]) {
       expect(returnAfterSignIn(path)).toBe(path)
     }
@@ -46,6 +48,7 @@ describe("the page a signed-out browser asked for survives signing in", () => {
     // The same key on Backups opens a job form with a path in it: not carried.
     expect(returnAfterSignIn("/backups?source=%2Fetc")).toBe("/backups")
     expect(returnAfterSignIn("/docker?system=x")).toBe("/docker")
+    expect(returnAfterSignIn("/vms?tab=providers&connect=atlas")).toBe("/vms?tab=providers")
   })
 
   test("a key that fills a field, opens a dialog or seeds a command is dropped; the page stays", () => {

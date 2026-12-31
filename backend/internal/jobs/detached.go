@@ -187,6 +187,7 @@ type detachedRecord struct {
 	Job      Job       `json:"job"`
 	Shown    []string  `json:"shown"`
 	Deadline time.Time `json:"deadline,omitzero"`
+	Recorder string    `json:"recorder,omitempty"`
 	// BootID tells a unit that is gone because it finished from one that is
 	// gone because the server restarted under it.
 	BootID string `json:"bootId"`
@@ -235,6 +236,12 @@ func (m *Manager) detachable() bool {
 // reconnects to the same thing. begin brackets each one's run, as the runner
 // that started it bracketed its own.
 func (m *Manager) Adopt(begin func() (done func())) {
+	m.AdoptWithRecorder(begin, nil)
+}
+
+// AdoptWithRecorder can reattach a terminal recorder to a marked job. Both
+// the marker and job metadata are read from disk and must be treated as hints.
+func (m *Manager) AdoptWithRecorder(begin func() (done func()), resolve func(string, Job) Recorder) {
 	if m.detachDir == "" {
 		return
 	}
@@ -263,8 +270,14 @@ func (m *Manager) Adopt(begin func() (done func())) {
 		}
 		job := rec.Job
 		job.ID, job.Status, job.ExitCode, job.Error, job.EndedAt, job.Lines = id, StatusRunning, 0, "", nil, 0
+		var record Recorder
+		if rec.Recorder != "" && resolve != nil {
+			record = resolve(rec.Recorder, job)
+		}
 		ctx, cancel := context.WithDeadline(context.Background(), rec.Deadline)
-		e := m.register(job, cancel, false)
+		// Even an older record must keep the package manager reserved until
+		// systemd confirms the unit has stopped after cancellation.
+		e := m.register(job, cancel, usesPackageManager(job.Kind), rec.Recorder, record)
 		go m.run(ctx, cancel, e, func(ctx context.Context, out Emitter) error {
 			done := begin()
 			defer done()
@@ -273,7 +286,7 @@ func (m *Manager) Adopt(begin func() (done func())) {
 			name := rec.Shown[0]
 			if rec.BootID != "" && boot != "" && rec.BootID != boot {
 				em.replay(d)
-				d.remove()
+				em.afterDetachedRecord(d.remove)
 				return fmt.Errorf("the server restarted before %s finished, so it stopped where the lines above end", name)
 			}
 			code, err := em.follow(ctx, d, func() {
@@ -284,7 +297,7 @@ func (m *Manager) Adopt(begin func() (done func())) {
 				return err
 			}
 			if code != 0 {
-				return fmt.Errorf("%s exited %d — the last lines above say why", name, code)
+				return &ExitError{Code: code, Err: fmt.Errorf("%s exited %d — the last lines above say why", name, code)}
 			}
 			return nil
 		})
@@ -329,7 +342,7 @@ func (em *emitter) RunDetached(ctx context.Context, env, shown []string, name st
 	// Written once the unit exists, so a record never names one that does
 	// not. A restart between the two leaves a unit nobody adopts, which still
 	// finishes — the part that matters.
-	rec, _ := json.Marshal(detachedRecord{Job: job, Shown: shown, Deadline: deadline, BootID: bootID()})
+	rec, _ := json.Marshal(detachedRecord{Job: job, Shown: shown, Deadline: deadline, BootID: bootID(), Recorder: em.entry.detachedRecorder})
 	if err := os.WriteFile(d.record, rec, 0o600); err != nil && m.log != nil {
 		m.log.Warn("detached job record not written; a restart will not take this job back", "id", job.ID, "err", err)
 	}
@@ -346,6 +359,27 @@ func hostCommand(ctx context.Context, env []string, name string, args []string) 
 	return cmd
 }
 
+// Keep the record and the unit's exit code until a marked job has saved its
+// outcome. A restart during that write can then retry the same job ID.
+func (em *emitter) afterDetachedRecord(cleanup func()) {
+	e := em.entry
+	e.mu.Lock()
+	save := e.record
+	if e.detachedRecorder == "" || save == nil {
+		e.mu.Unlock()
+		cleanup()
+		return
+	}
+	e.record = func(job Job, lines []Line) error {
+		if err := save(job, lines); err != nil {
+			return err
+		}
+		cleanup()
+		return nil
+	}
+	e.mu.Unlock()
+}
+
 // follow streams a unit's transcripts until it stops, and returns its code.
 // caughtUp, when set, runs once after the first read — an adopted job's
 // moment to say where the read-back ends.
@@ -355,12 +389,12 @@ func hostCommand(ctx context.Context, env []string, name string, args []string) 
 // exists to prevent.
 func (em *emitter) follow(ctx context.Context, d detached, caughtUp func()) (int, error) {
 	m := em.manager
-	defer func() {
+	defer em.afterDetachedRecord(func() {
 		forgetCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		m.units.forget(forgetCtx, d.unit)
 		d.remove()
-	}()
+	})
 	out := &transcript{path: d.stdout, stream: "stdout"}
 	errs := &transcript{path: d.stderr, stream: "stderr"}
 	defer out.close()

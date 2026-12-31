@@ -9,6 +9,7 @@ import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
+import { useDatabase } from "@/components/database/shell/database-context"
 import {
   RAIL_ROW,
   railSkeletonRows,
@@ -38,13 +39,19 @@ export {
  * apart. Each part here is the one copy.
  */
 
-/** The rail's 40px head on the header ground: which container, and the rail's verbs. */
+// Reserve the press area in the layout. Expanding the compact controls with
+// hit-area alone lets the next action take a press on the previous one.
+const RAIL_CONTROLS =
+  "@max-xl/short-db:compact-toolbar pointer-coarse:[&>:is(button,a)]:min-h-11 pointer-coarse:[&>:is(button,a)]:min-w-11"
+
+/** The container and its verbs share a 40px strip, growing to fit touch controls. */
 export function RailHead({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="rail-head"
       className={cn(
-        "flex h-10 shrink-0 items-center gap-1 border-b border-hairline bg-surface-header pr-1.5 pl-2",
+        "flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-surface-header pr-1.5 pl-2 pointer-coarse:flex-wrap pointer-coarse:gap-0 pointer-coarse:px-1",
+        RAIL_CONTROLS,
         className,
       )}
       {...props}
@@ -62,7 +69,7 @@ export function RailTitle({ className, ...props }: React.ComponentProps<"span">)
   )
 }
 
-/** An icon verb in a rail's head: 28px, 32px under a finger. */
+/** An icon verb in a rail's head. RailHead reserves its full width on touch. */
 export const RAIL_ACTION = "size-7 max-sm:size-8"
 
 /**
@@ -89,7 +96,11 @@ export function RailFind({
   return (
     <div
       data-slot="rail-find"
-      className={cn("flex shrink-0 items-center gap-1 border-b border-hairline p-1", className)}
+      className={cn(
+        "flex shrink-0 items-center gap-1 border-b border-hairline p-1",
+        RAIL_CONTROLS,
+        className,
+      )}
     >
       <SearchInput
         dense
@@ -150,7 +161,8 @@ export function RailGroupHead({
       </span>
     </>
   )
-  const head = "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2"
+  const head =
+    "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2 pointer-coarse:min-h-11 @max-xl/short-db:compact-toolbar"
   if (!onToggle) {
     return (
       <div data-slot="rail-group-head" className={cn(head, className)}>
@@ -184,7 +196,7 @@ export function RailGroupHead({
  * own: reserved, that column left every figure a button's width short of the
  * edge the group heads end on. The figures give way while the pointer is on
  * the row or the menu is open. Under a finger the menu is always there and
- * the figures stand clear of it.
+ * the link ends where the menu starts.
  */
 export function RailRow({
   href,
@@ -214,6 +226,7 @@ export function RailRow({
   triggerProps?: Record<string, string | undefined>
   className?: string
 }) {
+  const { openRailRow } = useDatabase()
   const menu = verbs !== undefined && verbs.length > 0
   return (
     <li
@@ -227,11 +240,15 @@ export function RailRow({
     >
       <Link
         href={href}
+        onNavigate={(event) => {
+          event.preventDefault()
+          openRailRow(href)
+        }}
         aria-current={current ? "page" : undefined}
         title={title}
         className={cn(
           "col-start-1 row-start-1 flex h-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2 focus-ring-inset",
-          menu && "[@media(hover:none)]:pr-10",
+          menu && "pointer-coarse:mr-11 [@media(hover:none)]:mr-11",
         )}
       >
         {mark}
@@ -285,7 +302,7 @@ export function RailRow({
               aria-label={menuLabel}
               {...triggerProps}
               className={cn(
-                "col-start-1 row-start-1 mr-0.5 justify-self-end max-sm:size-8",
+                "col-start-1 row-start-1 mr-0.5 justify-self-end max-sm:size-8 pointer-coarse:mr-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                 rowReveal(),
               )}
             >
@@ -300,7 +317,7 @@ export function RailRow({
 
 /**
  * The rail's shape while it is read: a group head, then rows at the real
- * row's pitch (28px, 36px on a phone) with a mark, a name and a figure — so
+ * row's pitch with a mark, a name and a figure — so
  * the rail does not move when its list lands. `lines={2}` is a list of two-line
  * entries (saved queries, history): a name over a statement, at their 44px.
  */
@@ -319,7 +336,13 @@ export function RailSkeleton({
     <div aria-hidden data-slot="rail-skeleton" className={cn("px-0.5 pt-1.5", className)}>
       {rows.map((row, index) =>
         row.kind === "head" ? (
-          <div key={index} className={cn("flex h-7 items-center px-2", index > 0 && "mt-1.5")}>
+          <div
+            key={index}
+            className={cn(
+              "flex h-7 items-center px-2 pointer-coarse:min-h-11",
+              index > 0 && "mt-1.5",
+            )}
+          >
             <Skeleton className="h-2.5 w-14" />
             <Skeleton className="ml-auto h-2.5 w-4" />
           </div>

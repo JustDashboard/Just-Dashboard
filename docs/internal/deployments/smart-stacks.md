@@ -187,14 +187,14 @@ Complete 1.1.0 therefore runs eight apps after the dashboard ships 1.2.0 with ni
 
 ## When a pass runs
 
-`stacks.Service` looks at every stack every ten seconds and at once after a commit or a Retry
+`stacks.Service` looks at every stack every ten seconds and at once after a commit or a **Repair** request
 (`Kick`). A pass runs when the environment's live release is a release of one of the stack's preset
 templates and either the release is not the one last configured, the manifest version changed, or
 a pass was requested. At most two stacks are configured at once, one pass per stack. A pass for a
 release that stopped being live is cancelled, and so is one for a deployment that was removed; one a
 restart cut short is queued again (`ResetInterrupted`), and so is one whose environment could not
 be built (a read of the variables or of what the release runs that failed): it ran nothing. Changing the source to the other preset's template moves the stack to that
-preset. A deployment whose source is no longer a preset is left alone, and Retry on it is refused
+preset. A deployment whose source is no longer a preset is left alone, and **Repair** on it is refused
 (`stack_not_preset`) rather than recorded for a pass that would never run.
 
 The stack is registered in the commit request (`registerStack`, after the blueprint schedules), keyed
@@ -222,7 +222,7 @@ by project; its rows cascade with the project's.
   the pass's environment for this (`stepEnv`), since three run at once.
 - Steps converge: each reads what is there, changes only what differs from what the stack wants,
   reads it back, and finds its own entries by a fixed name. Running a pass twice makes no second
-  change, so Retry and every redeploy simply run the whole graph again.
+  change, so **Repair** and every redeploy simply run the whole graph again.
 
 ## Reaching the containers
 
@@ -371,13 +371,14 @@ The frontend is `components/deploy/new-project/source-stack.tsx` (the tab) and
   and handed to Configure as an environment row named by the input's variable
   (`MEDIA_LOGIN_PASSWORD`), so it is sent with the draft's other typed variables and nowhere else.
 - **The Stack page** (`/deploy/[id]/stack`) is a launcher. It opens with the lead and the five facts,
-  then the one next step when something is left, then the apps and the login.
+  then any failed checks with their errors and attempt counts, the next steps, apps and login.
+  **Repair** runs setup again without reinstalling the apps.
   - Next steps come in this order: a blocking action, then the apps the template gained
     ("New in the stack: FlareSolverr", `stack-upgrade.tsx`: names them, confirms, posts
     `POST …/stack/upgrade` and links the run; with `saved`, **Deploy again**, or the run under way),
     then "Give every app its address" when
-    `addresses.missing` or `addresses.unpublished` is not empty, then the optional actions, then
-    each failed step with its error. The first one's command wears the brand.
+    `addresses.missing` or `addresses.unpublished` is not empty, then the optional actions.
+    The first action has the primary button.
   - What the upgrade's or the addresses' press started ("A deployment is adding FlareSolverr", "A
     deployment is giving every app its address", with its run) is the page's to keep past the read
     that no longer offers the press, but only until the project's runs show that run ended and the
@@ -402,15 +403,16 @@ The frontend is `components/deploy/new-project/source-stack.tsx` (the tab) and
   - Each app is one row: what it is for, its address (`services[].url`), its state and **Open** in
     a new tab. A worker says it runs in the background. An app with no address says so, with its
     loopback address only as the line's tooltip; there is no tunnel or SSH anywhere.
-  - Beside the apps stands the one login (`login`, revealed through `…/credentials/login/reveal`),
-    with Show, Copy and **Change password**. That dialog checks the new password against the same
-    rule and sends `PUT …/stack/login`; a `password_weak` refusal is said in the dialog.
-  - Under them, **Setup** is the pass as a checklist, by stage, in two columns from `md`: each
-    step one line of its mark (a tick, a live dot, a ring) and its title, with a word only for a
-    step that is not done ("Attempt 2", "Failed", "Needs you"). What a step did (`message`), its
-    error and its last report (`log`) are behind the line in a popover; a step the pass has not
-    reached has no record, so its line is no press (`stepHasRecord`). A failed step's whole
-    error is also among the next steps. Skipped steps are one line at the foot, by reason.
+  - The shared login follows the apps, beside them from `2xl`. A notice explains that showing or
+    copying the password is audited (`login`, revealed through `…/credentials/login/reveal`).
+    **Change password** checks the new password against the same rule and sends `PUT …/stack/login`.
+    The dialog shows a `password_weak` refusal.
+  - **Setup** counts completed steps and lists unfinished checks by stage, in two columns from
+    `md`. **Details** puts the completed steps back in stage order. Each line shows the step's
+    mark, title and any outstanding state ("Attempt 2", "Failed", "Needs you"). What a step did
+    (`message`), its error and its last report (`log`) open in a popover. A step the pass has not
+    reached has no record, so its line is no press (`stepHasRecord`). Skipped steps are one
+    line at the foot, by reason.
 - **The Overview** of a stack draws its apps as any project of many parts: the Runtime node names
   three containers by their Compose service (`bazarr`, not `jd-e480-bazarr-1`) and counts the
   rest into the Runtime page, and the Domains node leads with the stack's primary domain, puts
@@ -419,11 +421,13 @@ The frontend is `components/deploy/new-project/source-stack.tsx` (the tab) and
 - **Media sources** (`/deploy/[id]/stack/sources`) is a page, not a sheet.
   - It lists the stack's sources, each with Remove behind its menu, confirmed.
   - Under them is Prowlarr's catalogue, searched and filtered Public or Private (semi-private
-    counts as private). The list is cut to its first 60, with a line saying so.
-  - A source opens on the page's own address (`?definition=`): its fields as a form, then **Add**,
-    then what came of it in words. A password field is masked, the advanced fields sit behind More
+    counts as private). The list is cut to its first 60, with a line saying so. A source names
+    its language when it differs from `en-US`.
+  - A source opens at `?definition=` with **Add** as the primary action. **Redeploy** stays in
+    the deployment menu. A password field is masked, the advanced fields sit behind More
     settings, and a `source_test_failed` refusal is shown with Prowlarr's reason.
-  - From `xl` the catalogue stands beside the form as a rail; on a phone the page is one pane.
+  - From `xl` the catalogue stands beside the form as a rail. On a phone, Back returns from the
+    form to the catalogue with its search and filter intact.
   - Values typed here stay in the form: never in the address or the tab's storage.
 - **Domain rows.** A planned domain with a `service` says the app it routes to ("→ Seerr"), on the
   configure step's extra hostnames and on Domains settings, with the title from the stack catalogue.
@@ -611,8 +615,10 @@ Said here so nobody builds on it by mistake:
   only on loopback and only in a stack; address labels only on a stack's loopback service, unique;
   `ServiceHostname`; a service domain per label.
 - `TestStackRoutesRegisterAWaitingStackAndRevealOnlyItsAccounts` (`api`) — commit registers, the
-  page waits, Retry refuses in words, reveal is by name and audited, no secret in the state, one
+  page waits, Repair refuses in words, reveal is by name and audited, no secret in the state, one
   login listed, the catalogue's labels.
+- `TestStackFailureSummaryNamesTheRepairAction` checks that a failed setup points to the
+  **Repair** command on the page.
 - `TestStackAddressesAreSavedAsDomainsAndDeployed`, `TestStackAddressesTakeADomainWhenThereIsNone`,
   `TestStackAddressesSavedButNotLiveAreDeployedAgain`,
   `TestStackLoginChangeKeepsThePreviousAndAsksForAPass` (`api`) — "Give every app its address" saves

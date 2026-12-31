@@ -21,7 +21,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Explain } from "@/components/explain"
-import { Status, StatusDot } from "@/components/status-dot"
+import { Status } from "@/components/status-dot"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
@@ -84,13 +84,7 @@ import { socketMenuLabel, useSocketVerbs } from "@/components/proxy/port-verbs"
 import { useProxy } from "@/components/proxy/proxy-context"
 import type { Reading } from "@/components/proxy/freshness"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { saveText } from "@/lib/download"
 
 /** The firewall's verdicts are read at the list's own cadence. */
@@ -179,17 +173,18 @@ function PortsLoading() {
             />
           }
           sort={
-            <Select disabled value={sortParam(DEFAULT_SORT)}>
-              <SelectTrigger size="sm" className="w-48" aria-label="Sort">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SORT_CHOICES.map((choice) => (
-                  <SelectItem key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              disabled
+              value={sortParam(DEFAULT_SORT)}
+              size="sm"
+              className="w-48 max-w-full"
+              aria-label="Sort"
+            >
+              {SORT_CHOICES.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  {choice.label}
+                </SelectItem>
+              ))}
             </Select>
           }
           chips={
@@ -409,7 +404,6 @@ function PortsView() {
   const internetTone =
     counts.internet > 0 ? "text-warning" : onTheUplink > 0 ? undefined : "text-success"
   const critical = dangerous.some((d) => d.level === "critical")
-  const dangerTone = critical ? "font-medium text-destructive" : "font-medium text-warning"
 
   const empty = (() => {
     if (all.length === 0) {
@@ -493,13 +487,18 @@ function PortsView() {
           </>
         }
         state={
-          dangerous.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap">
-              <StatusDot tone={critical ? "danger" : "warning"} />
-              <span className={cn("numeric", dangerTone)} title="Counted once per port">
-                {plural(dangerous.length, "dangerous service")} exposed
-              </span>
-            </span>
+          dangerous.length ? (
+            <Status
+              tone={critical ? "danger" : "warning"}
+              label={
+                <span
+                  className={cn("numeric", critical ? "text-destructive" : "text-warning")}
+                  title="Counted once per port"
+                >
+                  {plural(dangerous.length, "dangerous service")} exposed
+                </span>
+              }
+            />
           ) : (
             <Status tone="running" label="Nothing dangerous exposed" />
           )
@@ -579,10 +578,10 @@ function PortsView() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Port, process, user or address"
                 aria-label="Search sockets"
-                className="pr-8"
+                className="pr-8 pointer-coarse:pr-12"
                 trailing={
-                  <span className="flex size-7 items-center justify-center">
-                    <Explain label="Search syntax">
+                  <span className="flex size-7 items-center justify-center pointer-coarse:size-11">
+                    <Explain label="Search syntax" layout="control">
                       Words match the port, process, command, user, address and reach. Narrow by
                       field with <code>:443</code>, <code>[::]:22</code>, <code>0.0.0.0:80</code>,{" "}
                       <code>port:8000-8100</code>, <code>port:5432,6379</code>,{" "}
@@ -593,17 +592,18 @@ function PortsView() {
               />
             }
             sort={
-              <Select value={sortParam(sort)} onValueChange={setSort}>
-                <SelectTrigger size="sm" className="w-48" aria-label="Sort">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SORT_CHOICES.map((choice) => (
-                    <SelectItem key={choice.value} value={choice.value}>
-                      {choice.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={sortParam(sort)}
+                onValueChange={setSort}
+                size="sm"
+                className="w-48 max-w-full"
+                aria-label="Sort"
+              >
+                {SORT_CHOICES.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
               </Select>
             }
             chips={
@@ -779,21 +779,29 @@ function SocketRow({
       verb={`Open ${socket.protocol} ${formatEndpoint(socket.address, socket.port)}`}
       leading={<ProcessMark listener={socket} className="size-8 rounded-lg [&_img]:size-5" />}
       title={
-        <span data-slot="port-row" className="flex min-w-0 items-baseline gap-2">
+        <span
+          data-slot="port-row"
+          className="flex min-w-0 items-baseline gap-2 @max-xs/choice:flex-wrap @max-xs/choice:gap-y-0"
+        >
           <span className="numeric shrink-0 font-mono font-semibold">{socket.port}</span>
           <span className="shrink-0 text-hint font-normal text-muted-foreground uppercase">
             {socket.protocol}
           </span>
           <NewMark socket={socket} now={listedAt} />
-          <span className="max-w-[70%] min-w-0 shrink-0 truncate">{ownerTitle(socket)}</span>
+          <span className="max-w-[70%] min-w-0 shrink-0 truncate @max-xs/choice:max-w-full @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal">
+            {ownerTitle(socket)}
+          </span>
           {socket.self && <Tag>This dashboard</Tag>}
           <OwnerDetail socket={socket} />
         </span>
       }
       description={
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2 @max-xs/choice:flex-col @max-xs/choice:items-start @max-xs/choice:gap-y-0.5">
           <ReachWord socket={socket} className="max-w-full shrink-0" />
-          <span className="min-w-0 truncate font-mono" title={addressLine(socket)}>
+          <span
+            className="min-w-0 truncate font-mono @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal"
+            title={addressLine(socket)}
+          >
             {addressLine(socket)}
           </span>
         </span>
@@ -843,7 +851,7 @@ function OwnerDetail({ socket }: { socket: Socket }) {
   return (
     <span
       className={cn(
-        "min-w-0 truncate text-hint font-normal text-muted-foreground max-sm:hidden",
+        "min-w-0 truncate text-hint font-normal text-muted-foreground max-sm:hidden @max-xs/choice:hidden",
         !label && "font-mono",
       )}
       title={[label, proxy, command, nat ? undefined : who].filter(Boolean).join("\n")}

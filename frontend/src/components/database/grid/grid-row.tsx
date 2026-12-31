@@ -250,7 +250,8 @@ const GridCell = memo(function GridCell({
 
 export type RowState = "none" | "inserted" | "updated" | "deleted"
 
-const ROW = "group/row absolute left-0 grid h-(--jd-grid-row) w-(--jd-grid-width) min-w-full"
+const ROW =
+  "group/row absolute left-0 grid pointer-coarse:grid-rows-1 h-(--jd-grid-row) w-(--jd-grid-width) min-w-full"
 
 const ROW_CLASS: Record<"plain" | "selected" | "inserted" | "deleted", string> = {
   plain: `${ROW} [--wash:transparent] hover:[--wash:var(--row-hover)]`,

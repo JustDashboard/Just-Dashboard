@@ -68,8 +68,8 @@ export function AddDatabase() {
   const asked = address.read("mode")
   const mode: AddMode = asked === "connect" || asked === "found" ? asked : "start"
   const engine = address.read("engine")
-  // The step past the choice is the screen's own doing — a request in
-  // flight — so it is told here rather than read from the address.
+  // Only the form knows when a request is running or a started container
+  // is waiting for a connection retry.
   const [working, setWorking] = useState(false)
   const step = mode === "found" ? (working ? 1 : 0) : working ? 2 : engine ? 1 : 0
   const onStep = (next: number) => setWorking(next === 2)
@@ -108,7 +108,7 @@ export function AddDatabase() {
         mode="buttons"
         size="lg"
         label="Where the database is"
-        className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline max-sm:-mx-5 max-sm:px-5 [&::-webkit-scrollbar]:hidden"
+        className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline max-sm:-mx-(--page-inset) max-sm:px-(--page-inset) [&::-webkit-scrollbar]:hidden"
         value={mode}
         onValueChange={(next) => {
           setWorking(false)

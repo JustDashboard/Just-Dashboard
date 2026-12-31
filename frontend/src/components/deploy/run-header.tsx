@@ -70,6 +70,7 @@ export function RunHeader({
   promotion,
   projectId,
   verbs,
+  wrapTitle,
 }: {
   run: DeploymentEngineRun
   /** The release the run made, whose commit names a run that recorded none. */
@@ -89,6 +90,8 @@ export function RunHeader({
   projectId: number
   /** What can be done to the run, at the line's end. */
   verbs: React.ReactNode
+  /** Details has its own scroll and can show the whole commit subject. */
+  wrapTitle?: boolean
 }) {
   const commit = runCommit(run)
   const origin = promotionOrigin(promotion)
@@ -143,24 +146,33 @@ export function RunHeader({
         )
       }
       title={
-        <span className={cn("truncate", titleIsLiteral && "font-mono text-body")}>{title}</span>
+        <span
+          className={cn(
+            wrapTitle ? "block min-w-0 wrap-anywhere whitespace-normal" : "truncate",
+            titleIsLiteral && "font-mono text-body",
+          )}
+        >
+          {title}
+        </span>
       }
       state={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <RunStatus state={run.state} operation={run.operation} live />
           {working && (
-            <TextShimmer className="font-medium">
+            <TextShimmer className="font-medium max-sm:hidden">
               {stepName(working.key, stepOperation(run))}
             </TextShimmer>
           )}
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <Stopwatch aria-hidden className="size-3.5" />
-            <span>{unclaimed ? "Queued for" : active ? "Running for" : "Took"}</span>
+            <span className="max-sm:sr-only">
+              {unclaimed ? "Queued for" : active ? "Running for" : "Took"}
+            </span>
             <span className="numeric font-medium text-foreground">
               {duration(seconds === undefined ? undefined : Math.round(seconds))}
             </span>
             {usual !== undefined && (
-              <span data-slot="run-usual" className="numeric">
+              <span data-slot="run-usual" className="numeric max-sm:hidden">
                 · usually {duration(usual)}
               </span>
             )}

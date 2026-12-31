@@ -301,9 +301,9 @@ function SSHBody({
   // Words typed over it do not let it go: they narrow it, and cleared, the
   // count pressed is drawn again.
   const [chosen, setChosen] = useState<{ id: string; taken: boolean }>()
-  const tiles = readings.tiles.map((tile) => tile.reading)
+  const counts = readings.tiles.map(({ reading }) => reading)
   if (chosen) {
-    const reading = tiles.find((candidate) => candidate.id === chosen.id)
+    const reading = counts.find((candidate) => candidate.id === chosen.id)
     const kept = Boolean(reading && holds(logFilter, reading))
     const next = kept
       ? chosen.taken
@@ -314,7 +314,7 @@ function SSHBody({
         : chosen
     if (next !== chosen) setChosen(next)
   }
-  const narrowedTo = tiles.filter((reading) => asksFor(logFilter, reading))
+  const narrowedTo = counts.filter((reading) => asksFor(logFilter, reading))
   const pressed = (narrowedTo.find((reading) => reading.id === chosen?.id) ?? narrowedTo[0])?.id
 
   // A press opens the Log on the lines a count counts; the pressed count

@@ -713,6 +713,7 @@ export function projectProduct(
         buildMethodProduct(build?.method ?? summary.buildMethod, {
           recipe: build?.recipe ?? summary.recipe,
           packageManager: build?.packageManager,
+          railpackProvider: build?.railpackProvider,
         })
       )
     }
@@ -1267,10 +1268,14 @@ const MAIL_WORDS: Record<string, string> = {
   google: "google",
   sendgrid: "sendgrid",
   mailgun: "mailgun",
+  mailpit: "mailpit",
 }
 
 export function mailProduct(host: string | undefined) {
-  return host ? wordsProduct(host.toLowerCase().split(/[.-]/), MAIL_WORDS) : undefined
+  if (!host) return undefined
+  const name = host.toLowerCase().trim().replace(/:\d+$/, "")
+  if (/^email-smtp\.[a-z0-9-]+\.amazonaws\.com(?:\.cn)?$/.test(name)) return "aws"
+  return wordsProduct(name.split(/[.-]/), MAIL_WORDS)
 }
 
 /**

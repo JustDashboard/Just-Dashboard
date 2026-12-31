@@ -2,6 +2,7 @@
 
 import { ChevronDown, Cross } from "@/components/icons"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
 import { StreamState } from "@/components/live-figure"
 import { Status } from "@/components/status-dot"
 import { SearchInput } from "@/components/search-input"
@@ -72,7 +73,7 @@ export function StackToolbar({
   onQuery: (query: string) => void
   counts: Record<StackBucket, number>
   state: StackBucket | ""
-  onState: (state: StackBucket) => void
+  onState: (state: StackBucket | "") => void
   /** How many stacks of each kind there are. */
   kinds: Record<StackKind, number>
   kind: StackKind | ""
@@ -94,6 +95,7 @@ export function StackToolbar({
         <SearchInput
           value={query}
           onChange={(event) => onQuery(event.target.value)}
+          aria-label="Search stacks"
           placeholder="Stack, service or image"
         />
       }
@@ -119,22 +121,28 @@ export function StackToolbar({
         </div>
       }
       chips={
-        <ChipStrip role="group" aria-label="Filters">
-          {STATES.map(({ value, label, tone }) => {
-            const count = counts[value]
-            if (value !== "running" && count === 0 && state !== value) return null
-            return (
-              <FilterChip key={value} selected={state === value} onClick={() => onState(value)}>
-                <span aria-hidden className={cn("size-1.5 rounded-full", DOT[value])} />
-                {label}
-                {loaded && (
-                  <ChipCount className={cn(tone === "danger" && "text-destructive opacity-100")}>
-                    {count}
-                  </ChipCount>
-                )}
-              </FilterChip>
-            )
-          })}
+        <ChipStrip
+          role="group"
+          aria-label="Filters"
+          bleed={false}
+          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+        >
+          <FilterChoices<StackBucket | "">
+            all={{ value: "", label: "All stacks", count: loaded ? total : undefined }}
+            value={state}
+            onChange={onState}
+            options={STATES.filter(
+              ({ value }) => value === "running" || counts[value] > 0 || state === value,
+            ).map(({ value, label, tone }) => ({
+              value,
+              label,
+              count: loaded ? counts[value] : undefined,
+              danger: tone === "danger",
+              mark: (
+                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[value])} />
+              ),
+            }))}
+          />
           {(present.length > 1 || kind !== "") && (
             <KindMenu kinds={kinds} kind={kind} total={total} onKind={onKind} present={present} />
           )}
@@ -181,21 +189,19 @@ function KindMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56">
+      <DropdownMenuContent align="start" className="[--menu-min:--spacing(56)]">
         <DropdownMenuRadioGroup
           value={kind}
           onValueChange={(next) => onKind(next as StackKind | "")}
         >
           <DropdownMenuRadioItem value="">
             Every stack
-            <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">{total}</span>
+            <ChipCount menu>{total}</ChipCount>
           </DropdownMenuRadioItem>
           {present.map((each) => (
             <DropdownMenuRadioItem key={each} value={each}>
               {KIND_WORDS[each]}
-              <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
-                {kinds[each]}
-              </span>
+              <ChipCount menu>{kinds[each]}</ChipCount>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

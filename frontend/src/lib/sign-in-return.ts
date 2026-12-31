@@ -61,6 +61,7 @@ export const SIGNED_IN_SECTIONS: readonly string[] = [
   "security",
   "system-users",
   "terminal",
+  "vms",
 ]
 
 /**

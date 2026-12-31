@@ -1,6 +1,7 @@
 "use client"
 
 import { Check } from "@/components/icons"
+import { hitAreaClasses } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 // File rows have a controlled two-state selection, never a form value or the
@@ -24,6 +25,7 @@ export function FileSelection({
       data-state={checked ? "checked" : "unchecked"}
       className={cn(
         "peer grid size-4 shrink-0 place-content-center rounded-sm border border-border-strong bg-control focus-ring transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-signal data-[state=checked]:bg-signal data-[state=checked]:text-signal-foreground",
+        hitAreaClasses,
         className,
       )}
       onClick={() => onCheckedChange(!checked)}

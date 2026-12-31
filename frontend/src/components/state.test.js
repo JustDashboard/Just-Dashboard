@@ -21,12 +21,30 @@ describe("ErrorState", () => {
   test("an item that is not there is said calmly, as a sentence", () => {
     const html = draw(new ApiError(404, "not_found", "not found"))
     expect(html).toContain('data-kind="missing"')
+    expect(html).toContain('role="status"')
     expect(html).toContain(">Not found</p>")
     expect(html).not.toContain(">not found<")
-    expect(html).toContain("It may have been removed or renamed since this link was made.")
+    expect(html).toContain("It may have been removed or renamed.")
     // Not the red box of something broken.
-    expect(html).not.toContain("border-rule-danger")
+    expect(html).not.toMatch(/bg-wash-|border-rule-/)
+    expect(html).toContain("message-mark text-muted-foreground")
     expect(html).not.toContain("text-destructive")
+  })
+
+  test("a missing resource uses the server's reason in place of a generic guess", () => {
+    const html = draw(
+      new ApiError(404, "not_found", "That file is not on disk.", undefined, {
+        reason: "The file was moved since this page last loaded.",
+        raw: "open: no such file or directory",
+        retryable: true,
+      }),
+      { onRetry: retry },
+    )
+    expect(html).toContain('role="status"')
+    expect(html).toContain("The file was moved since this page last loaded.")
+    expect(html).not.toContain("It may have been removed or renamed.")
+    expect(html).toContain("open: no such file or directory")
+    expect(html).toContain("Try again")
   })
 
   test("a server that asked for a pause offers another try and says it will ask by itself", () => {
@@ -35,21 +53,24 @@ describe("ErrorState", () => {
     })
     const html = draw(error, { onRetry: retry })
     expect(html).toContain('data-kind="throttled"')
+    expect(html).toContain('role="status"')
     expect(html).toContain(">Too many requests, slow down</p>")
-    expect(html).toContain("This is asked again by itself in 32 seconds.")
+    expect(html).toContain("Retrying in 32 seconds.")
     expect(html).toContain("Try again")
-    expect(html).not.toContain("border-rule-danger")
+    expect(html).not.toMatch(/bg-wash-|border-rule-/)
+    expect(html).toContain("message-mark text-muted-foreground")
     // With nothing to call there is no button, and no promise to ask again.
     const alone = draw(error)
     expect(alone).not.toContain("Try again")
-    expect(alone).toContain("It answers again in a moment.")
+    expect(alone).toContain("Wait 32 seconds before trying again.")
   })
 
-  test("any other message is the headline with its capital, in the box of a failure", () => {
+  test("any other message has a capital and the failure mark", () => {
     const html = draw(new ApiError(500, "internal", "database is locked"))
     expect(html).toContain('data-kind="failed"')
     expect(html).toContain(">Database is locked</p>")
-    expect(html).toContain("border-rule-danger")
+    expect(html).not.toMatch(/bg-wash-|border-rule-/)
+    expect(html).toContain("message-mark text-destructive")
     // A tool's own words are not rewritten.
     expect(
       draw(new ApiError(422, "invalid_config", 'nginx: [emerg] unknown directive "foo"')),
@@ -67,6 +88,20 @@ describe("ErrorState", () => {
     expect(html).toContain(">Could not list containers</p>")
     expect(html).toContain("Could not reach the daemon.")
     expect(html).toContain("The socket refused the connection.")
+  })
+
+  test("a repeated reason is shown once, with distinct server output still available", () => {
+    const result = draw(
+      new ApiError(502, "bad_gateway", "connection refused", undefined, {
+        reason: "Connection refused.",
+        raw: "dial tcp 127.0.0.1:8080: connect: refused",
+      }),
+      { onRetry: retry, what: "the route" },
+    )
+    expect(result.match(/connection refused/gi)).toHaveLength(1)
+    expect(result).toContain("What the server said")
+    expect(result).toContain("dial tcp 127.0.0.1:8080")
+    expect(result).toContain("Try again")
   })
 
   test("a failure that is not the API's keeps the fallback headline", () => {
@@ -112,7 +147,8 @@ describe("ErrorState", () => {
     expect(html).toContain("Upstream closed the connection.")
     expect(html).toContain("Try again")
     expect(html).toContain('role="alert"')
-    expect(html).toContain("border-rule-danger")
+    expect(html).not.toMatch(/bg-wash-|border-rule-/)
+    expect(html).toContain("message-mark text-destructive")
     // What the server said it was doing still wins the headline.
     const named = draw(
       new ApiError(502, "docker_failed", "timeout", undefined, {
@@ -134,10 +170,10 @@ describe("ErrorState", () => {
       retryable: true,
       every: "30 seconds",
     })
-    expect(html).toContain("It is asked again by itself every 30 seconds.")
+    expect(html).toContain("Retries every 30 seconds.")
     // Without a retry on offer there is nothing for the sentence to sit beside.
     expect(draw(new ApiError(500, "internal", "boom"), { every: "30 seconds" })).not.toContain(
-      "asked again by itself every",
+      "Retries every",
     )
   })
 
@@ -244,6 +280,32 @@ describe("NeedsAdmin", () => {
 })
 
 describe("Notice", () => {
+  test("status comes from one inline shape, including when a caller passes a conflicting icon", () => {
+    const shapes = new Set()
+    for (const [tone, ink] of [
+      ["warning", "text-warning"],
+      ["danger", "text-destructive"],
+      ["success", "text-success"],
+    ]) {
+      const message = html(Notice, {
+        tone,
+        title: "Import result",
+        icon: () => createElement("svg", { id: "unrelated" }),
+        children: "Keep this explanation on its own line.",
+      })
+      expect(message).not.toMatch(/bg-wash-|border-rule-|unrelated|grid-cols-/)
+      expect(message).toContain(`message-mark ${ink}`)
+      expect(message).toContain('aria-hidden="true"')
+      expect(message.match(/<svg\b/g)).toHaveLength(1)
+      expect(message).toContain("</svg>Import result</p>")
+      expect(message).toContain("Keep this explanation on its own line.")
+      shapes.add(message.match(/<path\b[^>]*\bd="([^"]+)"/)?.[1])
+    }
+    expect(shapes.has(undefined)).toBe(false)
+    expect(shapes.size).toBe(3)
+    expect(html(Notice, { title: "Context" })).not.toContain("<svg")
+  })
+
   test("is a live region only when asked, and takes the caller's props", () => {
     expect(html(Notice, { title: "x" })).not.toContain("role=")
     expect(html(Notice, { title: "x", live: "alert" })).toContain('role="alert"')

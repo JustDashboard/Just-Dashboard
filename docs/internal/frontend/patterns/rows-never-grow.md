@@ -12,10 +12,10 @@ failure, not for a second line that appears on hover, and not while it loads.
 | Row | Height | File |
 | --- | --- | --- |
 | `ChoiceRow`, a thing you open | 58px inside its edge (`CHOICE_ROW_BOX`) | `components/choice-row.tsx` |
-| `Row`, a thing you read | one pitch, with or without its second line reserved by the list | `components/row-list.tsx` |
+| `Row`, a thing you read | one pitch at the chosen width. In a `RowList` with `reflow`, the label wraps and the trailing slot moves below it under `16rem` | `components/row-list.tsx` |
 | `RailRow` | 48px (`railRowClass`) | `components/rail.tsx` |
 | A table row | one line; a cell truncates, it does not wrap | `components/ui/table.tsx` |
-| `ReadingLine` | `readingLineHeight`, each of its rows one line tall whatever it holds (an address in the mono face grew a row a pixel) | `components/reading-line.tsx` |
+| `ReadingLine` | `readingLineHeight` with one line per row. When enlarged text leaves a [reading group](../components/readings.md#readingline-and-readingmark) less than `16rem` on a phone, `reflow` reserves at least `9rem` per reading including its loading state. | `components/reading-line.tsx` |
 
 ## Where the rest goes
 

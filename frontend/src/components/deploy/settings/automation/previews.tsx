@@ -146,7 +146,15 @@ export function PreviewTags({ preview }: { preview: DeploymentPreview }) {
 }
 
 /** The address as a line: a link once it answers, the bare words before then. */
-export function AddressLine({ url, published }: { url: string; published: boolean }) {
+export function AddressLine({
+  url,
+  published,
+  standalone,
+}: {
+  url: string
+  published: boolean
+  standalone?: boolean
+}) {
   const host = hostOf(url) ?? url
   if (!published)
     return (
@@ -162,7 +170,10 @@ export function AddressLine({ url, published }: { url: string; published: boolea
       href={url}
       target="_blank"
       rel="noreferrer"
-      className="font-mono text-foreground underline-offset-2 hover:underline"
+      className={cn(
+        "rounded-sm font-mono text-foreground underline-offset-2 focus-ring hover:underline",
+        standalone && "hit-area",
+      )}
     >
       {host}
       <External aria-hidden className="ml-1 inline-block size-3 align-[-1px]" />

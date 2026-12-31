@@ -43,7 +43,7 @@ export function AddAlertSheet({
       // their sentences short.
       title="Add alert"
       description="A rule over this deployment's request record, told to your notification channels once when it crosses its line and once when it comes back."
-      width="md"
+      size="md"
     >
       {summary && (
         <FormFacts className="mb-4 shrink-0 border-b border-hairline pb-3">

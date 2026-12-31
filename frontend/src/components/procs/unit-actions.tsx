@@ -79,7 +79,7 @@ export function useUnitControl(onChanged?: () => void) {
 
 /**
  * Every verb this operator may use on this unit. `canReload` is only known
- * from `systemctl show`, so the list row leaves that verb out and the sheet
+ * from `systemctl show`, so the list row leaves that verb out and the page
  * offers it; a reload sent to a unit without one fails with systemd's own
  * words, which is worse than not offering it.
  */
@@ -91,6 +91,7 @@ export function useUnitVerbs({
   onOpenTab,
   properties,
   onDaemonReload,
+  controlBar,
 }: {
   unit: SystemdUnit
   confirm: ConfirmFn
@@ -107,18 +108,21 @@ export function useUnitVerbs({
   properties?: Record<string, string>
   /** Re-reads every unit file (`daemon-reload`), offered when this one changed on disk. */
   onDaemonReload?: () => void
+  /** The process's Control view has room to spell out the supervisor's verbs. */
+  controlBar?: boolean
 }): Verb[] {
   const { can } = useAuth()
   const router = useRouter()
 
   return useMemo(() => {
     const verbs: Verb[] = []
+    const lifecycle: Verb[] = []
     const active = unit.activeState === "active"
     const failed = unit.activeState === "failed"
     const startup = unit.unitFileState
 
     if (can("service.control") && !active) {
-      verbs.push({
+      lifecycle.push({
         key: "start",
         progressive: "Starting",
         label: "Start",
@@ -128,40 +132,43 @@ export function useUnitVerbs({
       })
     }
     if (can("destructive")) {
-      verbs.push({
+      lifecycle.push({
         key: "restart",
         progressive: "Restarting",
         label: "Restart",
         icon: RotateClockwise,
-        inline: true,
+        inline: controlBar,
+        danger: true,
         run: () =>
           confirm({
             title: "Restart unit",
             confirmLabel: "Restart",
             description: (
               <p>
-                <b>{unit.name}</b> restarts, interrupting whatever it serves for as long as it takes
-                to come back.
+                <b className="wrap-anywhere">{unit.name}</b> restarts, interrupting whatever it
+                serves for as long as it takes to come back.
               </p>
             ),
             action: (phrase) => act(unit, "restart", "Restarting", phrase),
           }),
       })
       if (active) {
-        verbs.push({
+        lifecycle.push({
           key: "stop",
           progressive: "Stopping",
           label: "Stop",
           icon: StopCircle,
-          inline: true,
+          inline: controlBar,
+          danger: true,
           run: () =>
             confirm({
               title: "Stop unit",
               confirmLabel: "Stop",
               description: (
                 <p>
-                  <b>{unit.name}</b> stops until started again. Its startup setting is unchanged, so
-                  it still comes back after a reboot if it is enabled.
+                  <b className="wrap-anywhere">{unit.name}</b> stops until started again. Its
+                  startup setting is unchanged, so it still comes back after a reboot if it is
+                  enabled.
                 </p>
               ),
               action: (phrase) => act(unit, "stop", "Stopping", phrase),
@@ -322,6 +329,19 @@ export function useUnitVerbs({
       icon: Copy,
       run: () => void copyText(unit.name, "Unit name copied"),
     })
-    return verbs
-  }, [unit, can, confirm, act, canReload, onOpenTab, properties, onDaemonReload, router])
+    // On the list, Journal opens the menu and the disruptive verbs end it.
+    // On Control, the lifecycle leads the section that explains each verb.
+    return onOpenTab ? [...verbs, ...lifecycle] : [...lifecycle, ...verbs]
+  }, [
+    unit,
+    can,
+    confirm,
+    act,
+    canReload,
+    onOpenTab,
+    properties,
+    onDaemonReload,
+    controlBar,
+    router,
+  ])
 }

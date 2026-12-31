@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Bug, DesktopDevice, Globe, Terminal, Warning } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { bytes, clock, percent as formatPercent, plural, sharePercent } from "@/lib/format"
@@ -405,14 +405,14 @@ export function TrafficFacets({
               index={5}
             >
               {slowest && slowest.length > 0 ? (
-                <div className="-mx-2 min-w-0">
+                <div className="@container/slow -mx-2 min-w-0">
                   <div
                     aria-hidden
                     className={cn(SLOW_COLUMNS, "h-6 px-2 text-micro text-muted-foreground")}
                   >
                     <span>Took</span>
                     <span>Status</span>
-                    <span>Request</span>
+                    <span className="@max-2xs/slow:hidden">Request</span>
                     <span className="text-right max-sm:hidden">At</span>
                   </div>
                   <ul className="flex flex-col">
@@ -496,7 +496,7 @@ function StatusReading({ summary }: { summary: RequestSummary }) {
 
 /** One grid for the head and its rows, so a column of figures reads straight down. */
 const SLOW_COLUMNS =
-  "grid min-w-0 grid-cols-[3.5rem_2.5rem_minmax(0,1fr)] items-center gap-x-3 sm:grid-cols-[3.5rem_2.5rem_minmax(0,1fr)_4rem]"
+  "grid min-w-0 grid-cols-[3.5rem_2.5rem_minmax(0,1fr)] items-center gap-x-3 @max-2xs/slow:grid-cols-2 sm:grid-cols-[3.5rem_2.5rem_minmax(0,1fr)_4rem]"
 
 /**
  * One of the window's slowest requests, in the head's columns: how long, how
@@ -521,16 +521,19 @@ function SlowRow({
       title={`${clock(entry.time)} — Show every request to ${entry.path}`}
       className={cn(
         SLOW_COLUMNS,
-        "h-8 w-full rounded-sm px-2 text-left font-mono text-xs focus-ring-inset transition-colors hover:bg-row-hover",
+        "h-8 w-full rounded-sm px-2 text-left font-mono text-xs focus-ring-inset transition-colors hover:bg-row-hover @max-2xs/slow:h-auto @max-2xs/slow:py-2",
       )}
     >
       <span className={cn("numeric font-medium", slow ? "text-warning" : "text-foreground")}>
         {latency(entry.durationMs)}
       </span>
       <StatusCode status={entry.status} />
-      <span className="flex min-w-0 items-baseline gap-2">
+      <span className="flex min-w-0 items-baseline gap-2 @max-2xs/slow:col-span-full">
         <MethodWord method={entry.method} className="shrink-0" />
-        <RequestPath path={entry.path} className="min-w-0 flex-1" />
+        <RequestPath
+          path={entry.path}
+          className="min-w-0 flex-1 @max-2xs/slow:wrap-anywhere @max-2xs/slow:whitespace-normal"
+        />
       </span>
       <span className="numeric text-right text-muted-foreground max-sm:hidden">
         {clock(entry.time)}
@@ -576,27 +579,22 @@ function Scanners({
       icon={Warning}
       className="p-4"
       title={
-        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-          <span>
-            <span>Scanners</span>
-            <span className="font-normal text-muted-foreground">
-              {" "}
-              · {plural(scanners.length, "address", "addresses")} · {plural(probed, "probe")}{" "}
-              refused
-            </span>
+        <>
+          <span>Scanners</span>
+          <span className="font-normal text-muted-foreground">
+            {" "}
+            · {plural(scanners.length, "address", "addresses")} · {plural(probed, "probe")} refused
           </span>
-          {onBlock && (blockUnavailable || dockerIngress) && (
-            <span className="text-hint font-normal text-muted-foreground">
-              {blockUnavailable ||
-                "Block saves a host firewall deny. Docker-published ingress ports can bypass it."}{" "}
-              <Link href="/network/firewall" className="text-link hover:underline">
-                Open Firewall
-              </Link>
-            </span>
-          )}
-        </span>
+        </>
       }
     >
+      {onBlock && (blockUnavailable || dockerIngress) && (
+        <p className="pb-2 text-hint">
+          {blockUnavailable ||
+            "Block saves a host firewall deny. Docker-published ingress ports can bypass it."}{" "}
+          <TextLink href="/network/firewall">Open Firewall</TextLink>
+        </p>
+      )}
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0">
           <p className="pb-1 text-hint text-muted-foreground">Addresses, by probes</p>

@@ -6,7 +6,6 @@ import { bytes, plural } from "@/lib/format"
 import type { NetworkLink, NetworkLivePoint } from "@/lib/types"
 import { WireMark } from "@/components/wire/wire"
 import { ChartPanel } from "@/components/chart-panel"
-import { TileTrend } from "@/components/sparkline"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Notice } from "@/components/state"
@@ -19,8 +18,8 @@ import { axisRate, formatRate, inOutSeries, RX, TX } from "@/components/in-out"
 const SERIES = inOutSeries()
 
 /**
- * A device's first view: what it is wired to, what it carried over the last
- * fifteen minutes, what it has carried since it was made, and what the kernel
+ * A device's first view: what it carried over the last fifteen minutes,
+ * what it is wired to, its lifetime counters, and what the kernel
  * counted going wrong on it. A tunnel or a virtual device adds what this host
  * can establish about whether it can carry anything at all.
  */
@@ -41,7 +40,6 @@ export function DeviceTraffic({
     () => (points ?? []).map((p) => ({ ts: p.t * 1000, rx: p.rx, tx: p.tx })),
     [points],
   )
-  const faults = useMemo(() => (points ?? []).map((p) => (p.err ?? 0) + (p.drop ?? 0)), [points])
   const c = link.counters
   const errors = c.rxErrors + c.txErrors
   const dropped = c.rxDropped + c.txDropped
@@ -52,7 +50,6 @@ export function DeviceTraffic({
           {link.dockerJoinReason}
         </Notice>
       )}
-      <DeviceEnds link={link} links={links} onOpenNamespace={onOpenNamespace} onTab={onTab} />
       <ChartPanel
         plain
         title="Last 15 minutes"
@@ -64,6 +61,7 @@ export function DeviceTraffic({
         height={180}
         note="Collecting: the first readings arrive within a few seconds."
       />
+      <DeviceEnds link={link} links={links} onOpenNamespace={onOpenNamespace} onTab={onTab} />
       <Panel plain>
         <PanelHeader title="Since it was created" />
         <PanelBody className="pt-1">
@@ -98,13 +96,6 @@ export function DeviceTraffic({
               }
               name="Faults"
               hint={`${dropped.toLocaleString()} dropped`}
-              trend={
-                <TileTrend
-                  values={faults}
-                  color="var(--chart-3)"
-                  label="Errors and drops over the last fifteen minutes"
-                />
-              }
             >
               <span className={errors + dropped > 0 ? "numeric text-warning" : "numeric"}>
                 {errors === 0 ? "No errors" : plural(errors, "error")}

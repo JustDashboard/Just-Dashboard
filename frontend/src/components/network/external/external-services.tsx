@@ -48,7 +48,7 @@ export function ExternalServices({
             ports it may measure.
           </p>
         ) : (
-          <ReadingLines>
+          <ReadingLines reflow>
             {loading ? (
               <ReadingLine
                 mark={<WireHost size="sm" />}

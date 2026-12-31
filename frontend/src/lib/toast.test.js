@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test"
+import { renderToStaticMarkup } from "react-dom/server"
 import { failureReason, notify } from "./toast"
 
 // Sonner keeps its toasts in a store of its own, so what was asked of it can be
@@ -23,6 +24,27 @@ function byId(id) {
 
 beforeEach(() => {
   notify.dismiss()
+})
+
+test("each result starts with one decorative mark and keeps the spoken title", () => {
+  for (const kind of ["success", "info", "warning", "error", "loading"]) {
+    const entry = byId(notify[kind]("Save settings"))
+    expect(entry.type).toBe(kind)
+    const title = renderToStaticMarkup(entry.title)
+    expect(title.match(/<svg\b/g)).toHaveLength(1)
+    expect(title).toContain('aria-hidden="true"')
+    expect(title).toContain("message-mark")
+    expect(title).toEndWith("</svg>Save settings")
+  }
+})
+
+test("a progress update keeps the original action and one loading message", () => {
+  const action = { label: "Cancel", onClick: () => {} }
+  const id = notify.loading("Exporting orders", { action })
+  notify.loading("Exporting orders… 12 MB", { id })
+  expect(shown()).toHaveLength(1)
+  expect(byId(id).action).toEqual(action)
+  expect(renderToStaticMarkup(byId(id).title)).toEndWith("Exporting orders… 12 MB")
 })
 
 describe("notify.error", () => {

@@ -1,10 +1,9 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import Link from "next/link"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
-import { ArrowUp, LockClosed, MoreHorizontal } from "@/components/icons"
+import { ArrowUp, LockClosed } from "@/components/icons"
 import { del, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { NetworkLink } from "@/lib/types"
@@ -14,16 +13,8 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { AddressLine } from "@/components/address"
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { LinkMark, OWNER_LABEL, ROLE_LABEL, kindLabel } from "@/components/network/marks"
 import { describeDevice, deviceState } from "./device-facts"
 
@@ -32,7 +23,7 @@ const TILE = "size-10 rounded-lg [&_img]:size-6 [&_svg]:size-5"
 /**
  * The line a device's page opens on, laid out as a project's header: the
  * mark of what made it, its name as the kernel spells it, whether it is up,
- * then what it is and where it answers. Setting a device up is the one
+ * then what it is and who keeps it. Setting a device up is the one
  * command the line shows, and only for a device that is down; setting one
  * down and deleting it can cost the operator the server, so they are words
  * in the menu, held with the guard's own sentence under them when the server
@@ -108,21 +99,49 @@ export function DeviceIdentity({
       },
     })
 
-  const canSetDown = destructive && link.adminUp
-  const canDelete = destructive && link.managed
   const inside = link.peerNamespace
     ? ({ kind: "named", name: link.peerNamespace } as const)
     : link.container
       ? ({ kind: "container", name: link.container } as const)
       : undefined
-  const hasMenu = canSetDown || canDelete || !!inside
+  const destinations: MenuVerb[] = []
+  if (inside) {
+    destinations.push({
+      key: "namespace",
+      label:
+        inside.kind === "named"
+          ? `Open namespace ${inside.name}`
+          : `Open ${inside.name}’s namespace`,
+      run: () => onOpenNamespace(inside.kind, inside.name),
+    })
+  }
+  if (admin && link.container) {
+    destinations.push({
+      key: "investigate",
+      label: `Investigate a connection from ${link.container}`,
+      href: `/network/investigate?container=${encodeURIComponent(link.container)}`,
+      internal: true,
+    })
+  }
+  const changes: MenuVerb[] = []
+  if (destructive && link.adminUp) {
+    changes.push({ key: "down", label: "Set down", disabled: !!link.guard, run: setDown })
+  }
+  if (destructive && link.managed) {
+    changes.push({
+      key: "delete",
+      label: "Delete",
+      danger: true,
+      disabled: !!link.guard,
+      run: remove,
+    })
+  }
 
   return (
     <>
       <IdentityHeader
         slot="device-identity"
         label={`About ${link.name}`}
-        className="border-b-0 pb-0"
         logo={<LinkMark link={link} className={TILE} />}
         title={<span className="truncate font-mono">{link.name}</span>}
         state={
@@ -146,21 +165,15 @@ export function DeviceIdentity({
         }
         facts={
           // One line at every width, so the line is as tall with a device on
-          // it as while it waits for one: a phone gets the first address and
-          // leaves who keeps the device to its Settings.
+          // it as while it waits for one. The address total opens Addresses
+          // from the traffic view.
           <FactLine nowrap className="h-4 w-full">
             <Fact className="shrink-0!">{ROLE_LABEL[link.role]}</Fact>
             {kindLabel(link).toLowerCase() !== ROLE_LABEL[link.role].toLowerCase() && (
               <Fact className="shrink-0!">{kindLabel(link)}</Fact>
             )}
             {link.managed && <Fact className="shrink-0!">made here</Fact>}
-            <Fact className="sm:hidden">
-              <AddressLine addresses={link.addresses} max={1} />
-            </Fact>
-            <Fact className="shrink-0! max-sm:hidden">
-              <AddressLine addresses={link.addresses} />
-            </Fact>
-            <Fact className="max-sm:hidden">{describeDevice(link, OWNER_LABEL)}</Fact>
+            <Fact>{describeDevice(link, OWNER_LABEL)}</Fact>
           </FactLine>
         }
         command={
@@ -172,53 +185,13 @@ export function DeviceIdentity({
           ) : undefined
         }
         menu={
-          hasMenu ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={`More for ${link.name}`}
-                  className="[&_svg:not([class*='size-'])]:size-3.5"
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-52">
-                {inside && (
-                  <DropdownMenuItem onSelect={() => onOpenNamespace(inside.kind, inside.name)}>
-                    {inside.kind === "named"
-                      ? `Open namespace ${inside.name}`
-                      : `Open ${inside.name}’s namespace`}
-                  </DropdownMenuItem>
-                )}
-                {admin && link.container && (
-                  <DropdownMenuItem asChild>
-                    <Link
-                      href={`/network/investigate?container=${encodeURIComponent(link.container)}`}
-                    >
-                      Investigate a connection from {link.container}
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-                {inside && (canSetDown || canDelete) && <DropdownMenuSeparator />}
-                {canSetDown && (
-                  <DropdownMenuItem disabled={!!link.guard} onSelect={setDown}>
-                    Set down
-                  </DropdownMenuItem>
-                )}
-                {canDelete && (
-                  <DropdownMenuItem variant="destructive" disabled={!!link.guard} onSelect={remove}>
-                    Delete
-                  </DropdownMenuItem>
-                )}
-                {link.guard && (canSetDown || canDelete) && (
-                  <DropdownMenuLabel className="max-w-64 text-hint leading-snug font-normal whitespace-normal text-muted-foreground">
-                    {link.guard}
-                  </DropdownMenuLabel>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          destinations.length || changes.length ? (
+            <VerbMenu
+              label={`More for ${link.name}`}
+              groups={[destinations, changes]}
+              contentClassName="[--menu-min:--spacing(52)]"
+              note={changes.length ? link.guard : undefined}
+            />
           ) : (
             false
           )
@@ -235,7 +208,6 @@ export function DeviceIdentityLoading({ name }: { name: string }) {
     <IdentityHeader
       loading
       slot="device-identity"
-      className="border-b-0 pb-0"
       title={<span className="truncate font-mono">{name}</span>}
       // What the line is doing is said, as a state word, until it has one.
       state={<TextShimmer className="text-xs font-medium">Reading…</TextShimmer>}

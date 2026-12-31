@@ -9,7 +9,7 @@ import { Field } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 
 /**
  * A stream's ordered allow and deny list. A raw stream has no
@@ -68,37 +68,41 @@ export function AccessRules({
       info="The first rule a client matches decides; nothing below it is read. A stream has no authentication of its own, so these rules are the only gate."
       error={error}
     >
-      <div className="space-y-2">
+      <div className="@container space-y-2">
         {rules.length > 0 && (
-          <ol className="space-y-1.5">
+          <ol className="space-y-1.5 @max-lg:space-y-4">
             {rules.map((rule, i) => (
-              <li key={i} className="flex min-w-0 items-center gap-1.5">
+              <li
+                key={i}
+                className="flex min-w-0 items-center gap-1.5 @max-lg:flex-wrap @max-lg:gap-x-1 @max-lg:gap-y-2"
+              >
                 <span className="numeric w-4 shrink-0 text-right text-hint text-muted-foreground">
                   {i + 1}
                 </span>
-                <ToggleGroup
-                  type="single"
+                <Segments
+                  label={`Rule ${i + 1}`}
                   value={rule.action}
-                  onValueChange={(v) => v && update(i, { action: v as StreamRule["action"] })}
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Rule ${i + 1}`}
-                >
-                  <ToggleGroupItem value="allow" className="text-hint">
-                    Allow
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="deny" className="text-hint">
-                    Deny
-                  </ToggleGroupItem>
-                </ToggleGroup>
+                  options={[
+                    { value: "allow", label: "Allow" },
+                    { value: "deny", label: "Deny" },
+                  ]}
+                  onChange={(action) => update(i, { action })}
+                />
+                {/* In a narrow sheet the three actions left a single digit
+                    of the address in view. Give the source its own line. */}
                 <Input
                   value={rule.source}
                   onChange={(e) => update(i, { source: e.target.value })}
                   placeholder="10.0.0.0/8"
                   aria-label={`Rule ${i + 1} source`}
-                  className="min-w-0 flex-1 font-mono text-xs"
+                  className="min-w-0 flex-1 font-mono text-xs @max-lg:order-last @max-lg:flex-none"
                 />
-                <IconAction label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+                <IconAction
+                  label="Move up"
+                  className="@max-lg:ml-auto"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                >
                   <ArrowUp />
                 </IconAction>
                 <IconAction
@@ -120,7 +124,7 @@ export function AccessRules({
           </ol>
         )}
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
           <Button size="xs" variant="outline" onClick={() => add([""])}>
             <Plus />
             Rule
@@ -151,21 +155,15 @@ export function AccessRules({
 
         <div className="flex min-w-0 items-center justify-between gap-3">
           <span className="text-xs">{rules.length > 0 ? "Everyone else" : "Everyone"}</span>
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Everyone else"
             value={defaultAllow ? "allow" : "deny"}
-            onValueChange={(v) => v && onChange({ rules, defaultAllow: v === "allow" })}
-            variant="outline"
-            size="sm"
-            aria-label="Everyone else"
-          >
-            <ToggleGroupItem value="allow" className="text-hint">
-              Let in
-            </ToggleGroupItem>
-            <ToggleGroupItem value="deny" className="text-hint">
-              Turn away
-            </ToggleGroupItem>
-          </ToggleGroup>
+            options={[
+              { value: "allow", label: "Let in" },
+              { value: "deny", label: "Turn away" },
+            ]}
+            onChange={(v) => onChange({ rules, defaultAllow: v === "allow" })}
+          />
         </div>
 
         {client && (

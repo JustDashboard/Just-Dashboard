@@ -5,7 +5,7 @@ import { Copy, Download, Pencil, Plus, Trash } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { Field, FormFact, FormNote } from "@/components/form"
-import { IconAction, RowActions } from "@/components/icon-action"
+import type { Verb } from "@/components/verbs"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -299,54 +299,48 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         filtered={Boolean(filter)}
         empty={<EmptyNote>No field matches {filter}.</EmptyNote>}
         actionsWidth="5rem"
+        fits={fieldTtl ? 480 : undefined}
         actions={(row) => {
-          // A control named "Remove" and nothing else says nothing: the field
-          // whose name is empty is named for what it is.
-          const label = bytesLabel(row.field ?? "") || "the empty field"
-          // The dialog is a field and a text box: only what both hand back
-          // unchanged is put in them.
-          const text = boxSafe(row.value) && !row.truncated
-          return (
-            <RowActions>
-              {row.truncated && engine.can("valueDownload") ? (
-                <IconAction
-                  label={`Download the whole value of ${label}`}
-                  className="size-6"
-                  onClick={() => saveFrom(redisRawUrl(target, name, { field: row.field ?? "" }))}
-                >
-                  <Download />
-                </IconAction>
-              ) : (
-                <IconAction
-                  label={`Copy the value of ${label}`}
-                  className="size-6"
-                  onClick={() => void copyText(bytesLabel(row.value ?? ""), "Value copied")}
-                >
-                  <Copy />
-                </IconAction>
-              )}
-              {canWrite && text && lineSafe(row.field) && (
-                <IconAction
-                  label={`Edit ${label}`}
-                  className="size-6"
-                  onClick={() =>
-                    edit({ was: row.field, field: row.field as string, value: row.value as string })
-                  }
-                >
-                  <Pencil />
-                </IconAction>
-              )}
-              {canDestroy && (
-                <IconAction
-                  label={`Remove ${label}`}
-                  className="size-6"
-                  onClick={() => remove(row)}
-                >
-                  <Trash />
-                </IconAction>
-              )}
-            </RowActions>
-          )
+          const { field, value } = row
+          const label = bytesLabel(field ?? "") || "the empty field"
+          const verbs: Verb[] = [
+            row.truncated && engine.can("valueDownload")
+              ? {
+                  key: "download",
+                  label: `Download the whole value of ${label}`,
+                  short: "Download",
+                  icon: Download,
+                  run: () => saveFrom(redisRawUrl(target, name, { field: field ?? "" })),
+                }
+              : {
+                  key: "copy",
+                  label: `Copy the value of ${label}`,
+                  short: "Copy",
+                  icon: Copy,
+                  run: () => void copyText(bytesLabel(value ?? ""), "Value copied"),
+                },
+          ]
+          // The dialog must return both the field name and its value unchanged.
+          if (canWrite && lineSafe(field) && boxSafe(value) && !row.truncated) {
+            verbs.push({
+              key: "edit",
+              label: `Edit ${label}`,
+              short: "Edit",
+              icon: Pencil,
+              run: () => edit({ was: field, field, value }),
+            })
+          }
+          if (canDestroy) {
+            verbs.push({
+              key: "remove",
+              label: `Remove ${label}`,
+              short: "Remove",
+              danger: true,
+              icon: Trash,
+              run: () => remove(row),
+            })
+          }
+          return { label, verbs }
         }}
       />
       {draft && (

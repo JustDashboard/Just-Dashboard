@@ -18,7 +18,6 @@ import {
   ReadingMark,
 } from "@/components/reading-line"
 import { Section } from "@/components/section"
-import { TileTrend } from "@/components/sparkline"
 import { Status } from "@/components/status-dot"
 import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -268,15 +267,10 @@ function StackReadings({
               ? `${usage.busiest.key} the busiest, ${percent(usage.busiest.cpu)} of a core`
               : undefined
           }
-          trend={
-            usage.trend.length < 2 && usage.cpuReady && hostCores > 0 ? (
+          meter={
+            usage.cpuReady &&
+            hostCores > 0 && (
               <ReadingLevel value={usage.cpu / hostCores} label="Share of server processor" />
-            ) : (
-              <TileTrend
-                values={usage.trend}
-                color={HUE.cpu}
-                label="The stack's processor over the last hour"
-              />
             )
           }
         >
@@ -291,17 +285,7 @@ function StackReadings({
         <ReadingLine
           mark={<ReadingMark tone={near ? "warning" : "default"} hue={HUE.mem} glyph={Layers} />}
           name="Memory"
-          trend={
-            usage.memoryTrend.length < 2 && share > 0 ? (
-              <ReadingLevel value={share} label="Share of server memory" />
-            ) : (
-              <TileTrend
-                values={usage.memoryTrend}
-                color={HUE.mem}
-                label="The stack's memory over the last hour"
-              />
-            )
-          }
+          meter={share > 0 && <ReadingLevel value={share} label="Share of server memory" />}
           hint={
             usage.heaviest ? (
               <span className={near ? "text-warning" : undefined}>

@@ -26,7 +26,7 @@ export function NeedsAttention({
 }) {
   if (findings.length === 0) return null
   return (
-    <Section title="Needs attention" count={findings.length}>
+    <Section title="Needs attention" count={findings.length} className="gap-0">
       <div data-slot={slot} className="min-w-0">
         <FindingList findings={findings} emptyLabel="" emphasize={emphasize} />
       </div>

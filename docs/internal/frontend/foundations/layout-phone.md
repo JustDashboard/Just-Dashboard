@@ -30,6 +30,10 @@ any rule that would otherwise have to subtract a rail's width.
 | `@container/detail` | the detail column | the same scale |
 | `@container` | a row, a band's half, a form card | `@xl` 36rem, `@2xl` 42rem, and `--container-stack` 38rem for "this row stacks" |
 
+The page, detail and security frames share `page-inset`. Below `md` the gutter stops growing
+at 20px when text is enlarged. Edge-to-edge controls and panels read `--page-inset` so their
+edges keep lining up. From `md` the gutter is 2rem.
+
 ## Layers
 
 Named utilities, never a raw `z-` number.
@@ -51,19 +55,22 @@ call site never writes `h-11 sm:h-9`.
 
 | Density | Fine | Touch | Button | Field | Icon | Label |
 | --- | --- | --- | --- | --- | --- | --- |
-| dense | 24 | 32, with a 44 hit area | `xs`, `icon-xs` | `SearchInput dense` | `size-3` | `text-xs` |
-| compact | 32 | 40, with a 44 hit area | `sm`, `icon-sm`, `IconAction` | `SearchInput`, `Select size="sm"` | `size-3.5` | `text-body` |
+| dense | 24 | 32, with a 44 hit area | `xs`, `icon-xs` | — | `size-3` | `text-xs` |
+| compact | 32 | 40, with a 44 hit area | `sm`, `icon-sm`, `IconAction` | `Select size="sm"` | `size-3.5` | `text-body` |
 | regular | 36 | 44 | `default`, `icon` | `Input`, `Select`, `Textarea` | `size-4` | `text-body` |
 | large | 40 | 48 | `lg`, `icon-lg` | — | `size-4` | `text-body` |
+
+Page search (`SearchInput`) is 32px from `sm` up and 44px below it. Dense search is 28px.
+Both are 44px on touch.
 
 `buttonVariants` and `toggleVariants` set `--control-h` per size with a `pointer-coarse:` step
 and draw `h-(--control-h)`, so a caller's `h-*`, `size-*` or `h-auto` still wins at every pointer.
 Dense and compact sizes, `Switch`, `Checkbox` and the `Slider` thumb carry `hit-area`: a 24px
 press box under a mouse and 44px under a finger, drawn by an `::after` so the row does not grow.
 `Input` and `InputGroup` are `h-11 sm:h-9 pointer-coarse:h-11`. No control carries a drop shadow.
-Fields, select triggers and outline buttons share `--control` with a `--border` hairline and
-`shadow-edge`, stepping to `--border-strong` on hover; checkboxes and unchecked switches draw
-`--border-strong` on `--control`.
+Editable fields share `fieldSurface`, a dark inset fill and a distinct border. Select
+triggers and outline buttons use `--control` with a hairline and `shadow-edge`. Checkboxes
+and unchecked switches draw `--border-strong` on `--control`.
 
 `hit-area` gives an inline text button or a link in a row the same press box without growing
 the row. The utility comes before the position utilities in the stylesheet, so a caller's
@@ -74,8 +81,11 @@ box too: cut the words inside the control (`<span className="truncate">`), not o
 control the line's own height. Inside a scroller, or at the edge of one, a press box must not
 reach past the scroller's content: it makes the scroller scroll. Keep it to the control sideways
 (`after:inset-x-0`) or entirely (`after:inset-0`), and size the control instead. Terminal's tab
-strip does both: 32px arrows in their own slots, and a close button that is the tab's full height.
-`tests/browser/touch-targets-pages.spec.ts` checks both rules on six pages.
+strip gives its arrows and New window their own 44px touch slots and keeps the 44px Close
+target within the tab.
+`tests/browser/touch-targets-pages.spec.ts` checks press areas and scrollers. The checks in
+`tests/browser/touch-edges.spec.ts` also test which element actually receives the outer pixels of
+a press. Include a real tap when it could navigate to a different page or open a different action.
 
 ## Named layout values
 
@@ -86,6 +96,31 @@ column percentages stay arbitrary: they are layout.
 
 ## The phone
 
+Layout follows width. Target size also follows the pointer. A landscape phone or a tablet still
+needs 44px to press a menu item, go Back or close a panel. A compact face may use `hit-area` if
+the whole target is reachable and clear of its neighbours. A phone's browser can reduce the
+visible height or pan over the page when a keyboard opens. Keep the focused field and the
+panel's actions within that visible area. Back closes the top layer first where supported.
+
+`useShortTouch()` in `lib/breakpoints.ts` detects a coarse pointer with less than 30rem of
+viewport height. Files and SQL Query use it to keep pane navigation after a phone rotates.
+For a section with its own measured space, use that space. Git Changes lets the file list and
+commit form scroll together whenever their pane has at most 24rem of height.
+
+When text enlargement leaves a toolbar less than 18rem, use `compact-toolbar` on the
+strip of controls. It keeps the 4px spacing scale for gutters and marks, while text still
+follows the reader’s preference and buttons keep at least 44px of width. Apply it only to
+the controls. Content and list rows need to grow with their text. On short touch screens
+keep compact spacing across the top strip at any width and on the
+[pane bar](../components/tabs-chips-segments.md#panebar) when it fits icons beside labels.
+
+Count the home indicator once. `PaneBar` includes it in the bar's measured height. Without
+a pane bar, the first floating bar or dock clears it directly. `--bottom-stack` reports how
+much of the window the controls cover. Leave enough scroll room to reach the last field and
+put feedback above the controls. Test a wrapped Save bar, a long error, an open keyboard,
+a panned drawer and rotation with a cutout on one edge in `phone-actions.spec.ts`,
+`phone-toasts.spec.ts` and `phone-overlays.spec.ts`.
+
 | Rule | Held by |
 | --- | --- |
 | No page spills sideways at 390. | page specs at 390 (`network-ui.spec.ts`: no sideways scroll on a phone); convention |
@@ -93,7 +128,7 @@ column percentages stay arbitrary: they are layout.
 | An item's details are a page, not a stack of sheets. | D9 |
 | Lists become cards; nothing is cut off; a table is not scrolled sideways for its main reading. | convention |
 | A field keeps 16px text on a touch screen (iOS zooms on less), whatever class its caller passes. | spec `touch-targets.spec.ts` (*a field asked for text-xs is still 16px and 44 tall*) |
-| A pressable target is at least 24px, and 44px on touch. | spec `touch-targets.spec.ts` (`Button` sizes and `Switch`), `touch-targets-pages.spec.ts` (six pages), `shell-phone.spec.ts` (*the strip's controls and the drawer's rows are a finger tall*) |
+| A pressable target is at least 24px, and 44px on touch. | spec `touch-targets.spec.ts` (`Button` sizes and `Switch`), `touch-targets-pages.spec.ts`, `shell-phone.spec.ts` (*the strip's controls and the drawer's rows are a finger tall*) |
 | A log at a page's foot is a card per source into the Logs page, never a console inside the page. | `EmbeddedLog` (`components/logs/embedded-log.tsx`); unit `embedded-log.test.js` |
 | `text-hint` is 12px and `text-micro` 11px, on a phone and a desk alike (T1, folded into the scale in 0.9.1); a phone keeps micro's 15px line. | `globals.css` (the type `@theme`, and `@media (pointer: coarse)` for the line) |
 | Hover reveals are for real pointers only; on touch the controls are drawn. | spec `design-system.spec.ts` (*row actions … are visible without a pointer*) |

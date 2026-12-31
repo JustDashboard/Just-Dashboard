@@ -23,6 +23,7 @@ import { NETWORK_GLYPH } from "@/components/client-mark"
 import { WireHost, WireMark } from "@/components/wire/wire"
 import { useNow } from "@/hooks/use-now"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import {
   ProductGlyph,
@@ -35,13 +36,7 @@ import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 
 import { toolHref } from "@/components/security/address-verbs"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import {
   reached,
@@ -50,7 +45,7 @@ import {
   transportWords,
 } from "@/components/network/connections/model"
 import { HistoryOff } from "@/components/network/connections/recorded"
-import { PortLinks } from "@/components/network/connections/rows"
+import { portDestination, PortLinks } from "@/components/network/connections/rows"
 
 const endpoint = (addr: string, port: number) =>
   addr.includes(":") ? `[${addr}]:${port}` : `${addr}:${port}`
@@ -84,6 +79,9 @@ export function AddressSummary({
   const programs = peer ? (peer.processes.length > 0 ? peer.processes : [reached(peer)]) : []
   const states = peer && stateWords(peer)
   const transports = peer && transportWords(peer)
+  // When there is just one destination, the whole reading can open it.
+  const listener =
+    listed && peer?.ports.length === 1 ? portDestination(peer.ports[0], range) : undefined
   const product = programs.length === 1 ? processProduct(programs[0]) : undefined
   const waiting = <NoReading>Reading the connections…</NoReading>
   return (
@@ -107,6 +105,8 @@ export function AddressSummary({
           <span className="font-mono">{address}</span>
         </ReadingLine>
         <ReadingLine
+          href={listener?.href}
+          label={listener && `${listener.label} on this server`}
           mark={<WireHost size="sm" />}
           name="This server"
           hint={
@@ -121,7 +121,11 @@ export function AddressSummary({
             "Not connected"
           ) : peer.ports.length > 0 ? (
             <span className="font-mono">
-              <PortLinks ports={peer.ports} range={range} colon />
+              {listener ? (
+                `:${peer.ports[0]}`
+              ) : (
+                <PortLinks ports={peer.ports} range={range} colon />
+              )}
             </span>
           ) : (
             plural(peer.count, "socket")
@@ -272,37 +276,55 @@ export function AddressLive({
                       words={[
                         c.process || "owner unknown",
                         `open at least ${duration(c.observedSeconds)}`,
-                        `closed between ${clockAt(new Date(c.lastSeen))} and ${clockAt(new Date(c.goneBy))}`,
                       ]}
+                      closedBetween={`closed between ${clockAt(new Date(c.lastSeen))} and ${clockAt(new Date(c.goneBy))}`}
                     />
                   ))}
                 </SocketList>
               )}
+              {d && <SamplingNote detail={d} />}
             </PanelBody>
           </Panel>
         </>
       )}
 
       <Layers address={address} firewall={firewall} block={block} />
+    </div>
+  )
+}
 
-      {d &&
-        (d.quality.intervalSeconds > 0 || d.countersTruncated || d.quality.limits.length > 0) && (
-          <ul
-            className="list-disc space-y-1 pl-5 text-hint text-muted-foreground"
-            aria-label="What this read cannot see"
-          >
-            {d.quality.intervalSeconds > 0 && (
-              <li>
-                The table was read {Math.round(d.quality.intervalSeconds)}s after the one before; a
-                connection shorter than that may never have been in it.
-              </li>
-            )}
-            {d.countersTruncated && <li>The host had more sockets than are read for counters.</li>}
-            {d.quality.limits.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
+/** The observed interval can differ from the page's poll cadence. */
+function SamplingNote({ detail }: { detail: ConnectionDetail }) {
+  const { quality, countersTruncated } = detail
+  const interval = quality.intervalSeconds
+  return (
+    <div className="flex items-center gap-3 py-2 text-hint text-muted-foreground">
+      <p>
+        {interval > 0 ? `Reads were ${millis(interval * 1000)} apart.` : "First read."} Short
+        connections can be missed.
+        {countersTruncated && (
+          <span className="text-warning">
+            {" "}
+            The host had more sockets than could be read for counters.
+          </span>
         )}
+      </p>
+      {quality.limits.length > 0 && (
+        <Explain
+          label="About socket sampling"
+          glyph="question"
+          entry={{
+            title: "Socket sampling",
+            body: (
+              <div className="space-y-2">
+                {quality.limits.map((limit) => (
+                  <p key={limit}>{limit}</p>
+                ))}
+              </div>
+            ),
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -327,11 +349,13 @@ function Quiet({ children }: { children: React.ReactNode }) {
 function SocketLine({
   tuple,
   words,
+  closedBetween,
   state,
   carried,
 }: {
   tuple: string
   words: (string | false | undefined)[]
+  closedBetween?: string
   /** The kernel's state for a live socket. */
   state?: string
   carried?: React.ReactNode
@@ -343,8 +367,16 @@ function SocketLine({
         <span className="block truncate font-mono text-body font-medium" title={tuple}>
           {tuple}
         </span>
-        <span className="block truncate text-hint text-muted-foreground" title={said}>
-          {said}
+        <span className="flex min-w-0 flex-col text-hint text-muted-foreground sm:flex-row">
+          <span className="truncate" title={said}>
+            {said}
+          </span>
+          {closedBetween && (
+            <span className="shrink-0">
+              <span className="max-sm:hidden">{" · "}</span>
+              {closedBetween}
+            </span>
+          )}
         </span>
       </span>
       {state !== undefined && (
@@ -555,17 +587,18 @@ export function AddressPast({
   return (
     <div aria-label="Recorded sockets" role="region" className="flex min-w-0 flex-col gap-3 pb-6">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <Select value={chosen.from} onValueChange={onHour}>
-          <SelectTrigger className="w-full font-mono sm:w-72" size="sm" aria-label="Which hour">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {hours.map((h) => (
-              <SelectItem key={h.from} value={h.from} className="font-mono">
-                {h.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={chosen.from}
+          onValueChange={onHour}
+          className="w-full font-mono sm:w-72"
+          size="sm"
+          aria-label="Which hour"
+        >
+          {hours.map((h) => (
+            <SelectItem key={h.from} value={h.from} className="font-mono">
+              {h.label}
+            </SelectItem>
+          ))}
         </Select>
         {report.data && !off && (
           <span className="flex items-center gap-3 text-hint text-muted-foreground">

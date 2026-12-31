@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 import * as certTools from "./fixtures/proxy/cert-tools"
 import * as certs from "./fixtures/proxy/certs"
@@ -79,7 +80,7 @@ async function serve(page: Page, options: ProxyMockOptions, tables: ProxyRoutes[
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     if (path === "/auth/session") return json(route, user)
-    if (path === "/dashboard/update") return json(route, { current: "0.6.7", latest: "0.6.7" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.6.7"))
     for (const table of tables) {
       const handler = table[path]
       if (handler) return handler(route, options)

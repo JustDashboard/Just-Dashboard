@@ -96,12 +96,14 @@ export function FleetSkeleton() {
     <div className="flex min-w-0 flex-col gap-4">
       <ListToolbar
         search={<SearchInputSkeleton />}
-        actions={<Skeleton className="h-8 w-36 rounded-md pointer-coarse:h-10" />}
+        actions={
+          <Skeleton className="h-8 w-36 rounded-md pointer-coarse:my-0.5 pointer-coarse:h-10" />
+        }
         chips={<Skeleton className="h-7 w-48 rounded-md" />}
       />
       <ul aria-hidden className={GRID}>
         {[0, 1, 2].map((index) => (
-          <li key={index}>
+          <li key={index} className="@container/project">
             <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-xl")} />
           </li>
         ))}
@@ -250,7 +252,9 @@ function Fleet() {
   // The sidebar carries Notifications and Credentials on a desktop. Keep
   // them beside Archived on a phone, where the sidebar is a drawer away.
   const actions = (
-    <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+    // The chips reach 8px above their line, taking the toolbar's whole gap.
+    // Reserve the full 44px of the compact buttons on their own line.
+    <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:py-0.5">
       {narrowed && (
         <span role="status" className="numeric text-hint text-muted-foreground">
           {filtered.length} of {deployments.length}
@@ -395,7 +399,8 @@ function Fleet() {
  * started the run follows its name; narrower, the stage's word says where it
  * is, and who started it is on the run's page. A phone has no room for the
  * stage beside the name and keeps one slim line under it — the path and the
- * stage, nothing else.
+ * stage. With enlarged text the clock sits below Cancel and the project
+ * name, environment and stage each have the card's full width.
  */
 function InProgressPanel({
   work,
@@ -441,7 +446,10 @@ function InProgressPanel({
             const commit = runCommit(run)
             const stage = stageOf(run, item)
             const elapsed = (
-              <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground">
+              <span
+                data-run-clock
+                className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground"
+              >
                 {runClock(run, item, now)}
               </span>
             )
@@ -472,12 +480,23 @@ function InProgressPanel({
                     <ProductLogo size="sm" fallback={CloudUpload} />
                   )
                 }
-                title={item.projectName}
+                wrapTitle={!wide}
+                title={
+                  wide ? (
+                    item.projectName
+                  ) : (
+                    <span className="block @3xs/choice:truncate">{item.projectName}</span>
+                  )
+                }
                 description={
                   <span className="flex min-w-0 items-center gap-1.5">
                     {/* Whole beside the starter, which gives way first; alone,
                         beside the stage and Cancel, it is what gives way. */}
-                    <span className={roomy ? "shrink-0" : "min-w-0 truncate"}>
+                    <span
+                      className={
+                        roomy ? "shrink-0" : "min-w-0 truncate @max-3xs/choice:whitespace-normal"
+                      }
+                    >
                       {runTitle(run)} · {item.environment}
                     </span>
                     {roomy && starter}
@@ -516,9 +535,11 @@ function InProgressPanel({
                 }
               >
                 {!wide && (
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3 @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-1">
                     {path}
-                    <TextShimmer className="truncate text-hint font-medium">{stage}</TextShimmer>
+                    <TextShimmer className="text-hint font-medium @max-3xs/choice:wrap-anywhere @3xs/choice:truncate">
+                      {stage}
+                    </TextShimmer>
                   </div>
                 )}
               </ChoiceRow>

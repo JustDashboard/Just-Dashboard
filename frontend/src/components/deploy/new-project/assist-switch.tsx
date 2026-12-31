@@ -25,7 +25,7 @@ export function AssistSwitch({
     return (
       <Link
         href="/assistant"
-        className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-sm py-1 text-hint text-muted-foreground underline-offset-4 focus-ring hover:text-foreground hover:underline"
+        className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-sm py-1 text-hint text-muted-foreground underline-offset-4 focus-ring hover:text-foreground hover:underline pointer-coarse:min-h-11"
       >
         <Sparkles aria-hidden className="size-3.5" />
         Set up the assistant

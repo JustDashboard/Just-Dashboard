@@ -1,7 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { Cpu, Gauge, ListOrdered, RefreshClockwise, Warning } from "@/components/icons"
 import { minuteAt, relativeTime } from "@/lib/format"
 import { containerRates } from "@/lib/container-usage"
@@ -10,7 +11,6 @@ import type { ContainerDetail, ContainerStats } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { useContainerFrame } from "@/hooks/use-container-live"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
-import { TileTrend } from "@/components/sparkline"
 import { Stale } from "@/components/stale"
 import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -83,12 +83,11 @@ export function ContainerUsageTab({
             </Button>
           )
         }
-        readings={(rows, over, loading) => (
+        readings={(rows, loading) => (
           <UsageReadings
             detail={detail}
             running={running}
             rows={rows}
-            over={over}
             loading={loading}
             feed={feed}
             exits={feed.data || detail.oomKilled ? exits : undefined}
@@ -120,7 +119,6 @@ function UsageReadings({
   detail,
   running,
   rows,
-  over,
   loading,
   exits,
   feed,
@@ -129,7 +127,6 @@ function UsageReadings({
   detail: ContainerDetail
   running: boolean
   rows: ContainerRow[]
-  over: string
   loading: boolean
   exits?: ExitCounts
   feed: ReturnType<typeof useContainerEvents>
@@ -154,12 +151,6 @@ function UsageReadings({
       {running ? "Waiting for Docker" : loading ? "Reading its history" : "Nothing recorded"}
     </NoReading>
   )
-  const trend = (key: "cpu" | "mem" | "pids", name: string, color: string, max?: number) => {
-    const values = rows.flatMap((row) => (row[key] === null ? [] : [row[key]]))
-    return values.length < 2 ? undefined : (
-      <TileTrend values={values} max={max} color={color} label={`${name} over ${over}`} />
-    )
-  }
 
   const mem = stats?.memUsage ?? newest.mem?.value
   const memory = mem === undefined ? undefined : memoryReading(mem, memLimit, stats?.memHostPercent)
@@ -176,8 +167,7 @@ function UsageReadings({
   const warn = needsMemoryLimit(memLimit, exits?.kills ?? 0, stats?.memHostPercent)
 
   return (
-    // Two to a row only where a line has room for its words beside its trend:
-    // the tab's width, not the window's, which a rail or a sheet narrows.
+    // A rail or a sheet narrows the tab, so fit the columns to the tab itself.
     <div className="@container flex min-w-0 flex-col gap-4">
       <ReadingLines data-testid="usage-readings" className="xl:grid-cols-1 @3xl:grid-cols-2">
         <ReadingLine
@@ -189,7 +179,6 @@ function UsageReadings({
             </>
           }
           hint={memory && (stats ? memory.hint : asOf(newest.mem))}
-          trend={trend("mem", "Memory", HUE.mem, memLimit > 0 ? memLimit : undefined)}
         >
           {memory ? <span className="numeric">{memory.words}</span> : absent}
         </ReadingLine>
@@ -202,7 +191,6 @@ function UsageReadings({
             </>
           }
           hint={processor && (liveCpu !== undefined ? processor.hint : asOf(newest.cpu))}
-          trend={trend("cpu", "Processor", HUE.cpu, quota > 0 ? quota * 100 : undefined)}
         >
           {processor ? <span className="numeric">{processor.words}</span> : absent}
         </ReadingLine>
@@ -225,7 +213,6 @@ function UsageReadings({
               ? minuteAt(new Date(newest.pids.ts))
               : undefined
           }
-          trend={trend("pids", "Processes", HUE.load)}
         >
           {pids === undefined ? (
             absent
@@ -274,27 +261,27 @@ function NoLimitNotice({ detail, onEdit }: { detail: ContainerDetail; onEdit?: (
   return (
     <p
       data-testid="no-memory-limit"
-      className="flex items-start gap-2 text-hint text-warning"
+      className="text-hint text-warning"
       title="Without a limit, a container short of memory takes it from the whole server, and the kernel then picks what to kill from everything running here."
     >
-      <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <Warning aria-hidden className="message-mark" />
       <span>
         No memory limit: when memory runs short, the kernel can kill anything on this server.{" "}
         {/* The fix is offered only to a reader who may change limits, as the
             Limits verb is; a read-only reader is told, with nothing to press. */}
         {onEdit &&
           (compose ? (
-            <Link
-              className="font-medium text-foreground underline underline-offset-2"
+            <TextLink
+              className="font-medium text-foreground"
               href={`/docker/stacks/${encodeURIComponent(compose)}?tab=compose&remedy=nomemorylimit`}
             >
               Set one in compose
-            </Link>
+            </TextLink>
           ) : (
             <button
               type="button"
               onClick={onEdit}
-              className="font-medium text-foreground underline underline-offset-2 focus-ring"
+              className={cn(INLINE_LINK, "font-medium text-foreground")}
             >
               Set one
             </button>

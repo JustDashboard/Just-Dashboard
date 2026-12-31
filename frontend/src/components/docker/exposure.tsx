@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useSyncExternalStore } from "react"
+import { useId, useState, useSyncExternalStore } from "react"
 import { External, Globe, Linked, LockClosed, Servers, Shield } from "@/components/icons"
 import type { PortExposure } from "@/lib/types"
 import { Tag } from "@/components/tag"
@@ -43,14 +43,18 @@ export function PortTag({
   port,
   containerId,
   className,
+  expanded,
 }: {
   port: PortExposure
   /** The container that publishes it, so a loopback port can be shared on the tailnet. */
   containerId?: string
   className?: string
+  /** The count's popover has room to show the binding's reach beside it. */
+  expanded?: boolean
 }) {
   const style = SCOPE_STYLE[port.scope] ?? SCOPE_STYLE.internal
   const Icon = style.icon
+  const summaryId = useId()
   const local = useOnThisServer()
   const url = portURL(port, local)
 
@@ -74,29 +78,43 @@ export function PortTag({
     </Tag>
   )
 
+  const link = url && (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      aria-describedby={expanded ? summaryId : undefined}
+      className="hit-area rounded-sm focus-ring transition-opacity hover:opacity-80"
+    >
+      {body}
+    </a>
+  )
+  // A second preview on focus swallowed Escape after the reader paused on a link.
+  if (expanded)
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {link || body}
+        <span className="text-hint text-muted-foreground">{port.label}</span>
+        <span id={summaryId} className="w-full text-hint wrap-anywhere text-muted-foreground">
+          {port.summary}
+        </span>
+      </div>
+    )
+
   // A port with no link is only its explanation, so it opens on the shared
   // toggletip a tap reaches. A linked port keeps the hover card: a tap is the
   // link's, and the label it opens on already says where it goes.
-  if (!url)
+  if (!link)
     return (
       <Explain face="wrap" label={port.label} entry={{ title: port.label, body: port.summary }}>
-        <button type="button" className="cursor-help rounded-sm focus-ring">
+        <button type="button" className="hit-area cursor-help rounded-sm focus-ring">
           {body}
         </button>
       </Explain>
     )
   return (
     <HoverCard openDelay={150}>
-      <HoverCardTrigger asChild>
-        <a
-          href={url}
-          target="_blank"
-          rel="noreferrer"
-          className="rounded-sm focus-ring transition-opacity hover:opacity-80"
-        >
-          {body}
-        </a>
-      </HoverCardTrigger>
+      <HoverCardTrigger asChild>{link}</HoverCardTrigger>
       <HoverCardContent className="w-80 space-y-1 text-xs leading-relaxed">
         <p className="text-body font-medium">{port.label}</p>
         <p className="text-muted-foreground">{port.summary}</p>
@@ -135,8 +153,8 @@ const SCOPE_RANK: Record<PortExposure["scope"], number> = {
  * published ports wrapped its cell onto three lines while every other cell in
  * the row was one or two, so one container in the list was half again as tall
  * as its neighbours and the table read as broken — the single most visible
- * defect on the containers page. The overflow is a count you can hover, which
- * is both shorter and more informative than three chips and a `+3`.
+ * defect on the containers page. Each extra port can itself be a link or
+ * offer a tailnet share, so the count opens a keyboard-reachable popover.
  */
 export function PortList({
   ports,
@@ -155,45 +173,34 @@ export function PortList({
   if (published.length === 0) {
     return <span className="text-hint text-muted-foreground">not published</span>
   }
-  const shown = published.slice(0, max)
-  const rest = published.slice(max)
+  const tags = published.map((port, index) => (
+    <PortTag
+      key={`${port.hostIp}-${port.hostPort}-${index}`}
+      port={port}
+      containerId={containerId}
+      expanded={index >= max}
+    />
+  ))
+  const rest = tags.slice(max)
+  const more = `+${rest.length} more published port${rest.length === 1 ? "" : "s"}`
   return (
-    <div className="flex min-w-0 items-center gap-1 overflow-hidden">
-      {shown.map((port, i) => (
-        <PortTag
-          key={`${port.hostIp}-${port.hostPort}-${i}`}
-          port={port}
-          containerId={containerId}
-        />
-      ))}
+    <div className="flex min-w-0 items-center gap-1">
+      {tags.slice(0, max)}
       {rest.length > 0 && (
-        <Explain
-          face="wrap"
-          label={`${rest.length} more published port${rest.length === 1 ? "" : "s"}`}
-          contentClassName="w-72"
-          entry={{
-            title: `${rest.length} more published port${rest.length === 1 ? "" : "s"}`,
-            body: (
-              <div className="flex flex-wrap gap-1">
-                {rest.map((port, i) => (
-                  <PortTag
-                    key={`${port.hostIp}-${port.hostPort}-rest-${i}`}
-                    port={port}
-                    containerId={containerId}
-                  />
-                ))}
-              </div>
-            ),
-          }}
-        >
-          <button
-            type="button"
-            onClick={(event) => event.stopPropagation()}
-            className="shrink-0 cursor-help rounded-sm text-micro font-medium text-muted-foreground focus-ring hover:text-foreground"
-          >
-            +{rest.length}
-          </button>
-        </Explain>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={more}
+              className="numeric hit-area min-w-6 shrink-0 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-w-11"
+            >
+              +{rest.length}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent aria-label={more} className="flex w-72 flex-col items-start gap-6">
+            {rest}
+          </PopoverContent>
+        </Popover>
       )}
     </div>
   )
@@ -270,7 +277,7 @@ function TailnetPortTag({
           type="button"
           onClick={(event) => event.stopPropagation()}
           aria-label={`Port ${label}: ${live ? "shared on your tailnet" : port.label}`}
-          className="rounded-sm focus-ring transition-opacity hover:opacity-80"
+          className="hit-area rounded-sm focus-ring transition-opacity hover:opacity-80"
         >
           <Tag mono className={className}>
             <Icon className="size-2.5 shrink-0" />

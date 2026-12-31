@@ -17,15 +17,24 @@ import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
-import { Puzzle } from "@/components/icons"
+import { Layout } from "@/components/icons"
+import { DashboardMark } from "@/components/logo"
+import { Explain } from "@/components/explain"
+import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { ErrorState } from "@/components/state"
 import { Segments } from "@/components/segments"
 import { SaveBarProvider, useSaveBarEntry } from "@/components/settings/save-bar"
 import { SettingSection } from "@/components/settings/setting-card"
-import { SettingsColumn, SwitchRow, SwitchRows } from "@/components/settings/settings-column"
+import {
+  EditedTag,
+  SettingsColumn,
+  SwitchRow,
+  SwitchRows,
+} from "@/components/settings/settings-column"
 import { hideableSections } from "@/components/shell/nav"
+import { Status } from "@/components/status-dot"
 import { Skeleton } from "@/components/ui/skeleton"
 
 export default function FeaturesPage() {
@@ -36,7 +45,16 @@ export default function FeaturesPage() {
   return (
     <Page rise>
       <PageContext title="Features" />
-      <IdentityHeader title="Features" fallback={Puzzle} />
+      {!defaults.data && (
+        <IdentityHeader
+          title="Features"
+          label="About features"
+          logo={<DashboardMark size="md" />}
+          loading={!defaults.error}
+          state={defaults.error ? <Status tone="warning" label="Unavailable" /> : true}
+          facts={defaults.error ? <Fact>Your account</Fact> : undefined}
+        />
+      )}
       <SaveBarProvider>
         {defaults.data ? (
           <Editor initial={defaults.data} />
@@ -55,7 +73,8 @@ function Editor({ initial }: { initial: ServerFeatures }) {
   const { can } = useAuth()
   const [defaults, setDefaults] = useState(initial)
   const [scope, setScope] = useState<"account" | "server">("account")
-  const server = scope === "server" && can("system.admin") && defaults.canManage
+  const canChooseScope = can("system.admin") && defaults.canManage
+  const server = scope === "server" && canChooseScope
   const [draft, setDraft] = useState<Set<string> | null>(null)
   const [index, setIndex] = useState(defaults.index)
   const [saving, setSaving] = useState(false)
@@ -64,6 +83,11 @@ function Editor({ initial }: { initial: ServerFeatures }) {
   const profile = selectionProfile(current)
   const setup = server ? profileName(profile) : workspaceName(current)
   const offered = hideableSections(can).flatMap((group) => group.sections)
+  const options = FEATURES.flatMap((feature) => {
+    const Icon = offered.find((item) => item.key === feature.key)?.entry.icon
+    return Icon ? [{ ...feature, Icon }] : []
+  })
+  const shown = options.filter(({ key }) => !current.has(key)).length
   const changes =
     [...new Set([...saved, ...current])].filter((key) => saved.has(key) !== current.has(key))
       .length + Number(server && index !== defaults.index)
@@ -117,67 +141,86 @@ function Editor({ initial }: { initial: ServerFeatures }) {
     ),
   ]
   return (
-    <SettingsColumn>
-      {can("system.admin") && defaults.canManage && (
-        <Segments
-          label="Edit features for"
-          fill
-          value={scope}
-          options={[
-            { value: "account", label: "My workspace" },
-            { value: "server", label: "Server defaults" },
-          ]}
-          disabled={dirty || saving}
-          onChange={(next) => {
-            discard()
-            setScope(next)
-          }}
-        />
-      )}
-      <SettingSection
-        title={server ? "New accounts" : "My workspace"}
-        state={
-          server
-            ? "New accounts start here. Existing workspaces and running services stay as they are."
-            : "Choose which pages and shortcuts you see. Search and direct links still work."
+    <>
+      <IdentityHeader
+        title="Features"
+        label="About features"
+        logo={<DashboardMark size="md" />}
+        state={dirty && <EditedTag />}
+        facts={
+          <>
+            <Fact>{server ? "New accounts" : "Your account"}</Fact>
+            <Fact>{setup === "Custom" ? "Custom selection" : setup}</Fact>
+            {options.length > 0 && (
+              <Fact>
+                {shown} of {options.length} optional pages shown
+              </Fact>
+            )}
+          </>
         }
-      >
-        <Segments
-          label="Starting point"
-          value={setup === "Full" ? "full" : setup === "Essentials" ? "essentials" : ""}
-          options={[
-            { value: "essentials", label: "Essentials" },
-            { value: "full", label: "Full" },
-          ]}
-          disabled={saving}
-          onChange={choose}
-          onReselect={choose}
-        />
-        <p className="text-hint text-muted-foreground">
-          {setup === "Custom" && "Custom selection. "}
-          Essentials includes monitoring, Docker, files, terminal, security and administration where
-          your role allows. Full adds every optional page and tab.
-          {server && " Essentials and Custom start with shorter tab lists."}
-        </p>
-        {!server && (
-          <SwitchRow
-            title="Show all tabs"
-            info="Turn this off to start with the most common views on busy pages."
-            checked={!current.has(EXTRA_VIEWS)}
-            disabled={saving}
-            onCheckedChange={() => setDraft(toggleFeature(current, EXTRA_VIEWS))}
-          />
-        )}
-      </SettingSection>
-      <SettingSection
-        title="Optional features"
-        state="Showing a feature installs no software. Hiding it keeps its data and scheduled work."
-      >
-        <SwitchRows>
-          {FEATURES.map(({ key, title, detail }) => {
-            const Icon = offered.find((item) => item.key === key)?.entry.icon
-            if (!Icon) return null
-            return (
+      />
+      <SettingsColumn>
+        <SettingSection
+          title={canChooseScope ? (server ? "Pages" : "Pages and tabs") : "My workspace"}
+          state={server && "Existing workspaces and running services stay as they are."}
+          actions={
+            <Explain label="What changes when I hide a feature?" layout="control">
+              Hiding a feature keeps its data and scheduled work. Search and direct links still
+              work. Showing a feature installs no software.
+            </Explain>
+          }
+        >
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+            {canChooseScope && (
+              <Segments
+                label="Edit features for"
+                fill="auto"
+                className="sm:w-72"
+                value={scope}
+                options={[
+                  { value: "account", label: "My workspace" },
+                  { value: "server", label: "Server defaults" },
+                ]}
+                disabled={dirty || saving}
+                onChange={(next) => {
+                  discard()
+                  setScope(next)
+                }}
+              />
+            )}
+            <div className="flex min-w-0 items-center gap-2">
+              <Segments
+                label="Starting point"
+                fill="auto"
+                className="sm:w-fit"
+                value={setup === "Full" ? "full" : setup === "Essentials" ? "essentials" : ""}
+                options={[
+                  { value: "essentials", label: "Essentials" },
+                  { value: "full", label: "Full" },
+                ]}
+                disabled={saving}
+                onChange={choose}
+                onReselect={choose}
+              />
+              <Explain label="Compare starting points" layout="control">
+                Essentials shows monitoring, Docker, files, terminal, security and administration
+                where your role allows. Full adds every optional page and tab.
+                {server && " Essentials and Custom start with shorter tab lists."}
+              </Explain>
+            </div>
+          </div>
+          <SwitchRows>
+            {!server && (
+              <SwitchRow
+                title="Show all tabs"
+                leading={<Layout className="size-4" />}
+                info="Turn this off to start with the most common views on busy pages."
+                checked={!current.has(EXTRA_VIEWS)}
+                disabled={saving}
+                onCheckedChange={() => setDraft(toggleFeature(current, EXTRA_VIEWS))}
+              />
+            )}
+            {options.map(({ key, title, detail, Icon }) => (
               <SwitchRow
                 key={key}
                 title={title}
@@ -187,49 +230,49 @@ function Editor({ initial }: { initial: ServerFeatures }) {
                 checked={!current.has(key)}
                 onCheckedChange={() => setDraft(toggleFeature(current, key))}
               />
-            )
-          })}
-        </SwitchRows>
-        {!server && (
-          <Link className="text-body text-brand hover:underline" href="/account/workspace">
-            Customize the entire sidebar
-          </Link>
-        )}
-      </SettingSection>
-      {server && (
-        <SettingSection title="Background work" state="This setting applies to the whole server.">
-          <SwitchRow
-            title="Index file names"
-            checked={index}
-            disabled={!defaults.indexAvailable || saving}
-            onCheckedChange={setIndex}
-            info="Build a search index in the background. When off, Find scans the disk for each search. A build in progress can finish."
-          />
-          {!defaults.indexAvailable && (
-            <p className="text-hint text-muted-foreground">
-              Disabled by JD_FILES_INDEX on this server.
-            </p>
+            ))}
+          </SwitchRows>
+          {!server && (
+            <Link className="text-body text-brand hover:underline" href="/account/workspace">
+              Customize the entire sidebar
+            </Link>
           )}
         </SettingSection>
-      )}
-      {can("system.admin") && (
-        <SettingSection
-          title="Host tools"
-          state={`Installed with ${profileName(defaults.installProfile)}. Review optional packages before installing them in Packages.`}
-        >
-          <div className="flex flex-wrap gap-3">
-            {[...tools, "zsh"].map((tool) => (
-              <Link
-                key={tool}
-                className="text-body text-brand hover:underline"
-                href={`/packages?q=${tool}`}
-              >
-                {tool}
-              </Link>
-            ))}
-          </div>
-        </SettingSection>
-      )}
-    </SettingsColumn>
+        {server && (
+          <SettingSection title="Background work" state="This setting applies to the whole server.">
+            <SwitchRow
+              title="Index file names"
+              checked={index}
+              disabled={!defaults.indexAvailable || saving}
+              onCheckedChange={setIndex}
+              info="Build a search index in the background. When off, Find scans the disk for each search. A build in progress can finish."
+            />
+            {!defaults.indexAvailable && (
+              <p className="text-hint text-muted-foreground">
+                Disabled by JD_FILES_INDEX on this server.
+              </p>
+            )}
+          </SettingSection>
+        )}
+        {can("system.admin") && (
+          <SettingSection
+            title="Host tools"
+            state={`Installed with ${profileName(defaults.installProfile)}`}
+          >
+            <div className="flex flex-wrap gap-3">
+              {[...tools, "zsh"].map((tool) => (
+                <Link
+                  key={tool}
+                  className="text-body text-brand hover:underline"
+                  href={`/packages?q=${tool}`}
+                >
+                  {tool}
+                </Link>
+              ))}
+            </div>
+          </SettingSection>
+        )}
+      </SettingsColumn>
+    </>
   )
 }

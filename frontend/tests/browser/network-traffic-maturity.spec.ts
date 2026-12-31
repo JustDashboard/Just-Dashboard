@@ -1,6 +1,8 @@
 import { choosePageView } from "./page-views"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
+import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import { blocks, ebpf, liveRoute, openMaturity as open } from "./network-traffic-maturity-fixture"
 
 // Traffic, bandwidth and shaping, and the Connections page's operator
@@ -41,11 +43,122 @@ test("the page says how old its reading is, with packets and TCP's health in wor
   await expect(context).toContainText("packets a second")
   await expect(context).toContainText("TCP health")
   // 30 of every 1000 segments are sent again, past the 2% warning.
-  await expect(context).toContainText("3.0% resent · round trips half inside 23 ms")
+  await expect(context).toContainText("3.0% resent")
+  await expect(context).toContainText("2 resets in the last minute")
+  await expect(context).toContainText("Round trips")
+  await expect(context).toContainText("half inside 23 ms")
   await expect(context).toContainText("9 in 10 inside 118 ms · 37 sockets")
-  await expect(page.getByLabel("ens3 packets")).toContainText("packets in")
+  await expect(context).toContainText(/\/s in · [\d.kM]+\/s out/)
+  await expect(page.getByLabel("ens3 packets")).not.toContainText("packets in")
   await expect(page.getByLabel("ens3 packets")).toContainText("3 drops in 15 min")
   expect(requests.some((u) => u.includes("latency=1"))).toBe(true)
+})
+
+test.describe("traffic chart layout", () => {
+  test.use({ hasTouch: true })
+  for (const width of [320, 390, 1440]) {
+    test(`the selected device leads and live health stays separate at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 320 ? 640 : 900 })
+      await open(page, [])
+      await visit(page, "/network/traffic")
+      const plot = page.locator("[data-slot=device-chart]").first()
+      const health = page.getByRole("group", { name: "Live context" })
+      await expect(health).toContainText("9 in 10 inside 118 ms")
+      await expect(health.getByText("3.0% resent")).toBeVisible()
+      await expect(health.getByText("half inside 23 ms")).toBeVisible()
+      await expect(health.locator("[data-slot=reading-line]")).toHaveCount(3)
+      const track = page.getByRole("radiogroup", { name: "How far back the charts reach" })
+      await expect(track.getByRole("radio", { name: "Range", exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+      const windows = track.getByRole("radio")
+      await expect(windows).toHaveCount(6)
+      for (const option of await windows.all()) await expectPressBox(option)
+      const chart = (await plot.boundingBox())!
+      expect(chart.y).toBeLessThan(width < 640 ? 300 : 260)
+      expect((await health.boundingBox())!.y).toBeGreaterThan(chart.y + chart.height)
+      if (width < 640) {
+        const device = page.getByRole("combobox", { name: "Chart device" })
+        const views = page.locator("[data-slot=page-view-picker]")
+        await expectPressBox(device)
+        await expectTextFits(views.getByText("Bandwidth", { exact: true }))
+        await expectTextFits(device.getByText("ens3", { exact: true }))
+        const viewBox = (await views.boundingBox())!
+        const deviceBox = (await device.boundingBox())!
+        expect(
+          Math.abs(deviceBox.y + deviceBox.height / 2 - viewBox.y - viewBox.height / 2),
+        ).toBeLessThan(2)
+        await device.click()
+        await page.getByRole("option", { name: /^wg0/ }).click()
+        await expect(device).toContainText("wg0")
+        await expect(page.getByLabel("wg0 packets")).toContainText("packets in")
+        await expect(health).toContainText("Packets on ens3")
+        await device.click()
+        await page.getByRole("option", { name: /^tailscale0/ }).click()
+        await expectTextFits(device.getByText("tailscale0", { exact: true }))
+      }
+      const latency = health.getByText(/9 in 10 inside 118 ms/)
+      await latency.scrollIntoViewIfNeeded()
+      await expectTextFits(latency)
+    })
+  }
+
+  test("large text gives both pickers room and keeps the whole track behind the last preset", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 760 })
+    await open(page, [])
+    await visit(page, "/network/traffic")
+    const device = page.getByRole("combobox", { name: "Chart device" })
+    await device.click()
+    await page.getByRole("option", { name: /^tailscale0/ }).click()
+    const track = page.getByRole("radiogroup", { name: "How far back the charts reach" })
+    const last = track.getByRole("radio", { name: "Range", exact: true })
+    for (const scale of [150, 200]) {
+      const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+      await expectTextFits(
+        page.locator("[data-slot=page-view-picker]").getByText("Bandwidth", { exact: true }),
+      )
+      await expectTextFits(device.getByText("tailscale0", { exact: true }))
+      await last.scrollIntoViewIfNeeded()
+      await expect(last).toBeInViewport({ ratio: 1 })
+      const line = (await track.boundingBox())!
+      const end = (await last.boundingBox())!
+      expect(end.x + end.width).toBeLessThanOrEqual(line.x + line.width)
+      const health = page.getByRole("group", { name: "Live context" })
+      for (const words of [/packets a second/, /9 in 10 inside 118 ms · 37 sockets/]) {
+        const reading = health.getByText(words)
+        await reading.scrollIntoViewIfNeeded()
+        await expectTextFits(reading)
+      }
+      await large.evaluate((style) => {
+        style.parentNode?.removeChild(style)
+      })
+      await device.scrollIntoViewIfNeeded()
+    }
+  })
+
+  test("when recording is off the live device choice comes back with the chart", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, [])
+    await page.route("**/api/v1/network/traffic/history**", (route) =>
+      json(route, { recording: false, interfaces: {} }),
+    )
+    await visit(page, "/network/traffic")
+    const device = page.getByRole("combobox", { name: "Chart device" })
+    await device.click()
+    await page.getByRole("option", { name: /^wg0/ }).click()
+    await page.getByRole("radio", { name: "1h", exact: true }).click()
+    await expect(page.getByText("Nothing is recorded", { exact: true })).toBeVisible()
+    await expect(device).toHaveCount(0)
+    await page.getByRole("button", { name: "Show live", exact: true }).click()
+    await expect(device).toContainText("wg0")
+    await expect(page.getByLabel("wg0 packets")).toBeVisible()
+  })
 })
 
 test("a stopped sampler reads as stale, not as a quiet link", async ({ page }) => {
@@ -146,10 +259,16 @@ test("programs say what a read could not see and list UDP peers without byte cou
 }) => {
   await open(page, [])
   await visit(page, "/network/traffic")
-  const limits = page.getByLabel("What the program read could not see")
+  const missed = page.getByRole("button", { name: "14 missed" })
+  await missed.focus()
+  await expect(page.getByRole("tooltip")).toContainText("14 TCP connections")
+  await missed.press("Enter")
+  const limits = page.getByRole("dialog", { name: "What the program read could not see" })
   await expect(limits).toContainText("14 TCP connections opened and closed between two reads")
   await expect(limits).toContainText("3 sockets closed since the last read")
   await expect(limits).toContainText("Nothing before this page opened is kept")
+  await page.keyboard.press("Escape")
+  await expect(missed).toBeFocused()
   await page.getByRole("button", { name: "agent-cli: who it talks to" }).click()
   const peers = page.getByLabel("Who agent-cli talks to", { exact: true }).last()
   await expect(peers).toContainText("UDP · 1 connection")
@@ -158,6 +277,26 @@ test("programs say what a read could not see and list UDP peers without byte cou
   await page.getByRole("button", { name: "agent-cli: who it talks to" }).click()
   await page.getByRole("button", { name: "caddy: who it talks to" }).click()
   await expect(page.getByText("2 unconnected UDP sockets — listeners and servers")).toBeVisible()
+})
+
+test.describe("traffic sampling on a narrow phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("missed connections open without following Socket history", async ({ page }) => {
+    await open(page, [])
+    await visit(page, "/network/traffic")
+    const programs = page.getByRole("region", { name: "Traffic by program" })
+    const missed = programs.getByRole("button", { name: "14 missed" })
+    await missed.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(missed)
+    await expectPressBox(programs.getByRole("link", { name: "Socket history" }))
+    await missed.tap()
+    const info = page.getByRole("dialog", { name: "What the program read could not see" })
+    await expect(info).toContainText("Rates exclude those bytes")
+    await expect(info).toContainText("3 sockets closed")
+    await expect(info).toBeInViewport({ ratio: 1 })
+    await expect(page).toHaveURL(/\/network\/traffic$/)
+  })
 })
 
 test("every container can be listed and one opens its page: chart, service and peers", async ({
@@ -291,9 +430,10 @@ test("a loaded program opens its page: maps, attachments and cost, and the obser
     "/sys/fs/cgroup/system.slice",
   )
   await expect(page.getByLabel("Maps of program 9101")).toContainText("jd_events")
-  await expect(page.getByLabel("Program 9101 in the kernel")).toContainText(
-    "not counted: the kernel times programs only with kernel.bpf_stats_enabled",
-  )
+  const facts = page.getByLabel("Program 9101 in the kernel")
+  await expect(facts).toContainText("Timing unavailable")
+  await facts.getByRole("button", { name: "How the kernel times eBPF programs" }).focus()
+  await expect(page.getByRole("tooltip")).toContainText("kernel.bpf_stats_enabled")
 })
 
 test("an install is followed by configured, active and verified phases, not by a claim", async ({

@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test"
 import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -2140,6 +2141,33 @@ test.describe("console", () => {
     await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible()
   })
 
+  for (const [view, path, action] of [
+    ["monitor", "monitor", "Start recording"],
+    ["pubsub", "subscribe", "Listen"],
+  ]) {
+    test(`stopping ${view} while it opens is distinct from a refused feed`, async ({ page }) => {
+      await mockRedis(page)
+      let attempts = 0
+      await page.routeWebSocket(`**/api/v1/databases/4/redis/${path}**`, (socket) => {
+        attempts++
+        if (attempts === 2) return socket.close()
+      })
+      await page.goto(`${CONSOLE}?view=${view}`)
+      const start = page.getByRole("button", { name: action, exact: true })
+      const refused = page.getByText(/The feed could not be opened/)
+      await start.click()
+      await expect.poll(() => attempts).toBe(1)
+      await page.getByRole("button", { name: "Stop", exact: true }).click()
+      await expect(start).toBeVisible()
+      expect(attempts).toBe(1)
+      await expect(refused).toHaveCount(0)
+      await start.click()
+      await expect(refused).toBeVisible()
+      await expect(start).toBeVisible()
+      expect(attempts).toBe(2)
+    })
+  }
+
   test("what was heard on Pub/Sub is still there after looking at another view", async ({
     page,
   }) => {
@@ -2163,6 +2191,18 @@ test.describe("console", () => {
     await expect(page.getByRole("log", { name: "Published messages" })).toContainText("order 41")
     await expect(page.getByText("Stopped when you left this view")).toBeVisible()
     await expect(page.getByRole("button", { name: "Listen again" })).toBeVisible()
+  })
+})
+
+test.describe("touch channel list", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  test("choosing a channel fills the publish field without submitting", async ({ page }) => {
+    await mockRedis(page)
+    await page.goto(`${CONSOLE}?view=pubsub`)
+    const channel = page.getByTitle("Publish to orders.created")
+    await expectPressBox(channel)
+    await channel.tap({ position: { x: 10, y: 40 } })
+    await expect(page.getByLabel("Publish to", { exact: true })).toHaveValue("orders.created")
   })
 })
 
@@ -2325,11 +2365,12 @@ test.describe("performance", () => {
     const redis = await mockRedis(page, { failing: /^\/stats$/ })
     await page.goto(PERFORMANCE)
     // The framework keeps an empty alert of its own, for route changes.
-    await expect(
-      page.getByRole("alert").filter({ hasText: "the server did not answer" }),
-    ).toBeVisible()
+    const failure = page.getByRole("alert").filter({ hasText: "the server did not answer" })
+    await expect(failure).toBeVisible()
     redis.heal()
     await page.getByRole("button", { name: "Try again" }).click()
+    await expect(failure).toHaveCount(0)
+    await expect(page.getByText("Connected, newest reading: 3 connected")).toBeAttached()
     await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   })
 })
@@ -2633,5 +2674,139 @@ test("the Redis workbenches, state by state @shots", async ({ page }) => {
     await page.goto(CONSOLE)
     await expect(head(page)).toBeVisible()
     await shot("console")
+  }
+})
+
+test.describe("touch key list", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  test("the last Redis key stays reachable at the touch row height", async ({ page }) => {
+    const keys = Object.fromEntries(
+      Array.from({ length: 160 }, (_, i) => [`key-${i}`, { type: "string", value: "val" }]),
+    )
+    await mockRedis(page, { keys })
+    await page.goto(KEYS)
+    await rail(page)
+      .getByRole("group", { name: "Arrangement" })
+      .getByRole("button", { name: "List" })
+      .tap()
+    const list = rail(page).getByRole("group", { name: "Keys", exact: true })
+    const scroller = list.locator(":scope > div").first()
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect.poll(() => scroller.evaluate((el) => el.scrollHeight)).toBe(160 * 44)
+      await scroller.evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+      })
+      await expectPressBox(list.getByRole("button", { name: "Open key-159", exact: true }))
+    }
+  })
+})
+
+test.describe("touch JSON documents", () => {
+  test.use({ hasTouch: true })
+
+  for (const width of [390, 820]) {
+    test(`editing a nested Redis value targets only its path at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      const redis = await mockRedis(page, {
+        features: { json: true },
+        keys: {
+          "doc:1": { type: "ReJSON-RL", json: '{"id":12345678901234567890,"tags":["a"]}' },
+        },
+      })
+      await page.goto(`${KEYS}?key=doc%3A1`)
+      const tree = pane(page).locator("[data-slot=redis-json-tree]")
+      const actions = tree.getByRole("button", { name: "Actions for 0", exact: true })
+      await expect(actions).toBeVisible()
+      await tree.getByRole("button", { name: "Collapse tags" }).tap()
+      await expect(actions).toHaveCount(0)
+      await tree.getByRole("button", { name: "Expand tags" }).tap()
+
+      expect(await tree.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await actions.tap({ position: { x: 22, y: 2 } })
+      const menu = page.getByRole("menu")
+      await expect(menu.getByRole("menuitem")).toHaveText([
+        "Copy path",
+        "Copy value",
+        "Edit",
+        "Remove",
+      ])
+      await menu.getByRole("menuitem", { name: "Edit", exact: true }).tap()
+      const dialog = page.getByRole("dialog", { name: "Edit value" })
+      const value = dialog.getByRole("textbox", { name: "Value, as JSON" })
+      await expect(value).toHaveValue('"a"')
+      await value.fill('"changed"')
+      await dialog.getByRole("button", { name: "Save value" }).tap()
+      await expect
+        .poll(() => redis.asked("/keys/value").map((call) => call.body))
+        .toEqual([{ key: "doc:1", type: "json", path: "$.tags[0]", value: '"changed"' }])
+    })
+  }
+})
+
+test.describe("touch Redis members", () => {
+  test.use({ hasTouch: true })
+
+  for (const width of [390, 1024]) {
+    test(`a field's menu, expiry and inline edit have separate targets at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      const limited = width === 1024
+      const redis = await mockRedis(page, {
+        limited,
+        features: { hashFieldTtl: true },
+      })
+      await page.goto(`${KEYS}?key=user%3A1%3Aprofile`)
+      const table = pane(page).getByRole("table")
+      await expect(table).toHaveAttribute("data-shape", width === 390 ? "stacked" : "columns")
+      const actions = table.getByRole("button", { name: "Actions for plan" })
+      await actions.tap({ position: { x: 2, y: 41 } })
+      const menu = page.getByRole("menu")
+      await expect(menu.getByRole("menuitem")).toHaveText(
+        limited ? ["Copy", "Edit"] : ["Copy", "Edit", "Remove"],
+      )
+      await page.keyboard.press("Escape")
+      await expect(menu).toHaveCount(0)
+
+      const expiry = table.getByRole("button", { name: /^Expiry of plan:/ })
+      await expiry.tap({ position: { x: 2, y: 2 } })
+      const popup = page.locator("[data-slot=popover-content]")
+      await expect(popup.getByLabel("Time to live")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(popup).toHaveCount(0)
+
+      const edit = table.getByRole("button", { name: "Edit the value of plan" })
+      const value = table.getByRole("textbox", { name: "the value of plan" })
+      await edit.tap()
+      await expect(value).toHaveCSS("font-size", "16px")
+      await expect(value).toHaveCSS("height", "44px")
+      await expect
+        .poll(() =>
+          table.locator("xpath=..").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        )
+        .toBe(true)
+      await value.fill("discard this")
+      // Tap the adjacent edges of the two controls. Neither may press the other.
+      await table
+        .getByRole("button", { name: "Discard the edit of the value of plan" })
+        .tap({ position: { x: 2, y: 22 } })
+      await expect(edit).toHaveText("pro")
+      expect(redis.asked("/keys/value")).toHaveLength(0)
+
+      await edit.tap()
+      await value.fill("enterprise")
+      await table
+        .getByRole("button", { name: "Save the value of plan" })
+        .tap({ position: { x: 41, y: 22 } })
+      await expect
+        .poll(() => redis.asked("/keys/value").map((call) => call.body))
+        .toEqual([{ key: "user:1:profile", type: "hash", field: "plan", value: "enterprise" }])
+      expect(redis.asked("/keys").some((call) => call.method === "DELETE")).toBe(false)
+    })
   }
 })

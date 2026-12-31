@@ -14,6 +14,11 @@ import { ago } from "@/components/procs/units"
 import { NAMED, type ContainerChange } from "@/components/docker/overview"
 import { listeningAgo } from "@/components/docker/words"
 
+// Below 16rem a long event can claim the entire line. Its words and time
+// take the next line instead, including when the rows are still loading.
+const ACTIVITY_ROWS =
+  "@max-3xs:[&>li>*]:flex-wrap @max-3xs:[&>li>*]:items-start @max-3xs:[&>li>*]:gap-x-1.5 @max-3xs:[&>li>*]:gap-y-1 @max-3xs:[&>li>*>:last-child]:w-full @max-3xs:[&_.truncate]:whitespace-normal @max-3xs:[&_.truncate]:wrap-anywhere pt-1"
+
 /**
  * What happened to the containers lately, as the host Overview's Recent
  * activity reads: the container as its product, its name over its image, and
@@ -102,7 +107,7 @@ export function ContainerActivity({
       />
       <PanelBody flush>
         {waiting ? (
-          <RowsSkeleton rows={rows} className="pt-1" />
+          <RowsSkeleton rows={rows} className={ACTIVITY_ROWS} />
         ) : changes.length === 0 ? (
           <div className="pt-1">
             {/* A `Row`'s box: py-3 round a 20px title over a 16px line. At
@@ -133,7 +138,7 @@ export function ContainerActivity({
             </EmptyNote>
           </div>
         ) : (
-          <RowList aria-label="Recent changes" className="animate-rise pt-1">
+          <RowList aria-label="Recent changes" className={`animate-rise ${ACTIVITY_ROWS}`}>
             {shown.map((change) => (
               <Row
                 key={change.name}
@@ -142,16 +147,15 @@ export function ContainerActivity({
                   <ProductLogo
                     id={change.image ? imageProduct(change.image) : "docker"}
                     size="sm"
+                    className="@max-3xs:size-5 @max-3xs:[&_img]:size-4"
                   />
                 }
                 title={<span title={change.name}>{change.name}</span>}
                 subtitle={change.image}
                 mono
-                // Capped, with the word cut short past it, so a long state
-                // ("failing its health check · 3 crashes") leaves the name
-                // its room on a phone.
+                // Cap the event only while it shares the name's line.
                 trailing={
-                  <span className="flex max-w-44 min-w-0 flex-col items-end gap-1">
+                  <span className="flex max-w-44 min-w-0 flex-col items-end gap-1 @max-3xs:w-full @max-3xs:max-w-none @max-3xs:flex-row @max-3xs:flex-wrap @max-3xs:items-baseline @max-3xs:justify-between">
                     <Status
                       tone={change.tone}
                       label={

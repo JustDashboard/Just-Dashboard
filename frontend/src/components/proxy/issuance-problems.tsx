@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { get } from "@/lib/api"
@@ -36,7 +37,7 @@ export function IssuanceProblems({ problems }: { problems: IssuanceProblem[] }) 
             {p.links.length > 0 && (
               <p className="flex flex-wrap gap-x-3 gap-y-1 text-hint">
                 {p.links.map((link) => (
-                  <Link key={link.href} href={link.href} className="underline underline-offset-4">
+                  <Link key={link.href} href={link.href} className={INLINE_LINK}>
                     {link.label}
                   </Link>
                 ))}

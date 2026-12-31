@@ -4,6 +4,7 @@ import { useState } from "react"
 import { IconAction } from "@/components/icon-action"
 import { ArrowLeft } from "@/components/icons"
 import { useStackOccupant } from "@/components/dock"
+import { useShortTouch } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 
 /**
@@ -66,9 +67,10 @@ export type PaneStop<K extends string> = {
 }
 
 /**
- * The bar at the foot: one stop for each pane, 56px tall, a finger's width,
- * the glyph over its word. It keeps clear of a phone's home indicator, and
- * is not drawn from the break up.
+ * Each stop is normally 56px tall. On a short touch screen, let the
+ * glyph sit beside the word from 512px. The breakpoint follows the
+ * screen, so enlarged text cannot turn the bar into two 56px rows.
+ * It keeps clear of the home indicator and hides from the break up.
  *
  * It is a `nav` of buttons, and the stop on screen is `aria-current="page"`:
  * on a phone each pane is a page of its own, the way an app's bottom bar
@@ -79,7 +81,7 @@ export type PaneStop<K extends string> = {
  *
  * It is a bar in the bottom stack (`components/dock.tsx`), measured as it
  * draws: a dock — the held remote sessions, the assistant's conversations —
- * rises above its 56px rather than sitting on its stops, and so do toasts and
+ * rises above the stops at either height, and so do toasts and
  * the shell's scroll padding. From the break up it is not drawn, measures
  * nothing, and the stack is as it was.
  */
@@ -97,10 +99,12 @@ export function PaneBar<K extends string>({
   /** The stop whose pane is shown; none while a page outside the bar is. */
   active: K | undefined
   onPick: (key: K) => void
-  until?: PaneBreak
+  /** A measured workbench only mounts the bar when its columns no longer fit. */
+  until?: PaneBreak | "measured"
   className?: string
 }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
+  const short = useShortTouch()
   useStackOccupant(element, "bar")
   return (
     <nav
@@ -108,13 +112,16 @@ export function PaneBar<K extends string>({
       aria-label={label}
       data-slot="pane-bar"
       className={cn(
-        "shrink-0 border-t border-hairline bg-surface-header pb-[env(safe-area-inset-bottom)]",
-        FROM[until],
+        "@container/panes shrink-0 border-t border-hairline bg-surface-header pb-[env(safe-area-inset-bottom)]",
+        until !== "measured" && FROM[until],
         className,
       )}
     >
       <div
-        className="grid"
+        className={cn(
+          "grid @max-2xs/panes:compact-toolbar",
+          short && "@pane-row/panes:compact-toolbar",
+        )}
         style={{ gridTemplateColumns: `repeat(${stops.length}, minmax(0, 1fr))` }}
       >
         {stops.map((stop) => {
@@ -130,19 +137,27 @@ export function PaneBar<K extends string>({
               aria-description={count > 0 ? `${count}` : undefined}
               onClick={() => onPick(stop.key)}
               className={cn(
-                "flex h-14 min-w-0 flex-col items-center justify-center gap-1 focus-ring-inset transition-colors",
+                "flex h-14 min-w-0 flex-col items-center justify-center gap-1 focus-ring-inset transition-colors active:bg-menu-hover active:duration-0 @max-2xs/panes:h-auto @max-2xs/panes:min-h-14 @max-2xs/panes:py-1.5",
+                short &&
+                  "@pane-row/panes:h-[max(44px,1.5rem)]! @pane-row/panes:min-h-[44px]! @pane-row/panes:flex-row @pane-row/panes:py-0!",
                 selected ? "text-foreground" : "text-muted-foreground",
               )}
             >
               <span
                 aria-hidden
-                className={cn("relative flex [&_svg]:size-5", selected && "text-brand")}
+                className={cn(
+                  "relative flex shrink-0 [&_svg]:size-5",
+                  short && count > 0 && "@pane-row/panes:mr-2",
+                  selected && "text-brand",
+                )}
               >
                 {stop.icon}
                 {count > 0 && (
                   <span
                     className={cn(
                       "numeric absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-sm px-1 text-micro font-semibold text-background",
+                      short &&
+                        "@pane-row/panes:h-auto @pane-row/panes:min-h-4 @pane-row/panes:leading-none",
                       stop.countClassName,
                     )}
                   >
@@ -150,9 +165,9 @@ export function PaneBar<K extends string>({
                   </span>
                 )}
               </span>
-              {/* The hint size, 11px (12 under a finger): at 10px the word
-                  under the glyph was the smallest text in the product. */}
-              <span className="max-w-full truncate px-1 text-hint font-medium">{stop.label}</span>
+              <span className="max-w-full truncate px-1 text-hint font-medium @max-2xs/panes:px-0.5">
+                {stop.label}
+              </span>
             </button>
           )
         })}

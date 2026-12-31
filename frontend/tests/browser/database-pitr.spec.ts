@@ -279,7 +279,7 @@ test("a server that does not archive offers it, and the setup shows what the ser
     panel(page).getByRole("list", { name: "Where the log of shop-db would be archived" }),
   ).toHaveCount(0)
   await expect(panel(page)).toContainText(
-    "The log of shop-db is not archived: shop can be recovered only as it was at a dump. It can be kept in a directory on this server, in S3 or in Backblaze B2.",
+    "The log of shop-db is not archived. You can restore shop only to the time of a dump. Archives can use local storage, S3 or Backblaze B2.",
   )
   const setup = panel(page).getByRole("button", { name: "Set up point-in-time recovery" })
   await expect(setup).toHaveCount(1)
@@ -647,7 +647,9 @@ test("at 390 pixels the panel fits the width and keeps its commands", async ({ p
   await mockPitr(page, { "GET /databases/1/pitr": archiving({ restores: [COPY] }) })
   await visit(page)
   await expect(panel(page)).toContainText("Any moment from")
-  await expect(panel(page).getByRole("button", { name: "Recover to a moment" })).toBeVisible()
+  const recover = panel(page).getByRole("button", { name: "Recover to a moment" })
+  await expect(recover).toBeVisible()
+  await expect(recover).toHaveAttribute("data-variant", "outline")
   // Too narrow for the table: each base backup is a block of lines.
   await expect(panel(page).getByRole("list", { name: "Base backups" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(

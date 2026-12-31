@@ -100,7 +100,7 @@ function ChainStep({
             </span>
           )
         }
-        trend={
+        meter={
           extra !== undefined ? (
             <span className="flex h-full items-center">{extra}</span>
           ) : undefined

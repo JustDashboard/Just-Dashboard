@@ -13,13 +13,7 @@ import { Row, RowList } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { OneTimeCodeInput } from "@/components/account/one-time-code"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type Grant = NonNullable<NonNullable<HubLinkStatus["admin"]>["grants"]>[number]
 
@@ -220,17 +214,19 @@ function AllowForm({
                 {users[0]}
               </output>
             ) : (
-              <Select value={hubUser} onValueChange={setHubUser} disabled={busy}>
-                <SelectTrigger id="hub-signin-user" className="w-full">
-                  <SelectValue placeholder="Choose a hub user" />
-                </SelectTrigger>
-                <SelectContent>
-                  {users.map((user) => (
-                    <SelectItem key={user} value={user}>
-                      {user}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={hubUser}
+                onValueChange={setHubUser}
+                disabled={busy}
+                id="hub-signin-user"
+                className="w-full"
+                placeholder="Choose a hub user"
+              >
+                {users.map((user) => (
+                  <SelectItem key={user} value={user}>
+                    {user}
+                  </SelectItem>
+                ))}
               </Select>
             )}
           </Field>

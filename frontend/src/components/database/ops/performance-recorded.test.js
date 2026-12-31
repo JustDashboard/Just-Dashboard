@@ -8,7 +8,6 @@ import {
   isHistorySort,
   partlyRecorded,
   spanWords,
-  trendValues,
   windowWords,
 } from "./performance-recorded"
 
@@ -44,14 +43,6 @@ describe("the orders a history is listed in", () => {
     expect(historySorts(undefined).map((sort) => sort.id)).not.toContain("p95")
     expect(isHistorySort("p95")).toBe(true)
     expect(isHistorySort("max")).toBe(false)
-  })
-})
-
-describe("a row's trend", () => {
-  test("starts where recording did, and draws a point not recorded as nothing run", () => {
-    expect(trendValues([null, null, 4, 0, null, 2])).toEqual([4, 0, 0, 2])
-    expect(trendValues([null, null])).toEqual([])
-    expect(trendValues(undefined)).toEqual([])
   })
 })
 

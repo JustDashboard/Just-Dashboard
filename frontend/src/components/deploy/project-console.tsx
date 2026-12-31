@@ -14,6 +14,7 @@ import { Pane, PaneFooter } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { TerminalViewport } from "@/components/terminal/terminal-frame"
 import { XtermPane } from "@/components/xterm-pane"
 import { Button } from "@/components/ui/button"
 import {
@@ -35,6 +36,8 @@ import { GameConsole } from "@/components/deploy/game/console"
  * leaves ground under it. Below `xl` the page scrolls, and the pane is the
  * window less the header's 17.5rem: never shorter than a usable terminal,
  * never taller than a readable one. The page's skeleton takes the same.
+ * On touch, TerminalViewport fits the live shell inside that space when
+ * the keyboard covers part of it.
  */
 export const CONSOLE_HEIGHT =
   "h-[clamp(26rem,calc(100dvh-17.5rem),48rem)] xl:h-auto xl:min-h-[26rem] xl:flex-1"
@@ -125,10 +128,16 @@ function DockerConsole() {
   const started = relativeTime(service.startedAt)
   const number = releaseNumber(service.releaseId)
   const root = runsAsRoot(DEFAULT_CHOICE.runAs, detail?.user)
+  const destination = (
+    <>
+      Inside <span className="font-mono">{service.name}</span>
+      {number !== undefined && <span className="numeric"> · release #{number}</span>}
+    </>
+  )
 
   return (
-    <div className="space-y-3 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
-      <Pane className={CONSOLE_HEIGHT}>
+    <TerminalViewport className={CONSOLE_HEIGHT}>
+      <Pane className="@container/console flex-1">
         <XtermPane
           key={service.containerId}
           flush
@@ -166,22 +175,18 @@ function DockerConsole() {
             </>
           }
         />
-        <PaneFooter>
-          {/* One line: where the shell is. That it is not the host, and that
-              the next release takes the container and this shell with it, is
-              behind the mark beside it rather than a paragraph under every
-              session. */}
+        <PaneFooter className="@max-3xs/console:compact-toolbar pointer-coarse:py-0">
+          {/* Keep one line for the shell. Its help always shows the full
+              destination, even if the footer only fits the start of the name. */}
           <p className="flex min-w-0 flex-1 items-center gap-1.5 text-hint text-muted-foreground">
-            <span className="min-w-0 truncate">
-              Inside <span className="font-mono text-muted-foreground">{service.name}</span>
-              {number !== undefined && <span className="numeric"> · release #{number}</span>}
-            </span>
-            <Explain label="What this shell reaches">
+            <span className="min-w-0 truncate">{destination}</span>
+            <Explain label="What this shell reaches" layout="control">
+              <span className="block">{destination}</span>
               Commands run inside the container, not on the host. The next release replaces this
               container, and this shell and anything written in it go with it.
             </Explain>
           </p>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1">
             <Button size="xs" variant="ghost" asChild>
               <Link href={`${base}/logs?service=${service.containerId}`}>Logs</Link>
             </Button>
@@ -191,6 +196,6 @@ function DockerConsole() {
           </div>
         </PaneFooter>
       </Pane>
-    </div>
+    </TerminalViewport>
   )
 }

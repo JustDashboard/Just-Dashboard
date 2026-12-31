@@ -152,6 +152,7 @@ describe("what a dump holds", () => {
 
   test("a long name gives way at its start, and keeps the end that tells dumps apart", () => {
     expect(nameParts("notes.sqlite")).toEqual({ head: "notes.sqlite", tail: "" })
+    expect(nameParts("shop_main-new.dump")).toEqual({ head: "shop_m", tail: "ain-new.dump" })
     expect(nameParts("shop_a9-20261002-073954.dump")).toEqual({
       head: "shop_a9-20261002",
       tail: "-073954.dump",

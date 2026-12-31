@@ -1,4 +1,5 @@
 import { expectNetworkDetail } from "./network-detail"
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import type { DiagnosticComparison, DiagnosticRun } from "../../src/lib/network/diagnostics"
 import { admin, json, mockNetwork } from "./network-fixture"
@@ -600,6 +601,46 @@ test("the opening line stands in one place while the runs load and once they hav
   expect((await title.boundingBox())!.y).toBe(titleLoading!.y)
 })
 
+test("a phone keeps the DNS type in view and filters only when the run states differ", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const target = "the-longest-service-name-in-the-zone.internal.example.test"
+  const state = await fixture(page, [
+    run("baseline", { request: { tool: "dns", record: "AAAA", target } }),
+  ])
+  await page.goto("/network/runs")
+  const list = page.getByRole("list", { name: "Saved runs" })
+  const request = list.getByText(`AAAA · ${target}`, { exact: true })
+  await expect(request).toBeVisible()
+  await risen(page)
+  // A clipped target still leaves all four letters inside the visible description.
+  expect(
+    await request.evaluate((element) => {
+      const type = document.createRange()
+      type.setStart(element.firstChild!, 0)
+      type.setEnd(element.firstChild!, 4)
+      return (
+        type.getBoundingClientRect().right <= element.parentElement!.getBoundingClientRect().right
+      )
+    }),
+  ).toBe(true)
+  const chips = page.getByRole("group", { name: "Run states" })
+  await expect(chips).toHaveCount(0)
+  state.runs.set(
+    "failed",
+    run("failed", { name: "Refused port", status: "failed", outcome: "refused" }),
+  )
+  const failed = chips.getByRole("button", { name: /^Failed/ })
+  await expect(failed).toBeVisible({ timeout: 8000 })
+  await expect(chips.getByRole("button")).toHaveCount(3)
+  await failed.click()
+  await expect(request).toHaveCount(0)
+  state.runs.delete("failed")
+  await expect(chips).toHaveCount(0, { timeout: 8000 })
+  await expect(request).toBeVisible()
+})
+
 test("the run keeps the full width and Back restores the list filter", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await fixture(page, [
@@ -648,6 +689,38 @@ test("on a phone a run's line is as tall while it is read as once it is", async 
   const loaded = (await page.getByRole("region", { name: `About ${record.name}` }).boundingBox())!
   expect(loaded.height).toBeCloseTo(loading.height, 0)
   expect(loaded.y).toBeCloseTo(loading.y, 0)
+  await expect(page.getByRole("button", { name: "Rerun", exact: true })).toBeInViewport({
+    ratio: 1,
+  })
+  await expect(page.getByRole("list", { name: "Diagnostic stages" })).toBeInViewport({ ratio: 1 })
+  const result = page.getByRole("region", { name: "Structured result" })
+  await expect(result.getByText("2001:db8::1")).toBeInViewport({ ratio: 1 })
+  await choosePageView(page, "History", true)
+  await expect(page.getByRole("region", { name: "Run history" })).toBeVisible()
+  await expect(result).toHaveCount(0)
+})
+
+test("a failed stage is named in the phone's result strip", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fixture(page, [
+    run("broken", {
+      status: "failed",
+      outcome: "failed",
+      hasResult: false,
+      result: undefined,
+      stages: [
+        { id: "validation", status: "completed" },
+        { id: "probe", status: "failed" },
+      ],
+    }),
+  ])
+  await page.goto("/network/runs/broken")
+  const stage = page
+    .getByRole("list", { name: "Diagnostic stages" })
+    .getByRole("listitem")
+    .filter({ hasText: "probe" })
+  await expect(stage.getByText("probe", { exact: true })).toBeVisible()
+  await expect(stage.getByText("failed", { exact: true })).toBeVisible()
 })
 
 test("a run that is gone says so and leads back to the list", async ({ page }) => {

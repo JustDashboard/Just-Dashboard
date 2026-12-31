@@ -37,18 +37,16 @@ export function RunPhases({ phases, className }: { phases: RunPhase[]; className
             <Segment state={phase.state} />
             {/* Wrapped rather than truncated: three stages across a phone
                 are a hundred pixels each, and "Recreate the c…" is not one. */}
-            <span className="flex min-w-0 items-start gap-1.5">
-              <StepMark state={phase.state} className="mt-px" />
-              <span
-                className={cn(
-                  "min-w-0 text-xs leading-snug font-medium",
-                  phase.state === "pending" && "text-muted-foreground",
-                  (phase.state === "failed" || phase.state === "blocked") && "text-destructive",
-                  phase.state === "warning" && "text-warning",
-                )}
-              >
-                {running ? <TextShimmer>{phase.label}</TextShimmer> : phase.label}
-              </span>
+            <span
+              className={cn(
+                "block min-w-0 text-xs leading-snug font-medium wrap-anywhere",
+                phase.state === "pending" && "text-muted-foreground",
+                (phase.state === "failed" || phase.state === "blocked") && "text-destructive",
+                phase.state === "warning" && "text-warning",
+              )}
+            >
+              <StepMark state={phase.state} className="mr-1.5 inline-flex align-middle" />
+              {running ? <TextShimmer className="inline">{phase.label}</TextShimmer> : phase.label}
               <span className="sr-only">{stepStateLabel(phase.state)}</span>
             </span>
           </li>

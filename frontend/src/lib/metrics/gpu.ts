@@ -187,7 +187,7 @@ export function gpuProcessRanking(
     .slice(0, limit)
 }
 
-/** What the Resources row says of the cards in one tile. */
+/** The GPU reading in Resources. */
 export type GPUTile = {
   /** The busiest card's utilisation, or null where no card reports one. */
   busy: number | null
@@ -210,20 +210,6 @@ export function gpuTile(cards: GPU[]): GPUTile {
   const parts: string[] = [cards.length === 1 ? cards[0].name : `${cards.length} GPUs`]
   if (used !== null && total !== null) parts.push(`${bytes(used)} of ${bytes(total)} memory`)
   return { busy, memoryUsed: used, memoryTotal: total, hint: parts.join(" · ") }
-}
-
-/** The busiest card on each row, for the tile's trend. */
-export function gpuTrend(rows: GPURow[], series: GPUSeriesMeta[]): number[] {
-  const out: number[] = []
-  for (const row of rows) {
-    let top: number | null = null
-    for (const s of series) {
-      const v = row[`${s.key}u`]
-      if (typeof v === "number") top = Math.max(top ?? 0, v)
-    }
-    if (top !== null) out.push(top)
-  }
-  return out
 }
 
 /**

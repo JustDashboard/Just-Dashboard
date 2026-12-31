@@ -2,6 +2,7 @@
 
 import {
   CheckCircle,
+  ChevronDown,
   CrossCircle,
   External,
   Information,
@@ -16,7 +17,9 @@ import { Disclosure } from "@/components/form"
 import { RunPhases, phaseStates, type RunPhase } from "@/components/run-phases"
 import { RunTranscript } from "@/components/run-transcript"
 import { Spinner } from "@/components/loading"
+import { SettingSection } from "@/components/settings/setting-card"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 
 /**
  * A restart, watched rather than waited for — and watched across the moment
@@ -60,44 +63,8 @@ export function RestartProgress({
     run.finishedAt &&
     duration((new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime()) / 1000)
 
-  return (
-    <div className={cn("min-w-0 space-y-4", className)}>
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="pt-px">
-          {running && <Spinner className="size-4 text-primary" />}
-          {run.status === "success" && <CheckCircle className="size-4 text-success" />}
-          {run.status === "failed" && <CrossCircle className="size-4 text-destructive" />}
-          {run.status === "rolled_back" && (
-            <RotateCounterClockwise className="size-4 text-warning" />
-          )}
-        </span>
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm leading-tight font-semibold tracking-tight">
-            {running
-              ? restarting
-                ? "Restarting the dashboard"
-                : configPhaseLabel(run)
-              : run.status === "success"
-                ? headline(run)
-                : run.status === "rolled_back"
-                  ? "Change undone — the dashboard is as it was"
-                  : `${headline(run)} failed`}
-          </p>
-          <p className="text-hint text-muted-foreground">
-            started {relativeTime(run.startedAt)}
-            {run.actor ? ` by ${run.actor}` : ""}
-            {took ? ` · took ${took}` : ""}
-          </p>
-        </div>
-        {!running && onDismiss && (
-          <Button variant="ghost" size="sm" onClick={onDismiss}>
-            Dismiss
-          </Button>
-        )}
-      </div>
-
-      <Outcome run={run} running={running} moved={Boolean(moved)} />
-
+  const stages = (
+    <>
       {run.changes && run.changes.length > 0 && (
         <ul className="flex min-w-0 flex-wrap gap-x-5 gap-y-1 text-xs">
           {run.changes.map((change) => (
@@ -114,29 +81,110 @@ export function RestartProgress({
       )}
 
       <RunPhases phases={phases(run, log)} />
+    </>
+  )
+  const transcript = log && (
+    <RunTranscript
+      text={log}
+      live={running}
+      source="/dashboard/config/log"
+      label={transcriptLabel(run)}
+    />
+  )
 
-      {/* Open while the run is live, because that is when it is read; folded
-          once there is an outcome above it — unless the outcome is a failure,
-          where the transcript is the answer to the only question left. */}
-      {log &&
-        (running || run.status === "failed" ? (
-          <RunTranscript
-            text={log}
-            live={running}
-            source="/dashboard/config/log"
-            label={transcriptLabel(run)}
-          />
-        ) : (
-          <Disclosure quiet summary="Transcript" facts="the whole run, line by line">
-            <RunTranscript
-              text={log}
-              live={false}
-              source="/dashboard/config/log"
-              label={transcriptLabel(run)}
-            />
-          </Disclosure>
-        ))}
-    </div>
+  const timing = (
+    <p className="text-hint wrap-anywhere text-muted-foreground">
+      started {relativeTime(run.startedAt)}
+      {run.actor ? ` by ${run.actor}` : ""}
+      {took ? ` · took ${took}` : ""}
+    </p>
+  )
+  const dismiss = !running && onDismiss && (
+    <Button variant="ghost" size="sm" onClick={onDismiss}>
+      Dismiss
+    </Button>
+  )
+  const outcome = <Outcome run={run} running={running} moved={Boolean(moved)} />
+
+  // A past success can coexist with a new .env change waiting to be applied.
+  // Date the result and fold its history, never a changed address or caveat.
+  if (run.status === "success") {
+    return (
+      <Collapsible asChild>
+        <section
+          aria-label="Last restart"
+          className={cn("@container/restart min-w-0 space-y-3 pb-4", className)}
+        >
+          <div className="flex min-w-0 items-center gap-2 @max-3xs/restart:flex-wrap @max-3xs/restart:justify-end">
+            <CollapsibleTrigger className="group/restart -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1 text-left focus-ring transition-colors hover:bg-row-hover @max-3xs/restart:ml-0 @max-3xs/restart:basis-full @max-3xs/restart:px-0 sm:pointer-fine:min-h-9">
+              <ChevronDown
+                aria-hidden
+                className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/restart:rotate-180"
+              />
+              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+                <span className="text-hint text-muted-foreground">
+                  <span>Last restart</span> · {relativeTime(run.finishedAt ?? run.startedAt)}
+                </span>
+                <span className="text-body font-medium">
+                  <CheckCircle aria-hidden className="message-mark text-success" />
+                  {headline(run)}
+                </span>
+              </span>
+              <span className="ml-auto text-hint text-muted-foreground max-sm:sr-only">
+                {log ? "Transcript" : "Restart details"}
+              </span>
+            </CollapsibleTrigger>
+            {dismiss}
+          </div>
+          {outcome}
+          {/* Keep the full log and search when closing and reopening the history. */}
+          <CollapsibleContent forceMount className="min-w-0 space-y-4 data-[state=closed]:hidden">
+            {timing}
+            {stages}
+            {transcript}
+          </CollapsibleContent>
+        </section>
+      </Collapsible>
+    )
+  }
+
+  return (
+    <SettingSection title={running ? "Restarting" : "Last restart"}>
+      <div className={cn("min-w-0 space-y-4", className)}>
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
+            <p className="text-sm leading-tight font-semibold tracking-tight">
+              {running && <Spinner className="message-mark text-primary" />}
+              {run.status === "failed" && (
+                <CrossCircle aria-hidden className="message-mark text-destructive" />
+              )}
+              {run.status === "rolled_back" && (
+                <RotateCounterClockwise aria-hidden className="message-mark text-warning" />
+              )}
+              {running
+                ? restarting
+                  ? "Restarting the dashboard"
+                  : configPhaseLabel(run)
+                : run.status === "rolled_back"
+                  ? "Change undone — the dashboard is as it was"
+                  : `${headline(run)} failed`}
+            </p>
+            {timing}
+          </div>
+          {dismiss}
+        </div>
+        {outcome}
+        {stages}
+        {log &&
+          (running || run.status === "failed" ? (
+            transcript
+          ) : (
+            <Disclosure quiet summary="Transcript">
+              {transcript}
+            </Disclosure>
+          ))}
+      </div>
+    </SettingSection>
   )
 }
 
@@ -180,6 +228,7 @@ function Outcome({
             Open the new address
           </a>
         </Button>
+        {run.note && <Detail tone="warning">{run.note}</Detail>}
       </div>
     )
   }
@@ -204,9 +253,9 @@ function Outcome({
 
 function Line({ children }: { children: React.ReactNode }) {
   return (
-    <p className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-      <Information aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0">{children}</span>
+    <p className="min-w-0 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+      <Information aria-hidden className="message-mark" />
+      {children}
     </p>
   )
 }

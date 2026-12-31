@@ -114,18 +114,19 @@ export function PubSubView({ redis }: { redis: Redis }) {
                 const name = bytesLabel(entry.name)
                 return (
                   <li key={bytesId(entry.name)}>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       title={`Publish to ${name}`}
                       disabled={!canWrite || typeof entry.name !== "string"}
                       onClick={() => setChannel(name)}
-                      className="flex h-7 w-full min-w-0 items-center gap-2 px-3 text-left text-xs focus-ring-inset transition-colors enabled:hover:bg-row-hover"
+                      className="h-7 w-full min-w-0 rounded-none px-3 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
                     >
                       <span className="min-w-0 flex-1 truncate font-mono">{name}</span>
                       <span className="numeric shrink-0 text-hint text-muted-foreground">
                         {entry.subscribers.toLocaleString()}
                       </span>
-                    </button>
+                    </Button>
                   </li>
                 )
               })}
@@ -245,8 +246,8 @@ function LiveFeed({ id }: { id: number }) {
         setRunning(false)
       }
     },
-    onClose: () => {
-      if (!answered.current) {
+    onClose: ({ byUs }) => {
+      if (!byUs && !answered.current) {
         setFailed("The feed could not be opened.")
         setRunning(false)
       }
@@ -268,7 +269,10 @@ function LiveFeed({ id }: { id: number }) {
         className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline px-3 py-1"
         onSubmit={(event) => {
           event.preventDefault()
-          if (valid && !running) start()
+          // Turning Stop into a submit button during its click also
+          // submitted Listen, immediately reopening the subscription.
+          if (running) setRunning(false)
+          else if (valid) start()
         }}
       >
         {running ? (
@@ -310,17 +314,15 @@ function LiveFeed({ id }: { id: number }) {
             Clear
           </Button>
         )}
-        {running ? (
-          <Button type="button" size="sm" variant="outline" onClick={() => setRunning(false)}>
-            <StopCircle />
-            Stop
-          </Button>
-        ) : (
-          <Button type="submit" size="sm" disabled={!valid}>
-            <Play />
-            {left || ended ? "Listen again" : "Listen"}
-          </Button>
-        )}
+        <Button
+          type="submit"
+          size="sm"
+          variant={running ? "outline" : "default"}
+          disabled={!running && !valid}
+        >
+          {running ? <StopCircle /> : <Play />}
+          {running ? "Stop" : left || ended ? "Listen again" : "Listen"}
+        </Button>
       </form>
       {(failed || ended?.error) && (
         <p

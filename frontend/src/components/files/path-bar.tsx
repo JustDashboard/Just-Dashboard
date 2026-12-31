@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { IconAction } from "@/components/icon-action"
+import { useEdgeFade } from "@/components/tabs"
 import { useDropTarget, type DropMode } from "@/components/files/dnd"
 import { filesOwnKeyboard, isTypingTarget } from "@/components/files/keyboard"
 import { scopedCrumbs, type ScopeRoot } from "@/components/files/scope"
@@ -43,6 +44,7 @@ const clean = (p: string) => p.replace(/\/+$/, "") || "/"
  */
 export function PathBar({
   path,
+  compact,
   home,
   root,
   onNavigate,
@@ -51,6 +53,7 @@ export function PathBar({
   className,
 }: {
   path: string
+  compact: boolean
   home?: string
   root?: ScopeRoot
   onNavigate: (path: string) => void
@@ -92,11 +95,19 @@ export function PathBar({
   // Where you are is the last crumb, so a path longer than its field shows
   // its end: it used to open on `/` and leave the open folder off the edge,
   // which on a phone is every path three folders deep.
-  const trail = useRef<HTMLDivElement>(null)
+  const { ref: trail, className: shade, onScroll, onFocus } = useEdgeFade<HTMLDivElement>()
   useLayoutEffect(() => {
     const el = trail.current
-    if (el) el.scrollLeft = el.scrollWidth
-  }, [path, editing])
+    if (!el) return
+    const showEnd = () => {
+      el.scrollTo({ left: el.scrollWidth })
+    }
+    showEnd()
+    // Turning a tablet or opening the sidebar can narrow the same path.
+    const observer = new ResizeObserver(showEnd)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [path, editing, trail])
 
   if (editing) {
     return (
@@ -120,28 +131,36 @@ export function PathBar({
     )
   }
 
+  const homeButton = !root && (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
+          onClick={() => onNavigate(home ?? "/")}
+        >
+          <Home className="size-3.5" />
+          <span className="sr-only">Home</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{home ? `Home — ${home}` : "Root"}</TooltipContent>
+    </Tooltip>
+  )
+
   return (
     <div className={cn("group/path flex min-w-0 items-center gap-0.5", className)}>
-      {!root && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground"
-              onClick={() => onNavigate(home ?? "/")}
-            >
-              <Home className="size-3.5" />
-              <span className="sr-only">Home</span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>{home ? `Home — ${home}` : "Root"}</TooltipContent>
-        </Tooltip>
-      )}
-
+      {!compact && homeButton}
       <div
         ref={trail}
-        className="flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto"
+        onScroll={onScroll}
+        onFocus={onFocus}
+        className={cn(
+          "flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto",
+          shade,
+        )}
       >
+        {/* A pinned Home would leave only the last chevron visible at 360px. */}
+        {compact && homeButton}
         {!root && <SiblingMenu dir="/" onNavigate={onNavigate} />}
         {crumbs.map((crumb, i) => (
           <div key={crumb.href} className="flex shrink-0 items-center">
@@ -160,10 +179,9 @@ export function PathBar({
 
       {typed && (
         <IconAction
-          size="icon-xs"
           label="Type a path"
           tooltip="Type a path (Ctrl+L)"
-          className="size-7 shrink-0 text-muted-foreground [&_svg:not([class*='size-'])]:size-3"
+          className="shrink-0 text-muted-foreground focus-ring-inset pointer-fine:size-7 [&_svg:not([class*='size-'])]:size-3"
           reveal
           revealGroup="path"
           onClick={() => setEditing(true)}
@@ -197,7 +215,7 @@ function Crumb({
       type="button"
       {...drop.handlers}
       className={cn(
-        "rounded-md px-1.5 py-0.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground",
+        "min-w-6 rounded-md px-1.5 py-0.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-1",
         last && "font-medium text-foreground",
         drop.over && "bg-wash-brand",
       )}
@@ -231,13 +249,13 @@ function SiblingMenu({ dir, onNavigate }: { dir: string; onNavigate: (path: stri
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-faint focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground"
+          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-faint focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
           aria-label={`Folders in ${dir}`}
         >
           <ChevronRight className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-80 w-56 overflow-y-auto">
+      <DropdownMenuContent align="start" className="w-56 [--menu-limit:--spacing(80)]">
         {loading && <DropdownMenuItem disabled>Reading…</DropdownMenuItem>}
         {entries?.length === 0 && <DropdownMenuItem disabled>No folders here</DropdownMenuItem>}
         {entries?.map((entry) => (
@@ -298,6 +316,8 @@ function PathInput({
 
   const accept = (entry: FileEntry) => {
     setValue(entry.isDir ? `${entry.path}/` : entry.path)
+    // Enter can follow the tap before the next directory has been read.
+    setHighlight(-1)
     inputRef.current?.focus()
   }
 
@@ -359,26 +379,27 @@ function PathInput({
         spellCheck={false}
         autoComplete="off"
         placeholder="/var/www"
-        className="h-7 pr-24 pl-1.5 font-mono text-xs sm:h-7"
+        className="h-7 pr-24 pl-1.5 font-mono text-xs sm:h-7 pointer-coarse:h-11 pointer-coarse:pr-1.5 pointer-coarse:text-base"
       />
-      <span className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1 text-micro text-muted-foreground">
+      <span className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1 text-micro text-muted-foreground pointer-coarse:hidden">
         Tab completes
         <CornerDownLeft className="size-3" />
       </span>
       {matches.length > 0 && (
         <div
           data-path-suggestions
-          className="absolute top-full right-0 left-0 z-overlay mt-1 max-h-72 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md"
+          className="absolute top-full right-0 left-0 z-overlay mt-1 max-h-72 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md pointer-coarse:max-h-[min(--spacing(72),40svh)]"
         >
           {matches.map((entry, i) => (
             <button
               key={entry.path}
               type="button"
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left font-mono text-xs",
+                "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left font-mono text-xs pointer-coarse:min-h-11",
                 i === highlight ? "bg-accent text-accent-foreground" : "hover:bg-menu-hover",
               )}
               onMouseEnter={() => setHighlight(i)}
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => (entry.isDir ? accept(entry) : onSubmit(entry.path))}
             >
               <FolderClosed

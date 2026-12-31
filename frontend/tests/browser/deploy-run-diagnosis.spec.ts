@@ -94,6 +94,7 @@ async function mockDiagnosis(
     settings?: Record<string, unknown>
     kept?: DeploymentRunDiagnosis | null
     answers?: DeploymentRunDiagnosis[]
+    holdAnswer?: Promise<void>
   },
 ) {
   const asked: unknown[] = []
@@ -103,8 +104,7 @@ async function mockDiagnosis(
   await page.route("**/api/v1/deploy/7/runs/84/diagnosis", async (route) => {
     if (route.request().method() === "GET") return json(route, { diagnosis: kept })
     asked.push(route.request().postDataJSON())
-    // A slow model: the page says it is reading while it waits.
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await options.holdAnswer
     kept = answers.shift() ?? kept
     return json(route, { diagnosis: kept })
   })
@@ -151,7 +151,13 @@ test("a failed run is asked about only when somebody presses, and the answer sta
 }) => {
   await mockProject(page)
   await mockFailedRun(page, lines)
+  // Keep the reply in flight until the browser has observed the pending state.
+  let release!: () => void
+  const holdAnswer = new Promise<void>((resolve) => {
+    release = resolve
+  })
   const asked = await mockDiagnosis(page, {
+    holdAnswer,
     answers: [
       answer("build.js requires `left-pad`, which package.json never declares."),
       answer("The build needs left-pad.", { createdBy: "operator" }),
@@ -165,7 +171,11 @@ test("a failed run is asked about only when somebody presses, and the answer sta
   expect(asked).toHaveLength(0)
 
   await ask.getByRole("button", { name: "Ask why it failed" }).click()
-  await expect(ask.getByRole("button", { name: "Asking…" })).toBeDisabled()
+  try {
+    await expect(ask.getByRole("button", { name: "Asking…" })).toBeDisabled()
+  } finally {
+    release()
+  }
   const read = page.getByRole("region", { name: "What the assistant read in this run" })
   await expect(read).toContainText("build.js requires left-pad, which package.json never declares.")
   expect(asked).toEqual([{ again: false }])

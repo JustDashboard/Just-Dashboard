@@ -17,14 +17,8 @@ import { FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Select, SelectItem } from "@/components/ui/select"
+import { Segments } from "@/components/segments"
 import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 import { RequestLimitFields } from "@/components/proxy/site-form/locations"
 
@@ -94,26 +88,20 @@ export function RealIPSection({
           onCheckedChange={(on) => set("realIp", on ? { source: "cloudflare" } : undefined)}
         >
           {realIp && (
-            <ToggleGroup
-              type="single"
-              aria-label="Which proxy"
+            <Segments
+              label="Which proxy"
+              fill
               value={realIp.source}
-              onValueChange={(v) => {
+              options={[
+                { value: "cloudflare", label: "Cloudflare" },
+                { value: "proxies", label: "My own proxies" },
+              ]}
+              onChange={(v) => {
                 if (v === "cloudflare") set("realIp", { source: "cloudflare" })
                 if (v === "proxies")
                   set("realIp", { source: "proxies", trusted: [], header: "X-Forwarded-For" })
               }}
-              variant="outline"
-              size="sm"
-              className="w-full"
-            >
-              <ToggleGroupItem value="cloudflare" className="flex-1 text-hint">
-                Cloudflare
-              </ToggleGroupItem>
-              <ToggleGroupItem value="proxies" className="flex-1 text-hint">
-                My own proxies
-              </ToggleGroupItem>
-            </ToggleGroup>
+            />
           )}
         </OptionRow>
         {cloudflare && (
@@ -153,17 +141,17 @@ export function RealIPSection({
             htmlFor="site-realip-header"
             tip="With X-Forwarded-For the visitor is the last address that is not one of yours."
           >
-            <Select value={header} onValueChange={(v) => set("realIp", { ...realIp, header: v })}>
-              <SelectTrigger id="site-realip-header" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[...new Set([...REAL_IP_HEADERS, header])].map((h) => (
-                  <SelectItem key={h} value={h}>
-                    {h}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={header}
+              onValueChange={(v) => set("realIp", { ...realIp, header: v })}
+              id="site-realip-header"
+              className="w-full"
+            >
+              {[...new Set([...REAL_IP_HEADERS, header])].map((h) => (
+                <SelectItem key={h} value={h}>
+                  {h}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </>

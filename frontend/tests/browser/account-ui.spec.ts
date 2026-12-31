@@ -1,7 +1,9 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The account pages after their 0.7.5 pass, against a mocked API: no page
@@ -13,8 +15,8 @@ import { risen } from "./risen"
  * The 0.8.7 pass brought Profile, Security and API keys to the deployment
  * pages' shape: the profile and the factors are sections of one centred
  * column with the settings pages' floating bar, no sentence stands under a
- * title or a field, the role ladder is names and glyphs, and the keys open on
- * a line that counts them and are cards as the accounts are.
+ * title or a field, the role ladder is names and glyphs, and the keys are
+ * cards counted under In use.
  */
 
 const now = Date.now()
@@ -192,6 +194,28 @@ async function mockAccount(page: Page, auth = session(false)) {
   })
 }
 
+test("the profile keeps the account name and role legible at enlarged text sizes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  const auth = session(false)
+  await mockAccount(page, { ...auth, user: { ...auth.user, username: "operator" } })
+  await page.goto("/account")
+  const header = page.locator("[data-slot=host-identity]")
+  const username = header.getByText("@operator", { exact: true })
+  const role = header.getByText("Administrator", { exact: true })
+  await expect(username).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const scale of [100, 150, 200]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = `${size}%`
+    }, scale)
+    await expectTextFits(username)
+    await expectTextFits(role)
+    await expectTextFits(header.getByText("two-factor on", { exact: true }))
+  }
+})
+
 test("the profile opens on the account's identity line and what is signed in as it", async ({
   page,
 }) => {
@@ -209,20 +233,27 @@ test("the profile opens on the account's identity line and what is signed in as 
   // The verdict stands beside the name, as a project's state does.
   await expect(page.locator("[data-slot=host-identity]")).toHaveAttribute("data-layout", "project")
 
-  // The four tiles went, and the wired picture after them: what they
-  // counted is two short lists, each the way to its page.
+  // The counts and both destinations stay in view while the details are closed.
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  const activity = page.locator("[data-slot=setting]", { hasText: "Signed in" })
+  const preview = activity.getByRole("button", { name: /3 sessions.*2 API keys/ })
+  await expect(preview).toHaveAttribute("aria-expanded", "false")
+  await expect(activity.getByRole("link", { name: "All sessions" })).toHaveAttribute(
+    "href",
+    "/account/sessions",
+  )
+  await expect(activity.getByRole("link", { name: "All keys" })).toHaveAttribute(
+    "href",
+    "/account/keys",
+  )
+  await preview.click()
   const signedIn = page.getByRole("region", { name: "Sessions" })
   for (const logo of ["chrome", "safari", "curl"]) {
     await expect(signedIn.locator(`img[src="/logos/${logo}.svg"]`)).toBeVisible()
   }
   await expect(signedIn).toContainText("this device")
   await expect(signedIn).toContainText("203.0.113.7")
-  await expect(signedIn.getByRole("link", { name: "All sessions" })).toHaveAttribute(
-    "href",
-    "/account/sessions",
-  )
   const keyring = page.getByRole("region", { name: "API keys" })
   await expect(keyring.locator('img[src="/logos/github.svg"]')).toBeVisible()
   // Maria's grafana key is hers, not something signed in as this account.
@@ -231,7 +262,11 @@ test("the profile opens on the account's identity line and what is signed in as 
   // Each key says its role beside when it was used.
   await expect(keyring).toContainText("Limited")
 
-  // The ladder lights up to this account's role and says what each adds.
+  await preview.press("Enter")
+  await expect(signedIn).toBeHidden()
+  await expect(keyring).toBeHidden()
+
+  // The role comparison shows what each adds.
   const ladder = page.getByRole("list", { name: "Roles" })
   await expect(ladder).toContainText("your role")
   await expect(ladder.getByText("Open a shell")).toBeVisible()
@@ -250,10 +285,14 @@ test("the profile opens on the account's identity line and what is signed in as 
     /Everything: a root shell/,
   )
 
-  // The profile and the ladder are two sections of one centred column.
+  // The form comes first. All three sections share its edges.
   const column = page.locator("[data-slot=settings-column]")
   const sections = column.locator("[data-slot=setting]")
-  await expect(sections).toHaveCount(2)
+  await expect(sections.getByRole("heading", { level: 2 })).toHaveText([
+    "Profile",
+    "Signed in",
+    "What this account can do",
+  ])
   await risen(page)
   const boxes = await sections.evaluateAll((nodes) =>
     nodes.map((node) => {
@@ -261,7 +300,7 @@ test("the profile opens on the account's identity line and what is signed in as 
       return { x: Math.round(box.x), width: Math.round(box.width) }
     }),
   )
-  expect(boxes[1]).toEqual(boxes[0])
+  for (const box of boxes.slice(1)) expect(box).toEqual(boxes[0])
   expect(boxes[0].width).toBeLessThanOrEqual(768)
   await expectSettingsColumn(column, page.locator("[data-slot=page]"))
   // No sentence under a section or a field.
@@ -269,7 +308,7 @@ test("the profile opens on the account's identity line and what is signed in as 
   await expect(page.getByText(/cropped to a square/)).toHaveCount(0)
 
   // A rename raises the floating Save rather than a button under the fields,
-  // and moves nothing: the head's line is the rail's card, drawn from the draft.
+  // and the name stays in place while the preview changes.
   const name = page.getByLabel("Name", { exact: true })
   const placed = await name.boundingBox()
   await name.fill("Ion P.")
@@ -290,6 +329,23 @@ test("the profile opens on the account's identity line and what is signed in as 
   )
   await bar.getByRole("button", { name: /^Save/ }).click()
   expect((await patched).postDataJSON()).toEqual({ displayName: "Ion P." })
+})
+
+test("other sessions keep the full address and sign-in time beside their own action", async ({
+  page,
+}) => {
+  await mockAccount(page)
+  await page.goto("/account/sessions")
+  const phone = page.locator("[data-slot=row]", { hasText: "Safari on iOS" })
+  const address = phone.getByText("192.168.1.20", { exact: true })
+  const when = phone.getByText(/^signed in \d/)
+  for (const width of [320, 360, 390, 820, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await risen(page)
+    await expectTextFits(address)
+    await expectTextFits(when)
+    await expect(phone.getByRole("button", { name: /Sign out Safari/ })).toBeVisible()
+  }
 })
 
 test("sessions are the browser, the system and the network each came from", async ({ page }) => {
@@ -328,6 +384,104 @@ test("sessions are the browser, the system and the network each came from", asyn
   await expect(phone.getByRole("img", { name: /^Signed in .* expires/ })).toHaveCount(0)
 })
 
+for (const width of [1280, 390]) {
+  test(`profile previews distinguish the sidebar name from the audit username at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockAccount(page)
+    await page.goto("/account")
+    const profile = page.locator("[data-slot=setting]").first()
+    await expect(profile.getByRole("heading", { name: "Profile" })).toBeVisible()
+    await expect(profile.locator("[data-slot=user-avatar]")).toHaveCount(0)
+    await expect(profile.getByLabel("Username", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(profile.getByText("in the audit log", { exact: true })).toHaveCount(0)
+    const activity = page.getByRole("button", { name: /3 sessions.*2 API keys/ })
+    await expectTextFits(activity)
+    await expect(activity).toHaveAttribute("aria-expanded", "false")
+    const bar = page.getByRole("region", { name: "Save changes" })
+    const name = page.getByLabel("Name", { exact: true })
+    await risen(page)
+    const before = await name.boundingBox()
+    await name.fill("Ion P.")
+    await expect(profile.locator("[data-slot=user-avatar]")).toHaveCount(1)
+    await expectTextFits(profile.getByText("in the audit log", { exact: true }))
+    expect((await name.boundingBox())!.y).toBe(before!.y)
+    await expect(
+      page.getByRole("img", { name: "The rail draws this account as Ion P., admin" }),
+    ).toBeVisible()
+    await expect(bar).toHaveCount(1)
+    await page.getByLabel("Username", { exact: true }).fill("ionp")
+    await expect(
+      page.locator("[data-slot=setting]").filter({ hasText: "in the audit log" }),
+    ).toContainText("@ionp in the audit log")
+    await expect(bar).toHaveCount(1)
+  })
+
+  test(`recovery codes and changing the password use separate password fields at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockAccount(page)
+    await page.goto("/account/security")
+    const regenerate = page.getByRole("button", { name: "Regenerate recovery codes" })
+    const protection = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
+    await expect(protection.locator("[data-slot=panel-header]")).toContainText(
+      "Regenerate recovery codes",
+    )
+    await expectTextFits(regenerate)
+    await expectTextFits(protection.getByRole("button", { name: "Turn off", exact: true }))
+    await expect(page.getByText("Signs out all sessions, including this one")).toBeVisible()
+    await risen(page)
+    const fields = await page
+      .getByRole("form", { name: "Password" })
+      .locator('input[type="password"]')
+      .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().y)))
+    expect(fields).toHaveLength(3)
+    if (width >= 640) expect(new Set(fields).size).toBe(1)
+    else expect(fields[2]).toBeGreaterThan(fields[1])
+    await regenerate.click()
+    await expect(regenerate).toBeDisabled()
+    await expect(page.getByLabel("Current password", { exact: true })).toHaveCount(2)
+    await page.locator("#cur-pw").fill("current")
+    await page.getByLabel("New password", { exact: true }).fill("Correcthorse1")
+    await page.getByLabel("Confirm new password", { exact: true }).fill("Correcthorse1")
+    await expect(page.getByRole("region", { name: "Save changes" })).toContainText(
+      "Signs out every session, this one included",
+    )
+    await expect(page.locator("#regenerate-pw")).toHaveValue("")
+    await expect(regenerate).toBeDisabled()
+  })
+
+  test(`only other sessions can be signed out at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockAccount(page)
+    let active = [...sessions]
+    const signedOut: string[] = []
+    await page.route("**/api/v1/account/sessions", (route) => json(route, active))
+    await page.route("**/api/v1/account/sessions/*", (route) => {
+      const id = route.request().url().split("/").at(-1)!
+      signedOut.push(`${route.request().method()} ${id}`)
+      active = active.filter((s) => s.current || (id !== "revoke-others" && s.id !== id))
+      return json(route, { revoked: 1 })
+    })
+    await page.goto("/account/sessions")
+    const other = page.locator("[data-slot=panel]", { hasText: "Other sessions" })
+    await expect(other.locator("[data-slot=panel-count]")).toHaveText("2 sessions")
+    await expect(
+      page.locator("[data-slot=host-identity]").getByRole("button", { name: /Sign out/ }),
+    ).toHaveCount(0)
+    await other.getByRole("button", { name: "Sign out curl from 203.0.113.7" }).click()
+    await expect(other.locator("[data-slot=panel-count]")).toHaveText("1 session")
+    await other.getByRole("button", { name: "Sign out other sessions" }).click()
+    await expect(other).toContainText("Signed in nowhere else.")
+    await expect(other.locator("[data-slot=panel-count]")).toHaveCount(0)
+    await expect(other.getByRole("button", { name: /Sign out/ })).toHaveCount(0)
+    await expect(page.locator("[data-slot=host-identity]")).toContainText("this device")
+    expect(signedOut).toEqual(["DELETE s3", "POST revoke-others"])
+  })
+}
+
 test("keys are drawn as what holds them, with no picture of where they reach", async ({ page }) => {
   await mockAccount(page)
   await page.goto("/account/keys")
@@ -346,6 +500,7 @@ test("keys are drawn as what holds them, with no picture of where they reach", a
     .locator("[data-slot=choice-row]")
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText("github-actions")
+  await expect(page.locator("#keys [data-slot=panel-header]")).toContainText("1 of 3 keys")
   await chips.getByRole("button", { name: /^All/ }).click()
   await expect(rows).toHaveCount(3)
 
@@ -358,10 +513,11 @@ test("keys are drawn as what holds them, with no picture of where they reach", a
   )
   await expect(page.getByRole("heading", { name: "Revoked or expired" })).toBeVisible()
   await expect(page.getByText(/Authorization: Bearer vpsd_…/)).toBeVisible()
-  // The page opens on the line that counts the keys, with its one command.
+  // The heading names the page, and In use counts the matching keys.
   const line = page.locator("[data-slot=host-identity]")
   await expect(line).toHaveAttribute("data-layout", "project")
-  await expect(line).toContainText("3 keys")
+  await expect(line.getByText("API keys", { exact: true })).toBeVisible()
+  await expect(page.locator("#keys [data-slot=panel-header]")).toContainText("3 keys")
   await expect(line).toContainText("1 limited")
   await expect(line).toContainText("2 read-only")
   await expect(line).toContainText("1 expiring in 4 days")
@@ -388,6 +544,12 @@ test("users are cards drawn by their faces, under the line that counts them", as
   const line = page.locator("[data-slot=host-identity]")
   await expect(line).toContainText("4 accounts")
   await expect(line).toContainText("2 administrators")
+  const all = page
+    .getByRole("group", { name: "Show" })
+    .getByRole("button", { name: "All", exact: true })
+  const count = page.locator("[data-slot=panel-count]")
+  await expect(all).toBeVisible()
+  await expect(count).toHaveCount(0)
 
   // The band of sign-ins, two-factor and roles went: each card says them.
   await expect(page.locator("[data-slot=people-band]")).toHaveCount(0)
@@ -403,9 +565,11 @@ test("users are cards drawn by their faces, under the line that counts them", as
   // The verdict narrows the cards to exactly the accounts it counts.
   await page.getByRole("button", { name: "Only the accounts a password alone opens" }).click()
   await expect(cards).toHaveCount(2)
+  await expect(count).toHaveText("2 of 4")
   await expect(cards.filter({ hasText: "Guest" })).toHaveCount(0)
-  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: /^All/ }).click()
+  await all.click()
   await expect(cards).toHaveCount(4)
+  await expect(count).toHaveCount(0)
 
   // The picker on a card says what each role is, not only its word.
   await page.getByRole("combobox", { name: "Role of Deploy bot" }).click()
@@ -421,13 +585,82 @@ test("users are cards drawn by their faces, under the line that counts them", as
   await expect(page.getByRole("dialog", { name: "Edit Maria Rusu" })).toBeVisible()
 })
 
+test.describe("account controls on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("help keeps its touch target clear of account actions after rotation", async ({ page }) => {
+    await mockAccount(page)
+    for (const [route, name] of [
+      ["/account", "What happens to the picture"],
+      ["/account/keys", "How a key is sent"],
+      ["/account/security", "What recovery codes are for"],
+    ]) {
+      await page.goto(route)
+      const help = page.getByRole("button", { name, exact: true })
+      await expect(help).toBeVisible()
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 844, height: 390 },
+      ]) {
+        await page.setViewportSize(viewport)
+        await risen(page)
+        await help.scrollIntoViewIfNeeded()
+        await expectPressBox(help)
+      }
+    }
+    const help = page.getByRole("button", { name: "What recovery codes are for" })
+    await help.tap({ position: { x: 2, y: 22 } })
+    await expect(page.getByRole("dialog", { name: "What recovery codes are for" })).toBeVisible()
+    await expect(page.locator("#disable-pw")).toHaveCount(0)
+  })
+
+  test("the user filter shares the Accounts heading and can return to everyone", async ({
+    page,
+  }) => {
+    await mockAccount(page, session(true))
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/account/users")
+    const head = page.locator("[data-slot=panel-header]").filter({ hasText: "Accounts" })
+    const trigger = head.getByRole("group", { name: "Show" }).getByRole("button")
+    await expect(trigger).toHaveAccessibleName("Filters")
+    await expectPressBox(trigger)
+    await trigger.tap()
+    await page.getByRole("menuitemradio", { name: /^Enrollment required/ }).tap()
+    await expect(page.locator("[data-slot=choice-row]")).toHaveCount(2)
+    await expectTextFits(trigger)
+    await trigger.tap()
+    await page.getByRole("menuitemradio", { name: "All", exact: true }).tap()
+    await expect(page.locator("[data-slot=choice-row]")).toHaveCount(4)
+  })
+
+  test("the full role fits and only another account's sign-in can be switched", async ({
+    page,
+  }) => {
+    await mockAccount(page)
+    await page.goto("/account/users")
+    await expectPressBox(
+      page.getByRole("button", { name: "Only the accounts a password alone opens" }),
+    )
+    const role = page
+      .getByRole("combobox", { name: "Role of Ion Popescu" })
+      .locator("[data-slot=select-value]")
+    await expect(role).toHaveText("Administrator")
+    expect(await role.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await expect(page.getByText("@deploy · Must reset password")).toBeVisible()
+    await expect(page.getByRole("switch", { name: "Ion Popescu can sign in" })).toBeDisabled()
+    await expect(page.getByRole("switch", { name: "Maria Rusu can sign in" })).toBeEnabled()
+    await page.getByRole("button", { name: "Edit Maria Rusu" }).tap()
+    await expect(page.getByRole("dialog", { name: "Edit Maria Rusu" })).toBeVisible()
+  })
+})
+
 test("security is a form with its state under each head", async ({ page }) => {
   await mockAccount(page, session(false, false))
   await page.goto("/account/security")
   // No picture of a sign-in's path: the Two-factor section's facts say it.
   await expect(page.getByRole("list", { name: "What a sign-in passes" })).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Two-factor" })).toBeVisible()
-  // The state is the head's one line of facts; the verb is under it and why behind its ⓘ.
+  // The section header carries both the reading and its action.
   const twoFactor = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
   await expect(
     twoFactor.getByText("your password is the only factor · optional on this install"),
@@ -506,7 +739,11 @@ test("security keeps its sections where they are as a factor is read, and fits a
     twoFactor.getByText("asked at every sign-in · optional on this install"),
   ).toBeVisible()
   await expect(twoFactor.getByRole("button", { name: "Regenerate recovery codes" })).toBeVisible()
-  await expect(twoFactor.getByRole("button", { name: "Turn off" })).toBeVisible()
+  await twoFactor.getByRole("button", { name: "Turn off" }).click()
+  await expect(twoFactor.getByText("Your password becomes the only factor")).toBeVisible()
+  await expect(twoFactor.getByRole("button", { name: "Turn two-factor off" })).toBeDisabled()
+  await twoFactor.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.locator("#disable-pw")).toHaveCount(0)
   // Discard empties what was typed.
   await page.getByLabel("New password", { exact: true }).fill("x")
   const bar = page.getByRole("region", { name: "Save changes" })
@@ -524,6 +761,20 @@ test("security keeps its sections where they are as a factor is read, and fits a
   ).toBe(false)
 
   await expect(page.getByText("3 sessions signed in · 1 awaiting a second factor")).toBeVisible()
+  const methods = page.getByRole("button", { name: "Sign-in methods" })
+  await expect(methods).toHaveAttribute("aria-expanded", "false")
+  await methods.click()
+  const phone = page.locator("[data-slot=row]", { hasText: "Safari on iOS" })
+  await expect(phone).toContainText("recovery code")
+  await phone.scrollIntoViewIfNeeded()
+  await expectTextFits(phone.getByText("192.168.1.20", { exact: true }))
+  await expect(page.locator("[data-slot=row]", { hasText: "curl" })).toContainText("owes a code")
+
+  // An install requiring two-factor still offers recovery, never the off switch.
+  await mockAccount(page, session(true))
+  await page.goto("/account/security")
+  await expect(twoFactor.getByRole("button", { name: "Regenerate recovery codes" })).toBeVisible()
+  await expect(twoFactor.getByRole("button", { name: "Turn off" })).toHaveCount(0)
 })
 
 for (const width of [1280, 1720, 390]) {
@@ -688,5 +939,66 @@ test("profile and security distinguish required enrollment from a password-only 
     await expect(twoFactor).toContainText(
       required ? "required on this install" : "optional on this install",
     )
+  }
+})
+
+test("a long account name and sign-in controls have their own space", async ({ page }) => {
+  await mockAccount(page)
+  const name = "Alexandra Ionescu · Platform Operations"
+  await page.route("**/api/v1/dashboard-users/", (route) =>
+    json(
+      route,
+      users.map((user) => (user.id === 2 ? { ...user, displayName: name } : user)),
+    ),
+  )
+  await page.goto("/account/users")
+  const header = page.locator("[data-slot=host-identity]")
+  await expect(header.getByRole("button", { name: "New user" })).toBeVisible()
+  const account = page.locator("[data-slot=choice-row]").filter({ hasText: name })
+  for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await risen(page)
+    await expectTextFits(account.getByText(name, { exact: true }))
+    await expectTextFits(account.getByText("password only", { exact: true }))
+    const role = account.getByRole("combobox")
+    await expectTextFits(role.getByText("Administrator", { exact: true }))
+    const toggle = account.getByRole("switch")
+    const menu = account.getByRole("button", { name: /^More actions/ })
+    await expect(toggle).toBeEnabled()
+    const [roleBox, toggleBox, menuBox] = await Promise.all([
+      role.boundingBox(),
+      toggle.boundingBox(),
+      menu.boundingBox(),
+    ])
+    expect(roleBox!.x + roleBox!.width).toBeLessThan(toggleBox!.x)
+    if (width < 1280) {
+      expect(toggleBox!.y).toBeGreaterThan(menuBox!.y + menuBox!.height)
+      expect(
+        Math.abs(roleBox!.y + roleBox!.height / 2 - toggleBox!.y - toggleBox!.height / 2),
+      ).toBeLessThan(2)
+    }
+  }
+
+  // Enlarged text must leave an actual target for the name, with the role below it.
+  await page.setViewportSize({ width: 320, height: 900 })
+  for (const scale of [150, 200]) {
+    const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+    await header.scrollIntoViewIfNeeded()
+    const warning = header.getByRole("button", { name: /Only the accounts a password alone opens/ })
+    await expectTextFits(warning.getByText("1 admin without 2FA", { exact: true }))
+    await expectPressBox(warning, 24)
+    await account.evaluate((card) => card.scrollIntoView({ block: "center" }))
+    await expectTextFits(account.getByText(name, { exact: true }))
+    await expectTextFits(account.getByText("@maria", { exact: true }))
+    await expectPressBox(account.getByRole("button", { name: `Edit ${name}` }))
+    const role = account.getByRole("combobox")
+    await expectTextFits(role.getByText("Administrator", { exact: true }))
+    const toggle = account.getByRole("switch")
+    await expectPressBox(toggle, 24)
+    const box = (await role.boundingBox())!
+    expect((await toggle.boundingBox())!.y).toBeGreaterThan(box.y + box.height)
+    await large.evaluate((style) => {
+      style.parentNode?.removeChild(style)
+    })
   }
 })

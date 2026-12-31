@@ -29,9 +29,8 @@ import {
 } from "@/components/docker/images"
 import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
-import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
-import { Page, PageContext } from "@/components/page"
 import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
@@ -39,7 +38,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Workspace } from "@/components/workspace/workspace"
 
 /**
  * Every view an image's page has, in navigation order. `history` and
@@ -83,9 +82,9 @@ export function ImagePage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace" className={DETAIL_FRAME}>
+      <DetailFrame>
         <ImageBody key={request} request={request} onRefresh={onRefresh} />
-      </Page>
+      </DetailFrame>
     </Workspace>
   )
 }
@@ -231,17 +230,10 @@ function ImageBody({
 
   return (
     <>
-      <div className={DETAIL_HEAD}>
-        {/* The way back and the shortcuts' `?`, as every detail page opens. */}
-        <PageContext
-          back={{ href: "/docker/images", label: "Images" }}
-          title={detail ? (tag ?? `Image ${shortId(detail.id)}`) : "Image"}
-          actions={
-            <span className="flex items-center max-sm:hidden">
-              <WorkspaceHelp />
-            </span>
-          }
-        />
+      <DetailHead
+        back={{ href: "/docker/images", label: "Images" }}
+        title={detail ? (tag ?? `Image ${shortId(detail.id)}`) : "Image"}
+      >
         {!missing && !(reading.error && !detail) && (
           <IdentityHeader
             slot="image-identity"
@@ -314,7 +306,7 @@ function ImageBody({
             onRetry={reading.refresh}
           />
         )}
-      </div>
+      </DetailHead>
 
       {missing ? (
         <div className="min-h-0 overflow-y-auto">

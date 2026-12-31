@@ -12,13 +12,7 @@ import { Modal } from "@/components/modal"
 import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
 
 /**
@@ -123,17 +117,17 @@ export function ExportDialog({
       >
         <div className="grid gap-4">
           <Field label="Window" htmlFor="export-window">
-            <Select value={range} onValueChange={(v) => setRange(v as LogTimeRange)}>
-              <SelectTrigger id="export-window" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TIME_RANGES.map((r) => (
-                  <SelectItem key={r.id} value={r.id}>
-                    {native && r.id === "all" ? "Available history" : r.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={range}
+              onValueChange={(v) => setRange(v as LogTimeRange)}
+              id="export-window"
+              className="w-full"
+            >
+              {TIME_RANGES.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {native && r.id === "all" ? "Available history" : r.label}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
 

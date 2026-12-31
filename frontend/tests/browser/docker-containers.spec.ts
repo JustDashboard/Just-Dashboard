@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
 import { ALL, EDGE_IMAGE, mockContainers } from "./docker-containers-fixture"
 import { dockerStats } from "./docker-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
 /**
  * The Containers page as the list it is since 30 Nov 2026: no band over it
@@ -14,6 +16,79 @@ import { risen } from "./risen"
 const rows = (page: Page) => page.locator("[role=row][data-workspace-item]")
 const row = (page: Page, name: string) => page.locator(`[role=row][data-workspace-name="${name}"]`)
 const bar = (page: Page) => page.getByRole("region", { name: "Chosen containers" })
+
+test.describe("narrow container inventory", () => {
+  test.use({ viewport: { width: 320, height: 760 }, hasTouch: true })
+  test("the facts use the whole row and both filters are within reach", async ({ page }) => {
+    await mockContainers(page)
+    await page.goto("/docker/containers")
+    const items = page.locator("[data-slot=container-list] [data-workspace-item]")
+    await expect(items).toHaveCount(ALL.length)
+    await expectInventoryFacts(items)
+    await expectInventoryFilters(items, "All containers", "Project: every project", "Stopped", 2)
+  })
+})
+
+test("the owner filter and container name each have a full mouse target", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+  const name = "monitoring-uptime-kuma"
+  const item = row(page, name)
+  await expectPressBox(item.getByRole("button", { name, exact: true }), 24)
+  await expectPressBox(item.getByRole("button", { name: /only the monitoring stack/ }), 24)
+})
+
+test.describe("on a touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [1440, 900],
+  ]) {
+    test(`container and owner have separate touch targets at ${width}px`, async ({ page }) => {
+      const { listing, ghosts } = await holdContainers(page, width, height)
+      const before = await ghosts.first().evaluate((el) => el.getBoundingClientRect().height)
+      listing()
+      const list = page.locator("[data-slot=container-list] [data-workspace-item]")
+      await expect(list).toHaveCount(ALL.length)
+      await risen(page)
+      expect(
+        await list.evaluateAll((all) => [
+          ...new Set(all.map((el) => el.getBoundingClientRect().height)),
+        ]),
+      ).toEqual([before])
+      const container = page.locator('[data-workspace-name="monitoring-uptime-kuma"]')
+      await container.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      const name = container.getByRole("button", { name: "monitoring-uptime-kuma", exact: true })
+      const owner = container.getByRole("button", { name: /only the monitoring stack/ })
+      await expectPressBox(name)
+      await expectPressBox(owner)
+      await owner.tap({ position: { x: 12, y: 2 } })
+      await expect(list).toHaveCount(ALL.filter((c) => c.composeStack === "monitoring").length)
+      await expect(name).toBeVisible()
+      await expect(page).toHaveURL(/\/docker\/containers(?:\?|$)/)
+    })
+  }
+
+  test("the command menu and port count each have a full touch target", async ({ page }) => {
+    await mockContainers(page)
+    await page.goto("/docker/containers")
+    const web = page.locator('li[data-workspace-name="shop-web"]')
+    const commands = web.getByRole("button", { name: "More actions for shop-web" })
+    const ports = web.getByRole("button", { name: "+1 more published port" })
+    await expect(web.getByText("443 → 443")).toBeVisible()
+    await expect(ports).toHaveText("+1")
+    await web.evaluate((row) => row.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(commands)
+    await expectPressBox(ports)
+    await ports.tap()
+    const more = page.getByRole("dialog", { name: "+1 more published port" })
+    await expect(more.getByText("80 → 80")).toBeVisible()
+    await expect(page).toHaveURL(/\/docker\/containers$/)
+  })
+})
 
 test("the page is the list: no band over it, no frame round it", async ({ page }) => {
   await mockContainers(page)
@@ -328,8 +403,7 @@ test("a CPU limit is said in words, not only in a colour", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/containers")
 
-  // 1.9 of its 2 cores: amber, and the limit said under the figure as
-  // memory's is, where a container with no limit has its last hour.
+  // 1.9 of its 2 cores, amber with the limit under the figure as memory's is.
   const edge = row(page, "edge-proxy")
   await expect(edge.getByText("1.9 cores", { exact: true })).toHaveClass(/text-warning/)
   await expect(edge.getByText("of 2 cores", { exact: true })).toBeVisible()
@@ -340,10 +414,15 @@ test("a CPU limit is said in words, not only in a colour", async ({ page }) => {
   await expect(narrow.getByText("1.9 of 2 cores", { exact: true })).toHaveClass(/text-warning/)
 })
 
-test("an idle container with a limit keeps its last hour, as a phone says only idle", async ({
+test("an idle container keeps its limit in the title and reads as idle at either width", async ({
   page,
 }) => {
   await mockContainers(page)
+  const history: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/docker/containers/stats/history"))
+      history.push(request.url())
+  })
   // Portainer held to two cores, and using next to none of them.
   const limited = ALL.map((c) => (c.name === "portainer" ? { ...c, cpuLimit: 2 } : c))
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
@@ -355,7 +434,9 @@ test("an idle container with a limit keeps its last hour, as a phone says only i
 
   const portainer = row(page, "portainer")
   await expect(portainer.getByText("idle", { exact: true })).toBeVisible()
-  await expect(portainer.getByRole("img", { name: "CPU over the last hour" })).toBeVisible()
+  await expect(portainer.getByTitle(/of its 2 cores$/)).toBeVisible()
+  await expect(portainer.getByRole("img", { name: "CPU over the last hour" })).toHaveCount(0)
+  expect(history).toEqual([])
   await expect(portainer.getByText(/^of \d/)).toHaveCount(0)
 
   await page.setViewportSize({ width: 390, height: 844 })
@@ -557,23 +638,28 @@ test("on a phone a container's owner takes the line the image leaves it", async 
   ).toBeInViewport()
 })
 
+async function holdContainers(page: Page, width: number, height: number) {
+  await mockContainers(page)
+  await page.setViewportSize({ width, height })
+  let listing!: () => void
+  const held = new Promise<void>((resolve) => (listing = resolve))
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (ws) => {
+    await held
+    ws.send(JSON.stringify({ type: "containers", data: ALL, ts: 0 }))
+    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+  })
+  await page.goto("/docker/containers")
+  const ghosts = page.locator("[data-slot=container-ghosts] > *")
+  await expect(ghosts.first()).toBeVisible()
+  await risen(page)
+  return { listing, ghosts }
+}
+
 // The first row alone landed where its ghost stood: each ghost was a pixel
 // short of a row, and four below xl, so the rows under it moved down.
 for (const width of [1440, 820, 390]) {
   test(`every ghost is a row's height at ${width}px`, async ({ page }) => {
-    await mockContainers(page)
-    await page.setViewportSize({ width, height: 900 })
-    let listing!: () => void
-    const held = new Promise<void>((resolve) => (listing = resolve))
-    await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (ws) => {
-      await held
-      ws.send(JSON.stringify({ type: "containers", data: ALL, ts: 0 }))
-      ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
-    })
-    await page.goto("/docker/containers")
-    const ghosts = page.locator("[data-slot=container-ghosts] > *")
-    await expect(ghosts.first()).toBeVisible()
-    await risen(page)
+    const { listing, ghosts } = await holdContainers(page, width, 900)
     const boxes = (all: Element[]) =>
       all.map((el) => {
         const { top, height } = el.getBoundingClientRect()

@@ -1,10 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { errorMessage } from "@/lib/api"
 import { duration, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { TextLink } from "@/components/inline-link"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
@@ -332,10 +332,8 @@ export function BulkDialog({
         {everything && (
           <FormNote tone="warning" role="status">
             That pattern is every key in db{db}. Emptying a database is done from{" "}
-            <Link href={href("settings")} className="underline underline-offset-2">
-              Settings
-            </Link>
-            , which asks for its name. Give a type or a narrower pattern to act on some of them.
+            <TextLink href={href("settings")}>Settings</TextLink>, which asks for its name. Give a
+            type or a narrower pattern to act on some of them.
           </FormNote>
         )}
 

@@ -15,11 +15,12 @@ import { IdentityHeader } from "@/components/identity-header"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Row, RowList } from "@/components/row-list"
-import { EmptyState, Notice } from "@/components/state"
+import { ChoiceList } from "@/components/choice-row"
+import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { accountHref } from "@/components/system-users/access"
+import { AccountCard } from "@/components/system-users/account-card"
 import { GroupMark, useGroups } from "@/components/system-users/group-parts"
 import {
   groupHref,
@@ -302,12 +303,16 @@ function GroupViews({
       title={group.name}
       identity={
         <IdentityHeader
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise border-b-0 pb-0 @max-3xs/identity:[&_[data-slot=identity-facts]]:h-auto"
           logo={<GroupMark group={group} size="lg" />}
           title={<span className="truncate font-mono">{group.name}</span>}
           state={
             reach.label ? (
-              <Status tone={REACH_DOT[reach.tone]} label={reach.label} />
+              <Status
+                tone={REACH_DOT[reach.tone]}
+                label={reach.label}
+                className="@max-3xs/identity:text-balance @max-3xs/identity:whitespace-normal"
+              />
             ) : (
               <Status tone="unknown" label="Hands nothing over" />
             )
@@ -346,7 +351,7 @@ function GroupViews({
 
         <TabsContent value="members">
           {tab === "members" && (
-            <div className="settings-column animate-rise pb-20">
+            <div className="settings-column animate-rise pb-(--form-foot)">
               <MembersForm
                 group={group}
                 users={users}
@@ -366,7 +371,7 @@ function GroupViews({
                 event.preventDefault()
                 void saveAll?.()
               }}
-              className="settings-column animate-rise pb-20"
+              className="settings-column animate-rise pb-(--form-foot)"
             >
               <FormSections>
                 <SettingSection
@@ -517,7 +522,7 @@ function GroupOverview({
       <Panel plain aria-label="What it gives">
         <PanelHeader title="What it gives" />
         <PanelBody>
-          <DetailList size="body" labelWidth="fixed">
+          <DetailList size="body" labelWidth="fixed" stackOnNarrow>
             <Detail label="Reaches">
               {reach.label ? (
                 <>
@@ -533,42 +538,41 @@ function GroupOverview({
                 <span className="text-muted-foreground">Nothing beyond the files it owns.</span>
               )}
             </Detail>
-            <Detail label="In it">
-              {people.length === 0 ? (
-                <span className="text-muted-foreground">Nobody is in this group.</span>
-              ) : (
-                <span className="numeric text-muted-foreground">
-                  {plural(people.length, "account")}
-                </span>
-              )}
-            </Detail>
           </DetailList>
         </PanelBody>
-        {people.length > 0 && (
-          <PanelBody flush>
-            <RowList aria-label="In it">
+      </Panel>
+
+      <Panel plain aria-label="Members">
+        <PanelHeader
+          title="Members"
+          count={people.length}
+          actions={
+            hidden > 0 && (
+              <Button size="xs" variant="outline" onClick={onMembers}>
+                {plural(hidden, "more account")}
+              </Button>
+            )
+          }
+        />
+        <PanelBody flush>
+          {people.length === 0 ? (
+            <EmptyNote>Nobody is in this group.</EmptyNote>
+          ) : (
+            <ChoiceList aria-label="Members">
               {people.slice(0, MEMBERS_SHOWN).map((username) => (
-                <Row
+                <AccountCard
                   key={username}
-                  href={accountHref(username)}
-                  leading={<AccountMark user={face(username)} size="sm" />}
-                  title={<span className="font-mono">{username}</span>}
-                  subtitle={group.primary.includes(username) ? "its main group" : undefined}
-                />
-              ))}
-              {hidden > 0 && (
-                <Row
-                  onClick={onMembers}
-                  title={
-                    <span className="font-normal text-muted-foreground">
-                      {plural(hidden, "more account")}
-                    </span>
+                  user={face(username)}
+                  trailing={
+                    group.primary.includes(username) && (
+                      <span className="text-hint text-muted-foreground">its main group</span>
+                    )
                   }
                 />
-              )}
-            </RowList>
-          </PanelBody>
-        )}
+              ))}
+            </ChoiceList>
+          )}
+        </PanelBody>
       </Panel>
 
       {group.sudoRules.length > 0 && (
@@ -667,12 +671,12 @@ function MembersForm({
             {group.primary.map((username) => (
               <div
                 key={`primary:${username}`}
-                className="flex min-h-11 min-w-0 items-center justify-between gap-6 py-2 sm:min-h-9"
+                className="flex min-h-11 min-w-0 items-center justify-between gap-6 py-2 sm:pointer-fine:min-h-9"
               >
                 <MemberName user={known.get(username) ?? { username, system: true, uid: -1 }} />
                 <Link
                   href={`${accountHref(username)}?tab=settings`}
-                  className="shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
+                  className="hit-area shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
                 >
                   its main group
                 </Link>

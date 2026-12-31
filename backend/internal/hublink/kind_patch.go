@@ -35,10 +35,10 @@ type PatchHost interface {
 	// knows, or for securityOnly on one that cannot tell a security update
 	// (pacman, apk); busy while an upgrade a person started still runs.
 	PlanUpgrade(ctx context.Context, securityOnly bool) (UpgradePlan, error)
-	// StartUpgrade starts plan as the Packages page's Upgrade starts it, the
-	// detached updates.apply job, with actor as the one who started it, and
-	// returns that job's id. It cannot fail: what could is PlanUpgrade's.
-	StartUpgrade(plan UpgradePlan, actor string) string
+	// StartUpgrade reserves the package manager before calling admit with
+	// the page job's id. A competing start is busy without spending the
+	// budget. An admission failure releases the turn without running.
+	StartUpgrade(plan UpgradePlan, actor string, admit func(id string) error) error
 	// WaitUpgrade waits for the job id to end: nil when it succeeded, why
 	// when it did not, ErrUpgradeGone when there is no such job (it ran
 	// under a process that is gone and was not detached).
@@ -183,19 +183,21 @@ func (p *patch) runUpgrade(ctx context.Context, c accountlink.CommandContext, v 
 	if err := p.rebooting(ctx); err != nil {
 		return accountlink.Answer{}, err
 	}
-	if err := p.host.Spend(c); err != nil {
-		return accountlink.Answer{}, err
-	}
 	keep := upgradeResume{SecurityOnly: securityOnly, Before: plan.Before}
-	j, err := p.svc.StartJob(ctx, c, "upgrading", keep)
+	var j *Job
+	err = p.host.StartUpgrade(plan, c.Actor, func(id string) error {
+		if err := p.host.Spend(c); err != nil {
+			return err
+		}
+		// Store the id with the initial record, before the detached command
+		// can restart the dashboard.
+		keep.Job = id
+		var err error
+		j, err = p.svc.StartJob(ctx, c, "upgrading", keep)
+		return err
+	})
 	if err != nil {
 		return accountlink.Answer{}, err
-	}
-	keep.Job = p.host.StartUpgrade(plan, c.Actor)
-	// A restart before this is written leaves a job Resume cannot find
-	// again, which it fails: the upgrade itself still runs to its end.
-	if err := j.SetResume(context.WithoutCancel(ctx), keep); err != nil {
-		p.svc.log.Warn("the hub's upgrade job could not keep its run's id", "command", c.ID, "err", err)
 	}
 	p.watchUpgrade(j, keep)
 	what := "every pending package"

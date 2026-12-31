@@ -1,162 +1,90 @@
 "use client"
 
-import { readingLook, readingShown } from "@/components/logs/logs-model"
-import type { LensReadingsState } from "@/components/logs/lens-readings"
-import type { LensReading } from "@/lib/log/lenses"
 import { Bone } from "@/components/bone"
+import { ChipCount, FilterChip } from "@/components/chips"
+import { Check } from "@/components/icons"
+import type { LensReadingsState } from "@/components/logs/lens-readings"
+import { readingShown } from "@/components/logs/logs-model"
 import { PanelHeader } from "@/components/panel"
-import { TileTrend } from "@/components/sparkline"
-import { StatButton, StatGrid, StatTile, TileBand } from "@/components/stat-tile"
+import type { LensReading } from "@/lib/log/lenses"
+import { cn } from "@/lib/utils"
 
-/**
- * A log's counts over its window, as the page's headline: each reading's
- * figure at the figure's size in its own hue, the window's shape under it,
- * and what it counts. A press opens the log on the lines the figure counts;
- * where the page passes `pressed` and toggles it (sshd), pressed again lets
- * the narrowing go. A log lens's counts, which is where a row of tiles stays
- * (`stat-tile.tsx`).
- *
- * They were a table of four rows of 13px text under the ways a login gets in
- * (0.9.22), and before that `ReadingLine`s two across. The operator, 13 Dec
- * 2026, on the SSH page: "more important stuff larger and more up top". What
- * the last day made of the ways in is what the page is opened to see, so it
- * stands under what needs attention, as four figures read in one sweep.
- *
- * Every state is the tile's one height: a reading that has not landed is a
- * dash over an empty band, so a figure arriving moves nothing.
- *
- * A section, a title over the tiles, with no box around them
- * (D6): a frame is a table's, and `StatGrid`'s own rule is that a run of
- * figures reads as readings on the page, not as a box of them.
- */
-export function DayCounts({
-  title = "Last 24 hours",
-  readings,
-  hues,
-  pressed,
-  onPick,
-  actions,
-  slot = "day-counts",
-}: {
-  title?: string
-  /** From `useLensReadings`: the lens's readings, with or without figures yet. */
+// All four filters stay visible, including the last one when there is no room
+// for a scrolling strip. At large text sizes the figure can take its own line.
+const filters =
+  "grid min-w-0 max-w-2xl grid-cols-1 gap-2 @3xs/counts:grid-cols-2 @2xl/counts:grid-cols-4"
+const size = "min-h-9 min-w-0 pointer-coarse:min-h-11"
+const title = "Last 24 hours"
+
+type Props = {
   readings: LensReadingsState
-  /** A reading's own hue (§10), by id; without one it takes its tone's. */
-  hues?: Record<string, string>
-  /** The reading the log is narrowed to now, read from the log's own filter. */
-  pressed?: string
-  /** Opens the log on the lines a reading counts. */
-  onPick?: (reading: LensReading) => void
-  actions?: React.ReactNode
-  slot?: string
-}) {
+  /** Omit for an action. A toggle with no active filter passes null. */
+  pressed?: string | null
+  onPick: (reading: LensReading) => void
+  actions: React.ReactNode
+}
+
+/** Each count opens its log lines. Press the selected SSH filter to clear it. */
+export function DayCounts({ readings, pressed, onPick, actions }: Props) {
   return (
-    <section data-slot={slot} className="flex min-w-0 flex-col gap-4">
+    <section data-slot="day-counts" className="@container/counts flex min-w-0 flex-col">
       <PanelHeader plain title={title} actions={actions} />
-      <StatGrid columns={4} dense role="group" aria-label={title}>
-        {readings.tiles.map(({ reading, figure }) => {
-          const { value, text } = readingShown(reading, figure, readings.window)
-          const hue = hues?.[reading.id] ?? readingLook(reading, figure ? value : 0).hue
-          const on = pressed === reading.id
-          const hint =
-            figure && value === 0 && reading.requires
-              ? `Logged only with ${reading.requires} set`
-              : reading.hint
-          // The press is named by the words the tile shows, in their order,
-          // then what it does (label in name, WCAG 2.5.3): a tile named only
-          // "Show the lines behind failed attempts" is not found by a person
-          // who says "Failed attempts 8".
-          const said = [reading.label, figure ? text : undefined, hint].filter(Boolean).join(" ")
-          const tile = (
-            <StatTile
-              label={reading.label}
-              value={
-                figure ? (
-                  <span data-slot="day-count-figure" style={value > 0 ? { color: hue } : undefined}>
-                    {text}
-                  </span>
-                ) : (
-                  <span
-                    data-slot="day-count-figure"
-                    className="text-muted-foreground"
-                    title="No reading yet"
-                  >
-                    —
-                  </span>
-                )
-              }
-              trend={
-                <TileBand>
-                  {/* A count of nothing draws no flat line in its hue. */}
-                  {figure?.series && value > 0 && (
-                    <TileTrend
-                      values={figure.series}
-                      color={hue}
-                      label={`${reading.label} over ${readings.window.long}`}
-                    />
+      <div role="group" aria-label={title}>
+        <ul data-slot="day-filters" className={filters}>
+          {readings.tiles.map(({ reading, figure }) => {
+            const { value, text } = readingShown(reading, figure, readings.window)
+            const count = figure ? text : "—"
+            const selected = pressed === reading.id
+            const action = selected ? "show every line again" : "show only its lines"
+            return (
+              <li
+                key={reading.id}
+                data-slot="day-count"
+                data-reading={reading.id}
+                className="min-w-0"
+              >
+                <FilterChip
+                  className={cn(
+                    size,
+                    "h-full w-full flex-wrap justify-between gap-y-0.5 py-1.5 text-left whitespace-normal pointer-coarse:justify-between",
                   )}
-                </TileBand>
-              }
-              // A lone space draws no line box: the hint's line would go.
-              hint={hint ?? "\u00a0"}
-            />
-          )
-          return (
-            <div
-              key={reading.id}
-              data-slot="day-count"
-              data-reading={reading.id}
-              className="h-full"
-            >
-              {onPick ? (
-                <StatButton
-                  label={on ? `${said}, show every line again` : `${said}, show only its lines`}
-                  pressed={on}
+                  aria-label={`${reading.label} ${count}, ${action}`}
+                  title={figure ? reading.hint : "No reading yet"}
+                  selected={pressed === undefined ? undefined : selected}
                   onClick={() => onPick(reading)}
                 >
-                  {tile}
-                </StatButton>
-              ) : (
-                tile
-              )}
-            </div>
-          )
-        })}
-      </StatGrid>
+                  <span className="min-w-0 wrap-anywhere">{reading.label}</span>{" "}
+                  {selected && <Check aria-hidden className="size-3.5 shrink-0 text-current" />}
+                  <ChipCount
+                    className={cn(
+                      "ml-auto min-w-0 text-body font-semibold wrap-anywhere",
+                      !selected && figure && value > 0 ? "text-foreground" : "text-current",
+                    )}
+                  >
+                    <span data-slot="day-count-figure">{count}</span>
+                  </ChipCount>
+                </FilterChip>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
     </section>
   )
 }
 
-/**
- * The figures while their log is still being found: the same tiles, held,
- * under the same head. `actions` is the head's own command drawn as it will
- * be (disabled), so a head that holds a button on a touch screen is as tall
- * before the figures land as after.
- */
-export function DayCountsWaiting({
-  title = "Last 24 hours",
-  rows = 4,
-  actions,
-}: {
-  title?: string
-  rows?: number
-  actions?: React.ReactNode
-}) {
+export function DayCountsWaiting({ actions }: Pick<Props, "actions">) {
   return (
-    <section aria-hidden data-slot="day-counts" className="flex min-w-0 flex-col gap-4">
+    <section aria-hidden data-slot="day-counts" className="@container/counts flex min-w-0 flex-col">
       <PanelHeader plain title={title} actions={actions} />
-      <StatGrid columns={4} dense>
-        {Array.from({ length: rows }, (_, index) => (
-          <div key={index} className="h-full">
-            <StatTile
-              label={<Bone className="w-24" />}
-              value={<span className="text-muted-foreground">—</span>}
-              trend={<TileBand />}
-              hint={"\u00a0"}
-            />
-          </div>
+      <ul data-slot="day-filters" className={filters}>
+        {Array.from({ length: 4 }, (_, index) => (
+          <li key={index} className={cn(size, "flex items-center gap-3 rounded-lg border px-2.5")}>
+            <Bone className="w-20 max-w-2/3" />
+            <Bone className="ml-auto w-4" />
+          </li>
         ))}
-      </StatGrid>
+      </ul>
     </section>
   )
 }

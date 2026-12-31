@@ -1,20 +1,16 @@
 "use client"
 
 import { useRef, useState } from "react"
-import {
-  Clipboard,
-  CloudUpload,
-  Copy,
-  DesktopDevice,
-  Fullscreen,
-  Servers,
-} from "@/components/icons"
+import { Clipboard, CloudUpload, Copy, Fullscreen } from "@/components/icons"
+import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { Detail, DetailList } from "@/components/detail-list"
 import { IconAction } from "@/components/icon-action"
 import { Explain } from "@/components/explain"
 import { PaneSection } from "@/components/panel"
 import { KEYCAP } from "@/components/command-search/keycaps"
 import { ProductGlyph } from "@/components/product-logo"
 import { ComputerMark } from "@/components/remote-desktop/marks"
+import { Notice } from "@/components/state"
 import { StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -56,16 +52,7 @@ const keyboardLock = Boolean(
   (navigator as Navigator & { keyboard?: { lock?: unknown } }).keyboard?.lock,
 )
 
-/**
- * The session's own column: which computer, how its screen is drawn, and
- * what that way of drawing it can be asked for.
- *
- * It reads top down the way a session is used. The computer and how far it
- * is, as a mark and a coloured round trip rather than a list of facts; the
- * two ways to draw the screen as their own logos, the one in use lit; then
- * the route the picture takes and that mode's controls, each a titled block
- * with its controls first and one line of why, not paragraphs.
- */
+/** The active computer, its round trip, and the controls for the selected mode. */
 export function SessionPanel({
   computer,
   mode,
@@ -99,40 +86,32 @@ export function SessionPanel({
         <RoundTrip ms={latencyMs} live={live} />
       </div>
 
-      <div
-        role="radiogroup"
-        aria-label="How the screen is drawn"
-        className="grid grid-cols-2 gap-2 border-b border-hairline p-4"
+      <ChoiceGrid
+        mode="single"
+        columns={2}
+        label="How the screen is drawn"
+        className="grid-cols-2 gap-2 border-b border-hairline p-4"
       >
-        <ModeCard
-          selected={mode === "control"}
-          onSelect={() => onMode("control")}
-          mark={<ProductGlyph id={osProduct(computer.os)} className="size-5" />}
-          title={protocolLabel(computer.protocol, computer.os)}
-          detail="Nothing to install"
-        />
-        <ModeCard
-          selected={mode === "stream"}
-          onSelect={() => onMode("stream")}
-          mark={<ProductGlyph id="sunshine" className="size-5" />}
-          title="Stream"
-          detail="60 fps from Sunshine"
-        />
-      </div>
+        <ChoiceCard selected={mode === "control"} onClick={() => onMode("control")}>
+          <ProductGlyph id={osProduct(computer.os)} className="size-5" />
+          <ChoiceCardTitle>{protocolLabel(computer.protocol, computer.os)}</ChoiceCardTitle>
+          <ChoiceCardHint>No extra app</ChoiceCardHint>
+        </ChoiceCard>
+        <ChoiceCard selected={mode === "stream"} onClick={() => onMode("stream")}>
+          <ProductGlyph id="sunshine" className="size-5" />
+          <ChoiceCardTitle>Stream</ChoiceCardTitle>
+          <ChoiceCardHint>Sunshine</ChoiceCardHint>
+        </ChoiceCard>
+      </ChoiceGrid>
 
       {mode === "control" && computer.os === "macos" && (
         <div
           data-slot="mac-control-note"
-          className="flex flex-col gap-2.5 border-b border-hairline bg-wash-warning px-4 py-3.5 text-hint"
+          className="flex flex-col gap-2.5 border-b border-hairline px-4 py-3.5"
         >
-          <p className="text-muted-foreground">
-            <span className="font-medium text-foreground">
-              Screen Sharing is slow for anything but Apple&apos;s own app:
-            </span>{" "}
-            a few frames a second however short the path. Use Control to sign in and set things up,
-            and Stream for the rest. If Control must do, set the Mac to 1920 × 1080 rather than its
-            Retina size.
-          </p>
+          <Notice tone="warning" title="Screen Sharing is slow outside Apple's app.">
+            Use Stream for smoother video, or set the Mac to 1920 × 1080.
+          </Notice>
           <Button
             size="xs"
             variant="outline"
@@ -150,23 +129,19 @@ export function SessionPanel({
   )
 }
 
-/**
- * A session's own numbers, read each second: three figures in a row, each
- * named under it, so the eye lands on the figure first.
- */
+/** A growing count should keep its last digits and leave the labels in place. */
 function Readout({ items }: { items: { label: string; value: string }[] }) {
   return (
-    <ul data-slot="session-readout" className="grid grid-cols-3 gap-2">
-      {items.map((item) => (
-        <li
-          key={item.label}
-          className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-hairline bg-surface-sunken px-2.5 py-2"
-        >
-          <span className="numeric truncate text-body font-semibold">{item.value}</span>
-          <span className="truncate text-micro text-muted-foreground">{item.label}</span>
-        </li>
+    <DetailList
+      data-slot="session-readout"
+      className="grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-y-1 wrap-anywhere"
+    >
+      {items.map(({ label, value }) => (
+        <Detail key={label} label={label} className="numeric text-end">
+          {value}
+        </Detail>
       ))}
-    </ul>
+    </DetailList>
   )
 }
 
@@ -202,58 +177,7 @@ function RoundTrip({ ms, live }: { ms?: number; live: boolean }) {
   )
 }
 
-function ModeCard({
-  selected,
-  onSelect,
-  mark,
-  title,
-  detail,
-}: {
-  selected: boolean
-  onSelect: () => void
-  mark: React.ReactNode
-  title: string
-  detail: string
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={cn(
-        "flex min-w-0 flex-col items-start gap-2.5 rounded-xl border p-3 text-left focus-ring transition-colors",
-        selected
-          ? "border-rule-brand bg-wash-brand"
-          : "border-hairline hover:border-border-strong hover:bg-row-hover",
-      )}
-    >
-      <span className="flex w-full items-center justify-between">
-        <span className="flex size-8 items-center justify-center rounded-lg border border-hairline bg-background">
-          {mark}
-        </span>
-        <span
-          aria-hidden
-          className={cn(
-            "size-2 rounded-full",
-            selected ? "bg-brand shadow-[0_0_0_3px_var(--wash-brand)]" : "bg-border",
-          )}
-        />
-      </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-body font-semibold">{title}</span>
-        <span className="truncate text-hint text-muted-foreground">{detail}</span>
-      </span>
-    </button>
-  )
-}
-
-/** One block of the column: a plain title, an optional aside, and its controls. */
-/**
- * A titled group in the session's side column: the shared `PaneSection`, so
- * the column's heads are the files inspector's and the map's. It was a
- * semibold h2 over a rule at its own padding.
- */
+/** Like the Files inspector, each group belongs to the pane. */
 export function PanelSection({
   title,
   aside,
@@ -270,60 +194,12 @@ export function PanelSection({
   )
 }
 
-/**
- * The way the picture comes, as the three places it passes through: this
- * browser, the server, and the computer, each as its own mark.
- */
-export function Route({
-  server,
-  serverMark,
-  computer,
-  computerMark,
-  note,
-}: {
-  server: string
-  serverMark: React.ReactNode
-  computer: string
-  computerMark: React.ReactNode
-  note: string
-}) {
-  const stops = [
-    { key: "browser", mark: <DesktopDevice className="size-3.5" />, label: "This browser" },
-    { key: "server", mark: serverMark, label: server },
-    { key: "computer", mark: computerMark, label: computer },
-  ]
-  return (
-    <div className="flex flex-col gap-2.5">
-      <ol className="flex items-center gap-1.5">
-        {stops.map((stop, index) => (
-          <li key={stop.key} className="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none">
-            <span
-              title={stop.label}
-              className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-muted-foreground"
-            >
-              {stop.mark}
-            </span>
-            {index < stops.length - 1 && (
-              <span aria-hidden className="h-px min-w-3 flex-1 bg-rule-brand" />
-            )}
-            <span className="sr-only">{stop.label}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="text-hint text-muted-foreground">{note}</p>
-    </div>
-  )
-}
-
-export function routeNote(computer: RdComputerView) {
-  if (!computer.peer) return "Over this server's network"
-  if (computer.peer.direct) return "Direct over Tailscale"
-  if (computer.peer.relay) return `Relayed by Tailscale via ${computer.peer.relay}`
-  return "Over Tailscale"
-}
-
-export function ServerMark() {
-  return <Servers className="size-3.5" />
+/** The server-to-computer leg is independent of this browser's transport. */
+function connectionPath(computer: RdComputerView) {
+  if (!computer.peer) return "the server network"
+  if (computer.peer.direct) return "a direct Tailscale connection"
+  if (computer.peer.relay) return `Tailscale relay ${computer.peer.relay}`
+  return "Tailscale"
 }
 
 /**
@@ -419,17 +295,12 @@ export function StreamSections({
           </span>
         }
       >
-        <Route
-          server="Moonlight Web on this server"
-          serverMark={<ServerMark />}
-          computer={`Sunshine on ${computer.name}`}
-          computerMark={<ProductGlyph id="sunshine" className="size-4" />}
-          note={
-            webrtc
-              ? `${routeNote(computer)}; to this browser over UDP on the tailnet`
-              : `${routeNote(computer)}; to this browser over the dashboard's own connection, where a lost packet holds every frame behind it. Reach the dashboard over the tailnet and the picture goes over UDP instead.`
-          }
-        />
+        <p className="text-hint wrap-anywhere text-muted-foreground">
+          Moonlight on this server reaches Sunshine over {connectionPath(computer)}.{" "}
+          {webrtc
+            ? "This browser receives video over UDP."
+            : "Open the dashboard over Tailscale for lower latency."}
+        </p>
       </PanelSection>
 
       {stats && (
@@ -445,42 +316,29 @@ export function StreamSections({
             ]}
           />
           <p className="text-hint text-muted-foreground">
-            What this browser adds once a frame has arrived. The rest of the delay is the path: the
-            computer to the bridge, the bridge to here.
+            Delay measures the time from arrival in this browser to display.
           </p>
         </PanelSection>
       )}
 
       <PanelSection title="Quality">
-        <div role="radiogroup" aria-label="Stream quality" className="grid grid-cols-2 gap-1.5">
-          {STREAM_QUALITIES.map((preset) => {
-            const selected = preset.key === quality
-            return (
-              <button
-                key={preset.key}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-label={preset.label}
-                onClick={() => onQuality(preset.key)}
-                className={cn(
-                  "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border px-2.5 py-2 text-left focus-ring transition-colors",
-                  selected
-                    ? "border-rule-brand bg-wash-brand"
-                    : "border-hairline hover:border-border-strong hover:bg-row-hover",
-                )}
-              >
-                <span className="text-body font-semibold">{preset.label}</span>
-                <span className="numeric text-hint text-muted-foreground">
-                  {preset.size} · {preset.fps}
-                </span>
-                <span className="numeric text-micro text-muted-foreground">
-                  {preset.bitrate / 1000} Mb/s
-                </span>
-              </button>
-            )
-          })}
-        </div>
+        <ChoiceGrid mode="single" label="Stream quality" columns={2} className="grid-cols-2 gap-2">
+          {STREAM_QUALITIES.map((preset) => (
+            <ChoiceCard
+              key={preset.key}
+              selected={preset.key === quality}
+              aria-label={preset.label}
+              onClick={() => onQuality(preset.key)}
+              className="gap-0.5"
+            >
+              <ChoiceCardTitle>{preset.label}</ChoiceCardTitle>
+              <ChoiceCardHint className="numeric">
+                {preset.size} · {preset.fps} fps
+              </ChoiceCardHint>
+              <ChoiceCardHint className="numeric">{preset.bitrate / 1000} Mb/s</ChoiceCardHint>
+            </ChoiceCard>
+          ))}
+        </ChoiceGrid>
       </PanelSection>
 
       <PanelSection title="Pointer">
@@ -559,13 +417,10 @@ export function ControlSections({
           </span>
         }
       >
-        <Route
-          server="guacd on this server"
-          serverMark={<ProductGlyph id="guacamole" className="size-4" />}
-          computer={`${protocolLabel(computer.protocol, computer.os)} on ${computer.name}`}
-          computerMark={<ProductGlyph id={osProduct(computer.os)} className="size-4" />}
-          note={`${routeNote(computer)} · ${osLabel(computer.os)}${computer.username ? `, signed in as ${computer.username}` : ""}`}
-        />
+        <p className="text-hint wrap-anywhere text-muted-foreground">
+          guacd on this server connects over {connectionPath(computer)}.
+          {computer.username && ` Account ${computer.username}`}
+        </p>
       </PanelSection>
 
       {connected && stats && (
@@ -579,8 +434,8 @@ export function ControlSections({
           />
           <p className="text-hint text-muted-foreground">
             {stats.lagMs > 50
-              ? "This browser is what holds the session back: guacd sends fewer, rougher frames while a frame takes this long to draw. Smooth below helps."
-              : "Frames guacd sends, frames this browser draws, and how long each takes once it arrives. Few sent with little to draw is the computer or the path."}
+              ? "Drawing each frame takes over 50 ms on this device."
+              : "If drawing is fast but few frames arrive, check the computer and connection."}
           </p>
         </PanelSection>
       )}
@@ -590,40 +445,34 @@ export function ControlSections({
           title="Picture"
           aside={
             <Explain label="What Sharp costs" align="end">
-              Sharp asks {computer.name} for a screen of this display&apos;s pixels: on a 2x display
-              four times as many to encode and decode, and that many fewer frames a second.
+              Sharp uses the full display resolution. On a 2× display this sends four times as many
+              pixels per frame.
             </Explain>
           }
         >
-          <div role="radiogroup" aria-label="Picture density" className="grid grid-cols-2 gap-1.5">
-            {(
-              [
-                { key: "smooth", label: "Smooth", detail: "One pixel per pixel" },
-                { key: "sharp", label: "Sharp", detail: "This screen's own density" },
-              ] as { key: ControlDensity; label: string; detail: string }[]
-            ).map((option) => {
-              const selected = option.key === density
-              return (
-                <button
-                  key={option.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  aria-label={option.label}
-                  onClick={() => onDensity(option.key)}
-                  className={cn(
-                    "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border px-2.5 py-2 text-left focus-ring transition-colors",
-                    selected
-                      ? "border-rule-brand bg-wash-brand"
-                      : "border-hairline hover:border-border-strong hover:bg-row-hover",
-                  )}
-                >
-                  <span className="text-body font-semibold">{option.label}</span>
-                  <span className="text-hint text-muted-foreground">{option.detail}</span>
-                </button>
-              )
-            })}
-          </div>
+          <ChoiceGrid
+            mode="single"
+            label="Picture density"
+            columns={2}
+            className="grid-cols-2 gap-2"
+          >
+            <ChoiceCard
+              selected={density === "smooth"}
+              aria-label="Smooth"
+              onClick={() => onDensity("smooth")}
+            >
+              <ChoiceCardTitle>Smooth</ChoiceCardTitle>
+              <ChoiceCardHint>Standard resolution</ChoiceCardHint>
+            </ChoiceCard>
+            <ChoiceCard
+              selected={density === "sharp"}
+              aria-label="Sharp"
+              onClick={() => onDensity("sharp")}
+            >
+              <ChoiceCardTitle>Sharp</ChoiceCardTitle>
+              <ChoiceCardHint>Full resolution</ChoiceCardHint>
+            </ChoiceCard>
+          </ChoiceGrid>
         </PanelSection>
       )}
 

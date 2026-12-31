@@ -5,6 +5,9 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { useFieldControl } from "@/components/form"
 
+/** The shared edge also encloses a grouped field's addons and an editable path. */
+export const fieldSurface = "border border-field-edge bg-field hover:border-field-edge-hover"
+
 /**
  * A field is 44px under a finger and 36px under a pointer.
  *
@@ -24,10 +27,6 @@ import { useFieldControl } from "@/components/form"
  * A variant is a different slot to tailwind-merge, so no caller class removes
  * it. Above `sm` under a mouse the field drops to the product's body size, and
  * a caller's own size applies there.
- *
- * No drop shadow: a field shares Just Hub's control face — `--control` fill,
- * a subtle `--border` hairline and the lit top catch (`shadow-edge`), stepping
- * up to `--border-strong` under the pointer.
  */
 function Input({ className, type, ...rest }: React.ComponentProps<"input">) {
   // Inside a `Field`: its id, its hint and error ids, and whether it is wrong.
@@ -37,7 +36,8 @@ function Input({ className, type, ...rest }: React.ComponentProps<"input">) {
       type={type}
       data-slot="input"
       className={cn(
-        "h-11 w-full min-w-0 rounded-lg border border-border bg-control px-3 py-1 text-base text-foreground shadow-edge focus-ring transition-[background-color,border-color,color] duration-fast selection:bg-signal selection:text-signal-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-body file:font-medium file:text-foreground placeholder:text-faint hover:border-border-strong disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 sm:h-9 sm:text-body",
+        fieldSurface,
+        "h-11 w-full min-w-0 rounded-lg px-3 py-1 text-base text-foreground focus-ring transition-[background-color,border-color,color] duration-fast selection:bg-signal selection:text-signal-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-body file:font-medium file:text-foreground placeholder:text-faint disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 sm:h-9 sm:text-body",
         "aria-invalid:border-destructive aria-invalid:hover:border-destructive pointer-coarse:h-11",
         className,
         // The zoom guard goes after the caller's classes, so even a prefixed

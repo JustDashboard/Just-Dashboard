@@ -9,6 +9,7 @@ import {
   type Icon,
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,20 +41,24 @@ export function ModeMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           data-slot="mode-menu"
           data-mode={mode}
           aria-label={`Permissions: ${MODE_LABEL[mode]}`}
           className={cn(
-            "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-hint focus-ring transition-colors hover:bg-row-hover",
-            mode === "full" ? "text-warning" : "text-muted-foreground hover:text-foreground",
+            "gap-1.5 text-hint",
+            mode === "full"
+              ? "text-warning hover:text-warning"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
           <Mark aria-hidden className="size-3.5" />
-          <span className="whitespace-nowrap max-sm:hidden">{MODE_LABEL[mode]}</span>
+          <span className="@max-sm/prompt-tools:hidden">{MODE_LABEL[mode]}</span>
           <ChevronDown aria-hidden className="size-3" />
-        </button>
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {(Object.keys(MODE_LABEL) as AssistantMode[]).map((option) => {

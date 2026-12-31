@@ -12,6 +12,7 @@ import {
   type DNSEngine,
   type DNSServiceView,
 } from "@/lib/network/dns-services"
+import { INLINE_LINK } from "@/components/inline-link"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Field, FieldRow, FormSection, OptionRow } from "@/components/form"
 import { Notice } from "@/components/state"
@@ -266,7 +267,7 @@ function ConnectionEditor({
               <ul className="list-inside list-disc">
                 {invalid.map(([key, message]) => (
                   <li key={key}>
-                    <a className="underline" href={`#${id}-${key}`}>
+                    <a className={INLINE_LINK} href={`#${id}-${key}`}>
                       {message}
                     </a>
                   </li>

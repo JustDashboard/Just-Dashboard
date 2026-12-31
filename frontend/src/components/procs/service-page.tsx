@@ -18,6 +18,7 @@ import type {
   SystemdUnit,
   SystemdUnitDetail,
 } from "@/lib/types"
+import { COPY_ID, COPY_TITLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -29,7 +30,7 @@ import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { missingFromError } from "@/components/missing-thing-model"
 import { PageContext, Page } from "@/components/page"
-import { ProductLogo, unitProduct } from "@/components/product-logo"
+import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -38,6 +39,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { NoSystemd } from "@/components/procs/no-systemd"
 import { ServiceOverview } from "@/components/procs/service-overview"
+import { serviceMark } from "@/components/procs/shared"
 import {
   ServiceControl,
   ServiceDependencies,
@@ -70,7 +72,7 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]
 
-/** An open unit is read this often; the read also measures it, so its trend fills in. */
+/** Keep an open unit's current readings and state in sync. */
 const DETAIL_POLL = 2000
 
 const BACK = { href: "/processes/services", label: "Services" }
@@ -410,22 +412,18 @@ function ServiceIdentity({
       className="animate-rise border-b-0 pb-0"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={unitProduct(unit.name)}
-            fallback={Servers}
-            className="size-10 rounded-lg [&_img]:size-6"
-          />
+          <ProductLogo {...serviceMark(unit.name)} className="size-10 rounded-lg [&_img]:size-6" />
           <StatusDot corner="lg" tone={tone} live={up} />
         </span>
       }
       title={
-        <span className="inline-flex min-w-0 items-baseline gap-2">
+        <span className={COPY_TITLE}>
           <span className="truncate">{unitShortName(unit.name)}</span>
           <button
             type="button"
             onClick={() => void copyText(unit.name, "Unit name copied")}
             aria-label={`Copy ${unit.name}`}
-            className="group inline-flex shrink-0 items-center gap-1 rounded-sm font-mono text-body font-normal text-muted-foreground focus-ring hover:text-foreground"
+            className={COPY_ID}
           >
             {unit.name.slice(unitShortName(unit.name).length) || unit.name}
             <Copy aria-hidden className={cn("size-3", rowReveal())} />

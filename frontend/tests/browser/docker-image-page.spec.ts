@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { openPageViews } from "./page-views"
+import { expectPressBox } from "./press-box"
 import { expectToolFrame } from "./detail-frame"
 import { IMAGES, imageDetail, imageRaw, mockImages } from "./docker-images-fixture"
 import { risen, stillFrame } from "./risen"
@@ -88,7 +89,8 @@ test("an image's page is the image alone: its line, three views, and the Overvie
   // Where it comes from, and what the registry last said.
   const source = section(page, "Source")
   await expect(source).toContainText("Docker Hub")
-  await expect(source).toContainText("Update available")
+  await expect(page.getByText("Update available", { exact: true })).toHaveCount(1)
+  await expect(source.locator("time")).toHaveText(/ago|just now/)
   await expect(source).toContainText("1.27-alpine moves")
   await expect(source.getByRole("button", { name: "Check Docker Hub again" })).toBeVisible()
 
@@ -827,6 +829,16 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
   for (const tab of ["", "?tab=layers", "?tab=configuration"]) {
     await page.goto(`/docker/images/${NGINX}${tab}`)
     await expect(identity(page).getByText("nginx:1.27-alpine")).toBeVisible()
+    if (!tab) {
+      await expect(page.getByText("Update available", { exact: true })).toHaveCount(1)
+      await expect(identity(page).getByRole("button", { name: "Pull", exact: true })).toBeVisible()
+      const source = section(page, "Source")
+      await expect(source.getByRole("button", { name: "Check Docker Hub again" })).toBeVisible()
+      await expect(source.locator("time")).toBeVisible()
+      await expect(source).toContainText("1.27-alpine moves")
+      const users = page.getByRole("region", { name: "Containers made from it" })
+      await expect(users.getByRole("link", { name: /^Open (web|docs)$/ })).toHaveCount(2)
+    }
     await expect(page.locator("[data-slot=page-view-picker]")).toContainText(
       tab.includes("layers")
         ? "Layers"
@@ -862,6 +874,17 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
 
 test.describe("on a touch phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Tag and short project names each have a full touch target", async ({ page }) => {
+    await mockImages(page)
+    await page.goto(`/docker/images/${NGINX}`)
+    const tag = page.getByRole("button", { name: "Tag", exact: true })
+    const users = page.getByRole("region", { name: "Containers made from it" })
+    await expectPressBox(users.getByRole("link", { name: "site", exact: true }).first())
+    await expectPressBox(tag)
+    await tag.tap()
+    await expect(page.getByRole("dialog", { name: "What is Moving tag?" })).toBeVisible()
+  })
 
   test("long repositories and volume paths fit their reading panes", async ({ page }) => {
     await mockImages(page)

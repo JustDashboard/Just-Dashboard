@@ -1,20 +1,32 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Fact } from "@/components/fact-line"
+import { Explain } from "@/components/explain"
+import { Fact, FactLine } from "@/components/fact-line"
 import { cpuModes } from "@/components/metrics/cpu-modes"
-import { Connection, Cpu, Database, Download, Gauge, Layers, Pause, Play } from "@/components/icons"
-import { bytes, duration, percent, rate } from "@/lib/format"
+import {
+  Connection,
+  Cpu,
+  Database,
+  Download,
+  Gauge,
+  Information,
+  Layers,
+  Pause,
+  Play,
+} from "@/components/icons"
+import { bytes, duration, percent, plural, rate } from "@/lib/format"
 import type { MetricEvent, Snapshot } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { useMetrics } from "@/hooks/use-metrics"
+import { useIsPhone } from "@/hooks/use-mobile"
 import {
   useMetricEvents,
   useMetricsHistory,
   useStorageHistory,
   type HistoryState,
 } from "@/hooks/use-metrics-history"
-import { useMetricsWindow } from "@/hooks/use-metrics-window"
+import { useMetricsWindow, type WindowControls } from "@/hooks/use-metrics-window"
 import {
   historyRows,
   liveRows,
@@ -55,7 +67,6 @@ import {
   type Graphics,
 } from "@/components/metrics/graphics-section"
 import { gpuTileShown } from "@/lib/metrics/gpu"
-import { TileTrend } from "@/components/sparkline"
 import {
   InterfacesPanel,
   MemoryPanel,
@@ -74,7 +85,7 @@ import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Bone } from "@/components/bone"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { saveText } from "@/lib/download"
 
 /*
@@ -82,7 +93,7 @@ import { saveText } from "@/lib/download"
  * The five readings at the top take the Overview's five (`HUE`), and every
  * line of the same measurement below takes the same one: the processor is the
  * pale line, memory the blue, load the pink, the network green and the disks
- * violet, in the tiles, in the charts and in the Pressure chart that draws
+ * violet, both in the readings and in the Pressure chart that draws
  * three of them at once. A second line on a chart takes the colour that
  * stands furthest from its first — out is blue against in's green, write is
  * pink against read's violet.
@@ -292,28 +303,34 @@ export default function MetricsPage() {
 
   const stats = useMemo(() => summarise(rows), [rows])
   const priorStats = useMemo(() => (prior ? summarise(priorRows) : null), [prior, priorRows])
-  const trends = useMemo(() => trendsOf(rows), [rows])
+  const span = windowPhrase(win, live)
 
   if (!snapshot || !host || (error && !snapshot)) {
     return (
       <PageState
-        eyebrow="Server"
         title="Metrics"
         error={error && !snapshot ? new Error(error) : undefined}
         skeleton={
           <>
-            <ReadingLines aria-hidden>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <ReadingLine
-                  key={i}
-                  mark={<Skeleton className="size-11 rounded-xl" />}
-                  name={<Bone className="w-12" />}
-                  hint={<Bone className="w-40" />}
-                >
-                  <Bone className="w-24" />
-                </ReadingLine>
-              ))}
-            </ReadingLines>
+            <IdentityHeader loading state command />
+            <Resources
+              controls={controls}
+              span={span}
+              pause={live && <Skeleton className="size-8 rounded-md pointer-coarse:size-10" />}
+            >
+              <ReadingLines reflow aria-hidden>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <ReadingLine
+                    key={i}
+                    mark={<Skeleton className="size-11 rounded-xl" />}
+                    name={<Bone className="w-12" />}
+                    hint={<Bone className="w-40" />}
+                  >
+                    <Bone className="w-24" />
+                  </ReadingLine>
+                ))}
+              </ReadingLines>
+            </Resources>
             <Skeleton className="h-64 rounded-xl" />
             <Skeleton className="h-64 rounded-xl" />
           </>
@@ -328,7 +345,35 @@ export default function MetricsPage() {
   const zoom = controls.zoomTo
   const loadThreshold = coreThreshold(cores)
   const sensors = snapshot.sensors ?? []
-  const span = windowPhrase(win, live)
+
+  const processor = host.cpuModel || "Unknown processor"
+  const facts = (
+    <>
+      {recorded.disabled && (
+        <Fact>
+          <Tag tone="warning">history off</Tag>
+        </Fact>
+      )}
+      <Fact className="numeric">
+        {plural(cores, "core")}
+        {host.cpuMhz > 0 ? ` at ${(host.cpuMhz / 1000).toFixed(1)} GHz` : ""}
+      </Fact>
+      <Fact className="numeric">{bytes(snapshot.memory.total, 0)} memory</Fact>
+      <Fact className="numeric">
+        {snapshot.swap.total > 0 ? `${bytes(snapshot.swap.total, 0)} swap` : "no swap"}
+      </Fact>
+      {host.virtualization && (
+        <Fact product={virtualizationProduct(host.virtualization)}>{host.virtualization}</Fact>
+      )}
+      <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
+      {!recorded.disabled && recorded.history && (
+        <Fact className="numeric">
+          sampled every {recorded.history.sampleIntervalSeconds}s, kept{" "}
+          {duration(recorded.history.retentionSeconds)}
+        </Fact>
+      )}
+    </>
+  )
 
   const exportCsv = () => {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")
@@ -354,88 +399,49 @@ export default function MetricsPage() {
       <Page rise>
         <PageContext title="Metrics" />
 
-        {/* What this machine is made of. The Overview's line says what it
-          runs; this one says what it runs on, drawn as the processor itself,
-          because every figure below is a share of something named here. The
-          window is not here: it is the first reading's, on the Resources
-          line, as Runtime's is (PGH-27), and on a phone this line no longer
-          wraps to three rows. The shortcuts are the key at its end, where they
-          had been a line of their own above the page. */}
         <IdentityHeader
+          label="About this machine"
           mark={cpuProduct(host.cpuModel, host.kernelArch)}
-          title={host.cpuModel || "Unknown processor"}
-          facts={
+          fallback={Cpu}
+          title={<ProcessorName processor={processor} facts={facts} />}
+          state={<StreamState connection={connection} />}
+          facts={facts}
+          // A firing count can make the bell wider than one icon.
+          className="max-sm:[&_a]:min-w-max max-sm:[&_a_.numeric]:ml-1"
+          command={
             <>
-              <Fact className="numeric">
-                {cores} cores{host.cpuMhz > 0 ? ` at ${(host.cpuMhz / 1000).toFixed(1)} GHz` : ""}
-              </Fact>
-              <Fact className="numeric">{bytes(snapshot.memory.total, 0)} memory</Fact>
-              <Fact className="numeric">
-                {snapshot.swap.total > 0 ? `${bytes(snapshot.swap.total, 0)} swap` : "no swap"}
-              </Fact>
-              {host.virtualization && (
-                <Fact product={virtualizationProduct(host.virtualization)}>
-                  {host.virtualization}
-                </Fact>
-              )}
-              <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
-              <Fact>
-                {recorded.disabled ? (
-                  <Tag tone="warning">history off</Tag>
-                ) : (
-                  recorded.history && (
-                    <span className="numeric">
-                      sampled every {recorded.history.sampleIntervalSeconds}s, kept{" "}
-                      {duration(recorded.history.retentionSeconds)}
-                    </span>
-                  )
-                )}
-              </Fact>
-            </>
-          }
-          aside={
-            <div className="flex max-w-full flex-wrap items-center gap-2">
               <HostAlertsLink />
-              {/* Export the exact window and resolution on screen, peaks included. */}
-              <Button variant="outline" size="sm" disabled={rows.length === 0} onClick={exportCsv}>
+              <Button
+                size="sm"
+                aria-label="Export CSV"
+                disabled={rows.length === 0}
+                onClick={exportCsv}
+              >
                 <Download />
                 Export CSV
               </Button>
-              <WorkspaceHelp compact />
-            </div>
+            </>
           }
+          menu={<WorkspaceHelp />}
         />
 
         <MomentInspector samples={rows} />
 
-        {/* The readings that move, drawn as the Overview draws them: each
-          figure glides to every frame of the socket, keyed by the colour of
-          its line, with the window on screen as its trend — so picking 24h
-          redraws five shapes here before the charts below have been read.
-          The five tiles that stood under these said what a section below
-          says better, and went to it: storage to Filesystems, pressure to its
-          chart, sockets and open files to Sockets, processes to Load, the
-          hottest sensor to Temperatures. */}
-        <Section
-          title="Resources"
-          actions={
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="numeric text-hint text-muted-foreground">{span.head}</span>
-              <StreamState connection={connection} />
-              <span className="flex items-center gap-1">
-                {live && (
-                  <IconAction
-                    label={paused ? "Resume live feed" : "Pause live feed"}
-                    onClick={() =>
-                      setFrozen(paused ? null : { live, rows: liveChartRows, storage: liveStorage })
-                    }
-                  >
-                    {paused ? <Play /> : <Pause />}
-                  </IconAction>
-                )}
-                <RangePicker controls={controls} />
-              </span>
-            </div>
+        {/* Readings follow the socket. The range sets the comparison and the charts. */}
+        <Resources
+          controls={controls}
+          span={span}
+          pause={
+            live && (
+              <IconAction
+                label={paused ? "Resume live feed" : "Pause live feed"}
+                onClick={() =>
+                  setFrozen(paused ? null : { live, rows: liveChartRows, storage: liveStorage })
+                }
+              >
+                {paused ? <Play /> : <Pause />}
+              </IconAction>
+            )
           }
         >
           <Readings
@@ -444,11 +450,9 @@ export default function MetricsPage() {
             stats={stats}
             prior={priorStats}
             priorLabel={prior ? rangeSpec(win.key).label : null}
-            trends={trends}
-            over={span.over}
             graphics={graphics}
           />
-        </Section>
+        </Resources>
 
         <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
           <NotableMoments rows={rows} events={events} cores={cores} onZoom={zoom} />
@@ -715,7 +719,67 @@ export default function MetricsPage() {
   )
 }
 
-/** The figures a tile compares between this window and the one before it. */
+/** On a phone the single facts line can leave off whole facts. The name
+ * opens the full processor model and recording details even on a short line. */
+function ProcessorName({ processor, facts }: { processor: string; facts: React.ReactNode }) {
+  if (!useIsPhone())
+    return (
+      <span className="min-w-0 truncate" title={processor}>
+        {processor}
+      </span>
+    )
+  return (
+    <Explain
+      face="term"
+      label="Machine details"
+      align="start"
+      className="flex max-w-full items-center gap-1 text-left no-underline"
+      entry={{ title: processor, body: <FactLine>{facts}</FactLine> }}
+    >
+      <span className="truncate">{processor}</span>
+      <Information aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+    </Explain>
+  )
+}
+
+/** The picker and pause control belong to the chart window. */
+function Resources({
+  controls,
+  span,
+  pause,
+  children,
+}: {
+  controls: WindowControls
+  span: string
+  pause?: React.ReactNode
+  children: React.ReactNode
+}) {
+  const phone = useIsPhone()
+  // A preset already gives its duration. Live needs its span, and a
+  // zoomed window needs both ends beside the picker's duration.
+  const showSpan = controls.zoomed || controls.window.key === "live"
+  const picker = <RangePicker controls={controls} fill={phone} />
+  return (
+    <Section
+      title="Resources"
+      count={
+        showSpan && (
+          <span className="flex items-center gap-3">
+            {span}
+            {pause}
+          </span>
+        )
+      }
+      actions={!phone && picker}
+      className="gap-2 [&>header]:pb-0"
+    >
+      {phone && picker}
+      {children}
+    </Section>
+  )
+}
+
+/** Figures compared between this window and the one before it. */
 type Summary = {
   cpu: WindowStat | null
   mem: WindowStat | null
@@ -732,27 +796,6 @@ function summarise(rows: ChartRow[]): Summary {
     net: windowStatSum(rows, ["rx", "tx"]),
     disk: windowStatSum(rows, ["diskRead", "diskWrite"]),
   }
-}
-
-type Trends = Record<keyof Summary, number[]>
-
-/**
- * Each tile's line, read from the rows the charts draw, so a tile's trend and
- * the chart of the same measurement are one window at one resolution. A gap
- * in the record is left out rather than drawn as a drop to zero.
- */
-function trendsOf(rows: ChartRow[]): Trends {
-  const out: Trends = { cpu: [], mem: [], load: [], net: [], disk: [] }
-  for (const row of rows) {
-    if (row.cpu !== null) out.cpu.push(row.cpu)
-    if (row.mem !== null) out.mem.push(row.mem)
-    if (row.load1 !== null) out.load.push(row.load1)
-    if (row.rx !== null || row.tx !== null) out.net.push((row.rx ?? 0) + (row.tx ?? 0))
-    if (row.diskRead !== null || row.diskWrite !== null) {
-      out.disk.push((row.diskRead ?? 0) + (row.diskWrite ?? 0))
-    }
-  }
-  return out
 }
 
 /**
@@ -802,15 +845,8 @@ function Change({
 }
 
 /**
- * The readings that move: five lines from the newest frame, each figure
- * gliding to the next and its line across the window on screen at the end —
- * the Overview's readings in the same colours and the same words, so the two
- * pages read as one. They were five `StatTile`s, a figure over its unit; the
- * figure now sits in its sentence ("38% busy", "12 GB free"). A reading the
- * window has no line for yet — load on the live feed, anything while the
- * record is off or the feed has one frame — keeps a meter where its trend
- * would be, against its ceiling where it has one. On a recorded range the
- * detail ends on how the window's mean compares with the window before.
+ * Current readings keep the Overview's colours and words. On a recorded
+ * range, each detail compares the mean with the preceding window.
  */
 function Readings({
   snapshot,
@@ -818,8 +854,6 @@ function Readings({
   stats,
   prior,
   priorLabel,
-  trends,
-  over,
   graphics,
 }: {
   snapshot: Snapshot
@@ -827,9 +861,6 @@ function Readings({
   stats: Summary
   prior: Summary | null
   priorLabel: string | null
-  trends: Trends
-  /** The window as the trends' names say it: "the last hour". */
-  over: string
   /** The GPUs; a host without one has none, and the run keeps its five. */
   graphics: Graphics
 }) {
@@ -857,18 +888,10 @@ function Readings({
   const loadTone = utilisationTone((snapshot.cpu.loadAvg5 / cores) * 100)
   const diskTone = utilisationTone(disk.busy)
 
-  const trend = (values: number[], label: string, color: string, max?: number) =>
-    values.length < 2 ? undefined : (
-      <TileTrend values={values} max={max} color={color} label={`${label} over ${over}`} />
-    )
-  const cpuTrend = trend(trends.cpu, "CPU", HUE.cpu, 100)
-  const memTrend = trend(trends.mem, "Memory", HUE.mem, 100)
-  const loadTrend = trend(trends.load, "Load", HUE.load, cores)
-  const diskTrend = trend(trends.disk, "Disk I/O", HUE.disk)
   const gpuShown = gpuTileShown(graphics.cards)
 
   return (
-    <ReadingLines data-testid="metrics-readings">
+    <ReadingLines reflow data-testid="metrics-readings">
       <ReadingLine
         mark={<ReadingMark tone={cpuTone} hue={HUE.cpu} glyph={Cpu} />}
         name="CPU"
@@ -885,9 +908,7 @@ function Readings({
             )}
           </>
         }
-        trend={
-          cpuTrend ?? <ReadingLevel value={snapshot.cpu.totalPercent} tone={cpuTone} label="CPU" />
-        }
+        meter={<ReadingLevel value={snapshot.cpu.totalPercent} tone={cpuTone} label="CPU" />}
       >
         <span className="numeric">
           <LiveFigure value={snapshot.cpu.totalPercent} decimals={1} unit="%" />
@@ -895,7 +916,7 @@ function Readings({
         busy
         {/* Every core from the same frame, on the reading's own line, held to
             the words' height so the line stays one. */}
-        <span className="ml-2 inline-flex align-[-2px] [&>span]:h-3.5">
+        <span className="ml-2 inline-flex align-[-2px] @max-3xs/readings:max-w-[calc(100%-0.5rem)] [&>span]:h-3.5 @max-3xs/readings:[&>span]:min-w-0">
           <CoreBars cores={snapshot.cpu.perCore} color={HUE.cpu} />
         </span>
       </ReadingLine>
@@ -908,9 +929,7 @@ function Readings({
             <Change now={stats.mem} before={prior?.mem} label={priorLabel} />
           </>
         }
-        trend={
-          memTrend ?? <ReadingLevel value={100 - availPercent} tone={memTone} label="Memory" />
-        }
+        meter={<ReadingLevel value={snapshot.memory.usedPercent} tone={memTone} label="Memory" />}
       >
         <span className="numeric">
           <LiveBytes value={snapshot.memory.available} />
@@ -926,7 +945,7 @@ function Readings({
             <Change now={stats.load} before={prior?.load} label={priorLabel} />
           </>
         }
-        trend={loadTrend ?? <ReadingLevel value={loadShare} tone={loadTone} label="Load" />}
+        meter={<ReadingLevel value={loadShare} tone={loadTone} label="Load" />}
       >
         <span className="numeric">
           <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
@@ -944,7 +963,6 @@ function Readings({
             <Change now={stats.net} before={prior?.net} label={priorLabel} />
           </>
         }
-        trend={trend(trends.net, "Network", HUE.net)}
       >
         <span className="numeric">
           <LiveBytes value={rx} suffix="/s" />
@@ -960,16 +978,14 @@ function Readings({
             <Change now={stats.disk} before={prior?.disk} label={priorLabel} />
           </>
         }
-        // The figure is a rate; the bar at the end, while there is no trend
-        // to draw, is how busy the disks are, and is named for that.
-        trend={diskTrend ?? <ReadingLevel value={disk.busy} tone={diskTone} label="Disk busy" />}
+        meter={<ReadingLevel value={disk.busy} tone={diskTone} label="Disk busy" />}
       >
         <span className="numeric">
           <LiveBytes value={disk.rate} suffix="/s" />
         </span>
         <span className="numeric text-muted-foreground"> · {disk.busy.toFixed(0)}% busy</span>
       </ReadingLine>
-      {gpuShown && <GraphicsReading graphics={graphics} over={over} />}
+      {gpuShown && <GraphicsReading graphics={graphics} />}
     </ReadingLines>
   )
 }
@@ -1154,7 +1170,7 @@ function ProcessorPanel({
       note={note}
       height={190}
       actions={
-        <div className="flex items-center gap-3">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <HeadReading
             items={[
               {
@@ -1165,21 +1181,16 @@ function ProcessorPanel({
               },
             ]}
           />
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Processor view"
+            scrollable
             value={view}
-            onValueChange={(next) => setView((next as "total" | "modes") || view)}
-            variant="outline"
-            size="sm"
-            aria-label="Processor view"
-          >
-            <ToggleGroupItem value="total" className="px-2 text-hint">
-              Total
-            </ToggleGroupItem>
-            <ToggleGroupItem value="modes" className="px-2 text-hint">
-              Breakdown
-            </ToggleGroupItem>
-          </ToggleGroup>
+            onChange={setView}
+            options={[
+              { value: "total", label: "Total" },
+              { value: "modes", label: "Breakdown" },
+            ]}
+          />
         </div>
       }
     />

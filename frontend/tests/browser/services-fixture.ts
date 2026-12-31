@@ -9,7 +9,7 @@ import { answerLogs, mockLogSockets, type LogMocks } from "./processes-logs-fixt
  * disabled and masked units nothing starts.
  */
 
-const NOW = Date.now()
+export const NOW = Date.now()
 const SEC = 1000
 const MIN = 60 * SEC
 const HOUR = 60 * MIN

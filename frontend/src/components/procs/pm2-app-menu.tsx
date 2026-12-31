@@ -1,6 +1,6 @@
 "use client"
 
-import { FilterChip } from "@/components/chips"
+import { ChipCount, FilterChip } from "@/components/chips"
 import { ChevronDown } from "@/components/icons"
 import type { PM2App } from "@/components/procs/pm2-shared"
 import {
@@ -10,6 +10,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 
 /**
  * One application's instances and nothing else, as a menu of every
@@ -54,21 +55,18 @@ export function PM2AppMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56 overflow-y-auto">
+      <DropdownMenuContent align="start" className="overflow-y-auto [--menu-min:--spacing(56)]">
         <DropdownMenuRadioGroup value={chosen ? app : ""} onValueChange={onApp}>
           <DropdownMenuRadioItem value="">
             Every application
-            <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">{total}</span>
+            <ChipCount menu>{total}</ChipCount>
           </DropdownMenuRadioItem>
           {sorted.map((each) => (
             <DropdownMenuRadioItem key={each.key} value={each.key}>
-              <span className="truncate">{each.name}</span>
-              {several && (
-                <span className="truncate text-hint text-muted-foreground">{each.daemonId}</span>
-              )}
-              <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
-                {each.instances.length}
-              </span>
+              <MenuItemText hint={several ? each.daemonId : undefined} inlineHint>
+                {each.name}
+              </MenuItemText>
+              <ChipCount menu>{each.instances.length}</ChipCount>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

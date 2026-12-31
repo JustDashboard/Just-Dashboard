@@ -50,40 +50,38 @@ export function UpdateProgress({
 
   return (
     <div className={cn("min-w-0 space-y-4", className)}>
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="pt-px">
-          {running && <Spinner className="size-4 text-primary" />}
-          {run.status === "success" && <CheckCircle className="size-4 text-success" />}
-          {run.status === "failed" && <CrossCircle className="size-4 text-destructive" />}
-        </span>
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm leading-tight font-semibold tracking-tight">
-            {running
-              ? restarting
-                ? "Restarting the dashboard"
-                : phaseLabel(run)
-              : run.status === "success"
-                ? `Updated to ${run.toVersion}`
-                : `Update to ${run.toVersion} failed`}
-          </p>
-          <p className="text-hint text-muted-foreground">
-            <span className="numeric">
-              {run.fromVersion} → {run.toVersion}
-            </span>{" "}
-            · started {relativeTime(run.startedAt)}
-            {run.actor ? ` by ${run.actor}` : ""}
-            {took ? ` · took ${took}` : ""}
-          </p>
-        </div>
+      <div className="min-w-0 space-y-1 wrap-anywhere">
+        <p className="text-sm leading-tight font-semibold tracking-tight">
+          {running && <Spinner className="message-mark text-primary" />}
+          {run.status === "success" && (
+            <CheckCircle aria-hidden className="message-mark text-success" />
+          )}
+          {run.status === "failed" && (
+            <CrossCircle aria-hidden className="message-mark text-destructive" />
+          )}
+          {running
+            ? restarting
+              ? "Restarting the dashboard"
+              : phaseLabel(run)
+            : run.status === "success"
+              ? `Updated to ${run.toVersion}`
+              : `Update to ${run.toVersion} failed`}
+        </p>
+        <p className="text-hint text-muted-foreground">
+          <span className="numeric">
+            {run.fromVersion} → {run.toVersion}
+          </span>{" "}
+          · started {relativeTime(run.startedAt)}
+          {run.actor ? ` by ${run.actor}` : ""}
+          {took ? ` · took ${took}` : ""}
+        </p>
       </div>
 
       {running && (
-        <p className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-          <Information aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          <span className="min-w-0">
-            The updater pulls both images or builds them locally. Keep this tab open while the
-            dashboard restarts. The page reconnects on its own.
-          </span>
+        <p className="min-w-0 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+          <Information aria-hidden className="message-mark" />
+          The updater pulls both images or builds them locally. Keep this tab open while the
+          dashboard restarts. The page reconnects on its own.
         </p>
       )}
 
@@ -94,16 +92,15 @@ export function UpdateProgress({
       )}
 
       {run.databaseCopyError ? (
-        <div role="alert" className="flex min-w-0 items-start gap-2 text-xs leading-relaxed">
-          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
-          <div className="min-w-0">
-            <p className="font-medium">No pre-update database copy</p>
-            <p className="break-words text-muted-foreground">{run.databaseCopyError}</p>
-            <p>
-              Rollback restores only the code and images. Recovering data requires a separate
-              backup.
-            </p>
-          </div>
+        <div role="alert" className="min-w-0 text-xs leading-relaxed wrap-anywhere">
+          <p className="font-medium">
+            <Warning aria-hidden className="message-mark text-warning" />
+            No pre-update database copy
+          </p>
+          <p className="text-muted-foreground">{run.databaseCopyError}</p>
+          <p>
+            Rollback restores only the code and images. Recovering data requires a separate backup.
+          </p>
         </div>
       ) : run.databaseCopy ? (
         <p className="text-xs text-muted-foreground">

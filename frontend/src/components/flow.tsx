@@ -16,8 +16,8 @@ import { BackLink, type Back } from "@/components/page"
  * inside panel headers and fired the 24px step exactly once, on its own
  * two-word title. That is the whole reason this file exists.
  *
- * Being in this register is not an exemption from §15 pass 2. A flow screen
- * with a genuine set of headline figures still tiles them.
+ * §15 pass 2 applies here too. Put a count beside the choice it informs
+ * and give a measurement its own reading line.
  *
  * What a flow screen has that a reading page does not:
  *
@@ -75,7 +75,7 @@ export function FlowHeader({
             </p>
           )}
           {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <h1 className="min-w-0 text-2xl leading-tight font-semibold tracking-tight text-balance">
+          <h1 className="min-w-0 text-2xl leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
             {question}
           </h1>
         </div>
@@ -118,59 +118,79 @@ export function FlowSteps({
   current: number
   className?: string
 }) {
+  // At large text sizes even a short name can be wider than its segment.
+  // Keep every step in the list and give the current name the whole line.
+  const long = steps.length > 3
   return (
-    <ol
-      data-slot="flow-steps"
-      aria-label="Progress"
-      className={cn("flex min-w-0 gap-3", className)}
-    >
-      {steps.map((step, index) => {
-        const done = index < current
-        const here = index === current
-        // A reading, not navigation. A completed step is not a link back:
-        // going back to the source on this flow throws the draft away — that
-        // is what Configure's own "Change source" is for, and it says so —
-        // and a progress mark that silently discards minutes of work the
-        // moment it is mistaken for a breadcrumb is the worst kind of
-        // affordance. The spine says where you are and nothing else.
-        const label = (
-          <>
-            <span
-              aria-hidden
-              className={cn(
-                "block h-0.5 w-full rounded-sm transition-colors",
-                done && "bg-flow-lit",
-                here && "bg-brand",
-                !done && !here && "bg-meter-track",
-              )}
-            />
-            <span
-              className={cn(
-                "flex min-w-0 items-center gap-1 truncate text-hint transition-colors",
-                here ? "font-medium text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {/* Not on a phone, where a finished step is a fifth of the
+    <div className="@container/steps min-w-0">
+      <ol
+        data-slot="flow-steps"
+        aria-label="Progress"
+        className={cn("flex min-w-0 gap-3 @max-xs/steps:gap-1.5", className)}
+      >
+        {steps.map((step, index) => {
+          const done = index < current
+          const here = index === current
+          // A reading, not navigation. A completed step is not a link back:
+          // going back to the source on this flow throws the draft away — that
+          // is what Configure's own "Change source" is for, and it says so —
+          // and a progress mark that silently discards minutes of work the
+          // moment it is mistaken for a breadcrumb is the worst kind of
+          // affordance. The spine says where you are and nothing else.
+          const label = (
+            <>
+              <span
+                aria-hidden
+                className={cn(
+                  "block h-0.5 w-full rounded-sm transition-colors",
+                  done && "bg-flow-lit",
+                  here && "bg-brand",
+                  !done && !here && "bg-meter-track",
+                )}
+              />
+              <span
+                className={cn(
+                  "flex min-w-0 items-center gap-1 truncate text-hint transition-colors",
+                  long ? "@max-xs/steps:sr-only" : "@max-3xs/steps:sr-only",
+                  here ? "font-medium text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {/* Not on a phone, where a finished step is a fifth of the
                   width and the check left "Runti…": its lit rule already says
                   it is done, and the word is what names the sequence. */}
-              {done && <Check aria-hidden className="size-3 shrink-0 text-brand max-sm:hidden" />}
-              <span className="truncate">{step.label}</span>
-            </span>
-          </>
-        )
-        return (
-          <li
-            key={step.key}
-            // The current step is the one worth room on a phone; the rest
-            // keep their rule and let their name shrink.
-            className={cn("min-w-0 space-y-1.5", here ? "flex-[2]" : "flex-1")}
-            aria-current={here ? "step" : undefined}
-          >
-            {label}
-          </li>
-        )
-      })}
-    </ol>
+                {done && <Check aria-hidden className="size-3 shrink-0 text-brand max-sm:hidden" />}
+                <span className="truncate">{step.label}</span>
+              </span>
+            </>
+          )
+          return (
+            <li
+              key={step.key}
+              // The current step is the one worth room on a phone; the rest
+              // keep their rule and let their name shrink.
+              className={cn("flex min-w-0 flex-col gap-1.5", here ? "flex-[2]" : "flex-1")}
+              aria-current={here ? "step" : undefined}
+            >
+              {label}
+            </li>
+          )
+        })}
+      </ol>
+      {steps[current] && (
+        <div
+          aria-hidden
+          className={cn(
+            "mt-1.5 hidden items-baseline justify-between gap-2 text-hint",
+            long ? "@max-xs/steps:flex" : "@max-3xs/steps:flex",
+          )}
+        >
+          <span className="min-w-0 font-medium wrap-anywhere">{steps[current].label}</span>
+          <span className="shrink-0 text-muted-foreground">
+            {current + 1} of {steps.length}
+          </span>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -180,8 +200,8 @@ export function FlowSteps({
  * §2 says nothing lifts, and the reason is that forty-nine surfaces all
  * claiming the foreground is a page with no foreground. One does not have that
  * problem: a flow screen has exactly one thing being decided at a time, and
- * this is it. Its ground is a step above the card, its border is the strong
- * one, and it takes `shadow-sm` — the smallest step, and the only place
+ * this is it. Its ground sits between the page and its choices. It takes
+ * the strong edge and `shadow-sm` — the smallest step, and the only place
  * outside a popover, a dropdown and a dialog that takes any.
  *
  * **One per screen.** A second one is two foregrounds, which is none.
@@ -192,12 +212,64 @@ export function FlowPanel({ className, children, ...props }: React.ComponentProp
       data-slot="flow-panel"
       className={cn(
         "flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-strong bg-flow-surface shadow-sm",
+        // A sticky footer belongs to the page scroller. Hidden would make the panel its scroller.
+        "max-xl:has-data-[slot=sticky-flow-footer]:overflow-clip max-xl:[&_:focus-visible]:scroll-mb-(--flow-footer)",
         className,
       )}
       {...props}
     >
       {children}
     </section>
+  )
+}
+
+// The note can wrap and the Git options can open. Keep the measured space local
+// to this panel, including its nested pickers. Page scroll padding alone leaves
+// keyboard focus under the footer in WebKit.
+function measureFooter(footer: HTMLDivElement | null) {
+  const panel = footer?.closest<HTMLElement>('[data-slot="flow-panel"]')
+  if (!footer || !panel) return
+  const scroller =
+    panel.closest<HTMLElement>("[data-workspace-shell-scroll]") ?? document.documentElement
+  const viewport = window.visualViewport
+  const measure = () => {
+    const height = footer.offsetHeight
+    const available = Math.min(scroller.clientHeight, viewport?.height ?? window.innerHeight)
+    // A wrapping command bar must leave room to read and select the rows.
+    // In a narrow column keep it in flow even after a selection hides its note.
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const inline = panel.clientWidth < 16 * rem || height > 0.4 * available
+    footer.toggleAttribute("data-inline", inline)
+    panel.style.setProperty("--flow-footer", inline ? "0px" : `calc(${height}px + 0.5rem)`)
+  }
+  const observer = new ResizeObserver(measure)
+  observer.observe(footer)
+  observer.observe(panel)
+  observer.observe(scroller)
+  viewport?.addEventListener("resize", measure)
+  measure()
+  return () => {
+    viewport?.removeEventListener("resize", measure)
+    observer.disconnect()
+    panel.style.removeProperty("--flow-footer")
+  }
+}
+
+/** Keep a flow's commands or options in reach while its choices scroll below xl. */
+export function StickyFlowFooter({ className, ...props }: React.ComponentPropsWithoutRef<"div">) {
+  return (
+    <div
+      ref={measureFooter}
+      data-slot="sticky-flow-footer"
+      className={cn(
+        "shrink-0 [--flow-footer:0px] max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface max-xl:not-data-inline:sticky",
+        // Count the home indicator or open docks in the measured height while
+        // pinned. Cancel that space at the natural end of the clipped panel.
+        "max-xl:-mb-(--flow-edge) max-xl:[--flow-edge:max(var(--safe-bottom),var(--bottom-stack,0px))] max-xl:after:block max-xl:after:h-(--flow-edge)",
+        className,
+      )}
+      {...props}
+    />
   )
 }
 
@@ -219,8 +291,8 @@ export function FlowPanelHeader({
         className,
       )}
     >
-      <h2 className="min-w-0 truncate text-title font-semibold tracking-tight">{title}</h2>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      <h2 className="min-w-0 text-title font-semibold tracking-tight wrap-anywhere">{title}</h2>
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
 }
@@ -283,9 +355,9 @@ export function FlowActions({
           paragraph in a wrapping row, so a sentence long enough to crowd three
           buttons pushed the *last* of them — the command — onto a line of its
           own, under the two ways out. The note shrinks and wraps; the buttons
-          are one group that never breaks up. */}
+          stay together unless their own group is wider than the panel. */}
       {note && <p className="min-w-0 flex-1 basis-48 text-hint text-muted-foreground">{note}</p>}
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
         {secondary}
         {children}
       </div>

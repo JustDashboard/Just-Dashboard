@@ -1,7 +1,8 @@
 import type { FileEntry } from "@/lib/types"
 import { plural } from "@/lib/format"
 import type { FolderColour } from "@/components/file-icon"
-import { colourVerb, type Verb } from "@/components/files/file-actions"
+import { colourVerb } from "@/components/files/file-actions"
+import type { MenuVerb } from "@/components/verbs"
 import type { TileSize } from "@/components/files/grid-view"
 import type { FileSearchMode } from "@/components/files/quick-open"
 import {
@@ -57,40 +58,43 @@ export type VerbsContext = {
  * Named as a hook, though it holds no state, so the handlers it is given may
  * close over the manager's refs (the upload inputs) without being read in render.
  */
-export function useFileManagerVerbs(ctx: VerbsContext): { background: Verb[][]; more: Verb[][] } {
+export function useFileManagerVerbs(ctx: VerbsContext): {
+  background: MenuVerb[][]
+  more: MenuVerb[][]
+} {
   const { canWrite, here } = ctx
   const pasteLabel =
     canWrite && ctx.clipCount !== null ? `Paste ${plural(ctx.clipCount, "item")}` : null
-  const selectAllVerb: Verb = {
-    id: "select-all",
+  const selectAllVerb: MenuVerb = {
+    key: "select-all",
     label: "Select all",
-    onSelect: () => ctx.setSelected(new Set(ctx.entries.map((e) => e.path))),
+    run: () => ctx.setSelected(new Set(ctx.entries.map((e) => e.path))),
   }
-  const refreshVerb: Verb = { id: "refresh", label: "Refresh", onSelect: ctx.reload }
-  const starVerbs: Verb[] =
+  const refreshVerb: MenuVerb = { key: "refresh", label: "Refresh", run: ctx.reload }
+  const starVerbs: MenuVerb[] =
     canWrite && here && !ctx.scoped
       ? [
           {
-            id: "star",
+            key: "star",
             label: ctx.starred ? "Unstar this folder" : "Star this folder",
-            onSelect: () => ctx.toggleStar(here.path, here.name),
+            run: () => ctx.toggleStar(here.path, here.name),
           },
         ]
       : []
-  const filesVerbs: Verb[] = ctx.filesHref
-    ? [{ id: "open-in-files", label: "Open in Files", href: ctx.filesHref, internal: true }]
+  const filesVerbs: MenuVerb[] = ctx.filesHref
+    ? [{ key: "open-in-files", label: "Open in Files", href: ctx.filesHref, internal: true }]
     : []
 
-  const background: Verb[][] = [
+  const background: MenuVerb[][] = [
     canWrite
       ? [
-          { id: "new-folder", label: "New folder", onSelect: ctx.newFolder },
-          { id: "new-file", label: "New file", onSelect: ctx.newFile },
-          { id: "fetch-link", label: "From a link…", onSelect: ctx.fetchLink },
-          { id: "upload", label: "Upload files…", onSelect: ctx.uploadFiles },
+          { key: "new-folder", label: "New folder", run: ctx.newFolder },
+          { key: "new-file", label: "New file", run: ctx.newFile },
+          { key: "fetch-link", label: "From a link…", run: ctx.fetchLink },
+          { key: "upload", label: "Upload files…", run: ctx.uploadFiles },
         ]
       : [],
-    pasteLabel ? [{ id: "paste", label: pasteLabel, onSelect: ctx.paste, shortcut: "⌃V" }] : [],
+    pasteLabel ? [{ key: "paste", label: pasteLabel, run: ctx.paste, shortcut: "⌃V" }] : [],
     [{ ...selectAllVerb, shortcut: "⌃A" }, refreshVerb],
     canWrite && here
       ? [
@@ -106,72 +110,72 @@ export function useFileManagerVerbs(ctx: VerbsContext): { background: Verb[][]; 
    * holds beyond back, the path, find and New. The folder's own colour is not
    * among them because the Details pane opens on its swatches.
    */
-  const more: Verb[][] = [
+  const more: MenuVerb[][] = [
     [
-      ...(ctx.canForward ? [{ id: "forward", label: "Forward", onSelect: ctx.forward }] : []),
+      ...(ctx.canForward ? [{ key: "forward", label: "Forward", run: ctx.forward }] : []),
       ...(ctx.up
-        ? [{ id: "parent", label: "Parent folder", onSelect: () => ctx.navigate(ctx.up!) }]
+        ? [{ key: "parent", label: "Parent folder", run: () => ctx.navigate(ctx.up!) }]
         : []),
       refreshVerb,
     ],
-    [{ id: "search-inside", label: "Search inside files", onSelect: () => ctx.search("content") }],
+    [{ key: "search-inside", label: "Search inside files", run: () => ctx.search("content") }],
     canWrite
       ? [
           {
-            id: "upload",
+            key: "upload",
             label: "Upload",
             submenu: [
-              { id: "upload-files", label: "Files…", onSelect: ctx.uploadFiles },
-              { id: "upload-folder", label: "Folder…", onSelect: ctx.uploadFolder },
+              { key: "upload-files", label: "Files…", run: ctx.uploadFiles },
+              { key: "upload-folder", label: "Folder…", run: ctx.uploadFolder },
             ],
           },
-          ...(pasteLabel ? [{ id: "paste", label: pasteLabel, onSelect: ctx.paste }] : []),
+          ...(pasteLabel ? [{ key: "paste", label: pasteLabel, run: ctx.paste }] : []),
         ]
       : [],
     [
       {
-        id: "view",
+        key: "view",
         label: "View",
         submenu: [
           {
-            id: "view-list",
+            key: "view-list",
             label: "List",
             checked: ctx.view === "list",
-            onSelect: () => ctx.setView("list"),
+            run: () => ctx.setView("list"),
           },
           {
-            id: "view-grid",
+            key: "view-grid",
             label: "Tiles",
             checked: ctx.view === "grid",
-            onSelect: () => ctx.setView("grid"),
+            run: () => ctx.setView("grid"),
           },
           ...(ctx.view === "grid"
             ? (["sm", "md", "lg"] as const).map((size) => ({
-                id: `tile-${size}`,
+                key: `tile-${size}`,
                 label: `${TILE_NAMES[size]} tiles`,
                 checked: ctx.tile === size,
-                onSelect: () => ctx.setTile(size),
+                run: () => ctx.setTile(size),
               }))
             : []),
           {
-            id: "hidden",
+            key: "hidden",
             label: "Hidden files",
             checked: ctx.showHidden,
-            onSelect: () => ctx.setShowHidden(!ctx.showHidden),
+            run: () => ctx.setShowHidden(!ctx.showHidden),
           },
         ],
       },
       {
-        id: "sort",
+        key: "sort",
         label: "Sort by",
         submenu: SORT_KEYS.map((key) => ({
-          id: `sort-${key.id}`,
+          key: `sort-${key.id}`,
           label:
             ctx.sort.key === key.id
               ? `${key.label} ${ctx.sort.dir === "asc" ? "↑" : "↓"}`
               : key.label,
           checked: ctx.sort.key === key.id,
-          onSelect: () =>
+          run: () =>
             ctx.setSort({
               key: key.id,
               dir: ctx.sort.key === key.id && ctx.sort.dir === "asc" ? "desc" : "asc",
@@ -186,7 +190,7 @@ export function useFileManagerVerbs(ctx: VerbsContext): { background: Verb[][]; 
         ? [
             {
               ...colourVerb(ctx.defaultColour ?? "blue", (colour) => ctx.setDefaultColour(colour)),
-              id: "colour-all",
+              key: "colour-all",
               label: "Colour all folders",
             },
           ]

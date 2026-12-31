@@ -20,7 +20,6 @@ import type { PM2Daemon, PM2Process, ProcessRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
 import { IconAction } from "@/components/icon-action"
-import { TileTrend } from "@/components/sparkline"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
@@ -380,15 +379,6 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
                     .join(" · ")
                 : "as PM2 measures it"
           }
-          trend={
-            live && (
-              <TileTrend
-                values={reading.history.cpu}
-                color={HUE.cpu}
-                label="CPU over the last minutes"
-              />
-            )
-          }
         >
           {!live ? (
             stopped
@@ -416,15 +406,6 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
                 ? `${workers > 1 ? "fullest worker at " : ""}${percent(full, 0)} of the ${bytes(limit, 0)} PM2 restarts it at`
                 : "no restart limit"
           }
-          trend={
-            live && (
-              <TileTrend
-                values={reading.history.rss}
-                color={HUE.mem}
-                label="Resident memory over the last minutes"
-              />
-            )
-          }
         >
           {live ? (
             <span className="numeric">
@@ -447,15 +428,6 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
               : reading.io
                 ? `read ${bytes(reading.io.read)}/s · write ${bytes(reading.io.write)}/s`
                 : "measuring"
-          }
-          trend={
-            live && (
-              <TileTrend
-                values={reading.history.io}
-                color={HUE.disk}
-                label="Disk reads and writes over the last minutes"
-              />
-            )
           }
         >
           {!live ? (
@@ -511,7 +483,7 @@ function CommandBlock({ lead, rows, onTab }: PM2OverviewProps) {
       <Well className="max-h-40 text-xs leading-relaxed break-all whitespace-pre-wrap">
         <ShellWords command={command} />
       </Well>
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Script" className="font-mono break-all">
           {lead.scriptPath || "—"}
         </Detail>
@@ -555,7 +527,7 @@ function HowPM2RunsIt({ app, lead }: PM2OverviewProps) {
   const cluster = isCluster(lead)
   return (
     <Section title="How PM2 runs it">
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Mode">
           {cluster ? `Cluster of ${plural(app.instances.length, "worker")}` : "Fork, one process"}
         </Detail>
@@ -606,7 +578,7 @@ function AfterAReboot({ daemon, unsaved, onSave }: PM2OverviewProps) {
         )
       }
     >
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Boot hook">
           {daemon?.startupUnit ? (
             <Link

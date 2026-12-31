@@ -34,17 +34,10 @@ import { cn } from "@/lib/utils"
 const SHOWN = 5
 
 /**
- * A repository, read top down in the order it is asked about: what it is,
- * what changed lately and whether its checks pass, what waits on the
- * reader, whether it is on this server, and its README.
- *
- * Two columns from `lg`: the main one is the recent commits on the default
- * branch (each with how its checks stand), the open pull requests and the
- * README; beside it, About (the description and the facts that have a
- * value), the checkout on this server and the languages. Below `lg` (a
- * phone, a tablet beside the sidebar) the side column comes first, as
- * GitHub's own app puts it: what a repository is, before a README that may
- * run for screens.
+ * Recent commits and their checks lead at every width. With room for two
+ * columns, About, the checkout and the languages stand beside the commits,
+ * open pull requests and README. In one column those facts follow the
+ * commits, ahead of a README that may run for screens.
  *
  * It opened on a picture of the repository wired to its checkouts and
  * worktrees until 11 Dec 2026, and the README sat in a framed card headed by
@@ -57,9 +50,8 @@ const SHOWN = 5
  * It holds still while it is read (D11), with any repository's numbers. The
  * side column is one height before and after its reads land: About is the
  * repository's own, the checkout one row, and Languages is drawn only for a
- * repository GitHub gave a language. The main column's lists are as long as
- * the repository makes them, so it is drawn top down: each section stands
- * once the one above it has its final shape, and nothing drawn ever moves.
+ * repository GitHub gave a language. Each list takes its final height on
+ * its first answer. Keep anything below it out of the layout until then.
  * Every read starts at once, so in practice they appear together. How each
  * commit's checks stand is a mark in its row, which takes no room of its own
  * (it was a Checks section of each workflow's last run, which was there or
@@ -81,23 +73,29 @@ export function RepoOverview({
   onClone: () => void
 }) {
   const { commits, pulls, readme, runs } = useOverviewReads()
+  const commitsReady = landed(commits)
   return (
     <div
       data-slot="github-repo-overview"
-      className="grid min-w-0 gap-10 pb-6 @3xl/reading:grid-cols-[minmax(0,1fr)_18rem] @3xl/reading:gap-x-12 @5xl/reading:gap-x-16"
+      className="grid min-w-0 gap-10 pb-6 @3xl/reading:grid-cols-[minmax(0,1fr)_18rem] @3xl/reading:grid-rows-[auto_1fr] @3xl/reading:gap-x-12 @5xl/reading:gap-x-16"
     >
+      <RecentCommits read={commits} runs={runs.data?.runs} />
       <RepoAbout
         checkouts={checkouts}
         checkoutsLoading={checkoutsLoading}
         checkoutsFailed={checkoutsFailed}
         onClone={onClone}
-        className="@3xl/reading:col-start-2 @3xl/reading:row-start-1"
+        className={cn(
+          "@3xl/reading:col-start-2 @3xl/reading:row-span-2 @3xl/reading:row-start-1",
+          !commitsReady && "@max-3xl/reading:hidden",
+        )}
       />
-      <div className="flex min-w-0 flex-col gap-10 @3xl/reading:col-start-1 @3xl/reading:row-start-1">
-        <RecentCommits read={commits} runs={runs.data?.runs} />
-        {landed(commits) && <OpenPulls read={pulls} />}
-        {landed(commits) && landed(pulls) && <Readme read={readme} />}
-      </div>
+      {commitsReady && (
+        <div className="flex min-w-0 flex-col gap-10">
+          <OpenPulls read={pulls} />
+          {landed(pulls) && <Readme read={readme} />}
+        </div>
+      )}
     </div>
   )
 }
@@ -233,9 +231,9 @@ function CommitRow({
           href={commit.htmlUrl}
           rel="noopener noreferrer"
           title={commit.message}
-          className="block truncate rounded-sm text-body leading-5 font-medium focus-ring hover:underline"
+          className="hit-area block rounded-sm text-body leading-5 font-medium focus-ring hover:underline"
         >
-          {subject}
+          <span className="block truncate">{subject}</span>
         </a>
         <span className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
           <span className="truncate">{who}</span>
@@ -258,7 +256,7 @@ function CommitRow({
             title={checks.says}
             aria-label={`Checks: ${checks.says}`}
             data-slot="github-commit-checks"
-            className="rounded-sm text-hint focus-ring hover:text-foreground"
+            className="hit-area rounded-sm text-hint focus-ring hover:text-foreground"
           >
             <Status tone={CHECK_DOT[checks.tone]} label={checks.word} />
           </Link>

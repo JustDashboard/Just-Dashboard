@@ -9,7 +9,7 @@ Its siblings are `/databases/new`, a database's Connect, adding a Remote Desktop
 system account.
 
 **Components:** `Page register="flow"`; `FlowHeader`, `FlowSteps`, `FlowPanel`, `FlowPanelHeader`,
-`FlowPanelBody`, `FlowActions` (`components/flow.tsx`); `ChoiceGrid` and `ChoiceCard` for kinds
+`FlowPanelBody`, `FlowActions`, `StickyFlowFooter` (`components/flow.tsx`); `ChoiceGrid` and `ChoiceCard` for kinds
 ([`../components/choice-card.md`](../components/choice-card.md)); `ChoiceList` and `ChoiceRow` for
 instances ([`../components/card-row.md`](../components/card-row.md)); the form kit
 ([`../components/forms.md`](../components/forms.md)). Which pages are flows is in
@@ -21,13 +21,26 @@ outcome in one sentence, the page is a reading page.
 1. **The head** (`FlowHeader`): the way out to the list the new thing will join (`back`), the
    question as the `h1`, the shortcuts' `?` at the end (`actions`), and the spine (`steps`).
 2. **The spine** (`FlowSteps`): the steps of the state machine underneath, as segments of a rule
-   with their names. Not numbered circles.
+   with their names. When the names no longer fit, show the current name and position under the
+   segments. The ordered list still exposes every name and marks the current step.
 3. **The one focused surface** (`FlowPanel`): the thing being decided on this screen. It is the
    only surface that takes depth, and there is one a screen.
 4. **Supporting facts** beside or under it, as plain panels: what was chosen so far, what the
    server found.
 5. **The foot** (`FlowActions`): one brand-faced command that advances, the ways out before it,
    quieter, and a note where the command's word does not say what it is about to do.
+   When a long list has commands or options that apply to the selection, wrap them in
+   `StickyFlowFooter` inside the same `FlowPanel`. Keep it inside the list's section if the filter
+   above must stay clear, as in Git and Docker. Below `xl` it sticks to that section's lower edge.
+   The footer lifts its commands above the home indicator or open docks. Its measured height
+   includes that space so keyboard focus stays clear even when a note wraps or clone options
+   expand. At the end of the panel the extra space falls outside the clipped edge. If the panel
+   is narrower than 16rem or the footer takes more than 40% of the available height, it scrolls
+   with the list and reserves no extra space.
+   Check focus and taps in both orientations, with ordinary and enlarged text.
+   For a short form use `FlowActions` on its own. `Page register="flow"` keeps the last
+   command above open docks, both when the whole page scrolls and when a wide screen
+   gives each column its own scroller.
 
 ## Skeleton
 
@@ -91,7 +104,8 @@ spine cannot drift from what the server thinks is happening.
 ## The phone
 
 Below `xl` the columns stack and the page scrolls as any page does: a phone is not a window to
-hold. The spine keeps its segments and shows the current step's name. A strip of sources runs to
+hold. Below 20rem for four or more steps and 16rem otherwise, the spine gives the current name
+and position a full line. A strip of sources runs to
 the screen's edge and scrolls sideways (`ChipStrip`). A grid of kinds is one column, each card one
 height. The command is the full width at the foot of the surface.
 
@@ -130,7 +144,9 @@ height. The command is the full width at the foot of the surface.
 3. **Draw the spine.** Take the steps for `FlowSteps` from the flow the reader follows. On
    `/deploy/new` these are Source → Project → Runtime → Variables → Review. Detection can take
    the reader straight to the first unresolved step. A standalone database follows its own
-   sequence of Engine → Settings → Create → Ready.
+   sequence of Engine → Settings → Create → Ready. In both database setup flows, keep Create
+   current while retrying a connection to a container that has started. Settings are read-only
+   at that point.
 4. **Pick the one focused surface.** The thing being decided on this screen becomes a `FlowPanel`.
    Everything else on the page stays a `Panel plain` — supporting facts do not get depth, and a
    second `FlowPanel` is the pass failing.

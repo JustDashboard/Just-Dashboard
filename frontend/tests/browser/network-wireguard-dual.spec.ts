@@ -144,9 +144,13 @@ test("a later VPN failure retains dated family evidence without a live halo", as
       timeout: 15_000,
     },
   )
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Last successful read" }).locator("time"),
-  ).toBeVisible()
+  const time = page.getByRole("alert").filter({ hasText: "Last successful read" }).locator("time")
+  await expect(time).toBeVisible()
+  // The age keeps ticking visually. Only the fixed timestamp belongs to the alert.
+  await expect(time.locator("[aria-hidden=true]")).toBeVisible()
+  const stamp = await time.getAttribute("title")
+  expect(stamp).toBeTruthy()
+  await expect(time.locator("span:not([aria-hidden])")).toHaveText(stamp!)
   await expect(page.getByLabel("wg0 address family evidence", { exact: true })).toContainText(
     "wan6",
   )

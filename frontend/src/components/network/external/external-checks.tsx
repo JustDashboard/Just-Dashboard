@@ -43,7 +43,7 @@ const STATUS_WORD: Record<ExternalCheck["status"], string> = {
 }
 
 /**
- * Every check kept, newest first, one line each: which source, which
+ * Every check kept, newest first, one row each: which source, which
  * service, how the check stands and what each stage measured. A stage the
  * agent did not report reads "Unknown" — never "Failed" — because a check
  * that expired or was cancelled measured nothing.
@@ -165,12 +165,16 @@ export function ExternalChecks({
               })}
             </TableBody>
           </Table>
-          {/* A phone keeps every check as two lines of one height: who and how
-              it stands, then what each stage measured. */}
-          <ul aria-label="Checks" className="divide-y divide-hairline md:hidden">
+          {/* The service has its own line so checks from the same source
+              keep their family and port. The time sits beside the stages. */}
+          <ul
+            aria-label="Checks"
+            data-slot="external-checks"
+            className="@container/checks divide-y divide-hairline md:hidden"
+          >
             {loading &&
               [0, 1, 2].map((i) => (
-                <li key={i} aria-hidden className="flex h-16 items-center px-4">
+                <li key={i} aria-hidden className="flex h-18 items-center px-4">
                   <Skeleton className="h-3.5 w-2/3" />
                 </li>
               ))}
@@ -180,28 +184,39 @@ export function ExternalChecks({
                 <li
                   key={check.id}
                   data-state={selected?.id === check.id ? "selected" : undefined}
-                  className="flex h-16 items-center gap-3 px-4 data-[state=selected]:bg-accent"
+                  className="flex h-18 items-center gap-3 px-4 data-[state=selected]:bg-accent @max-3xs/checks:h-auto @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <button
-                        type="button"
-                        aria-pressed={selected?.id === check.id}
-                        onClick={() => onSelect(check.id)}
-                        className="min-w-0 truncate rounded-sm text-body font-medium focus-ring"
-                      >
+                  <button
+                    type="button"
+                    aria-pressed={selected?.id === check.id}
+                    onClick={() => onSelect(check.id)}
+                    className="h-full min-w-0 flex-1 space-y-1 rounded-sm text-left focus-ring-inset"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                      <span className="min-w-0 truncate text-body font-medium @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
                         {name}
-                      </button>
-                      <CheckState check={check} className="ml-auto shrink-0" />
-                    </div>
-                    <p className="flex min-w-0 items-center gap-2 text-hint">
-                      <span className="min-w-0 truncate font-mono text-muted-foreground">
-                        {checkTarget(check, vantages) ?? "Unknown target"} ·{" "}
+                      </span>
+                      <CheckState check={check} className="ml-auto shrink-0 @max-3xs/checks:ml-0" />
+                    </span>
+                    <span className="flex min-w-0 items-center gap-2 font-mono text-hint text-muted-foreground @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                      <span className="min-w-0 truncate @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
+                        {checkTarget(check, vantages) ?? "Unknown target"}
+                      </span>
+                      <span className="ml-auto shrink-0 whitespace-nowrap @max-3xs/checks:ml-0">
                         {familyWord(check.request.family)} · {check.request.port}
                       </span>
+                    </span>
+                    <span className="flex flex-wrap items-center justify-between gap-1 text-hint">
+                      <time
+                        dateTime={checkTime(check)}
+                        title={calendarTime(checkTime(check))}
+                        className="numeric text-muted-foreground"
+                      >
+                        {relativeTime(checkTime(check))}
+                      </time>
                       {/* The three stages by name, in the colour of what each
-                          measured; the words are the reading under the list. */}
-                      <span className="ml-auto flex shrink-0 gap-2 font-mono">
+                          measured. The full words are on the selected result. */}
+                      <span className="flex shrink-0 gap-2 font-mono">
                         {STAGES.map((stage) => (
                           <span
                             key={stage}
@@ -212,11 +227,11 @@ export function ExternalChecks({
                           </span>
                         ))}
                       </span>
-                    </p>
-                  </div>
+                    </span>
+                  </button>
                   {/* A slot of one width whether the row has verbs or not, so
                       every state word ends on the same edge. */}
-                  <span className="flex w-8 shrink-0 justify-end">
+                  <span className="flex w-11 shrink-0 justify-end @max-3xs/checks:compact-toolbar [&_button]:size-11">
                     <CheckVerbs
                       check={check}
                       name={name}
@@ -262,7 +277,11 @@ function CheckState({ check, className }: { check: ExternalCheck; className?: st
       }
       className={className}
     >
-      <Status tone={outcome.tone} label={word[0].toUpperCase() + word.slice(1)} />
+      <Status
+        tone={outcome.tone}
+        label={word[0].toUpperCase() + word.slice(1)}
+        className="@max-3xs/checks:whitespace-normal"
+      />
     </span>
   )
 }
@@ -323,7 +342,7 @@ function CheckVerbs({
     <VerbActions
       dim
       verbs={verbs}
-      menuLabel={`Actions for ${name}'s check`}
+      menuLabel={`Actions for ${name}'s check · ${familyWord(check.request.family)} · port ${check.request.port} · ${calendarTime(checkTime(check))}`}
       className="justify-end"
     />
   )
@@ -360,7 +379,7 @@ export function CheckReading({
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-hint text-muted-foreground">
           <span>
             {familyWord(check.request.family)} · TCP {check.request.port}
-            {check.request.tls ? " · TLS verified" : ""}
+            {check.request.tls ? " · TLS requested" : ""}
           </span>
           <span>
             {STATUS_WORD[check.status]} · {result ? "agent reported" : "no accepted measurement"}
@@ -370,55 +389,56 @@ export function CheckReading({
           <span>Received {calendarTime(check.completedAt)}</span>
         </p>
         {result ? (
-          <>
-            <p className="font-mono text-body break-all">
-              {result.sourceAddress || "Source unknown"} →{" "}
-              {result.address || "No connected destination"}:{check.request.port}
-            </p>
-            <dl className="divide-y divide-hairline border-y border-hairline">
-              {result.stages.map((stage) => {
-                const reading = stageReading(check, stage.name)
-                return (
-                  <div
-                    key={stage.name}
-                    className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-body sm:grid-cols-[3rem_9rem_7rem_minmax(0,1fr)]"
-                  >
-                    <dt className="font-mono text-hint text-muted-foreground">
-                      {stage.name.toUpperCase()}
-                    </dt>
-                    <dd className={cn("truncate", stageTone(check, stage.name), "text-body")}>
-                      {reading.label}
-                    </dd>
-                    <dd className="text-hint text-muted-foreground">
-                      {stage.basis} · {stage.durationMs} ms
-                    </dd>
-                    <dd
-                      className="text-hint text-muted-foreground max-sm:col-span-3 sm:truncate"
-                      title={stage.detail}
-                    >
-                      {stage.detail}
-                    </dd>
-                  </div>
-                )
-              })}
-            </dl>
-            {result.certificate && (
-              <p className="font-mono text-hint break-all text-muted-foreground">
-                TLS certificate SHA256: {result.certificate.sha256}
-              </p>
-            )}
-            {result.limitations.map((limit, i) => (
-              <p key={i} className="text-hint text-muted-foreground">
-                {limit}
-              </p>
-            ))}
-          </>
+          <p className="font-mono text-body break-all">
+            {result.sourceAddress || "Source unknown"} →{" "}
+            {result.address || "No connected destination"}:{check.request.port}
+          </p>
         ) : (
           <p className="text-body text-muted-foreground">
             No accepted measurement. Queue, expiry or cancellation states do not establish service
             reachability.
           </p>
         )}
+        <dl className="divide-y divide-hairline">
+          {STAGES.map((name) => {
+            const stage = result?.stages.find((item) => item.name === name)
+            const reading = stageReading(check, name)
+            return (
+              <div
+                key={name}
+                className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-body sm:grid-cols-[3rem_9rem_7rem_minmax(0,1fr)]"
+              >
+                <dt className="font-mono text-hint text-muted-foreground">{name.toUpperCase()}</dt>
+                <dd className={cn("wrap-anywhere", stageTone(check, name), "text-body")}>
+                  {reading.label}
+                </dd>
+                {stage && (
+                  <>
+                    <dd className="text-hint text-muted-foreground">
+                      {stage.basis} · {stage.durationMs} ms
+                    </dd>
+                    <dd
+                      className="text-hint wrap-anywhere text-muted-foreground max-sm:col-span-3 sm:truncate"
+                      title={stage.detail}
+                    >
+                      {stage.detail}
+                    </dd>
+                  </>
+                )}
+              </div>
+            )
+          })}
+        </dl>
+        {result?.certificate && (
+          <p className="font-mono text-hint break-all text-muted-foreground">
+            TLS certificate SHA256: {result.certificate.sha256}
+          </p>
+        )}
+        {result?.limitations.map((limit, i) => (
+          <p key={i} className="text-hint text-muted-foreground">
+            {limit}
+          </p>
+        ))}
       </PanelBody>
     </Panel>
   )

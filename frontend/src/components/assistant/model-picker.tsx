@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { ProductGlyph } from "@/components/product-logo"
 import { LoadingLine } from "@/components/assistant/loading-line"
+import { Button } from "@/components/ui/button"
 import {
   Command,
   CommandEmpty,
@@ -100,7 +101,7 @@ export function ModelPicker({
     return (
       <span
         className={cn(
-          "inline-flex h-7 max-w-52 items-center gap-1.5 px-2 text-hint text-muted-foreground",
+          "inline-flex h-7 max-w-52 min-w-0 items-center gap-1.5 px-2 text-hint text-muted-foreground",
           className,
         )}
       >
@@ -112,19 +113,21 @@ export function ModelPicker({
   return (
     <Popover open={open} onOpenChange={(next) => void opened(next)}>
       <PopoverTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           data-slot="model-picker"
           aria-label={`Model: ${label}`}
           className={cn(
-            "inline-flex h-7 max-w-52 min-w-0 items-center gap-1.5 rounded-md px-2 text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground",
+            "max-w-52 min-w-0 shrink text-hint text-muted-foreground hover:text-foreground pointer-coarse:min-w-10",
             className,
           )}
         >
           {glyph}
           <span className="truncate">{label}</span>
           <ChevronDown aria-hidden className="size-3 shrink-0" />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-0">
         <Command>

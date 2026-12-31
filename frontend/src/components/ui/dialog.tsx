@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { OVERLAY_CLOSE, OVERLAY_GROUND } from "@/components/ui/overlay-styles"
 import { usePortalContainer } from "@/lib/portal-container"
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -38,24 +39,6 @@ function DialogOverlay({
     />
   )
 }
-
-/**
- * The close button: a 40px target on a touch screen and 32px under a pointer,
- * centred on the 43px title strip `Modal` draws — it was a bare 16px glyph,
- * the smallest thing to hit on a surface whose fields are 44px. It answers the
- * pointer with a wash, as every control with no face of its own does (§2),
- * rather than an opacity step. `ui/sheet.tsx` draws this one too: one class,
- * so the two strips cannot drift apart on where their cross sits.
- */
-export const OVERLAY_CLOSE =
-  "absolute top-0.5 right-1 flex size-10 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none sm:top-1.5 sm:right-2 sm:size-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-
-/**
- * The dim ground under every overlay that takes the page — dialog and sheet —
- * fading on the overlay duration (`--duration-base`).
- */
-export const OVERLAY_GROUND =
-  "fixed inset-0 z-overlay bg-black/50 duration-base data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
 
 /**
  * The dialog is `fixed` and centred, so content taller than the window hangs

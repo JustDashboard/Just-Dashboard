@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -16,6 +17,7 @@ import {
   ChevronDoubleDown,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   CodeWrap,
   Copy,
@@ -56,11 +58,13 @@ import type { LogFilterState } from "@/components/logs/types"
 import { PaneFooter } from "@/components/panel"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { ToolbarToggle, logSegment } from "./toolbar-toggle"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -136,6 +140,8 @@ const COLUMN_WIDTH: Partial<Record<LogFieldKind, string>> = {
  */
 export function LogConsole({
   stateKey,
+  phone,
+  short,
   lines,
   filter,
   className,
@@ -159,6 +165,10 @@ export function LogConsole({
   renderDetail,
 }: {
   stateKey?: string
+  /** The logs page's phone pane keeps its controls in one row. */
+  phone?: boolean
+  /** A short workbench keeps its readings and Jump beside the stream state. */
+  short?: boolean
   lines: LogLine[]
   filter: LogFilterState
   className?: string
@@ -230,15 +240,20 @@ export function LogConsole({
     if (following && lines.length > 0) toBottom()
   }, [lines, following, toBottom])
 
+  // The pane can change height without receiving a new line. Keep the
+  // last line clear of the bar only while the reader is following it.
+  const resized = useEffectEvent((el: HTMLDivElement) => {
+    el.style.setProperty("--console-w", `${el.clientWidth}px`)
+    if (following && lines.length > 0) toBottom()
+  })
+
   // The opened line's detail is as wide as the pane, not as the longest line:
   // unwrapped, the lines block is as wide as its widest line and a detail
   // inside it would be too.
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const observer = new ResizeObserver(() => {
-      el.style.setProperty("--console-w", `${el.clientWidth}px`)
-    })
+    const observer = new ResizeObserver(() => resized(el))
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
@@ -420,41 +435,92 @@ export function LogConsole({
     }
   }
 
+  const jump = !following && lines.length > 0 && (
+    <button
+      type="button"
+      className={cn(
+        "flex items-center justify-center gap-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground",
+        short ? "size-11 shrink-0" : "border-t border-hairline py-1.5",
+        phone && "min-h-11",
+      )}
+      onClick={() => {
+        setFollowing(true)
+        toBottom()
+      }}
+    >
+      <ChevronDoubleDown className={short ? "size-4" : "size-3"} />
+      <span className={short ? "sr-only" : undefined}>Jump to the end</span>
+      {held > 0 && !short && <span className="numeric">· {grouped(held)} held</span>}
+    </button>
+  )
+  const summary = (
+    <PaneFooter
+      className={cn(
+        "gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground",
+        short && "mt-0 min-h-0 shrink-0 flex-nowrap border-0 bg-transparent py-0 whitespace-nowrap",
+      )}
+    >
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {status}
+        <span className="numeric whitespace-nowrap">{plural(lines.length, "line")}</span>
+      </span>
+      {footer}
+    </PaneFooter>
+  )
+
   return (
     <div
       className={cn(
-        "@container flex min-h-0 min-w-0 flex-1 flex-col",
-        stack && "min-h-48",
+        "@container flex min-h-0 min-w-0 flex-1 flex-col @max-3xs/logs:min-h-[min(57svh,14rem)]",
+        stack && !short && "min-h-48",
         className,
       )}
     >
-      {/* One row that scrolls sideways rather than wrapping: on a phone the
-          chips are the thing to reach, and two more rows of chrome above the
-          lines were two more rows of lines lost. The chips scroll and the
-          toggles stay: in a sheet's narrow column the chips pushed Wrap off
-          the end. In a narrow pane the switches for how the lines are drawn
-          are one menu, View: seven buttons left the chips room for one. */}
-      <div className="flex min-h-9 shrink-0 items-center gap-1 border-b border-hairline px-2 py-1">
+      {/* In a phone pane the status, reconnect and search arrows all stay
+          reachable, even with a filter. Copy and Clear join the View menu. */}
+      <div
+        className={cn(
+          "scroll-affordance flex shrink-0 items-center border-b border-hairline px-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+          phone ? "min-h-11" : "min-h-9 gap-1 py-1",
+        )}
+      >
         {filter.q && (
           <>
             <Button
               size="xs"
               variant="ghost"
+              aria-label="Previous match"
+              className={phone ? "size-11" : undefined}
               disabled={!matches.length}
               onClick={() => matchBy(-1)}
             >
-              Previous match
+              {phone ? <ChevronUp className="size-4" /> : "Previous match"}
             </Button>
-            <Button size="xs" variant="ghost" disabled={!matches.length} onClick={() => matchBy(1)}>
-              Next match
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label="Next match"
+              className={phone ? "size-11" : undefined}
+              disabled={!matches.length}
+              onClick={() => matchBy(1)}
+            >
+              {phone ? <ChevronDown className="size-4" /> : "Next match"}
             </Button>
           </>
         )}
-        <div className="scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto [&::-webkit-scrollbar]:hidden">
+        <div
+          className={cn(
+            "scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto @max-3xs/logs:flex-none @max-3xs/logs:overflow-visible [&::-webkit-scrollbar]:hidden",
+            phone && "order-first",
+          )}
+        >
           {leading}
+          {short && summary}
         </div>
+        {short && jump}
         {onPausedChange && (
           <ToolbarToggle
+            phone={phone}
             active={paused}
             onClick={() => onPausedChange(!paused)}
             icon={paused ? Play : Pause}
@@ -467,59 +533,15 @@ export function LogConsole({
             }
           />
         )}
-        <ViewMenu
+        <ViewControls
           wrap={wrap}
           time={time}
           highlight={highlight}
           dedupe={collapseRepeats ? dedupe : undefined}
-          className="@md:hidden"
+          phone={phone}
+          onCopy={copyAll}
+          onClear={onClear}
         />
-        {/* How the lines are drawn is one group with one edge, each switch a
-            segment that fills while it is on; the commands after it are
-            glyphs. A row of loose buttons where some had a ground and some
-            did not read as four different kinds of control. */}
-        <div
-          role="group"
-          aria-label="How the lines are drawn"
-          className="flex h-7 shrink-0 items-stretch divide-x divide-input overflow-hidden rounded-md border border-input @max-md:hidden"
-        >
-          <ToolbarToggle
-            grouped
-            active={wrap}
-            onClick={() => setLogView({ wrap: !wrap })}
-            icon={CodeWrap}
-            label="Wrap"
-            hint="Wrap long lines instead of scrolling sideways"
-          />
-          <TimeMenu time={time} />
-          <ToolbarToggle
-            grouped
-            active={highlight}
-            onClick={() => setLogView({ highlight: !highlight })}
-            icon={BlendMode}
-            label="Colour"
-            hint={COLOUR_HINT}
-          />
-          {collapseRepeats && (
-            <ToolbarToggle
-              grouped
-              active={dedupe}
-              onClick={() => setLogView({ dedupe: !dedupe })}
-              icon={Layers}
-              label="Repeats"
-              hint={REPEATS_HINT}
-            />
-          )}
-        </div>
-        <ToolbarToggle
-          onClick={copyAll}
-          icon={Copy}
-          label="Copy"
-          hint="Copy every line in this pane. Open a line to copy just that one."
-        />
-        {onClear && (
-          <ToolbarToggle onClick={onClear} icon={Backspace} label="Clear" hint="Empty the pane" />
-        )}
       </div>
 
       <div
@@ -545,7 +567,10 @@ export function LogConsole({
         ) : (
           // Keyed on arrival so the block rises once when the first lines
           // land and then holds still while the tail appends to it.
-          <div key="lines" className={cn("animate-rise py-1.5", !wrap && "w-max min-w-full")}>
+          <div
+            key="lines"
+            className={cn("animate-rise", !phone && "py-1.5", !wrap && "w-max min-w-full")}
+          >
             {rows.map((row) => {
               if (row.kind === "divider") {
                 return <Divider key={row.key} line={row.line} label={row.label} time={time} />
@@ -556,7 +581,9 @@ export function LogConsole({
                     key={row.key}
                     type="button"
                     onClick={() => toggleFold(row.head)}
-                    className="flex w-full items-center gap-1.5 py-px pr-4 pl-6 text-left text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
+                    // Match the positioned log lines so the preceding line
+                    // cannot take the top pixel of a tap at a fractional edge.
+                    className="relative flex min-h-6 w-full items-center gap-1.5 py-px pr-4 pl-6 text-left text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground pointer-coarse:min-h-11"
                   >
                     <ChevronRight
                       aria-hidden
@@ -581,6 +608,7 @@ export function LogConsole({
                   showLineNumbers={showLineNumbers}
                   showFile={showFile}
                   showSource={showSource}
+                  phone={phone}
                   wrap={wrap}
                   highlight={highlight}
                   hostname={hostname}
@@ -597,27 +625,8 @@ export function LogConsole({
         )}
       </div>
 
-      {!following && lines.length > 0 && (
-        <button
-          className="flex items-center justify-center gap-1.5 border-t border-hairline py-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
-          onClick={() => {
-            setFollowing(true)
-            toBottom()
-          }}
-        >
-          <ChevronDoubleDown className="size-3" />
-          Jump to the end
-          {held > 0 && <span className="numeric">· {grouped(held)} held</span>}
-        </button>
-      )}
-
-      <PaneFooter className="gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          {status}
-          <span className="numeric whitespace-nowrap">{plural(lines.length, "line")}</span>
-        </span>
-        {footer}
-      </PaneFooter>
+      {!short && jump}
+      {!short && summary}
     </div>
   )
 }
@@ -669,7 +678,7 @@ function Divider({ line, label, time }: { line: LogLine; label: string; time: Lo
       <span aria-hidden className="h-px w-3 shrink-0 bg-hairline" />
       <span className="shrink-0 font-medium">{label}</span>
       {name && (
-        <span className="max-w-60 shrink-0 truncate" style={laneStyle(name)}>
+        <span className="max-w-60 shrink-0 truncate @max-md:shrink" style={laneStyle(name)}>
           {name}
         </span>
       )}
@@ -685,6 +694,7 @@ function Divider({ line, label, time }: { line: LogLine; label: string; time: Lo
 
 type LineProps = {
   line: LogLine
+  phone?: boolean
   rowKey?: number
   placeKey?: string
   open?: boolean
@@ -730,6 +740,7 @@ type LineProps = {
  */
 export const LogRow = memo(function LogRow({
   line,
+  phone,
   rowKey,
   placeKey,
   open,
@@ -769,7 +780,9 @@ export const LogRow = memo(function LogRow({
   // come before the message puts the message on a line of its own under
   // them, where it starts at the edge rather than past it; the lines of a
   // record under its head keep only their text.
-  const stack = Boolean(eventColumn) || Boolean(showSource)
+  const stack = Boolean(
+    eventColumn || showSource || (phone && wrap && ((showTime && line.timestamp) || level)),
+  )
   const beside = stack && cont ? "@max-md:hidden" : undefined
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a line is pressed by the pointer and walked by the keyboard: the console above takes the arrows and Enter
@@ -782,6 +795,7 @@ export const LogRow = memo(function LogRow({
       className={cn(
         "relative flex items-start gap-x-3 py-px pr-4 pl-3.5 transition-colors [contain-intrinsic-size:auto_20px] [content-visibility:auto]",
         stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-2.5",
+        phone && !cont && "min-h-11 border-t border-hairline py-1 first:border-t-0",
         onPress ? "cursor-pointer focus-ring-inset" : "cursor-default",
         loud && "bg-wash-danger",
         warned && "bg-wash-warning",
@@ -799,7 +813,12 @@ export const LogRow = memo(function LogRow({
       {showTime && (
         <span
           title={line.timestamp ? timestamp(line.timestamp) : undefined}
-          className={cn("numeric shrink-0 text-faint select-none", TIME_WIDTH[time], beside)}
+          className={cn(
+            "numeric shrink-0 text-faint select-none",
+            TIME_WIDTH[time],
+            beside,
+            phone && !line.timestamp && "hidden",
+          )}
         >
           {/* A record's lines share its head's moment; the time down each of
               them made a Postgres error with its DETAIL read as three. */}
@@ -813,7 +832,12 @@ export const LogRow = memo(function LogRow({
           as the edge and the wash. Coloured, it is a word at the line's own
           size; a 10px tag beside 12px text was the quietest thing on the row. */}
       <span
-        className={cn("flex shrink-0 select-none", !eventColumn && "w-10", beside)}
+        className={cn(
+          "flex shrink-0 select-none",
+          !eventColumn && "w-10",
+          beside,
+          phone && !event && !LEVEL_MARK[level] && "hidden",
+        )}
         style={eventColumn ? { width: `${eventColumn}ch` } : undefined}
       >
         {cont ? null : event ? (
@@ -929,25 +953,76 @@ const COLOUR_HINT =
   "Colour each line by what is in it, and show structured lines as their message and fields. Off shows every line exactly as written."
 const REPEATS_HINT = "Collapse a run of identical lines into one with its count"
 
-/**
- * How the lines are drawn — wrapped, coloured, repeats collapsed, the time's
- * reading — as one menu, for a pane too narrow for a switch each. Each item
- * keeps the switch's name.
- */
-function ViewMenu({
-  wrap,
-  time,
-  highlight,
-  dedupe,
-  className,
-}: {
+type ViewControlsProps = {
   wrap: boolean
   time: LogTime
   highlight: boolean
   /** Absent where repeats never collapse: History. */
   dedupe?: boolean
-  className?: string
-}) {
+  phone?: boolean
+  onClear?: () => void
+  onCopy: () => void
+}
+
+function ViewControls(props: ViewControlsProps) {
+  const { wrap, time, highlight, dedupe, onClear, onCopy } = props
+  if (props.phone) return <ViewMenu {...props} />
+  return (
+    <>
+      <ViewMenu {...props} />
+      {/* Group view settings separately from the commands that follow. */}
+      <div
+        role="group"
+        aria-label="How the lines are drawn"
+        className="flex h-7 shrink-0 items-stretch divide-x divide-input overflow-hidden rounded-md border border-input @max-md:hidden pointer-coarse:h-11"
+      >
+        <ToolbarToggle
+          grouped
+          active={wrap}
+          onClick={() => setLogView({ wrap: !wrap })}
+          icon={CodeWrap}
+          label="Wrap"
+          hint="Wrap long lines instead of scrolling sideways"
+        />
+        <TimeMenu time={time} />
+        <ToolbarToggle
+          grouped
+          active={highlight}
+          onClick={() => setLogView({ highlight: !highlight })}
+          icon={BlendMode}
+          label="Colour"
+          hint={COLOUR_HINT}
+        />
+        {dedupe !== undefined && (
+          <ToolbarToggle
+            grouped
+            active={dedupe}
+            onClick={() => setLogView({ dedupe: !dedupe })}
+            icon={Layers}
+            label="Repeats"
+            hint={REPEATS_HINT}
+          />
+        )}
+      </div>
+      <ToolbarToggle
+        onClick={onCopy}
+        icon={Copy}
+        label="Copy"
+        hint="Copy every line in this pane. Open a line to copy just that one."
+      />
+      {onClear && (
+        <ToolbarToggle onClick={onClear} icon={Backspace} label="Clear" hint="Empty the pane" />
+      )}
+    </>
+  )
+}
+
+/**
+ * How the lines are drawn — wrapped, coloured, repeats collapsed, the time's
+ * reading — as one menu, for a pane too narrow for a switch each. Each item
+ * keeps the switch's name.
+ */
+function ViewMenu({ wrap, time, highlight, dedupe, phone, onCopy, onClear }: ViewControlsProps) {
   return (
     <DropdownMenu>
       <Tooltip>
@@ -956,16 +1031,26 @@ function ViewMenu({
             <Button
               size="sm"
               variant="ghost"
-              className={cn("h-7 shrink-0 gap-1.5 px-2 text-xs", className)}
+              className={cn(
+                "shrink-0 gap-1.5 px-2 text-xs",
+                phone ? "size-11" : "h-7 @md:hidden pointer-coarse:size-11",
+              )}
               aria-label="View"
             >
-              <SettingsSliders className="size-3" />
+              <SettingsSliders className={phone ? "size-4" : "size-3"} />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent>How the lines are drawn</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent align="end" className="[--menu-min:--spacing(48)]">
+        {phone && (
+          <>
+            <DropdownMenuItem onSelect={onCopy}>Copy all lines</DropdownMenuItem>
+            {onClear && <DropdownMenuItem onSelect={onClear}>Clear lines</DropdownMenuItem>}
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuCheckboxItem
           checked={wrap}
           onCheckedChange={(checked) => setLogView({ wrap: checked })}
@@ -989,17 +1074,7 @@ function ViewMenu({
           </DropdownMenuCheckboxItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>Time</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={time}
-          onValueChange={(value) => setLogView({ time: value as LogTime })}
-        >
-          {LOG_TIMES.map((mode) => (
-            <DropdownMenuRadioItem key={mode.id} value={mode.id}>
-              {mode.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        <TimeChoices time={time} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -1015,11 +1090,7 @@ function TimeMenu({ time }: { time: LogTime }) {
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Time"
-              className={cn(SEGMENT, time !== "off" ? SEGMENT_ON : SEGMENT_OFF)}
-            >
+            <button type="button" aria-label="Time" className={logSegment(time !== "off")}>
               <Clock className="size-3" />
               <span className="hidden @3xl:inline">Time</span>
               <ChevronDown aria-hidden className="size-3 opacity-60" />
@@ -1028,86 +1099,27 @@ function TimeMenu({ time }: { time: LogTime }) {
         </TooltipTrigger>
         <TooltipContent>How the time each line was written is shown</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-44">
-        <DropdownMenuLabel>Time</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={time}
-          onValueChange={(value) => setLogView({ time: value as LogTime })}
-        >
-          {LOG_TIMES.map((mode) => (
-            <DropdownMenuRadioItem key={mode.id} value={mode.id}>
-              {mode.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+      <DropdownMenuContent align="end" className="[--menu-min:--spacing(44)]">
+        <TimeChoices time={time} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-const SEGMENT =
-  "inline-flex shrink-0 items-center gap-1.5 px-2 text-xs transition-colors focus-ring-inset"
-const SEGMENT_ON = "bg-accent text-foreground"
-const SEGMENT_OFF = "text-muted-foreground hover:bg-accent hover:text-foreground"
-
-/**
- * A switch or a command on the strip above the lines. A switch is a segment
- * of the view group (`grouped`), filled while on; a command — Copy, Clear,
- * Pause — is a glyph with no ground of its own. The word appears once the
- * pane is wide enough for all of them; below that the glyph, the tooltip and
- * the accessible name carry it.
- */
-function ToolbarToggle({
-  active,
-  grouped,
-  onClick,
-  icon: Icon,
-  label,
-  hint,
-  extra,
-}: {
-  active?: boolean
-  grouped?: boolean
-  onClick: () => void
-  icon: React.ComponentType<{ className?: string }>
-  label: string
-  hint: string
-  /** A reading that stays visible at every width — the held count. */
-  extra?: React.ReactNode
-}) {
+function TimeChoices({ time }: { time: LogTime }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {grouped ? (
-          <button
-            type="button"
-            aria-label={label}
-            aria-pressed={active}
-            onClick={onClick}
-            className={cn(SEGMENT, active ? SEGMENT_ON : SEGMENT_OFF)}
-          >
-            <Icon className="size-3" />
-            <span className="hidden @3xl:inline">{label}</span>
-          </button>
-        ) : (
-          <Button
-            size="sm"
-            variant="ghost"
-            className={cn(
-              "h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground",
-              active && "bg-accent text-foreground",
-            )}
-            aria-label={label}
-            aria-pressed={active}
-            onClick={onClick}
-          >
-            <Icon className="size-3" />
-            <span className="hidden @3xl:inline">{label}</span>
-            {extra}
-          </Button>
-        )}
-      </TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
-    </Tooltip>
+    <>
+      <DropdownMenuLabel>Time</DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={time}
+        onValueChange={(value) => setLogView({ time: value as LogTime })}
+      >
+        {LOG_TIMES.map((mode) => (
+          <DropdownMenuRadioItem key={mode.id} value={mode.id}>
+            {mode.label}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
   )
 }

@@ -16,7 +16,8 @@ import type { Certificate } from "@/lib/types"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { Detail, DetailList } from "@/components/detail-list"
+import { TextLink } from "@/components/inline-link"
+import { Detail } from "@/components/detail-list"
 import { Section } from "@/components/section"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
@@ -30,6 +31,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import {
+  CertificateDetails,
   CertificateFiles,
   CertificateTimeline,
   ChainView,
@@ -372,7 +374,7 @@ function CertificateOverview({
       <PrivateTrustNote cert={cert} />
 
       <Section title="Facts">
-        <DetailList labelWidth="fixed">
+        <CertificateDetails>
           <Detail label="Names">
             <span className="font-mono break-all">{cert.domains.join(", ") || "—"}</span>
           </Detail>
@@ -399,13 +401,13 @@ function CertificateOverview({
             {users.length > 0 ? (
               <span className="flex flex-col gap-1">
                 {users.map((user) => (
-                  <Link
+                  <TextLink
                     key={user.key}
                     href={user.href}
-                    className="break-all text-brand hover:underline"
+                    className="flex items-center break-all text-brand pointer-coarse:min-h-11"
                   >
                     {user.label}
-                  </Link>
+                  </TextLink>
                 ))}
               </span>
             ) : cert.error ? (
@@ -433,7 +435,7 @@ function CertificateOverview({
             </Detail>
           ) : null}
           <Detail label="Self-signed">{cert.error ? "—" : cert.selfSigned ? "yes" : "no"}</Detail>
-        </DetailList>
+        </CertificateDetails>
       </Section>
 
       {detail.readable && (

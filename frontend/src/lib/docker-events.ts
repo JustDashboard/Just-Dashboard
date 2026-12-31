@@ -667,26 +667,10 @@ export function comebacks(events: DockerEvent[]): Set<DockerEvent> {
   return out
 }
 
-/**
- * How many of the events fall in each of `count` equal slices of the window,
- * oldest first: a tile's trend, read off the record rather than sampled.
- */
-export function perSlice(
-  events: DockerEvent[],
-  from: number,
-  to: number,
-  count: number,
-  keep: (event: DockerEvent) => boolean = () => true,
-): number[] {
-  const slices = Array.from({ length: count }, () => 0)
-  const span = to - from
-  if (span <= 0 || count <= 0) return slices
-  for (const event of events) {
-    const time = at(event)
-    if (time < from || time > to || !keep(event)) continue
-    slices[Math.min(count - 1, Math.floor(((time - from) / span) * count))]++
-  }
-  return slices
+/** A release swap or requested stop is recorded as a notice, even when the
+ * process exited on a signal. Use the same distinction as the disruptions count. */
+export function isCleanExit(event: DockerEvent) {
+  return event.type === "container" && event.action === "die" && event.level !== "error"
 }
 
 /** The steps an axis may take, finest first: whatever puts at most a handful of labels across it. */

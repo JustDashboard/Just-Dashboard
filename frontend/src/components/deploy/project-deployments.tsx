@@ -50,13 +50,7 @@ import {
 import { AuthorMark, ShortSha } from "@/components/git/marks"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { useProject } from "@/components/deploy/project-context"
 import {
   deploymentURL,
@@ -251,8 +245,8 @@ function useRunHistory(
 }
 
 /**
- * The project's release history: delivery figures over the run history, then
- * every run as a card you open.
+ * The project's release history: runs in progress and filtered history
+ * before the delivery figures.
  *
  * Each run is drawn as itself (`RunRow`): who or what started it as their face
  * or their product, the run's name with its commit's subject, where it came
@@ -316,11 +310,10 @@ export function ProjectDeployments() {
   const results = useRef<HTMLDivElement>(null)
   const [resultsMinHeight, setResultsMinHeight] = useState<number>()
 
-  // Shrinking a long history clamps the shell's scroll position and moves
-  // the filter away from the pointer. Keep the space the reader was using,
-  // including the pagination footer, until they leave this page.
+  // Keep the filter under the pointer as results shrink. Reserve at most
+  // one screen across the whole page so the charts follow the last match.
   const reserveResultsSpace = () => {
-    const height = results.current?.offsetHeight ?? 0
+    const height = Math.min(window.innerHeight, results.current?.offsetHeight ?? 0)
     setResultsMinHeight((current) => Math.max(current ?? 0, height))
   }
   const changeFilter = (next: StatusFilter) => {
@@ -564,20 +557,7 @@ export function ProjectDeployments() {
     )
 
   return (
-    <div className="space-y-8">
-      {project.normalized && (
-        <Insights
-          projectId={project.projectId}
-          environmentId={project.environmentQuery?.environment}
-          presentation="history"
-          mark={sourceProduct(deployment, project.configuration?.source)}
-          onFailureClick={() => {
-            changeFilter("failed")
-            scrollIntoViewRespectingMotion(list.current)
-          }}
-        />
-      )}
-
+    <div className="space-y-8" style={{ minHeight: resultsMinHeight }}>
       <DataCopiesPanel
         projectId={project.projectId}
         environmentId={project.environmentId}
@@ -601,18 +581,16 @@ export function ProjectDeployments() {
                       reserveResultsSpace()
                       setEnvironmentId(Number(value))
                     }}
+                    size="sm"
+                    className="w-40 max-w-full sm:ml-2"
+                    aria-label="Environment"
                   >
-                    <SelectTrigger size="sm" className="w-40 sm:ml-2" aria-label="Environment">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {environments.map((entry) => (
-                        <SelectItem key={entry.id} value={String(entry.id)}>
-                          {environmentMark(entry.id)}
-                          {entry.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    {environments.map((entry) => (
+                      <SelectItem key={entry.id} value={String(entry.id)}>
+                        {environmentMark(entry.id)}
+                        {entry.label}
+                      </SelectItem>
+                    ))}
                   </Select>
                 )}
               </>
@@ -642,11 +620,7 @@ export function ProjectDeployments() {
               )}
             </ChipStrip>
           </PanelToolbar>
-          <div
-            ref={results}
-            id="deployment-history-results"
-            style={{ minHeight: resultsMinHeight }}
-          >
+          <div ref={results} id="deployment-history-results">
             <PanelBody flush className="pt-4">
               {project.runsLoading && runs.length === 0 ? (
                 <LoadingPanel rows={5} plain />
@@ -755,7 +729,18 @@ export function ProjectDeployments() {
         </Panel>
       </div>
 
-      {!project.normalized && (
+      {project.normalized ? (
+        <Insights
+          projectId={project.projectId}
+          environmentId={project.environmentQuery?.environment}
+          presentation="history"
+          mark={sourceProduct(deployment, project.configuration?.source)}
+          onFailureClick={() => {
+            changeFilter("failed")
+            scrollIntoViewRespectingMotion(list.current)
+          }}
+        />
+      ) : (
         <LegacyRecovery
           projectId={project.projectId}
           projectName={record.name}

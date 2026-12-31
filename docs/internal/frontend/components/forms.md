@@ -12,7 +12,9 @@ Fields, options, settings sections, the save bar, the pending strip and the dang
 (`components/settings/setting-card.tsx`); `DangerRows`, `DangerRow`
 (`components/settings/danger-row.tsx`); `SaveBarProvider`, `useSaveBarEntry`
 (`components/settings/save-bar.tsx`); `PendingStrip` (`components/settings/pending-strip.tsx`);
-`generatePassword`, `passwordChecks` (`lib/password.ts`); `Segments`; `ui/input-group`.
+`generatePassword`, `passwordChecks` (`lib/password.ts`); `Segments`; `ui/input-group`;
+`Input` and `fieldSurface` (`ui/input.tsx`),
+`Button`, `buttonVariants`, `hitAreaClasses` (`ui/button.tsx`).
 
 **Status: current** for the parts below. The rules and their history follow from §7 on.
 
@@ -25,10 +27,17 @@ and a screen reader hears its hint and its error wherever it is.
 
 ## Anatomy
 
+- `fieldSurface` gives `Input`, `Textarea`, `InputGroup` and the editable Files path the same
+  background (`--field`) and border (`--field-edge`, `--field-edge-hover` on hover) in both
+  themes. The group draws the edge and focus ring once around the field and its controls.
+  A `Select` trigger keeps the outline button face.
 - **`Field`**: the label (`text-body`, medium), an optional ⓘ (`info`) beside it, an optional
-  `trailing` control at the label row's far end, the control, then one line: the hint, or the error
-  (`role="alert"`, a warning glyph) while there is one. The field makes the ids and hands them to its
-  control through a context (`useFieldControl`); `Input`, `Textarea`, `SelectTrigger`,
+  `trailing` control at the label row's far end, the control, then the hint or the error
+  (`role="alert"`). The warning glyph starts the first line. Later lines use the full field width.
+  The field makes the ids and hands them to its
+  control through a context (`useFieldControl`). A trailing action wraps below the label if
+  they no longer fit. In a narrow column disclosure titles can wrap, and options keep their
+  labels clear of the switch. `Input`, `Textarea`, [`Select`](menus.md#select),
   `InputGroupInput`, `Switch` and `Checkbox` read it, and `ToggleGroup` takes the label's id as its
   name (`useField()?.labelId`), since a group is not a control a `for` can point at.
 - **`Field group`**: a field of several controls, each named by its own words (a foreign key's
@@ -36,13 +45,26 @@ and a screen reader hears its hint and its error wherever it is.
   `role="group"` named by its label (`aria-labelledby`) and described by its hint and error, and its
   controls take neither its id nor its description; the error still marks each one invalid. Without
   it every control took the field's one id and the label's `for` named the first.
-- **`SettingsColumn`**: `mx-auto max-w-3xl`, the pending strip first, then the sections in a
-  `FormSections` (a hairline between each), and 80px at the foot for the save bar.
+- **`SettingsColumn`** centres the pending strip and `FormSections` on the same 48rem measure.
+  Leave 5rem at the foot. At any width the column reserves more when needed to scroll the last
+  field 8px clear of the measured [bottom stack](overlays-confirm.md#the-bottom-stack-save-bar-and-docks).
 - **`SettingSection`**: a `FormSection aside`: an h2, under it what the section currently is as data
   (`state`), at its far end one `settingStatus` and the section's small outline buttons.
 - **`DangerRows` and `DangerRow`**: the danger zone's one frame in `border-rule-danger`, a hairline
   between acts; each act is an optional mark (what it is done to, drawn as itself), an h3 title, one
   sentence, its facts, and its one button beside them.
+
+## Button
+
+Keep the command face (`default`) for the step that advances. Use `outline` for a quieter button,
+`ghost` for a control without a face, `link` for a word in a line and `destructive` for the final
+destructive command. A toggle keeps its `ghost` or `outline` variant and sets `aria-pressed`.
+The selected wash follows that state, including on `IconAction`. See the Match case and regular
+expression buttons in `files/quick-open.tsx`.
+
+`pending` disables the button and sets `aria-busy`. A button with its own label replaces its
+glyph with the spinner while it waits. `asChild` keeps the child's contents. Small buttons use
+`hit-area` for a 24px press box, 44px under a coarse pointer, without making the row taller.
 
 ## Use when, and when not
 
@@ -60,7 +82,7 @@ and a screen reader hears its hint and its error wherever it is.
 | A switch in a settings column | `SwitchRow` in `SwitchRows` | `OptionRow` |
 | A switch on a task surface (dialog, sheet, flow) | `OptionRow` in an `OptionList` | `SwitchRow` |
 | An act that cannot be undone | `DangerRow` in `DangerRows`, under a `SettingSection tone="danger"` | a red card per act |
-| A closed set of two to five words | `Segments` | a `Select` |
+| A small fixed set of short labels, usually two to five | `Segments` | a `Select` |
 
 **`SwitchRow` or `OptionRow`.** Both are a switch with its name, and they are kept apart on purpose.
 A settings column is read top to bottom on every visit, so a switch there is one line: a short
@@ -113,9 +135,13 @@ clause is the ⓘ's.
 ## The phone
 
 Fields are 44px under a finger and 16px text, so iOS does not zoom (`Input`'s guard). `FieldRow`
-stacks below `sm`. `SecretField`'s Generate and Copy keep their glyphs and lose their words. A
-danger act's button goes full width under its sentence. The pending strip folds its items under its
-headline. The code field keeps its height on a touch screen (`pointer-coarse:`).
+stacks below `sm`. `SecretField` keeps its whole value editable. The action labels give way
+to icons in a narrow field. Below 16rem the actions share a row under the input, within
+the same border. Each keeps a 44px touch target and its accessible name.
+A danger act's button goes full width under its sentence. The pending strip folds its items under its
+headline. Each linked change and the link to the current deployment get separate 44px
+targets. Where a field has an explanation, the label row reserves room for its full press
+box above the input. The code field keeps its height on a touch screen (`pointer-coarse:`).
 
 ## Accessibility
 
@@ -146,18 +172,12 @@ do not match yet." is announced.
 
 ## What enforces it
 
-`components/form.test.js` (a field's wiring), `components/ui/field-controls.test.js` (Switch,
+`components/ui/button.test.js` (faces, press boxes and pressed state), `components/form.test.js` (a
+field's wiring), `components/ui/field-controls.test.js` (Switch,
 Checkbox and ToggleGroup in a field), `components/account/one-time-code.test.js`,
 `components/settings/danger-row.test.js` and `lib/password.test.js`. The browser specs `sign-in`,
 `auth-recovery`, `account-passkeys`, `database-operate` and `deploy-settings-b` fill these fields by
-their labels. WP-39 adds lint rules against the retired names.
-
-**Retired names, still exported until WP-39:** `SecretField` from `database/ops/access-parts`,
-`SettingsPage` from `settings/setting-card` (`generatePassword` left `database/connect/rules` in
-#727, and lint's `retired-name` refuses it anywhere but `lib/password`). The
-proxy's `ListField` is a deprecated wrapper over the shared one, and the code fields on Passkeys
-and the hub sign-in are `OneTimeCodeInput` now. Two local `SecretField`s remain, on the credentials
-page and a webhook's sheet.
+their labels. `phone-actions.spec.ts` checks the last field clears a wrapped save bar.
 
 ## Related
 
@@ -177,7 +197,7 @@ to guess what an error stops; `FormFacts` states what the form operates on as da
 schema-editing form is about to run, nearest the button that runs it.
 A `Field` wires itself to its control: it makes the ids of its label, hint, error and checks and
 hands them, with `aria-invalid` while there is an error, through a context that `Input`,
-`Textarea` and `SelectTrigger` read (`useFieldControl`), so tabbing back to a field reads its hint
+`Textarea` and `Select` read (`useFieldControl`), so tabbing back to a field reads its hint
 or its error and the red edge follows the error without the caller setting `aria-invalid`. Give
 `htmlFor` only when the control has an id of its own; one control per `Field`, or `group` for a
 field of several, which the `design-system/primitives` lint (`field-group`) asks for when two
@@ -213,22 +233,27 @@ for loading placeholders and for a form that needs its own scroll container. The
 fills the space inside the gutters up to 48rem. Any extra space falls equally on either
 side, after the view list and its gap. Keep notices, pending changes and errors on the
 fields' edges. Resource headers, toolbars and full-width views keep their usual width.
+Use `--form-foot` for the usual 5rem minimum or `--form-foot-lg` where a form needs 6rem.
+Both account for the measured bars and docks. A scrolling `Page` leaves at least 8px above
+the home indicator or the top of the stack, whichever is higher. It contributes the extra space
+once. The `READING` surface in a fixed workspace does the same. Declare the form allowance
+where the surface adds its padding so the column only contributes its share. A stand-alone
+form inside a fixed frame gets the full allowance.
 
 **Spacing does what the rail was for, and type keeps the ranks apart.** The space is asymmetric on
 purpose: 32px above and below every section, so 64px and a hairline between one section and the
 next, against 16px from a head to its own fields, which stand 20px apart — a head is always nearer
 its own fields than the ones above it. The title is the section head, `PanelHeader` plain at
-15/600, an h2 where a dialog's is an h3, because it names a part of the page (§8); it draws no rule
-of its own, because `FormSections` draws the one between sections. The state under it (the
-deprecated `hint`) is `text-xs` muted, 12, between the title and the 11px hints in the fields,
-because it is data rather than a caption (§5). `actions` sit at the far end of the head's row, and so does a settings
-section's `settingStatus`, so "Unsaved changes", arriving with the first keystroke, takes no line of
-its own and pushes no field down.
+16/600, an h2 on a page and an h3 inside a dialog. `FormSections` draws the rule between sections.
+The state under the head takes `text-xs` (13px), between the 16px title and 12px field hints.
+`actions` and `settingStatus` share the far end of the head's row, so "Unsaved changes" takes no
+line of its own and pushes no field down.
 
 **A strip at the head of a settings column arrives for what is stored, never for what is typed.**
 A database's settings draw `PendingStrip` for the one thing a server holds that is not in force: a
 value it reads only when it starts (`database/ops/settings-pending.tsx`). It names each, links it to
-where it is changed, and carries Restart, because here no header owns that command. Unsaved edits
+where it is changed, and carries Restart, because here no header owns that command. Below 16rem
+on a phone, long setting names wrap and their values can move to the next line. Unsaved edits
 are named on it while it is drawn and are otherwise the save bar's and the heads' alone: a strip
 that arrived with the first keystroke would push the field being typed in down a line, which is what
 `settingStatus` at a head's far end exists to avoid. A change that replaces a server's container is
@@ -318,9 +343,9 @@ restarts* on the save bar (`SettingApplies` `"restart"`).
 
 **A settings view can hold its save bar at its own foot.** A database account
 (`database/ops/access-account.tsx`, `access-redis-account.tsx`) keeps its `SaveBarProvider`
-`inline` within the view that owns the draft. The grants
-staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
-*Review…* rather than *Save*, because what it sends is read as the server's statements first.
+`inline` within the view that owns the draft. Staged grants use a sticky `FloatingBar` named
+*Pending grants* in their own view. It joins the stack while visible. *Review…* opens the
+server's statements for inspection before anything is sent.
 sshd's Settings (`security/ssh-settings.tsx`) centre the Jump to menu (`SettingsIndex`), fields
 and save bar together in the space left by the view list. The provider inside `SettingsColumn`
 is `inline` so the bar stays under the fields as the list gives way to the picker.
@@ -374,7 +399,17 @@ a 36px `Button` standing in one wrapping flex, so a single decision — *this ho
 it* — was three boxes at three heights, and the smallest of them was the one that decides whether
 the site answers on 443. Inside a group there is one border, one height and one focus ring: the
 group takes `focus-ring-within` and the field drops its own, because the border it would hang a ring
-on now belongs to the group. A binary inside a group is a `Toggle` the height of the field (pressed
+on now belongs to the group. On a touch screen the group paints its border over the field so both
+the field and the buttons receive all 44px, including their edges.
+
+For an input followed by several commands, put `@container/input-actions` on the enclosing
+`Field`. Put the labelled icon buttons inside one `InputGroupAddon` with `align="inline-end"`.
+Below 16rem of field width the input and the controls each take a line inside the same
+border and focus ring. Keep the action names accessible even when their visible words give
+way to the icons. The secret, hostname, connection string and variable fields use this layout.
+
+A binary inside a group is a
+`Toggle` the height of the field (pressed
 is `bg-accent` and a `text-brand` mark, which is §3's selection), never a `Switch` — a switch is the
 control for an option in a list of options, where a sentence names it and it answers. That toggle is
 `InputGroupToggle`, in the same file: it began as `/deploy/new`'s HTTPS segment, and the settings
@@ -391,15 +426,14 @@ adding its own `border-l` to the button it puts there gets two pixels where §2 
 is what the environment rows shipped with while the hostname field a section above them drew the
 same divider correctly.
 
-**A closed set of short words is one segmented control.** `components/segments.tsx` is a single
-`ToggleGroup` for two to five words — a Python release, the stage a variable reaches, a health
-check's kind and phase, an HTTP method — which the settings had drawn as a `Select` (a closed set
-asked for as if it were open, behind a press that hid the other answers) or as free text that
-accepted "3.9". The segments not chosen step back to the muted ink, because `bg-accent` on its own
-is one step of ground the reader has to compare against its neighbours rather than a mark; and an
-empty value is ignored, because Radix lets a second press clear the choice and here there is always
-an answer. Two binaries that belong to one row — a domain's HTTPS and its password, a variable's
-Secret or Config — are one outline `ToggleGroup`, not two switches.
+**Use one segmented control for a fixed set of short options.** `components/segments.tsx`
+uses a single-choice `ToggleGroup` for choices such as Secret or Config, a health check's kind
+or an HTTP method. Most groups have two to five options. Runtime versions and replica counts
+can have more. Keep these on one scrollable line.
+
+Use muted text for unselected options. Pressing a selected option again keeps it selected.
+Domain settings for HTTPS, password and tunnel access can each be enabled independently.
+Use an outline `ToggleGroup type="multiple"` for these.
 
 **A value the operator stores is not a password field.** Chrome ignores `autocomplete="off"` on a form
 with a `type="password"` field: it offers saved sign-ins there and reads the text field before it as
@@ -421,15 +455,34 @@ sentence (`face="term"`), or the consequence behind a control that already does 
 a press, a tap or Enter pins it until Escape or a press outside, so it opens on a phone. Its press
 box is 24px, 44 on a touch screen, without the glyph growing. A `Tooltip` is only the name of an
 icon control, and a `HoverCard` only a decorative preview: neither opens for a finger.
+Hovering another mark cannot replace a pinned explanation, even if the page scrolls
+under the pointer. Escape returns focus to its mark without reopening the tip. If the pointer
+has already opened a neighbouring tip during the fade, that tip stays open when focus returns.
+Tabbing away and back opens the original tip again. A reader who has moved to another control keeps focus
+there (`tooltip-focus.spec.ts`). A long explanation wraps and scrolls on the available
+side of its trigger. Pinning it gives the overflowing text keyboard focus for Page Down
+and End. Keep the pointer outside the scroll area so it stays aligned with the trigger.
 
-**A run of filter chips is a `ChipStrip`** (`chips.tsx`). On a phone it scrolls sideways and bleeds
-to the page's gutter, so the chip cut off at the edge is the cue that there are more; wrapped, a
-strip of five broke into ragged lines with the last chip alone and pushed the list it filters a
-screen down. From `sm` it wraps as chips always have. **A chip has an edge at rest** — `--input`, the
-outline every field and outline button beside it has — and chosen, the chosen fill (`bg-chosen`) in
-place of the line. Bare text until chosen, a chip in the log pane's filter row beside bordered fields
-read as a caption: "Errors 238" was a word with a number, not a thing to press. A chip that is a legend — the request log's
-status families — may colour its count for the chosen state, so "5xx 13" says which thirteen.
+An icon beside a button, a segment or a field takes `layout="control"` when its row needs to
+reserve the whole 44px touch target. Account actions, optional features, search help on Ports
+and the IPAM pool header use it. Routing keeps that same space while the answer loads. An inline icon (the default) borrows
+15px on each side of its 14px glyph on touch screens. Use it where that space is already clear, as
+in a `Field` label. With an info icon, `Field` adds 8px below that label on touch screens so the
+icon clears even a compact segmented control. The icon stays above the next line of text so the
+line cannot take a tap on the icon's lower edge. Terms and wrapped controls keep their own layout.
+Give a short term used as a standalone label enough width for touch, as the image page does for
+**Tag**. A wrapped button supplies its own press area.
+
+For filters in a strip use `ChipStrip` (`chips.tsx`). It scrolls sideways to the page's
+edge on a phone and wraps from `sm` by default. For a single choice that needs a menu on
+phones use [`FilterChoices`](tabs-chips-segments.md#filterchoices). A chip at rest takes an `--input` edge,
+so it reads as a control beside a search field. A chosen chip takes the chosen fill
+(`bg-chosen`). A legend chip can colour its count to identify a series.
+
+Keep 16px between wrapped rows of 28px controls on touch screens. Each press area reaches
+8px above and below its face. `PanelToolbar`, `Toolbar` and the filter row in `ListToolbar` reserve
+this space. Use `expectPressBox` in a browser test to check what receives a tap at either edge
+when the controls wrap.
 
 **A confirmation names its subject.** `ConfirmRequest.subject` draws the thing an act touches above
 its sentence — its mark, its name and the facts that tell it from its neighbours — because "Remove
@@ -477,6 +530,9 @@ fold holds, never a caveat the reader needs whether or not they open it.** "Clon
 every import here" keeps its qualifier in the title for exactly that reason — the switches inside
 govern the rows above the fold, so a phone that never sees the second half of the sentence is a
 phone that cloned without submodules and was not told.
+
+Both fold styles reserve at least 44px for a finger, including on a landscape phone or tablet.
+Only a fine pointer at `sm` or wider gets the shorter summary.
 
 The summary carries `role="button"` and `aria-expanded`: a native `<summary>` is a disclosure widget
 the platform knows about but exposes no readable expanded state, and the framed strip this replaced

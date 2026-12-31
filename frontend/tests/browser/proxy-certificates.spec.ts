@@ -114,6 +114,26 @@ test("a test run is certbot's dry run, and the real issuance follows it with the
   expect(issued[1]).toMatchObject({ staging: false, domains: ["app.example.com"] })
 })
 
+test("the certificate picker stays named when the new name field disappears", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  await page.goto("/proxy/certificates")
+  await page.getByRole("button", { name: "Issue certificate", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Issue a certificate" })
+  const group = dialog.getByRole("group", { name: "Certificate", exact: true })
+  const picker = group.getByRole("combobox", { name: "Certificate target" })
+  const name = group.getByRole("textbox", { name: "New certificate name" })
+  await name.fill("new-site")
+  await picker.click()
+  await page.getByRole("option", { name: "Add these names to app.example.com" }).click()
+  await expect(picker).toHaveText("Add these names to app.example.com")
+  await expect(name).toHaveCount(0)
+  await expect(group).toHaveAccessibleDescription(/certbot issues app.example.com again/)
+  await expect(dialog.getByLabel("Domains")).toHaveValue("app.example.com")
+  await picker.click()
+  await page.getByRole("option", { name: "A new certificate" }).click()
+  await expect(name).toHaveValue("new-site")
+})
+
 test("certbot's verbs wait while a certbot run is on screen, and come back when it ends", async ({
   page,
 }) => {
@@ -1005,7 +1025,7 @@ test("an active timer whose last run failed reads failing, with certbot's reason
     /^last run (yesterday )?\d\d:\d\d · 1 failed$/,
   )
 
-  const notice = page.getByText("The last renewal failed").locator("..")
+  const notice = page.locator("[data-slot=notice]").filter({ hasText: "The last renewal failed" })
   await expect(notice).toContainText(/certbot\.service exited 1 (yesterday )?at \d\d:\d\d\./)
   await expect(notice).toContainText("app.example.com: Some challenges have failed.")
 
@@ -1440,7 +1460,7 @@ test("a completed renewal retains its hook failure and native output", async ({
   })
   await page.goto("/proxy/certificates?tab=renewal")
   await expect(renewalFact(page)).toHaveText("renewal hook failed")
-  const notice = page.getByText("A renewal hook failed").locator("..")
+  const notice = page.locator("[data-slot=notice]").filter({ hasText: "A renewal hook failed" })
   await expect(notice).toContainText(
     /certbot\.service passed (yesterday )?at \d\d:\d\d, but certbot only warns when a hook it runs fails\./,
   )

@@ -10,6 +10,7 @@ import {
   certSource,
   certUnused,
   certificateUsers,
+  renewalDue,
   type CertSort,
   type CertSource,
   type CertStateFilter,
@@ -26,13 +27,7 @@ import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { VerbActions, type Verb } from "@/components/verbs"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { ExpiryStatus } from "@/components/proxy/expiry-status"
 import { certificateProduct } from "@/components/proxy/marks"
 import { certificateHref } from "@/components/proxy/certificate-paths"
@@ -64,7 +59,15 @@ export function originWord(cert: Certificate): string {
  * nothing the operator knows, and "used by nothing" in the same grey as a
  * site's name; and the list hid it below `xl`, where most laptops are.
  */
-export function UsedBy({ cert, className }: { cert: Certificate; className?: string }) {
+export function UsedBy({
+  cert,
+  className,
+  besideName,
+}: {
+  cert: Certificate
+  className?: string
+  besideName?: boolean
+}) {
   const users = certificateUsers(cert)
   if (cert.error) return <span className={className}>—</span>
   if (certUnused(cert)) {
@@ -85,7 +88,7 @@ export function UsedBy({ cert, className }: { cert: Certificate; className?: str
         href={first.href}
         className="min-w-0 truncate rounded-sm focus-ring hover:text-foreground hover:underline"
       >
-        {first.label}
+        {besideName && first.label === cert.name ? "View site" : first.label}
       </Link>
       {rest.length > 0 && <span className="numeric shrink-0">+{rest.length}</span>}
     </span>
@@ -243,17 +246,18 @@ export function CertificateInventory({
       <ListToolbar
         search={<CertificateSearch ref={searchRef} value={query} onChange={setQuery} />}
         sort={
-          <Select value={sort} onValueChange={(v) => setSort(v as CertSort)}>
-            <SelectTrigger size="sm" className="w-44" aria-label="Sort">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CERT_SORT_CHOICES.map((choice) => (
-                <SelectItem key={choice.value} value={choice.value}>
-                  {choice.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={sort}
+            onValueChange={(v) => setSort(v as CertSort)}
+            size="sm"
+            className="w-44 max-w-full"
+            aria-label="Sort"
+          >
+            {CERT_SORT_CHOICES.map((choice) => (
+              <SelectItem key={choice.value} value={choice.value}>
+                {choice.label}
+              </SelectItem>
+            ))}
           </Select>
         }
         chips={
@@ -285,18 +289,30 @@ export function CertificateInventory({
   )
 }
 
-function CertificateRow({
+export function CertificateRow({
   cert,
   href,
-  verbs,
-  replacing,
+  verbs = [],
+  replacing = false,
+  renewal = false,
 }: {
   cert: Certificate
   href: string
-  verbs: Verb[]
-  replacing: boolean
+  verbs?: Verb[]
+  replacing?: boolean
+  renewal?: boolean
 }) {
-  const names = cert.domains.join(", ")
+  const unused = certUnused(cert)
+  const names = cert.domains
+    .filter((name) => name.toLowerCase() !== cert.name.toLowerCase())
+    .join(", ")
+  const detail = cert.error
+    ? "could not be read"
+    : renewal
+      ? unused
+        ? "no renewal"
+        : `renews about ${calendarDate(renewalDue(cert).toISOString())}`
+      : names || (!cert.domains.length ? "no names reported" : undefined)
   return (
     <ChoiceRow
       href={href}
@@ -305,23 +321,36 @@ function CertificateRow({
       workspaceItem={{ id: cert.path, name: cert.name }}
       // The row every other page of the section draws: its tile and its
       // name were a size up, and the list stood out from the lists beside it.
-      leading={<ProductLogo id={certificateProduct(cert)} size="sm" fallback={ShieldCheck} />}
+      leading={
+        <ProductLogo
+          id={renewal ? "caddy" : certificateProduct(cert)}
+          size="sm"
+          fallback={ShieldCheck}
+        />
+      }
       title={cert.name}
       description={
-        <span className="font-mono" title={cert.error ?? names}>
-          {cert.error ? "could not be read" : names || "no names reported"}
-        </span>
+        unused || detail ? (
+          <span title={cert.error || detail}>
+            {unused && (
+              <span data-slot="cert-unused">
+                <span>Unused</span>
+                {detail && " · "}
+              </span>
+            )}
+            <span className={cn(!renewal && names && !cert.error && "font-mono")}>{detail}</span>
+          </span>
+        ) : undefined
       }
       trailing={
-        // Fixed widths, so each reading starts on the same edge in every row.
         <span className="flex shrink-0 items-center gap-4 text-hint text-muted-foreground">
-          <span className="w-20 truncate max-lg:hidden" data-slot="cert-origin">
-            {originWord(cert)}
-          </span>
-          {/* Who serves it stays from a tablet up, and the date is what
-              gives way on a laptop: the status beside it says how long. */}
-          <UsedBy cert={cert} className="w-40 max-md:hidden" />
-          <span className="numeric w-24 max-xl:hidden">
+          {!renewal && (
+            <span className="w-20 truncate max-lg:hidden" data-slot="cert-origin">
+              {originWord(cert)}
+            </span>
+          )}
+          <span className="w-40 max-md:hidden">{!unused && <UsedBy cert={cert} besideName />}</span>
+          <span className={cn("numeric w-24", renewal ? "max-sm:hidden" : "max-xl:hidden")}>
             {cert.error || !cert.notAfter ? "—" : calendarDate(cert.notAfter)}
           </span>
           <span className="flex w-28 justify-end text-body max-sm:w-auto">
@@ -334,13 +363,15 @@ function CertificateRow({
         </span>
       }
       actions={
-        // The slot is held where there is nothing in it, so a row without a
-        // menu keeps its readings on the same edges as the rows that have one.
-        <span className={cn("flex w-7 justify-center")}>
-          {verbs.length > 0 && (
-            <VerbActions dim verbs={verbs} menuLabel={`Actions for ${cert.name}`} />
-          )}
-        </span>
+        !renewal && (
+          // The slot is held where there is nothing in it, so a row without a
+          // menu keeps its readings on the same edges as the rows that have one.
+          <span className="flex w-7 justify-center">
+            {verbs.length > 0 && (
+              <VerbActions dim verbs={verbs} menuLabel={`Actions for ${cert.name}`} />
+            )}
+          </span>
+        )
       }
     />
   )

@@ -22,13 +22,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { ROLE_SUMMARY } from "@/components/account/capabilities"
 import { ROLE_HUE, ROLE_MARK, ROLE_NAME } from "@/components/account/role"
@@ -40,10 +34,12 @@ import {
   type UserScope,
 } from "@/components/account/access"
 import { IdentityHeader } from "@/components/identity-header"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChipStrip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
+import { useBelow } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { RoleChoice } from "@/components/account/role-choice"
-import { AvatarRun, UserAvatar, displayNameOf } from "@/components/user-avatar"
+import { UserAvatar, displayNameOf } from "@/components/user-avatar"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
@@ -73,18 +69,26 @@ function RolePicker({
 }) {
   const Mark = ROLE_MARK[value]
   return (
-    <Select value={value} onValueChange={(v) => onChange(v as Role)}>
-      <SelectTrigger size="sm" className="w-36 text-xs" aria-label={label}>
-        <Mark aria-hidden className="size-3.5" style={{ color: ROLE_HUE[value] }} />
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="w-72">
-        {ROLES.map((r) => (
-          <SelectItem key={r} value={r} hint={ROLE_SUMMARY[r]}>
-            {ROLE_NAME[r]}
-          </SelectItem>
-        ))}
-      </SelectContent>
+    <Select
+      value={value}
+      onValueChange={(v) => onChange(v as Role)}
+      size="sm"
+      className="w-full max-w-44 text-xs xl:w-36 @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs xl:pointer-coarse:w-44"
+      aria-label={label}
+      leading={
+        <Mark
+          aria-hidden
+          className="size-3.5 @max-3xs/choice:hidden"
+          style={{ color: ROLE_HUE[value] }}
+        />
+      }
+      contentClassName="w-72"
+    >
+      {ROLES.map((r) => (
+        <SelectItem key={r} value={r} hint={ROLE_SUMMARY[r]}>
+          {ROLE_NAME[r]}
+        </SelectItem>
+      ))}
     </Select>
   )
 }
@@ -99,8 +103,8 @@ function RolePicker({
  *
  * A card rather than a table row because each one is a destination — the
  * editor — and the Docker lists and the backup jobs draw theirs the same way
- * (§12, §16). From `lg` the readings sit beside the name; below it they go
- * beneath it at the card's full width, chosen once rather than drawn twice.
+ * (§12, §16). From `xl` the readings sit beside the name. On smaller screens
+ * they use the full width below it.
  */
 function UserCard({
   user,
@@ -117,28 +121,49 @@ function UserCard({
   onUpdate: (body: Record<string, unknown>) => void
   verbs: Verb[]
 }) {
-  const wide = useBreakpoint("lg")
+  const wide = useBreakpoint("xl")
   const name = displayNameOf(user)
-  const readings = (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
-      {/* The options open in a portal, and React carries a press on one back
-          up through the card, which would open the editor behind the menu. */}
-      <span role="presentation" onClick={(event) => event.stopPropagation()}>
-        <RolePicker
-          label={`Role of ${name}`}
-          value={user.role}
-          onChange={(role) => onUpdate({ role })}
-        />
-      </span>
-      <span className="flex w-36">
+  const access = (
+    // Role options live in a portal. Keep their events out of the account editor.
+    <span
+      role="presentation"
+      className="min-w-0 flex-1 xl:flex-none"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <RolePicker
+        label={`Role of ${name}`}
+        value={user.role}
+        onChange={(role) => onUpdate({ role })}
+      />
+    </span>
+  )
+  const signIn = (
+    <label
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:justify-between"
+      htmlFor={`account-sign-in-${user.id}`}
+    >
+      <span aria-hidden>Sign-in</span>
+      <Switch
+        id={`account-sign-in-${user.id}`}
+        checked={!user.disabled}
+        disabled={me}
+        aria-label={`${name} can sign in`}
+        onCheckedChange={(v) => onUpdate({ disabled: !v })}
+      />
+    </label>
+  )
+  const security = (
+    <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 xl:gap-x-5">
+      <span className="flex xl:w-36">
         <Status
+          className="@max-3xs/choice:whitespace-normal"
           tone={user.totpEnabled ? "running" : user.role === "admin" ? "warning" : "notice"}
           label={
             user.totpEnabled ? "two-factor on" : require2fa ? "enrolment required" : "password only"
           }
         />
       </span>
-      <span className="w-36 truncate text-xs text-muted-foreground">
+      <span className="text-hint text-muted-foreground xl:w-36">
         {neverSignedIn(user) ? "never signed in" : `signed in ${relativeTime(user.lastLoginAt)}`}
       </span>
     </span>
@@ -149,12 +174,21 @@ function UserCard({
       verb={`Edit ${name}`}
       onSelect={onEdit}
       leading={<UserAvatar user={user} scope="admin" size="md" />}
+      wrapTitle={!wide}
       title={
-        <span className="inline-flex max-w-full min-w-0 items-center gap-2">
+        <span className="inline-flex max-w-full min-w-0 items-center gap-2 @max-3xs/choice:flex-wrap">
           {/* An account that cannot sign in is said in words on the line
               under it and set in the faint ink here — not faded, which took
               its readings under 4.5:1. */}
-          <span className={cn("truncate", user.disabled && "text-faint")}>{name}</span>
+          <span
+            className={cn(
+              "min-w-0",
+              wide ? "truncate" : "text-balance",
+              user.disabled && "text-faint",
+            )}
+          >
+            {name}
+          </span>
           {me && <Tag>you</Tag>}
         </span>
       }
@@ -162,23 +196,17 @@ function UserCard({
         <>
           @{user.username}
           {user.disabled && " · cannot sign in"}
-          {user.mustChangePassword && " · chooses a new password at next sign-in"}
+          {user.mustChangePassword && " · Must reset password"}
         </>
       }
-      // The switch is an inline control, so it stands before the menu: the
-      // control, then ⋯, the order every card ends in.
       trailing={
-        <>
-          {wide && readings}
-          <DimActions>
-            <Switch
-              checked={!user.disabled}
-              disabled={me}
-              aria-label={`${name} can sign in`}
-              onCheckedChange={(v) => onUpdate({ disabled: !v })}
-            />
-          </DimActions>
-        </>
+        wide && (
+          <span className="flex items-center gap-5">
+            {access}
+            {security}
+            {signIn}
+          </span>
+        )
       }
       actions={
         <DimActions>
@@ -186,14 +214,21 @@ function UserCard({
         </DimActions>
       }
     >
-      {!wide && <div className="pl-12">{readings}</div>}
+      {!wide && (
+        <>
+          {security}
+          <div className="flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
+            {access}
+            {signIn}
+          </div>
+        </>
+      )}
     </ChoiceRow>
   )
 }
 
 /** The chips over the cards, each a narrowing and the tone its count takes while it is not zero. */
 const SCOPES: { key: UserScope; label: string; warn?: boolean }[] = [
-  { key: "all", label: "All" },
   { key: "admin", label: "Administrators" },
   { key: "limited", label: "Limited" },
   { key: "readonly", label: "Read-only" },
@@ -202,14 +237,7 @@ const SCOPES: { key: UserScope; label: string; warn?: boolean }[] = [
   { key: "disabled", label: "Disabled" },
 ]
 
-/**
- * The accounts as one identity line, the shape the Overview gives the machine
- * and System users gives the host's people: their faces where the tile would
- * be, how many, who can sign in and who administers, and the last sign-in
- * among the facts; at the right end the verdict — how many accounts a
- * password alone opens and whether an administrator is one of them, a press
- * of which narrows the cards to exactly those — beside New user.
- */
+/** Keep the accounts with the most urgent sign-in risk one press away. */
 function PeopleIdentity({
   users,
   require2fa,
@@ -227,25 +255,66 @@ function PeopleIdentity({
     .filter((u) => !neverSignedIn(u))
     .sort((a, b) => (b.lastLoginAt ?? "").localeCompare(a.lastLoginAt ?? ""))[0]
   const verdict = peopleVerdict(users, require2fa)
+  const missing = verdict.admins || verdict.bare
+  const group = plural(missing, verdict.admins ? "administrator" : "account")
+  const shortGroup = plural(missing, verdict.admins ? "admin" : "user")
+  const warning = `${group} ${require2fa ? "must enrol before signing in" : "on a password alone"}`
+  const shortWarning = require2fa
+    ? `${shortGroup} ${missing === 1 ? "needs" : "need"} 2FA`
+    : `${shortGroup} without 2FA`
   return (
     <IdentityHeader
-      logo={<FaceStack users={[...admins, ...active.filter((u) => u.role !== "admin")]} />}
-      title={plural(users.length, "account")}
+      fallback={Users}
+      title="Dashboard users"
+      command={action}
       facts={
         <>
+          <Fact>
+            {verdict.bare > 0 ? (
+              <button
+                type="button"
+                title={warning}
+                onClick={() => onScope("bare")}
+                className="hit-area inline-flex items-center rounded-sm align-top focus-ring"
+                aria-label={
+                  require2fa
+                    ? `Only accounts requiring enrollment, ${warning}`
+                    : `Only the accounts a password alone opens, ${warning}`
+                }
+              >
+                <Status
+                  tone={verdict.tone}
+                  label={
+                    <>
+                      <span className="@max-3xs/identity:hidden">{warning}</span>
+                      <span className="hidden @max-3xs/identity:inline">{shortWarning}</span>
+                    </>
+                  }
+                />
+              </button>
+            ) : (
+              <Status
+                verdict="ok"
+                label={
+                  <>
+                    <span className="@max-3xs/identity:hidden">
+                      every enabled account asks for a code
+                    </span>
+                    <span className="hidden @max-3xs/identity:inline">All enabled use 2FA</span>
+                  </>
+                }
+              />
+            )}
+          </Fact>
+          <Fact>{plural(users.length, "account")}</Fact>
           <Fact>
             {require2fa
               ? plural(active.length, "enabled account")
               : active.length === users.length
-                ? "every one can sign in"
+                ? "all enabled"
                 : `${active.length} can sign in`}
           </Fact>
-          <Fact>
-            <span className="inline-flex items-center gap-1.5 align-top">
-              <AvatarRun users={admins} />
-              {plural(admins.length, "administrator")}
-            </span>
-          </Fact>
+          <Fact>{plural(admins.length, "administrator")}</Fact>
           {latest && (
             <Fact>
               last sign-in {displayNameOf(latest)} {relativeTime(latest.lastLoginAt)}
@@ -253,58 +322,7 @@ function PeopleIdentity({
           )}
         </>
       }
-      aside={
-        <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {verdict.bare > 0 ? (
-            <button
-              type="button"
-              onClick={() => onScope("bare")}
-              className="rounded-sm focus-ring"
-              aria-label={
-                require2fa
-                  ? "Only accounts requiring enrollment"
-                  : "Only the accounts a password alone opens"
-              }
-            >
-              <Status
-                className="text-body"
-                tone={verdict.tone}
-                label={`${plural(verdict.admins > 0 ? verdict.admins : verdict.bare, verdict.admins > 0 ? "administrator" : "account")} ${require2fa ? "must enrol before signing in" : "on a password alone"}`}
-              />
-            </button>
-          ) : (
-            <Status
-              className="text-body"
-              verdict="ok"
-              label="every enabled account asks for a code"
-            />
-          )}
-          {action}
-        </span>
-      }
     />
-  )
-}
-
-/**
- * The people a line is about, as their faces overlapping on the identity
- * line's tile — the first whole, each after it tucked under — so the users
- * page opens on who rather than on a glyph for "users".
- */
-function FaceStack({ users }: { users: DashboardUser[] }) {
-  const shown = users.slice(0, 3)
-  return (
-    <span aria-hidden className="flex h-12 shrink-0 items-center">
-      {shown.map((user, index) => (
-        <span
-          key={user.id}
-          className={cn("relative flex rounded-full ring-2 ring-background", index > 0 && "-ml-3")}
-          style={{ zIndex: shown.length - index }}
-        >
-          <UserAvatar user={user} scope="admin" size="md" />
-        </span>
-      ))}
-    </span>
   )
 }
 
@@ -319,6 +337,7 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
   const require2fa = Boolean(status?.require2fa)
   const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<DashboardUser | null>(null)
+  const phone = useBelow("sm")
   const [scope, setScope] = useState<UserScope>("all")
   const list = useRef<HTMLDivElement>(null)
   const { data, error, loading, refresh } = users
@@ -429,11 +448,22 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
   )
 
   const shown = ordered.filter((u) => inUserScope(u, scope))
-  const chips = SCOPES.map((chip) => ({
-    ...chip,
-    label: chip.key === "bare" && require2fa ? "Enrollment required" : chip.label,
-    count: data.filter((u) => inUserScope(u, chip.key)).length,
-  })).filter((chip) => chip.key === "all" || chip.count > 0)
+  const filters = (
+    <ChipStrip role="group" aria-label="Show" bleed={false}>
+      <FilterChoices<UserScope>
+        value={scope}
+        onChange={setScope}
+        all={{ value: "all", label: "All" }}
+        showAll
+        options={SCOPES.map(({ key, label, warn }) => ({
+          value: key,
+          label: key === "bare" && require2fa ? "Enrollment required" : label,
+          count: data.filter((u) => inUserScope(u, key)).length,
+          warning: warn,
+        })).filter((option) => option.count > 0 || option.value === scope)}
+      />
+    </ChipStrip>
+  )
 
   return (
     <>
@@ -446,27 +476,11 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
       <Panel plain ref={list} className="scroll-mt-6">
         <PanelHeader
           title="Accounts"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">
-              {shown.length === data.length
-                ? plural(data.length, "account")
-                : `${shown.length} of ${data.length}`}
-            </span>
-          }
+          actions={phone ? filters : undefined}
+          count={shown.length < data.length && `${shown.length} of ${data.length}`}
         />
         <PanelBody flush className="space-y-3 pt-3">
-          <ChipStrip role="group" aria-label="Show">
-            {chips.map(({ key, label, warn, count }) => (
-              <FilterChip
-                key={key}
-                selected={scope === key}
-                onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
-              >
-                {label}
-                <ChipCount className={cn(warn && "text-warning opacity-100")}>{count}</ChipCount>
-              </FilterChip>
-            ))}
-          </ChipStrip>
+          {!phone && filters}
           <ChoiceList className="animate-rise">
             {shown.map((user) => (
               <UserCard

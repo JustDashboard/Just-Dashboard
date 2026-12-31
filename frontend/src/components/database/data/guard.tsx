@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { guardLinks } from "@/lib/link-guard"
 import { FormFact } from "@/components/form"
 import { DialogSubject, Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
@@ -106,21 +107,9 @@ export function useUnloadGuard(dirty: boolean) {
 export function useLinkGuard(active: boolean, onLeave: (href: string) => void) {
   useEffect(() => {
     if (!active) return
-    const intercept = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0) return
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      const target = event.target instanceof Element ? event.target.closest("a[href]") : null
-      if (!(target instanceof HTMLAnchorElement)) return
-      if (target.target && target.target !== "_self") return
-      if (target.hasAttribute("download")) return
-      const url = new URL(target.href, window.location.href)
-      if (url.origin !== window.location.origin) return
-      if (url.pathname === window.location.pathname) return
-      event.preventDefault()
-      event.stopPropagation()
-      onLeave(`${url.pathname}${url.search}${url.hash}`)
-    }
-    document.addEventListener("click", intercept, true)
-    return () => document.removeEventListener("click", intercept, true)
+    return guardLinks(
+      (to) => to.origin === window.location.origin && to.pathname !== window.location.pathname,
+      onLeave,
+    )
   }, [active, onLeave])
 }

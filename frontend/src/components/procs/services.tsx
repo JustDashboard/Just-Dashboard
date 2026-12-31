@@ -12,13 +12,13 @@ import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
 import { IdentityHeader, platformName } from "@/components/identity-header"
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { HUE } from "@/components/live-figure"
 import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
-import { ProductLogo, platformProduct, unitProduct } from "@/components/product-logo"
+import { ProductLogo, platformProduct } from "@/components/product-logo"
 import { ROW_BLEED } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
@@ -40,9 +40,16 @@ import {
 } from "@/components/ui/table"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { get, post } from "@/lib/api"
+import { surfacePress } from "@/lib/choice-press"
 import { bytes, duration, percent, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { SystemdList, SystemdUnit } from "@/lib/types"
+import {
+  PROCESS_FACTS,
+  PROCESS_NAME,
+  PROCESS_ROW,
+  PROCESS_SUBJECT,
+} from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { Meter } from "@/components/meter"
@@ -50,7 +57,7 @@ import { NoSystemd, NoSystemdOrError } from "@/components/procs/no-systemd"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { BUSY_ORDERS, CHANGED_ORDER, busyOrder } from "@/components/procs/busy-order"
 import { BusyOrderMenu } from "@/components/procs/busy-order-menu"
-import { cpuTone } from "@/components/procs/shared"
+import { cpuTone, serviceMark } from "@/components/procs/shared"
 import {
   useUnitControl,
   useUnitVerbs,
@@ -87,6 +94,8 @@ const POLL = 5000
 
 /** The table's rows; a host with more services than this is narrowed by search. */
 const ROWS = 400
+
+const SERVICE_ORDERS = [...BUSY_ORDERS, CHANGED_ORDER]
 
 /** The state chips, in the order they are asked about; the toned two only while there is one. */
 const STATES: { value: UnitBucket; label: string; tone?: "warning" | "danger" }[] = [
@@ -308,7 +317,7 @@ export function Services() {
                 type="button"
                 aria-pressed={state === "failed"}
                 onClick={() => setState(state === "failed" ? "" : "failed")}
-                className="-mx-1.5 rounded-md px-1.5 py-0.5 focus-ring transition-colors hover:bg-row-hover"
+                className="-mx-1.5 rounded-md px-1.5 py-0.5 focus-ring transition-colors hover:bg-row-hover @max-3xs/identity:mx-0 @max-3xs/identity:px-0"
               >
                 <Status tone="danger" label={`${plural(failed, "service")} failed`} />
               </button>
@@ -341,18 +350,9 @@ export function Services() {
 
         {/* Framed, because it is a table: the grid owns a scroll region and
             the edge is what says so (§2). Everything above it stays plain. */}
-        <Panel>
-          <PanelHeader
-            title={
-              <>
-                Services
-                <span className="numeric ml-2 text-body leading-none font-normal text-muted-foreground">
-                  {installed.length}
-                </span>
-              </>
-            }
-          >
-            <ChipStrip aria-label="State" className="mr-auto">
+        <Panel framed>
+          <PanelHeader title="Services">
+            <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
               {STATES.map(({ value, label, tone }) => {
                 const count = counts.bucket[value]
                 if (tone && count === 0 && state !== value) return null
@@ -393,6 +393,7 @@ export function Services() {
             <SearchInput
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              aria-label="Search services"
               placeholder="Name or description"
               containerClassName="sm:w-64"
             />
@@ -400,7 +401,7 @@ export function Services() {
               order={order}
               onOrder={setOrder}
               usual="Failed first"
-              options={[...BUSY_ORDERS, CHANGED_ORDER]}
+              options={SERVICE_ORDERS}
             />
             <ChipStrip aria-label="Startup">
               <FilterChip selected={startup === ""} onClick={() => setStartup("")}>
@@ -456,30 +457,28 @@ export function Services() {
             )}
           </PanelBody>
           <PanelFooter className="text-hint text-muted-foreground">
-            <span className="numeric">
-              {visible.length > ROWS
-                ? `Showing ${ROWS} of ${visible.length} matching — search to narrow`
-                : `${plural(visible.length, "service")} matching`}
-            </span>
-            <span className="text-faint">·</span>
-            <span>failed first, then by name</span>
-            {missing > 0 && (
-              <>
-                <span className="text-faint">·</span>
-                <span
+            <FactLine>
+              {(visible.length > ROWS || visible.length < installed.length) && (
+                <Fact className="numeric">
+                  {visible.length > ROWS
+                    ? `Showing ${ROWS} of ${visible.length} matching — search to narrow`
+                    : `${plural(visible.length, "service")} matching`}
+                </Fact>
+              )}
+              <Fact>
+                {SERVICE_ORDERS.find((option) => option.value === order)?.label ??
+                  "failed first, then by name"}
+              </Fact>
+              {missing > 0 && (
+                <Fact
                   className="numeric"
                   title="Named by another unit, with no unit file on this host"
                 >
                   {missing} referenced but not installed
-                </span>
-              </>
-            )}
-            {!list.data.ratesReady && (
-              <>
-                <span className="text-faint">·</span>
-                <span>processor shares arrive with the second read</span>
-              </>
-            )}
+                </Fact>
+              )}
+              {!list.data.ratesReady && <Fact>processor shares arrive with the second read</Fact>}
+            </FactLine>
           </PanelFooter>
         </Panel>
 
@@ -522,7 +521,7 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
             <TableHead className="w-28">Startup</TableHead>
             <TableHead className="w-32 text-right">CPU</TableHead>
             <TableHead className="w-36 text-right">Memory</TableHead>
-            <TableHead className="w-32">
+            <TableHead className="w-28 pointer-coarse:w-32">
               <span className="sr-only">Actions</span>
             </TableHead>
           </TableRow>
@@ -542,7 +541,7 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
       </Table>
     </div>
   ) : (
-    <ul className="divide-y divide-hairline px-4">
+    <ul className="@container/processes divide-y divide-hairline px-4">
       {initial.map((unit) => (
         <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
       ))}
@@ -550,9 +549,9 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
   )
 }
 
-/** The unit as the product it runs; one this cannot name keeps the page's glyph. */
+/** Prefer the product it runs, then a glyph for the job the service does. */
 function UnitMark({ unit }: { unit: SystemdUnit }) {
-  return <ProductLogo id={unitProduct(unit.name)} size="sm" fallback={Servers} />
+  return <ProductLogo {...serviceMark(unit.name)} size="sm" />
 }
 
 function UnitActions({
@@ -563,7 +562,14 @@ function UnitActions({
   wide,
 }: Pick<RowsProps, "act" | "confirm" | "onOpen"> & { unit: SystemdUnit; wide?: boolean }) {
   const verbs = useUnitVerbs({ unit, confirm, act, onOpenTab: (tab) => onOpen(unit, tab) })
-  return <VerbActions dim={wide} verbs={verbs} className={wide ? undefined : "shrink-0"} />
+  return (
+    <VerbActions
+      mode={wide ? "dim" : "plain"}
+      verbs={verbs}
+      menuLabel={`More actions for ${unit.name}`}
+      className="justify-end pointer-coarse:gap-1"
+    />
+  )
 }
 
 function UnitTableRow({
@@ -655,39 +661,38 @@ function UnitNarrowRow({
       data-workspace-item={unit.name}
       data-workspace-name={unit.name}
       className={cn(
-        "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover",
+        "group grid min-w-0 grid-cols-start-main-end items-start gap-x-3 gap-y-1.5 py-3 transition-colors hover:bg-row-hover",
+        PROCESS_ROW,
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        if ((event.target as HTMLElement).closest("a, button, [role='menuitem']")) return
-        onOpen(unit)
-      }}
+      onClick={(event) => surfacePress(event, () => onOpen(unit))}
     >
       <UnitMark unit={unit} />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
+      <div className={PROCESS_SUBJECT}>
+        <div className={PROCESS_NAME}>
           <RowLink data-workspace-primary onClick={() => onOpen(unit)}>
             {unit.name}
           </RowLink>
           <StartupTag unit={unit} />
         </div>
         <p className="truncate text-hint text-muted-foreground">{unit.description}</p>
-        <div className="mt-1.5 flex flex-wrap items-start gap-x-3 gap-y-1 text-hint">
-          <UnitState unit={unit} busy={pending[unit.name]} now={now} inline />
-          {running && (
-            <span className="numeric font-mono text-muted-foreground">
-              {unit.cpuReady ? `${percent(unit.cpuPercent ?? 0)} CPU` : "measuring"}
-              {(unit.memoryBytes ?? 0) > 0 && ` · ${bytes(unit.memoryBytes)}`}
-            </span>
-          )}
-        </div>
       </div>
       {actions.show ? (
         <UnitActions unit={unit} act={act} confirm={confirm} onOpen={onOpen} />
       ) : (
-        <span aria-hidden className="w-25 shrink-0" />
+        <span aria-hidden className="w-8 pointer-coarse:w-10" />
       )}
+      {/* The reason a service failed has the full line below its controls. */}
+      <div className={cn(PROCESS_FACTS, "items-start")}>
+        <UnitState unit={unit} busy={pending[unit.name]} now={now} inline />
+        {running && (
+          <span className="numeric font-mono text-muted-foreground">
+            {unit.cpuReady ? `${percent(unit.cpuPercent ?? 0)} CPU` : "measuring"}
+            {(unit.memoryBytes ?? 0) > 0 && ` · ${bytes(unit.memoryBytes)}`}
+          </span>
+        )}
+      </div>
     </li>
   )
 }
@@ -740,7 +745,7 @@ function UnitState({
     )
   } else if (bucket === "failed") {
     since = (
-      <span className="text-destructive/80">
+      <span className="text-destructive">
         {failureWords(unit)}
         {unit.changedAt ? ` · ${ago(unit.changedAt, now)}` : ""}
       </span>
@@ -771,9 +776,9 @@ function UnitState({
   )
   if (inline) {
     return (
-      <span className="inline-flex min-w-0 items-center gap-2">
+      <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {status}
-        {since && <span className="truncate text-muted-foreground">{since}</span>}
+        {since && <span className="wrap-anywhere text-muted-foreground">{since}</span>}
       </span>
     )
   }

@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { FormFact, FormFacts } from "@/components/form"
 import Link from "next/link"
 import { FindingList } from "@/components/finding-list"
@@ -137,7 +138,7 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
                       {table.rowLinks[index] && (
                         <Link
                           href={table.rowLinks[index]}
-                          className="underline underline-offset-4"
+                          className={INLINE_LINK}
                           aria-label={`Open ${row[0]} ${row[1] ?? ""}`.trim()}
                         >
                           Open

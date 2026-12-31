@@ -37,7 +37,7 @@ import {
   runTool,
   type RunScope,
 } from "@/lib/network/runs-view"
-import { useSessionState } from "@/lib/view-state"
+import { useSessionState, useViewState } from "@/lib/view-state"
 import { PhoneState, toolGlyph } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 
@@ -63,17 +63,27 @@ export function useRunInventory(enabled: boolean, interval: number) {
 
 function useRunList(enabled: boolean) {
   const [query, setQuery] = useSessionState(RUN_QUERY_KEY, "")
-  const [scope, setScope] = useSessionState<RunScope>(RUN_SCOPE_KEY, "all")
+  const [chosen, setScope] = useSessionState<RunScope>(RUN_SCOPE_KEY, "all")
+  const [hadChips, rememberChips] = useViewState("network.runs.hadChips", false)
   const poll = useRunInventory(enabled, 2500)
   const runs = poll.data ?? []
   const counts = runCounts(runs)
-  const chips = runChips(counts, scope)
+  const chips = runChips(counts, chosen)
+  // A filter that disappeared with the last failed or running job cannot hide the list.
+  const scope = chips.length ? chosen : "all"
+  const hasChips = chips.length > 0
+  useEffect(() => {
+    if (!poll.data) return
+    if (hadChips !== hasChips) rememberChips(hasChips)
+    if (scope !== chosen) setScope(scope)
+  }, [poll.data, hadChips, hasChips, rememberChips, scope, chosen, setScope])
   return {
     poll,
     runs,
     shown: runs.filter((run) => runMatches(run, scope, query)),
     counts,
     chips,
+    hadChips,
     query,
     setQuery,
     scope,
@@ -254,9 +264,8 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
             }
           />
           <PanelBody className="space-y-3">
-            {/* The chips' row is held while the list loads, so the cards land where
-                their grey places stood. */}
-            {poll.data ? <RunChips list={list} /> : <div aria-hidden className="h-7" />}
+            {list.chips.length > 0 && <RunChips list={list} />}
+            {!poll.data && list.hadChips && <div aria-hidden className="h-7" />}
             {!poll.data ? (
               <ChoiceListSkeleton rows={4} lines={2} />
             ) : shown.length === 0 ? (

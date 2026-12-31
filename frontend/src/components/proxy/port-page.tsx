@@ -261,7 +261,7 @@ function PortMain({
 
 function PortTitle({ port, protocol }: { port: number; protocol: string }) {
   return (
-    <span className="inline-flex min-w-0 items-baseline gap-2">
+    <span className="inline-flex max-w-full shrink-0 items-baseline gap-2 @max-3xs/identity:flex-wrap @max-3xs/identity:gap-x-1 @max-3xs/identity:gap-y-0 @max-3xs/identity:whitespace-nowrap">
       <span className="numeric font-mono">{port}</span>
       <span className="text-body font-normal text-muted-foreground uppercase">{protocol}</span>
     </span>
@@ -296,10 +296,14 @@ function PortIdentity({
       className="border-b-0 pb-0"
       logo={<ProcessMark listener={socket} className="size-10 rounded-lg [&_img]:size-6" />}
       title={
-        <span className="inline-flex min-w-0 items-baseline gap-2">
+        <span className="inline-flex max-w-full min-w-0 items-baseline gap-2 @max-2xs/identity:flex-wrap @max-2xs/identity:gap-y-0">
           <PortTitle port={socket.port} protocol={socket.protocol} />
           <span className="truncate">{ownerTitle(socket)}</span>
-          {socket.self && <Tag>This dashboard</Tag>}
+          {socket.self && (
+            <Tag className="@max-3xs/identity:max-w-full @max-3xs/identity:tracking-normal @max-3xs/identity:whitespace-normal @max-3xs/identity:normal-case">
+              This dashboard
+            </Tag>
+          )}
           <NewMark socket={socket} now={listedAt} />
         </span>
       }
@@ -308,7 +312,9 @@ function PortIdentity({
       menu={menu}
       facts={
         <>
-          <Fact mono>{addressLine(socket)}</Fact>
+          <Fact priority mono>
+            {addressLine(socket)}
+          </Fact>
           {socket.source !== "docker-nat" && <Fact mono>{socket.user || "unknown user"}</Fact>}
           {socket.source !== "docker-nat" && pids.length > 0 && (
             <Fact className="numeric">

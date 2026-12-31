@@ -126,18 +126,25 @@ export function FloatingBar({
   }, [announce])
   // Over a pane page's bottom bar (order 0) when both are up, never on it.
   const id = useStackOccupant(frame, "bar", { order: 1 })
-  const lift = useBottomStack().bars[id] ?? 0
+  const { bars, occupied } = useBottomStack()
+  const lift = bars[id] ?? occupied
   const sticky = position === "sticky"
   if (!sticky && !host) return null
 
+  // Include the inset in the measured box. Changing only a CSS bottom offset
+  // would leave the old clearance in place until the next viewport resize.
+  // A pane switcher underneath already accounts for the indicator.
+  const bottom = `calc(${lift}px + var(--bar-gap, ${STACK_EDGE}px))`
+  const paddingBottom = `max(0px, var(--safe-bottom) - ${lift}px)`
   const bar = (
     <div
       ref={setFrame}
       data-slot="floating-bar"
-      style={lift > 0 ? { bottom: lift + STACK_EDGE } : undefined}
+      style={{ bottom, paddingBottom }}
       className={cn(
-        "pointer-events-none z-float flex justify-center",
-        sticky ? "sticky bottom-4" : "absolute inset-x-0 bottom-4 px-3 md:bottom-6",
+        "@container/floating pointer-events-none z-float flex justify-center",
+        sticky ? "sticky" : "absolute inset-x-0 px-3",
+        !sticky && !lift && "md:[--bar-gap:1.5rem]",
       )}
     >
       <div
@@ -154,13 +161,19 @@ export function FloatingBar({
         }
         className={cn(
           "pointer-events-auto flex w-full animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border-strong bg-popover py-2.5 pr-2.5 pl-4 text-popover-foreground shadow-lg",
+          // Keep the operator's text size. Compact just the spacing and
+          // action heights when a wrapped bar would fill a short screen.
+          "@max-md/floating:compact-toolbar @max-md/floating:gap-x-2 @max-md/floating:p-2",
           WIDTHS[width],
         )}
       >
         {announce !== undefined && <span ref={status} role="status" className="sr-only" />}
         {/* Keyed on what it is saying, so each change of state arrives
             (§11) rather than being repainted under the reader's eye. */}
-        <div key={state} className="min-w-0 flex-[1_1_10rem] animate-rise">
+        <div
+          key={state}
+          className="min-w-0 flex-[1_1_10rem] animate-rise @max-md/floating:basis-40"
+        >
           <p className="flex min-w-0 items-center gap-2 text-body leading-snug font-medium">
             {state === "saved" ? (
               <CheckCircle aria-hidden className="size-4 shrink-0 text-success" />
@@ -186,7 +199,7 @@ export function FloatingBar({
           )}
         </div>
         {actions && (
-          <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">
             {actions}
           </div>
         )}

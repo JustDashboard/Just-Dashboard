@@ -9,9 +9,7 @@ import { ProductLogos } from "@/components/product-logo"
  * the certificates that make the first one HTTPS. They live in Proxy & TLS,
  * where the engine that does them is configured, so each is a lit card that
  * goes there rather than a second form here that would write the same thing
- * twice. Each is drawn as the product that does the work, with its title and
- * arrow and nothing under them: a card you open says where it goes, not what
- * is behind it.
+ * twice. The product marks and the title name the destination.
  */
 export function ProxyHandoffs() {
   return (

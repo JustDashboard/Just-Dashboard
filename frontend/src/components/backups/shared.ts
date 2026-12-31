@@ -7,14 +7,22 @@ import type {
 import { describeCron } from "@/lib/cron"
 import { plural } from "@/lib/format"
 
-/** Where a job's archives go, as the row says it. */
-export function targetLabel(job: BackupJob): string {
+/** Two folders in one bucket are separate destinations when editing or importing. */
+export function bucketPlace(target: BackupJob["target"]): string {
+  const bucket = target.bucket ?? ""
+  const folder = (target.prefix ?? "").replace(/^\/+|\/+$/g, "")
+  return folder ? `${bucket}/${folder}` : bucket
+}
+
+/** The row names the bucket. Storage and the saved settings also name its folder. */
+export function targetLabel(job: BackupJob, { includePrefix = false } = {}): string {
   if (job.peer) return `Backup partner · ${keeperName(job)}`
   switch (job.targetKind) {
     case "s3":
-      return `S3 · ${job.target.bucket ?? ""}`
-    case "b2":
-      return `Backblaze B2 · ${job.target.bucket ?? ""}`
+    case "b2": {
+      const service = job.targetKind === "s3" ? "S3" : "Backblaze B2"
+      return `${service} · ${includePrefix ? bucketPlace(job.target) : (job.target.bucket ?? "")}`
+    }
     case "sftp":
       return `SFTP · ${sftpPlace(job)}`
     case "rclone":
@@ -93,6 +101,15 @@ const RCLONE_SERVICES: Record<string, string> = {
 export function rcloneService(remoteType: string | undefined): string {
   if (!remoteType) return "rclone remote"
   return RCLONE_SERVICES[remoteType] ?? `rclone ${remoteType}`
+}
+
+// The backend reports the remote's exact type from its saved configuration.
+// Protocols such as S3 and WebDAV can belong to many providers.
+export function rcloneProduct(remoteType: string | undefined) {
+  if (remoteType === "azureblob" || remoteType === "azurefiles") return "azure"
+  if (remoteType === "b2") return "backblaze"
+  if (remoteType === "gcs" || remoteType === "google cloud storage") return "google-cloud"
+  return undefined
 }
 
 /** The schedule as a sentence, or the word for a job that only runs by hand. */

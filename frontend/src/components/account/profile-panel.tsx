@@ -6,7 +6,6 @@ import { del, patch, postForm } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { DashboardUser } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { Fact, FactLine } from "@/components/fact-line"
 import { Field, FieldRow } from "@/components/form"
 import { useSaveBarEntry } from "@/components/settings/save-bar"
 import { SettingSection } from "@/components/settings/setting-card"
@@ -62,19 +61,9 @@ async function squareImage(file: File): Promise<Blob> {
 }
 
 /**
- * The profile as one section of the account's settings column: the picture
- * and the two names under a head that says how the rail and the audit log
- * will draw them.
- *
- * It was three columns across the page — the picture, the fields, and a card
- * of the rail's own beside them — with a sentence under each. The card is the
- * head's line now, drawn from the draft, so the initials and their hue (taken
- * from the username) still change as the names are typed; what each field is
- * for is behind the ⓘ beside its name. The picture applies the moment it is
- * chosen; the names are a draft on the settings pages' one Save at the foot
- * of the window, which comes up with the first keystroke and leaves when the
- * profile in the auth status matches what is typed, and *Edited* stands in
- * the head for as long as it is up.
+ * The identity line already shows the saved profile. Preview edited names
+ * below the fields so the first keystroke never shifts the focused control.
+ * Picture changes take effect immediately, outside the names' draft.
  */
 export function ProfileSection({ user }: { user: DashboardUser }) {
   const { refresh } = useAuth()
@@ -165,31 +154,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
   return (
     <SettingSection
       title="Profile"
-      status={dirty ? <EditedTag /> : undefined}
-      state={
-        <FactLine>
-          <Fact>
-            <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 align-top">
-              <span
-                role="img"
-                aria-label={`The rail draws this account as ${displayNameOf(draft)}, ${user.role}`}
-                className="inline-flex min-w-0 items-center gap-1.5"
-              >
-                <UserAvatar key={user.avatarVersion} user={draft} size="xs" />
-                <span className="truncate font-medium text-foreground">{displayNameOf(draft)}</span>
-                <span className="shrink-0 capitalize">{user.role}</span>
-              </span>
-              <span>in the rail</span>
-            </span>
-          </Fact>
-          <Fact className="truncate">
-            <span className="font-mono text-tag-blue">@{draft.username}</span> in the audit log
-          </Fact>
-        </FactLine>
-      }
-    >
-      <div className="flex min-w-0 items-center gap-4">
-        <UserAvatar key={user.avatarVersion} user={draft} size="xl" />
+      actions={
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -205,7 +170,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
               Remove
             </Button>
           )}
-          <Explain label="What happens to the picture">
+          <Explain label="What happens to the picture" layout="control">
             Any image. It is cropped to a square and shrunk to {AVATAR_EDGE} px before it leaves the
             browser.
           </Explain>
@@ -220,8 +185,8 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
             onChange={(e) => upload(e.target.files?.[0])}
           />
         </div>
-      </div>
-
+      }
+    >
       {/* A form, so Enter in either field is the bar's Save. */}
       <form
         aria-label="Profile"
@@ -263,6 +228,33 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
             one is never drawn or reached: the floating bar is the control. */}
         <button type="submit" hidden tabIndex={-1} aria-label="Save" />
       </form>
+      {dirty && (
+        <div className="flex min-w-0 items-center gap-3">
+          <UserAvatar key={user.avatarVersion} user={draft} size="lg" />
+          <div className="min-w-0 flex-1 space-y-0.5 text-hint text-muted-foreground">
+            <span
+              role="img"
+              aria-label={`The rail draws this account as ${displayNameOf(draft)}, ${user.role}`}
+              className="flex min-w-0 items-baseline gap-2"
+            >
+              <span
+                className="truncate text-body font-medium text-foreground"
+                title={displayNameOf(draft)}
+              >
+                {displayNameOf(draft)}
+              </span>
+              <span className="shrink-0">in the rail</span>
+            </span>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate font-mono text-foreground" title={draft.username}>
+                @{draft.username}
+              </span>{" "}
+              <span className="shrink-0">in the audit log</span>
+            </span>
+          </div>
+          <EditedTag />
+        </div>
+      )}
     </SettingSection>
   )
 }

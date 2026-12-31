@@ -7,14 +7,9 @@ import { ProductLogo } from "@/components/product-logo"
 import { SidePanel } from "@/components/side-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { ownerLabel, type IPAMOwner, type IPAMPool } from "@/lib/network/ipam"
+import { Select, SelectItem } from "@/components/ui/select"
+import { PoolEstimate } from "@/components/network/ipam/ipam-pools"
+import { ownerLabel, type IPAMOwner, type IPAMPool, type IPAMUtilization } from "@/lib/network/ipam"
 
 export type PoolDraft = { name: string; prefix: string; bits: string }
 export const newPoolDraft = (): PoolDraft => ({ name: "", prefix: "", bits: "24" })
@@ -45,7 +40,7 @@ export function PoolSheet({
       onOpenChange={onOpenChange}
       title="New pool"
       description="Set a network aside for planning."
-      width="md"
+      size="md"
       footer={
         <>
           <FormNote className="mr-auto">Planning only. Nothing is written to the host.</FormNote>
@@ -142,6 +137,8 @@ export function ReserveSheet({
   draft,
   onDraft,
   gaps,
+  utilization,
+  unknown,
   stale,
   busy,
   error,
@@ -155,6 +152,8 @@ export function ReserveSheet({
   onDraft: (draft: ReserveDraft) => void
   /** Sources the planner could not read: reserving needs them acknowledged. */
   gaps: number
+  utilization?: IPAMUtilization
+  unknown: boolean
   /** The plan on screen is the last known one; nothing is reserved against it. */
   stale: boolean
   busy: boolean
@@ -171,7 +170,7 @@ export function ReserveSheet({
       onOpenChange={onOpenChange}
       title="Reserve a block"
       description="Hold a block of a pool for a named owner."
-      width="md"
+      size="md"
       footer={
         <>
           {stale && (
@@ -203,19 +202,31 @@ export function ReserveSheet({
               if (pools.some((row) => row.id === next)) onDraft({ ...draft, poolId: next })
             }}
             disabled={busy}
+            id="ipam-reserve-pool"
+            className="w-full"
+            placeholder="Select…"
           >
-            <SelectTrigger id="ipam-reserve-pool" className="w-full">
-              <SelectValue placeholder="Select…" />
-            </SelectTrigger>
-            <SelectContent>
-              {pools.map((row) => (
-                <SelectItem key={row.id} value={row.id}>
-                  {row.name} · {row.prefix}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            {pools.map((row) => (
+              <SelectItem key={row.id} value={row.id}>
+                {row.name} · {row.prefix}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
+        {pool && (
+          <div className="space-y-1">
+            {utilization ? (
+              <PoolEstimate use={utilization} unknown={unknown} />
+            ) : (
+              <FormNote tone="warning">Coverage unknown</FormNote>
+            )}
+            {unknown && (
+              <FormNote tone="warning">
+                Unread allocations may overlap the block you reserve.
+              </FormNote>
+            )}
+          </div>
+        )}
         <div className="space-y-2">
           <p id="ipam-reserve-owner" className="text-body font-medium">
             Intended owner
@@ -262,7 +273,7 @@ export function ReserveSheet({
             htmlFor="ipam-reserve-exact"
             hint={
               pool
-                ? `Leave empty for the first free /${pool.allocationBits}.`
+                ? `Leave empty for the first ${unknown ? "candidate" : "free"} /${pool.allocationBits}.`
                 : "Select a pool first."
             }
           >

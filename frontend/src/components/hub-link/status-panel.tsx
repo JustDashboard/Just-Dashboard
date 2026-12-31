@@ -193,9 +193,10 @@ export function HubNotices({
                 tone={noticeTone(notice.level)}
                 title={
                   <>
-                    <span className="block text-hint font-normal text-muted-foreground">
+                    <span className="text-hint font-normal text-muted-foreground">
                       {hubSays(hubName)}
                     </span>
+                    <br />
                     {notice.title}
                   </>
                 }

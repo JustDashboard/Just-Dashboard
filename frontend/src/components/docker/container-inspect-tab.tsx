@@ -31,13 +31,7 @@ import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { CODE } from "@/components/code"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { RevealCredentialsButton } from "@/components/docker/docker-configuration"
 import {
   CONTAINER_INSPECT,
@@ -228,18 +222,19 @@ function InspectPanel({
   return (
     <Panel framed data-slot="docker-inspect" className="@container/inspect">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-hairline bg-background px-3 py-2">
-        <Select value={current.key} onValueChange={onPick}>
-          <SelectTrigger size="sm" aria-label="Section" className="min-w-0 @2xl/inspect:hidden">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {sections.map((section) => (
-              <SelectItem key={section.key} value={section.key}>
-                {section.label}
-                {filtering && ` (${found(section)})`}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={current.key}
+          onValueChange={onPick}
+          size="sm"
+          aria-label="Section"
+          className="min-w-0 @2xl/inspect:hidden"
+        >
+          {sections.map((section) => (
+            <SelectItem key={section.key} value={section.key}>
+              {section.label}
+              {filtering && ` (${found(section)})`}
+            </SelectItem>
+          ))}
         </Select>
         <SearchInput
           dense

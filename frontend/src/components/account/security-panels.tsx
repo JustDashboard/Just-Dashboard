@@ -10,8 +10,9 @@ import { plural } from "@/lib/format"
 import { describeClient } from "@/lib/clients"
 import { passwordChecks } from "@/lib/password"
 import { cn } from "@/lib/utils"
+import { useBelow } from "@/lib/breakpoints"
 import { useAuth } from "@/hooks/use-auth"
-import { Field, FieldCheck, FieldChecks, FieldRow } from "@/components/form"
+import { Disclosure, Field, FieldCheck, FieldChecks, FieldRow } from "@/components/form"
 import { useSaveBarEntry } from "@/components/settings/save-bar"
 import { SettingSection } from "@/components/settings/setting-card"
 import { ClientMark, NetworkFact } from "@/components/client-mark"
@@ -95,7 +96,7 @@ export function PasswordSection() {
   )
 
   return (
-    <SettingSection title="Password" state="changing it signs out every session, this one included">
+    <SettingSection title="Password" state="Signs out all sessions, including this one">
       {/* A form, so Enter in a field is the bar's command. */}
       <form
         aria-label="Password"
@@ -105,17 +106,17 @@ export function PasswordSection() {
           void saveAll?.()
         }}
       >
-        <Field label="Current password" htmlFor="cur-pw" className="max-w-sm">
-          <Input
-            id="cur-pw"
-            type="password"
-            autoComplete="current-password"
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-          />
-        </Field>
         <div className="space-y-2">
-          <FieldRow>
+          <FieldRow columns={3}>
+            <Field label="Current password" htmlFor="cur-pw">
+              <Input
+                id="cur-pw"
+                type="password"
+                autoComplete="current-password"
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+              />
+            </Field>
             <Field label="New password" htmlFor="new-pw">
               <Input
                 id="new-pw"
@@ -169,9 +170,8 @@ export function PasswordSection() {
  * since a control that cannot be used is a question the operator has to answer
  * for themselves. The state is the head's one line of facts, in the colour of
  * what it means — on and asked at every sign-in, or off with the password the
- * only factor, and whether this install requires it — and under it are the
- * verbs, with why behind the ⓘ beside them. A verb opens its own short form in
- * the section; each still asks for what it asked for.
+ * only factor, and whether this install requires it. The controls alongside
+ * the reading give way to one short form at a time.
  */
 export function TwoFactorSection() {
   const { status, refresh } = useAuth()
@@ -250,9 +250,49 @@ export function TwoFactorSection() {
     }
   }
 
+  const recoveryButton =
+    "h-auto min-h-(--control-h) max-w-full shrink py-1 text-balance whitespace-normal"
+  const actions = enrolled ? (
+    <>
+      <div className="flex max-w-full items-center gap-1 @max-3xs/factor:compact-toolbar">
+        <Button
+          size="sm"
+          variant="outline"
+          className={recoveryButton}
+          disabled={busy}
+          onClick={() => setRegenerating(true)}
+        >
+          Regenerate recovery codes
+        </Button>
+        <Explain label="What recovery codes are for" layout="control">
+          Recovery codes are the way back in if you lose the authenticator. Regenerating them issues
+          a fresh set and ends the old one at once.
+        </Explain>
+      </div>
+      {!required && (
+        <Button size="sm" variant="outline" onClick={() => setDisabling(true)}>
+          Turn off
+        </Button>
+      )}
+    </>
+  ) : (
+    <>
+      <Button size="sm" onClick={begin} pending={busy}>
+        Enable two-factor
+      </Button>
+      <Explain label="Why enable two-factor" layout="control">
+        {required
+          ? "This install requires an authenticator. Enrol one now — until you do, your session can reach nothing but this page."
+          : "Not required on this install, and worth having anyway: a password alone is one stolen credential away from root on this server."}
+      </Explain>
+    </>
+  )
+
   return (
     <SettingSection
       title="Two-factor"
+      className="@container/factor"
+      actions={!codes && !enrollment && !disabling && !regenerating && actions}
       state={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <Status
@@ -348,7 +388,13 @@ export function TwoFactorSection() {
             />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy || !password} onClick={regenerate} pending={busy}>
+            <Button
+              size="sm"
+              className={recoveryButton}
+              disabled={busy || !password}
+              onClick={regenerate}
+              pending={busy}
+            >
               Regenerate recovery codes
             </Button>
             <Button
@@ -363,44 +409,17 @@ export function TwoFactorSection() {
             </Button>
           </div>
         </>
-      ) : enrolled ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setRegenerating(true)}>
-            Regenerate recovery codes
-          </Button>
-          {!required && (
-            <Button size="sm" variant="ghost" onClick={() => setDisabling(true)}>
-              Turn off
-            </Button>
-          )}
-          <Explain label="What recovery codes are for">
-            Recovery codes are the way back in if you lose the authenticator; regenerating issues a
-            fresh set and ends the old one at once.
-          </Explain>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={begin} pending={busy}>
-            Enable two-factor
-          </Button>
-          <Explain label="Why enable two-factor">
-            {required
-              ? "This install requires an authenticator. Enrol one now — until you do, your session can reach nothing but this page."
-              : "Not required on this install, and worth having anyway: a password alone is one stolen credential away from root on this server."}
-          </Explain>
-        </div>
-      )}
+      ) : null}
     </SettingSection>
   )
 }
 
 /**
- * Where this account is signed in, each session drawn as the client it is
- * with the network it came in on and what let it in, under the password
- * that would sign every one of them out. The sessions page is where they are
- * read in full and signed out one by one, and the way there is the head's.
+ * The counts flag incomplete, password-only and unrecorded sign-ins even
+ * while the list is closed. Keep the way to sign out a device beside them.
  */
 export function SessionsSection({ sessions }: { sessions: ReturnType<typeof useSessions> }) {
+  const narrow = useBelow("sm")
   // The sessions page says why they could not be read; here the section is
   // only a way there, and one stuck on "loading" would be a reading that lies.
   if (sessions.error && !sessions.data) return null
@@ -429,32 +448,47 @@ export function SessionsSection({ sessions }: { sessions: ReturnType<typeof useS
       }
     >
       {shown.length > 0 && (
-        <RowList>
-          {shown.map((session) => {
-            const guard = sessionGuard(session)
-            return (
-              <Row
-                key={session.id}
-                className="px-0"
-                leading={<ClientMark userAgent={session.userAgent} />}
-                title={describeClient(session.userAgent)}
-                subtitle={<NetworkFact ip={session.ip} />}
-                trailing={
-                  <span
-                    className={cn(
-                      "text-hint",
-                      guard === "password" || guard === "pending"
-                        ? "text-warning"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {session.current ? "this device" : GUARD_WORDS[guard]}
-                  </span>
-                }
-              />
-            )
-          })}
-        </RowList>
+        <Disclosure quiet summary="Sign-in methods">
+          <RowList>
+            {shown.map((session) => {
+              const guard = sessionGuard(session)
+              return (
+                <Row
+                  key={session.id}
+                  className="flex-wrap gap-y-1.5 px-0 @max-3xs/disclosure:[&_.truncate]:whitespace-normal @max-3xs/disclosure:[&>.flex-1]:basis-1/2"
+                  leading={<ClientMark userAgent={session.userAgent} />}
+                  title={describeClient(session.userAgent)}
+                  subtitle={!narrow && <NetworkFact ip={session.ip} />}
+                  trailing={
+                    <span
+                      className={cn(
+                        "text-hint",
+                        guard === "password" || guard === "pending"
+                          ? "text-warning"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {session.current ? "this device" : GUARD_WORDS[guard]}
+                    </span>
+                  }
+                >
+                  {narrow && (
+                    <span className="flex min-w-0 basis-full text-hint text-muted-foreground @max-3xs/disclosure:[&>.inline-flex]:flex-wrap">
+                      <NetworkFact
+                        ip={session.ip}
+                        address={
+                          <span className="min-w-0 font-mono wrap-anywhere text-faint">
+                            {session.ip}
+                          </span>
+                        }
+                      />
+                    </span>
+                  )}
+                </Row>
+              )
+            })}
+          </RowList>
+        </Disclosure>
       )}
     </SettingSection>
   )

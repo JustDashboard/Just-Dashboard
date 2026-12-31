@@ -16,13 +16,7 @@ import {
   Statement,
 } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { generatePassword } from "@/lib/password"
 import {
   ATTRIBUTES,
@@ -306,17 +300,17 @@ export function NewAccount({
           </Field>
           {level !== "none" && (
             <Field label="Which database" htmlFor={`${field}-database`}>
-              <Select value={database} onValueChange={setDatabase}>
-                <SelectTrigger id={`${field}-database`} className="w-full font-mono">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {databases.map((one) => (
-                    <SelectItem key={one} value={one} className="font-mono">
-                      {one}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={database}
+                onValueChange={setDatabase}
+                id={`${field}-database`}
+                className="w-full font-mono"
+              >
+                {databases.map((one) => (
+                  <SelectItem key={one} value={one} className="font-mono">
+                    {one}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           )}

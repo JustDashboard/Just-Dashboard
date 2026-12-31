@@ -774,9 +774,9 @@ func stackSummary(state *stackState) string {
 		return fmt.Sprintf("Setting up the services and connecting them to each other: %d of %d steps done.", done, total)
 	case stacks.StatusFailed:
 		if failed != nil {
-			return fmt.Sprintf("“%s” failed. Fix what its error names, then retry: nothing already set up is done again.", failed.Title)
+			return fmt.Sprintf("“%s” failed. Fix the reported error, then choose Repair.", failed.Title)
 		}
-		return "The last configuration pass did not finish. Retry runs it again."
+		return "Setup did not finish. Repair runs it again."
 	case stacks.StatusAction:
 		for _, action := range state.Actions {
 			if action.Blocking {

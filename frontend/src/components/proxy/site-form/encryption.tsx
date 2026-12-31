@@ -3,13 +3,7 @@
 import type { SiteSpec } from "@/lib/types"
 import { OptionList, OptionRow } from "@/components/form"
 import { useConfirm } from "@/components/confirm-dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   HSTS_MAX_AGES,
   HSTS_DEFAULT_MAX_AGE,
@@ -61,22 +55,22 @@ export function HSTSOptions({
         htmlFor="site-hsts-max-age"
         tip="Start short while checking every subdomain works over HTTPS, then raise it."
       >
-        <Select value={String(maxAge)} onValueChange={(v) => setMaxAge(Number(v))}>
-          <SelectTrigger id="site-hsts-max-age" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {!listed && <SelectItem value={String(maxAge)}>{`${maxAge} seconds`}</SelectItem>}
-            {HSTS_MAX_AGES.map((a) => (
-              <SelectItem
-                key={a.value}
-                value={String(a.value)}
-                disabled={spec.hstsPreload && a.value < HSTS_PRELOAD_MAX_AGE}
-              >
-                {a.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={String(maxAge)}
+          onValueChange={(v) => setMaxAge(Number(v))}
+          id="site-hsts-max-age"
+          className="w-full"
+        >
+          {!listed && <SelectItem value={String(maxAge)}>{`${maxAge} seconds`}</SelectItem>}
+          {HSTS_MAX_AGES.map((a) => (
+            <SelectItem
+              key={a.value}
+              value={String(a.value)}
+              disabled={spec.hstsPreload && a.value < HSTS_PRELOAD_MAX_AGE}
+            >
+              {a.label}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
       <OptionList>

@@ -4,6 +4,7 @@ import { memo } from "react"
 import { ArrowDown, ArrowUp, ChevronDown, Key, Linked } from "@/components/icons"
 import { rowReveal } from "@/components/icon-action"
 import { Tag } from "@/components/tag"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -102,22 +103,21 @@ function ColumnMenu({
   return (
     <DropdownMenu open={open} onOpenChange={(next) => actions.setMenu(next ? index : null)}>
       <DropdownMenuTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-xs"
           tabIndex={-1}
           data-column-menu=""
           aria-label={`${column.name} column options`}
-          className={cn(
-            "flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-control-hover hover:text-foreground",
-            rowReveal(),
-          )}
+          className={cn("rounded-sm text-muted-foreground pointer-coarse:size-11", rowReveal())}
         >
           <ChevronDown className="size-3" />
-        </button>
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="min-w-52"
+        className="[--menu-min:--spacing(52)]"
         // The trigger is a mouse affordance and not a tab stop; focus belongs
         // back on the cell the reader was on.
         onCloseAutoFocus={(event) => {
@@ -229,25 +229,27 @@ export const GridHeader = memo(function GridHeader({
           moving === column.key && "opacity-50",
         )}
       >
-        {column.primaryKey && (
-          <Key aria-label="Primary key" className="size-3 shrink-0 text-chart-2" />
-        )}
-        {column.foreignKey && (
-          <Linked
-            aria-label={`References ${column.foreignKey.table}`}
-            className="size-3 shrink-0 text-chart-1"
-          />
-        )}
-        {/* The pixel of padding is for the last glyph: a box exactly as wide as
+        <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+          {column.primaryKey && (
+            <Key aria-label="Primary key" className="size-3 shrink-0 text-chart-2" />
+          )}
+          {column.foreignKey && (
+            <Linked
+              aria-label={`References ${column.foreignKey.table}`}
+              className="size-3 shrink-0 text-chart-1"
+            />
+          )}
+          {/* The pixel of padding is for the last glyph: a box exactly as wide as
             its text clips the ink of a letter that overhangs its advance. */}
-        <span className="min-w-0 truncate pr-px">{column.name}</span>
-        {column.typeName && (
-          // The type gives way before the name does: a column is found by what
-          // it is called, and `timestamp with time zone` can afford to lose its tail.
-          <Tag mono className="min-w-0 shrink-[999]">
-            <span className="truncate">{column.typeName}</span>
-          </Tag>
-        )}
+          <span className="min-w-0 truncate pr-px">{column.name}</span>
+          {column.typeName && (
+            // The type gives way before the name does: a column is found by what
+            // it is called, and `timestamp with time zone` can afford to lose its tail.
+            <Tag mono className="min-w-0 shrink-[999]">
+              <span className="truncate">{column.typeName}</span>
+            </Tag>
+          )}
+        </span>
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
           {state && (
             <span className="flex items-center text-foreground">
@@ -279,7 +281,7 @@ export const GridHeader = memo(function GridHeader({
       role="row"
       aria-rowindex={1}
       style={{ gridTemplateColumns: template }}
-      className="grid h-9 w-(--jd-grid-width) min-w-full border-b border-hairline bg-(--jd-grid-ground)"
+      className="grid h-(--jd-grid-head) w-(--jd-grid-width) min-w-full border-b border-hairline bg-(--jd-grid-ground) pointer-coarse:[--spacing:4px]"
     >
       <div
         role="columnheader"

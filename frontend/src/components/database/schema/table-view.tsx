@@ -17,6 +17,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { ApiError } from "@/lib/api"
+import { BREAKPOINTS, useShortTouch } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { bytes, grouped } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -26,11 +27,13 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { FormFact } from "@/components/form"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { PanelHeader } from "@/components/panel"
+import { PageViewContext, usePageViewLayout } from "@/components/page-views"
 import { SplitBar } from "@/components/rank-list"
 import { Stale } from "@/components/stale"
-import { ViewTabList } from "@/components/tabs"
+import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import {
@@ -81,6 +84,7 @@ import {
 } from "@/components/database/schema/policies"
 import { dropPolicyRequest } from "@/components/database/schema/policy"
 import { RoleTester } from "@/components/database/schema/role-test"
+import { ROW_ACTIONS } from "@/components/database/schema/row-actions"
 import { TriggerDialog } from "@/components/database/schema/program-forms"
 import { triggerFunctions } from "@/components/database/schema/programs"
 import { selectStatement } from "@/components/database/schema/select"
@@ -122,12 +126,82 @@ type Form =
 const TOUCH = "max-sm:h-8"
 
 /**
+ * Keep one tabs root when the rail is resized or the phone rotates. Switching
+ * the whole root to pageViews would remount the open form and lose its draft.
+ */
+function TableReadings({
+  view,
+  onView,
+  children,
+}: {
+  view: TableViewId
+  onView: (view: TableViewId) => void
+  children: React.ReactNode
+}) {
+  const [frame, width] = useColumnWidth()
+  const { layout } = usePageViewLayout("workbench")
+  const picker = width > 0 && width < NARROW
+  return (
+    <Tabs
+      ref={frame}
+      value={view}
+      onValueChange={(next) => onView(next as TableViewId)}
+      orientation={picker ? "vertical" : "horizontal"}
+      activationMode={picker ? "manual" : "automatic"}
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 pointer-coarse:overflow-y-auto"
+    >
+      <PageViewContext.Provider value={picker ? layout : null}>{children}</PageViewContext.Provider>
+    </Tabs>
+  )
+}
+
+/** A long comment can fill a rotated phone before it reaches the first column. */
+function TableSummary({ data, compact }: { data?: DbTableDetail; compact?: boolean }) {
+  const facts = data ? (
+    <div className="animate-rise space-y-3">
+      {data.comment && (
+        <p className="max-w-3xl text-body wrap-anywhere text-muted-foreground">{data.comment}</p>
+      )}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <FactsLine
+          facts={tableFacts(data)}
+          className={compact ? "wrap-anywhere [&_[data-slot=fact]]:whitespace-normal" : undefined}
+        />
+        {data.dataSize !== undefined && data.indexSize !== undefined && (
+          <Split data={data.dataSize} indexes={data.indexSize} />
+        )}
+      </div>
+    </div>
+  ) : (
+    <div aria-hidden className="flex h-5 items-center">
+      <Skeleton className="h-3 w-72 max-w-full" />
+    </div>
+  )
+  if (!compact) {
+    return <div className="shrink-0 border-b border-hairline px-4 py-3">{facts}</div>
+  }
+  if (!data) return null
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="ghost">
+          Details
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label={`Details of ${data.name}`} className="w-96">
+        {facts}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
  * One table — or view — of the schema, read and changed.
  *
  * The head names it and carries what is done to the whole of it; under it,
- * what it amounts to in figures; then a strip of readings — its columns, its
- * indexes, its keys and constraints, the triggers on it, the statement that
- * makes it, its statistics — each with the one command that adds to it.
+ * what it amounts to in figures, then the tabs (a picker in a narrow pane)
+ * for columns, indexes, keys and constraints, row security, triggers, the
+ * statement that makes it and its statistics.
  *
  * A control is drawn only where the change can be made: the engine's forms
  * can write it (`ddlOperations`), the role may ask for it (`service.control`
@@ -163,6 +237,7 @@ export function TableView({
 }) {
   const { id, engine, href, goto, readOnly } = useDatabase()
   const { can } = useAuth()
+  const shortTouch = useShortTouch()
   const [form, setForm] = useState<Form | null>(null)
   const { destroy, dialog } = useDestroy()
   const data = detail.data
@@ -209,18 +284,18 @@ export function TableView({
   const keyCount = data
     ? (data.primaryKey.length > 0 ? 1 : 0) + data.foreignKeys.length + data.constraints.length
     : 0
-  const views: { id: TableViewId; label: string; count?: number }[] = [
-    { id: "columns", label: "Columns", count: data?.columns.length },
+  const views: TabView<TableViewId>[] = [
+    { key: "columns", label: "Columns", count: data?.columns.length },
     ...(isTable || (data?.indexes.length ?? 0) > 0
-      ? [{ id: "indexes" as const, label: "Indexes", count: data?.indexes.length }]
+      ? [{ key: "indexes" as const, label: "Indexes", count: data?.indexes.length }]
       : []),
     ...(isTable
-      ? [{ id: "keys" as const, label: "Keys & constraints", count: data ? keyCount : undefined }]
+      ? [{ key: "keys" as const, label: "Keys & constraints", count: data ? keyCount : undefined }]
       : []),
     ...(hasPolicies
       ? [
           {
-            id: "policies" as const,
+            key: "policies" as const,
             label: "Row security",
             count: security.data?.policies.length,
           },
@@ -229,18 +304,18 @@ export function TableView({
     ...(engine.capabilities.catalogGroups.includes("triggers") && kind !== "dictionary"
       ? [
           {
-            id: "triggers" as const,
+            key: "triggers" as const,
             label: "Triggers",
             count: catalog ? triggers.length : undefined,
           },
         ]
       : []),
-    { id: "definition", label: "Definition" },
+    { key: "definition", label: "Definition" },
     ...(isTable && (engine.can("tableStats") || engine.can("indexStats"))
-      ? [{ id: "statistics" as const, label: "Statistics" }]
+      ? [{ key: "statistics" as const, label: "Statistics" }]
       : []),
   ]
-  const open = views.some((entry) => entry.id === view) ? view : "columns"
+  const open = views.some((entry) => entry.key === view) ? view : "columns"
 
   const full = qualified(data?.schema ?? schema, name)
   const word = groupSpec(group).label.toLowerCase()
@@ -346,25 +421,21 @@ export function TableView({
   const missing = !data && detail.error instanceof ApiError && detail.error.status === 404
 
   return (
-    <Tabs
-      value={open}
-      onValueChange={(next) => onView(next as TableViewId)}
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
-    >
+    <TableReadings view={open} onView={onView}>
       {!missing && (
         <HeadVerbs>
           {engine.has("data") && (
             <Button size="sm" variant="outline" asChild>
               <Link href={href("data", { schema: (data?.schema ?? schema) || null, table: name })}>
                 <GridSquare />
-                Open data
+                <span data-verb-label="">Open data</span>
               </Link>
             </Button>
           )}
           {engine.has("query") && (
             <Button size="sm" variant="outline" onClick={openQuery}>
               <Code />
-              Open in Query
+              <span data-verb-label="">Open in Query</span>
             </Button>
           )}
         </HeadVerbs>
@@ -374,7 +445,14 @@ export function TableView({
         prefix={(data?.schema ?? schema) || undefined}
         name={name}
         kind={data?.type && data.type !== "table" ? <Tag>{data.type}</Tag> : undefined}
-        verbs={!missing && <VerbMenu verbs={tableVerbs} label={`Actions for ${name}`} />}
+        verbs={
+          !missing && (
+            <>
+              {shortTouch && <TableSummary data={data} compact />}
+              <VerbMenu verbs={tableVerbs} label={`Actions for ${name}`} />
+            </>
+          )
+        }
       />
 
       {missing ? (
@@ -402,53 +480,24 @@ export function TableView({
           {/* What is below is the last reading: the one just asked for failed. */}
           <Stale
             form="strip"
+            className="pointer-coarse:py-1.5"
             error={data ? detail.error : undefined}
             subject={name}
             onRetry={detail.refresh}
           />
-          {/* What the table amounts to, before any of its parts. */}
-          <div className="shrink-0 space-y-3 border-b border-hairline px-4 py-3">
-            {data ? (
-              <div key="figures" className="animate-rise space-y-3">
-                {data.comment ? (
-                  <p className="max-w-3xl text-body text-muted-foreground">{data.comment}</p>
-                ) : null}
-                {/* One line of what the table is, where four captioned
-                    figures stood; the two tones of the bar are its data and
-                    its indexes, as the words after it say. */}
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <FactsLine facts={tableFacts(data)} />
-                  {data.dataSize !== undefined && data.indexSize !== undefined && (
-                    <Split data={data.dataSize} indexes={data.indexSize} />
-                  )}
-                </div>
-              </div>
-            ) : (
-              // The line's own height, so the readings under it do not move
-              // when it arrives.
-              <div aria-hidden className="flex h-5 items-center">
-                <Skeleton className="h-3 w-72 max-w-full" />
-              </div>
-            )}
-          </div>
+          {!shortTouch && <TableSummary data={data} />}
 
-          {/* The strip lays itself out by its own width: one line with room,
-              and on a phone the reading's commands take a line of their own
-              under the readings rather than covering them. */}
+          {/* Give the actions their own line only when they cannot fit beside the chooser. */}
           <div className="@container/strip shrink-0 border-b border-hairline px-1.5">
-            <div className="flex min-h-10 items-stretch @max-xl/strip:flex-wrap">
+            <div className="flex min-h-10 flex-wrap items-center max-sm:min-h-11 pointer-coarse:min-h-11">
               <ViewTabList
                 label={`Readings of ${name}`}
                 value={open}
-                views={views.map((entry) => ({
-                  key: entry.id,
-                  label: entry.label,
-                  count: entry.count,
-                }))}
-                className="min-w-0 border-b-0 [&_[role=tab]]:max-sm:px-2.5"
+                views={views}
+                className="max-w-full min-w-0 border-b-0"
               />
               {data && (
-                <div className="ml-auto flex shrink-0 items-center gap-1 py-1 pl-2 empty:hidden @max-xl/strip:basis-full @max-xl/strip:justify-end @max-xl/strip:pb-1.5">
+                <div className="ml-auto flex shrink-0 items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5 pointer-coarse:py-1.5">
                   {open === "columns" && isTable && mayWrite && has("addColumn") && (
                     <Button
                       size="xs"
@@ -525,7 +574,12 @@ export function TableView({
             </div>
           </div>
 
-          <TabsContent value={open} className="flex min-h-0 min-w-0 flex-col">
+          {/* With a warning or the keyboard taking room, scroll the strip
+              with the reading before its own scroller loses its last row. */}
+          <TabsContent
+            value={open}
+            className="flex min-h-0 min-w-0 flex-col pointer-coarse:min-h-16"
+          >
             {!data ? (
               <TableSkeleton />
             ) : open === "columns" ? (
@@ -794,7 +848,7 @@ export function TableView({
         />
       )}
       {dialog}
-    </Tabs>
+    </TableReadings>
   )
 }
 
@@ -850,11 +904,10 @@ function Limits({ lines }: { lines: string[] }) {
 }
 
 /** Below this the columns of a table are read down, a column to a block, instead of across. */
-const NARROW = 640
+const NARROW = BREAKPOINTS.sm
 const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
 const CELL = "px-3 py-1 first:pl-4 last:pr-4"
-/** A row's controls at the row's own height, so a line of the table is a line of text. */
-const ROW_ACTIONS = "justify-end [&_button]:size-6"
+const ACTION_SPACE = "block size-6 pointer-coarse:size-11"
 
 function Columns({
   detail,
@@ -975,7 +1028,7 @@ function Indexes({
   const drop = (index: Index) =>
     droppable &&
     (index.constraint ? (
-      <span aria-hidden className="block size-6" />
+      <span aria-hidden className={ACTION_SPACE} />
     ) : (
       <VerbActions
         dim={!narrow}
@@ -1120,7 +1173,7 @@ function Keys({
         ]}
       />
     ) : (
-      acts && <span aria-hidden className="block size-6" />
+      acts && <span aria-hidden className={ACTION_SPACE} />
     )
 
   // Every key and constraint as one row of the reading, whichever shape draws it.
@@ -1291,10 +1344,6 @@ function Keys({
                       on delete {reference.onDelete.toLowerCase()}
                     </span>
                   )}
-                  <ArrowRight
-                    aria-hidden
-                    className="ml-auto size-3 shrink-0 text-muted-foreground"
-                  />
                 </Link>
               </li>
             ))}
@@ -1354,7 +1403,6 @@ function Triggers({
                   {trigger.detail}
                 </span>
               )}
-              <ArrowRight aria-hidden className="ml-auto size-3 shrink-0 text-muted-foreground" />
             </Link>
           </li>
         ))}

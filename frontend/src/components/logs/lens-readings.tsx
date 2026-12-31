@@ -19,7 +19,7 @@ import { LensReadingLine } from "@/components/logs/lens-reading-line"
 
 const NO_READINGS: LensReading[] = []
 
-/** How often the figures are read again: a minute, as the Overview's tiles are. */
+/** Refresh the readings once a minute. */
 const REFRESH = 60_000
 
 export type LensReadingTile = {
@@ -42,11 +42,10 @@ export type LensReadingsState = {
  *
  * The readings on one key share a search, those on levels share another,
  * and a distinct count asks on its own (`lib/log/insights.ts`), so a lens's
- * five readings cost two or three scans, read again each minute. A page that
- * draws them among readings of its own takes them from here as
- * `LensReadingLine`s; `LensReadings` is the run of them for a page without.
- * A page that draws only some of them names those (`only`), and the others
- * are not searched for: each is a scan a minute for a figure nobody sees.
+ * five readings cost two or three scans, read again each minute.
+ * `LensReadings` draws the lines above a log pane. Security uses the
+ * same data in `DayCounts`. Name just the readings the page needs
+ * with `only` so unused readings never trigger an extra scan.
  */
 export function useLensReadings(
   sourceId: string,
@@ -103,11 +102,9 @@ export function useLensReadings(
 }
 
 /**
- * The readings as lines over the pane, for a page without readings of its
- * own: a container's logs, a stack's. A press narrows the pane to the lines a
- * reading counts, and pressing the one whose filter is on screen lets it go —
- * the quick views' rule. They were a row of `StatTile`s; a reading is said in
- * words (D4), as Security says the same readings.
+ * A container or stack shows the readings as lines above its log (D4).
+ * Press a line to narrow the log to what it counts. Press it again to
+ * release that filter, as with the quick views.
  */
 export function LensReadings({
   readings,

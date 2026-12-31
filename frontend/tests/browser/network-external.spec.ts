@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { checks, measured, queued, vantage, vantages } from "./network-evidence-fixture"
+import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import { risen } from "./risen"
 import type { ExternalCheck, ExternalVantage } from "../../src/lib/network/external"
 
@@ -294,6 +296,87 @@ test("a row's menu starts a comparison from that measurement", async ({ page }) 
   const sheet = page.getByRole("dialog", { name: "Compare measurements" })
   await expect(sheet.getByLabel("First measurement", { exact: true })).toContainText("IPv6")
   await expect(sheet.getByRole("button", { name: "Compare", exact: true })).toBeDisabled()
+})
+
+test.describe("measurements on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+  test("the same source's IPv4 and IPv6 checks are distinct before comparing", async ({ page }) => {
+    await setup(page, checks, { sources: vantages })
+    await page.goto("/network/external")
+    await loaded(page)
+    const list = page.getByRole("list", { name: "Checks" })
+    for (const large of [false, true]) {
+      if (large) await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 770 })
+        for (const family of ["IPv4", "IPv6"]) {
+          const row = list
+            .getByRole("listitem")
+            .filter({ hasText: "Controlled source A" })
+            .filter({ hasText: family })
+          await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+          await expectTextFits(row.getByText("service.example", { exact: true }))
+          await expectTextFits(row.getByText(family + " · 443", { exact: true }))
+          await expectTextFits(row.locator("time"))
+        }
+      }
+    }
+    const menu = list.getByRole("button", { name: /Actions for Controlled source A.*IPv6/ })
+    await expectPressBox(menu)
+    await menu.tap()
+    await page.getByRole("menuitem", { name: "Compare with…" }).tap()
+    const sheet = page.getByRole("dialog", { name: "Compare measurements" })
+    await expect(sheet.getByLabel("First measurement", { exact: true })).toContainText("IPv6")
+  })
+})
+
+test("on a phone Back returns to the chosen check and only the list offers Compare", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await setup(page, checks, { sources: vantages })
+  await page.goto("/network/external")
+  const list = page.getByRole("list", { name: "Checks" })
+  const reading = page.getByRole("region", { name: "Selected check" })
+  const compare = page.getByRole("button", { name: "Compare", exact: true })
+  const refused = list
+    .getByRole("listitem")
+    .filter({ hasText: "TCP refused" })
+    .getByRole("button")
+    .first()
+  await expect(reading).toBeHidden()
+  await expect(compare).toBeVisible()
+  await refused.click()
+  await expect(page).toHaveURL(/check=b4/)
+  await expect(list).toBeHidden()
+  await expect(compare).toBeHidden()
+  await expect(reading.getByText("Refused", { exact: true })).toBeVisible()
+  await expect(reading.getByText("Skipped", { exact: true })).toBeVisible()
+  await expect(reading).not.toContainText("TLS verified")
+  await page.goBack()
+  await expect(refused).toBeFocused()
+  await expect(refused).toHaveAttribute("aria-pressed", "true")
+  const expired = list.getByRole("listitem").filter({ hasText: "Expired" }).getByRole("button")
+  await expired.click()
+  await expect(reading.getByText("Unknown", { exact: true })).toHaveCount(3)
+  await page.getByRole("button", { name: "Back to checks" }).click()
+  await expect(expired).toBeFocused()
+  await expect(compare).toBeVisible()
+})
+
+test("an unavailable phone check never falls back to an unrelated measurement", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await setup(page, checks, { sources: vantages })
+  await page.goto("/network/external?check=removed")
+  await expect(page.getByText("This check is no longer available.")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Selected check" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Back to checks" }).click()
+  await expect(page).toHaveURL(/\/network\/external$/)
+  await expect(page.getByRole("list", { name: "Checks" }).getByRole("listitem")).toHaveCount(
+    checks.length,
+  )
 })
 
 for (const width of [1280, 390]) {

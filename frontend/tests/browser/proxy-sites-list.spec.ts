@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { availability, json, mockProxy, mockShowcase, user, vhosts } from "./proxy-fixtures"
 import { pendingNone } from "./fixtures/proxy/sites"
 import { siteSpec } from "./fixtures/proxy/siteform"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import type { SiteRead } from "@/lib/proxy/types-siteform"
 
@@ -1472,6 +1473,34 @@ test("a row names the servers behind its upstream block and the logs it writes, 
   }
 })
 
+test.describe("Sites by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("site selection and the actions menu have separate press areas", async ({ page }) => {
+    await mockProxy(page, { included: true })
+    await serveSites(page, [app])
+    await page.goto("/proxy/sites")
+    const row = card(page, app.name)
+    const choice = row.getByRole("checkbox", { name: `Select ${app.name}` })
+    const actions = row.getByRole("button", { name: `More actions for ${app.name}` })
+    await expectPressBox(actions)
+    await expect(choice).toBeHidden()
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await row.scrollIntoViewIfNeeded()
+    await expectPressBox(choice)
+    await expectPressBox(actions)
+    await choice.tap()
+    await expect(choice).toBeChecked()
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    await actions.tap()
+    await expect(page.getByRole("menu")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(choice).toBeChecked()
+    await expect(page).toHaveURL(/\/proxy\/sites$/)
+  })
+})
+
 for (const width of [390, 1280]) {
   test(`every kind of entry fits the sites list at ${width}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 })
@@ -1547,17 +1576,31 @@ async function servePending(
   return afters
 }
 
+async function reviewPending(page: Page) {
+  await page.getByRole("button", { name: "Review nginx changes" }).click()
+  const dialog = page.getByRole("dialog", { name: /on disk (is|are) not live yet/ })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
 test("a reload nginx does not take keeps the strip and says nginx kept what it had", async ({
   page,
 }) => {
+  // The fixture records its load time when the worker imports it. Read the
+  // refusal one hour later even if that worker has run other proxy tests.
+  const checkedAt = Date.parse(pendingNone.lastReload) + 3_600_000
+  await page.clock.setFixedTime(new Date(checkedAt))
   await mockProxy(page, { included: true })
   await serveSites(page, [app])
   // nginx never moves on from the load it had: a port another process
   // holds fails in the master, after `nginx -s reload` has exited 0.
-  const afters = await servePending(page, () => ({ ...pendingNone, files: [appEdited] }))
+  const afters = await servePending(page, () => ({
+    ...pendingNone,
+    files: [{ ...appEdited, modified: new Date(checkedAt - 300_000).toISOString() }],
+  }))
   await page.route("**/api/v1/proxy/reload", (route) => json(route, reloadedOk.reload))
   await page.goto("/proxy/sites")
-  const strip = page.getByRole("status").filter({ hasText: "not live yet" })
+  const strip = await reviewPending(page)
   await strip.getByRole("button", { name: "Reload nginx" }).click()
   const kept = page
     .locator("[data-sonner-toast]")
@@ -1570,7 +1613,7 @@ test("a reload nginx does not take keeps the strip and says nginx kept what it h
     page.locator("[data-sonner-toast]").filter({ hasText: "nginx reloaded" }),
   ).toHaveCount(0)
   expect(afters).toContain(pendingNone.generation)
-  await expect(strip).toContainText("1 change on disk is not live yet")
+  await expect(page.getByRole("status").filter({ hasText: "1 change pending" })).toBeVisible()
   await expect(
     card(page, "app.example.com").getByText("saved, not live", { exact: true }),
   ).toBeVisible()
@@ -1597,10 +1640,10 @@ test("a configuration nginx refuses is named, with no Reload to press, and a ref
     }),
   )
   await page.goto("/proxy/sites")
-  const strip = page.getByRole("status").filter({ hasText: "not live yet" })
-  await expect(strip).toContainText(
-    `It refuses the configuration on disk, so a reload is turned away until this is fixed: ${problem}`,
-  )
+  await expect(page.getByText("1 change · reload blocked")).toBeVisible()
+  const strip = await reviewPending(page)
+  await expect(strip).toContainText("Fix the configuration before reloading")
+  await expect(strip).toContainText(problem)
   await expect(strip.getByRole("button", { name: "Reload nginx" })).toHaveCount(0)
   await strip.getByRole("button", { name: "Test config" }).click()
   const refused = page
@@ -1618,6 +1661,7 @@ test("a configuration nginx refuses is named, with no Reload to press, and a ref
   // Passing again as far as the page last read, and refused on the reload.
   broken = false
   await page.reload()
+  await reviewPending(page)
   await strip.getByRole("button", { name: "Reload nginx" }).click()
   const turnedAway = page
     .locator("[data-sonner-toast]")
@@ -1626,7 +1670,7 @@ test("a configuration nginx refuses is named, with no Reload to press, and a ref
     'unknown directive "foo" in /etc/nginx/sites-enabled/off.example.com:3',
   )
   await expect(turnedAway).not.toContainText("nginx: [emerg]")
-  await expect(strip).toContainText("1 change on disk is not live yet")
+  await expect(page.getByRole("status").filter({ hasText: "1 change pending" })).toBeVisible()
 })
 
 test("a reader sees what nginx has not loaded, without Test or Reload", async ({ page }) => {
@@ -1637,9 +1681,10 @@ test("a reader sees what nginx has not loaded, without Test or Reload", async ({
     json(route, { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }),
   )
   await page.goto("/proxy/sites")
-  const strip = page.getByRole("status").filter({ hasText: "not live yet" })
+  const strip = await reviewPending(page)
   await expect(strip).toContainText(/sites-enabled\/app\.example\.com saved \d+m( \d+s)? ago/)
-  await expect(strip.getByRole("button")).toHaveCount(0)
+  await expect(strip.getByRole("button", { name: /Test config|Reload nginx/ })).toHaveCount(0)
+  await page.keyboard.press("Escape")
   await expect(
     card(page, "app.example.com").getByText("saved, not live", { exact: true }),
   ).toBeVisible()
@@ -1712,7 +1757,7 @@ test("a long list of changes folds and fits a phone", async ({ page }) => {
   }))
   await servePending(page, () => ({ ...pendingNone, files }))
   await page.goto("/proxy/sites")
-  const strip = page.getByRole("status").filter({ hasText: "not live yet" })
+  const strip = await reviewPending(page)
   await expect(strip).toContainText("8 changes on disk are not live yet")
   await expect(
     strip.getByRole("list", { name: "Changes not live" }).getByRole("listitem"),
@@ -1722,9 +1767,7 @@ test("a long list of changes folds and fits a phone", async ({ page }) => {
   await expect(
     strip.getByRole("list", { name: "More changes not live" }).getByRole("listitem"),
   ).toHaveCount(3)
-  const overflow = await page
-    .locator("[data-slot='page']")
-    .evaluate((el) => el.scrollWidth - el.clientWidth)
+  const overflow = await strip.evaluate((el) => el.scrollWidth - el.clientWidth)
   expect(overflow).toBeLessThanOrEqual(1)
   await expect(strip.getByRole("button", { name: "Reload nginx" })).toBeInViewport()
 })
@@ -1754,7 +1797,7 @@ test("a switch whose reload nginx did not take says so after its own toast", asy
   expect(afters).toContain(pendingNone.generation)
   const site = card(page, "off.example.com")
   await expect(site.getByText("enabled, not live", { exact: true })).toBeVisible()
-  await expect(page.getByRole("status").filter({ hasText: "not live yet" })).toContainText(
+  await expect(await reviewPending(page)).toContainText(
     /sites-enabled\/off\.example\.com linked (just now|\d+s ago)/,
   )
 })
@@ -1932,6 +1975,52 @@ const liveRoute = {
   owner: { projectId: 3, environmentId: 175, project: "shop", environment: "production" },
 }
 
+for (const width of [360, 390, 430, 1440]) {
+  test(`both site warnings leave the first three rows in view at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProxy(page, { included: true })
+    await serveSites(page, [app, legacy, liveRoute, leftoverRoute(450, "jellyfin.example.com")])
+    await servePending(page, () => ({ ...pendingNone, files: [appEdited] }))
+    const mutations: string[] = []
+    page.on("request", (request) => {
+      if (request.method() !== "GET" && /\/proxy\/(test|reload|vhosts)/.test(request.url())) {
+        mutations.push(request.method())
+      }
+    })
+    await page.goto("/proxy/sites")
+    const warnings = page.getByRole("list", { name: "Site warnings" })
+    await expect(warnings.getByRole("listitem")).toHaveCount(2)
+    await expect(warnings).toContainText("1 change pending")
+    await expect(warnings).toContainText("1 leftover route still answers")
+    const sites = page.getByRole("region", { name: "Sites", exact: true })
+    await expect(sites.locator("[data-slot=choice-row]")).toHaveCount(4)
+    await risen(page)
+    await expect(sites.locator("[data-slot=choice-row]").nth(2)).toBeInViewport({ ratio: 1 })
+    await expect(page.getByText("4 sites", { exact: true })).toHaveCount(1)
+    await expect(page.getByText(/sites-enabled\/app.example.com saved/)).toHaveCount(0)
+    const changes = await reviewPending(page)
+    await expect(changes).toContainText("sites-enabled/app.example.com saved")
+    await expect(changes.getByRole("button", { name: "Test config" })).toBeEnabled()
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "Review leftover routes" }).click()
+    const routes = page.getByRole("dialog", { name: "1 leftover route" })
+    await expect(routes).toContainText("jellyfin.example.com")
+    await page.keyboard.press("Escape")
+    expect(mutations).toEqual([])
+    if (width < 640) {
+      await page.getByRole("button", { name: "Filters", exact: true }).click()
+      await page.getByRole("menuitemradio", { name: /Leftover/ }).click()
+      await expect(sites.locator("[data-slot=choice-row]")).toHaveCount(1)
+      await expect(sites).toContainText("1 of 4 sites")
+      await page.getByRole("button", { name: "Filters", exact: true }).click()
+      await page.getByRole("menuitemradio", { name: "Name", exact: true }).click()
+      await expect(sites).toContainText("By name")
+      await sites.getByRole("button", { name: "Reset" }).click()
+      await expect(sites.locator("[data-slot=choice-row]")).toHaveCount(4)
+    }
+  })
+}
+
 test("the routes deleted deployments left are said over the list and removed together", async ({
   page,
 }) => {
@@ -1968,18 +2057,24 @@ test("the routes deleted deployments left are said over the list and removed tog
   await page.goto("/proxy/sites")
 
   const notice = page.locator("[data-slot='site-leftovers']")
-  await expect(notice).toContainText(
-    "3 routes were left by deleted deployments and still answer their domains",
-  )
+  await expect(notice).toContainText("3 leftover routes still answer")
   // Its chip holds exactly them.
   const chips = page.getByLabel("Filter sites")
   await expect(chips.getByRole("button", { name: /Leftover/ })).toContainText("3")
 
-  await notice.getByRole("button", { name: "Remove all" }).click()
+  await page.getByRole("button", { name: "Review leftover routes" }).click()
+  const review = page.getByRole("dialog", { name: "3 leftover routes" })
+  for (const name of ["jellyfin.example.com", "wiki.example.com", "held.example.com"]) {
+    await expect(review.getByRole("link", { name })).toBeVisible()
+  }
+  await expect(review).not.toContainText("shop.example.com")
+  expect(calls).toEqual([])
+  await review.getByRole("button", { name: "Remove all" }).click()
   const confirm = page.getByRole("dialog", { name: "Remove 3 leftover routes" })
   // The confirmation names the domains that stop answering, and no live one.
   await expect(confirm).toContainText("jellyfin.example.com, wiki.example.com, held.example.com")
   await expect(confirm).not.toContainText("shop.example.com")
+  expect(calls).toEqual([])
   await confirm.getByRole("button", { name: "Remove all" }).click()
 
   await expect
@@ -1995,7 +2090,7 @@ test("the routes deleted deployments left are said over the list and removed tog
   await expect(card(page, "jellyfin.example.com")).toHaveCount(0)
   await expect(card(page, "wiki.example.com")).toHaveCount(0)
   await expect(card(page, "shop.example.com")).toHaveCount(1)
-  await expect(notice).toContainText("1 route was left by a deleted deployment")
+  await expect(notice).toContainText("1 leftover route still answers")
 })
 
 test("a reader is told of leftover routes and offered nothing that removes them", async ({
@@ -2008,8 +2103,11 @@ test("a reader is told of leftover routes and offered nothing that removes them"
   )
   await page.goto("/proxy/sites")
   const notice = page.locator("[data-slot='site-leftovers']")
-  await expect(notice).toContainText("1 route was left by a deleted deployment")
-  await expect(notice.getByRole("button")).toHaveCount(0)
+  await expect(notice).toContainText("1 leftover route still answers")
+  await page.getByRole("button", { name: "Review leftover routes" }).click()
+  const review = page.getByRole("dialog", { name: "1 leftover route" })
+  await expect(review).toContainText("jellyfin.example.com")
+  await expect(review.getByRole("button", { name: /Remove/ })).toHaveCount(0)
 })
 
 test("?q= fills the list's search, and a site is found by its project", async ({ page }) => {

@@ -302,3 +302,30 @@ so each is the project's own artwork, fetched from its own site and resized to
 96px WebP the way docker-compose.webp was: gorm.webp is gorm.io's
 apple-touch-icon.png and diesel.webp is diesel.rs's diesel_logo_favicon.png.
 Kysely and MikroORM publish no mark in any of them and keep their language's.
+
+The following framework and language marks come from devicon v2.17.0
+(https://github.com/devicons/devicon/tree/v2.17.0/icons) under the MIT License
+reproduced above. adonisjs, cakephp, clojure, drupal, gleam, hugo, meteor,
+qwik, trpc, waku, webpack and yii use each project's -original.svg file.
+codeigniter.svg uses codeigniter-plain.svg. The artwork is unchanged.
+
+bitwarden.svg comes from homarr-labs/dashboard-icons
+(https://github.com/homarr-labs/dashboard-icons/blob/main/svg/bitwarden.svg)
+under the Apache License 2.0 in this directory.
+
+The virtual machine providers use nine marks from homarr-labs/dashboard-icons
+(https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef/svg)
+under the Apache License 2.0 in this directory. proxmox.svg is proxmox-light.svg,
+hetzner.svg is hetzner-h.svg, and incus.svg and vultr.svg keep their names.
+vmware.svg is vmware-workstation.svg with a viewBox for small tiles.
+virtualbox.svg and digitalocean.svg (digital-ocean.svg) put the collection's
+style rules on the paths. xen.svg drops the external DTD, metadata and fixed
+size and uses white for the monochrome mark on a dark ground. linode.svg
+lifts the dark green #004711 to #78b77c at the L 0.72 rung.
+
+scaleway.svg is devicon v2.18.0's scaleway-original.svg
+(https://github.com/devicons/devicon/tree/v2.18.0/icons/scaleway), under
+the MIT License above, with #521094 lifted to #b489ff at the same rung.
+upcloud.svg is the path from Simple Icons 15.22.0
+(https://github.com/simple-icons/simple-icons/blob/15.22.0/icons/upcloud.svg),
+CC0 1.0, filled with UpCloud's #7B00FF lifted to #a88fff for a dark ground.

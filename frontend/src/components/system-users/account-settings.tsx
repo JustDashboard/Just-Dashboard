@@ -11,13 +11,7 @@ import { useAccount } from "@/components/system-users/account-page"
 import { countChanged, validDays, validLimit, validWhole } from "@/components/system-users/fields"
 import { ShellGlyph } from "@/components/system-users/marks"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { usePoll } from "@/hooks/use-poll"
 import { get, patch, put } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
@@ -49,7 +43,7 @@ export function AccountSettings() {
   const { user } = useAccount()
   return (
     <SaveBarProvider>
-      <div data-slot="account-settings" className="settings-column animate-rise pb-20">
+      <div data-slot="account-settings" className="settings-column animate-rise pb-(--form-foot)">
         <FormSections>
           <ProfileForm
             key={JSON.stringify([
@@ -164,6 +158,7 @@ function ProfileForm() {
     >
       <SettingSection
         title="Profile"
+        className="@container/profile"
         state={
           <span className="flex min-w-0 flex-wrap items-center gap-x-2">
             <span className="inline-flex items-center gap-1.5 font-mono">
@@ -202,21 +197,22 @@ function ProfileForm() {
           </Field>
         </FieldRow>
         <FieldRow>
-          <Field label="Shell" htmlFor="profile-shell">
-            <Select value={shell} onValueChange={setShell} disabled={readOnly}>
-              <SelectTrigger id="profile-shell" className="w-full font-mono">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {shells.map((option) => (
-                  <SelectItem key={option} value={option} className="font-mono">
-                    <span className="inline-flex items-center gap-1.5">
-                      <ShellGlyph shell={option} />
-                      {option}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
+          <Field label="Shell" htmlFor="profile-shell" className="@max-3xs/profile:compact-toolbar">
+            <Select
+              value={shell}
+              onValueChange={setShell}
+              disabled={readOnly}
+              id="profile-shell"
+              className="w-full font-mono @max-3xs/profile:h-auto! @max-3xs/profile:min-h-11"
+            >
+              {shells.map((option) => (
+                <SelectItem key={option} value={option} className="font-mono">
+                  <span className="inline-flex items-center gap-1.5 @max-3xs/profile:wrap-anywhere @max-3xs/profile:whitespace-normal">
+                    <ShellGlyph shell={option} />
+                    {option}
+                  </span>
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Field label="Main group" htmlFor="profile-primary">
@@ -224,17 +220,14 @@ function ProfileForm() {
               value={primary}
               onValueChange={setPrimary}
               disabled={readOnly || user.protected}
+              id="profile-primary"
+              className="w-full font-mono"
             >
-              <SelectTrigger id="profile-primary" className="w-full font-mono">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(groups ?? []).map((group) => (
-                  <SelectItem key={group.name} value={group.name} className="font-mono">
-                    {group.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {(groups ?? []).map((group) => (
+                <SelectItem key={group.name} value={group.name} className="font-mono">
+                  {group.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </FieldRow>

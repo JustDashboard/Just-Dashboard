@@ -1,6 +1,7 @@
 "use client"
 
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
+import { cn } from "@/lib/utils"
 import { useProject, type ProjectEnvironmentKind } from "@/components/deploy/project-context"
 
 /**
@@ -19,22 +20,15 @@ export function EnvironmentSwitch({ className }: { className?: string }) {
   const project = useProject()
   if (!project.staging) return null
   return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
+    <Segments<ProjectEnvironmentKind>
+      label="Environment"
       value={project.environment}
-      onValueChange={(next) => next && project.selectEnvironment(next as ProjectEnvironmentKind)}
-      aria-label="Environment"
-      data-slot="environment-switch"
-      className={className}
-    >
-      <ToggleGroupItem value="production" className="px-2.5 text-hint">
-        Production
-      </ToggleGroupItem>
-      <ToggleGroupItem value="staging" className="px-2.5 text-hint">
-        Staging
-      </ToggleGroupItem>
-    </ToggleGroup>
+      onChange={project.selectEnvironment}
+      options={[
+        { value: "production", label: "Production" },
+        { value: "staging", label: "Staging" },
+      ]}
+      className={cn("[&>button]:px-2.5 [&>button]:text-hint", className)}
+    />
   )
 }

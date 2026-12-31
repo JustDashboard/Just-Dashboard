@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { backupFacts, backupStates, holdingReading } from "./readings"
+import { backupFacts, backupStates, holdingReading, jobTiming } from "./readings"
+import { rcloneProduct, targetLabel } from "./shared"
 
 const HOUR = 3_600_000
 const at = (hours) => new Date(Date.now() + hours * HOUR).toISOString()
@@ -14,6 +15,43 @@ const job = (fields) => ({
   ...fields,
 })
 const labels = (jobs) => backupStates(jobs).map((state) => `${state.tone}: ${state.label}`)
+
+test("a saved bucket includes its folder while the list keeps the shorter label", () => {
+  const saved = job({ targetKind: "b2", target: { bucket: "copies", prefix: "/files/" } })
+  expect(targetLabel(saved)).toBe("Backblaze B2 · copies")
+  expect(targetLabel(saved, { includePrefix: true })).toBe("Backblaze B2 · copies/files")
+  const root = job({ targetKind: "s3", target: { bucket: "copies", prefix: "/" } })
+  expect(targetLabel(root, { includePrefix: true })).toBe("S3 · copies")
+})
+
+test("an rclone destination has a mark only for a known provider", () => {
+  for (const [remoteType, label, product] of [
+    ["azureblob", "Azure Blob Storage", "azure"],
+    ["azurefiles", "Azure Files", "azure"],
+    ["b2", "Backblaze B2", "backblaze"],
+    ["gcs", "Google Cloud Storage", "google-cloud"],
+    ["google cloud storage", "Google Cloud Storage", "google-cloud"],
+  ]) {
+    const saved = job({ targetKind: "rclone", target: { remoteType, path: "copies" } })
+    expect(targetLabel(saved)).toBe(`${label} · copies`)
+    expect(rcloneProduct(remoteType)).toBe(product)
+  }
+  for (const type of [undefined, "s3", "webdav", "drive", "swift", "azureblob-copy"])
+    expect(rcloneProduct(type)).toBeUndefined()
+})
+
+test("a row says when it runs next, or the interval of a paused job", () => {
+  expect(jobTiming(job({}))).toMatch(/^next \d+h( \d+m)? from now$/)
+  expect(jobTiming(job({ nextRun: undefined }))).toBe("not scheduled")
+  expect(jobTiming(job({ enabled: false, schedule: "0 */6 * * *" }))).toBe("every 6 hours at :00")
+  expect(jobTiming(job({ enabled: false, schedule: "" }))).toBe("runs by hand")
+  expect(jobTiming(job({ imported: true, origin: { host: "host-a", jobName: "Files" } }))).toBe(
+    "imported from host-a · job Files",
+  )
+  expect(jobTiming(job({ imported: true, origin: { thisServer: true, jobName: "Files" } }))).toBe(
+    "imported back · job Files",
+  )
+})
 
 test("the page's state leads with what failed, then what is being taken", () => {
   expect(labels([])).toEqual(["stopped: No jobs"])

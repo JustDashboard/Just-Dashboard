@@ -28,15 +28,15 @@ import { queryParams, standingOf } from "@/components/deploy/request-record-mode
 
 export type Fact = [label: string, value: React.ReactNode, title?: string]
 
-/** Name and value, one per line, a value cut at the pane with its whole in the title. */
+/** A narrow inspector gives each value the full line under its label. */
 export function FactList({ facts }: { facts: Fact[] }) {
   return (
-    <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
+    <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs @max-2xs/record:grid-cols-1">
       {facts.map(([label, value, title]) => (
         <div key={label} className="contents">
           <dt className="text-hint leading-4 text-muted-foreground">{label}</dt>
           <dd
-            className="min-w-0 truncate"
+            className="min-w-0 truncate @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal"
             title={title ?? (typeof value === "string" ? value : undefined)}
           >
             {value}

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import type { Page, WebSocketRoute } from "@playwright/test"
 import { json, mockHost } from "./host-fixture"
 
 /**
@@ -295,7 +295,10 @@ export type LensMocks = {
   searches: URLSearchParams[]
 }
 
-export async function mockLensLogs(page: Page): Promise<LensMocks> {
+export async function mockLensLogs(
+  page: Page,
+  stream?: (socket: WebSocketRoute) => void,
+): Promise<LensMocks> {
   const recorded: LensMocks = { sockets: [], searches: [] }
   await mockHost(page)
   await page.route("**/api/v1/logs/**", (route) => {
@@ -338,6 +341,7 @@ export async function mockLensLogs(page: Page): Promise<LensMocks> {
   await page.routeWebSocket("**/api/v1/logs/stream**", (socket) => {
     const params = new URL(socket.url()).searchParams
     recorded.sockets.push(params)
+    if (stream) return stream(socket)
     const source = params.get("source")
     const lensed = source === PG
     socket.send(

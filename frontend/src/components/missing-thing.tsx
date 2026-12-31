@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { ArrowRight, Copy, Slash } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { ProductGlyph, ProductLogo, hasProductLogo } from "@/components/product-logo"
@@ -109,7 +110,7 @@ export function MissingThing({
   )
   const said = raw && (
     <details className="max-w-xl min-w-0 text-xs">
-      <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground">
+      <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
         What the server said
       </summary>
       <pre className="mt-1.5 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
@@ -125,20 +126,18 @@ export function MissingThing({
         data-size="block"
         data-thing={thing}
         data-reason={reason}
-        className={cn("flex min-w-0 items-start gap-3.5 py-4", className)}
+        className={cn("min-w-0 space-y-3 py-4 wrap-anywhere", className)}
       >
-        {mark}
-        <div className="min-w-0 flex-1 space-y-3">
-          <div className="space-y-1">
-            <p className="text-body font-medium">{title}</p>
-            <p className="max-w-xl text-xs leading-relaxed text-pretty text-muted-foreground">
-              {children}
-            </p>
-          </div>
-          {steps}
-          {said}
-          {after}
+        <div className="flex min-w-0 items-center gap-2.5">
+          {mark}
+          <p className="min-w-0 text-body font-medium">{title}</p>
         </div>
+        <p className="max-w-xl text-xs leading-relaxed text-pretty text-muted-foreground">
+          {children}
+        </p>
+        {steps}
+        {said}
+        {after}
       </div>
     )
   }
@@ -220,6 +219,7 @@ function MissingStepControl({
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <Button
+        type="button"
         size={button}
         variant={lead ? "default" : "outline"}
         onClick={() => void copyText(step.text, "Copied")}
@@ -351,31 +351,29 @@ export function MissingLine({
       data-slot="missing-line"
       data-thing={thing}
       className={cn(
-        "flex min-w-0 items-start gap-2 text-hint leading-snug text-muted-foreground",
+        "min-w-0 text-hint leading-snug wrap-anywhere text-muted-foreground",
         className,
       )}
     >
-      {/* The mark keeps the first line's height, so it sits beside the
-          sentence's first line when the link wraps under it. */}
-      <span aria-hidden className="flex h-[1.375em] shrink-0 items-center">
+      <span aria-hidden className="mr-2 inline-flex align-[-0.1875rem]">
         {hasProductLogo(thing) ? (
           <ProductGlyph id={thing} />
         ) : (
           <Icon className="size-3.5 shrink-0" />
         )}
       </span>
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        <span className="min-w-0 text-pretty">{children}</span>
-        {href && label && (
-          <Link
+      {children}
+      {href && label && (
+        <>
+          {" "}
+          <TextLink
             href={href}
-            className="inline-flex shrink-0 items-center gap-1 rounded-sm font-medium text-foreground focus-ring hover:underline"
+            className="inline-flex max-w-full items-center font-medium text-foreground"
           >
             {label}
-            <ArrowRight className="size-3" />
-          </Link>
-        )}
-      </span>
+          </TextLink>
+        </>
+      )}
     </p>
   )
 }

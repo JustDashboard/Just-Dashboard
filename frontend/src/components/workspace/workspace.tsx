@@ -388,11 +388,14 @@ export function Workspace({
     shell?.addEventListener("scroll", onScroll, true)
     node.addEventListener("focusin", onFocus)
     return () => {
-      if (frame) cancelAnimationFrame(frame)
+      // Flush a scroll just before navigation. A waiting view that never scrolled or
+      // received focus must not give the loaded list a position of zero to keep restoring.
+      if (frame) {
+        cancelAnimationFrame(frame)
+        save()
+      }
       if (focusFrame) cancelAnimationFrame(focusFrame)
       if (restoreFrame) cancelAnimationFrame(restoreFrame)
-      // Route/step commits can replace the DOM before cleanup; retain the last visible offsets.
-      save()
       clearTimeout(timeout)
       observer.disconnect()
       window.removeEventListener("pointerdown", interrupted, true)

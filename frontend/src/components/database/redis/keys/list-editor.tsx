@@ -6,7 +6,7 @@ import { ApiError, errorMessage } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { Segments } from "@/components/segments"
 import { Field, FormFact } from "@/components/form"
-import { IconAction, RowActions } from "@/components/icon-action"
+import type { Verb } from "@/components/verbs"
 import { EmptyNote } from "@/components/state"
 import { FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
@@ -259,69 +259,55 @@ export function ListEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         empty={<EmptyNote>The list is empty.</EmptyNote>}
         actionsWidth="6.5rem"
         actions={(row) => {
-          const label = `element ${row.index}`
-          return (
-            <RowActions>
-              {row.truncated && engine.can("valueDownload") ? (
-                <IconAction
-                  label={`Download the whole of ${label}`}
-                  className="size-6"
-                  onClick={() => saveFrom(redisRawUrl(target, name, { index: row.index }))}
-                >
-                  <Download />
-                </IconAction>
-              ) : (
-                <IconAction
-                  label={`Copy ${label}`}
-                  className="size-6"
-                  onClick={() => void copyText(bytesLabel(row.value ?? ""), "Element copied")}
-                >
-                  <Copy />
-                </IconAction>
-              )}
-              {canWrite && (
-                <IconAction
-                  label={`Insert an element before ${label}`}
-                  className="size-6"
-                  onClick={() =>
-                    edit({
-                      value: "",
-                      where: "before",
-                      before: String(row.index),
-                      expect: row.value,
-                    })
-                  }
-                >
-                  <Plus />
-                </IconAction>
-              )}
-              {canWrite && boxSafe(row.value) && !row.truncated && (
-                <IconAction
-                  label={`Edit ${label}`}
-                  className="size-6"
-                  onClick={() =>
-                    edit({
-                      at: { index: row.index ?? 0, was: row.value ?? "" },
-                      value: row.value as string,
-                      where: "tail",
-                      before: "",
-                    })
-                  }
-                >
-                  <Pencil />
-                </IconAction>
-              )}
-              {canDestroy && (
-                <IconAction
-                  label={`Remove ${label}`}
-                  className="size-6"
-                  onClick={() => remove(row)}
-                >
-                  <Trash />
-                </IconAction>
-              )}
-            </RowActions>
-          )
+          const { index, value } = row
+          const label = `element ${index}`
+          const verbs: Verb[] = [
+            row.truncated && engine.can("valueDownload")
+              ? {
+                  key: "download",
+                  label: `Download the whole of ${label}`,
+                  short: "Download",
+                  icon: Download,
+                  run: () => saveFrom(redisRawUrl(target, name, { index })),
+                }
+              : {
+                  key: "copy",
+                  label: `Copy ${label}`,
+                  short: "Copy",
+                  icon: Copy,
+                  run: () => void copyText(bytesLabel(value ?? ""), "Element copied"),
+                },
+          ]
+          if (canWrite) {
+            verbs.push({
+              key: "insert",
+              label: `Insert an element before ${label}`,
+              short: "Insert before",
+              icon: Plus,
+              run: () => edit({ value: "", where: "before", before: String(index), expect: value }),
+            })
+            if (boxSafe(value) && !row.truncated) {
+              verbs.push({
+                key: "edit",
+                label: `Edit ${label}`,
+                short: "Edit",
+                icon: Pencil,
+                run: () =>
+                  edit({ at: { index: index ?? 0, was: value }, value, where: "tail", before: "" }),
+              })
+            }
+          }
+          if (canDestroy) {
+            verbs.push({
+              key: "remove",
+              label: `Remove ${label}`,
+              short: "Remove",
+              danger: true,
+              icon: Trash,
+              run: () => remove(row),
+            })
+          }
+          return { label, verbs }
         }}
       />
       {draft && (

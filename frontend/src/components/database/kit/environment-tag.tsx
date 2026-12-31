@@ -74,9 +74,9 @@ export function ProtectedTag({ compact, className }: { compact?: boolean; classN
       title={
         compact ? "Protected: the dashboard refuses every change to its data or schema" : undefined
       }
-      className={className}
+      className={cn("@max-3xs/identity:gap-0", className)}
     >
-      {compact ? <span className="sr-only">protected</span> : "protected"}
+      <span className={compact ? "sr-only" : "@max-3xs/identity:sr-only"}>protected</span>
     </Tag>
   )
 }

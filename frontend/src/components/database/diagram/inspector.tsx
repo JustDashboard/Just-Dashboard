@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Code,
   Cross,
-  External,
   Eye,
   Fingerprint,
   GridSquare,
@@ -198,32 +197,26 @@ export function Inspector({
 
             <div className="space-y-1.5">
               <p className="eyebrow">Colour</p>
-              <div role="group" aria-label="Colour" className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  aria-label="No colour"
-                  aria-pressed={!doc.colors[focused.id]}
-                  onClick={() => onColor(focused.id, null)}
-                  className={cn(
-                    "size-5 rounded-full border focus-ring transition-colors",
-                    !doc.colors[focused.id]
-                      ? "border-foreground"
-                      : "border-border hover:border-border-strong",
-                  )}
-                />
-                {DIAGRAM_COLORS.map((c) => (
-                  <button
-                    key={c}
+              <div role="group" aria-label="Colour" className="flex flex-wrap gap-1">
+                {[null, ...DIAGRAM_COLORS].map((color) => (
+                  <IconAction
+                    key={color ?? "none"}
                     type="button"
-                    aria-label={c}
-                    aria-pressed={doc.colors[focused.id] === c}
-                    onClick={() => onColor(focused.id, c)}
-                    className={cn(
-                      "size-5 rounded-full border-2 focus-ring transition-colors",
-                      doc.colors[focused.id] === c ? "border-foreground" : "border-transparent",
-                    )}
-                    style={{ background: `var(--tag-${c})` }}
-                  />
+                    size="icon-xs"
+                    className="group rounded-full pointer-coarse:size-11"
+                    label={color ?? "No colour"}
+                    aria-pressed={(doc.colors[focused.id] ?? null) === color}
+                    onClick={() => onColor(focused.id, color)}
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "size-5 rounded-full group-aria-pressed:border-foreground",
+                        color ? "border-2 border-transparent" : "border border-border-strong",
+                      )}
+                      style={color ? { background: `var(--tag-${color})` } : undefined}
+                    />
+                  </IconAction>
                 ))}
               </div>
             </div>
@@ -357,19 +350,24 @@ export function Inspector({
                   const visible = !hidden.has(t.id)
                   const name = qualified && t.schema ? `${t.schema}.${t.name}` : t.name
                   return (
-                    <li key={t.id} className="flex items-center gap-2 py-1">
+                    <li
+                      key={t.id}
+                      className="flex items-center gap-2 py-1 pointer-coarse:gap-3.5 pointer-coarse:py-0"
+                    >
                       <Checkbox
                         checked={visible}
                         onCheckedChange={(v) => onToggleHidden(t.id, Boolean(v))}
                         aria-label={`Show ${name} on the diagram`}
                       />
-                      <button
+                      <Button
                         type="button"
+                        size="xs"
+                        variant="ghost"
                         onClick={() => visible && onFocus(t.id)}
                         disabled={!visible}
                         aria-label={visible ? `Focus ${name}` : `${name} is hidden`}
                         className={cn(
-                          "min-w-0 flex-1 truncate rounded-sm text-left font-mono text-xs focus-ring-inset hover:underline",
+                          "block min-w-0 flex-1 truncate rounded-sm px-0 text-left font-mono text-xs font-normal focus-ring-inset hover:underline pointer-coarse:h-11",
                           !visible && "text-muted-foreground",
                         )}
                       >
@@ -377,7 +375,7 @@ export function Inspector({
                           <span className="text-muted-foreground">{t.schema}.</span>
                         )}
                         {t.name}
-                      </button>
+                      </Button>
                       {doc.colors[t.id] && (
                         <span
                           aria-hidden
@@ -433,7 +431,7 @@ function RelationList({
   onFocus: (id: string) => void
 }) {
   const row =
-    "flex w-full items-center gap-2 rounded-md py-1 text-left text-hint focus-ring-inset transition-colors hover:bg-row-hover"
+    "flex h-auto w-full items-center gap-2 rounded-md px-0 py-1 text-left text-hint font-normal focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
   return (
     <div className="space-y-1.5">
       <p className="eyebrow">
@@ -447,11 +445,15 @@ function RelationList({
           {edges.map((e, i) => (
             <li key={`${e.name}-${i}`}>
               {known(e) ? (
-                <button type="button" onClick={() => onFocus(other(e))} className={row}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => onFocus(other(e))}
+                  className={row}
+                >
                   <span className="min-w-0 flex-1 truncate font-mono">{describe(e)}</span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}
-                  <ArrowRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-                </button>
+                </Button>
               ) : (
                 // Not in this picture: the row leads to the table itself.
                 <Link
@@ -462,7 +464,6 @@ function RelationList({
                   <span className="min-w-0 flex-1 truncate font-mono">{describe(e)}</span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}
                   <Tag>not drawn</Tag>
-                  <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                 </Link>
               )}
             </li>

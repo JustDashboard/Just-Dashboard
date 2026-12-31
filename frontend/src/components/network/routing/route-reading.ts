@@ -1,6 +1,6 @@
 import { parseAddress } from "@/lib/cidr"
 import type { NetworkRoute, NetworkRouting, NetworkRule } from "@/lib/types"
-import { inferredAnswer, type RouteFamily } from "./decision-reading"
+import { decisionRules, decisionTables, inferredAnswer, type RouteFamily } from "./decision-reading"
 
 type Prefix = { bytes: number[]; bits: number; family: RouteFamily }
 
@@ -134,6 +134,60 @@ export function replyHighlight(routing: NetworkRouting, family: RouteFamily) {
     candidates: [] as number[],
     reason: undefined as string | undefined,
   }
+}
+
+/**
+ * Keep both families available to manage, with the one being asked about
+ * first. Priority zero is the kernel's local rule. It belongs in the table,
+ * but its hidden routes cannot be used to infer an answer.
+ */
+export function policyRows(
+  routing: NetworkRouting,
+  family: RouteFamily,
+  asked: string,
+  answered?: number,
+) {
+  const reply = asked ? undefined : replyHighlight(routing, family)
+  const families: RouteFamily[] = [family, family === "inet" ? "inet6" : "inet"]
+  return families.flatMap((kind) => {
+    const ordered = decisionRules(routing, kind)
+    const tables = new Map(decisionTables(routing, ordered, kind).map((t) => [t.id, t]))
+    const local = routing.rules.filter((rule) => rule.family === kind && rule.priority === 0)
+    const tableId = kind === family ? (asked ? answered : reply?.table) : undefined
+    const matching =
+      tableId === undefined
+        ? []
+        : ordered.filter((rule) => rule.action === "lookup" && rule.table === tableId)
+    // A lookup names a table. It identifies a rule only if just one looks there.
+    const chosen = asked
+      ? matching.length === 1
+        ? matching[0]
+        : undefined
+      : kind === family
+        ? ordered.find((rule) => rule.priority === reply?.rulePriority)
+        : undefined
+    return [...local, ...ordered].map((rule) => {
+      const table =
+        rule.priority !== 0 && rule.action === "lookup" && rule.table !== undefined
+          ? tables.get(rule.table)
+          : undefined
+      let answer: string | undefined
+      if (rule === chosen) {
+        answer = asked
+          ? "the one rule that looks there"
+          : reply?.basis === "kernel"
+            ? "your replies (evaluated)"
+            : "your replies (inferred)"
+      } else if (!chosen && table && table.id === tableId) {
+        answer = asked
+          ? `answers ${asked} (kernel)`
+          : reply?.basis === "inferred"
+            ? "answers you (inferred)"
+            : "answers you (kernel)"
+      }
+      return { rule, table, answer }
+    })
+  })
 }
 
 export type NexthopDraft = { gateway: string; device: string; weight: string }

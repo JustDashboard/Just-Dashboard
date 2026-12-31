@@ -12,7 +12,7 @@ import { Bone } from "@/components/bone"
 import { MissingThing } from "@/components/missing-thing"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductGlyph, ProductLogos } from "@/components/product-logo"
+import { ProductGlyph, ProductLogos, productsByFrequency } from "@/components/product-logo"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -90,6 +90,7 @@ export function RemoteDesktopOverview() {
     return <RemoteDesktopNeedsAdmin />
   }
 
+  const empty = Boolean(data && data.computers.length === 0)
   const identity = (
     <IdentityHeader
       className="animate-rise"
@@ -118,14 +119,18 @@ export function RemoteDesktopOverview() {
           </Fact>
         )
       }
+      // An empty list carries Add a computer in its empty state; while loading
+      // the header keeps the command in its loaded position.
       command={
-        <Button size="sm" asChild>
-          <Link href={NEW_HREF} aria-label="Add a computer">
-            <Plus className="size-4" />
-            <span className="max-sm:hidden">Add a computer</span>
-            <span className="sm:hidden">Add</span>
-          </Link>
-        </Button>
+        !empty && (
+          <Button size="sm" asChild>
+            <Link href={NEW_HREF} aria-label="Add a computer">
+              <Plus className="size-4" />
+              <span className="max-sm:hidden">Add a computer</span>
+              <span className="sm:hidden">Add</span>
+            </Link>
+          </Button>
+        )
       }
       menu={
         <VerbMenu
@@ -279,12 +284,7 @@ export function RemoteDesktopOverview() {
 
 /** The computers' systems, commonest first, as the identity line's mark. */
 function Marks({ overview }: { overview: RdOverview }) {
-  const counts = new Map<string, number>()
-  for (const computer of overview.computers) {
-    const id = osProduct(computer.os)
-    counts.set(id, (counts.get(id) ?? 0) + 1)
-  }
-  const ids = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+  const ids = productsByFrequency(overview.computers.map((computer) => osProduct(computer.os)))
   if (ids.length === 0) ids.push("guacamole")
   return (
     <span className="flex h-10 shrink-0 items-center">
@@ -390,12 +390,12 @@ function OnTheTailnet({
   return (
     <Panel plain aria-label="On your tailnet">
       <PanelHeader title="On your tailnet" count={`${offered.length} not added`} />
-      <ul aria-label="Desktops on the tailnet" className="flex min-w-0 flex-col">
+      <ul aria-label="Desktops on the tailnet" className="@container/peers flex min-w-0 flex-col">
         {offered.map((peer, index) => {
           const os = peerOS(peer.os)!
           return (
             <li key={peer.id} className={index > 0 ? "border-t border-hairline" : undefined}>
-              <div className="flex min-h-14 min-w-0 items-center gap-3 py-2">
+              <div className="flex min-h-14 min-w-0 items-center gap-3 py-2 @max-3xs/peers:flex-wrap @max-3xs/peers:gap-2 @max-3xs/peers:[--spacing:4px]">
                 <span role="img" aria-label={osLabel(os)} title={osLabel(os)}>
                   <ComputerMark
                     os={os}
@@ -408,8 +408,10 @@ function OnTheTailnet({
                   />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-body font-medium">{peerName(peer)}</p>
-                  <p className="truncate text-hint text-muted-foreground">
+                  <p className="truncate text-body font-medium @max-3xs/peers:wrap-anywhere @max-3xs/peers:whitespace-normal">
+                    {peerName(peer)}
+                  </p>
+                  <p className="truncate text-hint text-muted-foreground @max-3xs/peers:wrap-anywhere @max-3xs/peers:whitespace-normal">
                     <span className="font-mono">{peer.address}</span> ·{" "}
                     {peer.online
                       ? peer.direct
@@ -420,7 +422,12 @@ function OnTheTailnet({
                         : "offline"}
                   </p>
                 </div>
-                <Button size="sm" variant="outline" asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  asChild
+                  className="@max-3xs/peers:min-h-11 @max-3xs/peers:basis-full"
+                >
                   <Link
                     href={`${NEW_HREF}?peer=${encodeURIComponent(peer.id)}`}
                     aria-label={`Add ${peerName(peer)}`}

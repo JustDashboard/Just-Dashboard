@@ -9,6 +9,7 @@ import {
   user,
 } from "./stacks-fixture"
 import { risen } from "./risen"
+import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
 /**
  * The Stacks page as the list it is since 9 Dec 2026, drawn as the
@@ -50,6 +51,18 @@ async function readOnly(page: Page) {
     }),
   )
 }
+
+test.describe("narrow stack inventory", () => {
+  test.use({ viewport: { width: 320, height: 760 }, hasTouch: true })
+  test("the facts use the whole row and both filters are within reach", async ({ page }) => {
+    await mockStacks(page)
+    await page.goto("/docker/stacks")
+    const items = page.locator("[data-slot=stack-list] [data-workspace-item]")
+    await expect(items).toHaveCount(8)
+    await expectInventoryFacts(items)
+    await expectInventoryFilters(items, "All stacks", "Kind: every stack", "Not deployed", 1)
+  })
+})
 
 test("the page is the list: no band over it, no frame round it", async ({ page }) => {
   await mockStacks(page)
@@ -420,6 +433,30 @@ test("a stack whose jobs ran and finished reads as done, and Deploy waits in its
     .toEqual(["mailserver", "monitoring", "n8n", "wiki"].map((name) => `${name}/up`))
 })
 
+test("a failing stack on a phone keeps its port and groups its commands behind one menu", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page)
+  await open(page, 390)
+  const stack = page.locator('li[data-workspace-item="stack:n8n"]')
+  const cause = stack.getByText("n8n failing its check")
+  await expect(cause).toBeVisible()
+  expect(
+    await cause.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
+  ).toBe(true)
+  await expect(stack.getByText("5678 → 5678")).toBeVisible()
+  await expect(stack.getByRole("button", { name: /^(Deploy|Restart|Stop)$/ })).toHaveCount(0)
+  await stack.getByRole("button", { name: "More actions for n8n" }).click()
+  for (const name of ["Deploy", "Restart", "Stop"]) {
+    await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible()
+  }
+  await page.getByRole("menuitem", { name: "Stop", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("docker compose stop")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  expect(mocks.actions).toEqual([])
+})
+
 test("Restart and Stop ask first, and say the command they run", async ({ page }) => {
   const mocks = await mockStacks(page)
   await open(page)
@@ -631,32 +668,37 @@ test("a server with no stacks offers to create one", async ({ page }) => {
   await expect(page.getByRole("table", { name: "Stacks" })).toHaveCount(0)
 })
 
-test("the line and the rows hold their place while the stacks are read", async ({ page }) => {
-  await mockStacks(page)
-  let land!: () => void
-  const held = new Promise<void>((resolve) => (land = resolve))
-  await page.route("**/api/v1/docker/stacks/", async (route) => {
-    await held
-    await route.fallback()
+for (const width of [1440, 390]) {
+  test(`the line and the rows hold their place while the stacks are read at ${width}px`, async ({
+    page,
+  }) => {
+    await mockStacks(page)
+    let land!: () => void
+    const held = new Promise<void>((resolve) => (land = resolve))
+    await page.route("**/api/v1/docker/stacks/", async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/docker/stacks")
+
+    const identity = page.locator("[data-slot='host-identity']")
+    const ghost = page.locator("[data-slot=stack-ghosts] > *").first()
+    await expect(ghost).toBeVisible({ timeout: 20_000 })
+    await risen(page)
+    const before = await ghost.boundingBox()
+    const line = await identity.boundingBox()
+
+    land()
+    const visible = width >= 1280 ? rows(page) : narrowRows(page)
+    await expect(visible.first()).toBeVisible()
+    await risen(page)
+    const first = await visible.first().boundingBox()
+    expect(Math.round(first!.y)).toBe(Math.round(before!.y))
+    expect(Math.round(first!.height)).toBe(Math.round(before!.height))
+    expect(await identity.boundingBox()).toEqual(line)
   })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/docker/stacks")
-
-  const identity = page.locator("[data-slot='host-identity']")
-  const ghost = page.locator("[data-slot=stack-ghosts] > *").first()
-  await expect(ghost).toBeVisible({ timeout: 20_000 })
-  await risen(page)
-  const before = await ghost.boundingBox()
-  const line = await identity.boundingBox()
-
-  land()
-  await expect(rows(page).first()).toBeVisible()
-  await risen(page)
-  const first = await rows(page).first().boundingBox()
-  expect(Math.round(first!.y)).toBe(Math.round(before!.y))
-  expect(Math.round(first!.height)).toBe(Math.round(before!.height))
-  expect(await identity.boundingBox()).toEqual(line)
-})
+}
 
 /** Waits for the list's animations to end, so a box read is not one read mid-motion. */
 const still = (page: Page) =>

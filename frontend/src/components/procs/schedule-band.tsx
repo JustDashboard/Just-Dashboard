@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { Clock, Stopwatch } from "@/components/icons"
+import { surfacePress } from "@/lib/choice-press"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import {
@@ -17,9 +18,10 @@ import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
+import { ProductGlyph, ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 
 const HOUR = 3600_000
 
@@ -210,9 +212,9 @@ export function ScheduleBand({
             <div aria-hidden className="divide-y divide-hairline border-t border-hairline">
               {Array.from({ length: SHOWN }, (_, i) => (
                 <div key={i} className="flex h-12 items-center gap-3">
-                  <span className="h-3 w-10 animate-pulse rounded-sm bg-muted/60" />
-                  <span className="size-7 animate-pulse rounded-lg bg-muted/60" />
-                  <span className="h-3 w-48 animate-pulse rounded-sm bg-muted/60" />
+                  <Skeleton className="h-3 w-10 rounded-sm bg-muted/60" />
+                  <Skeleton className="size-7 rounded-lg bg-muted/60" />
+                  <Skeleton className="h-3 w-48 rounded-sm bg-muted/60" />
                 </div>
               ))}
             </div>
@@ -224,7 +226,7 @@ export function ScheduleBand({
           ) : (
             <ol
               aria-label="Schedules"
-              className="border-t border-hairline"
+              className="@container/up-next border-t border-hairline"
               onMouseLeave={() => setPointed(null)}
             >
               {shown.map((lane) => (
@@ -409,7 +411,7 @@ function DayChart({
 
   return (
     <div
-      className="min-w-0 space-y-2"
+      className="@container min-w-0 space-y-2"
       onMouseLeave={() => {
         onHour(null)
         onPoint(null)
@@ -470,7 +472,11 @@ function DayChart({
           )
         })}
       </div>
-      <div aria-hidden className="grid grid-cols-24 gap-[3px] text-micro text-muted-foreground">
+      <div
+        aria-hidden
+        data-slot="schedule-hours"
+        className="grid grid-cols-24 gap-[3px] text-micro text-muted-foreground @max-3xs:overflow-clip"
+      >
         {columns.map((col, i) => {
           const label = hourLabel(col, i)
           const marked = i === 0 || col.hour === 0 || col.hour % 3 === 0
@@ -483,6 +489,16 @@ function DayChart({
                 (i === 0 || col.hour === 0) && "font-medium text-foreground",
                 // A phone's columns are a third as wide: every six hours.
                 i !== 0 && col.hour % 6 !== 0 && "max-sm:invisible",
+                // Leave room for Now even when the next tick is a marked hour.
+                i === 1 && "@max-3xl:invisible",
+                i === 2 && "@max-xs:invisible",
+                // At double text size the last tick needs the room on its left.
+                i > 0 && i < 6 && "@max-3xs:invisible",
+                i === 0
+                  ? "@max-3xs:justify-self-start"
+                  : i >= columns.length - 3
+                    ? "@max-3xs:justify-self-end"
+                    : "@max-3xs:justify-self-center",
               )}
             >
               {label}
@@ -492,9 +508,9 @@ function DayChart({
       </div>
       <p
         aria-live="polite"
-        // Two lines on a phone, where a sentence does not fit beside the
-        // columns; one everywhere else. Either way one height in every state.
-        className="flex h-9 min-w-0 flex-wrap content-start items-center gap-x-2 overflow-hidden text-hint text-muted-foreground sm:h-5 sm:flex-nowrap sm:truncate"
+        // Keep the readout the same height when a pointer crosses a row.
+        // A summary at enlarged text can need five lines on a phone.
+        className="flex h-9 min-w-0 flex-wrap content-start items-center gap-x-2 overflow-hidden text-hint text-muted-foreground sm:h-5 sm:flex-nowrap sm:truncate @max-3xs:h-[5lh] @max-3xs:overflow-y-auto @max-3xs:whitespace-normal"
       >
         {readout}
       </p>
@@ -521,6 +537,7 @@ function UpNextRow({
   onPoint: () => void
   onOpen: () => void
 }) {
+  const product = laneProduct(lane)
   const next = upcoming(lane, now)
   const fired = lane.times.find((t) => t < now && now - t < 60_000)
   const at = next !== undefined ? clockLabel(next, now, zone) : undefined
@@ -532,18 +549,17 @@ function UpNextRow({
       data-lane={lane.key}
       onMouseEnter={onPoint}
       className={cn(
-        "group -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-hairline px-3 transition-colors last:border-b-0 hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem]",
+        "group -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-hairline px-3 transition-colors last:border-b-0 hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
+        "@max-3xs/up-next:h-auto @max-3xs/up-next:compact-toolbar @max-3xs/up-next:grid-cols-main-end @max-3xs/up-next:gap-y-1 @max-3xs/up-next:py-2",
         pointed && "bg-row-hover",
         arrived && "animate-rise",
       )}
       // The whole row answers the pointer; the name is the button a keyboard
       // reaches (§12).
-      onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("button")) onOpen()
-      }}
+      onClick={(event) => surfacePress(event, onOpen)}
     >
       <span
-        className="numeric flex items-baseline gap-1.5 text-body"
+        className="numeric flex items-baseline gap-1.5 text-body @max-3xs/up-next:flex-wrap @max-3xs/up-next:gap-y-0"
         title={next !== undefined ? longClock(next, zone) : undefined}
       >
         {at?.day && <span className="text-hint text-muted-foreground">{at.day}</span>}
@@ -552,19 +568,20 @@ function UpNextRow({
         </span>
       </span>
       <ProductLogo
-        id={laneProduct(lane)}
+        id={product}
         size="sm"
         fallback={lane.kind === "timer" ? Stopwatch : Clock}
         className="hidden size-7 md:flex [&_img]:size-4"
       />
-      <div className="min-w-0">
+      <div className="min-w-0 @max-3xs/up-next:order-last @max-3xs/up-next:col-span-full">
         <button
           type="button"
           onClick={onOpen}
           onFocus={onPoint}
-          className="block max-w-full truncate text-left text-body font-medium hover:underline"
+          className="block max-w-full truncate text-left text-body font-medium hover:underline @max-3xs/up-next:min-h-[44px] @max-3xs/up-next:wrap-anywhere @max-3xs/up-next:whitespace-normal"
           title={lane.runs}
         >
+          {product && <ProductGlyph id={product} className="mr-1 inline align-[-2px] md:hidden" />}
           {lane.name}
         </button>
         <p className="truncate text-hint text-muted-foreground first-letter:uppercase">
@@ -607,13 +624,12 @@ export function NextUp({ lanes, zone }: { lanes: ScheduleLane[]; zone?: string }
     return <span className="text-xs text-muted-foreground">Nothing is due</span>
   }
   const at = clockLabel(best.at, now, zone)
-  // The page's state, beside its name: what fires next and when, in the
-  // line's own size. It stood where the page's command goes, as a 24px
-  // countdown that took a block of its own on a phone.
+  // At large type the label and countdown can leave less than a letter
+  // for the schedule. Give its name a full line below them.
   return (
     <span
       data-slot="next-up"
-      className="inline-flex min-w-0 items-center gap-1.5 text-xs"
+      className="inline-flex min-w-0 items-center gap-1.5 text-xs @max-3xs/identity:flex-wrap @max-3xs/identity:gap-y-0"
       title={`${best.lane.name} at ${at.day ? `${at.day} ` : ""}${at.time} (${longClock(best.at, zone)})`}
     >
       <span
@@ -622,7 +638,9 @@ export function NextUp({ lanes, zone }: { lanes: ScheduleLane[]; zone?: string }
         style={{ background: KIND[best.lane.kind].color }}
       />
       <span className="shrink-0 text-muted-foreground">Next run</span>
-      <span className="truncate font-medium">{best.lane.name}</span>
+      <span className="truncate font-medium @max-3xs/identity:order-last @max-3xs/identity:basis-full @max-3xs/identity:wrap-anywhere @max-3xs/identity:whitespace-normal">
+        {best.lane.name}
+      </span>
       <span className="numeric shrink-0 font-medium">in {countdown(best.at - now)}</span>
     </span>
   )

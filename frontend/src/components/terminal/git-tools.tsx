@@ -236,6 +236,7 @@ function BranchList({
             value={filter}
             spellCheck={false}
             onChange={(event) => setFilter(event.target.value)}
+            aria-label="Filter branches"
             placeholder="Filter branches"
             containerClassName="sm:w-full"
           />

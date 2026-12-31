@@ -2,22 +2,28 @@
 
 Every domain nginx or Caddy serves, with the application it reaches, its certificate and its traffic beside it.
 
-<a href="../readme/proxy.png"><img src="../readme/proxy.png" alt="The proxy overview: every site as a card saying whether it answers, how it is encrypted and what it carried this hour, over the certificates and the recent changes"></a>
+<a href="../readme/proxy.png"><img src="../readme/proxy.png" alt="Site cards showing reachability, encryption and traffic this hour above certificates and recent changes"></a>
 
-<p align="center"><sub><b>Proxy overview</b> — every site, whether it answers, its certificate and its hour</sub></p>
+<p align="center"><sub><b>Proxy overview</b> — sites, certificates and traffic this hour</sub></p>
 
 ## What you get
 
 - The overview shows up to eight sites with their reachability, encryption and traffic this hour. Late checks update each card in place. Refresh to bring the most urgent sites to the top, or open **Sites** for the full list.
+- Open the overview menu to see how old the readings are. If a source timed out, **Refresh** names it and lets you try again.
 - Every site's requests read as one record, and every error log grouped by what went wrong
 - Create a site or duplicate one in three steps. Choose what it serves, set up routing and review the configuration before saving
 - Sites written as ordinary config, with a builder for auth and access rules
-- Sites called by their domain, and the routes a deleted deployment left marked and removed in one
-  step; a new deployment of the same domain takes it over by itself
+- In **Sites**, choose **Review** beside the leftover route count to see which domains and files
+  belong to deleted or archived deployments. Administrators confirm **Remove route** or **Remove all**
+  separately. **Remove all** covers every leftover, even when Sites is filtered. A new deployment
+  of the same domain takes it over automatically
+- Choose **Review** beside pending nginx changes to see which files differ from the live configuration.
+  Administrators can choose **Test config** or **Reload nginx**. A configuration error blocks reload
 - Certificates through certbot, including DNS wildcards, with runway at a glance
-- Caddy's own certificates listed with the project that serves each, and the ones nothing serves deleted in one step
+- Caddy's certificates listed with the projects that serve them. **Delete unused** opens a checklist
+  with only unused Caddy certificates selected by default
 - A live TLS report, streams, ports and per-site traffic
-- Alerts on renewals and certificate drift
+- Alerts on renewals and certificate drift. Open **Rule coverage** under **Rules** to see what the alerts watch
 
 <table>
 <tr>

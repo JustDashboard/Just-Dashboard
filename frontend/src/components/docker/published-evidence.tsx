@@ -93,7 +93,7 @@ export function PublishedEvidence({
                           "text-warning",
                       )}
                     >
-                      {layerReading(layer)}
+                      {layerReading(layer, result.scope.port)}
                     </span>
                   }
                   trailing={

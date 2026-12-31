@@ -35,8 +35,9 @@ timeline:
 | **Requests** | Is it serving traffic, and how well? | The ingress's access log |
 | **Insights** | What does the window add up to — which page fails, who is scanning, where visitors come from, which exception the release keeps throwing? | The same record, faceted, and the output's exceptions and failed starts |
 | **Output** | What did the containers write? | Each container's output, read through its image's lens |
-| **Builds** | What did the builds say? | The recent runs' transcripts |
 | **Events** | What happened to the container? | Docker's own event stream |
+
+Build transcripts belong to each run under **Deployments**.
 
 The container's output was once taken off this page — for a modern framework it is a startup banner
 and then silence, and a tab that never moves teaches the reader to ignore the page — and the first
@@ -310,7 +311,7 @@ new live file, a vanished inode reading as absent.
 - **Page views** (`Summary.Pages`, `Filter.PagesOnly`) are documents a person opened: `IsPage` drops
   framework prefetches (`_rsc=`, `__nextDataReq`), build-output prefixes (`/_next/`, `/_nuxt/`,
   `/assets/`, …), asset extensions, `HEAD` and `OPTIONS`; a refused scanner probe is not a visit
-  either. The "Pages only" chip filters on it; the readings tile says "N page views" beside the rate.
+  either. The "Pages only" chip filters on it. The project's Overview shows the count under Traffic.
 - **Probes and scanners** (`IsProbe`, `Summary.Probes`, `Summary.Scanners`): a refused request for
   one of the paths every scanner tries — `/.env`, `/wp-login.php`, `/xmlrpc.php`, `/.git`,
   `/phpmyadmin`, … — or for a `.php`/`.asp`/`.sql` file the site does not serve. A client with three
@@ -428,9 +429,8 @@ ever happened".
 
 A window costs one refresh of the held record — a stat and a read of what was appended since —
 plus a pass over the entries in the window, which for an hour of a busy deployment is milliseconds.
-The page's four readings and the Requests view's own poll share that refresh, and the live socket
-is another reader of the same record rather than a second follower of the file: one process reads
-the log, however many pages are open on it.
+The traffic readings, the Requests view's poll and the live socket share the record. One process
+reads the log however many pages are open on it.
 
 The window's filter is `requestFilterFrom`, shared by the window, the socket and the export: `path`,
 `client`, `host`, exact `status` codes, `classes`, `methods`, `pages`, `minMs` and `maxMs`, and `agent`
@@ -495,8 +495,15 @@ or what is firing and since when — naming the channels each rule tells by thei
 so in amber when a rule tells no channel at all. With no rule yet, the first is written in a sheet
 on the page itself, opening on the reading as it stands so the line is chosen against it, and the
 form in it is Automation's own (`AlertForm`, drawn in `add-alert-sheet.tsx`), so one rule has one
-form wherever it opens. Automation lists the rules as sentences with their state and a meter with a
-tick at the line; its form speaks the rule back before it is saved, and removing one asks first.
+form wherever it opens.
+
+Automation lists firing rules first. Each rule shows its threshold, state and latest reading
+even on a phone. Except for silence rules, wide rows with a reading add a meter with a tick
+at the threshold. If any rule uses all channels, the header links the enabled count to
+Notifications. A rule with selected recipients has its own count that opens **Alert recipients**,
+including for read-only roles. Paused channels stay editable and are excluded from these counts.
+**Nobody is told** warns when no enabled channel would receive the alert. The form speaks the
+rule back before it is saved, and removing one asks first.
 
 ## Traffic replay before the cutover
 
@@ -781,12 +788,18 @@ and the tiles read the last hour whatever window was chosen below them.
 
 The views are **Requests**, **Insights**, **Output** and **Events**. **Builds** left the page on the
 same day: a build's transcript is its run's page, on Deployments, and an old `?view=builds` link
-opens the page's default view. On a phone the page is one pane the height of the window, the four
-views the stops of a bar along its foot (`components/phone-panes.tsx`).
+opens the page's default view. Below `md` the page is one pane the height of the window, the four
+views the stops of a bar along its foot (`components/phone-panes.tsx`). Touch screens under
+30rem tall omit the address and, from `md`, put the tabs beside the project name to save a row.
 
 Requests and Insights open on the window's controls (`RequestsWorkspace`'s filter bar: the path
 field with Pages only, **Everyone / People / Bots** as `Segments` over the API's `who`, the
-narrowings as chips, the window, Took, Live and Export). On **Requests** the rows follow at once and
+narrowings as chips, the window, Took, Live and Export). Below `sm`, deployment Logs groups the
+audience and HTTP methods under **Filters**, which shows the active choices. The path, Pages only
+and response classes stay visible. On a touch screen under 30rem tall, **Filters** also holds
+the active filter chips, the filter bar scrolls horizontally and the totals follow the last
+request. Jump to the newest then sits with the other commands so scrolling leaves the same
+height for the rows. On **Requests** the rows follow at once and
 take the whole pane: since 28 Nov 2026, at the operator's request, no sentence and no chart stand
 over them. **Insights** opens on **the window in one sentence**
 (`window-headline.tsx`): how many requests, from how many people and bots (the summary's
@@ -904,17 +917,20 @@ so the block is one height either way. What the figure is read from moved behind
 wording is `availability-model.ts` — two decimals, and "100%" only for no downtime at all, since
 99.996% must never round up to a claim the record does not make; steady in the success hue, warning
 under three nines, danger below two or while down now — so `bun test` holds it.
-Its rows are grouped under hour rules, each event drawn on its project's or image's tile with what
-happened as a toned glyph in the corner (`EventMark`, shared with the Docker page's Events through
-`components/docker/event-marks.tsx`), and the rows a poll or the socket brings rise as they
+Events are grouped by hour. `EventMark` (`components/docker/event-marks.tsx`) uses a known
+image's logo or the project's mark for a container, with an action symbol in the corner. A pull
+can identify the image by its reference in the event name. A container name alone cannot
+identify its product. Rows from the poll or the socket rise as they
 arrive. A crash loop is one row: consecutive exit-and-start pairs on one container with one exit code
 fold into "Restarted ×N in M min · exit X" (`foldRestarts` in `logs-model.ts`), an OOM kill folded with
 its exit and a loop of clean exits said to be clean, and the row unfolds onto its events and says
 "docker itself". An exit or an OOM kill has its **Last lines** — the minute before it, through the
 container's lens — folded under it while the container exists, open by default only on the newest
-failure; a removed container's newest failure says it was removed rather than searching. The Overview
-carries the last hour's rate and failing share among its own four readings, and each fleet card a
-sparkline with the rate, both from `/deploy/traffic`. (The run page's Metrics view, which led with
+failure. A removed container's newest failure records that the container is gone.
+
+The project's Overview and fleet card read the last hour's traffic from `/deploy/traffic`. Cards show
+the rate, the failing share from 1%, and page views when space permits. (The run page's Metrics view,
+which led with
 requests/min, failing share and p95 before → after activation, left the page on 2026-10-05.) This
 page's figures are its window's: until 27 Nov 2026 four readings above the views were taken over a
 fixed last hour whatever window was chosen under them, and a week's rows under "48.8 requests a
@@ -1010,7 +1026,7 @@ dnd-kit; faceted counts, drag-to-zoom on a timeline, a live toggle that prepends
 shadcn access-log blocks. The **patterns** were taken: status-family colouring, a latency bar scaled
 against p99, faceted counts on the chips, drag-to-narrow on the chart, live-as-a-toggle rather than a
 tab, and row detail opened in place. The **dependencies** were not. This product already has its own
-`Pane`, `StatTile`, `FilterChip` and log console; adding TanStack Table and three state adapters to
+`Pane`, `ReadingLine`, `FilterChip` and log console. Adding TanStack Table and three state adapters to
 render rows those primitives already render would have put a second design system in one page. The
 registry blocks also draw a filled colour chip per HTTP verb, which turns a column of GETs into a
 column of rectangles competing with the status for attention — the method is a word here, and only
@@ -1142,10 +1158,11 @@ the restart folding. `components/deploy/availability-model.test.js` covers the p
 round up to 100%, the downtime wording, the tone, the short-record sentence and a tile's reading.
 `tests/browser/deploy-project.spec.ts` covers the Overview's Availability panel — the three figures,
 the downtime and incidents, the record's reach, its place over Delivery, and the unavailable
-reason in place of a figure. `tests/browser/deploy-requests.spec.ts`
-covers the five views, the readings, the inline lines and Proxy said for Caddy and nginx, a removed
+reason in place of a figure. `tests/browser/deploy-logs-page.spec.ts` covers the four views,
+old Builds links, the request inspector and the filters on rotated phones.
+`tests/browser/deploy-requests.spec.ts` covers the inline lines and Proxy said for Caddy and nginx, a removed
 release, Output's picker (with the proxy that answers last) and `?service=`, Insights' visitors (the
-readings, a person's row drawn as its browser on its system with its trail, narrowing to its address), Builds, the crash loop and Last lines, the agent, referer and
+readings, a person's row drawn as its browser on its system with its trail, narrowing to its address), the crash loop and Last lines, the agent, referer and
 Took narrowings, the query surviving a reload, the alert's moment, chip narrowing, the opened row, the
 absent-record sentence,
 the Events toolbar (kind chips, search, the no-match sentence, the socket), the audit and run links
@@ -1163,7 +1180,7 @@ changes, reloads and captures; assertion timeouts remain unchanged.
 
 The browser spec also holds that the page fits at 390 and 1280 — and that a code, a latency
 and a client on Insights each narrow the window through the API's own filters, that a chosen method
-keeps its chip as the way back, that a row opens from the keyboard, that a clean exit reads as a
-stop rather than a failure, and that a role which cannot add an alert rule is pointed at Automation
+can be cleared from its chip or from **Filters** on a phone, that a row opens from the keyboard,
+that a clean exit reads as a stop and that a role which cannot add an alert rule is pointed at Automation
 instead of a form. `tests/browser/deploy-alerts.spec.ts` covers the first rule written from the
-sheet on the Logs page.
+sheet on the Logs page, recipient counts and the exclusion of paused channels in Automation.

@@ -18,7 +18,7 @@ import {
   SidebarLeftClose,
   SidebarLeftOpen,
 } from "@/components/icons"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import { ResizeHandle } from "@/components/resize-handle"
@@ -104,6 +104,7 @@ export function WorkbenchFrame({
   children: React.ReactNode
 }) {
   const { engine } = useDatabase()
+  const shortTouch = useShortTouch()
   const title = engine.section(section)?.title ?? ""
   const [node, setSlot] = useState<HTMLElement | null>(null)
   const [store] = useState(menuStore)
@@ -119,10 +120,20 @@ export function WorkbenchFrame({
         // screen's, not a card's.
         className={cn(
           "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
+          // A rotated phone can still fit one row of commands when large text
+          // puts it below the head's usual 28rem breakpoint. Measure only
+          // these short workbenches so the strips can keep their touch sizes.
+          shortTouch && "sm:@container/short-db",
+          // When the columns fit side by side the pane bar no longer owns the
+          // home indicator. Diagram keeps its own bar inside the canvas.
+          !bar && section !== "diagram" && "pb-(--safe-bottom)",
           className,
         )}
       >
-        <FrameHead onSlot={setSlot} />
+        <FrameHead
+          onSlot={setSlot}
+          compact={shortTouch && (section === "data" || section === "schema")}
+        />
         <div data-slot="workbench-columns" className="relative flex min-h-0 min-w-0 flex-1">
           {children}
         </div>
@@ -173,9 +184,11 @@ function FrameMenu({ verbs }: { verbs: readonly Verb[] }) {
 
 function FrameHead({
   onSlot,
+  compact,
 }: {
   /** Told the element the page's verbs are drawn in. */
   onSlot: (node: HTMLElement | null) => void
+  compact: boolean
 }) {
   const { conn, summary, engine, status, readOnly, href } = useDatabase()
   const labelled = Boolean(conn.environment?.trim()) || readOnly
@@ -189,8 +202,19 @@ function FrameHead({
       {/* Narrower than one row holds it folds on purpose, as the Git head
           does: who, with the menu at its end, then the page's verbs on a line
           of their own — which is not there at all for a page with none. */}
-      <div className="grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @4xl:flex">
-        <div className="flex min-w-0 items-center gap-2 @4xl:flex-1">
+      <div
+        className={cn(
+          "grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @max-2xs:compact-toolbar @4xl:flex",
+          "@max-xl/short-db:compact-toolbar @max-xl/short-db:py-0.5",
+          compact && "@max-md/short-db:flex @md:flex",
+        )}
+      >
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-2 @max-2xs:grid @max-2xs:grid-cols-start-main @max-2xs:gap-y-0 @4xl:flex-1",
+            compact && "@max-md/short-db:min-w-72 @max-md/short-db:flex-1 @md:min-w-48 @md:flex-1",
+          )}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -207,27 +231,51 @@ function FrameHead({
             </TooltipTrigger>
             <TooltipContent>Back to the database&rsquo;s Home</TooltipContent>
           </Tooltip>
-          <EngineMark engine={engine} size="sm" />
-          <div className="min-w-0 shrink">
+          <EngineMark
+            engine={engine}
+            size="sm"
+            className={cn(
+              "@max-2xs:row-start-2 @max-2xs:justify-self-center",
+              compact && "@max-md/short-db:hidden @md:@max-3xl:hidden",
+            )}
+          />
+          <div className="min-w-0 shrink @max-2xs:contents">
             {/* Whether it answers stands beside the name, so the line under
                 them has the block's whole width for the two words a
                 workbench must not lose on a phone. */}
-            <div className="flex min-w-0 items-center gap-2.5">
-              <ConnectionSwitcher inset className="font-semibold" />
-              <DatabaseStatusMark status={status} />
+            <div className="flex min-w-0 items-center gap-2.5 @max-2xs:contents">
+              {/* The facts below position their dots. Keep the full switcher
+                  target above them, including its lower six pixels. */}
+              <ConnectionSwitcher
+                inset
+                className="font-semibold @max-xl/short-db:min-h-11 @max-2xs:min-h-11 pointer-coarse:z-raised"
+              />
+              <DatabaseStatusMark
+                status={status}
+                className="@max-2xs:col-start-2 @max-2xs:max-w-full @max-2xs:wrap-anywhere @max-2xs:[&_[data-slot=status]]:whitespace-normal"
+              />
             </div>
             {/* What it is for comes before what it is: "production" and
                 "protected" stay, and the facts after them give way first. */}
-            <div className="flex min-w-0 items-center text-micro text-muted-foreground">
+            <div className="flex min-w-0 items-center text-micro text-muted-foreground @max-2xs:col-span-2">
               {labelled && (
-                <span data-slot="database-labels" className="flex shrink-0 items-center gap-1.5">
+                <span
+                  data-slot="database-labels"
+                  className={cn(
+                    "flex shrink-0 items-center gap-1.5 @max-xl/short-db:flex-wrap @max-2xs:max-w-full @max-2xs:flex-wrap",
+                    compact && "max-w-full",
+                  )}
+                >
                   <EnvironmentTag environment={conn.environment} className="max-w-32" />
                   {readOnly && <ProtectedTag />}
                 </span>
               )}
               <FactLine
                 nowrap
-                className={cn("min-w-0 shrink-[1000]", labelled && "@max-xl:hidden")}
+                className={cn(
+                  "min-w-0 shrink-[1000] @max-2xs:hidden",
+                  labelled && "@max-xl:hidden",
+                )}
               >
                 {/* After the labels the first fact keeps its dot: an empty
                     first fact stands where the line's first dot is clipped. */}
@@ -248,14 +296,24 @@ function FrameHead({
           </div>
         </div>
 
+        {/* On a rotated phone the second line would displace the rows. Keep
+            the identity and protection visible, with named icons for the
+            secondary commands and room to pan longer runs of actions. */}
         <div
           ref={onSlot}
           data-slot="workbench-verbs"
-          className="order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @4xl:order-none @4xl:flex-nowrap"
+          className={cn(
+            "order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @4xl:order-none @4xl:flex-nowrap",
+            // Enlarged text would otherwise stack one command per row,
+            // consuming the entire workbench before the first record.
+            "@max-2xs:flex-nowrap @max-2xs:overflow-x-auto @max-2xs:[&_[data-verb-label]]:sr-only",
+            compact &&
+              "min-h-11 flex-nowrap overflow-x-auto @max-md/short-db:order-none @max-md/short-db:max-w-1/2 @md:order-none @md:max-w-1/2 @max-md/short-db:[&_[data-verb-label]]:sr-only @md:@max-3xl:[&_[data-verb-label]]:sr-only [&>:is(a,button)]:min-w-11",
+          )}
         />
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <ConnectPopover />
+          <ConnectPopover className="@max-md/short-db:[&>span]:sr-only" />
           <HeadMenu />
         </div>
       </div>
@@ -474,14 +532,17 @@ export function ObjectHead({
       )}
       {...props}
     >
-      {/* 40px with its hairline, as the rail's head beside it is: tabs of a
-          full 40 over the rule put the strip a pixel below the rail's. */}
-      <div className="flex min-h-[39px] items-stretch px-1.5 @max-[34rem]/object:flex-wrap">
+      {/* Match the rail beside it: 40px including its hairline for a mouse,
+          or a full 44px tap target above the hairline for a finger. */}
+      <div className="flex min-h-[39px] items-stretch px-1.5 @max-xl/object:flex-wrap @max-2xs/object:compact-toolbar pointer-coarse:min-h-11">
         <div
           className={cn(
             "flex min-w-0 items-center gap-1.5 py-1 pr-2 pl-1.5",
             !views && "flex-1",
             identityClassName,
+            // The tabs have their own line here. Keeping their width reserved
+            // would leave the open table with no space for its name.
+            "@max-3xs/object:max-w-full",
           )}
         >
           {mark}
@@ -489,7 +550,7 @@ export function ObjectHead({
           <h2
             aria-label={prefix ? full : undefined}
             title={title ?? full}
-            className="flex min-w-0 items-baseline font-mono text-body font-medium"
+            className="flex min-w-0 items-baseline font-mono text-body font-medium @max-2xs/object:[scrollbar-width:none] @max-2xs/object:overflow-x-auto @max-2xs/object:[&>span]:shrink-0"
           >
             {prefix && (
               <>
@@ -504,7 +565,9 @@ export function ObjectHead({
           {kind && <span className="flex shrink-0 items-center">{kind}</span>}
         </div>
         {views && (
-          <div className="flex min-w-0 shrink-0 items-stretch [&_[role=tab]]:h-[39px]">{views}</div>
+          <div className="flex max-w-full min-w-0 shrink-0 items-stretch [&_[data-slot=view-tabs]]:max-w-full [&_[role=tab]]:h-[39px] pointer-coarse:[&_[role=tab]]:h-11">
+            {views}
+          </div>
         )}
         {/* Its own padding a hair under the identity's: a 32px menu with 4px
             each side made the head 41px beside the rail's 40. */}

@@ -286,9 +286,9 @@ export function RequestInspector({
     <section
       aria-label="Request"
       data-slot="request-inspector"
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-card"
+      className="@container/record flex min-h-0 min-w-0 flex-1 flex-col bg-card"
     >
-      <PaneHeader className="gap-1 pr-1">
+      <PaneHeader className="gap-1 pr-1 @max-2xs/record:compact-toolbar">
         {phone && <PaneBack label="Back to the requests" until="lg" onClick={onClose} />}
         <h2 className="min-w-0 flex-1 truncate text-xs font-medium">
           Request
@@ -360,11 +360,11 @@ export function RequestInspector({
               <ProductLogo id={network?.product} size="sm" fallback={Place} />
             )}
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-body font-medium">
+              <span className="truncate text-body font-medium @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
                 {entry.user ?? (entry.userAgent ? clientName(entry.userAgent) : "No user agent")}
               </span>
               {agent && (
-                <span className="truncate text-hint text-muted-foreground">
+                <span className="truncate text-hint text-muted-foreground @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
                   {[
                     agent.device !== "program" &&
                       agent.device.charAt(0).toUpperCase() + agent.device.slice(1),
@@ -378,7 +378,7 @@ export function RequestInspector({
             </span>
           </div>
           {ip && (
-            <div className="flex min-w-0 items-center gap-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2 text-xs @max-2xs/record:flex-wrap">
               {network?.product ? (
                 <ProductGlyph id={network.product} />
               ) : (
@@ -389,14 +389,19 @@ export function RequestInspector({
             </div>
           )}
           {entry.referer && (
-            <div className="flex min-w-0 items-center gap-2 text-xs" title={entry.referer}>
+            <div
+              className="flex min-w-0 items-center gap-2 text-xs @max-2xs/record:flex-wrap"
+              title={entry.referer}
+            >
               {referer ? (
                 <ProductGlyph id={referer} />
               ) : (
                 <Globe aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
               )}
               <span className="shrink-0 text-muted-foreground">came from</span>
-              <span className="truncate">{entry.referer}</span>
+              <span className="truncate @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
+                {entry.referer}
+              </span>
             </div>
           )}
           {entry.userAgent && (
@@ -413,7 +418,7 @@ export function RequestInspector({
         <AddressSection entry={entry} url={url} />
 
         <PaneSection title="Follow it">
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 @max-2xs/record:[&_button]:h-auto @max-2xs/record:[&_button]:min-h-11 @max-2xs/record:[&_button]:py-1.5 @max-2xs/record:[&_button]:text-left @max-2xs/record:[&_button]:whitespace-normal">
             {/* The questions a request raises, each one press, all on this
                 page: what the container printed then, what happened to it
                 then, and everything else to the same path or from the same

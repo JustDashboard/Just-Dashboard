@@ -8,23 +8,18 @@ import { WireMark } from "@/components/wire/wire"
 import { Meter } from "@/components/meter"
 
 /**
- * One reading as a sentence on a mark: a tinted glyph, what the reading is,
- * what it says in words, a line of detail, and its last hour at the line's
- * end. It is what a row of `StatTile`s becomes when the figures are better
- * said than shown: "21.4 requests a minute" under "Traffic", where a tile
- * would put "21.4" over "/min" and leave the reader to join them.
+ * A reading keeps its unit with its value. Under "Traffic", the reader
+ * sees "21.4 requests a minute" alongside its mark and detail.
  *
- * A project's Overview drew these first (0.8.5), and they lived in the deploy
- * section until every page that still opens on a tile row needed them. Every
- * state of a line is one height, so a reading landing moves nothing under it:
- * with nothing to say yet, say so in `NoReading` rather than leave a part out.
+ * The project's Overview introduced these lines in 0.8.5. Every state
+ * keeps the same height so readings can arrive without moving the rows
+ * below. Use `NoReading` to hold the place of a missing value.
  *
  * With `href` the line is a way to the page that has the rest, and `label` is
  * where it goes. With `onPress` it is a button that does something on the page
  * it is on (a log lens's reading narrows the log to the lines it counts), and
- * `label` is what the press does. The button is laid over the line rather than
- * wrapped around it, since a mark and a sparkline are not what a button may
- * hold; a page used to lay its own. Without either it is a reading and nothing
+ * `label` is what the press does. The button sits over the content so it has one
+ * accessible name and the reading can include rich detail. Without either it is a reading and nothing
  * else, so it takes no hover wash and no place in the tab order.
  *
  * With `action` the line ends on the verb that answers it — a small outline
@@ -55,11 +50,14 @@ type ReadingPress =
   | {
       /** The line is a button that does this. Not read with `href`. */
       onPress: () => void
+      /** A filter says whether it is active. Omit for a one-time action. */
+      pressed?: boolean
       /** What a press does, as the button's accessible name. */
       label: string
     }
   | {
       onPress?: undefined
+      pressed?: never
       /** Where the line goes, as the link's accessible name. */
       label?: string
     }
@@ -67,12 +65,13 @@ type ReadingPress =
 export function ReadingLine({
   href,
   onPress,
+  pressed,
   label,
   mark,
   name,
   children,
   hint,
-  trend,
+  meter,
   action,
   className,
 }: ReadingPress & {
@@ -82,10 +81,10 @@ export function ReadingLine({
   name: React.ReactNode
   children: React.ReactNode
   hint?: React.ReactNode
-  /** The reading's last hour, a `TileTrend`. Hidden below `sm`. */
-  trend?: React.ReactNode
+  /** A part of a known whole, such as the share of a configured limit. */
+  meter?: React.ReactNode
   /**
-   * The verb that answers the reading, at the line's end on every width. The
+   * The verb that answers the reading, after the value and detail. The
    * line's one press: `href` and `onPress` are not read beside it.
    */
   action?: React.ReactNode
@@ -107,7 +106,7 @@ export function ReadingLine({
   const body = (
     <>
       {mark}
-      <span className="block min-w-0 flex-1">
+      <span className="block min-w-0 flex-1 @max-3xs/readings:contents">
         <span
           id={measure}
           aria-hidden={overlaid || undefined}
@@ -115,8 +114,12 @@ export function ReadingLine({
         >
           {name}
         </span>
-        <span id={reading} aria-hidden={described || undefined} className="block min-w-0">
-          {/* Each row is one line tall whatever it holds: an address set in
+        <span
+          id={reading}
+          aria-hidden={described || undefined}
+          className="block min-w-0 @max-3xs/readings:col-span-full @max-3xs/readings:[&>span]:h-auto @max-3xs/readings:[&>span]:whitespace-normal"
+        >
+          {/* Normally each row is one line tall: an address set in
               the mono face sits on its own baseline and grew the row a pixel,
               so a line with one stood taller than its bone and than a line
               without. */}
@@ -130,16 +133,23 @@ export function ReadingLine({
           </span>
         </span>
       </span>
-      {/* The trend's place is kept on a line without one, so the words of a
-          run of lines end at one edge; a line that ends on a verb has the
-          verb there instead. */}
-      {(trend || !action) && (
-        <span className="hidden w-32 shrink-0 sm:block 2xl:w-48">{trend}</span>
+      {meter && <span className="hidden w-32 shrink-0 sm:block 2xl:w-48">{meter}</span>}
+      {action && (
+        <span className="flex shrink-0 items-center gap-2 @max-3xs/readings:col-span-full @max-3xs/readings:min-w-0 @max-3xs/readings:flex-wrap @max-3xs/readings:[&>a]:min-w-0 @max-3xs/readings:[&>a]:whitespace-normal">
+          {action}
+        </span>
       )}
-      {action && <span className="flex shrink-0 items-center gap-2">{action}</span>}
     </>
   )
-  const shape = cn("flex min-w-0 items-center gap-3.5 rounded-lg px-2 py-2.5", readingLineHeight)
+  const shape = cn(
+    "flex min-w-0 items-center gap-3.5 rounded-lg px-2 py-2.5",
+    readingLineHeight,
+    // With enlarged text the mark shares a row with the name. Give the
+    // words the full width below it and reserve room for the same wraps
+    // while waiting for the first reading and between samples.
+    "@max-3xs/readings:grid @max-3xs/readings:grid-cols-start-main @max-3xs/readings:gap-1 @max-3xs/readings:wrap-anywhere",
+    "@max-3xs/readings:min-h-36 @max-3xs/readings:content-center",
+  )
   if (action)
     return (
       <div data-slot="reading-line" className={cn(shape, className)}>
@@ -150,7 +160,16 @@ export function ReadingLine({
     return (
       <div
         data-slot="reading-line"
-        className={cn(shape, "relative transition-colors hover:bg-row-hover", className)}
+        className={cn(
+          shape,
+          "relative transition-colors",
+          // Forced colours hide the fill. Keep selection inside the row and
+          // the keyboard's focus ring outside it on the button.
+          pressed
+            ? "bg-accent forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
+            : "hover:bg-row-hover",
+          className,
+        )}
       >
         {body}
         {/* The type asks a pressed line for its label; a caller the type
@@ -158,6 +177,7 @@ export function ReadingLine({
         <button
           type="button"
           onClick={onPress}
+          aria-pressed={pressed}
           aria-label={label || undefined}
           aria-labelledby={label ? undefined : `${measure} ${reading}`}
           className="absolute inset-0 rounded-lg focus-ring"
@@ -245,21 +265,28 @@ export function NoReading({ children }: { children: React.ReactNode }) {
  * A run of reading lines: two columns from `xl`, out by the lines' own inset
  * so their marks stand on the page's edge and only the hover wash passes it.
  */
-export function ReadingLines({ className, ...props }: React.ComponentProps<"div">) {
+export function ReadingLines({
+  className,
+  reflow,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** Let measurements and their action wrap when enlarged text leaves too little room on a phone. */
+  reflow?: boolean
+}) {
   return (
     <div
       data-slot="reading-lines"
-      className={cn("-mx-2 grid min-w-0 gap-x-6 xl:grid-cols-2", className)}
+      className={cn(
+        "-mx-2 grid min-w-0 gap-x-6 xl:grid-cols-2",
+        reflow && "max-sm:@container/readings",
+        className,
+      )}
       {...props}
     />
   )
 }
 
-/**
- * What stands at a reading line's end while it has no line across the window
- * yet: how full the measure is, as a named meter at the trend's height, so a
- * line that gains its trend does not move. It is what a tile's `meter` was.
- */
+/** A named meter for a value with a meaningful limit. */
 export function ReadingLevel({
   value,
   tone = "default",

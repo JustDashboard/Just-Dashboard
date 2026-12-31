@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { IconAction } from "@/components/icon-action"
 import { ArrowRight, Check, Copy, Eye, EyeOff, Fingerprint, ShieldCheck } from "@/components/icons"
@@ -71,8 +71,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [repeatPassword, setRepeatPassword] = useState("")
-  const [showPassword, setShowPassword] = useState(false)
-  const [forgot, setForgot] = useState(false)
   const [code, setCode] = useState("")
   const [recoveryMode, setRecoveryMode] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -283,14 +281,18 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-svh flex-col bg-ground">
-      <main className="mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-10">
+    <div className="flex min-h-svh flex-col bg-ground pt-safe pb-safe">
+      <main className="@container/signin mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-[16px] py-6 sm:px-6 sm:py-10 [@media(max-height:32rem)]:py-3">
         <FlowPanel className="animate-rise lg:grid lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-          <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9">
+          <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9 @max-3xs/signin:gap-4 @max-3xs/signin:p-[16px] [@media(max-height:32rem)]:gap-4 pointer-coarse:[@media(max-height:32rem)]:py-4">
             <Logo size="md" />
-            <ProductOrbit layout="row" className="-mx-1 lg:hidden" />
+            {/* Make room for Continue when the keyboard shortens the viewport. */}
+            <ProductOrbit
+              layout="row"
+              className="-mx-1 lg:hidden @max-3xs/signin:hidden [@media(max-height:32rem)]:hidden"
+            />
 
-            <div className="flex flex-1 flex-col justify-center gap-6">
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-6 @max-3xs/signin:[&_button[data-size=lg]]:h-auto @max-3xs/signin:[&_button[data-size=lg]]:min-h-(--control-h) @max-3xs/signin:[&_button[data-size=lg]]:px-2 @max-3xs/signin:[&_button[data-size=lg]]:py-1 @max-3xs/signin:[&_button[data-size=lg]]:wrap-anywhere @max-3xs/signin:[&_button[data-size=lg]]:whitespace-normal">
               <header className="space-y-4">
                 <div className="space-y-1.5">
                   <p className="eyebrow">
@@ -319,55 +321,13 @@ export default function LoginPage() {
               ) : (
                 <>
                   {step === "credentials" && (
-                    <form onSubmit={submitCredentials} className="space-y-4">
-                      <Field label="Username" htmlFor="username">
-                        <Input
-                          id="username"
-                          autoFocus
-                          // "webauthn" lets the browser list passkeys here.
-                          autoComplete="username webauthn"
-                          autoCapitalize="none"
-                          spellCheck={false}
-                          value={username}
-                          onChange={(e) => setUsername(e.target.value)}
-                          required
-                        />
-                      </Field>
-                      <Field label="Password" htmlFor="password">
-                        <div className="relative">
-                          <Input
-                            id="password"
-                            type={showPassword ? "text" : "password"}
-                            autoComplete="current-password"
-                            className="pr-10"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((v) => !v)}
-                            aria-label={showPassword ? "Hide password" : "Show password"}
-                            className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:text-foreground"
-                          >
-                            {showPassword ? (
-                              <EyeOff className="size-4" />
-                            ) : (
-                              <Eye className="size-4" />
-                            )}
-                          </button>
-                          {/* Drawn at the label row's right edge, where Field's `trailing` would
-                              put it, but after the password in the document: in the label row,
-                              Tab went from Username to "Forgot it?" before the field. bottom-full
-                              and the field's own gap (space-y-1.5) land it on that row. */}
-                          <div className="absolute right-0 bottom-full mb-1.5 flex h-(--text-body--line-height) items-center">
-                            <TextButton expanded={forgot} onClick={() => setForgot((v) => !v)}>
-                              Forgot it?
-                            </TextButton>
-                          </div>
-                        </div>
-                      </Field>
-                      {forgot && <ForgotPassword username={username} />}
+                    <form onSubmit={submitCredentials} className="@container/credentials space-y-4">
+                      <CredentialFields
+                        username={username}
+                        onUsername={setUsername}
+                        password={password}
+                        onPassword={setPassword}
+                      />
                       <Button type="submit" size="lg" className="w-full" pending={busy}>
                         Continue
                         {!busy && <ArrowRight className="size-4" />}
@@ -570,6 +530,98 @@ function hintFor(step: Step, recoveryMode: boolean, savingCodes: boolean) {
   return null
 }
 
+// The server renders the form before its scripts arrive. Pick up any typing
+// or autofill on attachment, before the first render with the session answer
+// can replace it with the empty initial value.
+function useExistingValue(setValue: (value: string) => void) {
+  return useCallback(
+    (input: HTMLInputElement | null) => {
+      if (input?.value) setValue(input.value)
+    },
+    [setValue],
+  )
+}
+
+function CredentialFields({
+  username,
+  onUsername,
+  password,
+  onPassword,
+}: {
+  username: string
+  onUsername: (value: string) => void
+  password: string
+  onPassword: (value: string) => void
+}) {
+  const attachUsername = useExistingValue(onUsername)
+  const attachPassword = useExistingValue(onPassword)
+  const [showPassword, setShowPassword] = useState(false)
+  const [forgot, setForgot] = useState(false)
+  return (
+    <>
+      {/* When the phone turns sideways, fit Continue above the home
+          indicator if both fields have room for their own targets. */}
+      <div className="grid items-end gap-4 @md/credentials:pointer-coarse:[@media(max-height:32rem)]:grid-cols-2">
+        <Field
+          label="Username"
+          htmlFor="username"
+          className="@md/credentials:pointer-coarse:[@media(max-height:32rem)]:space-y-3.5"
+        >
+          <Input
+            id="username"
+            ref={attachUsername}
+            autoFocus
+            // "webauthn" lets the browser list passkeys here.
+            autoComplete="username webauthn"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={username}
+            onChange={(e) => onUsername(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label="Password" htmlFor="password" className="pointer-coarse:space-y-3.5">
+          <div className="relative">
+            <div className="relative">
+              <Input
+                id="password"
+                ref={attachPassword}
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                className="pr-10 @max-3xs/signin:pr-[48px]! pointer-coarse:pr-12"
+                value={password}
+                onChange={(e) => onPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:text-foreground @max-3xs/signin:right-0 @max-3xs/signin:[--spacing:4px] pointer-coarse:right-0 pointer-coarse:size-11"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+            {/* Drawn at the label row's right edge, where Field's `trailing` would
+              put it, but after the password in the document: in the label row,
+              Tab went from Username to "Forgot it?" before the field. bottom-full
+              and the field's own gap land it on that row. On touch screens the
+              14px leaves 2px between the two 44px targets even when the
+              centred form falls between whole pixels. Below 16rem the two
+              labels no longer fit side by side, so recovery follows the field. */}
+            <div className="absolute right-0 bottom-full mb-1.5 flex h-(--text-body--line-height) items-center @max-3xs/signin:static @max-3xs/signin:mb-0! @max-3xs/signin:h-auto @max-3xs/signin:justify-end @max-3xs/signin:[--spacing:4px] pointer-coarse:mb-3.5">
+              <TextButton expanded={forgot} onClick={() => setForgot((v) => !v)}>
+                Forgot it?
+              </TextButton>
+            </div>
+          </div>
+        </Field>
+      </div>
+      {forgot && <ForgotPassword username={username} />}
+    </>
+  )
+}
+
 /**
  * A forgotten password is recovered on the server, not here — there is no
  * mail to send a link to. Saying where, with the command filled in, is the
@@ -584,8 +636,10 @@ function ForgotPassword({ username }: { username: string }) {
         Reset it from a shell on the server, in the dashboard&apos;s folder. The password you set
         there is the one you sign in with.
       </p>
-      <div className="flex min-w-0 items-center gap-2">
-        <code className="min-w-0 flex-1 truncate font-mono text-xs">{command}</code>
+      <div className="flex min-w-0 items-center gap-2 @max-3xs/signin:flex-col @max-3xs/signin:items-start">
+        <code className="min-w-0 flex-1 truncate font-mono text-xs @max-3xs/signin:max-w-full @max-3xs/signin:wrap-anywhere @max-3xs/signin:whitespace-normal">
+          {command}
+        </code>
         <IconAction
           type="button"
           variant="ghost"
@@ -704,7 +758,7 @@ function TextButton({
       type="button"
       aria-expanded={expanded}
       onClick={onClick}
-      className="rounded-sm text-hint text-muted-foreground underline-offset-4 focus-ring transition-colors hover:text-foreground hover:underline"
+      className="min-h-6 rounded-sm text-hint text-muted-foreground underline-offset-4 focus-ring transition-colors hover:text-foreground hover:underline pointer-coarse:min-h-11"
     >
       {children}
     </button>

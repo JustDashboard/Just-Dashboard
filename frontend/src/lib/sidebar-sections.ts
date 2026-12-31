@@ -23,6 +23,7 @@ export const SECTION_KEYS = [
   "deploy",
   "databases",
   "docker",
+  "vms",
   "excalidraw",
   "terminal",
   "files",

@@ -90,6 +90,8 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
   `role="group"` its label names and its hint describes, each control in it named by its own words.
 - **A link says where it goes.** The way on is "All metrics →", not "More". A link inside a
   sentence is underlined at rest (`TextLink`), never told apart by colour alone (1.4.1).
+  A native anchor or a button in that sentence uses the same underline and keyboard focus ring
+  through [`INLINE_LINK`](../components/section-head.md).
 - **A thing drawn as itself still has words.** A product's logo carries the product's name; a mark
   in a phone's picture carries its node's name; a status dot always stands beside its word.
 - **A table's columns are named**, the ones with no visible title too (`TableHead label`).
@@ -186,22 +188,25 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
   carry `hit-area`, a larger box that does not grow the row.
 - Two press boxes never overlap, and a box never reaches past its scroller
   ([`../foundations/layout-phone.md`](../foundations/layout-phone.md)).
+  In browser tests `expectPressBox` checks consecutive whole pixels through the control's
+  centre. When an edge falls between pixels, it tries the two neighbouring start points
+  and still requires the full run to hit the same control.
 - A field keeps 16px text on a touch screen, whatever class it was given: iOS zooms on less.
 
 ## Colour, text and motion
 
 - **Three inks, none faded.** `--faint` keeps 4.5:1 on every ground, and text is never dimmed with
   opacity (1.4.3). A disabled control is the exception the standard allows.
-- **Controls share Just Hub's hairline edge and dark control face** (T3's solid `--control-edge`
-  was retired in 0.10.3 at the operator's request): inputs, selects and outline buttons use
-  `--border` on `--control` (stepping to `--border-strong` on hover), checkboxes and unchecked
-  switches use `--border-strong`, and a glyph that carries meaning keeps 3:1.
-  The default hairlines fall below 3:1. With `prefers-contrast: more`, controls use
-  `--faint` and `--muted-foreground` for those borders to keep at least 3:1 on the field
-  and its surroundings. Checked and invalid states retain their own colours.
+- **A field is visible on every surface.** `--field-edge` has at least 3:1 contrast with
+  `--field` and with the page, flow, card and popover around it. Hover strengthens the edge.
+  Select triggers and outline buttons use `--border` on `--control` and `--border-strong` on
+  hover. Checkboxes and unchecked switches use `--border-strong`. These default hairlines
+  fall below 3:1. With `prefers-contrast: more`, controls use stronger borders. Checked and
+  invalid states retain their own colours. A glyph that carries meaning keeps 3:1.
 - **A state is a word as well as a colour.** A dot stands beside its word, a failed line is washed
   and says so, in and out are named as well as coloured (1.4.1).
-- **Small text grows under a finger** (T1): 12px and 11px where a desk has 11 and 10.
+- **Small text** (T1). `text-hint` is 12px and `text-micro` is 11px on every pointer.
+  On touch, the micro line height increases from 14px to 15px.
 - **Motion can be stopped** (2.2.2, 2.3.3). The system's reduced-motion setting and Pause animations
   in the account menu stop every animation; nothing depends on having seen one
   ([`../foundations/motion.md`](../foundations/motion.md)).

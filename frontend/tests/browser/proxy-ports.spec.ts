@@ -14,6 +14,7 @@ import {
 } from "./fixtures/proxy/ports"
 import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The ports page and what it feeds, against sockets shaped as a real host
@@ -58,6 +59,59 @@ function fact(page: Page, text: string) {
 function titled(text: string) {
   return `[title*="${text}"]`
 }
+
+test("a container port keeps its protocol beside an icon command on a narrow phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockHost(page, ownedPorts)
+  await page.goto("/proxy/ports/tcp-5432")
+  await expectTextFits(fact(page, "5432"))
+  await expectTextFits(fact(page, "tcp"))
+  const open = page
+    .locator("[data-slot=host-identity]")
+    .getByRole("button", { name: "Open container" })
+  await expect(open).toHaveCSS("width", "32px")
+})
+
+test("a port keeps the dashboard label and its reach at twice the text size", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockHost(page, [...ownedPorts, ...hostPorts.filter((p) => p.port === 6379)])
+  await page.goto("/proxy/ports/tcp-8443")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expectTextFits(fact(page, "This dashboard"))
+  await expectTextFits(fact(page, "Tailnet only"))
+  await expectTextFits(fact(page, "tailscale0"))
+  await expectTextFits(fact(page, "100.110.34.31"))
+  await page.goto("/proxy/ports/tcp-6379")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expectTextFits(fact(page, "Redis · Public address"))
+  await expectTextFits(fact(page, "203.0.113.5"))
+})
+
+test("enlarged socket rows keep the program, reach and both addresses legible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockHost(page)
+  await page.goto("/proxy/ports")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const rows = rowsOf(page)
+  const redis = rows.filter({ hasText: "redis-server" })
+  const caddy = rows.filter({ hasText: "caddy" })
+  await expect(rows).toHaveCount(7)
+  await risen(page)
+  for (const label of [
+    redis.getByText("redis-server", { exact: true }),
+    redis.getByText("Redis · Public address", { exact: true }),
+    caddy.getByText("Tailnet only", { exact: true }),
+    caddy.getByText("tailscale0", { exact: true }),
+    caddy.getByText("100.110.34.31, fd7a:115c:a1e0::9e37:2220", { exact: true }),
+  ]) {
+    await label.scrollIntoViewIfNeeded()
+    await expectTextFits(label)
+  }
+})
 
 test("each socket says where it answers, with the network named", async ({ page }) => {
   await mockHost(page)
@@ -146,6 +200,11 @@ test("the identity line counts services and says what each count is made of", as
   await expect(chip(page, "Private networks")).toContainText("2")
   await expect(chip(page, "Private networks")).toHaveAttribute("title", "tailnet · Docker")
   await expect(fact(page, "1 dangerous service exposed")).toHaveClass(/text-destructive/)
+
+  await page.setViewportSize({ width: 320, height: 770 })
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+  await expect(fact(page, "1 dangerous service exposed")).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("combobox", { name: "Sort" })).toBeInViewport({ ratio: 1 })
 })
 
 test("a host with nothing the internet can reach reads so", async ({ page }) => {
@@ -499,6 +558,41 @@ test("reach and protocol combine, and the address bar carries the view", async (
   await page.goto("/proxy/ports")
   await expect(rows).toHaveCount(2)
   await expect(page).toHaveURL(/\/proxy\/ports\?reach=private$/)
+})
+
+test.describe("searching sockets by touch", () => {
+  test.use({ viewport: { width: 320, height: 725 }, hasTouch: true })
+
+  test("a tap on the end of the query edits it and the info mark opens help", async ({ page }) => {
+    await mockHost(page)
+    await page.goto("/proxy/ports")
+    const search = page.getByLabel("Search sockets")
+    const help = page.getByRole("button", { name: "Search syntax" })
+    const query = "port:9000,10000,12000,13000,15000,18000,24000,25000"
+    await expect(help).toBeVisible()
+    await risen(page)
+    await search.fill(query)
+    for (const scale of [100, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size + "%"
+      }, scale)
+      await search.press("End")
+      const last = await search.evaluate((field) => {
+        const box = field.getBoundingClientRect()
+        const style = getComputedStyle(field)
+        const end = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
+        return { x: end - 3, y: box.top + box.height / 2 }
+      })
+      await page.touchscreen.tap(last.x, last.y)
+      await expect(search).toBeFocused()
+      await expect(help).toHaveAttribute("aria-expanded", "false")
+      await help.tap()
+      await expect(page.getByRole("dialog", { name: "Search syntax" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(help).toBeFocused()
+      await expect(search).toHaveValue(query)
+    }
+  })
 })
 
 test("the list takes each order from one menu, at every width", async ({ page }) => {
@@ -935,21 +1029,22 @@ test("'Open container' opens the container a port is published for", async ({ pa
   await expect(page).toHaveURL(/\/docker\/containers\/just-dashboard-ingress$/)
 })
 
-test("a row's owner opens its own page: the deployment, the unit, the PM2 app", async ({
+test("a socket owned by a deployment opens the deployment and keeps Process in its menu", async ({
   page,
 }) => {
   await mockHost(page, ownedPorts)
-  const rows = rowsOf(page)
-
   await page.goto("/proxy/ports")
   await page.getByRole("button", { name: "Actions for tcp 127.0.0.1:39069" }).click()
   // docker-proxy is the container's plumbing: in the menu, behind its owner.
   await expect(page.getByRole("menuitem", { name: "Process" })).toBeVisible()
   await page.getByRole("menuitem", { name: "Open deployment" }).click()
   await expect(page).toHaveURL(/\/deploy\/12$/)
+})
 
+test("a systemd socket opens its unit without offering the init process", async ({ page }) => {
+  await mockHost(page, ownedPorts)
   await page.goto("/proxy/ports")
-  const ssh = rows.filter({ hasText: "ssh.socket" })
+  const ssh = rowsOf(page).filter({ hasText: "ssh.socket" })
   // Init holding the socket is systemd listening; its process page is init's.
   await expect(ssh.getByRole("button", { name: "Process" })).toHaveCount(0)
   await page.getByRole("button", { name: "Actions for tcp 0.0.0.0:22" }).click()
@@ -957,17 +1052,23 @@ test("a row's owner opens its own page: the deployment, the unit, the PM2 app", 
   await expect(page.getByRole("menuitem", { name: "Process" })).toHaveCount(0)
   await page.getByRole("menuitem", { name: "Open unit" }).click()
   await expect(page).toHaveURL(/\/processes\/services\/ssh\.service$/)
+})
 
+test("a socket owned by a PM2 app opens that application", async ({ page }) => {
+  await mockHost(page, ownedPorts)
   await page.goto("/proxy/ports")
-  await rows
+  await rowsOf(page)
     .filter({ hasText: "PM2 · node" })
     .getByRole("button", { name: /^Actions for/ })
     .click()
   await page.getByRole("menuitem", { name: "Open app" }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/api$/)
+})
 
+test("a socket owned by nginx can still open the process", async ({ page }) => {
+  await mockHost(page, ownedPorts)
   await page.goto("/proxy/ports")
-  await rows
+  await rowsOf(page)
     .filter({ hasText: "nginx.service" })
     .getByRole("button", { name: /^Actions for/ })
     .click()
@@ -1018,8 +1119,14 @@ test("owners are whole on a phone, the dashboard's own marked", async ({ page })
   // How a published port runs, and that no process holds it, are its page's.
   await list.locator("li").filter({ hasText: "epgjauto-db-1" }).getByRole("link").first().click()
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-5432/)
-  await expect(page.getByText("Container · postgres:16-alpine · stack epgjauto")).toBeVisible()
+  const line = page.locator("[data-slot=host-identity]")
+  await expect(line.getByText("epgjauto-db-1", { exact: true })).toBeVisible()
+  await expect(line.getByRole("button", { name: "Open container" })).toBeVisible()
   await choosePageView(page, "Owner")
+  // The full chain can be longer than the phone's one-line header.
+  await expect(
+    page.getByRole("tabpanel").getByText("Container · postgres:16-alpine · stack epgjauto"),
+  ).toBeVisible()
   await expect(page.getByText("Forwarded by Docker's NAT rules; no process listens.")).toBeVisible()
   expect(
     await page.evaluate(

@@ -338,23 +338,31 @@ for (const width of [1280, 390]) {
   })
 }
 
-test("not connected, the page draws what a tunnel wires before its one form", async ({ page }) => {
-  await mockProxy(page, { included: true })
-  await page.route("**/api/v1/proxy/tunnel", (route) => json(route, disconnectedTunnel))
-  await page.goto("/proxy/tunnel")
-  await expect(page.locator("[data-slot='host-identity']")).toContainText("not connected")
-  const way = page.getByRole("region", { name: "What a tunnel wires" })
-  await expect(way).toContainText("not connected")
-  await expect(way).toContainText("dials out from here, so no port opens")
-  // One form at a time: the choice swaps it.
-  await expect(page.getByRole("form")).toHaveCount(1)
-  await page.getByRole("radio", { name: "Paste a token" }).click()
-  const form = page.getByRole("form", { name: "Connect with a token" })
-  await expect(form).toBeVisible()
-  await risen(page)
-  await expectSettingsColumn(form, page.locator("[data-slot=page]"))
-  await expect(page.getByLabel("Tunnel name")).toHaveCount(0)
-})
+for (const width of [390, 1440]) {
+  test(`tunnel setup at ${width} shows the full destination and one connection method`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProxy(page, { included: true })
+    await page.route("**/api/v1/proxy/tunnel", (route) => json(route, disconnectedTunnel))
+    await page.goto("/proxy/tunnel")
+    await expect(page.locator("[data-slot='host-identity']")).toContainText("not connected")
+    await expect(page.locator("[data-slot=reading-line]")).toHaveCount(0)
+    await expect(page.getByText(/over an outbound tunnel. No inbound port opens./)).toBeVisible()
+    const target = page.getByText(disconnectedTunnel.origin.service, { exact: true })
+    await expect(target).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole("form", { name: "Create a tunnel" })).toBeVisible()
+    // One form at a time: the choice swaps it.
+    await expect(page.getByRole("form")).toHaveCount(1)
+    await page.getByRole("radio", { name: "Paste a token" }).click()
+    const form = page.getByRole("form", { name: "Connect with a token" })
+    await expect(form).toBeVisible()
+    await risen(page)
+    await expectSettingsColumn(form, page.locator("[data-slot=page]"))
+    await expect(page.getByLabel("Tunnel name")).toHaveCount(0)
+    await expect(page.getByRole("form")).toHaveCount(1)
+  })
+}
 
 test("Check now asks the tunnel again and shows its answer", async ({ page }) => {
   await mockProxy(page, { included: true })

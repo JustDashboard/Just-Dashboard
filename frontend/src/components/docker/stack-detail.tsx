@@ -21,7 +21,6 @@ import { ApiError, get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type {
   Container,
-  ContainerSparkline,
   ContainerStats,
   DockerEvent,
   DockerEventFeed,
@@ -63,9 +62,8 @@ import { LogoGlyph } from "@/components/logo"
 import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/docker/docker-identity"
-import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
-import { Page, PageContext } from "@/components/page"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import {
@@ -84,7 +82,7 @@ import type { Verb } from "@/components/verbs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Workspace } from "@/components/workspace/workspace"
 import { decodeSegment } from "@/lib/route-params"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
@@ -154,9 +152,9 @@ export function StackPage() {
         },
       ]}
     >
-      <Page fill="workspace" className={DETAIL_FRAME}>
+      <DetailFrame>
         <StackBody key={stack} name={stack} onFailing={setFailing} onControls={onControls} />
-      </Page>
+      </DetailFrame>
     </Workspace>
   )
 }
@@ -280,23 +278,6 @@ function StackBody({
 
   const { containers, socketDown, stats, rates } = useStackContainers(name)
 
-  // An hour of shape per container, in one request: this second's reading
-  // says nothing about the ten minutes a service spent pinned before it.
-  const trends = usePoll<ContainerSparkline[]>(
-    (signal) =>
-      get<ContainerSparkline[]>(
-        "/docker/containers/stats/history",
-        { range: "1h", points: 40 },
-        signal,
-      ),
-    120_000,
-    [],
-  )
-  const trendByName = useMemo(
-    () => new Map((trends.data ?? []).map((line) => [line.name, line])),
-    [trends.data],
-  )
-
   // What Docker did to the stack's containers: polled, because the polled
   // copy is the one the server laid against the audit log, and followed.
   const feed = usePoll<DockerEventFeed>(
@@ -333,12 +314,11 @@ function StackBody({
             containers: socketDown ? [] : (containers ?? []),
             stats,
             rates,
-            trends: trendByName,
             events,
             now: readAt,
           })
         : [],
-    [data, containers, socketDown, stats, rates, trendByName, events, readAt],
+    [data, containers, socketDown, stats, rates, events, readAt],
   )
   // Named by the row each happened to, so a replica's crash opens that replica.
   const changes = useMemo(() => rowChanges(serviceChanges(events), readings), [events, readings])
@@ -496,13 +476,11 @@ function StackBody({
       scrollIntoViewRespectingMotion(services.current, { block: "start" }),
     )
 
-  const refreshTrends = trends.refresh
   useEffect(() => {
     onControls({
       refresh: () => {
         reload()
         refreshFeed()
-        refreshTrends()
       },
       escape: () => {
         if (!state) return false
@@ -520,17 +498,7 @@ function StackBody({
 
   return (
     <>
-      <div className={DETAIL_HEAD}>
-        {/* The way back and the shortcuts' `?`, as every detail page opens. */}
-        <PageContext
-          back={{ href: "/docker/stacks", label: "Stacks" }}
-          title={shown}
-          actions={
-            <span className="flex items-center max-sm:hidden">
-              <WorkspaceHelp />
-            </span>
-          }
-        />
+      <DetailHead back={{ href: "/docker/stacks", label: "Stacks" }} title={shown}>
         {data ? (
           <IdentityHeader
             className="animate-rise border-b-0 pb-0"
@@ -577,7 +545,7 @@ function StackBody({
           </Notice>
         )}
         {runner.console}
-      </div>
+      </DetailHead>
 
       {error && !data && (
         <div className="min-h-0 overflow-y-auto">

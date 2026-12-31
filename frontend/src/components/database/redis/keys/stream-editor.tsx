@@ -266,34 +266,37 @@ function Entries({
         empty={<EmptyNote>The stream holds no entries.</EmptyNote>}
         actionsWidth="5rem"
         // An id, a time and the pairs: three columns need more room than two.
-        fits={640}
-        actions={(row) => (
-          <RowActions>
-            <IconAction
-              label={`Read entry ${row.id}`}
-              className="size-6"
-              onClick={() => setShown(row)}
-            >
-              <Eye />
-            </IconAction>
-            <IconAction
-              label={`Copy entry ${row.id} as JSON`}
-              className="size-6"
-              onClick={() => void copyText(entryJson(row), "Entry copied")}
-            >
-              <Copy />
-            </IconAction>
-            {canDestroy && (
-              <IconAction
-                label={`Delete entry ${row.id}`}
-                className="size-6"
-                onClick={() => remove(row)}
-              >
-                <Trash />
-              </IconAction>
-            )}
-          </RowActions>
-        )}
+        fits={656}
+        actions={(row) => {
+          const label = `entry ${row.id}`
+          const verbs: Verb[] = [
+            {
+              key: "read",
+              label: `Read ${label}`,
+              short: "Read",
+              icon: Eye,
+              run: () => setShown(row),
+            },
+            {
+              key: "copy",
+              label: `Copy ${label} as JSON`,
+              short: "Copy as JSON",
+              icon: Copy,
+              run: () => void copyText(entryJson(row), "Entry copied"),
+            },
+          ]
+          if (canDestroy) {
+            verbs.push({
+              key: "delete",
+              label: `Delete ${label}`,
+              short: "Delete",
+              danger: true,
+              icon: Trash,
+              run: () => remove(row),
+            })
+          }
+          return { label, verbs }
+        }}
       />
 
       <Modal
@@ -754,7 +757,7 @@ function Groups({
                             <TableHead className="h-8 px-2">Consumer</TableHead>
                             <TableHead className="h-8 px-2 text-right">Pending</TableHead>
                             <TableHead className="h-8 px-2 text-right">Idle</TableHead>
-                            <TableHead className="h-8 w-10 px-2">
+                            <TableHead className="h-8 w-10 px-2 pointer-coarse:w-15">
                               <span className="sr-only">Actions</span>
                             </TableHead>
                           </TableRow>
@@ -778,7 +781,7 @@ function Groups({
                                   <RowActions>
                                     <IconAction
                                       label={`Remove consumer ${bytesLabel(consumer.name)} from ${label}`}
-                                      className="size-6"
+                                      className="size-6 pointer-coarse:size-11"
                                       onClick={() =>
                                         dropConsumer(group, consumer.name, consumer.pending)
                                       }

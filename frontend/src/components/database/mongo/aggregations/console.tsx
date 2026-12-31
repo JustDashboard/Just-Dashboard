@@ -11,16 +11,11 @@ import { FormFact, FormFacts } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { Well } from "@/components/panel"
+import { MessageMark } from "@/components/message-mark"
 import { ErrorState, EmptyNote, EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { EngineMark } from "@/components/database/kit"
 import { classifyCommand, mongoCommands, runCommand } from "@/components/database/mongo/api"
 import { parseDocument } from "@/components/database/mongo/bson"
@@ -314,22 +309,20 @@ export function ConsoleView({
         {canRun && (
           <div className="shrink-0 space-y-1.5 border-t border-hairline bg-surface-header p-2.5">
             <div className="flex min-w-0 items-start gap-2">
-              <Select value={database} onValueChange={setDatabase}>
-                <SelectTrigger
-                  size="sm"
-                  aria-label="Database the command runs in"
-                  className="h-8 max-w-44 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="start" className="max-h-72">
-                  {listedDatabases.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
-                      <NameMark name={name} />
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={database}
+                onValueChange={setDatabase}
+                size="sm"
+                aria-label="Database the command runs in"
+                className="h-8 max-w-44 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
+                contentClassName="[--menu-limit:--spacing(72)]"
+              >
+                {listedDatabases.map((name) => (
+                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                    <NameMark name={name} />
+                    {name}
+                  </SelectItem>
+                ))}
               </Select>
               <CodeField
                 dense
@@ -417,13 +410,14 @@ export function ConsoleView({
             <ul>
               {reference.map((entry) => (
                 <li key={entry.command}>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
                     title={canRun ? `Write { ${entry.command}: 1 } into the prompt` : undefined}
                     // Without a prompt there is nothing to write it into: the row is then a reading.
                     disabled={!canRun}
                     onClick={() => setText(`{ ${entry.command}: 1 }`)}
-                    className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left focus-ring-inset enabled:hover:bg-row-hover"
+                    className="h-7 w-full rounded-md px-2 py-0 text-left font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
                   >
                     <span className="min-w-0 flex-1 truncate font-mono text-xs">
                       {entry.command}
@@ -435,7 +429,7 @@ export function ConsoleView({
                       {COMMAND_CLASS[CLASS[entry.class]].word}
                       {entry.admin ? " · admin" : ""}
                     </span>
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -491,7 +485,8 @@ function TranscriptEntry({ entry, onAgain }: { entry: Entry; onAgain: () => void
         </Button>
       </header>
       {entry.error !== undefined ? (
-        <Well className="border-rule-danger text-hint break-words whitespace-pre-wrap text-destructive">
+        <Well className="px-2.5 py-1.5 text-hint wrap-anywhere whitespace-pre-wrap text-foreground">
+          <MessageMark tone="danger" />
           {entry.error}
         </Well>
       ) : (

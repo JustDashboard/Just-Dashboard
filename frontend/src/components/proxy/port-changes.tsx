@@ -288,6 +288,7 @@ export function PortChanges({
         actions={
           <Segments
             label="Changes from the last"
+            scrollable
             value={hours}
             options={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
             onChange={setWindow}

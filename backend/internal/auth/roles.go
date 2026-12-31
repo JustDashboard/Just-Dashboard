@@ -24,11 +24,11 @@ type Capability string
 
 const (
 	CapRead           Capability = "read"            // any authenticated principal
-	CapServiceControl Capability = "service.control" // start/stop/restart containers, units, processes
+	CapServiceControl Capability = "service.control" // control containers, units, processes and local VMs
 	CapFileWrite      Capability = "file.write"      // mutate the filesystem
-	CapTerminal       Capability = "terminal"        // PTY and container exec
+	CapTerminal       Capability = "terminal"        // PTY, container exec and VM consoles
 	CapDestructive    Capability = "destructive"     // remove, prune, kill, restore
-	CapSystemAdmin    Capability = "system.admin"    // linux users, firewall, dashboard accounts, tokens
+	CapSystemAdmin    Capability = "system.admin"    // Linux users, firewall, accounts, tokens and VM management
 	CapMetricsRead    Capability = "metrics.read"    // scrape the recorded database metrics; the only one a scoped API key holds
 )
 

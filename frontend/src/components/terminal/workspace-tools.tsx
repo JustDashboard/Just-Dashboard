@@ -10,6 +10,8 @@ import type { FileContent, GitDetect, GitFileChange, GitStatus } from "@/lib/typ
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { CodeEditor } from "@/components/code-editor"
+import { useStackOccupant } from "@/components/dock"
+import { IconAction } from "@/components/icon-action"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -50,14 +52,12 @@ export function WorkspaceTools({
   tab,
   onTab,
   onChangedCount,
-  onOpenInFiles,
 }: {
   dir?: string
   tab: ToolsTab
   onTab?: (tab: ToolsTab) => void
   /** How many files git says have changed, for whoever counts them outside the column. */
   onChangedCount?: (count: number) => void
-  onOpenInFiles: (path: string) => void
 }) {
   const { can } = useAuth()
   const [overlay, setOverlay] = useState<Overlay>(null)
@@ -133,7 +133,7 @@ export function WorkspaceTools({
           what decides whether the git half needs a visit. A phone's bar
           carries both stops and that count, so the strip is not drawn there. */}
       {onTab && (
-        <PaneHeader className="h-10 gap-0 p-0">
+        <PaneHeader className="h-10 gap-0 p-0 pointer-coarse:h-12">
           <TabButton
             active={tab === "files"}
             onClick={() => onTab("files")}
@@ -180,7 +180,7 @@ export function WorkspaceTools({
                 onOpenFile={(path) => setOverlay({ kind: "file", path })}
                 onConfirm={setConfirm}
                 onChanged={refreshGit}
-                onOpenInFiles={onOpenInFiles}
+                openInFiles="link"
               />
             </div>
             <div className={cn("flex min-h-0 flex-1 flex-col", tab !== "git" && "hidden")}>
@@ -283,6 +283,10 @@ function InlineFile({
   // second render of a panel that is already re-rendering.
   const [diff, setDiff] = useState<{ key: string; body?: string; error?: Error }>()
   const [saves, setSaves] = useState(0)
+  // The bar stays in the fullscreen element. Its reach already includes
+  // the pane switcher below it, so a dock needs its viewport position.
+  const [bar, setBar] = useState<HTMLDivElement | null>(null)
+  useStackOccupant(bar, "bar", { nested: true })
 
   // The component is keyed on the path by its caller, so it mounts fresh for
   // each file and this only ever fetches — no synchronous reset needed.
@@ -354,7 +358,7 @@ function InlineFile({
               <Button
                 type="button"
                 size="xs"
-                variant={showDiff ? "secondary" : "ghost"}
+                variant="ghost"
                 aria-pressed={showDiff}
                 className="shrink-0 gap-1 px-1.5 text-hint"
                 onClick={() => setShowDiff((v) => !v)}
@@ -374,22 +378,16 @@ function InlineFile({
             </TooltipContent>
           </Tooltip>
         )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="size-6 p-0 text-muted-foreground hover:text-foreground"
-              aria-label="Close"
-              onClick={onClose}
-            >
-              <Cross className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Close this file (Esc)</TooltipContent>
-        </Tooltip>
+        <IconAction
+          label="Close"
+          tooltip="Close this file (Esc)"
+          className="text-muted-foreground hover:text-foreground pointer-fine:size-6"
+          onClick={onClose}
+        >
+          <Cross className="size-3.5" />
+        </IconAction>
       </PaneHeader>
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 pointer-coarse:flex pointer-coarse:flex-col">
         {showDiff ? (
           current?.error ? (
             <ErrorState error={current.error} className="m-3" />
@@ -434,9 +432,14 @@ function InlineFile({
             header of every file opened to be read was a command on screen
             with nothing to do; here it arrives with the first edit, at the
             foot of the text where the eye already is, and leaves once the
-            file on disk matches it again. */}
+            file on disk matches it again. Under a finger, keep its place
+            in the column so the last line can scroll clear of the keys. */}
         {dirty && canWrite && !showDiff && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-raised flex justify-center px-3">
+          <div
+            ref={setBar}
+            data-slot="terminal-file-actions"
+            className="pointer-events-none absolute inset-x-0 bottom-3 z-raised flex justify-center px-3 pointer-coarse:static pointer-coarse:my-3 pointer-coarse:shrink-0"
+          >
             <div className="pointer-events-auto flex animate-rise items-center gap-1 rounded-lg border border-border-strong bg-popover py-1 pr-1 pl-3 text-popover-foreground shadow-lg">
               <span className="mr-1 text-xs text-muted-foreground">Unsaved changes</span>
               <Button

@@ -52,9 +52,7 @@ export function BoardMenus({
             <WelcomeScreen.Center.Logo>
               <LogoGlyph className="h-12 w-auto text-brand" />
             </WelcomeScreen.Center.Logo>
-            <WelcomeScreen.Center.Heading>
-              Draw this server: what runs on it, and how it connects.
-            </WelcomeScreen.Center.Heading>
+            <WelcomeScreen.Center.Heading>Draw this server</WelcomeScreen.Center.Heading>
             <WelcomeScreen.Center.Menu>
               <WelcomeScreen.Center.MenuItem icon={<Plus />} onSelect={onAddServerItem}>
                 Add a project, database or this server

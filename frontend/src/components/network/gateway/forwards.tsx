@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { ApiError, del, post, put } from "@/lib/api"
-import { bytes, calendarDate, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayForward, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -16,13 +15,7 @@ import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Segments } from "@/components/segments"
 import { Endpoint, Port, TargetLogo } from "@/components/network/gateway/marks"
@@ -39,10 +32,8 @@ import {
   forwardRequest,
   forwardTitle,
   hostPort,
-  reachabilityWord,
   splitList,
   targetPortOf,
-  totalWord,
   type ForwardRequest,
 } from "@/components/network/gateway/reading"
 import { useAuth } from "@/hooks/use-auth"
@@ -60,7 +51,7 @@ export const STATE_COLUMN = "w-44"
 /**
  * Every forward as a lit card that opens its editor: what it passes on and
  * to where over its facts, then in columns of their own its state as a dot
- * and a word, what it has carried, and the switch that puts it in force. A
+ * and a word and the switch that puts it in force. A
  * forward is *taken* (pressed to change), so each is a `ChoiceRow` (§16);
  * the state word and the switch inside it are controls of their own and do
  * not open the row.
@@ -69,8 +60,8 @@ export const STATE_COLUMN = "w-44"
  * what is installed, what the host's other chains would do to its traffic as
  * modelled, what was measured from outside. It was a tag after the name on
  * some rows and a line in a block of prose at the top of the page; behind it
- * is that evidence, for this forward alone. On a phone the word and the
- * counters are the row's second line, under its name.
+ * is that evidence, for this forward alone. On a phone the state and any
+ * drift warning share the second line. The counters live in the editor.
  *
  * Switching one off is destructive (the port stops answering), so it asks
  * first; switching it on does not. The switch is drawn only for an account
@@ -153,22 +144,10 @@ export function ForwardList({
                 </span>
               }
               verb={`Edit ${forwardTitle(f)}`}
-              description={[
-                ...forwardFacts(f),
-                f.enabled ? reachabilityWord(f.readiness) : undefined,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              description={forwardFacts(f, !wide).join(" · ")}
               trailing={
                 <span className="flex items-center gap-4">
                   {wide && <span className={cn("flex min-w-0", STATE_COLUMN)}>{state}</span>}
-                  <span
-                    className="numeric hidden w-24 text-right font-mono text-micro leading-tight text-muted-foreground sm:grid"
-                    title={totalWord(f.total, calendarDate)}
-                  >
-                    <span>{compactCount(f.packets)} packets</span>
-                    <span>{bytes(f.bytes)}</span>
-                  </span>
                   {movable ? (
                     <Switch
                       checked={f.enabled}
@@ -186,15 +165,9 @@ export function ForwardList({
               onSelect={() => onOpen(f)}
             >
               {!wide && (
-                <span className="flex min-w-0 items-center justify-between gap-3 pl-11">
-                  <span className="flex min-w-0 items-center gap-2">
-                    {state}
-                    {/* Beside the name it would wrap the row a line taller. */}
-                    {f.decision?.drift && <Tag tone="warning">drifted</Tag>}
-                  </span>
-                  <span className="numeric shrink-0 font-mono text-micro text-muted-foreground">
-                    {compactCount(f.packets)} packets · {bytes(f.bytes)}
-                  </span>
+                <span className="flex min-w-0 items-center gap-2 pl-11">
+                  {state}
+                  {f.decision?.drift && <Tag tone="warning">drifted</Tag>}
                 </span>
               )}
             </ChoiceRow>
@@ -336,7 +309,7 @@ export function ForwardSheet({
       <SidePanel
         open
         onOpenChange={onOpenChange}
-        width="md"
+        size="md"
         title={
           forward ? <span className="font-mono">{forwardTitle(forward)}</span> : "Forward a port"
         }
@@ -412,18 +385,18 @@ export function ForwardSheet({
               hint="The device the visitor reaches this server through"
               error={refused("interface")}
             >
-              <Select value={device} onValueChange={setDevice}>
-                <SelectTrigger id="forward-device" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY}>Any device</SelectItem>
-                  {devices.map((l) => (
-                    <SelectItem key={l.name} value={l.name}>
-                      <span className="font-mono">{l.name}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={device}
+                onValueChange={setDevice}
+                id="forward-device"
+                className="w-full"
+              >
+                <SelectItem value={ANY}>Any device</SelectItem>
+                {devices.map((l) => (
+                  <SelectItem key={l.name} value={l.name}>
+                    <span className="font-mono">{l.name}</span>
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <Field

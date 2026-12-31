@@ -8,10 +8,7 @@ import { Status } from "@/components/status-dot"
 import { NumberTicker } from "@/components/ui/number-ticker"
 
 /**
- * Each reading's colour, wherever it is drawn: the key before a tile's name,
- * its hour under it, and the line of the same measurement on every chart. The
- * Overview and Metrics draw the same five readings, so a CPU that is the pale
- * line on one page is the pale line on the other.
+ * The same hue identifies a measurement on Overview and in full charts on Metrics.
  */
 export const HUE = {
   cpu: "var(--chart-1)",
@@ -117,9 +114,8 @@ export function CoreBars({ cores, color }: { cores: number[]; color: string }) {
 }
 
 /**
- * The key to a tile's hour, before its name: the dot a chart's legend draws,
- * so a reading and the line under it are one colour and the four lines read
- * apart before a label is read.
+ * Match the key before a reading's name to the colour of its series,
+ * just as the legend does on the full chart.
  */
 export function SeriesKey({ color }: { color: string }) {
   return (

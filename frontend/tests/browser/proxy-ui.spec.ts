@@ -4,6 +4,7 @@ import {
   availability,
   certs,
   json,
+  mockOverview,
   mockProxy,
   mockShowcase,
   now,
@@ -12,6 +13,7 @@ import {
   user,
 } from "./proxy-fixtures"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The proxy pages, checked for the things a screenshot cannot.
@@ -53,6 +55,14 @@ test("the reverse proxy is named once, in the identity line", async ({ page }) =
   await identity.getByRole("button", { name: "More nginx actions" }).click()
   for (const verb of ["Test config", "Alerts", "Refresh", "Service details", "Restart nginx"])
     await expect(page.getByRole("menuitem", { name: verb })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Alerts" })).toHaveAttribute(
+    "href",
+    "/proxy/alerts",
+  )
+  await expect(page.getByRole("menuitem", { name: "Service details" })).toHaveAttribute(
+    "href",
+    "/processes/services/nginx.service",
+  )
 })
 
 test("the overview's sites are cards drawn as what they reach, the engine in the corner", async ({
@@ -79,6 +89,62 @@ test("the overview's sites are cards drawn as what they reach, the engine in the
   await expect(shop).not.toContainText("just-dashboard-shop")
   await expect(shop.locator("img[src='/logos/caddy.svg']")).toHaveCount(1)
   await expect(shop.locator("img")).toHaveCount(1)
+})
+
+test("site marks prefer project icons, then known products, then the verified runtime or engine", async ({
+  page,
+}) => {
+  await mockOverview(page)
+  await page.route("**/api/v1/deploy/?view=fleet", (route) =>
+    json(route, {
+      deployments: [
+        {
+          id: 1,
+          sourceKind: "image",
+          sourceRef: "node:22",
+          liveReleaseId: 10,
+          endpoint: "https://shop.example.com",
+        },
+        {
+          id: 3,
+          sourceKind: "blueprint",
+          sourceRef: "grafana@11",
+          liveReleaseId: 30,
+          endpoint: "https://docs.example.com",
+        },
+      ],
+    }),
+  )
+  await page.route("**/api/v1/deploy/1/favicon", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="8"/></svg>',
+    }),
+  )
+  await page.route("**/api/v1/deploy/3/favicon", (route) => route.fulfill({ status: 404 }))
+
+  const mark = (name: string) =>
+    page
+      .locator("[data-slot='choice-row']")
+      .filter({ hasText: name })
+      .locator("[data-slot='site-mark']")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/proxy/sites")
+  await expect(mark("shop.example.com").locator("img[src$='/deploy/1/favicon']")).toBeVisible()
+  await expect(mark("docs.example.com").locator("img[src='/logos/grafana.svg']")).toBeVisible()
+  await expect(mark("legacy.example.com").locator("img[src='/logos/docker.svg']")).toBeVisible()
+  for (const site of ["old-campaign", "api", "downloads", "parked"]) {
+    await expect(mark(`${site}.example.com`).locator("img")).toHaveAttribute(
+      "src",
+      "/logos/nginx.svg",
+    )
+  }
+  await expect(page.getByRole("main")).not.toContainText("docker-proxy")
+
+  await page.goto("/proxy/traffic")
+  const traffic = page.locator("[data-slot='traffic-sites']")
+  await expect(traffic.locator("img[src$='/deploy/1/favicon']")).toBeVisible()
+  await expect(traffic.locator("img[src='/logos/grafana.svg']")).toBeVisible()
 })
 
 test("a site's card says whether it answers, how it is encrypted and what it carried", async ({
@@ -196,6 +262,77 @@ test("/proxy/sites draws no band, and its list stays put while the traffic summa
   await expect(app.locator("[data-slot=site-hour]:visible")).toContainText("1.2k")
   await risen(page)
   expect((await sites.boundingBox())?.y).toBe(before?.y)
+})
+
+test("a refused upstream leaves the hostname and traffic readable on the site row", async ({
+  page,
+}) => {
+  await mockOverview(page)
+  await page.goto("/proxy/sites")
+  const api = page.locator("[data-site-list] [data-slot=choice-row]", {
+    has: page.getByRole("link", { name: "Open api.example.com", exact: true }),
+  })
+  const name = api.getByText("api.example.com", { exact: true })
+  const state = api.getByText("upstream refused", { exact: true })
+  const hour = api.locator("[data-slot=site-hour]:visible")
+  await expect(hour).toContainText("5xx")
+  for (const width of [320, 360, 390, 820, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(state).toBeVisible()
+    await expect(name).toBeVisible()
+    await risen(page)
+    const readings = [name, state, hour]
+    if (width === 1440) {
+      // A long deployment file name must leave room for the address it forwards to.
+      readings.push(api.getByText("http://127.0.0.1:3102", { exact: true }))
+    }
+    for (const reading of readings) await expectTextFits(reading)
+  }
+})
+
+test.describe("Site warnings by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 740 } })
+
+  test("the refusal, error rate and renewal survive larger type and the menu stays separate", async ({
+    page,
+  }) => {
+    await mockOverview(page)
+    await page.goto("/proxy/sites")
+    const open = page.getByRole("link", { name: "Open api.example.com", exact: true })
+    const row = page.locator("[data-site-list] [data-slot=choice-row]").filter({ has: open })
+    const actions = row.getByRole("button", { name: "More actions for api.example.com" })
+    await expect(actions).toBeVisible()
+    await risen(page)
+    for (const size of ["100%", "200%"]) {
+      await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+      const leftover = page.locator("[data-slot=site-leftovers]")
+      await leftover.scrollIntoViewIfNeeded()
+      await expectTextFits(leftover)
+      await row.scrollIntoViewIfNeeded()
+      for (const reading of [
+        row.getByText("api.example.com", { exact: true }),
+        row.getByText("upstream refused", { exact: true }),
+        row.locator("[data-slot=site-hour]:visible"),
+        row.getByText(/\d+d left/).locator("visible=true"),
+      ]) {
+        await expectTextFits(reading)
+      }
+      await actions.tap()
+      await expect(page.getByRole("menu")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("menu")).toHaveCount(0)
+      await expect(page).toHaveURL(/\/proxy\/sites$/)
+    }
+    const listMenu = page.getByRole("button", { name: "More actions for admins", exact: true })
+    await listMenu.scrollIntoViewIfNeeded()
+    await expect(listMenu).toBeInViewport({ ratio: 1 })
+    await listMenu.tap()
+    await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    await open.tap()
+    await expect(page).toHaveURL(/\/proxy\/sites\/[^/]+$/)
+  })
 })
 
 // The band said the busiest sites and the soonest certificate at every
@@ -324,10 +461,28 @@ test("the raw editor reads its file afresh on every opening", async ({ page }) =
     await card.getByRole("button", { name: "More actions for app.example.com" }).click()
     await page.getByRole("menuitem", { name: "Raw config" }).click()
   }
-  await openRaw()
+  // The React chunk can be ready while the browser is still fetching Monaco.
+  // Hold that second stage open so the loading status is observable even locally.
+  const loader = "**/monaco/*/vs/loader.js"
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(loader, async (route) => {
+    await gate
+    await route.continue()
+  })
   const sheet = page.getByRole("dialog")
+  const pending = sheet.getByRole("status").filter({ hasText: "Loading editor" })
+  try {
+    await Promise.all([page.waitForRequest(loader), openRaw()])
+    await expect(pending).toBeAttached()
+  } finally {
+    release()
+  }
   const lines = sheet.locator(".monaco-editor .view-lines")
-  await expect(lines).toContainText("revision-1")
+  await expect(lines).toContainText("revision-1", { timeout: 20_000 })
+  await expect(pending).toHaveCount(0)
   await lines.click()
   await page.keyboard.press("End")
   await page.keyboard.type("typed-then-closed")
@@ -933,6 +1088,7 @@ test("/proxy/sites/app.example.com reads the site's requests, and what nginx sai
   )
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByText("reverse proxy")).toBeVisible()
+  await expect(identity.locator("img[src='/logos/nodejs.svg']")).toHaveCount(1)
   await expect(identity.locator("img[src='/logos/nginx.svg']")).toHaveCount(1)
   await expect(page.getByRole("button", { name: "Edit" })).toBeVisible()
   // The four figures that stood over the logs are gone: the failed request

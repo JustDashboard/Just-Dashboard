@@ -38,16 +38,18 @@ export function DriftBlocklists({ lists }: { lists: List[] }) {
         }
       />
       <PanelBody>
-        <ul className="divide-y divide-hairline">
+        <ul className="@container/blocklists divide-y divide-hairline">
           {lists.map((list) => (
             <li key={list.id} className="space-y-3 py-4 first:pt-1">
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3 @max-3xs/blocklists:flex-wrap @max-3xs/blocklists:gap-y-1">
                 <ProductLogo id={blocklistProduct(list.name)} size="sm" fallback={ShieldCheck} />
-                <span className="min-w-0 flex-1 truncate text-body font-medium">{list.name}</span>
+                <span className="min-w-0 flex-1 truncate text-body font-medium @max-3xs/blocklists:basis-1/2 @max-3xs/blocklists:wrap-anywhere @max-3xs/blocklists:whitespace-normal">
+                  {list.name}
+                </span>
                 <Status tone={enforcementTone(list)} label={list.enforcement} />
               </div>
               {list.enabled && (
-                <div className="flex min-w-0 items-start pl-11">
+                <div className="flex min-w-0 items-start pl-11 @max-3xs/blocklists:flex-col @max-3xs/blocklists:pl-0">
                   <Stage
                     label="Cache"
                     status={list.cache.status}
@@ -71,7 +73,7 @@ export function DriftBlocklists({ lists }: { lists: List[] }) {
                 </div>
               )}
               {(list.cache.error || list.runtime.error) && (
-                <p className="pl-11 text-hint text-warning">
+                <p className="pl-11 text-hint text-warning @max-3xs/blocklists:pl-0 @max-3xs/blocklists:wrap-anywhere">
                   {list.cache.error ?? list.runtime.error}
                 </p>
               )}
@@ -112,7 +114,7 @@ function Link({ same }: { same: boolean }) {
     <span
       aria-hidden
       className={cn(
-        "mx-2 mt-6 h-0.5 min-w-4 flex-1 rounded-full",
+        "mx-2 mt-6 h-0.5 min-w-4 flex-1 rounded-full @max-3xs/blocklists:my-1 @max-3xs/blocklists:h-4 @max-3xs/blocklists:w-0.5 @max-3xs/blocklists:min-w-0 @max-3xs/blocklists:flex-none",
         same ? "bg-success/70" : "bg-warning",
       )}
     />

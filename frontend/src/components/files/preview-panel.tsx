@@ -745,7 +745,7 @@ function Location({ entry, current, onNavigate }: PreviewProps) {
               disabled={current && crumb.path === dir}
               onClick={() => onNavigate(crumb.path)}
               className={cn(
-                "max-w-40 truncate rounded-sm px-1 py-0.5 font-mono text-xs focus-ring transition-colors hover:bg-accent disabled:pointer-events-none",
+                "min-h-6 max-w-40 min-w-6 truncate rounded-sm px-1 py-0.5 font-mono text-xs focus-ring transition-colors hover:bg-accent disabled:pointer-events-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                 crumb.path === dir ? "text-foreground" : "text-muted-foreground",
               )}
             >

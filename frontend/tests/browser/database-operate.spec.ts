@@ -1,7 +1,9 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { tallShot } from "./database-settings-shots"
 
 /**
@@ -646,6 +648,12 @@ const dumpRow = (page: Page, file: string) => dumps(page).getByRole("row").filte
 /** A dump at any width: a row of the table, or its card where the table has no room. */
 const dumpEntry = (page: Page, file: string) =>
   dumps(page).locator("tbody tr, [data-slot=dump-card]").filter({ hasText: file })
+const dumpMenu = (page: Page, file: string) =>
+  dumpEntry(page, file).getByRole("button", { name: `Actions for ${file}`, exact: true })
+async function dumpAction(page: Page, file: string, name: "Restore" | "Delete") {
+  await dumpMenu(page, file).click()
+  await page.getByRole("menuitem", { name, exact: true }).click()
+}
 const progress = (page: Page) => page.locator("[data-slot=transfer-progress]")
 /** The Dumps panel's menu: the commands beside Back up now that are not pressed daily. */
 const moreMenu = (page: Page) => page.getByRole("button", { name: "More backup actions" })
@@ -671,6 +679,35 @@ const where = (page: Page) => new URL(page.url()).pathname + new URL(page.url())
 // ---------------------------------------------------------------------------
 // Backups
 // ---------------------------------------------------------------------------
+
+test.describe("backup actions on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("enlarged backup names, schedule and recovery action stay readable", async ({ page }) => {
+    await mockOperate(page)
+    await visit(page, "/databases/1/backups")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    for (const reading of [
+      page.getByText("No scheduled backup job", { exact: true }),
+      page.getByRole("link", { name: "Manage backup schedule" }),
+      page.getByRole("button", { name: "About shop_main-new.dump" }),
+    ]) {
+      await reading.scrollIntoViewIfNeeded()
+      await expectTextFits(reading)
+    }
+    const setup = page.getByRole("button", { name: "Set up point-in-time recovery" })
+    await setup.scrollIntoViewIfNeeded()
+    await expect(setup).toBeInViewport({ ratio: 1 })
+  })
+
+  test("the schedule link stays separate from the dump list", async ({ page }) => {
+    await mockOperate(page)
+    await visit(page, "/databases/1/backups")
+    const schedule = page.getByRole("link", { name: "Manage backup schedule" })
+    await schedule.scrollIntoViewIfNeeded()
+    await expectPressBoxes(schedule)
+  })
+})
 
 test("backups show their schedule action and every dump without metric cards", async ({ page }) => {
   await mockOperate(page)
@@ -710,7 +747,9 @@ for (const width of [1280, 390]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
-    await mockOperate(page)
+    const file = "shop_main-before-the-orders-migration-20261001-060000.dump"
+    const files = BACKUPS.files.map((dump) => (dump.origin === "safety" ? { ...dump, file } : dump))
+    await mockOperate(page, { answers: { "GET 1/backups": { ...BACKUPS, files } } })
     await visit(page, "/databases/1/backups")
     await expect(dumpEntry(page, "shop_main-new.dump")).toBeVisible()
     await risen(page)
@@ -734,7 +773,49 @@ for (const width of [1280, 390]) {
     await expect(head.getByRole("button", { name: "Back up now" })).toBeVisible()
     expect(await moreItems(page)).toEqual(["Upload a dump", "Copy database"])
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
+
+    const entry = dumpEntry(page, file)
+    await expect(entry.getByRole("button", { name: `Download ${file}` })).toBeVisible()
+    const suffix = entry.getByRole("button", { name: `About ${file}` }).getByText("-060000.dump")
+    await suffix.scrollIntoViewIfNeeded()
+    await expect(suffix).toBeInViewport({ ratio: 1 })
+    await expect(entry).toContainText("safety dump")
+    await dumpMenu(page, file).click()
+    await expect(page.getByRole("menuitem")).toHaveText(["Restore", "Delete"])
+    await page.getByRole("menuitem", { name: "Restore" }).click()
+    await expect(dialog(page)).toContainText(file)
+    await expect(
+      dialog(page).getByRole("switch", { name: "Take a safety dump first" }),
+    ).toBeChecked()
   })
+}
+
+async function expectDumpsToHoldTheirPlace(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await mockOperate(page, {
+    answers: {
+      "GET 1/backups": async () => {
+        await held
+        return BACKUPS
+      },
+    },
+  })
+  await visit(page, "/databases/1/backups")
+  const head = dumps(page).locator("[data-slot=panel-header]").first()
+  // The section under the dumps: it is what moved when the list landed at another height.
+  const under = page.getByRole("region", { name: "Point-in-time recovery", exact: true })
+  await expect(dumps(page).getByRole("status", { name: "Reading the dumps" })).toBeVisible()
+  await expect(under).toBeVisible()
+  await risen(page)
+  const before = [await head.boundingBox(), await under.boundingBox()]
+  release()
+  await expect(dumpEntry(page, "shop_main-new.dump")).toBeVisible()
+  await risen(page)
+  const after = [await head.boundingBox(), await under.boundingBox()]
+  expect(Math.round(after[0]!.y)).toBe(Math.round(before[0]!.y))
+  // Four dumps are kept, which is what the silhouette draws.
+  expect(Math.abs(after[1]!.y - before[1]!.y)).toBeLessThanOrEqual(1)
 }
 
 for (const width of [1280, 390]) {
@@ -742,31 +823,7 @@ for (const width of [1280, 390]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await mockOperate(page, {
-      answers: {
-        "GET 1/backups": async () => {
-          await held
-          return BACKUPS
-        },
-      },
-    })
-    await visit(page, "/databases/1/backups")
-    const head = dumps(page).locator("[data-slot=panel-header]").first()
-    // The section under the dumps: it is what moved when the list landed at another height.
-    const under = page.getByRole("region", { name: "Point-in-time recovery", exact: true })
-    await expect(dumps(page).getByRole("status", { name: "Reading the dumps" })).toBeVisible()
-    await expect(under).toBeVisible()
-    await risen(page)
-    const before = [await head.boundingBox(), await under.boundingBox()]
-    release()
-    await expect(dumpEntry(page, "shop_main-new.dump")).toBeVisible()
-    await risen(page)
-    const after = [await head.boundingBox(), await under.boundingBox()]
-    expect(Math.round(after[0]!.y)).toBe(Math.round(before[0]!.y))
-    // Four dumps are kept, which is what the silhouette draws.
-    expect(Math.abs(after[1]!.y - before[1]!.y)).toBeLessThanOrEqual(1)
+    await expectDumpsToHoldTheirPlace(page)
   })
 }
 
@@ -886,9 +943,10 @@ test("a transfer already running is shown on arrival, and can be stopped by the 
   await expect(progress(page)).toContainText("12 statements applied")
   // One transfer at a time: the commands that would begin another wait.
   await expect(page.getByRole("button", { name: "Back up now" })).toBeDisabled()
-  await expect(
-    dumpRow(page, "shop_main-new.dump").getByRole("button", { name: /^Restore/ }),
-  ).toBeDisabled()
+  await dumpMenu(page, "shop_main-new.dump").click()
+  await expect(page.getByRole("menuitem", { name: "Restore" })).toBeDisabled()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
 
   await progress(page).getByRole("button", { name: "Stop" }).click()
   await expect.poll(() => server.sent.map((one) => one.request)).toContain("POST /jobs/j7/cancel")
@@ -968,9 +1026,7 @@ test("a restore says where it goes, takes a safety dump first, and is confirmed 
     },
   })
   await visit(page, "/databases/1/backups")
-  await dumpRow(page, "shop_main-new.dump")
-    .getByRole("button", { name: "Restore shop_main-new.dump" })
-    .click()
+  await dumpAction(page, "shop_main-new.dump", "Restore")
 
   const destinations = dialog(page).getByRole("radiogroup", { name: "Restore destination" })
   const current = destinations.getByRole("radio", { name: "Restore to shop_main" })
@@ -1019,9 +1075,7 @@ test("a restore into a new database touches nothing that exists, and ends on the
     },
   })
   await visit(page, "/databases/1/backups")
-  await dumpRow(page, "shop_main-new.dump")
-    .getByRole("button", { name: "Restore shop_main-new.dump" })
-    .click()
+  await dumpAction(page, "shop_main-new.dump", "Restore")
   await dialog(page).getByRole("radio", { name: "Create a new database" }).click()
 
   const name = dialog(page).getByLabel("Database name")
@@ -1133,9 +1187,7 @@ test("an uploaded dump is named before it is sent, and a refusal stays in the di
 test("deleting a dump is asked with the dump named", async ({ page }) => {
   const server = await mockOperate(page, { answers: { "DELETE 1/backups": { ok: true } } })
   await visit(page, "/databases/1/backups")
-  await dumpRow(page, "shop_main-tables.dump")
-    .getByRole("button", { name: "Delete shop_main-tables.dump" })
-    .click()
+  await dumpAction(page, "shop_main-tables.dump", "Delete")
   await expect(dialog(page)).toContainText("shop_main-tables.dump")
   await expect(dialog(page).getByRole("textbox")).toHaveCount(0)
   await dialog(page).getByRole("button", { name: "Delete", exact: true }).click()
@@ -1154,8 +1206,8 @@ test("each role is offered what its capabilities allow on the dumps, and no more
   expect(await moreItems(page)).toEqual(["Upload a dump"])
   const row = dumpRow(page, "shop_main-new.dump")
   await expect(row.getByRole("button", { name: /^Download/ })).toBeVisible()
-  await expect(row.getByRole("button", { name: /^Restore/ })).toHaveCount(0)
-  await expect(row.getByRole("button", { name: /^Delete/ })).toHaveCount(0)
+  await expect(dumpMenu(page, "shop_main-new.dump")).toHaveCount(0)
+  await expect(row.getByRole("button")).toHaveCount(2)
 })
 
 test("a viewer reads the dumps and is offered nothing that takes, moves or removes one", async ({
@@ -1184,7 +1236,9 @@ test("a protected connection keeps its dumps and offers no restore and no copy",
   expect(await moreItems(page)).toEqual(["Upload a dump"])
   const row = dumpRow(page, "shop_main-new.dump")
   await expect(row.getByRole("button", { name: /^Download/ })).toBeVisible()
-  await expect(row.getByRole("button", { name: /^Restore/ })).toHaveCount(0)
+  await dumpMenu(page, "shop_main-new.dump").click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Delete"])
+  await page.keyboard.press("Escape")
   await expect(dumps(page)).toContainText("This connection is protected")
 })
 
@@ -1223,9 +1277,7 @@ test("an engine that keeps one database per connection offers no copy and no new
   await visit(page, "/databases/7/backups")
   await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible()
   expect(await moreItems(page)).not.toContain("Copy database")
-  await dumpRow(page, "notes.sqlite")
-    .getByRole("button", { name: /^Restore/ })
-    .click()
+  await dumpAction(page, "notes.sqlite", "Restore")
   await expect(dialog(page)).toContainText("Restore over /srv/notes/notes.db")
   await expect(dialog(page).getByRole("radio", { name: "Create a new database" })).toHaveCount(0)
   await expect(dialog(page)).toContainText(".bak")
@@ -1333,9 +1385,7 @@ test("a dump that reaches other numbered databases is restored only by a press t
   await expect(dumpRow(page, "cache-all.jsonl.gz")).toContainText("3 numbered databases")
   await expect(dumpRow(page, "cache-own.jsonl.gz")).toContainText("db 0")
 
-  await dumpRow(page, "cache-all.jsonl.gz")
-    .getByRole("button", { name: /^Restore/ })
-    .click()
+  await dumpAction(page, "cache-all.jsonl.gz", "Restore")
   const back = dialog(page).getByRole("radio", { name: "Restore to databases 0, 1, 3" })
   const run = dialog(page).getByRole("button", { name: "Restore…" })
   // Nothing is chosen for the reader, and nothing runs until they choose.
@@ -1360,9 +1410,7 @@ test("a dump that reaches other numbered databases is restored only by a press t
   await progress(page).getByRole("button", { name: "Dismiss" }).click()
 
   // A dump of the connection's own number goes back to it, as any restore does.
-  await dumpRow(page, "cache-own.jsonl.gz")
-    .getByRole("button", { name: /^Restore/ })
-    .click()
+  await dumpAction(page, "cache-own.jsonl.gz", "Restore")
   await expect(dialog(page).getByRole("radio", { name: "Restore to db 0" })).toBeChecked()
   await expect(dialog(page)).toContainText("Restore over db 0")
   await expect(dialog(page).getByRole("radio", { name: "Choose an empty database" })).toBeVisible()
@@ -2388,7 +2436,7 @@ test("the database's menu backs it up, opens its settings and forgets it, for th
     },
   })
   await visit(page, "/databases/1/backups")
-  await page.getByRole("button", { name: "Actions for shop" }).click()
+  await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
   await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Forget this connection" })).toBeVisible()
   await page.getByRole("menuitem", { name: "Back up now" }).click()
@@ -2396,7 +2444,7 @@ test("the database's menu backs it up, opens its settings and forgets it, for th
   await expect(progress(page)).toHaveAttribute("aria-label", "Dump shop, succeeded")
   expect(server.sent.find((one) => one.request === "POST 1/backup")?.body).toEqual({})
 
-  await page.getByRole("button", { name: "Actions for shop" }).click()
+  await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
   await page.getByRole("menuitem", { name: "Forget this connection" }).click()
   await expect(dialog(page)).toContainText("Removes the saved connection")
   await dialog(page).getByRole("button", { name: "Cancel" }).click()
@@ -2412,7 +2460,7 @@ test("on a server that numbers its databases the menu's dump is of the connectio
     },
   })
   await visit(page, "/databases/4/backups")
-  await page.getByRole("button", { name: "Actions for cache" }).click()
+  await page.getByRole("button", { name: "Actions for cache", exact: true }).click()
   await page.getByRole("menuitem", { name: "Back up now" }).click()
   // One press in a menu never dumps the server's other tenants.
   await expect
@@ -2423,7 +2471,7 @@ test("on a server that numbers its databases the menu's dump is of the connectio
 test("a viewer's menu holds nothing that dumps or forgets", async ({ page }) => {
   await mockOperate(page, { viewer: true })
   await visit(page, "/databases/1/backups")
-  await page.getByRole("button", { name: "Actions for shop" }).click()
+  await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
   await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Back up now" })).toHaveCount(0)
   await expect(page.getByRole("menuitem", { name: "Forget this connection" })).toHaveCount(0)
@@ -2443,7 +2491,7 @@ const identity = (page: Page) => page.locator("[data-slot=account-identity]")
 const accountRail = (page: Page) => page.locator("[data-slot=account-rail]")
 const view = (page: Page, name: string | RegExp) => page.getByRole("tab", { name })
 const matrix = (page: Page) => page.locator("[data-slot=grants-matrix]")
-const pending = (page: Page) => page.locator("[data-slot=grants-pending]")
+const pending = (page: Page) => page.getByRole("region", { name: "Pending grants" })
 const leaving = (page: Page) => page.getByRole("dialog", { name: "Unsaved changes" })
 /** Back returns to the Access list with its filters intact. */
 const back = (page: Page) =>
@@ -2471,6 +2519,40 @@ test("accounts open on who can sign in, with the dashboard's own account marked"
   await page.getByRole("button", { name: "All accounts" }).click()
   await accounts(page).getByLabel("Filter the accounts").fill("report")
   await expect(accounts(page).locator("[data-slot=choice-row]")).toHaveCount(1)
+})
+
+test("Accounts keeps its action by the title and gives the phone search a row above the filters", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockOperate(page)
+  await visit(page, "/databases/1/access")
+  const title = accounts(page).getByRole("heading", { name: "Accounts", exact: true })
+  const create = accounts(page).getByRole("button", { name: "New account" })
+  const search = accounts(page).getByLabel("Filter the accounts")
+  const filters = accounts(page).getByRole("group", { name: "Filter accounts" })
+  await expect(create).toBeEnabled()
+  await risen(page)
+  const desktop = (await search.boundingBox())!
+  const top = (await title.boundingBox())!.y
+  expect(top).toBeGreaterThanOrEqual(desktop.y)
+  expect(top).toBeLessThan(desktop.y + desktop.height)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await risen(page)
+  const action = (await create.boundingBox())!
+  const phone = (await search.boundingBox())!
+  const heading = (await title.boundingBox())!
+  expect(heading.y).toBeGreaterThanOrEqual(action.y)
+  expect(heading.y).toBeLessThan(action.y + action.height)
+  expect(phone.y).toBeGreaterThanOrEqual(action.y + action.height)
+  expect(phone.width).toBeCloseTo((await accounts(page).boundingBox())!.width, 0)
+  expect((await filters.boundingBox())!.y).toBeGreaterThanOrEqual(phone.y + phone.height)
+  const last = filters.getByRole("button", { name: "Cannot sign in" })
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await last.click()
+  await expect(last).toHaveAttribute("aria-pressed", "true")
 })
 
 test("a new account shows the grant the server plans, and ends on the string it connects with", async ({
@@ -2763,6 +2845,167 @@ test("grants are pressed on a matrix, read as the server's statements, and only 
       { level: "table", schema: "public", table: "orders", privileges: ["UPDATE"] },
     ],
   ])
+})
+
+test.describe("touch database controls", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  for (const width of [1024, 390]) {
+    test(`at ${width} px touch controls keep the dumps and recovery in place`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await expectDumpsToHoldTheirPlace(page)
+    })
+  }
+
+  test("enlarged network facts and exposure choices fit without panning the page", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/settings/network")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const reach = section(page, "reachability")
+    const facts = reach.locator("[data-slot=reach-facts]")
+    const first = facts.getByText(/Programs and linked deployments/)
+    await first.scrollIntoViewIfNeeded()
+    await expectTextFits(first)
+    const group = reach.getByRole("radiogroup", { name: "Where it is reachable from" })
+    const choices = group.getByRole("radio")
+    await expect(choices).toHaveCount(4)
+    for (const choice of await choices.all()) {
+      await choice.evaluate((el) =>
+        el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }),
+      )
+      await expect(choice).toBeInViewport({ ratio: 1 })
+    }
+    const anywhere = group.getByRole("radio", { name: "Anywhere" })
+    await anywhere.tap()
+    await expect(anywhere).toBeChecked()
+    expect(await page.locator("[data-slot=database-pages]").evaluate((el) => el.scrollLeft)).toBe(0)
+    expect(server.sent).toEqual([])
+  })
+
+  test("enlarged parameters name the setting before and after filtering", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockOperate(page)
+    await visit(page, "/databases/1/settings/parameters")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await strip(page).getByRole("button", { name: "What is waiting" }).tap()
+    await expectTextFits(strip(page).getByText("shared_buffers", { exact: true }))
+    const parameters = section(page, "parameters")
+    await parameters.getByLabel("Filter the parameters").fill("shared_buffers")
+    const row = parameters.locator("[data-parameter=shared_buffers]")
+    await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectTextFits(row.getByText("shared_buffers", { exact: true }))
+    await expect(row.getByLabel("Change shared_buffers")).toBeInViewport()
+    await expect(row.getByRole("button", { name: "About shared_buffers" })).toBeInViewport()
+  })
+
+  test("the bottom of Environment keeps its label", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 1024 })
+    await mockOperate(page, { rows: { 1: { environment: "eu-west qa" } } })
+    await visit(page, "/databases/1/settings")
+    const field = page.getByRole("textbox", { name: /Environment/ })
+    const choices = page.getByRole("group", { name: "The usual four" })
+    const staging = choices.getByRole("button", { name: "staging" })
+    await choices.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBoxes(choices.getByRole("button"))
+
+    // Press the field directly above the suggestion that used to replace the label.
+    const input = (await field.boundingBox())!
+    const chip = (await staging.boundingBox())!
+    const x = Math.floor(chip.x + chip.width / 2)
+    await page.touchscreen.tap(x, Math.floor(input.y + input.height) - 1)
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue("eu-west qa")
+
+    await page.setViewportSize({ width: 320, height: 720 })
+    await choices.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBoxes(choices.getByRole("button"))
+    await staging.tap()
+    await expect(field).toHaveValue("staging")
+  })
+
+  test("a privilege press stays on its database at the bottom edge", async ({ page }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/access/app")
+    const databases = matrix(page).getByRole("list", { name: "Databases", exact: true })
+    const main = databases.getByRole("button", { name: "CONNECT on shop_main" })
+    const staging = databases.getByRole("button", { name: "CONNECT on shop_staging" })
+    await expect(staging).toBeVisible()
+    await expectPressBoxes(databases.getByRole("button"))
+    const box = (await main.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
+    await expect(main).toHaveAttribute("aria-pressed", "true")
+    await expect(staging).toHaveAttribute("aria-pressed", "false")
+    await expect(pending(page)).toContainText("1 change not applied")
+    expect(server.sent).toEqual([])
+  })
+
+  test("wrapped privileges keep a separate target for each choice", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await mockOperate(page)
+    await visit(page, "/databases/1/access/reporting")
+    const row = matrix(page)
+      .locator("[data-object]")
+      .filter({
+        has: page.getByRole("button", { name: "UPDATE on orders" }),
+      })
+    await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBoxes(row.getByRole("button"))
+  })
+
+  test("each parameter heading opens only its own group", async ({ page }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/settings/parameters")
+    const parameters = section(page, "parameters")
+    const preset = parameters.getByRole("button", { name: /Preset Options/ })
+    const replication = parameters.getByRole("button", { name: /Replication/ })
+    await expect(preset).toBeVisible()
+    await expectPressBoxes(parameters.locator("summary"))
+    const box = (await preset.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
+    await expect(preset).toHaveAttribute("aria-expanded", "true")
+    await expect(replication).toHaveAttribute("aria-expanded", "false")
+    expect(server.sent).toEqual([])
+  })
+})
+
+test.describe("staged grants on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 640 } })
+
+  test("Review and Discard share the bottom stack only while Grants is visible", async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/access/reporting")
+    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
+    const bar = pending(page)
+    await expect(bar).toContainText("1 change not applied")
+    const occupied = () =>
+      page.evaluate(() =>
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--bottom-occupied"),
+        ),
+      )
+    const review = bar.getByRole("button", { name: "Review…" })
+    const discard = bar.getByRole("button", { name: "Discard" })
+    await expect(review).toBeInViewport({ ratio: 1 })
+    await expect(discard).toBeInViewport({ ratio: 1 })
+    await expect.poll(occupied).toBeCloseTo((await bar.boundingBox())!.height + 16, 0)
+    expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+    await choosePageView(page, /^Sessions/)
+    await expect(bar).toBeHidden()
+    await expect.poll(occupied).toBe(0)
+    await choosePageView(page, /^Grants/)
+    await expect(bar).toContainText("1 change not applied")
+    await expect.poll(occupied).toBeGreaterThan(0)
+    await discard.tap()
+    await expect(bar).toHaveCount(0)
+    await expect.poll(occupied).toBe(0)
+    expect(server.sent).toEqual([])
+  })
 })
 
 test("staged grants and edited attributes are kept across the views, and the page asks before it is left over them", async ({
@@ -3413,6 +3656,24 @@ const box = async (page: Page, selector: string) => {
   return rect && { y: Math.round(rect.y), height: Math.round(rect.height) }
 }
 
+test("the connection, administrator role and session count fit together on the account", async ({
+  page,
+}) => {
+  await mockOperate(page)
+  await visit(page, "/databases/1/access")
+  const app = account(page, "app")
+  for (const width of [320, 360, 390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const line = app.locator("[data-slot=account-tags]")
+    if (width < 640) await expect(line).toBeVisible()
+    else await expect(line).toHaveCount(0)
+    await risen(page)
+    for (const word of ["3 sessions", "this connection", "administrator"]) {
+      await expectTextFits(app.getByText(word, { exact: true }))
+    }
+  }
+})
+
 for (const width of [1280, 390]) {
   test(`an account's row is one height with and without what is optional, and does not move when it lands, at ${width}`, async ({
     page,
@@ -3737,9 +3998,7 @@ for (const [label, viewport] of [
 test("the restore dialog and the settings forms mid-edit keep the rules", async ({ page }) => {
   await mockOperate(page)
   await visit(page, "/databases/1/backups")
-  await dumpRow(page, "shop_main-new.dump")
-    .getByRole("button", { name: /^Restore/ })
-    .click()
+  await dumpAction(page, "shop_main-new.dump", "Restore")
   await expect(dialog(page).getByRole("radio", { name: "Restore to shop_main" })).toBeChecked()
   await keepsTheRules(page, "the restore dialog", true)
   await page.keyboard.press("Escape")

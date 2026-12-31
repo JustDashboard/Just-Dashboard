@@ -1,5 +1,6 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
@@ -36,6 +37,7 @@ import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { ProductLogo, portProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Status, StatusDot, type DotTone } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -230,7 +232,6 @@ function StreamMain({
       return frame(
         <IdentityHeader
           loading
-          className="border-b-0 pb-0"
           fallback={Connection}
           title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
           state
@@ -285,6 +286,7 @@ function StreamMain({
   const windowChoice = (
     <Segments
       label="Window"
+      scrollable
       value={span}
       onChange={setSpan}
       options={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
@@ -326,42 +328,52 @@ function StreamMain({
         <TabsContent value="overview">
           {tab === "overview" && readable && (
             <div className="flex min-w-0 flex-col gap-8">
-              <div>{windowChoice}</div>
-              {window && <LogState traffic={window} settingsHref={settingsHref} />}
-              {traffic.error && !window && (
-                <ErrorState error={traffic.error} onRetry={traffic.refresh} />
-              )}
-              <StreamReadings
-                name={name}
-                traffic={window}
-                span={span}
-                error={traffic.error}
-                engine={{ ...streamEngineReading(status!, stream), path: stream.path }}
-              />
+              <Panel plain aria-label="Session activity">
+                <PanelHeader title="Session activity" actions={windowChoice} />
+                <PanelBody flush className="space-y-4">
+                  {window && <LogState traffic={window} settingsHref={settingsHref} />}
+                  {traffic.error && !window && (
+                    <ErrorState error={traffic.error} onRetry={traffic.refresh} />
+                  )}
+                  <StreamReadings
+                    name={name}
+                    traffic={window}
+                    span={span}
+                    error={traffic.error}
+                    engine={{ ...streamEngineReading(status!, stream), path: stream.path }}
+                  />
+                </PanelBody>
+              </Panel>
               <StreamTimeline traffic={window} />
             </div>
           )}
         </TabsContent>
         <TabsContent value="clients">
           {tab === "clients" && readable && (
-            <div className="flex min-w-0 flex-col gap-6">
-              <div>{windowChoice}</div>
-              {window && <LogState traffic={window} settingsHref={settingsHref} />}
-              {traffic.error && !window ? (
-                <ErrorState error={traffic.error} onRetry={traffic.refresh} />
-              ) : (
-                <StreamClients
-                  traffic={window}
-                  stream={stream}
-                  admin={admin}
-                  live={live}
-                  onSaved={() => {
-                    refresh()
-                    traffic.refresh()
-                  }}
-                />
-              )}
-            </div>
+            <Panel plain aria-label="Busiest clients">
+              <PanelHeader
+                title="Busiest clients"
+                count={window?.clients.length}
+                actions={windowChoice}
+              />
+              <PanelBody flush className="space-y-4">
+                {window && <LogState traffic={window} settingsHref={settingsHref} />}
+                {traffic.error && !window ? (
+                  <ErrorState error={traffic.error} onRetry={traffic.refresh} />
+                ) : (
+                  <StreamClients
+                    traffic={window}
+                    stream={stream}
+                    admin={admin}
+                    live={live}
+                    onSaved={() => {
+                      refresh()
+                      traffic.refresh()
+                    }}
+                  />
+                )}
+              </PanelBody>
+            </Panel>
           )}
         </TabsContent>
         <TabsContent value="connections">
@@ -442,6 +454,7 @@ function StreamIdentity({
   const family = listenFamily(stream.address)
   const reach = (
     <Fact
+      priority
       className={cn(
         who.mono && "font-mono",
         who.tone === "danger" && "font-medium text-destructive",
@@ -456,7 +469,7 @@ function StreamIdentity({
   const urgent = who.tone === "danger" || who.tone === "warning"
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       label={`About ${stream.name}`}
       slot="host-identity"
       logo={
@@ -470,14 +483,14 @@ function StreamIdentity({
         </span>
       }
       title={
-        <span className="inline-flex min-w-0 items-baseline gap-2">
+        <span className="inline-flex max-w-full min-w-0 items-baseline gap-2 @max-2xs/identity:flex-wrap @max-2xs/identity:gap-y-0">
           <span className="truncate">{stream.name}</span>
           {!stream.error && (
             <span
               // Set solid: on the body's 20px line the mono face hung a pixel
               // under the name's 24, and the line the page opens on was that
               // much taller than the one it had waited on.
-              className="numeric shrink-0 font-mono text-body leading-none font-normal text-muted-foreground"
+              className="numeric shrink-0 font-mono text-body leading-none font-normal text-muted-foreground @max-2xs/identity:max-w-full @max-2xs/identity:wrap-anywhere"
               title={family ? `Every ${family} address` : undefined}
             >
               {listenLabel(stream)}
@@ -487,7 +500,9 @@ function StreamIdentity({
       }
       facts={
         stream.error ? (
-          <Fact mono>{stream.path}</Fact>
+          <Fact priority mono>
+            {stream.path}
+          </Fact>
         ) : (
           <>
             {urgent && reach}
@@ -537,17 +552,11 @@ function StateNotice({ stream }: { stream: StreamEntry }) {
         <p className="leading-relaxed break-words">
           {stream.stateReason}{" "}
           {blocker?.kind === "site" && blocker.site ? (
-            <Link href={sitePath(blocker.site)} className="underline underline-offset-2">
-              Open the site
-            </Link>
+            <TextLink href={sitePath(blocker.site)}>Open the site</TextLink>
           ) : blocker?.kind === "program" ? (
-            <Link href="/proxy/ports" className="underline underline-offset-2">
-              See who holds it
-            </Link>
+            <TextLink href="/proxy/ports">See who holds it</TextLink>
           ) : blocker?.kind === "stream" && blocker.name ? (
-            <Link href={streamHref(blocker.name)} className="underline underline-offset-2">
-              Open {blocker.name}
-            </Link>
+            <TextLink href={streamHref(blocker.name)}>Open {blocker.name}</TextLink>
           ) : null}
         </p>
         {stream.bindError && (

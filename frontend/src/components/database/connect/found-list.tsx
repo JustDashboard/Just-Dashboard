@@ -269,7 +269,7 @@ export function ScanNotes({
         <TextShimmer className="text-hint">Scanning for files…</TextShimmer>
       )}
       {notes.length > 0 && (
-        <Explain label="What the scan left out">
+        <Explain layout="control" label="What the scan left out">
           {notes.map((note) => (
             <p key={note}>{asSentence(note)}</p>
           ))}

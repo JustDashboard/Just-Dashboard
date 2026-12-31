@@ -14,7 +14,7 @@ import {
 } from "@/components/flow"
 import { Box, Database, Globe, GridMasonry, LockClosed } from "@/components/icons"
 import { Page } from "@/components/page"
-import { EmptyState } from "@/components/state"
+import { EmptyState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -186,6 +186,7 @@ function Review({
   const targets = inventory ? migrationTargets(inventory, found, admin) : []
   const target = targets.find((t) => t.kind === selected?.kind && t.id === selected.id)
   const checking = loading.length > 0
+  const emptyScan = step === 0 && !checking && !targets.length && incomplete.length > 0
   const problem = target && checkProblem(target, discovery.unavailable)
   const verify = step === 3
   return (
@@ -209,18 +210,17 @@ function Review({
             Checking {loading.join(", ")}…
           </p>
         )}
-        {incomplete.length > 0 && (
+        {incomplete.length > 0 && !emptyScan && (
           <p role="status" className="text-warning">
             Incomplete results for {incomplete.join(", ")}.
           </p>
         )}
-        {step === 0 ? (
-          <SelectService
-            targets={targets}
-            choose={choose}
-            checking={checking}
-            incomplete={!!incomplete.length}
-          />
+        {emptyScan ? (
+          <Notice tone="warning" live="status" title="No services available to review">
+            Incomplete results for {incomplete.join(", ")}.
+          </Notice>
+        ) : step === 0 ? (
+          <SelectService targets={targets} choose={choose} checking={checking} />
         ) : !target ? (
           checking ? (
             <ChoiceListSkeleton rows={2} />
@@ -355,12 +355,10 @@ function SelectService({
   targets,
   choose,
   checking,
-  incomplete,
 }: {
   targets: Target[]
   choose: (target: Target) => void
   checking: boolean
-  incomplete: boolean
 }) {
   const [filter, setFilter] = useState<Kind | "all">("all")
   const [search, setSearch] = useState("")
@@ -375,12 +373,8 @@ function SelectService({
       <ChoiceListSkeleton rows={4} lines={2} />
     ) : (
       <EmptyState
-        title={incomplete ? "No services available to review" : "No existing services found"}
-        description={
-          incomplete
-            ? "Retry the incomplete readings."
-            : "Check the server in Docker, Databases or Proxy & TLS, then refresh."
-        }
+        title="No existing services found"
+        description="Check the server in Docker, Databases or Proxy & TLS, then refresh."
       />
     )
   return (

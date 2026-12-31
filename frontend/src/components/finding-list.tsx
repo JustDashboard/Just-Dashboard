@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 import Link from "next/link"
-import { ArrowRight, CheckCircle, ChevronDown, Cross } from "@/components/icons"
+import { CheckCircle, ChevronDown } from "@/components/icons"
 import { Row, RowList } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -57,20 +57,18 @@ const LEVEL_WORD: Record<Finding["level"], string> = {
  * measured detail, the advice and whatever the caller adds (`extra`: a log
  * sample, a link to copy) are a press away, at the row they belong to.
  *
- * On a narrow column the action and the dismiss move to a line of their own
- * under the words, the same in every state.
+ * A short finding can share a line with its remedy. With evidence or
+ * other details, the action takes its own line in a narrow column.
  */
 export function FindingList({
   findings,
   emptyLabel = "No problems found in the completed checks",
-  onDismiss,
   anchor,
   defaultOpen,
   emphasize = false,
 }: {
   findings: Finding[]
   emptyLabel?: string
-  onDismiss?: (id: string) => void
   /** The id a finding's row takes, for a link to it (`#…`). */
   anchor?: (id: string) => string
   /** The finding a link pointed at: its row is marked current and its evidence opens. */
@@ -101,7 +99,6 @@ export function FindingList({
           linked={finding.id === linked}
           arrived={arrivals.has(finding.id)}
           primary={finding.id === primaryId}
-          onDismiss={onDismiss}
         />
       ))}
     </RowList>
@@ -114,14 +111,12 @@ function FindingRow({
   linked,
   arrived,
   primary,
-  onDismiss,
 }: {
   finding: Finding
   id?: string
   linked: boolean
   arrived: boolean
   primary: boolean
-  onDismiss?: (id: string) => void
 }) {
   // The reader's own press wins; until then a link's finding stands open,
   // read as it arrives (the hash is read after the list first draws).
@@ -132,10 +127,20 @@ function FindingRow({
   const showSummary = Boolean(summary) && summary !== finding.title
   const showDetail = Boolean(finding.detail) && finding.detail !== finding.title
   const evidence = showDetail || finding.advice || finding.extra
-  const actions = (finding.meta || finding.action || onDismiss) && (
-    // Under the words on a narrow column, set in past the dot so they start
-    // where the title does; beside them once the column holds both.
-    <span className="flex min-w-0 shrink-0 basis-full flex-wrap items-center gap-2 pl-4.5 @xl/finding:basis-auto @xl/finding:pl-0">
+  const simple = !evidence && !showSummary && !finding.meta
+  const dot = (
+    <span className="flex h-5 shrink-0 items-center">
+      <StatusDot tone={LEVEL_TONE[finding.level]} />
+    </span>
+  )
+  const actions = (finding.meta || finding.action) && (
+    <span
+      className={cn(
+        // A wrapped remedy starts under the words, past the dot.
+        "flex max-w-full min-w-0 shrink-0 flex-wrap items-center gap-2 pl-4.5",
+        !simple && "basis-full @xl/finding:basis-auto @xl/finding:pl-0",
+      )}
+    >
       {finding.meta && (
         <span className="flex min-w-0 items-center gap-1 text-hint text-muted-foreground">
           {finding.meta}
@@ -147,17 +152,6 @@ function FindingRow({
           primary={primary}
           onReveal={() => setOpen(true)}
         />
-      )}
-      {onDismiss && (
-        <button
-          type="button"
-          aria-label={`Dismiss ${finding.title}`}
-          title="Dismiss until the next check"
-          onClick={() => onDismiss(finding.id)}
-          className="shrink-0 rounded-sm p-1.5 text-muted-foreground focus-ring transition-colors hover:text-foreground"
-        >
-          <Cross aria-hidden className="size-3.5" />
-        </button>
       )}
     </span>
   )
@@ -172,7 +166,7 @@ function FindingRow({
             type="button"
             aria-label={finding.title}
             aria-describedby={`${words}-level${showSummary ? ` ${words}-summary` : ""}`}
-            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm text-left focus-ring"
+            className="hit-area inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm text-left focus-ring"
           >
             <span className="min-w-0 truncate">{finding.title}</span>
             <ChevronDown
@@ -201,15 +195,25 @@ function FindingRow({
         className={cn(
           // The list's own gutter rather than a panel row's, wherever it is
           // put: a plain panel, a section, a sheet's column.
-          "-mx-3 flex-wrap items-start px-3 @xl/finding:flex-nowrap @xl/finding:items-center",
+          "-mx-3 flex-wrap px-3",
+          // Give the title its natural width so the remedy wraps before
+          // the title gets squeezed. Keep the dot with the first word.
+          simple
+            ? "gap-x-0 gap-y-2 [&>span:first-child]:flex-auto"
+            : "items-start @xl/finding:flex-nowrap @xl/finding:items-center",
           arrived && "animate-rise",
         )}
-        leading={
-          <span className="flex h-5 items-center">
-            <StatusDot tone={LEVEL_TONE[finding.level]} />
-          </span>
+        leading={simple ? undefined : dot}
+        title={
+          simple ? (
+            <span className="flex items-start gap-3 wrap-anywhere whitespace-normal">
+              {dot}
+              {heading}
+            </span>
+          ) : (
+            heading
+          )
         }
-        title={heading}
         subtitle={
           showSummary ? (
             <span id={`${words}-summary`} className="font-normal">
@@ -229,7 +233,7 @@ function FindingRow({
           // has room (a desk) neither changes where it stands.
           collisionPadding={8}
           aria-label={finding.title}
-          className="max-h-(--radix-popover-content-available-height) w-md space-y-2 text-body leading-relaxed text-muted-foreground"
+          className="w-md space-y-2 text-body leading-relaxed text-muted-foreground"
         >
           <p className="font-medium wrap-anywhere text-foreground">{finding.title}</p>
           {showDetail && <p className="wrap-anywhere">{finding.detail}</p>}
@@ -251,13 +255,13 @@ function FindingActionButton({
   primary: boolean
 }) {
   const [working, setWorking] = useState(false)
+  // Match the width of a pending small button's padding, spinner and gap
+  // so pressing the remedy cannot send it to the next line.
+  const fit = "h-auto min-h-(--control-h) max-w-full px-5 py-1 wrap-anywhere whitespace-normal"
   if (action.href) {
     return (
-      <Button size="sm" variant={primary ? "default" : "outline"} asChild>
-        <Link href={action.href}>
-          {action.label}
-          <ArrowRight aria-hidden className="size-3" />
-        </Link>
+      <Button size="sm" variant={primary ? "default" : "outline"} className={fit} asChild>
+        <Link href={action.href}>{action.label}</Link>
       </Button>
     )
   }
@@ -278,12 +282,12 @@ function FindingActionButton({
       type="button"
       size="sm"
       variant={primary ? "default" : "outline"}
+      className={fit}
       pending={working || action.pending}
       disabled={working || action.disabled || action.pending}
       onClick={run}
     >
       {action.label}
-      <ArrowRight aria-hidden className="size-3" />
     </Button>
   )
 }

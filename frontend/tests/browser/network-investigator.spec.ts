@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork } from "./network-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import type { PathRequest, PathResult } from "../../src/lib/network/investigator-types"
 
@@ -120,6 +121,30 @@ async function setup(page: Page, readonly = false) {
   })
   return calls
 }
+
+test.describe("Connection path on a phone", () => {
+  test.use({ hasTouch: true })
+
+  for (const viewport of [
+    { width: 360, height: 780 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the example clears the pane bar at ${viewport.width}px without sending a probe`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport)
+      const calls = await setup(page)
+      await page.goto("/network/investigate")
+      const example = pane(page).getByRole("button", { name: "Try example.com" })
+      await expectPressBox(example)
+      await example.tap()
+      await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("example.com")
+      await pane(page).getByRole("button", { name: "What Connection path does" }).tap()
+      await expect(page.getByRole("dialog")).toContainText("Snapshot, Model, Measured or Unknown")
+      expect(calls).toEqual([])
+    })
+  }
+})
 
 test("keeps model and selected-source measurement distinct with provider layers unknown", async ({
   page,
@@ -457,6 +482,24 @@ test("a layer saved with the old Ports address still opens the Ports page", asyn
 })
 
 for (const width of [390, 1280]) {
+  test(`a saved investigation opens one prefilled path without running at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const calls = await setup(page)
+    await page.goto("/network/investigate?target=resolver.test&port=5353&protocol=udp")
+    await expect(page).toHaveURL(
+      /\/network\/tools\?tool=path&target=resolver\.test&port=5353&protocol=udp$/,
+    )
+    await expect(pane(page)).toHaveCount(1)
+    await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("resolver.test")
+    await expect(page.getByLabel("Port", { exact: true })).toHaveValue("5353")
+    await expect(page.getByLabel("Protocol", { exact: true })).toContainText("UDP")
+    await expect(run(page)).toBeVisible()
+    await expect(page.getByRole("region", { name: "Connection path report" })).toHaveCount(0)
+    expect(calls).toEqual([])
+  })
+
   test(`the tool holds still while sources load and a run is in flight at ${width}px`, async ({
     page,
   }) => {

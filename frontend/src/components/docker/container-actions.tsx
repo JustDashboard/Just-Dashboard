@@ -1,11 +1,10 @@
 "use client"
 
-import { Fragment, useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import {
   ArrowCircleUp,
   Copy,
   Logs,
-  MoreHorizontal,
   Pause,
   Play,
   RotateClockwise,
@@ -16,22 +15,13 @@ import {
 import { failureReason, notify } from "@/lib/toast"
 import { del, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
-import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import { askedToWait } from "@/lib/backoff"
 import type { Container } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import type { ConfirmFn } from "@/components/docker/shared"
+import type { Verb } from "@/components/verbs"
 import { BULK_DONE, bulkFailureWords, type BulkAction } from "@/components/docker/containers"
-import { DimActions, IconAction, RowActions } from "@/components/icon-action"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 
 /**
  * One container's verbs, decided once.
@@ -54,25 +44,7 @@ import {
  * you dare press it is a button you do not press.
  */
 
-export type ContainerVerb = {
-  key: string
-  /** The word on the button and in the menu. */
-  label: string
-  icon: React.ComponentType<{ className?: string }>
-  run: () => void
-  /** Drawn inline in a row or a card; the rest go behind the overflow menu. */
-  inline?: boolean
-  /**
-   * The present participle this verb reports while the request is in flight —
-   * "Stopping", "Restarting". It is what the row's status cell shows in place
-   * of the state Docker is still reporting, and what tells a button in the
-   * detail panel that it is the one that was pressed.
-   */
-  progressive?: string
-  danger?: boolean
-  /** Drawn where it always is, not pressable for now: a command already running on the row. */
-  disabled?: boolean
-}
+export type ContainerVerb = Verb
 
 /**
  * Each lifecycle call in the past tense, for the toast that says it happened.
@@ -463,110 +435,4 @@ export function useContainerVerbs({
 
     return verbs
   }, [container, can, confirm, act, onOpenTab, onChanged])
-}
-
-/**
- * A row's controls: the two or three that matter as icons, everything else
- * behind one menu.
- *
- * Five icon-only buttons in a table cell is a row that ends in a puzzle. Worse
- * on a phone, where the reveal rule makes all five permanently visible and they
- * take a third of the width. The menu is not a place to hide things — it is
- * where a verb gets its word, which is the only form most of these are usable
- * in.
- */
-export function ContainerRowActions({
-  verbs,
-  reveal = true,
-  dim,
-  menuLabel,
-  className,
-}: {
-  verbs: ContainerVerb[]
-  /** The overflow menu's name, where a row names what it is for ("More actions for shop"). */
-  menuLabel?: string
-  /** A row that shares its last column with something else hides these until the pointer arrives. */
-  reveal?: boolean
-  /**
-   * For a row whose controls have a column of their own: always drawn, quiet
-   * until the pointer is on the row. A reserved column left empty is worse
-   * than a busy one — see `DimActions`.
-   */
-  dim?: boolean
-  className?: string
-}) {
-  const inline = verbs.filter((v) => v.inline)
-  const rest = verbs.filter((v) => !v.inline)
-  const Wrapper = reveal ? RowActions : dim ? DimActions : PlainActions
-
-  return (
-    <Wrapper className={className}>
-      {inline.map((verb) => (
-        <IconAction
-          key={verb.key}
-          label={verb.label}
-          disabled={verb.disabled}
-          className={cn(verb.danger && "text-destructive")}
-          onClick={(event) => {
-            event.stopPropagation()
-            verb.run()
-          }}
-        >
-          <verb.icon />
-        </IconAction>
-      ))}
-      {rest.length > 0 && <ContainerMenu verbs={rest} label={menuLabel} />}
-    </Wrapper>
-  )
-}
-
-function PlainActions({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex shrink-0 items-center gap-0.5", className)} {...props} />
-}
-
-/** The overflow menu, where a verb is a word rather than a glyph. */
-export function ContainerMenu({
-  verbs,
-  align,
-  disabled,
-  label = "More actions",
-}: {
-  verbs: ContainerVerb[]
-  align?: "start" | "end"
-  /** A command is already in flight; every verb here would collide with it. */
-  disabled?: boolean
-  label?: string
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={label}
-          onClick={(event) => event.stopPropagation()}
-          className="[&_svg:not([class*='size-'])]:size-3.5"
-        >
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align={align ?? "end"} className="min-w-44">
-        {verbs.map((verb, i) => (
-          <Fragment key={verb.key}>
-            {verb.danger && i > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuItem
-              variant={verb.danger ? "destructive" : "default"}
-              disabled={disabled || verb.disabled}
-              onSelect={(event) => {
-                event.preventDefault()
-                verb.run()
-              }}
-            >
-              {verb.label}
-            </DropdownMenuItem>
-          </Fragment>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
 }

@@ -14,13 +14,7 @@ import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/f
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { cloneFolderProblem } from "@/components/github/list-model"
 
 export type CloneToServerProps = {
@@ -162,19 +156,19 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
         )}
         <FieldRow>
           <Field label="Into">
-            <Select value={destination} onValueChange={setParent} disabled={running || succeeded}>
-              <SelectTrigger className="w-full font-mono" aria-label="Into">
-                <SelectValue
-                  placeholder={roots.data ? "No Local Git roots" : "Reading the roots…"}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {rootList.map((root) => (
-                  <SelectItem key={root} value={root} className="font-mono">
-                    {root}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={destination}
+              onValueChange={setParent}
+              disabled={running || succeeded}
+              className="w-full font-mono"
+              aria-label="Into"
+              placeholder={roots.data ? "No Local Git roots" : "Reading the roots…"}
+            >
+              {rootList.map((root) => (
+                <SelectItem key={root} value={root} className="font-mono">
+                  {root}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Field label="Folder" htmlFor="github-clone-name" error={name ? problem : undefined}>

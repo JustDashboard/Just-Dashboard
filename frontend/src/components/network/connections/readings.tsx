@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 import { Servers } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { NetworkKind } from "@/lib/clients"
@@ -11,11 +11,9 @@ import { NETWORK_GLYPH } from "@/components/client-mark"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
 import { portsHref } from "@/components/proxy/ports-list"
 import { WireMark } from "@/components/wire/wire"
-import { TileTrend } from "@/components/sparkline"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { INLINE_LINK } from "@/components/inline-link"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { PLACES, foldPeers, type Place, type Program } from "@/components/network/connections/model"
 
 /** The programs said before the rest fold into "N more". */
@@ -24,15 +22,13 @@ const PROGRAMS = 5
 /**
  * Where the callers are and what they reached, said as lines (#721; a wiring
  * picture until 0.9.22). Each place — the internet, the tailnet, the local
- * networks — is a line with how many addresses and sockets it holds, its
- * busiest addresses, and its count over every read since the page opened
- * (the backend keeps no history of connections, and a count that is only
- * ever "now" cannot show that the burst was ten minutes ago). The internet's
+ * networks — is a line with how many addresses and sockets it holds and its
+ * busiest addresses. The internet's
  * line is the list's "From the internet" chip. Loopback never left the
  * machine and is said in the section's head, with what listens.
  *
  * Under the places, the programs they reached, each as the product it is
- * with the ports it answered on; a press narrows the list under them to the
+ * with the ports it answered on; a press narrows the address list to the
  * addresses that reached it. The list is that same peers one address at a
  * time; this is their shape at once, which is what an incident asks first:
  * is this the internet, and what is it hitting?
@@ -54,7 +50,6 @@ export function ConnectionsReadings({
   onProgram: (name: string) => void
 }) {
   const { places, programs } = useMemo(() => foldPeers(data?.peers ?? []), [data?.peers])
-  const history = useReadings(data, places)
   // How many programs the last read said, kept for the next visit: the
   // lines wait at the height they had.
   const [drawn, setDrawn] = useViewState("network.connections.programs", 4)
@@ -70,7 +65,7 @@ export function ConnectionsReadings({
     <div
       data-slot="connections-readings"
       data-loading={waiting || undefined}
-      className="flex min-w-0 flex-col gap-8"
+      className="flex min-w-0 flex-col gap-8 max-sm:order-last"
     >
       <Panel plain aria-label="Where the callers are">
         <PanelHeader
@@ -80,14 +75,14 @@ export function ConnectionsReadings({
               <span className="numeric text-hint text-muted-foreground">
                 {/* Listening goes to the page that names each socket: this
                     page is who arrived, that one is what was open for them. */}
-                <Link
+                <TextLink
                   href={portsHref({})}
                   // Its words first, then where it leads (WCAG 2.5.3).
                   aria-label={`${data.listening} listening ports`}
-                  className={INLINE_LINK}
+                  className="hit-area inline-block"
                 >
                   {data.listening} listening
-                </Link>{" "}
+                </TextLink>{" "}
                 · {data.loopback} on loopback
               </span>
             )
@@ -101,7 +96,6 @@ export function ConnectionsReadings({
                   <PlaceLine
                     key={place.kind}
                     place={place}
-                    values={history.places[place.kind] ?? []}
                     pressed={place.kind === "internet" && internetOnly}
                     onPress={
                       place.kind === "internet" && place.peers.length > 0 ? onInternet : undefined
@@ -156,12 +150,10 @@ const PLACE_WORD: Partial<Record<NetworkKind, string>> = {
 
 function PlaceLine({
   place,
-  values,
   pressed,
   onPress,
 }: {
   place: Place
-  values: number[]
   pressed: boolean
   onPress?: () => void
 }) {
@@ -193,13 +185,6 @@ function PlaceLine({
             {rest > 0 && <span className="ml-1.5 font-sans">+{rest}</span>}
           </span>
         )
-      }
-      trend={
-        <TileTrend
-          values={values}
-          label={`Addresses on ${place.title} since the page opened`}
-          color="var(--chart-2)"
-        />
       }
     >
       {quiet ? (
@@ -269,24 +254,4 @@ function WaitingLine() {
       </NoReading>
     </ReadingLine>
   )
-}
-
-type Readings = { total: number[]; places: Partial<Record<NetworkKind, number[]>> }
-
-/** Every read's counts since the page opened, at most an hour of them. */
-function useReadings(data: Connections | undefined, places: Place[]): Readings {
-  const [history, setHistory] = useState<Readings>({ total: [], places: {} })
-  useEffect(() => {
-    if (!data) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- appending a read, not deriving from props
-    setHistory((previous) => {
-      const next: Readings = { total: [...previous.total.slice(-359), data.total], places: {} }
-      for (const kind of ["internet", "tailscale", "local"] as const) {
-        const count = places.find((p) => p.kind === kind)?.peers.length ?? 0
-        next.places[kind] = [...(previous.places[kind] ?? []).slice(-359), count]
-      }
-      return next
-    })
-  }, [data, places])
-  return history
 }

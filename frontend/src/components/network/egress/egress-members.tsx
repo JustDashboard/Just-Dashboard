@@ -1,6 +1,9 @@
 "use client"
 
 import { TONE_DOT } from "@/components/tone"
+import { Detail, DetailList } from "@/components/detail-list"
+import { Explain } from "@/components/explain"
+import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
   egressDuration,
@@ -30,9 +33,8 @@ const STRIP = 30
 
 /**
  * The Members view: every member measured through its own mark, source and
- * device, read down its columns — the state, the round trip, the loss and
- * the last samples — one line a member. What the rules would do now,
- * readiness, what each member is bound to and how the group decides follow.
+ * device. The most recent probe can fail while the member is still up.
+ * Keep those readings separate, with thresholds beside the cadence.
  *
  * The table had a sixth column, the mark, table and probe source, under a
  * second line of path and tier in the first: two lines a row, and cut off at
@@ -43,7 +45,7 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
   const advice = egressAdvice(group, group.advice)
   const samples = Math.min(STRIP, group.thresholds.window * 6)
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="@container/members flex min-w-0 flex-col gap-6">
       {advice && (
         <Notice tone={group.advice?.action === "hold" ? "default" : "warning"} title="Advice">
           {advice}
@@ -51,11 +53,14 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
       )}
       {/* The tab is already called Members: its first line says how they
           are measured, and the table follows with no second title over it. */}
-      <div className="flex min-w-0 flex-col gap-2">
-        <p className="numeric text-hint text-muted-foreground">
-          Measured every {egressDuration(group.thresholds.intervalSeconds)} · group table{" "}
-          {group.table}
-        </p>
+      <div className="flex min-w-0 flex-col gap-2 pointer-coarse:gap-3.5">
+        <div className="flex items-center gap-2 text-hint text-muted-foreground">
+          <span className="numeric">
+            Measured every {egressDuration(group.thresholds.intervalSeconds)} · group table{" "}
+            {group.table}
+          </span>
+          <FailoverHelp group={group} />
+        </div>
         <Panel framed>
           <PanelBody flush>
             <div className="max-md:hidden">
@@ -64,6 +69,7 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
                   <TableRow>
                     <TableHead>Member</TableHead>
                     <TableHead>State</TableHead>
+                    <TableHead>Last probe</TableHead>
                     <TableHead className="text-right">Round trip</TableHead>
                     <TableHead className="text-right">Loss</TableHead>
                     <TableHead>Last {samples} samples</TableHead>
@@ -89,19 +95,40 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
       </div>
       <Readiness group={group} />
       <Bindings group={group} />
-      <HowItDecides group={group} />
+      <ProbeSettings group={group} />
     </div>
   )
 }
 
-/** Why a member is in its state: the monitor's own reason, else the probes that failed. */
-function why(member: EgressMemberView): string | undefined {
+/** The monitor scores the whole round. A single target can fail in a passing round. */
+function LastProbe({ member, children }: { member: EgressMemberView; children?: React.ReactNode }) {
   const last = member.last
-  if (last?.why) return last.why
-  const failing = last?.probes.filter((p) => !p.ok) ?? []
-  return failing.length > 0
-    ? failing.map((p) => `${p.kind} ${p.target}: ${p.error}`).join("; ")
-    : undefined
+  const reason =
+    last?.why ||
+    last?.probes
+      .filter((probe) => !probe.ok)
+      .map((probe) => `${probe.kind} ${probe.target}: ${probe.error || "no answer"}`)
+      .join("; ")
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/members:flex-wrap">
+      <span className="shrink-0 md:hidden">Last probe</span>
+      <span className={cn("shrink-0 font-medium", last && !last.good && "text-destructive")}>
+        {last ? (last.good ? "Passed" : "Failed") : "No sample"}
+      </span>
+      {children}
+      {reason && (
+        <Explain
+          face="term"
+          label={`Last probe for ${member.name}`}
+          entry={{ title: `Last probe for ${member.name}`, body: reason }}
+          className="min-w-0 text-left @max-3xs/members:max-w-full"
+          contentClassName="break-words whitespace-normal"
+        >
+          <span className="block truncate">{reason}</span>
+        </Explain>
+      )}
+    </span>
+  )
 }
 
 function MemberRow({
@@ -114,7 +141,6 @@ function MemberRow({
   samples: number
 }) {
   const state = egressMemberReading(member)
-  const reason = why(member)
   const last = member.last
   return (
     <TableRow aria-label={`Member ${member.name}`} className="h-12">
@@ -124,12 +150,11 @@ function MemberRow({
           <CarryingTag group={group} member={member} />
         </span>
       </TableCell>
-      {/* Takes the width the readings leave, and the reason gives way first. */}
-      <TableCell className="w-full max-w-0">
-        <span className="flex min-w-0 items-center gap-2" title={reason}>
-          <Status tone={TONE_DOT[state.tone]} label={state.label} />
-          {reason && <span className="truncate text-hint text-muted-foreground">{reason}</span>}
-        </span>
+      <TableCell>
+        <Status tone={TONE_DOT[state.tone]} label={state.label} />
+      </TableCell>
+      <TableCell className="w-full max-w-0 min-w-28">
+        <LastProbe member={member} />
       </TableCell>
       <TableCell className="numeric text-right whitespace-nowrap">
         {last?.latencyMillis !== undefined ? `${last.latencyMillis.toFixed(1)} ms` : "—"}
@@ -149,7 +174,7 @@ function MemberRow({
   )
 }
 
-/** A phone's member: two lines at one height, the same readings as the table's row. */
+/** A phone's two lines reflow at large type so the probe explanation stays in reach. */
 function MemberItem({
   group,
   member,
@@ -161,13 +186,12 @@ function MemberItem({
 }) {
   const state = egressMemberReading(member)
   const last = member.last
-  const reason = why(member)
   return (
     <li
       aria-label={`Member ${member.name}`}
-      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4"
+      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4 @max-3xs/members:h-auto @max-3xs/members:min-h-32 @max-3xs/members:py-1.5"
     >
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2 @max-3xs/members:flex-wrap">
         <span className="truncate text-body font-medium">{member.name}</span>
         <CarryingTag group={group} member={member} />
         <Status tone={TONE_DOT[state.tone]} label={state.label} />
@@ -175,20 +199,21 @@ function MemberItem({
           <SampleStrip points={member.history.slice(-Math.min(samples, 16))} />
         </span>
       </span>
-      <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-        <span className="numeric shrink-0">
-          {last?.latencyMillis !== undefined ? `${last.latencyMillis.toFixed(1)} ms` : "—"}
-        </span>
-        <span
-          className={cn(
-            "numeric shrink-0",
-            last && last.loss > group.thresholds.lossPercent && "text-destructive",
-          )}
-        >
-          {last ? `${Math.round(last.loss)}% loss` : "no sample"}
-        </span>
-        {reason && <span className="truncate">{reason}</span>}
-      </span>
+      <LastProbe member={member}>
+        {last?.latencyMillis !== undefined && (
+          <span className="numeric shrink-0">{last.latencyMillis.toFixed(1)} ms</span>
+        )}
+        {last && (
+          <span
+            className={cn(
+              "numeric shrink-0",
+              last.loss > group.thresholds.lossPercent && "text-destructive",
+            )}
+          >
+            {Math.round(last.loss)}% loss
+          </span>
+        )}
+      </LastProbe>
     </li>
   )
 }
@@ -269,58 +294,65 @@ function Readiness({ group }: { group: EgressGroup }) {
   )
 }
 
-/**
- * The rules the monitor decides by, read back from the group: what it probes,
- * when a member is down or up again, how long it holds, what happens to open
- * connections and which addresses never move. Only the form showed these.
- */
-function HowItDecides({ group }: { group: EgressGroup }) {
+function FailoverHelp({ group }: { group: EgressGroup }) {
   const t = group.thresholds
-  const rows: [string, React.ReactNode][] = [
-    [
-      "Probes",
-      <span key="p" className="font-mono">
-        {group.probes
-          .map(
-            (p) =>
-              `${p.kind} ${p.target}${p.port ? `:${p.port}` : ""}${p.name ? ` ${p.name}` : ""}`,
-          )
-          .join(", ") || "none"}
-      </span>,
-    ],
-    [
-      "Down",
-      `after ${t.failAfter} bad samples; bad is no answer in ${t.timeoutMillis} ms, a median over ${t.latencyMillis} ms, or over ${t.lossPercent}% loss in ${t.window}`,
-    ],
-    [
-      "Up again",
-      `after ${t.recoverAfter} good samples; fails back once up for ${egressDuration(t.stableSeconds)}${group.failback === "manual" ? ", by hand" : ""}`,
-    ],
-    ["Holds", `${egressDuration(t.holdSeconds)} between switches, except a failover`],
-    [
-      "Connections",
-      `${group.sticky ? "pinned to their member; " : ""}${group.connections === "keep" ? "kept" : "flushed"} when they move`,
-    ],
-  ]
-  if (group.protected?.length)
-    rows.push([
-      "Never moved",
-      <span key="x" className="font-mono">
-        {group.protected.join(", ")}
-      </span>,
-    ])
+  return (
+    <Explain
+      glyph="question"
+      label="How failover works"
+      side="bottom"
+      entry={{
+        title: "How failover works",
+        body: (
+          <div className="space-y-2">
+            <p>
+              A member goes down after {plural(t.failAfter, "consecutive bad sample")}. A sample is
+              bad if no probe answers within {t.timeoutMillis} ms, the median round trip exceeds{" "}
+              {t.latencyMillis} ms, or loss exceeds {t.lossPercent}% over the last{" "}
+              {plural(t.window, "sample")}.
+            </p>
+            <p>
+              It comes back up after {plural(t.recoverAfter, "consecutive good sample")}.{" "}
+              {group.failback === "manual"
+                ? "Failback is manual."
+                : `Failback requires ${egressDuration(t.stableSeconds)} of stable recovery.`}
+            </p>
+            <p>
+              The hold between switches is {egressDuration(t.holdSeconds)}. Failover can skip the
+              hold.
+            </p>
+          </div>
+        ),
+      }}
+    />
+  )
+}
+
+/** Keep targets and the effect of a switch visible beside the member bindings. */
+function ProbeSettings({ group }: { group: EgressGroup }) {
   return (
     <Panel plain>
-      <PanelHeader title="How it decides" />
+      <PanelHeader title="Probes and connections" />
       <PanelBody>
-        <dl className="grid gap-x-6 gap-y-2 text-body sm:grid-cols-[max-content_minmax(0,1fr)]">
-          {rows.map(([term, value]) => (
-            <div key={term} className="contents">
-              <dt className="text-muted-foreground">{term}</dt>
-              <dd className="min-w-0 max-sm:mb-1">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <DetailList size="body" stackOnNarrow>
+          <Detail label="Targets" mono className="break-words">
+            {group.probes
+              .map(
+                (p) =>
+                  `${p.kind} ${p.target}${p.port ? `:${p.port}` : ""}${p.name ? ` ${p.name}` : ""}`,
+              )
+              .join(", ") || "none"}
+          </Detail>
+          <Detail label="On a switch">
+            {group.sticky && "Pinned connections stay on their member while it is up. "}
+            Connections that move are {group.connections === "keep" ? "kept" : "flushed"}.
+          </Detail>
+          {Boolean(group.protected?.length) && (
+            <Detail label="Never moved" mono className="break-words">
+              {group.protected?.join(", ")}
+            </Detail>
+          )}
+        </DetailList>
       </PanelBody>
     </Panel>
   )

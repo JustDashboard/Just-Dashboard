@@ -33,10 +33,10 @@ const FAMILIES = [
     part: "Colour",
     name: "Grounds",
     match:
-      /^--(ground|canvas|background|card|popover|muted|secondary|control|surface-[a-z]+|panel-ground)$/,
+      /^--(ground|canvas|background|card|popover|muted|secondary|field|control|surface-[a-z]+|panel-ground)$/,
     use: "bg",
     page: "surfaces.md",
-    for: "The window under the page, then the ladder a surface steps up: page, block, floating surface, control; a panel's ground is the one its insides are drawn over.",
+    for: "The window, page, panels, floating surfaces and buttons. Editable fields sit below the page, including inside a panel.",
   },
   {
     part: "Colour",
@@ -50,10 +50,10 @@ const FAMILIES = [
     part: "Colour",
     name: "Edges",
     match:
-      /^--(line|line-subtle|line-strong|border|input|hairline|border-strong|edge|grid-dot|wire)$/,
+      /^--(line|line-subtle|line-strong|border|input|hairline|border-strong|field-edge(-hover)?|edge|grid-dot|wire)$/,
     use: "border",
     page: "surfaces.md",
-    for: "The three white lines, a frame, a field or control, where a header meets a body, a destination's or control's hover, a control face's lit top catch, a canvas's dots.",
+    for: "Borders for frames, fields and buttons, plus hover states, dividers and canvas dots. Fields keep a distinct edge on cards and in menus.",
   },
   {
     part: "Colour",

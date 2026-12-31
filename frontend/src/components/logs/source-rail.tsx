@@ -4,7 +4,6 @@ import { useMemo, useState } from "react"
 import {
   Archive,
   ArrowLeftRight,
-  Box,
   Cpu,
   FileText,
   Globe,
@@ -28,6 +27,8 @@ import { StatusDot } from "@/components/status-dot"
 import { IconAction } from "@/components/icon-action"
 import { ChipCount } from "@/components/chips"
 import {
+  DockerGlyph,
+  Pm2Glyph,
   ProductLogo,
   ProductLogos,
   imageProduct,
@@ -55,10 +56,10 @@ const GROUPS: {
 }[] = [
   { kind: "system", label: "System", icon: Cpu },
   { kind: "journal", also: ["journal-id", "kernel"], label: "Systemd journal", icon: Monorepo },
-  { kind: "docker", label: "Containers", icon: Box },
+  { kind: "docker", label: "Containers", icon: DockerGlyph },
   { kind: "stack", label: "Stacks", icon: Layers },
   { kind: "nginx", label: "Web server", icon: Globe },
-  { kind: "pm2", label: "PM2", icon: FileText },
+  { kind: "pm2", label: "PM2", icon: Pm2Glyph },
   { kind: "app", label: "Applications", icon: FileText },
 ]
 

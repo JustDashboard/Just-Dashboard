@@ -23,7 +23,7 @@ import { SeriesLegend } from "@/components/metrics/series-legend"
  * The Overview page reads the live metrics socket, so it re-renders every two
  * seconds whether or not a recorded chart has anything new to draw. Without
  * this, that tick rebuilt the element tree of every chart on the page — ten
- * charts, ~38 series — to change a number in a stat tile.
+ * charts, ~38 series — to change one live reading.
  *
  * The bail-out is a shallow prop comparison, so it only works if the props are
  * referentially stable: formatters, domains and threshold arrays are module
@@ -33,6 +33,7 @@ import { SeriesLegend } from "@/components/metrics/series-legend"
  */
 export const ChartPanel = memo(function ChartPanel({
   title,
+  titleHidden,
   actions,
   rows,
   series,
@@ -50,11 +51,14 @@ export const ChartPanel = memo(function ChartPanel({
   thresholds,
   note,
   legend = true,
+  lastLabel,
   plain,
   className,
   footer,
 }: {
   title: string
+  /** A nearby device selector already names the chart. */
+  titleHidden?: boolean
   actions?: React.ReactNode
   rows: ChartRowLike[]
   series: Series[]
@@ -76,6 +80,8 @@ export const ChartPanel = memo(function ChartPanel({
   /** What to say when there is nothing to draw. */
   note?: string
   legend?: boolean
+  /** Name the final bucket when the plotted values are historical averages. */
+  lastLabel?: string
   /** No frame: title and plot — for a chart that is its own block on the page. */
   plain?: boolean
   className?: string
@@ -97,7 +103,11 @@ export const ChartPanel = memo(function ChartPanel({
 
   return (
     <Panel plain={plain} className={className}>
-      <PanelHeader title={title} actions={actions} />
+      {titleHidden ? (
+        <h3 className="sr-only">{title}</h3>
+      ) : (
+        <PanelHeader title={title} actions={actions} />
+      )}
       {/* Tighter than a panel's default padding, and deliberately so: a chart
           brings its own margins — recharts reserves a gutter for the axis and
           a strip under it for the ticks — so the body's `p-4` was drawing a
@@ -144,6 +154,7 @@ export const ChartPanel = memo(function ChartPanel({
                 series={present}
                 unit={unit}
                 format={format}
+                lastLabel={lastLabel}
                 // A hairline, not a gap: the numbers belong to the plot above
                 // them, and a rule says "same object, second part" where more
                 // empty space would only say "two things".

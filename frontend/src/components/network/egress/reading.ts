@@ -39,6 +39,11 @@ export function egressRowLine(group: Pick<EgressGroup, "sticky" | "members" | "f
   return parts.join(" · ")
 }
 
+/** Standbys count too. A single bad sample need not change the member's state. */
+export function egressDownCount(members: EgressMemberView[]): number {
+  return members.filter((member) => member.state === "down").length
+}
+
 export type PolicyWords = {
   /** The picture's node: what is selected, in a few characters. */
   title: string

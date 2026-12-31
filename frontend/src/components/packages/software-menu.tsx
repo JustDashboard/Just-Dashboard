@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 import { bytes, plural } from "@/lib/format"
 import type { InstalledPackage } from "@/lib/types"
 
@@ -47,30 +48,29 @@ export function SoftwareMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-96 min-w-64 overflow-y-auto">
+      <DropdownMenuContent
+        align="start"
+        className="[--menu-limit:--spacing(96)] [--menu-min:--spacing(64)]"
+      >
         <DropdownMenuRadioGroup value={software} onValueChange={onSoftware}>
           <DropdownMenuRadioItem value="">
-            All software
-            <Figures count={packages.length} />
+            <MenuItemText inlineHint hint={plural(packages.length, "package")}>
+              All software
+            </MenuItemText>
           </DropdownMenuRadioItem>
           <DropdownMenuSeparator />
           {groups.map((group) => (
             <DropdownMenuRadioItem key={group.key} value={group.key}>
-              <span className="truncate">{group.name}</span>
-              <Figures count={group.count} size={group.size} />
+              <MenuItemText
+                inlineHint
+                hint={`${group.size ? bytes(group.size) + " · " : ""}${plural(group.count, "package")}`}
+              >
+                {group.name}
+              </MenuItemText>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-function Figures({ count, size }: { count: number; size?: number }) {
-  return (
-    <span className="numeric ml-auto pl-4 text-hint whitespace-nowrap text-muted-foreground">
-      {size ? `${bytes(size)} · ` : ""}
-      {plural(count, "package")}
-    </span>
   )
 }

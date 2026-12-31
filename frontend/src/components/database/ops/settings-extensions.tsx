@@ -15,13 +15,7 @@ import { LoadingRows } from "@/components/loading"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu } from "@/components/verbs"
 import { read } from "@/components/database/home/read"
 import {
@@ -95,11 +89,16 @@ function ExtensionRow({
 }) {
   const said = about ? capitalize(about) : undefined
   return (
-    <li data-extension={name} className="flex h-14 min-w-0 items-center gap-3.5">
+    <li
+      data-extension={name}
+      className="flex h-14 min-w-0 items-center gap-3.5 @max-3xs/extensions:grid @max-3xs/extensions:h-auto @max-3xs/extensions:grid-cols-main-end @max-3xs/extensions:gap-y-1 @max-3xs/extensions:py-2"
+    >
       {mark}
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="flex min-w-0 items-center gap-x-2">
-          <span className="min-w-0 truncate font-mono text-body font-medium">{name}</span>
+      <div className="min-w-0 flex-1 space-y-0.5 @max-3xs/extensions:order-last @max-3xs/extensions:col-span-full">
+        <p className="flex min-w-0 items-center gap-x-2 @max-3xs/extensions:flex-wrap @max-3xs/extensions:gap-y-1">
+          <span className="min-w-0 truncate font-mono text-body font-medium @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal">
+            {name}
+          </span>
           {version !== undefined && version !== "" && (
             <Tag mono className="shrink-0">
               {version}
@@ -112,7 +111,7 @@ function ExtensionRow({
           )}
         </p>
         <p
-          className="truncate text-xs text-muted-foreground"
+          className="truncate text-xs text-muted-foreground @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal"
           title={[state?.text, where && `in ${where}`, said].filter(Boolean).join(" · ")}
         >
           {state && (
@@ -131,7 +130,11 @@ function ExtensionRow({
           {said}
         </p>
       </div>
-      {action && <div className="flex shrink-0 items-center gap-1">{action}</div>}
+      {action && (
+        <div className="flex shrink-0 items-center gap-1 @max-3xs/extensions:compact-toolbar">
+          {action}
+        </div>
+      )}
     </li>
   )
 }
@@ -248,6 +251,7 @@ function Extensions() {
         {mayEnable && hasUpdate(extension) && (
           <Button
             size="xs"
+            variant="outline"
             aria-label={`Update ${extension.name}`}
             onClick={() => setOpened({ kind: "update", extension })}
           >
@@ -276,19 +280,7 @@ function Extensions() {
   const changed = () => list.refresh()
 
   return (
-    <SettingSection
-      id="extensions"
-      title="Extensions"
-      state={
-        data?.supported ? (
-          <span className="numeric">
-            {counts.enabled} enabled
-            {counts.available > 0 ? ` · ${counts.available} more available` : ""}
-            {counts.updates > 0 ? ` · ${plural(counts.updates, "update")} available` : ""}
-          </span>
-        ) : undefined
-      }
-    >
+    <SettingSection id="extensions" title="Extensions">
       {down ? (
         <FormNote>
           Extensions are read from the running server; they are listed once {conn.name} answers
@@ -348,22 +340,16 @@ function Extensions() {
                       setCategory(next === EVERY_CATEGORY ? "" : next)
                       setAll(false)
                     }}
+                    size="sm"
+                    aria-label="Filter by category"
+                    className="w-auto max-w-full min-w-[min(11rem,100%)]"
                   >
-                    <SelectTrigger
-                      size="sm"
-                      aria-label="Filter by category"
-                      className="w-auto min-w-44"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={EVERY_CATEGORY}>Every category</SelectItem>
-                      {categories.map((one) => (
-                        <SelectItem key={one} value={one}>
-                          {one}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    <SelectItem value={EVERY_CATEGORY}>Every category</SelectItem>
+                    {categories.map((one) => (
+                      <SelectItem key={one} value={one}>
+                        {one}
+                      </SelectItem>
+                    ))}
                   </Select>
                 )}
               </div>
@@ -411,7 +397,7 @@ function Extensions() {
                       />
                     )}
                     <ul
-                      className="divide-y divide-hairline"
+                      className="@container/extensions divide-y divide-hairline"
                       aria-label={groups.length > 1 ? group.category : "Extensions"}
                     >
                       {group.extensions.map((extension) => (
@@ -522,7 +508,7 @@ function Modules() {
         </p>
       ) : (
         <div className="animate-rise space-y-3">
-          <ul className="divide-y divide-hairline" aria-label="Modules">
+          <ul className="@container/extensions divide-y divide-hairline" aria-label="Modules">
             {modules.map((module) => (
               <ExtensionRow
                 key={module.name}

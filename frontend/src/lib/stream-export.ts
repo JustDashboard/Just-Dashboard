@@ -65,7 +65,7 @@ export async function streamExport(
 /** The loading toast's line while an export streams: "Exporting orders… 12 MB". */
 export function exportProgress(name: string, toastId: string | number) {
   return (received: number) =>
-    notify.raw.loading(`Exporting ${name}… ${bytes(received)}`, { id: toastId })
+    notify.loading(`Exporting ${name}… ${bytes(received)}`, { id: toastId })
 }
 
 /** A wait that ends at once, by throwing, when `signal` is aborted. */

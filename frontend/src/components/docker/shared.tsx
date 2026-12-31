@@ -5,12 +5,13 @@ import { External } from "@/components/icons"
 import { onThisServer } from "@/hooks/use-tailnet-shares"
 import type { useConfirm } from "@/components/confirm-dialog"
 import { Tag } from "@/components/tag"
+import { surfacePress } from "@/lib/choice-press"
 
 const noSubscription = () => () => {}
 
 /**
  * The small things every Docker tab needs: the confirmation opener handed down
- * from the page, and the one shared cell renderer.
+ * from the page, the inventory row handler and the shared cell renderer.
  *
  * The tabs used to live in the page component alongside it — five independent
  * bodies, each with its own poll, dialogs and table, in one 880-line file.
@@ -20,6 +21,22 @@ const noSubscription = () => () => {}
 
 /** The confirm() opener from useConfirm, passed down from the page. */
 export type ConfirmFn = ReturnType<typeof useConfirm>["confirm"]
+
+/** Wide inventories delegate presses to the row group. Narrow rows use the same item key. */
+export function pressInventoryRow(
+  event: React.MouseEvent<HTMLElement>,
+  onOpen: (id: string) => void,
+  prefix = "",
+) {
+  const row = (event.target as Element).closest<HTMLElement>("[data-workspace-item]")
+  const item = row?.dataset.workspaceItem
+  if (!row || !item || !item.startsWith(prefix) || !event.currentTarget.contains(row)) return
+  // Only a row named by a link has a destination for a modified click.
+  const link = row.querySelector("a[data-workspace-primary]")
+  surfacePress(event, () => onOpen(item.slice(prefix.length)), {
+    href: link?.getAttribute("href") ?? undefined,
+  })
+}
 
 /**
  * A published port as a link you can click.

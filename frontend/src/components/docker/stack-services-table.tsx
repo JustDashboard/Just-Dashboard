@@ -3,10 +3,10 @@
 import { Cross, Play } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
+import { surfacePress } from "@/lib/choice-press"
 import { bytes, percent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { HUE } from "@/components/live-figure"
-import { Sparkline } from "@/components/sparkline"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct, imageProduct } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -163,8 +163,8 @@ export function ServicesPanel({
 /**
  * A stack's services, one row each: the service as the product its image is,
  * the name the button that opens its container, its state and how long it
- * has been in it or how it went down, its processor's last hour beside this
- * second's share, its memory against its limit, its published ports and its
+ * has been in it or how it went down, its current processor use,
+ * its memory against its limit, its published ports and its
  * verbs. A row is one height in every state: the state's second line holds
  * its place with a space when there is nothing to say.
  *
@@ -183,7 +183,7 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
   const heaviest = rows.reduce((top, r) => Math.max(top, r.stat?.memUsage ?? 0), 0)
   if (!wide) {
     return (
-      <ul className="divide-y divide-hairline px-4">
+      <ul className="@container/services divide-y divide-hairline px-4">
         {rows.map((reading) => (
           <ServiceNarrowRow
             key={reading.key}
@@ -201,7 +201,7 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
         <TableRow>
           <TableHead className="pl-5">Service</TableHead>
           <TableHead className="w-46 @4xl/reading:w-52 @5xl/reading:w-56">State</TableHead>
-          <TableHead className="w-28 text-right @4xl/reading:w-32">CPU</TableHead>
+          <TableHead className="w-24 text-right">CPU</TableHead>
           <TableHead className="w-42 text-right @4xl/reading:w-52">Memory</TableHead>
           <TableHead className="hidden w-40 pl-6 @5xl/reading:table-cell">Ports</TableHead>
           <TableHead className="w-32 pr-5 pointer-coarse:w-38">
@@ -255,9 +255,14 @@ function ServiceName({ reading, onOpen }: { reading: ServiceReading; onOpen: Row
   const name = reading.key
   return (
     <div className="min-w-0">
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2 @max-3xs/services:flex-wrap">
         {reading.containerId ? (
-          <RowLink {...ROW_NAME} title={name} onClick={() => onOpen(reading)}>
+          <RowLink
+            {...ROW_NAME}
+            title={name}
+            onClick={() => onOpen(reading)}
+            className="@max-3xs/services:hit-area @max-3xs/services:overflow-visible"
+          >
             {name}
           </RowLink>
         ) : (
@@ -356,38 +361,30 @@ function ServiceNarrowRow({
       data-workspace-name={reading.key}
       className={cn(
         "group grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover",
+        "@max-3xs/services:grid-cols-main-end @max-3xs/services:items-center @max-3xs/services:gap-x-1 @max-3xs/services:gap-y-1",
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        if (!reading.containerId) return
-        const target = event.target as HTMLElement
-        if (
-          !event.currentTarget.contains(target) ||
-          target.closest("a, button, [role^='menuitem']")
-        )
-          return
-        onOpen(reading)
-      }}
+      onClick={(event) =>
+        surfacePress(event, () => onOpen(reading), { disabled: !reading.containerId })
+      }
     >
       <ServiceMark reading={reading} />
-      <div className="col-start-2 row-start-1 min-w-0">
+      <div className="col-start-2 row-start-1 min-w-0 @max-3xs/services:col-span-full @max-3xs/services:row-auto @max-3xs/services:wrap-anywhere @max-3xs/services:[&_.truncate]:whitespace-normal">
         <ServiceName reading={reading} onOpen={onOpen} />
       </div>
-      <div className="col-start-3 row-start-1">
+      <div className="col-start-3 row-start-1 @max-3xs/services:col-start-2 @max-3xs/services:compact-toolbar">
         <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={busy} />
       </div>
-      {/* The state and the figures run on under the verbs, which stand beside
-          the name only: at 320px the memory was cut mid-unit and a port
-          dropped beside an empty column. */}
-      <div className="col-span-2 col-start-2 mt-1.5 min-w-0">
+      {/* At large type the mark and verbs share the top line. The name
+          and readings then have the whole row, including on a narrow phone. */}
+      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 @max-3xs/services:col-span-full @max-3xs/services:mt-0 @max-3xs/services:[&>div]:flex-wrap @max-3xs/services:[&>div]:gap-y-0">
         <ServiceState reading={reading} acting={acting} inline />
       </div>
-      {/* One line of figures, the ports after them, cut at the row's edge
-          rather than wrapped: a row is one height whatever it holds, and
-          every port is the Ports table's too. The whole line is its title. */}
+      {/* In the compact row every port is also in the Ports table. At
+          large type wrap between readings so the units stay with their numbers. */}
       <p
-        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground [&>span+span]:ml-2.5"
+        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground @max-3xs/services:col-span-full @max-3xs/services:flex @max-3xs/services:flex-wrap @max-3xs/services:gap-x-2 @max-3xs/services:whitespace-normal [&>span+span]:ml-2.5 @max-3xs/services:[&>span+span]:ml-0"
         title={
           [cpu, memory, ...ports.map((port) => port.label)].filter(Boolean).join(" · ") || undefined
         }
@@ -468,10 +465,7 @@ function Unread() {
   return <p className="text-right font-mono text-faint">—</p>
 }
 
-/**
- * A share of one core, the unit Docker counts in, beside the hour it came
- * out of. Against a quota where the service has one, and amber near it.
- */
+/** Docker counts one core as 100%. Only a configured quota can put the figure in warning. */
 function CpuCell({ reading }: { reading: ServiceReading }) {
   const { stat } = reading
   if (!stat || stat.cpuReady === false) return <Unread />
@@ -479,26 +473,14 @@ function CpuCell({ reading }: { reading: ServiceReading }) {
   const near = limit > 0 && stat.cpuPercent / limit >= NEAR_LIMIT
   return (
     <div
-      className="flex items-center justify-end gap-2"
+      className={cn("numeric text-right font-mono", near && "text-warning")}
       title={
         limit > 0
           ? `${percent(stat.cpuPercent)} of one core, limited to ${limit} core${limit === 1 ? "" : "s"}`
           : `${percent(stat.cpuPercent)} of one core`
       }
     >
-      {reading.trend && reading.trend.length > 1 && (
-        <Sparkline
-          values={reading.trend}
-          width={44}
-          height={16}
-          color={HUE.cpu}
-          label={`${reading.key}'s processor over the last hour`}
-          className="min-w-0 animate-rise"
-        />
-      )}
-      <span className={cn("numeric w-12 text-right font-mono", near && "text-warning")}>
-        {percent(stat.cpuPercent)}
-      </span>
+      {percent(stat.cpuPercent)}
     </div>
   )
 }

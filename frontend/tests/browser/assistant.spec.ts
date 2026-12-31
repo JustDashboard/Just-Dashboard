@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test"
+import { instruction, mockRemoteDesktop, OFFICE } from "./remote-desktop-fixture"
 import {
   deployment,
   json,
@@ -10,6 +11,7 @@ import {
   user,
 } from "./deploy-fixture"
 import { openPageViews } from "./page-views"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -580,6 +582,35 @@ async function pasteScreenshot(page: Page, width = 2400, height = 1200) {
     )
 }
 
+test.describe("the phone's image attachments", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("opening and removing a picture have separate targets and keep the draft", async ({
+    page,
+  }) => {
+    await mockAssistant(page, [])
+    await page.goto("/deploy/7/assistant")
+    const frame = chat(page).locator("[data-slot=prompt-frame]")
+    const draft = frame.locator("textarea")
+    await draft.fill("Compare these")
+    for (let i = 0; i < 4; i++) await pasteScreenshot(page, 120, 80)
+    const buttons = frame.locator("[data-slot=prompt-images] button")
+    await expect(buttons).toHaveCount(8)
+    await expectPressBoxes(buttons)
+    expect(await frame.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await frame.getByRole("button", { name: "Open image 1" }).tap()
+    const lightbox = page.locator("[data-slot=lightbox]")
+    await expect(lightbox).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(lightbox).toHaveCount(0)
+    await expect(buttons).toHaveCount(8)
+    await frame.getByRole("button", { name: "Remove image 1" }).press("Enter")
+    await expect(buttons).toHaveCount(6)
+    await expect(draft).toBeFocused()
+    await expect(draft).toHaveValue("Compare these")
+  })
+})
+
 test("a screenshot pasted into the box goes with the question, and alone is one", async ({
   page,
 }) => {
@@ -733,7 +764,15 @@ test("a shortcut goes to the page, and the dock goes back to the chat", async ({
     .click()
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/runtime/)
   await expect(dock(page)).toContainText("Changed Runtime")
-  await dock(page).getByRole("link", { name: "Back to chat" }).click()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+  const back = dock(page).getByRole("link", { name: "Back to chat" })
+  await expect(back).toHaveAccessibleDescription("Changed Runtime")
+  await expect(back.getByText("Changed Runtime")).toBeVisible()
+  await expectPressBox(back)
+  await expectPressBox(dock(page).getByRole("button", { name: /Hide the conversation/ }))
+  await expect.poll(() => dock(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await back.click()
   await expect(page).toHaveURL(/\/deploy\/7\/assistant$/)
   // The conversation is still there, and the dock is not over its own chat.
   await expect(chat(page)).toContainText("Saved.")
@@ -861,6 +900,20 @@ test("on a phone the conversation, the chats and what it read are one pane at a 
   await expect(page.locator("[data-slot='agent-activity']")).toBeHidden()
   await bar.getByRole("button", { name: "Chat", exact: true }).click()
   await expect(box).toBeInViewport()
+})
+
+test("when chat is off the last setup link scrolls into reach in landscape", async ({ page }) => {
+  await mockAssistant(page, [], { settings: off })
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.goto("/assistant")
+  const places = page.getByRole("list", { name: "Where it works" })
+  await expect(places).toBeVisible()
+  const last = places.getByRole("link").last()
+  await expect(last).not.toBeInViewport()
+  await page
+    .locator("[data-workspace-shell-scroll]")
+    .evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(last).toBeInViewport({ ratio: 1 })
 })
 
 test("on a phone the assistant's page has one strip: its bar, edge to edge, ending in Settings", async ({
@@ -1031,6 +1084,103 @@ async function holdFirstAnswer(page: Page) {
   })
   return { sent, release: () => release() }
 }
+
+test.describe("Assistant prompt by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 700 } })
+
+  test("a held desktop leaves Ask reachable while the phone changes tasks", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockAssistant(page, [[start, { type: "text", text: "Three errors." }, done()]])
+    await mockRemoteDesktop(page, { remoteOnly: true })
+    await page.routeWebSocket(
+      /\/api\/v1\/remote-desktop\/computers\/[0-9a-f]+\/session/,
+      (socket) => {
+        socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
+        socket.send(instruction("size", "0", "1280", "720") + instruction("sync", "1"))
+      },
+    )
+    await page.goto(`/remote-desktop/${OFFICE}`)
+    await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+    await page
+      .getByRole("navigation", { name: "Remote session" })
+      .getByRole("button", { name: "Computers" })
+      .tap()
+    await page
+      .getByRole("navigation", { name: "Computers" })
+      .getByRole("link", { name: "Computers", exact: true })
+      .tap()
+    await expect(page.getByRole("heading", { level: 1, name: "Remote Desktop" })).toBeVisible()
+    await page.getByRole("banner").getByRole("button", { name: "Toggle the sidebar" }).tap()
+    await page
+      .getByRole("navigation", { name: "Sidebar" })
+      .getByRole("link", { name: "Assistant", exact: true })
+      .tap()
+
+    await expect(page.getByRole("link", { name: "Open office-pc" })).toBeVisible()
+    await chat(page).getByRole("textbox", { name: "Ask the assistant" }).fill("Count errors")
+    const send = chat(page).getByRole("button", { name: "Ask", exact: true })
+    await expectPressBox(send)
+    await send.tap()
+    await expect(chat(page)).toContainText("Three errors.")
+  })
+
+  test("every tool has its own press and queuing a question keeps Stop in place", async ({
+    page,
+  }) => {
+    const { sent, release } = await holdFirstAnswer(page)
+    try {
+      await page.goto("/deploy/7/assistant")
+      const frame = chat(page).locator("[data-slot='prompt-frame']")
+      const box = frame.getByRole("textbox", { name: "Ask the assistant" })
+      const button = (name: string) => frame.getByRole("button", { name, exact: true })
+      await box.fill("Take your time")
+      await button("Ask").tap()
+      const stop = button("Stop")
+      await expect(stop).toBeVisible()
+      for (const [width, height] of [
+        [320, 700],
+        [390, 844],
+        [844, 390],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await expectPressBox(stop)
+        const corner = (await stop.boundingBox())!
+        await box.fill("And then the logs")
+        await expect(button("Ask when it finishes")).toBeVisible()
+        await expect(button("New chat")).toBeVisible()
+        await expect(button("Add an image")).toBeVisible()
+        await expect(button("Model: Claude Opus 5.5")).toBeVisible()
+        await expect(button("Permissions: Ask before changes")).toBeVisible()
+        await expectPressBoxes(frame.getByRole("button"))
+        const after = (await stop.boundingBox())!
+        expect([after.x, after.y]).toEqual([corner.x, corner.y])
+        if (width !== 844) await box.fill("")
+      }
+      await button("Ask when it finishes").tap()
+      await expect(chat(page).locator("[data-slot='agent-queued']")).toHaveCount(1)
+      await stop.tap()
+      await expect(box).toHaveValue("And then the logs")
+      expect(sent).toHaveLength(1)
+    } finally {
+      release()
+    }
+  })
+
+  test("a non-admin can read the model without getting a model switch", async ({ page }) => {
+    const modelLabel = "A model with an unusually long descriptive name"
+    await mockAssistant(page, [], { settings: { ...claude, modelLabel } })
+    await page.route("**/api/v1/auth/session", (route) =>
+      json(route, { ...user, capabilities: ["read", "service.control"] }),
+    )
+    await page.goto("/assistant")
+    const frame = chat(page).locator("[data-slot='prompt-frame']")
+    await expect(frame.getByText(modelLabel, { exact: true })).toBeVisible()
+    await expect(frame.getByRole("button", { name: /^Model:/ })).toHaveCount(0)
+    await frame.getByRole("textbox").fill("How is it?")
+    await expectPressBoxes(frame.getByRole("button"))
+    expect(await frame.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  })
+})
 
 test("what is sent while it answers waits under the answer, and goes once it ends", async ({
   page,

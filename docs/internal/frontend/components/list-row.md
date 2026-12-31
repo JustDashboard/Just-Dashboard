@@ -20,7 +20,7 @@ and each line merely links to its detail, as an activity feed does.
 ## Anatomy
 
 ```
-[leading]  Title ............................  [trailing]  [→ revealed]  [children]
+[leading]  Title ............................  [trailing]  [children]
            second line (hint, muted, truncated)
 ```
 
@@ -33,12 +33,17 @@ and each line merely links to its detail, as an activity feed does.
 - The face is `px-5 py-3`: 44px with one line, 60px with a second line or a 32px mark and a second
   line. Inside a plain `Panel` it takes `ROW_BLEED`, so its wash reaches a step past the words.
 
+When the list can give a row more room, `<RowList reflow>` lets the title and subtitle wrap
+below 16rem of list width. The trailing slot takes the full line underneath. Recent activity,
+proxy changes and phone firewall rules use this to keep the name readable beside a long state or
+a menu. The layout follows the available width. Opening the menu never expands the row.
+Keep fixed and virtual lists on their usual pitch.
+
 ## Props
 
 | Prop | Does |
 | --- | --- |
-| `href` | The row is a `Link`, the whole row the target |
-| `arrow` | Draws an arrow at a link row's end, revealed through `rowReveal` (always on touch). Off by default and passed by no caller (*No arrow on a card* in the [standard](../standard.md), product-wide since 14 Dec 2026) |
+| `href` | The whole row is a `Link` with no trailing arrow, including on hover and touch |
 | `onClick` | The row is a `<button>` spanning the row |
 | neither | The row is inert and takes no hover |
 | `current` | The one row open beside the list (a revision in the editor, the finding a link pointed at): `aria-current` (`page` on a link, `true` otherwise) and the selection ground `bg-accent` (§3). Never type `bg-accent` on a row by hand |
@@ -79,8 +84,9 @@ Three answers to *where are this row's controls*, one API each:
 ## Findings
 
 `FindingList` is a `RowList` of findings: a severity dot, the problem as the title, its consequence
-as the second line, and the next action (and a dismiss) at the right, or on a line of its own under
-the words on a narrow column (`@container/finding`). The evidence (the measured detail, the advice
+where needed and the next action. A short finding and its remedy share a line when both fit.
+The text can wrap, and the action moves below it before the label is squeezed. A remedy
+uses a named button or link without an arrow. The evidence (the measured detail, the advice
 and the caller's `extra`: a log sample, a link to copy) opens in a **popover** off the title, which
 carries a chevron. It was an accordion, and Traffic's errors grew a log sample under each row.
 
@@ -99,16 +105,19 @@ it gives. Each lane (`NeighbourLane`) has a title with its count, its rows and t
 when it has none. A row (`NeighbourNode`) is a glyph or product logo, an optional `StatusDot`
 before the name, and a second line that starts with what the thing is to the subject (*Started by
 it*, *Main process*, *Needs*) before a fact; `tone` colours that word and the glyph when the row
-is what is wrong. A row with `href` or `open` is a link or a button, and every row keeps two lines.
+is what is wrong. A row with `href` or `open` is a link or a button. Below 16rem each lane lets
+both lines wrap so the name and its relationship to the subject stay legible.
 `loading` holds both lanes as that many waiting rows, and `listClassName` holds the lists at one
 height loading and loaded (D11). It replaced the wired pictures those four pages opened on until
 14 Dec 2026 (issue #721).
 
 ## The phone
 
-Rows keep one line of title and one of subtitle at every width; a narrow face truncates rather than
-wraps. `FindingList` moves its actions under the words below `@xl` of its own width. Touch shows
-every revealed control.
+Ordinary rows keep one line of title and one of subtitle. `FindingList` lets a plain finding
+wrap to show its full text. When a finding has evidence, a summary or metadata, move its
+actions below the words under `@xl` of the list's own width. A finding's
+title button uses `hit-area`. Its parent clips long titles horizontally and leaves room above and
+below the text for the full 44px target. Touch shows every revealed control.
 
 ## Accessibility
 

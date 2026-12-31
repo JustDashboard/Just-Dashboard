@@ -1,28 +1,13 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { MONACO_VS } from "@/lib/vendored"
-import { Spinner } from "@/components/loading"
+import { EditorLoading, loadEditorModule } from "@/components/monaco-runtime"
 import { cn } from "@/lib/utils"
 
-// Monaco's diff editor, loaded the way `CodeEditor` loads the editor: only
-// when a diff is drawn, and from this dashboard's own origin rather than a
-// CDN (see code-editor.tsx for why that matters on a closed network).
-const DiffEditor = dynamic(
-  () =>
-    import("@monaco-editor/react").then(async (mod) => {
-      mod.loader.config({ paths: { vs: `${window.location.origin}${MONACO_VS}` } })
-      return mod.DiffEditor
-    }),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full items-center justify-center">
-        <Spinner className="size-5 text-muted-foreground" />
-      </div>
-    ),
-  },
-)
+const DiffEditor = dynamic(() => loadEditorModule().then((mod) => mod.DiffEditor), {
+  ssr: false,
+  loading: EditorLoading,
+})
 
 /**
  * Two contents of one file side by side, the older on the left, read-only.
@@ -43,6 +28,7 @@ export function VersionDiff({
   return (
     <div data-version-diff className={cn("monaco-host min-h-0 flex-1", className)}>
       <DiffEditor
+        loading={<EditorLoading />}
         height="100%"
         theme="vs-dark"
         language={language}

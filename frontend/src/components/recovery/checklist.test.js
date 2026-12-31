@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test"
-import { checklist, recommendations } from "./checklist"
+import { checklist, recommendations, recoverySummary } from "./checklist"
 
 const earlier = "2026-12-01T00:00:00Z"
 const copy = {
@@ -18,6 +18,38 @@ const dashboard = {
   coveredBy: [copy],
 }
 const status = (checks, title) => checks.find((r) => r.title === title).status
+
+test("partial results count unknown checks separately from findings and failed sources", () => {
+  const rows = ["Urgent", "Review", "Checked", "Unknown", "Unknown"].map((status) => ({ status }))
+  expect(recoverySummary(rows, 1)).toEqual({
+    state: "Urgent",
+    partial: true,
+    needsAttention: 2,
+    unknown: 2,
+  })
+  expect(recoverySummary([{ status: "Unknown" }], 0)).toEqual({
+    state: "Unknown",
+    partial: true,
+    needsAttention: 0,
+    unknown: 1,
+  })
+})
+
+test("a retained successful check does not hide a failed refresh", () => {
+  const retained = [{ status: "Checked" }]
+  expect(recoverySummary(retained, 1)).toEqual({
+    state: "Unknown",
+    partial: true,
+    needsAttention: 0,
+    unknown: 0,
+  })
+  expect(recoverySummary(retained, 0)).toEqual({
+    state: "Checked",
+    partial: false,
+    needsAttention: 0,
+    unknown: 0,
+  })
+})
 
 test("unknown inventory, a partial discovery or a manual copy never produces an all-clear", () => {
   expect(checklist({}).every((r) => r.status === "Unknown")).toBe(true)

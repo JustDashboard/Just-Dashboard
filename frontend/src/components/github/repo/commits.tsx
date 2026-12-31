@@ -32,8 +32,9 @@ const SIDE = { base: 300, min: 220, max: 480 }
 /** What the history is never squeezed below by branches dragged wide, as a list workbench's read. */
 const HISTORY_MIN = 360
 
-/** A commit row's height: the subject over who and when. */
-const COMMIT_ROW = "h-14"
+// Keep the signature and Copy out of the subject when a narrow pane
+// leaves too little room for the author and date beside them.
+const COMMIT_ROW = "h-14 @max-xs/tool:h-auto @max-xs/tool:min-h-24"
 
 /**
  * Branches and Commits as one workbench, the way Local Git draws a
@@ -169,7 +170,7 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
         subject="the commits"
         onRetry={pages.reload}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 scroll-pb-3 overflow-y-auto">
         {gone ? (
           <EmptyNote
             data-slot="github-no-branch"
@@ -194,7 +195,9 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
             ))}
           </ul>
         )}
-        <div className="pb-3">{!gone && <ShowMore pages={pages} label="Show older" />}</div>
+        <div className="pb-3 @max-xs/tool:compact-toolbar">
+          {!gone && <ShowMore pages={pages} label="Show older" />}
+        </div>
       </div>
     </>
   )
@@ -210,17 +213,25 @@ function CommitRow({ commit, now }: { commit: GitHubCommit; now: number }) {
       className={cn(
         "group relative flex min-w-0 items-center gap-3 px-3 transition-colors hover:bg-row-hover",
         COMMIT_ROW,
+        "@max-xs/tool:grid @max-xs/tool:compact-toolbar @max-xs/tool:grid-cols-[minmax(0,1fr)_auto] @max-xs/tool:gap-y-0 @max-xs/tool:py-1.5",
       )}
     >
-      <ForgeFace login={who} provider={commit.author.login ? "github" : undefined} size="md" />
+      <ForgeFace
+        login={who}
+        provider={commit.author.login ? "github" : undefined}
+        size="md"
+        className="@max-xs/tool:hidden"
+      />
       {/* The row is the commit's link; the sha and the mark sit above its stretched box. */}
       <a
         href={commit.htmlUrl}
         rel="noopener noreferrer"
         title={commit.message}
-        className="min-w-0 flex-1 rounded-sm focus-ring-inset after:absolute after:inset-0"
+        className="min-w-0 flex-1 rounded-sm focus-ring-inset after:absolute after:inset-0 @max-xs/tool:col-span-full"
       >
-        <span className="block truncate text-body font-medium">{subject}</span>
+        <span className="block truncate text-body font-medium @max-xs/tool:line-clamp-2 @max-xs/tool:wrap-anywhere @max-xs/tool:whitespace-normal">
+          {subject}
+        </span>
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
           <span className="truncate">{who}</span>
           {when && (
@@ -257,7 +268,7 @@ function CopySha({ sha }: { sha: string }) {
       aria-label={copied ? "Copied" : `Copy ${sha.slice(0, 7)}`}
       title={copied ? "Copied" : "Copy the sha"}
       onClick={() => void copy(sha)}
-      className="relative inline-flex shrink-0 rounded-sm focus-ring pointer-coarse:min-h-11 pointer-coarse:items-center"
+      className="relative inline-flex shrink-0 rounded-sm focus-ring @max-xs/tool:col-start-2 pointer-coarse:min-h-11 pointer-coarse:items-center"
     >
       <ShortSha sha={sha} className={cn(copied && "text-success")} />
     </button>

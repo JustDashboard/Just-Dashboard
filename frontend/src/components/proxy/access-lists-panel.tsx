@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { Copy, Key, Pencil, Plus, Shield, Trash, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
+import { useBelow } from "@/lib/breakpoints"
 import { ApiError, del, get, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { plural } from "@/lib/format"
@@ -42,13 +43,7 @@ import {
 } from "@/components/proxy/access-lists"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 /**
  * Named access lists: allowed and denied addresses and a password file, kept
@@ -68,6 +63,7 @@ import {
  * was a block of five to eight lines until 0.8.7.
  */
 export function AccessListsPanel() {
+  const phone = useBelow("sm")
   const { confirm, dialog } = useConfirm()
   const { data, error, loading, refresh } = usePoll<AccessLists>(
     (signal) => get("/proxy/access-lists/", undefined, signal),
@@ -149,6 +145,7 @@ export function AccessListsPanel() {
                 {lists.map((list) => (
                   <AccessListRow
                     key={list.name}
+                    phone={phone}
                     list={list}
                     clientAddress={data?.clientAddress ?? ""}
                     onOpen={() => openForm(list)}
@@ -278,45 +275,57 @@ function ruleWords(list: AccessListSpec) {
 }
 
 function AccessListRow({
+  phone,
   list,
   clientAddress,
   onOpen,
   onDelete,
 }: {
+  phone: boolean
   list: AccessList
   clientAddress: string
   onOpen: () => void
   onDelete: () => void
 }) {
   const sites = new Set(list.usedBy.map((use) => use.site)).size
+  const state = listState(list, clientAddress)
   return (
     <ChoiceRow
+      wrapTitle={phone}
       onSelect={onOpen}
       verb={`Open ${list.name}`}
       leading={<ProductLogo id={undefined} size="sm" fallback={Shield} />}
       title={list.name}
-      description={<span className="font-mono">{list.path}</span>}
+      description={
+        phone && state ? (
+          <span className="flex min-w-0 *:whitespace-normal">{state}</span>
+        ) : (
+          <span className="font-mono">{list.path}</span>
+        )
+      }
       trailing={
-        <>
-          <span className="numeric w-36 truncate text-hint text-muted-foreground max-lg:hidden">
-            {ruleWords(list)}
-          </span>
-          <span
-            className="flex w-28 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-md:hidden"
-            title={list.authFile ? `${list.authFile} ${loginRule(list)}` : undefined}
-          >
-            {list.authFile && (
-              <>
-                <Key aria-hidden className="size-3 shrink-0" />
-                <span className="truncate font-mono">{list.authFile}</span>
-              </>
-            )}
-          </span>
-          <span className="numeric w-16 text-hint text-muted-foreground max-sm:hidden">
-            {sites === 0 ? "unused" : plural(sites, "site")}
-          </span>
-          <span className="flex justify-end sm:w-40">{listState(list, clientAddress)}</span>
-        </>
+        !phone && (
+          <>
+            <span className="numeric w-36 truncate text-hint text-muted-foreground max-lg:hidden">
+              {ruleWords(list)}
+            </span>
+            <span
+              className="flex w-28 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-md:hidden"
+              title={list.authFile ? `${list.authFile} ${loginRule(list)}` : undefined}
+            >
+              {list.authFile && (
+                <>
+                  <Key aria-hidden className="size-3 shrink-0" />
+                  <span className="truncate font-mono">{list.authFile}</span>
+                </>
+              )}
+            </span>
+            <span className="numeric w-16 text-hint text-muted-foreground max-sm:hidden">
+              {sites === 0 ? "unused" : plural(sites, "site")}
+            </span>
+            <span className="flex w-40 justify-end">{state}</span>
+          </>
+        )
       }
       actions={
         <VerbMenu
@@ -541,7 +550,7 @@ function AccessListSheet({
     <SidePanel
       open={open}
       onOpenChange={(next) => !busy && onOpenChange(next)}
-      width="sm"
+      size="sm"
       // A list that exists opens on what it is; a new one on its name.
       initialFocus={editing ? "body" : "first"}
       title={
@@ -713,23 +722,20 @@ function AccessListSheet({
           <Select
             value={authFile || NO_FILE}
             onValueChange={(v) => setAuthFile(v === NO_FILE ? "" : v)}
+            id="access-auth"
+            className="w-full font-mono text-xs"
           >
-            <SelectTrigger id="access-auth" className="w-full font-mono text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_FILE}>None</SelectItem>
-              {fileNames.map((file) => (
-                <SelectItem key={file} value={file}>
-                  {file}
-                </SelectItem>
-              ))}
-              {authFile && !fileNames.includes(authFile) && (
-                <SelectItem value={authFile} disabled>
-                  {authFile}
-                </SelectItem>
-              )}
-            </SelectContent>
+            <SelectItem value={NO_FILE}>None</SelectItem>
+            {fileNames.map((file) => (
+              <SelectItem key={file} value={file}>
+                {file}
+              </SelectItem>
+            ))}
+            {authFile && !fileNames.includes(authFile) && (
+              <SelectItem value={authFile} disabled>
+                {authFile}
+              </SelectItem>
+            )}
           </Select>
         </Field>
         {authFile && (

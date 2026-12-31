@@ -18,6 +18,7 @@ import {
   floorWords,
   inFlight,
   reportReachable,
+  reportSections,
   scanVerdict,
   vulnerable,
 } from "./vulnerabilities-model"
@@ -93,6 +94,29 @@ function reading(overrides = {}) {
 }
 
 describe("vulnerabilities", () => {
+  test("the report leads with listed packages and describes lower severities at the scan's own floor", () => {
+    const read = scan({
+      origins: {
+        app: { ...zero, medium: 2 },
+        start: zero,
+        development: zero,
+        base: { ...zero, critical: 1, high: 1 },
+      },
+      summary: { ...scan().summary, unfixed: [] },
+    })
+    const sections = reportSections(read)
+    expect(sections.map(({ origin }) => origin)).toEqual(["base", "app"])
+    expect(sections[0].findings.map(({ package: name }) => name)).toEqual(["zlib", "openssl"])
+    expect(sections[1].empty).toBe("No high or critical app findings")
+    expect(reportSections({ ...read, floor: "CRITICAL" })[1].empty).toBe("No critical app findings")
+    // The server limits the list after counting. A missing row is not proof of a clean scan.
+    expect(
+      reportSections({ ...read, floor: "MEDIUM", summary: { ...read.summary, truncated: true } })[1]
+        .empty,
+    ).toContain("did not list")
+    expect(reportSections(scan()).map(({ origin }) => origin)).toEqual(["app", "base"])
+  })
+
   test("a floor counts its own severity and every worse one, never an unrated finding", () => {
     expect(atLeast("CRITICAL", "HIGH")).toBe(true)
     expect(atLeast("MEDIUM", "HIGH")).toBe(false)

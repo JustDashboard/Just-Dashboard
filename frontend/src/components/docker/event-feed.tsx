@@ -47,7 +47,7 @@ export function EventFeed({
   const arrived = useArrivals(entries.map((entry) => entry.key))
   const groups = byHour(entries)
   return (
-    <section aria-label="Event feed" className="flex flex-col gap-3">
+    <section aria-label="Event feed" className="@container/feed flex flex-col gap-3">
       {groups.map((group) => (
         <div key={group.key} className="min-w-0">
           <GroupRule label={group.label} count={group.entries.length} />
@@ -69,7 +69,7 @@ export function EventFeed({
 
 /** One column template for every row, so a group's times, subjects and sources line up. */
 const ROW =
-  "grid grid-cols-1 items-center gap-x-4 gap-y-1 md:grid-cols-[4.75rem_minmax(0,1fr)_minmax(0,11rem)_minmax(0,9.5rem)]"
+  "grid grid-cols-1 items-center gap-x-4 gap-y-1 pointer-coarse:gap-y-1.5 @2xl/feed:grid-cols-[4.75rem_minmax(0,1fr)_minmax(0,11rem)_minmax(0,9.5rem)]"
 
 function FeedRow({
   entry,
@@ -95,18 +95,28 @@ function FeedRow({
 
   return (
     <li className={cn("min-w-0", arrived && "animate-rise")}>
-      <div className={cn(ROW, "py-2 transition-colors hover:bg-row-hover", ROW_BLEED)}>
+      <div
+        className={cn(
+          ROW,
+          "py-2 transition-colors hover:bg-row-hover",
+          ROW_BLEED,
+          "@max-3xs/feed:mx-0! @max-3xs/feed:px-0!",
+        )}
+      >
         <span
-          className="numeric hidden font-mono text-hint text-muted-foreground md:block"
+          className="numeric hidden font-mono text-hint text-muted-foreground @2xl/feed:block"
           title={timestamp(time)}
         >
           {clock(time)}
         </span>
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3 @max-3xs/feed:grid @max-3xs/feed:grid-cols-start-main @max-3xs/feed:gap-y-1">
           <EventMark event={event} loop={Boolean(loop)} />
-          <div className="min-w-0">
-            <p className="flex min-w-0 items-center gap-2">
-              <span title={title} className="truncate text-body font-medium">
+          <div className="min-w-0 @max-3xs/feed:contents">
+            <p className="flex min-w-0 items-center gap-2 @max-3xs/feed:flex-wrap @max-3xs/feed:gap-y-1">
+              <span
+                title={title}
+                className="text-body font-medium wrap-anywhere @3xs/feed:truncate"
+              >
                 {title}
               </span>
               {exitCode && exitCode !== "0" && (
@@ -116,30 +126,30 @@ function FeedRow({
                 </Tag>
               )}
               {(oom || loop?.oom) && (
-                <Tag tone="danger" className={oom ? "max-md:hidden" : undefined}>
+                <Tag tone="danger" className={oom ? "@max-2xl/feed:hidden" : undefined}>
                   out of memory
                 </Tag>
               )}
             </p>
-            <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-hint text-muted-foreground @max-3xs/feed:col-span-full">
               {loop ? (
                 <span className="numeric" title={timestamp(loop.since)}>
                   {clock(loop.since)}–{clock(loop.until)}
                 </span>
               ) : (
-                <span className="numeric md:hidden" title={timestamp(time)}>
+                <span className="numeric @2xl/feed:hidden" title={timestamp(time)}>
                   {clock(time)}
                 </span>
               )}
               {folded && <FoldedEvents events={folded} />}
-              <span className="numeric max-md:hidden" title={timestamp(time)}>
+              <span className="numeric @max-2xl/feed:hidden" title={timestamp(time)}>
                 {relativeTime(time)}
               </span>
             </p>
           </div>
         </div>
         <Subject event={event} onContainer={onContainer} />
-        <div className="flex min-w-0 pl-11 md:pl-0">
+        <div className="flex min-w-0 pl-11 @max-3xs/feed:pl-0 @2xl/feed:pl-0">
           <EventSource event={event} />
         </div>
       </div>
@@ -156,12 +166,20 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="xs" variant="ghost" className="h-5 px-1.5 text-hint text-muted-foreground">
+        <Button
+          size="xs"
+          variant="ghost"
+          className="hit-area h-auto min-h-5 max-w-full px-1.5 text-hint whitespace-normal text-muted-foreground pointer-coarse:min-h-11"
+        >
           <ChevronRight aria-hidden className="size-3" />
           Show the {events.length} events
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label={`The ${events.length} events`} className="w-96 p-0">
+      <PopoverContent
+        align="start"
+        aria-label={`The ${events.length} events`}
+        className="flex w-96 flex-col p-0"
+      >
         <ul className="max-h-80 overflow-y-auto px-3 py-2">
           {events.map((member) => (
             <li
@@ -194,7 +212,7 @@ function Subject({
 }) {
   if (event.type !== "container") {
     return (
-      <span className="hidden min-w-0 truncate font-mono text-hint text-muted-foreground md:block">
+      <span className="hidden min-w-0 truncate font-mono text-hint text-muted-foreground @2xl/feed:block">
         {event.type}
       </span>
     )
@@ -205,7 +223,7 @@ function Subject({
       type="button"
       onClick={() => onContainer(key)}
       title={`Only ${event.name}'s events`}
-      className="hidden min-w-0 items-center gap-1.5 rounded-sm text-left text-hint focus-ring hover:underline md:flex"
+      className="hidden min-w-0 items-center gap-1.5 rounded-sm text-left text-hint focus-ring hover:underline @2xl/feed:flex"
     >
       {event.stack ? (
         <>
@@ -312,7 +330,8 @@ export function EventSource({ event, className }: { event: DockerEvent; classNam
       <button
         type="button"
         className={cn(
-          "flex max-w-full min-w-0 cursor-help items-center gap-1.5 rounded-sm text-xs whitespace-nowrap focus-ring",
+          // Leave the lane below the actor outside the actor's press box.
+          "hit-area flex max-w-full min-w-0 cursor-help items-center gap-1.5 rounded-sm text-xs whitespace-nowrap focus-ring pointer-coarse:min-h-8",
           className,
         )}
       >

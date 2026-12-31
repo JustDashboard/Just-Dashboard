@@ -16,6 +16,7 @@ Use the bookmark beside Search to pin a page or project above the main sidebar g
 group heading to collapse it. Your browser remembers both choices separately for each account.
 On an existing host, [Server migration](docs/guides/install.md#review-one-service-at-a-time) guides
 you through managing containers, Compose projects, databases and proxy sites in place.
+Open [Virtual machines](docs/features/vms.md) to find existing guests.
 
 <table>
 <tr>
@@ -52,6 +53,12 @@ Nine engines, a SQL editor and assistant, point-in-time recovery and an MCP serv
 </td>
 </tr>
 <tr>
+<td colspan="2" valign="top">
+<h3><a href="docs/features/vms.md">Virtual machines</a></h3>
+Find local guests and connected cloud instances. Set up a provider, create or resize a machine, take a snapshot and open its display, serial console or shell. <a href="docs/guides/vms.md">Check provider support</a>.
+</td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <a href="docs/features/workspace.md"><img src="docs/readme/terminal.png" alt="Split terminal panes"></a>
 <h3><a href="docs/features/workspace.md">Workspace</a></h3>
@@ -84,7 +91,7 @@ Package updates, system users, roles, passkeys, API keys, an audit log and signe
 <td width="50%" valign="top">
 <a href="docs/features/everywhere.md"><img src="docs/readme/command-palette.png" alt="The command palette"></a>
 <h3><a href="docs/features/everywhere.md">Everywhere</a></h3>
-Ctrl/⌘K search with previews, keyboard shortcuts on every page, an assistant that can do anything you can, and a design built around readings.
+Ctrl/⌘K search with previews, keyboard shortcuts, a server assistant, touch controls and home screen launch on supported phones.
 </td>
 </tr>
 </table>

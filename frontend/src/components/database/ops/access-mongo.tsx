@@ -1,5 +1,6 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { SecretField } from "@/components/secret-field"
 import { useConfirm } from "@/components/confirm-dialog"
 import { generatePassword } from "@/lib/password"
@@ -40,20 +41,13 @@ import { ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import Link from "next/link"
 import { useId, useMemo, useState } from "react"
 import { Stale } from "@/components/database/kit/read"
 
@@ -369,17 +363,17 @@ function NewUser({
           />
         </Field>
         <Field label="Kept in" htmlFor={`${field}-home`} hint="The database it signs in against.">
-          <Select value={home} onValueChange={setHome}>
-            <SelectTrigger id={`${field}-home`} className="w-full font-mono">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {databases.map((one) => (
-                <SelectItem key={one} value={one} className="font-mono">
-                  {one}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={home}
+            onValueChange={setHome}
+            id={`${field}-home`}
+            className="w-full font-mono"
+          >
+            {databases.map((one) => (
+              <SelectItem key={one} value={one} className="font-mono">
+                {one}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       </FieldRow>
@@ -462,9 +456,9 @@ function RolesView() {
                 No role has been made in {database}. One is made in the console with{" "}
                 <span className="font-mono">createRole</span>.{" "}
                 {engine.has("query") && (
-                  <Link href={href("query")} className="rounded-sm underline focus-ring">
+                  <TextLink href={href("query")}>
                     Open {engine.section("query")?.title ?? "the console"}
-                  </Link>
+                  </TextLink>
                 )}
               </FormNote>
             ) : (

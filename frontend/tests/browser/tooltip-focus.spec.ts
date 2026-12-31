@@ -1,5 +1,109 @@
 import { expect, test } from "@playwright/test"
 import { mockProject } from "./deploy-fixture"
+import { mockProxy } from "./proxy-fixtures"
+
+test("hovering another mark leaves the pinned explanation open", async ({ page }) => {
+  await mockProject(page)
+  await page.goto("/deploy/7/settings/runtime")
+  const marks = page.locator('button[data-slot="explain"]:visible')
+  const first = marks.first()
+  const last = marks.last()
+  await expect(first).toBeVisible()
+  expect(await marks.count()).toBeGreaterThan(1)
+  await last.press("Enter")
+  const dialog = page.locator('[data-slot="explain-content"][role="dialog"]')
+  await expect(dialog).toBeVisible()
+  await first.hover()
+  // Wait through the hover delay to prove the earlier press stays pinned.
+  await page.waitForTimeout(250)
+  await expect(last).toHaveAttribute("aria-expanded", "true")
+  await expect(dialog).toBeVisible()
+  await page.mouse.move(1, 1)
+  await page.keyboard.press("Escape")
+  await expect(last).toBeFocused()
+  await first.hover()
+  await expect(page.getByRole("tooltip")).toBeVisible()
+})
+
+test("focus returning after Escape leaves the next explanation under the pointer open", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await page.goto("/deploy/7/settings/runtime")
+  const marks = page.locator('button[data-slot="explain"]:visible')
+  const first = marks.first()
+  const pinned = marks.nth(1)
+  await expect(first).toBeInViewport()
+  await expect(pinned).toBeInViewport()
+
+  // Hold the exit until the next hover has opened, even on a slow worker.
+  await page.addStyleTag({
+    content: '[data-slot="explain-content"][data-state="closed"] { animation-play-state: paused }',
+  })
+  await pinned.click()
+  const dialog = page.locator('[data-slot="explain-content"][role="dialog"]')
+  await dialog.press("Escape")
+  await expect(dialog).toHaveAttribute("data-state", "closed")
+  await first.hover()
+  const tip = page.getByRole("tooltip")
+  await expect(tip).toBeVisible()
+  await dialog.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()))
+  await expect(pinned).toBeFocused()
+  await expect(tip).toBeVisible()
+  await expect(first).toHaveAttribute("aria-expanded", "true")
+  await page.keyboard.press("Escape")
+  await expect(tip).toBeHidden()
+})
+
+test.describe("touch help", () => {
+  test.use({ hasTouch: true })
+
+  for (const pin of ["tap", "Enter"]) {
+    test(`a long explanation scrolls by keyboard after ${pin}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 560 })
+      await mockProxy(page, { included: true })
+      await page.goto("/proxy/ports")
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      const mark = page.getByRole("button", { name: "Search syntax" })
+      await mark.evaluate((button) => button.scrollIntoView({ block: "center" }))
+      if (pin === "tap") {
+        await mark.tap()
+      } else {
+        await mark.focus()
+        await expect(page.getByRole("tooltip")).toBeVisible()
+        await mark.press("Enter")
+      }
+
+      const dialog = page.getByRole("dialog", { name: "Search syntax" })
+      await expect(dialog).toBeInViewport({ ratio: 1 })
+      await expect(dialog.locator(":focus")).toHaveCount(1)
+      const last = dialog.getByText("pid:812", { exact: true })
+      await expect(last).not.toBeInViewport()
+      await page.keyboard.press("End")
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press("Escape")
+      await expect(mark).toBeFocused()
+      await expect(mark).toHaveAttribute("aria-expanded", "false")
+    })
+  }
+
+  test("Escape returns to the pinned explanation without reopening it", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/settings/runtime")
+    const mark = page.locator('button[data-slot="explain"]').first()
+    await mark.tap()
+    const dialog = page.locator('[data-slot="explain-content"][role="dialog"]')
+    await expect(dialog).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(mark).toBeFocused()
+    await expect(mark).toHaveAttribute("aria-expanded", "false")
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Shift+Tab")
+    await expect(mark).toBeFocused()
+    await expect(page.getByRole("tooltip")).toBeVisible()
+  })
+})
 
 /**
  * A tooltip opened by the keyboard stays open while the page scrolls to it.

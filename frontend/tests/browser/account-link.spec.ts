@@ -364,8 +364,21 @@ test("linking switched off explains the switch and offers nothing", async ({ pag
   await mock(page, { ...unlinked, enabled: false })
   await page.goto("/dashboard/link")
 
-  await expect(page.getByText("Linking is turned off")).toBeVisible()
-  await expect(page.getByText("JD_ACCOUNT_LINK=false")).toBeVisible()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    const line = page.locator("[data-slot=host-identity]")
+    await expect(line.getByText("just-dashboard.com", { exact: true })).toBeVisible()
+    await expect(line.getByText("Turned off", { exact: true })).toBeVisible()
+    const notice = page.locator("[data-slot=page] [data-slot=notice]")
+    await expect(notice).toHaveCount(1)
+    await expect(notice.getByText("JD_ACCOUNT_LINK=false")).toBeVisible()
+    await expect(notice).toContainText("restart the dashboard")
+    const mark = (await notice.locator("svg").boundingBox())!
+    const body = (await notice.getByText(/restart the dashboard/).boundingBox())!
+    expect(body.x).toBeCloseTo(mark.x, 0)
+    expect(body.y).toBeGreaterThanOrEqual(mark.y + mark.height)
+    await expect(line).not.toContainText("JD_ACCOUNT_LINK")
+  }
   await expect(page.getByRole("button", { name: "Link this server", exact: true })).toHaveCount(0)
   await expect(page.locator("[data-slot=choice-card]")).toHaveCount(0)
   await expect(picture(page)).toHaveCount(0)

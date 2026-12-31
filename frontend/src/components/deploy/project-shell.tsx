@@ -55,6 +55,7 @@ import {
   deploymentURL,
   frameworkLabel,
   hostOf,
+  railpackProviderLabel,
   runPromotion,
   sourceProduct,
 } from "@/components/deploy/vocabulary"
@@ -167,7 +168,13 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
         },
       }),
   })
-  const command = projectCommand(verbs)
+  // These pages have their own command. The deployment is still available
+  // from the project menu, including a link to a run in progress.
+  const pageCommand =
+    pathname.endsWith("/stack/sources") ||
+    pathname.endsWith("/assistant") ||
+    pathname.includes("/settings/domains/record/")
+  const command = pageCommand ? undefined : projectCommand(verbs)
   const menu = verbs.filter((verb) => verb !== command)
 
   // The template's definition is already read here, so the stack is asked
@@ -569,8 +576,8 @@ function BranchFact({
 /**
  * What a repository runs as: the framework detection found on the language's
  * own mark, else the language and its version, a Dockerfile as Docker, a static
- * site on nginx. The mark already says the language under a framework, and the
- * version and package manager are read where they are set, in Settings → Build.
+ * site on nginx. Railpack names the provider only when the build specifies one.
+ * The version and package manager are read where they are set, in Settings → Build.
  * An image, a stack and a template already said what they are in the source
  * fact.
  */
@@ -586,7 +593,11 @@ function RuntimeFact({
   const method = build?.method ?? deployment.buildMethod
   const recipe = build?.recipe ?? deployment.recipe
   const framework = build?.framework ?? deployment.framework
-  const product = buildMethodProduct(method, { recipe, packageManager: build?.packageManager })
+  const product = buildMethodProduct(method, {
+    recipe,
+    packageManager: build?.packageManager,
+    railpackProvider: build?.railpackProvider,
+  })
   const mark = hasProductLogo(product) ? <ProductGlyph id={product} /> : undefined
   if (method === "recipe" && recipe) {
     const version =
@@ -611,6 +622,13 @@ function RuntimeFact({
       </Fact>
     )
   }
+  if (method === "railpack" && build?.railpackProvider) {
+    return (
+      <Fact mark={mark}>
+        {BUILD_METHOD_SHORT.railpack} ({railpackProviderLabel(build.railpackProvider)})
+      </Fact>
+    )
+  }
   if (method === "static") return <Fact mark={mark}>Static on nginx</Fact>
   if (method === "dockerfile") return <Fact mark={mark}>{BUILD_METHOD_SHORT.dockerfile}</Fact>
   return null
@@ -632,12 +650,16 @@ function ReleaseLine({
   activatedAt?: string
   promotion?: DeploymentPromotion
 }) {
+  // On the single line of phone facts, keep the release number ahead
+  // of the timestamp. The overview carries the full release history.
   if (!run)
-    return activatedAt ? <span className="truncate">{relativeTime(activatedAt)}</span> : null
+    return activatedAt ? (
+      <span className="truncate max-sm:hidden">{relativeTime(activatedAt)}</span>
+    ) : null
   const origin =
     run.operation === "promote" ? promotionOrigin(promotion ?? runPromotion(run)) : undefined
   return (
-    <span className="truncate" data-slot="release-line">
+    <span className="truncate max-sm:hidden" data-slot="release-line">
       {run.operation === "rollback" && "rolled back "}
       {run.operation === "promote" &&
         (origin?.kind === "preview" ? (

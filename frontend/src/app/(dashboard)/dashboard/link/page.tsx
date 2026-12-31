@@ -37,10 +37,9 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
  * in words under "What this server shares" (or "will send"); a wired picture of it said nothing
  * more. The decision is the scope, a choice between three things, so those are the lit cards.
  *
- * §15 pass 2 is dropped here, the way `/git` drops it. The link had three tiles — linked,
- * last heartbeat, last command — and the operator asked for them to go. When it was linked and by
- * whom is the identity line's; the heartbeat is the Activity row with its `Status`; the last
- * command is the Activity row beside it, drawn as what it acted on.
+ * The operator removed the three tiles. The identity line says when the
+ * site was linked and by whom. Activity shows the last heartbeat with its
+ * `Status` and the last command with the thing it acted on (§15 pass 2).
  *
  * Three states share the page — not linked, waiting for approval, linked — and a fourth, linking
  * switched off, which explains the switch and offers nothing. The backend decides all four; the
@@ -81,7 +80,7 @@ export default function AccountLinkPage() {
   }
 
   const site = siteHost(status.siteUrl)
-  const link = status.state === "linked" ? status.link : undefined
+  const link = status.enabled && status.state === "linked" ? status.link : undefined
   const scope = link?.scope ?? status.request?.scope ?? choice
 
   return (
@@ -129,10 +128,10 @@ export default function AccountLinkPage() {
       />
 
       {!status.enabled ? (
-        <Notice icon={Slash} title="Linking is turned off">
-          <code className="font-mono">JD_ACCOUNT_LINK=false</code> is set in this server&apos;s{" "}
-          <code className="font-mono">.env</code>, so it never contacts {site}. Remove it, or set it
-          to <code className="font-mono">true</code>, and restart the dashboard to link this server.
+        <Notice icon={Slash} title={`This server won’t contact ${site}.`}>
+          Remove <code className="font-mono">JD_ACCOUNT_LINK=false</code> from{" "}
+          <code className="font-mono">.env</code> or set it to{" "}
+          <code className="font-mono">true</code>, then restart the dashboard.
         </Notice>
       ) : (
         <>
@@ -195,7 +194,7 @@ function SiteTile() {
 
 /** What the link is, after its state: the state itself is said once, beside the name. */
 function linkFacts(status: AccountLinkStatus) {
-  if (!status.enabled) return <Fact>turned off by JD_ACCOUNT_LINK</Fact>
+  if (!status.enabled) return null
   const link = status.state === "linked" ? status.link : undefined
   if (link) {
     return (

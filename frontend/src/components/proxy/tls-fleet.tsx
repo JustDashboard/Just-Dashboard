@@ -327,6 +327,7 @@ function TLSFleetPage() {
             <SearchInput
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search TLS targets"
               placeholder="Domain, port or site"
             />
           </div>

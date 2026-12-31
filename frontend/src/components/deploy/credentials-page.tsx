@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { useMemoryState } from "@/lib/view-state"
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
 import {
   Box,
   CheckCircle,
@@ -15,6 +16,7 @@ import {
   Lightning,
   Pencil,
   Plus,
+  Rocket,
   Trash,
   type Icon,
 } from "@/components/icons"
@@ -65,16 +67,10 @@ import {
   InputGroupText,
   InputGroupToggle,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import {
   AccountFace,
   GitHubAppCallback,
@@ -619,10 +615,7 @@ export function CredentialsPage() {
                 <Fact>None saved</Fact>
               )}
               <Fact product="github" className="@5xl:hidden">
-                <a
-                  href="#github-app"
-                  className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-                >
+                <a href="#github-app" className={cn(INLINE_LINK, "hover:text-foreground")}>
                   GitHub App
                 </a>
               </Fact>
@@ -780,8 +773,8 @@ export function CredentialsPage() {
  * their names.
  *
  * On a phone the kind and last use share a line and the projects sit beside
- * their count on the next. A project name can arrive after the credential,
- * so it may take the room beside the count but never add another line.
+ * their count on the next. A narrow touch screen keeps a full press for each
+ * mark and the overflow menu, letting the count wrap if needed.
  *
  * An App credential gets the card without its control: there is nothing on it
  * to edit. Its kind still lines up with the others'.
@@ -813,6 +806,7 @@ function CredentialCard({
       <Tag>{KIND_LABEL[credential.kind]}</Tag>
     )
   const shown = projects.slice(0, 3)
+  const phoneMarks = !wide && shown.length > 2
   const usage = usageLabel(projectsUsing(credential), reportsFor(credential))
   const lastUsed = (
     <span className={cn("shrink-0", !credential.lastUsedAt && "text-warning")}>
@@ -822,22 +816,51 @@ function CredentialCard({
   const readers = shown.length > 0 && (
     <span
       className={cn(
-        "flex min-w-0 items-center gap-2 overflow-hidden text-hint text-muted-foreground",
-        wide && "max-w-48 @4xl:max-w-72",
+        "flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:max-w-full @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-2 pointer-coarse:min-h-6 pointer-coarse:gap-1",
+        wide && "max-w-48 @4xl:max-w-72 @max-3xl:pointer-coarse:gap-0",
+        phoneMarks && "@max-md:pointer-coarse:shrink-0 @max-md:pointer-coarse:gap-0",
       )}
     >
       {shown.map((project) => (
-        <span
+        <Link
           key={project.id}
+          href={`/deploy/${project.id}`}
           title={project.name}
-          className="inline-flex min-w-0 items-center gap-1.5"
+          aria-label={project.name}
+          className="hit-area inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline pointer-coarse:min-w-11 pointer-coarse:justify-center"
         >
           <ProjectMark deployment={project} size="xs" />
-          <span className={cn("truncate", wide && "@max-3xl:sr-only")}>{project.name}</span>
-        </span>
+          <span
+            className={cn(
+              "truncate",
+              wide && "@max-3xl:sr-only",
+              phoneMarks && "@max-md:pointer-coarse:sr-only",
+            )}
+          >
+            {project.name}
+          </span>
+        </Link>
       ))}
       {projects.length > shown.length && (
-        <span className="numeric shrink-0">+{projects.length - shown.length}</span>
+        <VerbMenu
+          trigger={
+            <Button
+              size="xs"
+              variant="ghost"
+              className="numeric shrink-0 pointer-coarse:h-6 pointer-coarse:min-w-11"
+              aria-label={`More projects using ${credential.name}`}
+            >
+              +{projects.length - shown.length}
+            </Button>
+          }
+          verbs={projects.slice(shown.length).map((project) => ({
+            key: String(project.id),
+            label: project.name,
+            icon: Rocket,
+            href: `/deploy/${project.id}`,
+            internal: true,
+          }))}
+        />
       )}
     </span>
   )
@@ -875,24 +898,28 @@ function CredentialCard({
       }
       trailing={
         wide && (
-          <>
+          // On a narrow touch column the kind and marks share their width.
+          // Four 44px targets beside the kind would squeeze out the host.
+          <span className="contents @max-3xl:pointer-coarse:flex @max-3xl:pointer-coarse:flex-col-reverse @max-3xl:pointer-coarse:items-end @max-3xl:pointer-coarse:gap-1">
             {readers}
             {/* The widest kind's width, so down a list the kinds end on one
                 edge and the projects before them on another. */}
             <span className="flex w-24 justify-end">{tag}</span>
-          </>
+          </span>
         )
       }
       actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${credential.name}`} />}
     >
       {!wide && (
         <div className="space-y-2 text-hint text-muted-foreground">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1">
             {tag}
             {lastUsed}
           </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="shrink-0">{usage}</span>
+          <div className="flex items-center justify-between gap-3 @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-1 pointer-coarse:min-h-6">
+            <span className={cn("shrink-0", phoneMarks && "@max-md:pointer-coarse:shrink")}>
+              {usage}
+            </span>
             {readers}
           </div>
         </div>
@@ -1485,23 +1512,21 @@ export function CredentialSelect({
         value={value ? String(value) : "none"}
         onValueChange={(next) => onChange(next === "none" ? undefined : Number(next))}
         disabled={disabled}
+        id={id}
+        className="w-full"
+        displayValue={missing ? `Credential #${value} · not found` : undefined}
       >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue>{missing ? `Credential #${value} · not found` : undefined}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">Server default</SelectItem>
-          {options.map((credential) => (
-            <SelectItem
-              key={credential.id}
-              value={String(credential.id)}
-              hint={[credential.target, KIND_LABEL[credential.kind]].filter(Boolean).join(" · ")}
-            >
-              <CredentialGlyph credential={credential} />
-              {credential.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
+        <SelectItem value="none">Server default</SelectItem>
+        {options.map((credential) => (
+          <SelectItem
+            key={credential.id}
+            value={String(credential.id)}
+            hint={[credential.target, KIND_LABEL[credential.kind]].filter(Boolean).join(" · ")}
+          >
+            <CredentialGlyph credential={credential} />
+            {credential.name}
+          </SelectItem>
+        ))}
       </Select>
       {credentials.data && options.length === 0 ? (
         <p className="text-hint text-muted-foreground">

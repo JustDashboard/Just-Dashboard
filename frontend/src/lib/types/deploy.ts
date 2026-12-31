@@ -4242,7 +4242,7 @@ export type RequestSite = {
   requests: number
 }
 
-/** A project's last hour on a card: alive, failing, and a line to draw. */
+/** Traffic and errors from a project's last hour, including the server samples. */
 export type TrafficPulse = {
   status: "available" | "unavailable"
   perMinute: number

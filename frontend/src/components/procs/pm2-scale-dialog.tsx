@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useState } from "react"
 import type { PM2Process } from "@/lib/types"
 import { post } from "@/lib/api"
@@ -8,6 +9,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useMetrics } from "@/hooks/use-metrics"
 import { ChartActivity, Minus, Plus } from "@/components/icons"
+import { IconAction } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { ProductLogo, pm2Product } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
@@ -88,15 +90,15 @@ export function PM2ScaleDialog({
     >
       <div className="space-y-5">
         <div className="flex items-center justify-center gap-4">
-          <Button
+          <IconAction
+            label="One worker fewer"
             size="icon"
             variant="outline"
-            aria-label="One worker fewer"
             disabled={count <= 1 || busy}
             onClick={() => set(count - 1)}
           >
             <Minus className="size-4" />
-          </Button>
+          </IconAction>
           <label className="flex flex-col items-center">
             <span className="sr-only">Workers</span>
             <input
@@ -111,15 +113,15 @@ export function PM2ScaleDialog({
               {count === 1 ? "worker" : "workers"} · {current} now
             </span>
           </label>
-          <Button
+          <IconAction
+            label="One worker more"
             size="icon"
             variant="outline"
-            aria-label="One worker more"
             disabled={count >= 128 || busy}
             onClick={() => set(count + 1)}
           >
             <Plus className="size-4" />
-          </Button>
+          </IconAction>
         </div>
 
         <WorkerStrip current={current} target={count} />
@@ -129,7 +131,7 @@ export function PM2ScaleDialog({
             This host has {plural(coreCount, "core")}.{" "}
             <button
               type="button"
-              className="font-medium text-foreground underline-offset-2 hover:underline"
+              className={cn(INLINE_LINK, "hit-area font-medium text-foreground")}
               onClick={() => set(coreCount)}
             >
               One worker per core

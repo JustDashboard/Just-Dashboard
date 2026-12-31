@@ -2,12 +2,13 @@
 
 import type { NetworkLink } from "@/lib/types"
 import { observationAge } from "@/lib/network/traffic"
-import { ChartActivity } from "@/components/icons"
+import { Traffic } from "@/components/icons"
 import { useNow } from "@/hooks/use-now"
 import { IdentityHeader } from "@/components/identity-header"
 import { Status } from "@/components/status-dot"
+import { WorkspaceHelp } from "@/components/workspace/workspace"
 import type { LiveTraffic } from "@/components/network/use-live-traffic"
-import { FactGroups } from "./facts"
+import { facts } from "@/components/fact-line"
 import { carryingWords } from "./words"
 
 /**
@@ -28,14 +29,12 @@ export function TrafficIdentity({
   links,
   linksError,
   recording,
-  className,
 }: {
   live: LiveTraffic
   links: NetworkLink[] | undefined
   linksError?: Error
   /** Whether the metrics retention keeps any history; undefined until it is known. */
   recording: boolean | undefined
-  className?: string
 }) {
   const now = useNow(1000) / 1000
   const uplink = links?.find((l) => l.role === "uplink")
@@ -54,59 +53,49 @@ export function TrafficIdentity({
   return (
     <IdentityHeader
       label="About the traffic"
-      className={className}
       // Titled by the page, not by one device: the page charts every device,
       // and the uplink is a fact of its line (design-system §16).
-      fallback={ChartActivity}
+      fallback={Traffic}
       title="Traffic"
       state={state}
-      facts={
-        <FactGroups
-          groups={[
-            [
-              <span key="what">
-                {uplink ? (
-                  <>
-                    Uplink{" "}
-                    <span className="font-mono leading-none text-foreground">{uplink.name}</span>
-                  </>
-                ) : links ? (
-                  "No uplink found"
-                ) : linksError ? (
-                  "The devices could not be read"
-                ) : (
-                  "Reading the devices…"
-                )}
-              </span>,
-              carrying && (
-                <span key="carrying" className="numeric text-foreground">
-                  {carrying}
-                </span>
-              ),
-            ],
-            [
-              live.error ? (
-                <span key="fresh" className="text-warning">
-                  the last poll failed; figures are the last answer
-                </span>
-              ) : age.stale ? (
-                <span key="fresh" className="text-warning">
-                  the sampler has not stepped; figures are stale
-                </span>
-              ) : live.sampledAt === undefined ? (
-                // Said before the first answer too, so the line is the
-                // height it will be: on a phone this group is its second row.
-                <span key="fresh">waiting for the first reading</span>
-              ) : (
-                <span key="fresh">sampled every {step}s</span>
-              ),
-              recording !== undefined && (
-                <span key="history">{recording ? "history recorded" : "no history kept"}</span>
-              ),
-            ],
-          ]}
-        />
-      }
+      menu={<WorkspaceHelp />}
+      facts={facts([
+        <span key="what">
+          {uplink ? (
+            <>
+              Uplink <span className="font-mono leading-none text-foreground">{uplink.name}</span>
+            </>
+          ) : links ? (
+            "No uplink found"
+          ) : linksError ? (
+            "The devices could not be read"
+          ) : (
+            "Reading the devices…"
+          )}
+        </span>,
+        carrying && (
+          <span key="carrying" className="numeric text-foreground">
+            {carrying}
+          </span>
+        ),
+
+        live.error ? (
+          <span key="fresh" className="text-warning">
+            the last poll failed; figures are the last answer
+          </span>
+        ) : age.stale ? (
+          <span key="fresh" className="text-warning">
+            the sampler has not stepped; figures are stale
+          </span>
+        ) : live.sampledAt === undefined ? (
+          <span key="fresh">waiting for the first reading</span>
+        ) : (
+          <span key="fresh">sampled every {step}s</span>
+        ),
+        recording !== undefined && (
+          <span key="history">{recording ? "history recorded" : "no history kept"}</span>
+        ),
+      ])}
     />
   )
 }

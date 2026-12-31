@@ -83,3 +83,13 @@ export function poolOwners(pool: IPAMPool, view: IPAMView): string[] {
 
 /** An exact count with its thousands marked: "65,536". */
 export const exact = (value: bigint | string) => BigInt(value).toLocaleString("en-US")
+
+/** Free blocks are only candidates when either the pool or a source was not fully read. */
+export function poolCoverageUnknown(view: IPAMView, poolId: string) {
+  const { coverage } = view.inventory
+  return (
+    coverage.length === 0 ||
+    coverage.some((item) => item.state !== "observed") ||
+    view.utilization.find((item) => item.poolId === poolId)?.coverage !== "observed"
+  )
+}

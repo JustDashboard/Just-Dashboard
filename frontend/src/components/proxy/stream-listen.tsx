@@ -4,13 +4,7 @@ import type { StreamAddress, StreamModule, StreamSpec } from "@/lib/types"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type StreamListenFields = Pick<
   StreamSpec,
@@ -85,24 +79,21 @@ export function StreamListen({
         <Select
           value={every ? EVERY : spec.address}
           onValueChange={(v) => onChange({ address: v === EVERY ? undefined : v }, "spec.address")}
+          className="w-full"
+          aria-label="Listening address"
         >
-          <SelectTrigger className="w-full" aria-label="Listening address">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={EVERY}>Every address</SelectItem>
-            {spec.address === "::" && <SelectItem value="::">Every IPv6 address</SelectItem>}
-            {spec.address && spec.address !== "::" && !every && !listed && (
-              <SelectItem value={spec.address} hint="as the file has it">
-                {spec.address}
-              </SelectItem>
-            )}
-            {addresses.map((a) => (
-              <SelectItem key={a.address} value={a.address} hint={a.interface}>
-                {a.address}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          <SelectItem value={EVERY}>Every address</SelectItem>
+          {spec.address === "::" && <SelectItem value="::">Every IPv6 address</SelectItem>}
+          {spec.address && spec.address !== "::" && !every && !listed && (
+            <SelectItem value={spec.address} hint="as the file has it">
+              {spec.address}
+            </SelectItem>
+          )}
+          {addresses.map((a) => (
+            <SelectItem key={a.address} value={a.address} hint={a.interface}>
+              {a.address}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
 

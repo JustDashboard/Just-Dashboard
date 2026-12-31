@@ -386,3 +386,29 @@ export function VersionTo({
     </span>
   )
 }
+
+/** The installed and target versions together, even where a card replaces the two columns. */
+export function PackageVersions({
+  from,
+  to,
+  security,
+  className,
+}: {
+  from?: string
+  to?: string
+  security?: boolean
+  className?: string
+}) {
+  return (
+    <span data-slot="package-versions" className={cn("wrap-anywhere whitespace-normal", className)}>
+      {from && <span className="font-mono">{from}</span>}
+      {from && to && (
+        <>
+          <span aria-hidden> → </span>
+          <span className="sr-only"> update to </span>
+        </>
+      )}
+      {to && <VersionTo from={from} to={to} security={security} />}
+    </span>
+  )
+}

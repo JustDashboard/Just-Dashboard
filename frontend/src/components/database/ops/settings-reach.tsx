@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Cross, Router, Warning } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -349,7 +349,9 @@ export function ReachabilitySection() {
         This server: port {port} on loopback, for programs here and the deployments linked to it.
       </li>
       <li>
-        One address: port {port} on one address of this machine: a tailnet, a VPN, a local network.
+        {data?.addresses.length === 0
+          ? "One address is unavailable because this machine has no tailnet, VPN or local-network address to publish on."
+          : `One address publishes port ${port} on a single tailnet, VPN or local-network address.`}
       </li>
       <li>
         Allowed: port {port} on every interface, and the gateway refuses every address not on your
@@ -391,6 +393,7 @@ export function ReachabilitySection() {
         <>
           <Field label="Reachable from" info={what}>
             <Segments
+              scrollable
               label="Where it is reachable from"
               value={draft.choice}
               disabled={busy}
@@ -404,11 +407,6 @@ export function ReachabilitySection() {
               }))}
             />
           </Field>
-          {data.addresses.length === 0 && (
-            <FormNote data-slot="reach-unavailable">
-              One address: this machine has no tailnet, VPN or local-network address to publish on.
-            </FormNote>
-          )}
           {!data.gateway.available && (
             <FormNote data-slot="reach-unavailable">Allowed: {data.gateway.reason}</FormNote>
           )}
@@ -691,7 +689,7 @@ function AllowedAddresses({
           You are connected from <span className="font-mono text-foreground">{client}</span>.{" "}
           <button
             type="button"
-            className="rounded-sm font-medium text-foreground underline focus-ring"
+            className={cn(INLINE_LINK, "font-medium text-foreground")}
             onClick={() => add(client)}
             disabled={busy}
           >
@@ -745,6 +743,7 @@ function ReachFacts({
 
   return (
     <DetailList
+      stackOnNarrow
       aria-label="Who can reach it"
       data-slot="reach-facts"
       labelWidth="fixed"
@@ -806,10 +805,7 @@ function ReachFacts({
           {unguarded ? (
             <span className="text-warning" data-slot="reach-warning">
               not refused: the gateway&rsquo;s table is not loaded.{" "}
-              <Link href="/network/protection" className="rounded-sm underline focus-ring">
-                Protection
-              </Link>{" "}
-              says why
+              <TextLink href="/network/protection">Protection</TextLink> says why
             </span>
           ) : (
             <>
@@ -828,17 +824,17 @@ function ReachFacts({
       )}
       {(wall || (loading && !remote)) && (
         <Detail label="Firewall">
-          {wall ?? <Skeleton className="inline-block h-3 w-48 align-middle" />}
+          {wall ?? <Skeleton className="inline-block h-3 w-48 max-w-full align-middle" />}
         </Detail>
       )}
       {boxed && (
         <Detail label="Container" className="wrap-anywhere">
-          <Link
+          <TextLink
             href={`/docker/containers/${encodeURIComponent(name ?? "")}`}
-            className="rounded-sm font-mono underline focus-ring"
+            className="font-mono"
           >
             {name}
-          </Link>
+          </TextLink>
           {quiet(
             <>
               {" · "}

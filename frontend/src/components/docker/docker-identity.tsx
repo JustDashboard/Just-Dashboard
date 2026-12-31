@@ -16,13 +16,13 @@ import type { MetricsState } from "@/lib/metrics/store"
  */
 export function DockerTitle({ version }: { version?: string }) {
   return (
-    <span className="inline-flex min-w-0 items-baseline gap-2">
+    <span className="inline-flex max-w-full min-w-0 items-baseline gap-2 @max-3xs/identity:flex-col @max-3xs/identity:items-start @max-3xs/identity:gap-0">
       Docker{" "}
       {version && (
         // On an 18px line rather than the body's 20: set on the name's
         // baseline, the mono face's 20px line reached a pixel past the name's
         // 24, and the bands under the header stepped down as the version landed.
-        <span className="truncate font-mono text-body leading-4.5 font-normal text-muted-foreground">
+        <span className="max-w-full truncate font-mono text-body leading-4.5 font-normal text-muted-foreground">
           {version}
         </span>
       )}

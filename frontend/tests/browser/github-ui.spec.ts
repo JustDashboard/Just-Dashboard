@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test"
-import { connections, json, repositoryList } from "./github-fixture-data"
+import { apiError, connections, json, repositoryList } from "./github-fixture-data"
 import { manyRepositories, mockGitHubPage, setupFor } from "./github-fixture"
+import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
  * The GitHub page (`/github`) and the rail's split of Git into Local Git and
  * GitHub, against the shared fixture: the App's setup, both sign-ins, the
- * callback, the identity line, the account's Overview (profile, calendar,
- * recent repositories, pull requests, issues, activity), the Repositories
+ * callback, the identity line, the account's Overview (profile, recent
+ * repositories, calendar, pull requests, issues, activity), the Repositories
  * view's toolbar and cards, the Pull requests and Issues views, and the two
  * dialogs that make something (a repository on GitHub, a clone on this
  * server).
@@ -155,28 +156,47 @@ test.describe("set up, nothing connected", () => {
   })
 })
 
-test.describe("the callback", () => {
-  test("posts the code once, cleans the address and lands on the account", async ({ page }) => {
-    const { calls } = await mockGitHubPage(page)
-    await page.goto("/github/callback?code=c0de&state=st4te")
-    await expect(page).toHaveURL(/\/github\?account=1$/)
-    await expect(identity(page)).toContainText("@mira-dev")
-    const posts = calls.filter((call) => call.path === "/github/callback")
-    expect(posts).toEqual([
-      { method: "POST", path: "/github/callback", body: { code: "c0de", state: "st4te" } },
-    ])
-  })
+for (const width of [1440, 390]) {
+  test.describe(`the callback at ${width}px`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width === 390 })
 
-  test("a cancel on GitHub explains and posts nothing", async ({ page }) => {
-    const { calls } = await mockGitHubPage(page)
-    await page.goto("/github/callback?error=access_denied&error_description=denied")
-    await expect(page.getByText("The sign-in was cancelled on GitHub")).toBeVisible()
-    await expect(page).toHaveURL(/\/github\/callback$/)
-    expect(calls.filter((call) => call.path === "/github/callback")).toEqual([])
-    await page.getByRole("link", { name: "Back to GitHub" }).click()
-    await expect(page).toHaveURL(/\/github$/)
+    test("posts the code once, cleans the address and lands on the account", async ({ page }) => {
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      const { calls } = await mockGitHubPage(page, {
+        handle: async (_route, path) => {
+          if (path === "/github/callback") await held
+          return false
+        },
+      })
+      await page.goto("/github/callback?code=c0de&state=st4te")
+      // The single-use code is already gone while its exchange is still outstanding.
+      await expect
+        .poll(() => calls.filter((call) => call.path === "/github/callback"))
+        .toHaveLength(1)
+      await expect(page).toHaveURL(/\/github\/callback$/)
+      release()
+      await expect(page).toHaveURL(/\/github\?account=1$/)
+      await expect(identity(page)).toContainText("@mira-dev")
+      const posts = calls.filter((call) => call.path === "/github/callback")
+      expect(posts).toEqual([
+        { method: "POST", path: "/github/callback", body: { code: "c0de", state: "st4te" } },
+      ])
+    })
+
+    test("a cancel on GitHub explains and posts nothing", async ({ page }) => {
+      const { calls } = await mockGitHubPage(page)
+      await page.goto("/github/callback?error=access_denied&error_description=denied")
+      const cancellation = page.getByText("The sign-in was cancelled on GitHub")
+      await expect(cancellation).toHaveCount(1)
+      await expect(cancellation).toBeVisible()
+      await expect(page).toHaveURL(/\/github\/callback$/)
+      expect(calls.filter((call) => call.path === "/github/callback")).toEqual([])
+      await page.getByRole("link", { name: "Back to GitHub" }).click()
+      await expect(page).toHaveURL(/\/github$/)
+    })
   })
-})
+}
 
 test.describe("connected", () => {
   test("the identity line counts in words and the toolbar narrows the list", async ({ page }) => {
@@ -274,13 +294,73 @@ test.describe("connected", () => {
     await expect(page.getByRole("menu").locator("svg")).toHaveCount(0)
   })
 
-  test("a card opens the repository's page on this account", async ({ page }) => {
+  test("a repository card keeps its title link, keyboard, selection and modified presses", async ({
+    page,
+  }) => {
+    const href = "/github/northwind/api?account=1"
+    // Chromium can finish a background tab before Playwright attaches to it.
+    // Have that document report its own URL to the still-open original tab.
+    // Counting requests also catches two tabs opened by the same press.
+    const visits: string[] = []
+    await page.context().route(/\/github\/northwind\/api\?account=1$/, (route) => {
+      if (route.request().isNavigationRequest()) visits.push(route.request().url())
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<script>
+          new BroadcastChannel("repository").postMessage(location.href)
+          window.close()
+        </script>`,
+      })
+    })
     await mockGitHubPage(page)
     await page.goto(REPOSITORIES)
-    await expect(page.getByRole("link", { name: "Open northwind/api" })).toHaveAttribute(
-      "href",
-      "/github/northwind/api?account=1",
+    const first = rows(page).first().locator("[data-slot=open-card]")
+    const title = first.getByRole("link", { name: "Open northwind/api" })
+    await expect(title).toHaveAttribute("href", href)
+    await title.focus()
+    await page.keyboard.press("ArrowDown")
+    await expect(rows(page).nth(1).getByRole("link")).toBeFocused()
+    await page.keyboard.press("ArrowUp")
+    await expect(title).toBeFocused()
+
+    const description = first.getByText("Orders and billing service")
+    await description.selectText()
+    await description.dispatchEvent("click")
+    await stillFrame(page)
+    await expect(page).toHaveURL(REPOSITORIES)
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toContain(
+      "Orders and billing service",
     )
+    await page.evaluate(() => window.getSelection()?.removeAllRanges())
+
+    for (const open of [
+      () => title.click({ button: "middle" }),
+      () => title.click({ modifiers: ["ControlOrMeta"] }),
+      () => description.click({ modifiers: ["ControlOrMeta"] }),
+    ]) {
+      const arrival = page.evaluate(
+        () =>
+          new Promise<string>((resolve) => {
+            const channel = new BroadcastChannel("repository")
+            channel.onmessage = ({ data }) => {
+              channel.close()
+              resolve(data)
+            }
+          }),
+      )
+      await open()
+      const destination = new URL(href, page.url()).href
+      expect(await arrival).toBe(destination)
+      expect(visits.splice(0)).toEqual([destination])
+      await expect.poll(() => page.context().pages().length).toBe(1)
+      await expect(page).toHaveURL(REPOSITORIES)
+    }
+    await description.click()
+    await expect(page).toHaveURL(href)
+    await page.goBack()
+    await expect(page).toHaveURL(REPOSITORIES)
+    await title.press("Enter")
+    await expect(page).toHaveURL(href)
   })
 
   test("an expired account offers Reconnect, and the picker switches back", async ({ page }) => {
@@ -296,7 +376,7 @@ test.describe("connected", () => {
       .click()
     await page.getByRole("menuitemcheckbox", { name: /@mira-dev/ }).click()
     await expect(page).toHaveURL(/\/github\?account=1$/)
-    await expect(page.locator("[data-slot=github-profile]")).toContainText("Mira")
+    await expect(identity(page)).toContainText("Mira")
   })
 
   test("the picker keeps the view the page is on", async ({ page }) => {
@@ -362,6 +442,7 @@ test.describe("connected", () => {
     const { calls } = await mockGitHubPage(page)
     await page.goto("/github")
     const access = page.getByRole("group", { name: "What the App can reach" })
+    await expect(access.getByRole("heading", { name: "App access", level: 2 })).toBeVisible()
     await expect(access).toContainText("northwind")
     await expect(access.locator("[data-slot=github-installation]")).toHaveCount(3)
     await expect(access.locator("[data-slot=github-installation]").nth(1)).toContainText(
@@ -399,16 +480,78 @@ test.describe("connected", () => {
   })
 })
 
+test.describe("the Overview on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("enlarged repository names, actions and public activity keep separate tap targets", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockGitHubPage(page)
+    await page.goto("/github")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+
+    const recent = page.getByRole("list", { name: "Recently pushed" })
+    const activity = page.getByRole("list", { name: "Recent activity" })
+    const menu = recent.getByRole("button", { name: "Actions for northwind/api" })
+    // Press the links themselves. A card's background can still open a zero-width name.
+    for (const link of [
+      recent.getByRole("link", { name: "Open northwind/api" }),
+      recent.getByRole("link", { name: "Open northwind/storefront" }),
+      activity.getByRole("link", { name: "retry-webhooks", exact: true }),
+      activity.getByRole("link", { name: "northwind/api", exact: true }).first(),
+      activity.getByRole("link", { name: /^#412 Retry webhook/ }),
+    ]) {
+      await link.tap({ trial: true })
+      await expectPressBox(link)
+    }
+
+    await menu.tap()
+    await expect(page.getByRole("menuitem", { name: "Open in Local Git" })).toBeVisible()
+    await expect(page).toHaveURL(/\/github$/)
+  })
+
+  test("two recently pushed repositories fit and tapping a menu stays on the Overview", async ({
+    page,
+  }) => {
+    await mockGitHubPage(page)
+    await page.goto("/github")
+    const cards = page
+      .getByRole("list", { name: "Recently pushed" })
+      .locator("[data-slot=open-card]")
+    await expect(cards).toHaveCount(4)
+    await stillFrame(page)
+    await expect(cards.first()).toBeInViewport({ ratio: 1 })
+    await expect(cards.nth(1)).toBeInViewport({ ratio: 1 })
+    await cards.first().getByRole("button", { name: "Actions for northwind/api" }).tap()
+    await expect(page.getByRole("menuitem", { name: "Open in Local Git" })).toBeVisible()
+    await expect(page).toHaveURL(/\/github$/)
+    await page.getByRole("menuitem", { name: "Clone to server…" }).tap()
+    await expect(page.getByRole("dialog", { name: "Clone to server" })).toBeVisible()
+    await expect(page).toHaveURL(/\/github$/)
+  })
+})
+
 test.describe("the Overview", () => {
-  test("opens on the account's profile, its year, and the repositories it pushed to last", async ({
+  test("keeps the account on the identity line and leads with recent repositories", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mockGitHubPage(page)
     await page.goto("/github")
     await expect(page.getByRole("tab", { name: "Overview", selected: true })).toBeVisible()
+    const head = identity(page)
+    await expect(head).toContainText("Mira")
+    const external = head.getByRole("link", { name: "@mira-dev on GitHub" })
+    await expect(external).toHaveAttribute("href", "https://github.com/mira-dev")
+    await external.focus()
+    await expect(external).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(head.getByRole("button", { name: "New repository" })).toBeFocused()
     const profile = page.locator("[data-slot=github-profile]")
-    await expect(profile).toContainText("Mira")
+    await expect(profile.getByRole("heading", { name: "Profile", level: 2 })).toBeVisible()
+    await expect(profile).not.toContainText("Mira")
+    await expect(profile).not.toContainText("mira-dev")
     await expect(profile).toContainText("Backend and platform work")
     await expect(profile).toContainText("184 followers · 31 following")
     await expect(profile.getByRole("link", { name: "mira.example.net" })).toHaveAttribute(
@@ -436,16 +579,18 @@ test.describe("the Overview", () => {
     await expect(rows(page)).toHaveCount(9)
   })
 
-  test("the profile moves above the year before the calendar loses weeks", async ({ page }) => {
+  test("recent repositories lead and profile details move below the year before it loses weeks", async ({
+    page,
+  }) => {
     const heights: number[] = []
     await mockGitHubPage(page)
-    for (const width of [1920, 1440, 390]) {
+    for (const width of [1920, 1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto("/github")
       const calendar = page.locator("[data-slot=github-contributions] svg")
       await expect(calendar).toBeVisible()
       const weeks = calendar.locator("g")
-      if (width === 390) {
+      if (width <= 390) {
         expect(await weeks.count()).toBeLessThan(53)
         expect(await weeks.count()).toBeGreaterThan(15)
       } else {
@@ -453,12 +598,46 @@ test.describe("the Overview", () => {
       }
       const profile = (await page.locator("[data-slot=github-profile]").boundingBox())!
       const box = (await calendar.boundingBox())!
-      if (width === 1920) expect(profile.x + profile.width).toBeLessThan(box.x)
-      else expect(profile.y + profile.height).toBeLessThan(box.y)
+      const shelf = page.getByRole("list", { name: "Recently pushed" })
+      await expect(shelf).toBeVisible()
+      const recent = (await shelf.boundingBox())!
+      expect(recent.y + recent.height).toBeLessThan(box.y)
+      await expect(shelf.getByRole("listitem").first()).toBeInViewport({ ratio: 1 })
+      const details = page.locator("[data-slot=github-profile]")
+      await expect(details.getByText("Lisbon")).toBeVisible()
+      await expect(details.getByRole("link", { name: "mira.example.net" })).toBeVisible()
+      if (width === 1920) expect(profile.x).toBeGreaterThan(box.x + box.width)
+      else expect(profile.y).toBeGreaterThan(box.y + box.height)
       heights.push(Math.round(box.height))
       expect(box.x + box.width).toBeLessThanOrEqual(width)
     }
     expect(new Set(heights).size).toBe(1)
+  })
+
+  test("a failed profile leaves the repository list usable and Refresh restores the details", async ({
+    page,
+  }) => {
+    await mockGitHubPage(page, {
+      handle: async (route, path, url) => {
+        if (!path.endsWith("/profile") || url.searchParams.has("refresh")) return false
+        await apiError(route, 502, "unavailable", "GitHub did not answer.")
+        return true
+      },
+    })
+    await page.goto("/github")
+    const profile = page.locator("[data-slot=github-profile]")
+    await expect(profile).toContainText("Profile details unavailable.")
+    await expect(identity(page).getByRole("link", { name: "@mira-dev on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/mira-dev",
+    )
+    await expect(
+      page.getByRole("list", { name: "Recently pushed" }).getByRole("listitem"),
+    ).toHaveCount(4)
+    await identity(page).getByRole("button", { name: "More actions for GitHub" }).click()
+    await page.getByRole("menuitem", { name: "Refresh", exact: true }).click()
+    await expect(profile).toContainText("Backend and platform work")
+    await expect(page.locator("[data-slot=github-contributions] svg")).toBeVisible()
   })
 
   test("pull requests, review requests, assigned issues and the activity", async ({ page }) => {

@@ -68,7 +68,7 @@ levels rather than between pages:
 | Token | Says | Spent on |
 | --- | --- | --- |
 | `animate-breathe` | this reading is live | A halo breathing out of a `StatusDot`, at an amplitude low enough to read as "still arriving" and never as an alarm, and the cap on a live bar reading (§10). |
-| `animate-rise` | this was not here a moment ago | Opacity and four pixels, once, on arrival: a panel that appears, a disclosure that opens, a sparkline whose data landed. |
+| `animate-rise` | this was not here a moment ago | Opacity and four pixels, once, on arrival: a panel that appears, a disclosure that opens, a chart receiving its first data. |
 | `animate-sweep` | this is working, and cannot say how far along | An indeterminate bar for a pull or a prune, where a spinner in the corner of a wide panel is too small to be the answer. |
 | `animate-drill` | you crossed a level | `rise` turned sideways, for the one place where a list is replaced by a list: the sidebar going into a section and back out. The direction *is* the message — in arrives from the right, out from the left — so the distance is `--drill-from` at the call site, not in the keyframe, and a panel that merely re-rendered does not move at all. |
 
@@ -85,10 +85,10 @@ heartbeat. The timer is excluded from the live region, the track has a named `pr
 reduced motion leaves a static full track. Pages, workbenches and job consoles draw no working bar of
 their own; a bar reading already on the page sweeps its own bar while work on what it draws runs (§10).
 
-**`rise` is expected wherever a fetch settles**, not reserved for special occasions. The Overview is
-the reference: the page rises once when its first snapshot lands; each sparkline when its hour of
-history arrives; the activity list when its events arrive; each service figure when its own poll
-settles (swap the figure's `key` between skeleton and value so it remounts). Hover is colour only —
+**Use `rise` as content first arrives.** On the Overview the page rises once with its first
+snapshot, the activity list with its events and each service figure when its poll settles.
+Change the figure's `key` between skeleton and value so it remounts once. Keep later samples
+steady. Hover is colour only —
 `transition-colors` on a wash or a border — and a meter eases its width. Nothing translates, scales,
 glows or casts a shadow to say it was hovered or pressed; the one `group-hover:translate` the product
 had was removed from the Overview's service arrow in 0.6.7. A bar reading's line (§10) rises when

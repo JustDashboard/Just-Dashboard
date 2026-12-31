@@ -33,13 +33,7 @@ import {
 } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   InputGroup,
   InputGroupAddon,
@@ -48,15 +42,10 @@ import {
 } from "@/components/ui/input-group"
 import { useProject } from "@/components/deploy/project-context"
 import {
-  NODE_VERSION,
-  PHP_VERSION,
-  DOTNET_VERSION,
   DOTNET_VERSIONS,
   GO_VERSION,
   GO_VERSIONS,
-  JAVA_VERSION,
   JAVA_VERSIONS,
-  PYTHON_VERSION,
   automaticPackageManagerHint,
   commandsForPackageManager,
   dotnetVersionReading,
@@ -194,20 +183,6 @@ const FIELD_SECTION: Record<string, "build" | "commands" | "image"> = {
 }
 
 const GO_ERROR = `Use Go ${GO_VERSIONS.slice(0, -1).join(", ")} or ${GO_VERSIONS.at(-1)}, or leave empty to follow go.mod.`
-
-/**
- * A version picker is a row of segments, so there is no input to carry the
- * runtime's mark the way Go's version box does; it leads the label instead.
- */
-function RuntimeLabel({ recipe, children }: { recipe: string; children: React.ReactNode }) {
-  const product = recipeProduct(recipe)
-  return (
-    <>
-      {product && <ProductGlyph id={product} />}
-      {children}
-    </>
-  )
-}
 
 /**
  * A hint that answers the reader's last press — the install a package manager
@@ -404,6 +379,71 @@ const LOCKFILE_NAMES: Record<NodePackageManager, string> = {
 const PYTHON_VERSIONS = ["3.10", "3.11", "3.12", "3.13", "3.14"]
 const NODE_VERSIONS = ["20", "22", "24"]
 const PHP_VERSIONS = ["8.2", "8.3", "8.4", "8.5"]
+
+const BUILD_STAGES = [
+  { value: "build", label: "Build" },
+  { value: "install", label: "Install only" },
+  { value: "install_and_build", label: "Both" },
+] as const
+
+const VERSION_FIELDS = {
+  node: { label: "Node version", versions: NODE_VERSIONS },
+  python: { label: "Python version", versions: PYTHON_VERSIONS },
+  php: { label: "PHP version", versions: PHP_VERSIONS },
+  java: { label: "Java version", versions: JAVA_VERSIONS },
+  dotnet: { label: ".NET version", versions: DOTNET_VERSIONS },
+}
+
+function RuntimeVersion({
+  recipe,
+  value,
+  hint,
+  info,
+  error,
+  disabled,
+  onChange,
+}: {
+  recipe: keyof typeof VERSION_FIELDS
+  value?: string
+  hint?: React.ReactNode
+  info: string
+  error?: string
+  disabled: boolean
+  onChange: (version?: string) => void
+}) {
+  const { label, versions } = VERSION_FIELDS[recipe]
+  const product = recipeProduct(recipe)
+  // Show a saved release outside the current list alongside its refusal.
+  const choices = value && !versions.includes(value) ? [...versions, value] : versions
+  return (
+    <Field
+      label={
+        <>
+          {product && <ProductGlyph id={product} />}
+          {label}
+        </>
+      }
+      hint={hint}
+      info={info}
+      error={error}
+      className="animate-rise"
+    >
+      <Segments
+        id={`build-${recipe}-version`}
+        label={label}
+        scrollable
+        fill
+        value={value ?? "auto"}
+        disabled={disabled}
+        onChange={(next) => onChange(next === "auto" ? undefined : next)}
+        options={[
+          { value: "auto", label: "Auto" },
+          ...choices.map((version) => ({ value: version, label: version, mono: true })),
+        ]}
+      />
+    </Field>
+  )
+}
 
 // `validateConfiguration` wants the plan's variable shape (a value or
 // reference the operator typed); the read model's `DeploymentVariable` never
@@ -923,95 +963,37 @@ function BuildForm({
         {build.method === "recipe" &&
           (recipe === "node" ||
             (installsAssetsWithNode(recipe) && (detected?.nodeInstalls?.length ?? 0) > 0)) && (
-            <Field
-              label={<RuntimeLabel recipe="node">Node version</RuntimeLabel>}
+            <RuntimeVersion
+              recipe="node"
               hint={detected?.nodeVersion && `Auto builds on Node ${detected.nodeVersion}`}
               info="Auto reads .nvmrc, .node-version, .tool-versions, volta and engines.node; a version here outranks the repository."
               error={errorFor("build-node-version")}
-              className="animate-rise"
-            >
-              <Segments
-                id="build-node-version"
-                label="Node version"
-                fill
-                value={build.nodeVersion ?? "auto"}
-                disabled={!canEdit}
-                onChange={(next) =>
-                  setBuild({ ...build, nodeVersion: next === "auto" ? undefined : next })
-                }
-                options={[
-                  { value: "auto", label: "Auto" },
-                  ...NODE_VERSIONS.map((version) => ({
-                    value: version,
-                    label: version,
-                    mono: true,
-                  })),
-                  ...(build.nodeVersion && !NODE_VERSION.test(build.nodeVersion)
-                    ? [{ value: build.nodeVersion, label: build.nodeVersion, mono: true }]
-                    : []),
-                ]}
-              />
-            </Field>
+              value={build.nodeVersion}
+              disabled={!canEdit}
+              onChange={(nodeVersion) => setBuild({ ...build, nodeVersion })}
+            />
           )}
 
         {build.method === "recipe" && recipe === "python" && (
-          <Field
-            label={<RuntimeLabel recipe="python">Python version</RuntimeLabel>}
+          <RuntimeVersion
+            recipe="python"
             info="Auto reads .python-version, runtime.txt, .tool-versions, Pipfile or pyproject.toml, and stays below a version a pinned package has no wheels for."
             error={errorFor("build-python-version")}
-            className="animate-rise"
-          >
-            <Segments
-              id="build-python-version"
-              label="Python version"
-              fill
-              value={build.pythonVersion ?? "auto"}
-              disabled={!canEdit}
-              onChange={(next) =>
-                setBuild({ ...build, pythonVersion: next === "auto" ? undefined : next })
-              }
-              options={[
-                { value: "auto", label: "Auto" },
-                ...PYTHON_VERSIONS.map((version) => ({
-                  value: version,
-                  label: version,
-                  mono: true,
-                })),
-                // A version saved before the choices were closed, kept on
-                // screen so the refusal under it names something visible.
-                ...(build.pythonVersion && !PYTHON_VERSION.test(build.pythonVersion)
-                  ? [{ value: build.pythonVersion, label: build.pythonVersion, mono: true }]
-                  : []),
-              ]}
-            />
-          </Field>
+            value={build.pythonVersion}
+            disabled={!canEdit}
+            onChange={(pythonVersion) => setBuild({ ...build, pythonVersion })}
+          />
         )}
 
         {build.method === "recipe" && recipe === "php" && (
-          <Field
-            label={<RuntimeLabel recipe="php">PHP version</RuntimeLabel>}
+          <RuntimeVersion
+            recipe="php"
             info="Auto reads composer.json, config.platform.php and what composer.lock's packages accept."
             error={errorFor("build-php-version")}
-            className="animate-rise"
-          >
-            <Segments
-              id="build-php-version"
-              label="PHP version"
-              fill
-              value={build.phpVersion ?? "auto"}
-              disabled={!canEdit}
-              onChange={(next) =>
-                setBuild({ ...build, phpVersion: next === "auto" ? undefined : next })
-              }
-              options={[
-                { value: "auto", label: "Auto" },
-                ...PHP_VERSIONS.map((version) => ({ value: version, label: version, mono: true })),
-                ...(build.phpVersion && !PHP_VERSION.test(build.phpVersion)
-                  ? [{ value: build.phpVersion, label: build.phpVersion, mono: true }]
-                  : []),
-              ]}
-            />
-          </Field>
+            value={build.phpVersion}
+            disabled={!canEdit}
+            onChange={(phpVersion) => setBuild({ ...build, phpVersion })}
+          />
         )}
 
         {build.method === "recipe" && recipe === "python" && (
@@ -1025,63 +1007,27 @@ function BuildForm({
         )}
 
         {build.method === "recipe" && recipe === "java" && (
-          <Field
-            label={<RuntimeLabel recipe="java">Java version</RuntimeLabel>}
+          <RuntimeVersion
+            recipe="java"
             hint={javaVersionReading(detected)}
             info="Auto reads the build files, .java-version, .sdkmanrc, .tool-versions and mise.toml."
             error={errorFor("build-java-version")}
-            className="animate-rise"
-          >
-            <Segments
-              id="build-java-version"
-              label="Java version"
-              fill
-              value={build.javaVersion ?? "auto"}
-              disabled={!canEdit}
-              onChange={(next) =>
-                setBuild({ ...build, javaVersion: next === "auto" ? undefined : next })
-              }
-              options={[
-                { value: "auto", label: "Auto" },
-                ...JAVA_VERSIONS.map((version) => ({ value: version, label: version, mono: true })),
-                ...(build.javaVersion && !JAVA_VERSION.test(build.javaVersion)
-                  ? [{ value: build.javaVersion, label: build.javaVersion, mono: true }]
-                  : []),
-              ]}
-            />
-          </Field>
+            value={build.javaVersion}
+            disabled={!canEdit}
+            onChange={(javaVersion) => setBuild({ ...build, javaVersion })}
+          />
         )}
 
         {build.method === "recipe" && recipe === "dotnet" && (
-          <Field
-            label={<RuntimeLabel recipe="dotnet">.NET version</RuntimeLabel>}
+          <RuntimeVersion
+            recipe="dotnet"
             hint={dotnetVersionReading(detected)}
             info="Auto reads the project's target framework and the SDK global.json pins."
             error={errorFor("build-dotnet-version")}
-            className="animate-rise"
-          >
-            <Segments
-              id="build-dotnet-version"
-              label=".NET version"
-              fill
-              value={build.dotnetVersion ?? "auto"}
-              disabled={!canEdit}
-              onChange={(next) =>
-                setBuild({ ...build, dotnetVersion: next === "auto" ? undefined : next })
-              }
-              options={[
-                { value: "auto", label: "Auto" },
-                ...DOTNET_VERSIONS.map((version) => ({
-                  value: version,
-                  label: version,
-                  mono: true,
-                })),
-                ...(build.dotnetVersion && !DOTNET_VERSION.test(build.dotnetVersion)
-                  ? [{ value: build.dotnetVersion, label: build.dotnetVersion, mono: true }]
-                  : []),
-              ]}
-            />
-          </Field>
+            value={build.dotnetVersion}
+            disabled={!canEdit}
+            onChange={(dotnetVersion) => setBuild({ ...build, dotnetVersion })}
+          />
         )}
 
         {build.method === "recipe" && recipe === "go" && (
@@ -1257,18 +1203,15 @@ function BuildForm({
                         value === "detect" ? undefined : (value as RailpackProvider),
                     })
                   }
+                  id="build-railpack-provider"
+                  className="w-full"
                 >
-                  <SelectTrigger id="build-railpack-provider" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="detect">Railpack&apos;s detection</SelectItem>
-                    {RAILPACK_PROVIDERS.map(([provider, label]) => (
-                      <SelectItem key={provider} value={provider}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  <SelectItem value="detect">Railpack&apos;s detection</SelectItem>
+                  {RAILPACK_PROVIDERS.map(([provider, label]) => (
+                    <SelectItem key={provider} value={provider}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
               <Field
@@ -1607,6 +1550,7 @@ function BuildForm({
                       {variable.sensitivity === "secret" && <span className="sr-only">secret</span>}
                     </span>
                     <Segments
+                      scrollable
                       label={`Stage for ${variable.name}`}
                       value={stage}
                       disabled={!canEdit}
@@ -1622,11 +1566,7 @@ function BuildForm({
                           ],
                         })
                       }
-                      options={[
-                        { value: "build", label: "Build" },
-                        { value: "install", label: "Install only" },
-                        { value: "install_and_build", label: "Both" },
-                      ]}
+                      options={BUILD_STAGES}
                     />
                   </div>
                   {ships && (

@@ -130,12 +130,9 @@ export function useAddressLineVerbs({
 }
 
 /**
- * The page's own reading tiles as presses into its log section: a figure in
- * the grid opens the lines it counts, narrowed in the pane further down, the
- * way every reading is a press away from its lines. Each press is an ask of
- * its own, so the same figure pressed again asks again; a press with no
- * reading asks for every line, which is how a pressed figure lets its
- * narrowing go.
+ * Open the log on the lines a reading counts. Each press makes a new
+ * request, even for the same reading. A press without a reading clears
+ * the narrowing, as when a selected SSH count is pressed again.
  *
  * `drop` forgets the ask once its pane has taken it, for a page whose pane
  * is drawn again each time its view opens: a pane takes the ask it is handed
@@ -181,13 +178,13 @@ export function HostLogSection({
   storageKey: string
   instead?: React.ReactNode
   lineVerbs?: (line: LogLine) => Verb[]
-  /** A reading pressed in the page's grid (`useReadingPress`). */
+  /** A reading pressed on the page (`useReadingPress`). */
   ask?: ServiceLogsProps["ask"]
-  /** The readings the page's grid draws, which the lens row's views then leave to it. */
+  /** Counts already shown by the page, so the lens chips can omit them. */
   readings?: LensReadingsState
 }) {
-  // The grid is at the top of the page and the log at the bottom: a press
-  // that narrowed lines out of sight would look like a press that did nothing.
+  // A reading can sit far above the log. Bring the result into view so
+  // the reader can see what the press changed.
   const ref = useRef<HTMLElement>(null)
   const asked = ask?.key
   useEffect(() => {

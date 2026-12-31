@@ -70,10 +70,10 @@ export function StackReach({
       )}
       {hostNetworked.length > 0 && (
         <p
-          className="flex items-start gap-2 text-hint text-warning"
+          className="text-hint wrap-anywhere text-warning"
           title="A container on the host's network shares the server's own interfaces: Docker publishes nothing for it, and the firewall is all that stands in front of it."
         >
-          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          <Warning aria-hidden className="message-mark" />
           {hostNetworked.join(", ")} {hostNetworked.length === 1 ? "is" : "are"} on the
           server&rsquo;s own network: every port {hostNetworked.length === 1 ? "it" : "they"} open
           is open on the server.
@@ -266,19 +266,19 @@ function StackPortsTable({
           the reasoning on hover, as a container's Ports says them. */}
       {bypassed && (
         <p
-          className="flex items-start gap-2 text-hint text-warning"
+          className="text-hint wrap-anywhere text-warning"
           title="Docker publishes a port with NAT rules that run before the firewall's own filter chain, so a rule denying the port has no effect on it."
         >
-          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          <Warning aria-hidden className="message-mark" />
           The firewall cannot close a published port. Bind it to 127.0.0.1 instead.
         </p>
       )}
       {skippable && (
         <p
-          className="flex items-start gap-2 text-hint text-muted-foreground"
+          className="text-hint text-muted-foreground"
           title="A port published on every interface and proxied can be reached directly, skipping what the proxy site enforces in front of it."
         >
-          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          <Warning aria-hidden className="message-mark" />
           Reachable around the proxy. Bind it to 127.0.0.1 to leave the proxy the only way in.
         </p>
       )}

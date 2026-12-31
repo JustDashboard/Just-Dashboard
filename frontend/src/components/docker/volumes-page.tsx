@@ -361,7 +361,16 @@ export function VolumesPage() {
               >
                 <Status
                   verdict="warning"
-                  label={`${plural(share.volumes.length, "volume")} a prune would delete`}
+                  label={
+                    <>
+                      <span className="@max-3xs/identity:hidden">
+                        {plural(share.volumes.length, "volume")} a prune would delete
+                      </span>
+                      <span className="hidden @max-3xs/identity:inline">
+                        {plural(share.volumes.length, "prunable volume")}
+                      </span>
+                    </>
+                  }
                 />
               </VerdictButton>
             ) : loaded && volumes.length > 0 ? (

@@ -3,7 +3,15 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ClockRewind, Location, Play, Plus, StopCircle, Trash } from "@/components/icons"
+import {
+  ClockRewind,
+  Location,
+  LockClosed,
+  Play,
+  Plus,
+  StopCircle,
+  Trash,
+} from "@/components/icons"
 import { del, post } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -184,6 +192,7 @@ export function TunnelIdentity({
       label={`About ${tunnel.name}`}
       slot="tunnel-identity"
       mark="wireguard"
+      fallback={LockClosed}
       className={className}
       title={
         linked ? (
@@ -230,5 +239,5 @@ export function TunnelIdentity({
 export function IdentitySkeleton({ mark }: { mark: string }) {
   // `menu={false}`: the tunnel's verbs land at the line's foot on a phone, and
   // their place is kept while it is read.
-  return <IdentityHeader loading mark={mark} state menu={false} />
+  return <IdentityHeader loading mark={mark} fallback={LockClosed} state menu={false} />
 }

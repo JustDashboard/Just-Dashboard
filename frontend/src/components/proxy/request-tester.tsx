@@ -29,13 +29,7 @@ import { Field, FieldRow } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 const METHODS = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]
 
@@ -253,17 +247,17 @@ export function RequestTester() {
         >
           <FieldRow columns={3}>
             <Field label="Method" htmlFor="request-method">
-              <Select value={fields.method} onValueChange={(method) => edit({ method })}>
-                <SelectTrigger id="request-method" className="w-full font-mono">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {METHODS.map((method) => (
-                    <SelectItem key={method} value={method} className="font-mono">
-                      {method}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={fields.method}
+                onValueChange={(method) => edit({ method })}
+                id="request-method"
+                className="w-full font-mono"
+              >
+                {METHODS.map((method) => (
+                  <SelectItem key={method} value={method} className="font-mono">
+                    {method}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <Field label="Scheme">
