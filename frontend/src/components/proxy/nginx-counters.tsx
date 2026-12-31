@@ -128,18 +128,24 @@ export function NginxCounters({ admin }: { admin: boolean }) {
   // that looked as pressable and did nothing.
   const Card = switchable ? "label" : "div"
   return (
-    <section aria-label="nginx counters" className="flex min-w-0 flex-col gap-3">
+    <section
+      aria-label="nginx counters"
+      className="@container/counters flex min-w-0 flex-col gap-3"
+    >
       <Card
         {...(switchable ? { htmlFor: switchId } : {})}
         className={cn(
           GROUP,
           "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2.5",
+          // Words too large for a third of a phone's line go under the mark
+          // and its switch.
+          "@max-3xs/counters:flex-wrap @max-3xs/counters:justify-between",
           switchable && "cursor-pointer transition-colors hover:bg-muted",
         )}
       >
         {/* Named for what it counts; stub_status is the module, said in the tooltip. */}
         <ProductLogo id="nginx" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 @max-3xs/counters:order-last @max-3xs/counters:basis-full">
           <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-body leading-snug font-medium">
             nginx counters
             {state && <span className="text-hint font-normal">{state}</span>}
