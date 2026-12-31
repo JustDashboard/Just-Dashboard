@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils"
 import { useShortTouch } from "@/lib/breakpoints"
 import { LoadingRows } from "@/components/loading"
+import { FRAME_FOOT, PAGE_FOOT } from "@/components/page"
 import { Pane } from "@/components/panel"
 import { TabsContent } from "@/components/ui/tabs"
 
@@ -27,7 +28,9 @@ const GUTTER = "px-(--page-inset) page-inset"
  * there is to tell a phone from it by, and a phone losing 15px of its log
  * costs more.
  *
- * As in the shell, a field reached by Tab clears the docks and bars.
+ * It runs to the foot of the window, so on a phone what it holds goes on
+ * beneath the tabs, as any page's does (`Page under`), and it clears them at
+ * its end. As in the shell, a field reached by Tab clears the docks and bars.
  * The stack already includes a sticky save bar in sshd's Settings.
  */
 export const VIEW_SCROLL =
@@ -102,7 +105,7 @@ export function ReadingView({
         open && "animate-rise",
       )}
     >
-      <div className={cn("flex min-w-0 flex-col gap-8 pb-10", className)}>{children}</div>
+      <div className={cn("flex min-w-0 flex-col gap-8", PAGE_FOOT, className)}>{children}</div>
     </TabsContent>
   )
 }
@@ -126,6 +129,8 @@ export function WorkbenchView({ value, children }: { value: string; children: Re
         VIEW_SCROLL,
         "flex flex-col",
         PANEL_INSET,
+        // The lines scroll inside the pane, so the pane ends above a phone's tabs.
+        FRAME_FOOT,
         "max-sm:-ml-(--page-inset) max-sm:px-0",
       )}
     >
@@ -167,7 +172,7 @@ export function LogPaneWaiting({ label }: { label: string }) {
 export function ViewInstead({ children }: { children: React.ReactNode }) {
   return (
     <div className={cn(WIDE, VIEW_SCROLL)}>
-      <div className={cn(GUTTER, "pt-5 pb-6 md:pb-8")}>{children}</div>
+      <div className={cn(GUTTER, "pt-5", PAGE_FOOT)}>{children}</div>
     </div>
   )
 }

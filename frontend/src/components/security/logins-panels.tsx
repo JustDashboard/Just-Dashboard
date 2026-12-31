@@ -124,7 +124,7 @@ export function LoginsPanels() {
   const compact = useBelow("lg")
   return (
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
-      <Page fill="workspace">
+      <Page fill="workspace" under>
         {/* Each reading scrolls under the fixed header so table headings stay reachable. */}
         <ViewHead>
           <PageContext title="Logins" />

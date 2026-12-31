@@ -94,7 +94,7 @@ type View = (typeof VIEWS)[number]
  */
 export function JailPage() {
   return (
-    <Page fill="workspace" rise>
+    <Page fill="workspace" under rise>
       <Suspense>
         <JailBody />
       </Suspense>
