@@ -262,7 +262,9 @@ function McpServerDialog({
               </Button>
             </>
           ) : (
-            <Button onClick={onClose}>Done</Button>
+            <Button className={DIALOG_ACTION} onClick={onClose}>
+              Done
+            </Button>
           ))
         }
         onCloseAutoFocus={onCloseAutoFocus}
