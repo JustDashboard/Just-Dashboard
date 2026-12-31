@@ -12,6 +12,7 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Bone } from "@/components/bone"
 import { Panel, PanelHeader } from "@/components/panel"
 import { BOUNDARY_STATE, boundaryQuery, judgeable } from "@/components/security/boundary"
+import { RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
@@ -137,17 +138,17 @@ export function BoundaryPanel({
           </Button>
         </p>
       ) : (
-        <ul
+        <RowList
           aria-label="Access boundary"
           tabIndex={-1}
-          className="rounded-b-group flex flex-col focus-ring-inset"
+          className="rounded-b-group pt-0! focus-ring-inset"
         >
           {(data?.checks ?? BOUNDARY_WAITING).map((check) => (
             <li
               key={check.id}
               data-check={check.id}
               data-state={data ? check.state : undefined}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 border-b border-hairline px-5 py-2.5 last:border-b-0 @3xl/boundary:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_7rem]"
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 px-5 py-2.5 @3xl/boundary:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_7rem]"
             >
               <span className="min-w-0 text-body font-medium text-foreground">
                 {data ? check.title : <Bone className="w-52" />}
@@ -158,6 +159,7 @@ export function BoundaryPanel({
               <span className="col-start-2 row-start-1 justify-self-end @3xl/boundary:col-start-3">
                 {data ? (
                   <Status
+                    className="flex"
                     verdict={BOUNDARY_STATE[check.state].verdict}
                     label={BOUNDARY_STATE[check.state].label}
                   />
@@ -167,7 +169,7 @@ export function BoundaryPanel({
               </span>
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
     </Panel>
   )
