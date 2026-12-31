@@ -241,8 +241,8 @@ export function PanelToolbar({ className, ...props }: React.ComponentProps<"div"
  * and is also what the alignment rule in globals.css keys off so those tables
  * still line their outer columns up with the header's text.
  *
- * A flush plain body keeps a little space before the first row's hover
- * background or table header.
+ * Plain, the head's own space is all there is above the body, so every
+ * heading of a page stands the same distance from what it names.
  */
 export function PanelBody({
   className,
@@ -256,9 +256,8 @@ export function PanelBody({
       data-flush={flush ? "" : undefined}
       className={cn(
         "min-w-0",
-        flush
-          ? "group-data-[plain]/panel:pt-2"
-          : "p-5 group-data-[plain]/panel:px-0 group-data-[plain]/panel:py-4 group-data-[framed]/panel:[[data-slot=panel-header]+&]:pt-2",
+        !flush &&
+          "p-5 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pt-0 group-data-[plain]/panel:pb-4 group-data-[framed]/panel:[[data-slot=panel-header]+&]:pt-2",
         scroll && "min-h-0 flex-1 overflow-auto",
         className,
       )}

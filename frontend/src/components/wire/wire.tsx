@@ -117,12 +117,12 @@ const CORNER = { lg: "rounded-choice", md: "rounded-tile-md", sm: "rounded-md" }
 export function WireMark({
   tone = "neutral",
   size = "lg",
-  shape = "square",
   hue,
+  shape = hue ? "round" : "square",
   className,
   children,
 }: {
-  /** A measurement's own colour (§10), in place of a tone: its glyph on its tint. */
+  /** A measurement's own colour (§10), in place of a tone: its glyph on its tint, round. */
   hue?: string
   /**
    * neutral is a step of ground, for a thing that is off; brand is this
