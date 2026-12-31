@@ -467,12 +467,7 @@ export function StreamConnections({
       ) : (
         <RowList>
           {data.sessions.map((s) => (
-            <Row
-              key={`${s.client}-${s.local}`}
-              title={s.client}
-              subtitle={`to ${s.local}`}
-              mono
-            />
+            <Row key={`${s.client}-${s.local}`} title={s.client} subtitle={`to ${s.local}`} mono />
           ))}
         </RowList>
       )}
