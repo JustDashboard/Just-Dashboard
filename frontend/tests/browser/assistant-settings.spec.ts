@@ -161,7 +161,8 @@ for (const width of [1440, 1280, 390]) {
     const placeHeights = await places.evaluateAll((all) =>
       all.map((row) => row.getBoundingClientRect().height),
     )
-    expect(new Set(placeHeights)).toEqual(new Set([58]))
+    // In a phone's group a sentence longer than the row takes a second line rather than a cut.
+    expect(new Set(placeHeights)).toEqual(new Set(width === 390 ? [58, 74] : [58]))
     const clipped = await places.evaluateAll((items) =>
       items
         .filter((item) =>
