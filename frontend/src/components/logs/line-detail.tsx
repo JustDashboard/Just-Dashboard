@@ -103,7 +103,7 @@ export function LineDetail({
   const action = "w-full max-sm:h-9 sm:w-auto"
 
   return (
-    <div className="mx-2 my-1 animate-rise rounded-lg bg-card px-4 py-3 text-xs [--panel-ground:var(--card)]">
+    <div className="mx-2 my-1 animate-rise rounded-lg bg-card px-4 py-3 text-xs">
       <div className="flex items-center gap-x-2">
         <FactLine className="flex-1">
           <Fact>

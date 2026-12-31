@@ -64,7 +64,7 @@ const REMEMBERED_VIEW = "github.repo.tab"
 // one pane shown runs to both sides of the screen.
 const REPO_TOOL = cn(
   WORKBENCH_PANE,
-  "pb-(--bottom-stack) [--panel-ground:var(--card)] max-md:-mx-(--page-inset) md:mb-6 md:overflow-hidden md:rounded-group",
+  "pb-(--bottom-stack) max-md:-mx-(--page-inset) md:mb-6 md:overflow-hidden md:rounded-group",
 )
 
 /**
