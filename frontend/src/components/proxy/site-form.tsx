@@ -1890,7 +1890,7 @@ function SiteFormBody({
             {conflictNotice}
             {file?.path && (
               <FormNote>
-                Save to <code className="wrap-anywhere">{file.path}</code>
+                Save to <span className="font-id wrap-anywhere">{file.path}</span>
               </FormNote>
             )}
             {nameError && <FormNote tone="warning">{nameError}</FormNote>}

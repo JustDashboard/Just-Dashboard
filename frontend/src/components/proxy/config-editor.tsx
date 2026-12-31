@@ -479,7 +479,7 @@ function ConfigEditorBody({
           open && (
             <>
               <CopyValue
-                className="max-h-[15dvh] overflow-y-auto text-muted-foreground"
+                className="max-h-[15dvh] overflow-y-auto text-muted-foreground [&_code]:font-id"
                 value={path}
                 label="Copy file path"
               />

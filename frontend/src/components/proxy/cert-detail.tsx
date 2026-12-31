@@ -53,15 +53,16 @@ function CopyValues({ values, label }: { values: string[]; label: string }) {
 
 /**
  * A fixed label and its gap take 9rem before the value and its copy button.
- * Under a finger the copy button is 44px tall, so every row is, with its label
- * and its value on one line.
+ * The label and its value share a baseline: the copy button beside a value
+ * makes that row taller than the words. Under a finger the button is 44px
+ * tall, so every row is, with both on its centre.
  */
 export function CertificateDetails({ children }: { children: React.ReactNode }) {
   return (
     <div className="@container/cert">
       <DetailList
         labelWidth="fixed"
-        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere pointer-coarse:gap-y-0 pointer-coarse:*:min-h-11 pointer-coarse:*:content-center @max-3xs/cert:[&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt]:min-h-0 @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
+        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere pointer-coarse:gap-y-0 pointer-coarse:*:min-h-11 pointer-coarse:*:content-center pointer-fine:items-baseline [&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt]:min-h-0 @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
       >
         {children}
       </DetailList>
@@ -74,10 +75,10 @@ export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
   return (
     <CertificateDetails>
       <Detail label="Subject">
-        <CopyValue value={facts.subject || "—"} label="Copy subject" />
+        <CopyValue value={facts.subject || "—"} label="Copy subject" className="[&_code]:font-id" />
       </Detail>
       <Detail label="Issuer">
-        <CopyValue value={facts.issuer} label="Copy issuer" />
+        <CopyValue value={facts.issuer} label="Copy issuer" className="[&_code]:font-id" />
       </Detail>
       <Detail label="Alternative names">
         <CopyValues values={names} label="name" />
@@ -136,7 +137,7 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
       ) : null}
       <CertificateDetails>
         <Detail label="Key file">
-          <CopyValue value={keyInfo.path} label="Copy key path" />
+          <CopyValue value={keyInfo.path} label="Copy key path" className="[&_code]:font-id" />
         </Detail>
         <Detail label="Found from">{keyInfo.from}</Detail>
         {keyInfo.mode && (
