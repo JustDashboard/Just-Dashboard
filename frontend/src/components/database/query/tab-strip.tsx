@@ -252,27 +252,30 @@ export function TabStrip({
             align="end"
             className="w-72 [--menu-limit:--spacing(80)]"
           >
-            {tabs.map((tab) => (
-              <DropdownMenuItem
-                key={tab.id}
-                aria-current={tab.id === active || undefined}
-                className={cn(tab.id === active && "glass-chosen")}
-                onSelect={() => {
-                  onShow(tab.id)
-                  focusFront()
-                }}
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    {running.has(tab.id) && <Spinner className="size-3 shrink-0" />}
-                    <span className="min-w-0 truncate text-xs font-medium">{tab.title}</span>
+            {tabs.map((tab) => {
+              const selected = tab.id === active
+              return (
+                <DropdownMenuItem
+                  key={tab.id}
+                  aria-current={selected || undefined}
+                  className={cn(selected && "glass-chosen")}
+                  onSelect={() => {
+                    onShow(tab.id)
+                    focusFront()
+                  }}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {running.has(tab.id) && <Spinner className="size-3 shrink-0" />}
+                      <span className="min-w-0 truncate text-xs font-medium">{tab.title}</span>
+                    </span>
+                    {tab.sql.trim() !== "" && (
+                      <StatementLine sql={tab.sql} className="text-hint text-muted-foreground" />
+                    )}
                   </span>
-                  {tab.sql.trim() !== "" && (
-                    <StatementLine sql={tab.sql} className="text-hint text-muted-foreground" />
-                  )}
-                </span>
-              </DropdownMenuItem>
-            ))}
+                </DropdownMenuItem>
+              )
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
