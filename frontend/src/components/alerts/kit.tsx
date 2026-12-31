@@ -6,7 +6,13 @@ import { cn } from "@/lib/utils"
 import type { NotificationChannel } from "@/lib/types"
 import { AlertChannels } from "@/components/alerts/alert-channels"
 import { RuleEditor } from "@/components/alerts/rule-editor"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { Field } from "@/components/form"
 import { ProductGlyph, ProductLogo, hasProductLogo } from "@/components/product-logo"
 import { Bone } from "@/components/bone"
@@ -413,7 +419,7 @@ export function RuleForm<K extends string>({
               className="min-h-0 flex-row gap-3 p-3"
             >
               <KindTile kinds={kinds} kind={option} engine={engine} size="sm" />
-              <span className="min-w-0 space-y-0.5" title={kinds.kinds[option].detail}>
+              <span className="min-w-0 flex-1 space-y-0.5" title={kinds.kinds[option].detail}>
                 <ChoiceCardTitle className="block wrap-anywhere">
                   {kinds.kinds[option].label}
                 </ChoiceCardTitle>
@@ -421,6 +427,7 @@ export function RuleForm<K extends string>({
                   {absent?.has(option) ? NOT_HERE : kinds.kinds[option].hint}
                 </ChoiceCardHint>
               </span>
+              {kind === option && <ChoiceMark />}
             </ChoiceCard>
           ))}
         </ChoiceGrid>
