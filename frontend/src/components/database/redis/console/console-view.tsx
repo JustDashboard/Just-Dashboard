@@ -364,7 +364,7 @@ export function ConsoleView({
             id={listId}
             role="listbox"
             aria-label="Commands"
-            className="absolute bottom-1 left-2 z-sticky max-h-[min(16rem,calc(100%-0.5rem))] w-[min(34rem,calc(100%-1rem))] overflow-auto overscroll-contain rounded-md border bg-popover p-1 shadow-md"
+            className="absolute bottom-1 left-2 z-sticky max-h-[min(16rem,calc(100%-0.5rem))] w-[min(34rem,calc(100%-1rem))] overflow-auto overscroll-contain glass-menu p-1.5 concentric-1.5"
           >
             {options.map((option, at) => (
               <li
@@ -379,8 +379,8 @@ export function ConsoleView({
                 }}
                 onMouseEnter={() => setActive(at)}
                 className={cn(
-                  "flex min-w-0 cursor-pointer items-baseline gap-3 rounded-sm px-2 py-1 pointer-coarse:min-h-11",
-                  at === active && "bg-menu-hover",
+                  "flex min-w-0 cursor-pointer items-baseline gap-3 rounded-concentric px-2 py-1 pointer-coarse:min-h-11",
+                  at === active && "glass-hover",
                 )}
               >
                 <span className="shrink-0 font-id text-xs font-medium">{option.name}</span>
