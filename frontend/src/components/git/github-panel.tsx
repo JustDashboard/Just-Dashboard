@@ -535,7 +535,7 @@ export function GitHubPanel({
                           </span>
                           <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
                             <ForgeFace login={p.author} provider="github" size="xs" />
-                            <span className="min-w-0 truncate">{p.author}</span>
+                            {p.author && <span className="min-w-0 truncate">{p.author}</span>}
                             {when && (
                               <>
                                 {p.author && <span aria-hidden>·</span>}
@@ -605,7 +605,7 @@ export function GitHubPanel({
                         </span>
                         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
                           <ForgeFace login={issue.author} provider="github" size="xs" />
-                          <span className="min-w-0 truncate">{issue.author}</span>
+                          {issue.author && <span className="min-w-0 truncate">{issue.author}</span>}
                           {issue.updatedAt && (
                             <>
                               {issue.author && <span aria-hidden>·</span>}
