@@ -174,6 +174,62 @@
   }
 }
 
+/* One blue command to a view, and it is the page's own. What the library
+   offers is grey, its heads are ink, and no rule stands under them. */
+[data-slot="drawing-canvas"] .excalidraw.theme--dark {
+  .library-menu-browse-button {
+    background-color: var(--color-surface-primary-container);
+    color: var(--foreground);
+  }
+
+  :is(.library-menu-items__no-items__label, .library-menu-items-container__header) {
+    color: var(--foreground);
+  }
+
+  .sidebar-tab-trigger[data-state="active"] {
+    --button-bg: var(--color-surface-primary-container);
+    --button-hover-bg: var(--color-surface-primary-container);
+    --button-border: transparent;
+  }
+
+  :is(.sidebar__header::after, .library-menu-control-buttons--at-bottom::before) {
+    background: none;
+  }
+
+  .App-toolbar .eraser.active {
+    background-color: var(--color-surface-primary-container);
+  }
+}
+
+/* A tool bar is a capsule, and so is every button in it. In a narrow canvas
+   the tools slide, and are cut off at the bar's round ends. */
+[data-slot="drawing-canvas"] .excalidraw {
+  :is(.App-toolbar, .App-toolbar > .Stack, .zoom-actions, .undo-redo-buttons),
+  .App-bottom-bar > .Island:not(:has(.App-mobile-menu)),
+  .scroll-back-to-content {
+    border-radius: 999px;
+  }
+
+  .App-toolbar .ToolIcon__icon,
+  .App-toolbar__extra-tools-trigger,
+  .main-menu-trigger,
+  .default-sidebar-trigger,
+  .help-icon,
+  .zoom-button,
+  .undo-redo-buttons button {
+    border-radius: 999px !important;
+  }
+
+  .mobile-misc-tools-container .default-sidebar-trigger {
+    border-radius: 0 !important;
+  }
+
+  .scroll-back-to-content {
+    border-color: transparent;
+    white-space: nowrap;
+  }
+}
+
 /* The tools over a wide canvas are the glass the maps' floating tools are.
    Below that they scroll in their strip, and the strip stays solid. */
 @container drawing (min-width: 60rem) {
@@ -183,16 +239,6 @@
     .undo-redo-buttons {
       @apply glass-bar rounded-full;
       background: none;
-    }
-
-    .App-toolbar .ToolIcon__icon,
-    .App-toolbar__extra-tools-trigger,
-    .main-menu-trigger,
-    .default-sidebar-trigger,
-    .help-icon,
-    .zoom-button,
-    .undo-redo-buttons button {
-      border-radius: 999px !important;
     }
 
     .zoom-button,
