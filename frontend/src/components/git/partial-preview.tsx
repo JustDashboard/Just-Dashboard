@@ -31,6 +31,8 @@ export function PartialPreview({
       ),
     0,
     [ctx.repoPath, file, staged],
+    // Lines are picked by hand out of this, and staged by the diff's own version.
+    { remember: false },
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col">

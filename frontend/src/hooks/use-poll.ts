@@ -88,10 +88,12 @@ type PollOptions<T> = {
    */
   key?: string
   /**
-   * False for a read that fills a form in: its first draw then waits for the
-   * server instead of showing what was read the last time. A field takes its
-   * value once, when it is drawn, and one filled from an old answer would be
-   * saved as if the person had typed it.
+   * False for a read that fills a form in or that something is decided by: its
+   * first draw then waits for the server instead of showing what was read the
+   * last time. A field takes its value once, when it is drawn, and one filled
+   * from an old answer would be saved as if the person had typed it. The server
+   * is asked for it whatever another page was told a second ago, so a component
+   * that is mounted again to check something once more does check it.
    */
   remember?: boolean
 }
@@ -114,8 +116,9 @@ export function usePoll<T>(
   const resource = useMemo(() => ({ step: nextStep() }), deps)
   // The one it was mounted with. An identity that changes under a component is a
   // reason to ask again (a counter bumped by an event is spelled that way too), so
-  // it is never served by a request from before the change.
-  const [first] = useState(resource)
+  // it is never served by a request from before the change. Nor is a read that may
+  // not be remembered, from its first one on.
+  const [first] = useState(remember ? resource : undefined)
   const [result, setResult] = useState<Result<T>>()
   // The same, for the loop: what a failure leaves of it says whether to ask again.
   const latest = useRef<Result<T> | undefined>(undefined)

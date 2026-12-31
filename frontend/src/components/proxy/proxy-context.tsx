@@ -124,7 +124,7 @@ export function useProxyStatusRead(
     [],
     // A migration recheck must wait for its own answer, even if the rail
     // has just read the status or is holding the last one through an error.
-    { key: scope === "shared" ? "/proxy/status" : undefined, enabled },
+    scope === "shared" ? { key: "/proxy/status", enabled } : { enabled, remember: false },
   )
 }
 
