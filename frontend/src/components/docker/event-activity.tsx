@@ -16,7 +16,7 @@ import {
 import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerEvent } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -389,8 +389,9 @@ export function ActivityTable({
             tabIndex={0}
             data-state={selected === row.key ? "selected" : undefined}
             className={cn(
-              "group min-w-0 cursor-pointer py-3 focus-ring-inset transition-colors hover:bg-row-hover data-[state=selected]:bg-accent",
+              "group min-w-0 cursor-pointer py-3 focus-ring-inset transition-colors hover:bg-row-hover",
               ROW_BLEED,
+              selected === row.key && rowChosen,
               arrived.has(row.key) && "animate-rise",
             )}
             onClick={(event) => surfacePress(event, () => onSelect(row.key))}

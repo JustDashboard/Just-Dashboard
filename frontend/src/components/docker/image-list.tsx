@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { GhostLine, NarrowInventoryGhosts, WideInventoryGhosts } from "./inventory-ghosts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ROW_NAME } from "@/components/ui/table"
-import { BLEED, ROW, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
+import { BLEED, ROW, rowGround, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
 import { pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -251,7 +251,7 @@ function WideRow({ image, columns, arrived, ...rest }: RowProps & { columns: str
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        rowGround(chosen),
         arrived && "animate-rise",
       )}
     >
@@ -317,7 +317,8 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
       className={cn(
         // The menu stands beside the name only: the readings take the row's
         // whole width under them, and its verbs are words in the menu.
-        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors",
+        rowGround(false),
         CARD,
         arrived && "animate-rise",
       )}

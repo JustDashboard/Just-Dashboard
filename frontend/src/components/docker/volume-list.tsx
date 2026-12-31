@@ -21,6 +21,7 @@ import {
   RUN_BLEED,
   RUN_FACTS,
   RUN_ROW,
+  rowGround,
 } from "@/components/docker/owned-row"
 import { ProjectDot, pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
@@ -290,12 +291,9 @@ function Heading({
 
 type RowProps = VolumeListProps & { volume: VolumeDetail; arrived: boolean }
 
-/** The row's ground: chosen, marked by Reclaim, or washed under the pointer. */
-function rowGround(chosen: boolean, marked: boolean) {
-  if (chosen) return "bg-accent"
-  if (marked) return "bg-wash-warning"
-  return "hover:bg-row-hover has-aria-expanded:bg-row-hover"
-}
+/** A volume Reclaim would take is marked until it is chosen. */
+const volumeGround = (chosen: boolean, marked: boolean) =>
+  marked && !chosen ? "bg-wash-warning" : rowGround(chosen)
 
 function WideRow({
   volume,
@@ -322,7 +320,7 @@ function WideRow({
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        rowGround(chosen, marked),
+        volumeGround(chosen, marked),
         arrived && "animate-rise",
       )}
     >
@@ -394,7 +392,7 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
       className={cn(
         "group transition-colors",
         CARD,
-        rowGround(false, marked),
+        volumeGround(false, marked),
         arrived && "animate-rise",
       )}
       onClick={(event) => pressInventoryRow(event, rest.onOpen)}

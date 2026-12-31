@@ -24,6 +24,7 @@ import {
   RUN_FACTS,
   RUN_NAME,
   RUN_ROW,
+  rowGround,
   MissingReading,
   RUN_USAGE,
 } from "@/components/docker/owned-row"
@@ -328,9 +329,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        // Hover is a wash, chosen a fill; the wash stays while the row's ⋯
-        // menu is open, so the row the menu acts on is still marked.
-        chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        rowGround(chosen),
         arrived && "animate-rise",
       )}
     >
@@ -405,7 +404,8 @@ function NarrowRow({
       data-workspace-item={container.id}
       data-workspace-name={container.name}
       className={cn(
-        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors",
+        rowGround(false),
         RUN_ROW,
         arrived && "animate-rise",
       )}

@@ -29,7 +29,7 @@ import {
   statusWord,
 } from "@/components/docker/container-cells"
 import { companyOf } from "@/components/docker/container"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { BREAKPOINTS } from "@/lib/breakpoints"
 import { bytes, percent } from "@/lib/format"
@@ -145,11 +145,7 @@ export function ContainerCompany({
                   data-state={self ? "selected" : undefined}
                   aria-current={self ? "page" : undefined}
                   onActivate={self ? undefined : () => router.push(href(one.id))}
-                  className={cn(
-                    "transition-colors",
-                    self ? "bg-accent hover:bg-accent" : "cursor-pointer hover:bg-row-hover",
-                    arrived.has(one.id) && "animate-rise",
-                  )}
+                  className={arrived.has(one.id) ? "animate-rise" : undefined}
                 >
                   <TableCell className="py-2.5 pr-2 pl-5">
                     <div className="flex min-w-0 items-center gap-3">
@@ -237,7 +233,7 @@ function CompanyRow({
       className={cn(
         "flex min-w-0 items-center gap-3 py-2.5 transition-colors",
         ROW_BLEED,
-        self ? "bg-accent" : "cursor-pointer hover:bg-row-hover",
+        self ? rowChosen : "cursor-pointer hover:bg-row-hover",
         arrived && "animate-rise",
       )}
       onClick={onClick}

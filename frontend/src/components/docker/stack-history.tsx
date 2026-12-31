@@ -20,6 +20,7 @@ import { copyText } from "@/lib/clipboard"
 import { calendarDate, clockMinute } from "@/lib/format"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import type { StackDeployment } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
@@ -42,7 +43,7 @@ import { doneWord, lineDiff, sameFile, shortDigest } from "@/components/docker/s
 
 /** Each action's mark, in the ink of what it costs: the run console's verbs. */
 const MARK: Record<string, { icon: React.ComponentType<{ className?: string }>; text: string }> = {
-  up: { icon: Play, text: "text-brand" },
+  up: { icon: Play, text: "text-foreground" },
   update: { icon: ArrowCircleUp, text: "text-chart-2" },
   restart: { icon: RotateClockwise, text: "text-tag-cyan" },
   recreate: { icon: RefreshClockwise, text: "text-warning" },
@@ -252,8 +253,8 @@ function Rail({
               aria-current={here || undefined}
               onClick={() => onPick(record.id)}
               className={cn(
-                "flex h-14 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left focus-ring-inset transition-colors",
-                here ? "bg-accent" : "hover:bg-row-hover",
+                "flex h-14 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left focus-ring-inset transition-colors",
+                here ? rowChosen : "hover:bg-row-hover",
               )}
             >
               <Icon aria-hidden className={cn("size-4 shrink-0", text)} />
@@ -391,7 +392,9 @@ function Detail({
             )}
             <span className="flex items-center gap-1.5">
               <span className="text-faint">·</span>
-              <span className="font-mono">file {record.configHash.slice(0, 7)}</span>
+              <span>
+                file <span className="font-mono">{record.configHash.slice(0, 7)}</span>
+              </span>
             </span>
             {full && full.restorable !== undefined && (
               <span className="flex items-center gap-1.5">
@@ -466,7 +469,7 @@ function Detail({
                             className="w-1/3 max-w-36 shrink-0"
                           />
                           <span
-                            className="min-w-0 flex-1 truncate font-id text-hint"
+                            className="min-w-0 flex-1 truncate font-mono text-hint"
                             title={digest}
                           >
                             {short.repo && (
