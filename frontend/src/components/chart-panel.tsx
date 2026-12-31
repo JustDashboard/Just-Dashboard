@@ -105,20 +105,11 @@ export const ChartPanel = memo(function ChartPanel({
       ) : (
         <PanelHeader title={title} actions={actions} />
       )}
-      {/* Tighter than a panel's default padding, and deliberately so: a chart
-          brings its own margins — recharts reserves a gutter for the axis and
-          a strip under it for the ticks — so the body's `p-4` was drawing a
-          second inset around one that already existed. Ten of these on a page
-          is most of a screen of nothing.
-
-          The body remounts when the first rows land so the plot rises once
+      {/* The body remounts when the first rows land so the plot rises once
           on arrival (§11), and never again while the window refreshes. */}
       <PanelBody
         key={empty ? "empty" : "data"}
-        className={cn(
-          "flex flex-1 flex-col gap-2.5 px-4 pt-3 pb-4 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pt-2",
-          !empty && "animate-rise",
-        )}
+        className={cn("flex flex-1 flex-col gap-2.5", !empty && "animate-rise")}
       >
         {empty ? (
           <ChartPlaceholder

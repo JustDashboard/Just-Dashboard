@@ -10,6 +10,8 @@ describe("ChoiceListSkeleton", () => {
     // The row's box is min-h-14 (56px) inside a border on a card of its own.
     expect(CHOICE_ROW_BOX.split(" ")).toContain("min-h-14")
     expect(CHOICE_ROW_BOX.split(" ")).toContain("py-2.5")
+    // A phone's two lines are 38px: with 10px above and below they would grow the row.
+    expect(CHOICE_ROW_BOX.split(" ")).toContain("phone-screen:py-2")
     const html = renderToStaticMarkup(h(ChoiceListSkeleton, { rows: 3 }))
     expect(cards(html)).toHaveLength(3)
     for (const card of cards(html)) {

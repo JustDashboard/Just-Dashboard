@@ -43,10 +43,12 @@ export function useChoicePress({
 /**
  * A `ChoiceRow`'s box inside its `PickSurface`: 56px at least, so with the
  * surface's 1px on each side every row of a list is 58px whether it has a
- * second line or not. Shared with `ChoiceListSkeleton`, which is the reason it
- * is a constant.
+ * second line or not. A phone sets the second line taller, so the padding
+ * gives way there. Shared with `ChoiceListSkeleton`, which is the reason it is
+ * a constant.
  */
-export const CHOICE_ROW_BOX = "flex min-h-14 min-w-0 rounded-[inherit] px-3 py-2.5"
+export const CHOICE_ROW_BOX =
+  "flex min-h-14 min-w-0 rounded-[inherit] px-3 py-2.5 phone-screen:py-2"
 
 /**
  * A row's name. One in mono (a store's, a variable's) is set at its own
