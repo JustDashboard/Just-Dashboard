@@ -134,7 +134,7 @@
   --island-bg-color: var(--glass-bar-solid);
   --shadow-island: var(--glass-lift);
   --border-radius-md: --theme(--radius-sm);
-  --border-radius-lg: --theme(--radius-lg);
+  --border-radius-lg: var(--radius);
   --color-surface-lowest: var(--surface-sunken);
   --color-surface-low: var(--glass-bar-solid);
   --color-surface-mid: var(--popover);

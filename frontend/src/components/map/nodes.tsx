@@ -278,7 +278,7 @@ export const EntryNode = memo(function EntryNode({ data }: FaceProps) {
     <div
       className={cn(
         shell(state, item.tone),
-        "flex items-center gap-3 rounded-l-[34px] rounded-r-xl pr-4 pl-3",
+        "flex items-center gap-3 rounded-l-[34px] rounded-r-[20px] pr-4 pl-3",
       )}
     >
       <Ports data={data} />

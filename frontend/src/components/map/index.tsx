@@ -158,7 +158,7 @@ export function MapSkeleton({ label = "Reading the server" }: { label?: string }
           ))}
         </div>
         <div className="relative min-h-0 overflow-hidden">
-          <Skeleton className="absolute top-[38%] left-[8%] h-16 w-56 rounded-l-full rounded-r-xl" />
+          <Skeleton className="absolute top-[38%] left-[8%] h-16 w-56 rounded-full" />
           <Skeleton className="absolute top-[34%] left-[38%] h-40 w-72 rounded-xl" />
           <Skeleton className="absolute top-[22%] right-[8%] h-24 w-56 rounded-xl" />
           <Skeleton className="absolute top-[52%] right-[8%] h-28 w-56 rounded-[50%/16px]" />
