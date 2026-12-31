@@ -68,7 +68,7 @@ export function definitionLine(
 ): string {
   return [
     PRIVACY_WORD[definition.privacy],
-    definition.needsInput && "asks for your account",
+    definition.needsInput && "needs an account",
     definition.language?.toLowerCase() !== "en-us" && definition.language,
   ]
     .filter(Boolean)

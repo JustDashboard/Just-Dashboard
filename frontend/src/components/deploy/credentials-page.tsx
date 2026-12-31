@@ -805,7 +805,7 @@ function CredentialCard({
       <Tag>{KIND_LABEL[credential.kind]}</Tag>
     )
   const shown = projects.slice(0, 3)
-  const phoneMarks = !wide && shown.length > 2
+  const phoneMarks = !wide && shown.length > 1
   const usage = usageLabel(projectsUsing(credential), reportsFor(credential))
   const lastUsed = (
     <span className={cn("shrink-0", !credential.lastUsedAt && "text-warning")}>

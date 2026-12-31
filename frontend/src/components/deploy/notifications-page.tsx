@@ -81,7 +81,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { latestAttempts, retryAttempt } from "@/components/alerts/delivery"
-import { ChannelGlyph, channelMark, mailProduct } from "@/components/deploy/vocabulary"
+import { ChannelGlyph, channelMark, hostOf, mailProduct } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { useBreakpoint } from "@/lib/breakpoints"
 
@@ -1241,7 +1241,11 @@ function ChannelCard({
       description={
         <>
           {wide && `${eventLabel(channel.events)} · `}
-          <span className="font-id">{channel.target || channel.url}</span>
+          {/* Where it posts, by host: the whole address is in the channel's sheet,
+              and a long one took the events' place on the line. */}
+          <span className="font-id" title={channel.target || channel.url}>
+            {hostOf(channel.target || channel.url) ?? (channel.target || channel.url)}
+          </span>
           {channel.via && ` · via ${channel.via}`}
         </>
       }

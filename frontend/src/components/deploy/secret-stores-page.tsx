@@ -16,7 +16,7 @@ import type {
   SecretStoreTest,
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { TextLink } from "@/components/inline-link"
 import { Panel, PanelBody } from "@/components/panel"
@@ -489,7 +489,6 @@ function StoreRow({
     // Shown as typed.
   }
   const where = storeWhere(store)
-  const access = store.allowPreviews ? " · previews too" : ""
   const state = <StoreStatus store={store} />
   return (
     <ChoiceRow
@@ -504,10 +503,13 @@ function StoreRow({
       disabled={!onEdit}
       description={
         <>
-          <span className="font-id" title={endpoint}>
+          <span
+            className={cn("font-id", !wide && "wrap-anywhere whitespace-normal")}
+            title={endpoint}
+          >
             {host}
           </span>
-          {wide && ` · ${where}${access}`}
+          {wide && ` · ${where}${store.allowPreviews ? " · previews too" : ""}`}
         </>
       }
       trailing={
@@ -528,10 +530,10 @@ function StoreRow({
     >
       {!wide && (
         <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
-          <span className="flex min-w-0 whitespace-nowrap">
-            <span className="truncate">{where}</span>
-            {access}
-          </span>
+          <FactLine>
+            <Fact>{where}</Fact>
+            {store.allowPreviews && <Fact>previews too</Fact>}
+          </FactLine>
           {/* Leave both press boxes clear of the menu when the count wraps. */}
           <div className="flex items-center justify-between gap-3 @max-3xs/choice:flex-wrap">
             {state}

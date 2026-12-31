@@ -283,6 +283,7 @@ function Lead({
             <Button
               size="sm"
               variant="ghost"
+              className="-mx-2.5"
               aria-expanded={showChecks}
               aria-controls={checks}
               onClick={() => setShowChecks(!showChecks)}
