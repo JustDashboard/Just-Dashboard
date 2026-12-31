@@ -29,6 +29,8 @@ import { usePhoneScreen } from "@/hooks/use-mobile"
 import { HubLinkProvider, useShellHub } from "@/hooks/use-hub-link"
 import { cn } from "@/lib/utils"
 import { signInAddress } from "@/lib/sign-in-return"
+import { readAhead } from "@/lib/read-ahead"
+import { watchLinkIntent } from "@/lib/routing/link-intent"
 import { waitingReason } from "@/lib/session-probe"
 import { ServerSwitcher } from "@/components/hub-link/server-switcher"
 import { focusHeading } from "@/hooks/use-focus-return"
@@ -73,7 +75,7 @@ function TabTitle() {
 }
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
-  const { status, loading, stalled, sessionEnded } = useAuth()
+  const { status, loading, stalled, sessionEnded, can } = useAuth()
   const router = useRouter()
 
   // Redirecting here is a convenience, not a security control: every API call
@@ -100,6 +102,9 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       )
     else if (onboarding) router.replace("/welcome")
   }, [loading, status, sessionEnded, onboarding, router])
+
+  // A page's first readings are asked for as its link is about to be pressed.
+  useEffect(() => watchLinkIntent(document, (href) => readAhead(href, can)), [can])
 
   if (loading || !status?.authenticated || onboarding)
     return <ShellSplash waiting={stalled === undefined ? undefined : waitingReason(stalled)} />

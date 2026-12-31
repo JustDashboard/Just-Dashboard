@@ -13,6 +13,7 @@
 
 import { answers } from "@/lib/answers"
 import { isTransient, retryAfterMs } from "@/lib/backoff"
+import { earlyReads } from "@/lib/early-reads"
 import { networkPendingHeaders } from "@/lib/network/pending"
 import { answerFromMemory, isRecalling } from "@/lib/recall"
 import {
@@ -234,6 +235,17 @@ const flights = createFlights(async (path, query: Query | undefined, signal) => 
   const res = await fetchResponse(path, { signal, headers }, query)
   return last && res.status === 304 ? last : arrivalOf(res)
 })
+
+// What the document asked for while this code was still on its way is read like any other.
+for (const [address, started] of earlyReads())
+  flights.adopt(
+    address,
+    started.then(async ([res, at]) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      heed(res)
+      return { answer: await arrivalOf(res), at }
+    }),
+  )
 
 export function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const read = (options.method ?? "GET") === "GET" && options.body === undefined
