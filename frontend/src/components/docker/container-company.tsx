@@ -29,7 +29,7 @@ import {
   statusWord,
 } from "@/components/docker/container-cells"
 import { companyOf } from "@/components/docker/container"
-import { BLED_LINES } from "@/components/docker/owned-row"
+import { BLED_CORNER, BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED, rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { BREAKPOINTS } from "@/lib/breakpoints"
@@ -229,6 +229,7 @@ function CompanyRow({
       className={cn(
         "flex min-w-0 items-center gap-3 py-2.5 transition-colors",
         ROW_BLEED,
+        BLED_CORNER,
         self ? rowChosen : "cursor-pointer hover:bg-row-hover",
         arrived && "animate-rise",
       )}

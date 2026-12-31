@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 import { NETS, NETWORKS, mockNetworks, user } from "./docker-networks-fixture"
 import { risen } from "./risen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
@@ -426,20 +426,28 @@ test("on a phone both lists read down the row and nothing scrolls sideways", asy
   }
 
   // A network with traffic, one with none and one with nothing on it are one
-  // height, and so is every container, on one network or on two.
+  // height. A container is as tall as the networks it is on, so its state and
+  // its rates move nothing: running or stopped, one height for one network and
+  // one for two, and no room held in the first for the second.
   await expect(networks.getByText(/↓ .*\/s/).first()).toBeVisible({ timeout: 10_000 })
-  for (const list of [networks, containers]) {
-    const boxes = await list.getByRole("listitem").evaluateAll((all) =>
-      all
-        .filter((item) => item.parentElement?.getAttribute("aria-label"))
-        .map((item) => {
-          const box = item.getBoundingClientRect()
-          return { y: box.y, height: box.height }
-        }),
+  const heights = (list: Locator) =>
+    list.locator(":scope > li").evaluateAll((all) =>
+      all.map((item) => ({
+        lines: item.querySelectorAll("li").length,
+        height: Math.round(item.getBoundingClientRect().height),
+      })),
     )
-    expect(boxes.length).toBeGreaterThan(10)
-    expect(new Set(boxes.map((box) => Math.round(box.height))).size).toBe(1)
-  }
+  const networkRows = await heights(networks)
+  expect(networkRows.length).toBeGreaterThan(10)
+  expect(new Set(networkRows.map((row) => row.height)).size).toBe(1)
+  const containerRows = await heights(containers)
+  expect(containerRows.length).toBeGreaterThan(10)
+  const of = (lines: number) => [
+    ...new Set(containerRows.filter((row) => row.lines === lines).map((row) => row.height)),
+  ]
+  expect(of(1)).toHaveLength(1)
+  expect(of(2)).toHaveLength(1)
+  expect(of(2)[0] - of(1)[0]).toBeLessThanOrEqual(24)
 
   // A row opens the network's page.
   await networks.getByRole("link", { name: "shop_backend", exact: true }).click()
