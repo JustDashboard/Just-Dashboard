@@ -273,6 +273,12 @@ export const usage = (name: string) => ({
   empty: false,
 })
 
+/** What Packages reads, by path: for a fixture that walks it among other pages. */
+export const packageReads: Record<string, unknown> = {
+  "/packages/": inventory,
+  "/packages/updates": report,
+}
+
 async function json(route: Route, body: unknown) {
   await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
 }
@@ -285,8 +291,7 @@ export async function mockHost(page: Page) {
     if (path === "/auth/session") return json(route, user)
     if (path === "/updates/self") return json(route, { current: "0.6.7", latest: "0.6.7" })
     if (path === "/system/host") return json(route, host)
-    if (path === "/packages/") return json(route, inventory)
-    if (path === "/packages/updates") return json(route, report)
+    if (path in packageReads) return json(route, packageReads[path])
     if (path === "/packages/search") return json(route, search)
     if (path === "/packages/install" && method === "POST") {
       return json(route, {
