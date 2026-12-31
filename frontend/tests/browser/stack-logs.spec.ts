@@ -92,13 +92,16 @@ test.describe("stack logs on a touch phone", () => {
     const level = output.getByRole("group", { name: "Levels" }).getByRole("button")
     await expectPressBox(level)
     await expectPressBox(timeline)
-    // The top pixel of the disclosure also lay inside the chip above it.
+    // The top pixel of Timeline also lay inside the chip above it.
     const chip = (await level.boundingBox())!
     const edge = (await timeline.boundingBox())!
     await page.touchscreen.tap(chip.x + chip.width / 2, Math.ceil(edge.y))
-    await expect(timeline).toHaveAttribute("aria-expanded", "true")
+    // A pane this short gives the chart a screen of its own, and the way back.
+    const chart = page.getByRole("dialog", { name: "Timeline" })
+    await expect(chart.getByRole("group", { name: "Matches over time" })).toBeVisible()
+    await chart.getByRole("button", { name: "Close" }).tap()
+    await expect(chart).toHaveCount(0)
     await expect(level).toHaveAttribute("aria-pressed", "false")
-    await expect(output.getByRole("group", { name: "Matches over time" })).toBeVisible()
     await lines.scrollIntoViewIfNeeded()
     await expect(lines).toBeInViewport()
     await expect(bar).toBeInViewport()

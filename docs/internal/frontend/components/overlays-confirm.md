@@ -87,6 +87,8 @@ Below `sm` or with a coarse pointer, `usePhoneOverlay(open, onBack, body?)` trac
 viewport and its offset. Attach its ref to the portalled surface. Inset surfaces use
 `--overlay-top` and `--overlay-height` to clear the safe edges and the keyboard. Pass the form
 body's ref so only that region scrolls to uncover a focused field after a resize or validation.
+The whole `Field` comes into view with its input (`data-slot="field"`): its label, and the hint or
+error under it. Where that does not fit above the keyboard the last lines go first, then the label.
 The title and commands stay put while a field fits between them. Below 18rem of form
 width both strips use compact spacing. If less than the larger of 72px and 3.5rem is
 left for the body, the whole form scrolls as one, including the commands. This keeps

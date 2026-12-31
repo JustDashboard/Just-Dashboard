@@ -2667,6 +2667,10 @@ test("on a phone the diagram and its inspector are two panes of one frame", asyn
   await showPane(page, "Tables")
   await expect(inspector).toBeVisible()
   await expect(page.locator(".react-flow")).toBeHidden()
+  // React Flow writes `visibility: visible` on each node it has measured,
+  // which shows through a canvas that is only hidden itself.
+  await expect(tableNode(page, "public.orders")).toBeAttached()
+  await expect(tableNode(page, "public.orders")).toBeHidden()
   // It had 42% of what the canvas had; it has the pane now.
   const panel = (await inspector.boundingBox())!
   expect(panel.height).toBeGreaterThan(500)

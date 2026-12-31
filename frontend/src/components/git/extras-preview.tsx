@@ -125,6 +125,7 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
               <RepositoryEntry
                 key={r.path}
                 name={r.path}
+                className="px-3"
                 actions={
                   (r.initialized || actions.length > 0) && (
                     <>

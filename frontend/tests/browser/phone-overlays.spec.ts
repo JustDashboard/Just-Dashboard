@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockCommandSearch } from "./command-search-fixture"
 import { mockContainerPage, N8N } from "./container-page-fixture"
 import { mockProject } from "./deploy-fixture"
+import { mockNetwork } from "./network-fixture"
+import { overrides as gatewayOverrides } from "./network-gateway-fixture"
 import { mockProxy } from "./proxy-fixtures"
 import { home, mockViewing, openFolder, text } from "./files-viewing-fixture"
 import { expectPressBox } from "./press-box"
@@ -88,6 +90,53 @@ test("the keyboard and rotation keep the whole variable field and its commands r
   await expect(editor).toHaveCount(0)
   await page.getByRole("button", { name: "Add variable" }).tap()
   await expect(value).toHaveValue("")
+})
+
+test("a field above the keyboard keeps its label, and what is wrong with it", async ({ page }) => {
+  await mockNetwork(page, [], { overrides: gatewayOverrides })
+  const wrong = "203.0.113.0/40 is not a network: the prefix is 0 to 32."
+  await page.route("**/api/v1/network/gateway/forwards", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 400,
+          json: { error: { code: "bad_request", message: wrong, field: "sources" } },
+        })
+      : route.fallback(),
+  )
+  await page.goto("/network/gateway")
+  await page.getByRole("button", { name: "Forward a port" }).first().tap()
+  const sheet = page.getByRole("dialog")
+  await sheet.getByLabel("Name").fill("Grafana")
+  await sheet.getByLabel("Public port").fill("3000")
+  await sheet.getByLabel("Target address").fill("10.0.4.12")
+  const sources = sheet.getByLabel("Allowed sources")
+  await sources.fill("203.0.113.0/40")
+  await sheet.getByRole("button", { name: "Forward port" }).tap()
+  const refusal = sheet.getByRole("alert").filter({ hasText: wrong })
+  await expect(refusal).toBeVisible()
+
+  // The keyboard rises over the form with the refused field already chosen.
+  await sources.focus()
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!
+    Object.defineProperty(viewport, "height", { configurable: true, value: 375 })
+    viewport.dispatchEvent(new Event("resize"))
+  })
+  await expectPhoneScreen(sheet, "task", 390, 375)
+  await expectUsable(sources)
+  for (const part of [sheet.getByText("Allowed sources", { exact: true }), refusal])
+    await expect(part).toBeInViewport({ ratio: 1 })
+
+  // The next field up is only just in view, its label scrolled out over it.
+  const port = sheet.getByLabel("Target port")
+  await port.evaluate((el) => {
+    let body = el.parentElement!
+    while (!/auto|scroll/.test(getComputedStyle(body).overflowY)) body = body.parentElement!
+    body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 1
+    el.focus({ preventScroll: true })
+  })
+  await expectUsable(port)
+  await expect(sheet.getByText("Target port", { exact: true })).toBeInViewport({ ratio: 1 })
 })
 
 test("the variable editor keeps a field usable above a short keyboard at double text", async ({

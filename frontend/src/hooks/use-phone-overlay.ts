@@ -145,13 +145,27 @@ function reveal(body: HTMLElement) {
   if (!field || field === body || !body.contains(field)) return
   const top = body.getBoundingClientRect().top + body.clientTop
   const bottom = top + body.clientHeight
-  const group = field.closest('[data-slot="input-group"]')?.getBoundingClientRect()
-  const input =
-    group && group.height + 8 <= body.clientHeight ? group : field.getBoundingClientRect()
+  const input = field.getBoundingClientRect()
   // Move just the form, leaving the page and the caret inside a tall editor alone.
   if (!input.height || input.height > body.clientHeight) return
-  if (input.bottom > bottom) body.scrollTop += input.bottom - bottom + 4
-  else if (input.top < top) body.scrollTop -= top - input.top + 4
+  const box = (field.closest('[data-slot="input-group"]') ?? field).getBoundingClientRect()
+  const asked = field.closest('[data-slot="field"]')?.getBoundingClientRect()
+  // An input alone above the keyboard says neither what it asks for nor what
+  // is wrong with the answer. Show the field whole, then without its last
+  // lines, then the box, then the input: the most that fits.
+  const spans = asked
+    ? [
+        [asked.top, asked.bottom],
+        [asked.top, box.bottom],
+        [box.top, box.bottom],
+      ]
+    : [[box.top, box.bottom]]
+  const [from, to] = spans.find(([a, b]) => b - a + 8 <= body.clientHeight) ?? [
+    input.top,
+    input.bottom,
+  ]
+  if (to > bottom) body.scrollTop += to - bottom + 4
+  else if (from < top) body.scrollTop -= top - from + 4
 }
 
 /**

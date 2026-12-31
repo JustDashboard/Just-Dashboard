@@ -242,8 +242,9 @@ export function ContainerEvents({
       </div>
 
       {/* Drawn while the feed is read too, so the list above it does not
-          lose its foot when the answer lands. */}
-      <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2">
+          lose its foot when the answer lands. Taller under a finger, to hold
+          the help's 44px press box. */}
+      <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2 pointer-coarse:py-3.5">
         {feed.error || !data?.listening ? (
           <Status
             tone="notice"
