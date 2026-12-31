@@ -214,7 +214,9 @@ export function CronJobPage() {
           onEdit: () => setEditing(job),
           onRemoved: () => router.push("/processes/scheduled"),
         }),
-      })
+        // The page's one command is Edit, or Enable while the line is off:
+        // switching a job off is never what the page asks for.
+      }).map((verb) => (verb.key === "toggle" && !job.disabled ? { ...verb, inline: false } : verb))
   const quiet = job.disabled ? "switched off" : skipped ? "left to systemd" : undefined
 
   return (
@@ -406,7 +408,7 @@ function TimerLine({
               runs{" "}
               <Link
                 href={`/processes/services/${encodeURIComponent(timer.activates)}`}
-                className="font-id hover:underline"
+                className="hover:underline"
               >
                 {timer.activates}
               </Link>

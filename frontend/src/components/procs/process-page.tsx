@@ -5,7 +5,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowUpRight, Cpu, Logs } from "@/components/icons"
+import { Cpu, Logs } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
@@ -367,7 +367,6 @@ function ProcessIdentity({
         <span className="truncate">
           {managerName(row.manager)} · {ownerName(row)}
         </span>
-        <ArrowUpRight aria-hidden className="size-3 shrink-0" />
       </Link>
     </Fact>
   ) : (

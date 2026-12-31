@@ -29,7 +29,7 @@ import { IconAction } from "@/components/icon-action"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Notice } from "@/components/state"
@@ -605,15 +605,17 @@ function ServiceWhere({
   })
 
   return (
-    <Neighbours
-      title="Where it runs"
-      left={{
-        title: "Before it",
-        nodes: left,
-        empty: "Started by hand: no timer, socket or target starts it",
-      }}
-      right={{ title: "What it runs", nodes: right, empty: null }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it runs"
+        left={{
+          title: "Before it",
+          nodes: left,
+          empty: "Started by hand: no timer, socket or target starts it",
+        }}
+        right={{ title: "What it runs", nodes: right, empty: null }}
+      />
+    </Panel>
   )
 }
 

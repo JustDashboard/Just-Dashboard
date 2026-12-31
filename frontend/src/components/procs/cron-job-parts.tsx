@@ -16,12 +16,12 @@ import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-lo
 import { Detail, DetailList } from "@/components/detail-list"
 import { Well } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
+import { Section } from "@/components/section"
 import { EmptyNote, Notice } from "@/components/state"
 import { KIND } from "@/components/procs/schedule-band"
 import { timerHref } from "@/components/procs/schedule-links"
 import {
   ScheduleSummary,
-  SheetSection,
   WeekStrip,
   ScheduleInstant,
   WhenItRuns,
@@ -107,9 +107,8 @@ export function CronJobOverview({
   ) : undefined
 
   return (
-    <div className="flex animate-rise flex-col pb-2">
+    <div className="flex animate-rise flex-col gap-8 pb-6">
       <ScheduleSummary
-        flush
         sentence={reboot ? "Every time the server starts" : describeCron(job.schedule)}
         expression={job.schedule}
         facts={[clock ? `${clock} time` : "Browser time (server time zone unknown)"]}
@@ -164,8 +163,7 @@ export function CronJobOverview({
       )}
 
       {!reboot && (
-        <SheetSection
-          flush
+        <Section
           title="When it runs"
           actions={
             quiet && <span className="text-hint text-muted-foreground">if it were running</span>
@@ -188,11 +186,10 @@ export function CronJobOverview({
               />
             }
           />
-        </SheetSection>
+        </Section>
       )}
 
-      <SheetSection
-        flush
+      <Section
         title="Command"
         actions={
           <IconAction
@@ -209,9 +206,9 @@ export function CronJobOverview({
         {job.comment && cronLineName(job) !== job.comment && (
           <p className="mt-2 text-hint text-muted-foreground"># {job.comment}</p>
         )}
-      </SheetSection>
+      </Section>
 
-      <SheetSection flush title="Details">
+      <Section title="Details">
         <DetailList className="gap-y-2.5">
           <Detail label="Defined in">
             {source ? (
@@ -230,7 +227,7 @@ export function CronJobOverview({
             <span className="font-id">{cronProgram(job.command).name}</span>
           </Detail>
         </DetailList>
-      </SheetSection>
+      </Section>
     </div>
   )
 }

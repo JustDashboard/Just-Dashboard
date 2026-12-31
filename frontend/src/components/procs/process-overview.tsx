@@ -14,7 +14,7 @@ import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Explain } from "@/components/explain"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import {
   ProductGlyph,
   hasProductLogo,
@@ -424,15 +424,17 @@ function ProcessWhere({ process: row, gone, tree, inspect, onOpen, onTab }: Over
   }, [children, row, live, inspect, onOpen, onTab])
 
   return (
-    <Neighbours
-      title="Where it runs"
-      left={{ title: "Above it", nodes: above, empty: "Reading its parents…" }}
-      right={{
-        title: "Below and around it",
-        nodes: below,
-        empty: "Nothing: it has started no process and listens on no port",
-      }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it runs"
+        left={{ title: "Above it", nodes: above, empty: "Reading its parents…" }}
+        right={{
+          title: "Below and around it",
+          nodes: below,
+          empty: "Nothing: it has started no process and listens on no port",
+        }}
+      />
+    </Panel>
   )
 }
 

@@ -199,7 +199,7 @@ export function ActivityPicture({
             </span>
           )
         )}
-        <span className="ml-auto max-w-full min-w-0">
+        <span className="max-w-full min-w-0 sm:ml-auto">
           {recording ? (
             <RangePicker controls={rangeControls(range, onRange)} ranges={ACTIVITY_RANGES} />
           ) : (

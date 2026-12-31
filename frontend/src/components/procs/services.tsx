@@ -520,7 +520,7 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
           <TableHeader className={stickyTableHeader}>
             <TableRow>
               <TableHead>Service</TableHead>
-              <TableHead className="w-52">State</TableHead>
+              <TableHead className="w-60">State</TableHead>
               <TableHead className="w-28">Startup</TableHead>
               <TableHead className="w-32 text-right">CPU</TableHead>
               <TableHead className="w-36 text-right">Memory</TableHead>
@@ -734,36 +734,35 @@ function UnitState({
   const tone = unitTone(unit)
   const word = unitStateWord(unit)
   const restarts = unit.restarts ?? 0
-  let since: React.ReactNode = null
+  // What the state is about, and one fact more: a line that never wraps, so
+  // a row keeps its height in every state and says the whole of it on hover.
+  let said = ""
+  let more = ""
   if (bucket === "active" && unit.activeSince) {
-    since = (
-      <>
-        up {duration(now / 1000 - unit.activeSince)}
-        {restarts > 0 && (
-          <span className={cn(restarts >= 3 && "text-warning")}>
-            {" "}
-            · {plural(restarts, "restart")}
-          </span>
-        )}
-      </>
-    )
+    said = `up ${duration(now / 1000 - unit.activeSince)}`
+    if (restarts > 0) more = plural(restarts, "restart")
   } else if (bucket === "failed") {
-    since = (
-      <span className="text-destructive">
-        {failureWords(unit)}
-        {unit.changedAt ? ` · ${ago(unit.changedAt, now)}` : ""}
-      </span>
-    )
+    said = failureWords(unit)
+    if (unit.changedAt) more = ago(unit.changedAt, now)
+  } else if (bucket === "changing" && unit.subState === "auto-restart") {
+    said = "systemd retry"
+    more = `${plural(restarts, "restart")} so far`
   } else if (bucket === "changing") {
-    since =
-      unit.subState === "auto-restart"
-        ? `systemd retry · ${plural(restarts, "restart")} so far`
-        : unit.changedAt
-          ? `since ${ago(unit.changedAt, now)}`
-          : null
+    if (unit.changedAt) said = `since ${ago(unit.changedAt, now)}`
   } else if (unit.changedAt && unit.result) {
-    since = `${unit.type === "oneshot" && unit.result === "success" ? "finished" : "stopped"} ${ago(unit.changedAt, now)}`
+    said = `${unit.type === "oneshot" && unit.result === "success" ? "finished" : "stopped"} ${ago(unit.changedAt, now)}`
   }
+  const since = said && (
+    <span className={cn(bucket === "failed" && "text-destructive")}>
+      {said}
+      {more && (
+        <span className={cn(bucket === "active" && restarts >= 3 && "text-warning")}>
+          {" "}
+          · {more}
+        </span>
+      )}
+    </span>
+  )
 
   const status = busy ? (
     <PendingStatus verb={busy} />
@@ -787,7 +786,10 @@ function UnitState({
     <div className="min-w-0">
       {status}
       {since && (
-        <p className="numeric text-hint wrap-anywhere whitespace-normal text-muted-foreground">
+        <p
+          className="numeric truncate text-hint text-muted-foreground"
+          title={more ? `${said} · ${more}` : said}
+        >
           {since}
         </p>
       )}

@@ -5,7 +5,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { ArrowUpRight, Servers } from "@/components/icons"
+import { Servers } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
@@ -477,10 +477,9 @@ function ServiceIdentity({
             <Fact>
               <Link
                 href={`/processes/${unit.mainPid}`}
-                className="numeric inline-flex items-center gap-1 rounded-sm text-foreground focus-ring hover:underline"
+                className="numeric rounded-sm text-foreground focus-ring hover:underline"
               >
                 main PID {unit.mainPid}
-                <ArrowUpRight aria-hidden className="size-3" />
               </Link>
             </Fact>
           ) : null}

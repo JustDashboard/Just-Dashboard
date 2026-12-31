@@ -517,7 +517,8 @@ function CronJobRow({
       <TableCell className="hidden whitespace-normal @4xl/schedules:table-cell">
         <ScheduleCell schedule={job.schedule} dim={job.disabled} />
       </TableCell>
-      <TableCell className="hidden @2xl/schedules:table-cell">
+      {/* A narrow row has the actions' line for it, where a timer has its state. */}
+      <TableCell className="@max-lg/schedules:self-center @max-lg/schedules:pr-0 @max-lg/schedules:pl-[1.25rem] @lg/schedules:hidden @2xl/schedules:table-cell">
         {job.disabled ? (
           <Status state="inactive" label="switched off" />
         ) : next ? (
