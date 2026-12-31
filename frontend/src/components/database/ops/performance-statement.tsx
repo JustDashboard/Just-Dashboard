@@ -19,7 +19,7 @@ import { compactCount, percent, plural, relativeTime } from "@/lib/format"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
-import { ReadingLine, ReadingMark } from "@/components/reading-line"
+import { ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { StaleNotice } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -376,7 +376,7 @@ function Figures({ statement, since }: { statement: DbStatement; since?: string 
   return (
     // Only split the figures when each reading has room for its full value.
     <div className="@container" data-slot="statement-figures">
-      <div className="-mx-2 grid min-w-0 gap-x-6 @5xl:grid-cols-2">
+      <ReadingLines className="xl:grid-cols-1 @5xl:grid-cols-2">
         <ReadingLine
           mark={<ReadingMark hue="var(--chart-1)" glyph={Stopwatch} />}
           name="Time"
@@ -420,7 +420,7 @@ function Figures({ statement, since }: { statement: DbStatement; since?: string 
             </span>
           </ReadingLine>
         )}
-      </div>
+      </ReadingLines>
     </div>
   )
 }

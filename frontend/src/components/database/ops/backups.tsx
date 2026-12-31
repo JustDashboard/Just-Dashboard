@@ -606,9 +606,9 @@ export function Backups() {
 
 /**
  * The list before it has come, in the shape it will have: the framed table's
- * head and four lines, or four cards where there is no room for columns. It
- * was rows on hairlines, a different height from the table that took their
- * place, so everything under the dumps moved when they landed.
+ * head and four lines, or a group of four rows where there is no room for
+ * columns. A different height from what takes its place would move everything
+ * under the dumps when they land.
  */
 function DumpsSilhouette({ table }: { table: boolean }) {
   const rows = [0, 1, 2, 3]

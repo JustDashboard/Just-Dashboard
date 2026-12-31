@@ -152,7 +152,7 @@ function compareScores(a: readonly number[], b: readonly number[]): number {
  * is wired to while the inspector names each link and opens the other end.
  *
  * On a phone the canvas is one of three panes: the rail of databases and the
- * inspector are the other two, and a bar at the foot picks which is shown.
+ * inspector are the other two, and the switcher over them picks which is shown.
  * It was the canvas alone there, with no way to the list or to a link's name.
  *
  * Its lines say what the old picture's did: one with sessions open on it

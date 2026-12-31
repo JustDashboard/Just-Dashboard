@@ -6,7 +6,7 @@ import { Stale } from "@/components/stale"
 import { Skeleton } from "@/components/ui/skeleton"
 
 /**
- * One block of a database's home: a title, a hairline, what was read.
+ * One block of a database's home: a title over what was read.
  *
  * Every block on the page is plain (§2) — the gap between two of them is what
  * separates them — and every one answers the same three questions the same
@@ -70,7 +70,7 @@ function Bone({ width }: { width: string }) {
   return <Skeleton className="inline-block h-[0.7em] max-w-full align-middle" style={{ width }} />
 }
 
-/** A list of facts that has not arrived: names down one side, values beside them, a rule under each. */
+/** A list of facts that has not arrived: names down one side, values beside them, a hairline between two. */
 export function FactsSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
   return (
     <div className={cn("flex flex-col", className)} aria-hidden>

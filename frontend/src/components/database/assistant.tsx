@@ -116,7 +116,7 @@ export function DatabaseAssistant() {
   const suggestions = useMemo(() => databaseSuggestions(engine), [engine])
   const { nouns } = engine
   return (
-    // The conversation is the page's ground from the strip's hairline to the foot
+    // The conversation is the page's ground from under the strip to the foot
     // of the window, as a deployment's is under its header.
     <SectionFrame section="assistant" className="gap-0 py-0 md:gap-0 md:py-0">
       <SubjectAssistant

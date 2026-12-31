@@ -8,6 +8,7 @@ import { Archive, Cpu, File, Globe, LockClosed, Plus } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { bytes, compactCount, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { GROUP } from "@/components/panel"
 import { cn } from "@/lib/utils"
 import type { Container, DbAccess, DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
@@ -69,7 +70,7 @@ export function ServerLines({
 }) {
   const { engine } = useDatabase()
   return (
-    <div data-slot="server-lines" className="-my-2 flex min-w-0 flex-col">
+    <div data-slot="server-lines" className={cn(GROUP, "flex min-w-0 flex-col px-5 py-2")}>
       <RunsAs uptimeSeconds={answering ? uptimeSeconds : undefined} />
       {engine.can("server") && <ReachableFrom />}
       {backups && <BackupsLine backups={backups} answering={answering} />}
