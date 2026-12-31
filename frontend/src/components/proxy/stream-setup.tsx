@@ -526,6 +526,14 @@ function ConnectSheet({
           </span>
           <Button
             size="sm"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
             onClick={connect}
             disabled={blocked || busy || plan.loading}
             pending={busy}
