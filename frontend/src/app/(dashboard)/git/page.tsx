@@ -70,13 +70,13 @@ function matchesPull(pull: GitPullRequest, needle: string): boolean {
  * identity a repository is cloned through. A host that is no product's gets
  * nothing here and its name in the rule's detail instead.
  */
-function ShelfMark({ shelf }: { shelf: RepoShelf }) {
-  if (!shelf.host) return null
+function shelfMark(shelf: RepoShelf) {
+  if (!shelf.host) return undefined
   if (shelf.host === "github.com" && shelf.owner) {
     return <ForgeFace login={shelf.owner} provider="github" size="xs" />
   }
   const product = hostProduct(shelf.host)
-  return product ? <ProductGlyph id={product} /> : null
+  return product ? <ProductGlyph id={product} /> : undefined
 }
 
 /** What the checkouts wait for, worst first, as the page's one state. */
@@ -468,7 +468,7 @@ export default function GitPage() {
                     <GroupRule
                       label={shelf.label}
                       count={shelf.repos.length}
-                      leading={<ShelfMark shelf={shelf} />}
+                      leading={shelfMark(shelf)}
                       // The host is said once: by the picture or the mark
                       // where it is a product's, in words where it is not.
                       detail={
