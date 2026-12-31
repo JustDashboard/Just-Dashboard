@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
@@ -308,8 +309,10 @@ type GitRevisionResolver interface {
 type GitWatchDispatch func(context.Context, GitWatchTarget, string, string, []string) (*EngineRun, error)
 
 type GitWatcher struct {
-	store    *OrchestrationStore
-	sources  GitRevisionResolver
+	store   *OrchestrationStore
+	sources GitRevisionResolver
+	// refs is what a running watch reads branches with (git_ref_reader.go).
+	refs     atomic.Pointer[gitRefReader]
 	dispatch GitWatchDispatch
 	cancel   context.CancelFunc
 	done     chan struct{}
@@ -327,6 +330,7 @@ func (w *GitWatcher) Start(ctx context.Context) {
 	}
 	ctx, w.cancel = context.WithCancel(ctx)
 	w.done = make(chan struct{})
+	w.refs.Store(newGitRefReader())
 	safego.Go(ctx, w.log, "git branch watch", func(ctx context.Context) {
 		// A watch that cannot read its targets or write its cursor deploys
 		// nothing and used to say nothing: the first failure, a changed one
@@ -352,6 +356,16 @@ func (w *GitWatcher) Stop() {
 	w.cancel()
 	<-w.done
 	w.cancel = nil
+}
+
+// revisions is where the watch asks a remote for its branch.
+func (w *GitWatcher) revisions() GitRevisionResolver {
+	if host, ok := w.sources.(*HostSourceAnalyzer); ok {
+		if refs := w.refs.Load(); refs != nil {
+			return directRevisions{HostSourceAnalyzer: host, refs: refs}
+		}
+	}
+	return w.sources
 }
 
 // Only the ls-remote observation is common to environments. Each still
@@ -511,14 +525,19 @@ func (w *GitWatcher) EvaluateWebhook(ctx context.Context, projectID, environment
 }
 
 func (w *GitWatcher) evaluate(ctx context.Context, target GitWatchTarget, expectedRevision string, pass *gitWatchPass) (*GitDeploymentDecision, error) {
-	_, err := w.store.db.ExecContext(ctx, `INSERT INTO deploy_git_watches(environment_id,source_key,revision)
-		VALUES(?,?,?) ON CONFLICT(environment_id) DO UPDATE SET source_key=excluded.source_key,
-		revision=excluded.revision,generation=generation+1,run_id=0,status='watching',checked_at=0,reason='',policy_key=''
-		WHERE deploy_git_watches.source_key <> excluded.source_key`, target.EnvironmentID, target.SourceKey, target.BaselineRevision)
-	if err != nil {
-		return nil, err
-	}
 	cursor, err := w.store.gitWatchCursor(ctx, target.EnvironmentID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && cursor.SourceKey != target.SourceKey) {
+		// Asked for only when there is something to write: this runs every
+		// few seconds, and a statement that writes nothing still takes the
+		// write lock.
+		if _, err := w.store.db.ExecContext(ctx, `INSERT INTO deploy_git_watches(environment_id,source_key,revision)
+			VALUES(?,?,?) ON CONFLICT(environment_id) DO UPDATE SET source_key=excluded.source_key,
+			revision=excluded.revision,generation=generation+1,run_id=0,status='watching',checked_at=0,reason='',policy_key=''
+			WHERE deploy_git_watches.source_key <> excluded.source_key`, target.EnvironmentID, target.SourceKey, target.BaselineRevision); err != nil {
+			return nil, err
+		}
+		cursor, err = w.store.gitWatchCursor(ctx, target.EnvironmentID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -551,7 +570,7 @@ func (w *GitWatcher) evaluate(ctx context.Context, target GitWatchTarget, expect
 	if !sameInputs {
 		pass = nil
 	}
-	revision, resolveErr := pass.resolve(ctx, w.sources, target.Source, cursor)
+	revision, resolveErr := pass.resolve(ctx, w.revisions(), target.Source, cursor)
 	if resolveErr != nil || !validGitObjectID(revision) {
 		d.Reason, d.unavailable = gitWatchReason(resolveErr), true
 		return d, nil
@@ -609,6 +628,18 @@ func (w *GitWatcher) evaluate(ctx context.Context, target GitWatchTarget, expect
 	return d, nil
 }
 
+// gitWatchNotedEvery is how old, in seconds, the record of a check that found
+// nothing new may get before another is written. GitWatchStatus calls a check
+// stale after thirty.
+const gitWatchNotedEvery = 15
+
+// settled says the cursor already holds everything this decision would write,
+// the moment of the check aside.
+func (d *GitDeploymentDecision) settled(status, revision, reason string) bool {
+	return d.cursor.Status == status && d.cursor.Revision == revision && d.cursor.Reason == reason && d.cursor.RunID == d.RunID &&
+		d.cursor.PolicyKey == d.Target.PolicyKey && d.cursor.BaselineRevision == d.Target.BaselineRevision
+}
+
 func (w *GitWatcher) RecordDecision(ctx context.Context, d *GitDeploymentDecision, dispatchErr error) error {
 	if d == nil || !d.record {
 		return nil
@@ -620,9 +651,20 @@ func (w *GitWatcher) RecordDecision(ctx context.Context, d *GitDeploymentDecisio
 			reason = "enqueue_failed"
 		}
 	}
+	now := w.store.now().UTC().Unix()
+	if d.settled(status, revision, reason) {
+		if now >= d.cursor.CheckedAt && now-d.cursor.CheckedAt < gitWatchNotedEvery {
+			return nil
+		}
+		// When it was last looked at is all there is to write, and a power
+		// cut may have it.
+		_, err := w.store.st.Bulk().ExecContext(ctx, `UPDATE deploy_git_watches SET checked_at=? WHERE environment_id=? AND source_key=? AND generation=?`,
+			now, d.Target.EnvironmentID, d.Target.SourceKey, d.cursor.Generation)
+		return err
+	}
 	_, err := w.store.db.ExecContext(ctx, `UPDATE deploy_git_watches
 		SET revision=?,generation=generation+CASE WHEN revision<>? OR policy_key<>? OR baseline_revision<>? THEN 1 ELSE 0 END,run_id=?,status=?,reason=?,policy_key=?,baseline_revision=?,checked_at=?
 		WHERE environment_id=? AND source_key=? AND generation=?`, revision, revision, d.Target.PolicyKey, d.Target.BaselineRevision, d.RunID, status, reason, d.Target.PolicyKey,
-		d.Target.BaselineRevision, w.store.now().UTC().Unix(), d.Target.EnvironmentID, d.Target.SourceKey, d.cursor.Generation)
+		d.Target.BaselineRevision, now, d.Target.EnvironmentID, d.Target.SourceKey, d.cursor.Generation)
 	return err
 }

@@ -422,3 +422,48 @@ func TestGitWatcherDoesNotQueueABorrowedHeadAfterANewerManualDeploy(t *testing.T
 		t.Fatalf("cursor=%+v, err=%v, want the manual deploy of C", cursor, err)
 	}
 }
+
+// A pass over an unmoved branch wrote and synced a row every five seconds
+// for each environment. The check is still made; its time is written while a
+// reader would otherwise take it for a check that stopped.
+func TestAnUnmovedBranchIsNotedEveryFewPasses(t *testing.T) {
+	f, resolver, watcher := gitWatchFixture(t)
+	ctx := context.Background()
+	enqueueGitFixture(t, f, strings.Repeat("a", 40), TriggerManual)
+	resolver.revision = strings.Repeat("a", 40)
+	at := time.Now().UTC().Truncate(time.Second)
+	f.runs.now = func() time.Time { return at }
+	checked := func() int64 {
+		t.Helper()
+		if err := watcher.poll(ctx); err != nil {
+			t.Fatal(err)
+		}
+		cursor, err := f.runs.gitWatchCursor(ctx, f.envID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cursor.CheckedAt
+	}
+	checked()
+	first := checked()
+	if first != at.Unix() {
+		t.Fatalf("checked at %d, want %d", first, at.Unix())
+	}
+	at = at.Add(GitWatchInterval)
+	if got := checked(); got != first {
+		t.Fatalf("five seconds later the row was written again: %d", got)
+	}
+	at = at.Add(2 * GitWatchInterval)
+	if got := checked(); got != at.Unix() {
+		t.Fatalf("fifteen seconds later the check was noted at %d, want %d", got, at.Unix())
+	}
+	at = at.Add(GitWatchInterval)
+	resolver.err = errors.New("the host is down")
+	if got := checked(); got != at.Unix() {
+		t.Fatalf("a check that failed was noted at %d, want at once", got)
+	}
+	status, err := f.runs.GitWatchStatus(ctx, f.projectID, f.envID)
+	if err != nil || status.Status != "unavailable" {
+		t.Fatalf("status %+v, %v", status, err)
+	}
+}
