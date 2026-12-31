@@ -385,9 +385,10 @@ export function FilterBar({
                 </>
               )}
               {windowed && (
+                // Grey: the page this log is on has its own blue command, and Return
+                // runs the search as well.
                 <InputGroupButton
                   type="submit"
-                  variant="default"
                   pending={searching}
                   className="gap-1.5 px-3 font-medium pointer-coarse:min-w-11"
                 >

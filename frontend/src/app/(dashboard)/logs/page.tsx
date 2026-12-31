@@ -600,10 +600,9 @@ function LogsScreen() {
         {identity && <div className={cn("contents", layout.log)}>{identity}</div>}
 
         {/* The whole workbench is one group. The rail and the lines are
-          parted by a hairline rather than by a gutter: two groups with a gap
-          between them read as two boxes floating on the page, and the screen
-          is one working surface. A phone draws no group: its one pane runs to
-          the window's edges. */}
+          parted by a hairline: with a gap between them they read as two
+          boxes floating on the page, and the screen is one working surface.
+          On a phone the one pane runs to the window's edges. */}
         <div style={{ "--jd-rail": `${railPx}px` } as React.CSSProperties} className={layout.frame}>
           {layout.measure}
           {(showRail || phonePane === "sources") && (
