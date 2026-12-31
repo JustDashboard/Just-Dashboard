@@ -304,8 +304,8 @@ function ProjectLine({
   const nameRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLParagraphElement>(null)
   const stateRef = useRef<HTMLDivElement>(null)
-  const { stateLeadsFacts, long } = usePhoneName(nameRef, titleRef, stateRef)
   const factsRef = useRef<HTMLDivElement>(null)
+  const { stateLeadsFacts, long, ownRow } = usePhoneName(nameRef, titleRef, stateRef, factsRef)
   useFactsLeftOff(factsRef, oneLine)
   const stateBox = state !== undefined && (
     <div
@@ -340,6 +340,7 @@ function ProjectLine({
         ref={nameRef}
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-nowrap max-sm:gap-x-[12px] @max-3xs/identity:min-h-10",
+          ownRow && "max-sm:col-span-3 max-sm:row-start-2 max-sm:pt-1",
           foot && "sm:@max-2xl:col-span-2",
         )}
       >
@@ -369,6 +370,7 @@ function ProjectLine({
           "flex shrink-0 items-center gap-2 max-sm:min-h-[32px] sm:row-span-2",
           COMMAND_ROW,
           PHONE_VERBS,
+          ownRow && "max-sm:col-start-3 max-sm:row-start-1",
           // Important, so the row of its own wins over the line's place for it
           // whichever of the two rules the sheet happens to write last. From
           // `sm` only: on a phone the verbs keep the name's row.
@@ -435,27 +437,46 @@ const PHONE_VERBS = cn(
  * How a phone's row holds the name: whether the state leads the facts line
  * rather than following it (the name at its full size, the gap and the state
  * are together wider than the name's cell), and whether the name is too long
- * for the cell on its own and steps down. Measured before paint, on every
- * render and whenever the cell or the state changes size. Off a phone the
- * state is always beside a name at its full size.
+ * for the cell on its own and steps down. A name with a word that does not fit
+ * beside the verbs even so (an address on a narrow phone) takes the row under
+ * them, the whole width of it, rather than being broken inside the word.
+ * Measured before paint, on every render and whenever the cell or the state
+ * changes size. Off a phone the state is always beside a name at its full size.
  */
 function usePhoneName(
   nameRef: React.RefObject<HTMLDivElement | null>,
   titleRef: React.RefObject<HTMLParagraphElement | null>,
   stateRef: React.RefObject<HTMLDivElement | null>,
+  factsRef: React.RefObject<HTMLDivElement | null>,
 ) {
   const phone = useIsPhone()
   const [stateLeadsFacts, setLeads] = useState(false)
   const [long, setLong] = useState(false)
+  const [ownRow, setOwnRow] = useState(false)
   const measure = useCallback(() => {
     const cell = nameRef.current
     const words = titleRef.current
-    const name = phone && cell && words ? naturalWidth(words) : 0
-    const room = (cell?.clientWidth ?? 0) + 0.5
+    if (!phone || !cell || !words) {
+      setLong(false)
+      setLeads(false)
+      setOwnRow(false)
+      return
+    }
+    // The facts are always the whole line, so what is left between the tile and
+    // the verbs is the same answer whichever row the name is on now.
+    const line = factsRef.current?.clientWidth ?? 0
+    const beside = [cell.previousElementSibling, cell.nextElementSibling].reduce(
+      (room, side) => room - PHONE_GAP - (side?.getBoundingClientRect().width ?? 0),
+      line,
+    )
+    const own = naturalWidth(words, "min-content", "var(--text-title)") > beside + 0.5
+    const room = (own ? line : beside) + 0.5
+    const name = naturalWidth(words)
     const state = stateRef.current?.getBoundingClientRect().width ?? 0
+    setOwnRow(own)
     setLong(name > room)
-    setLeads(name > 0 && state > 0 && name + STATE_GAP + state > room)
-  }, [phone, nameRef, titleRef, stateRef])
+    setLeads(name > 0 && state > 0 && name + PHONE_GAP + state > room)
+  }, [phone, nameRef, titleRef, stateRef, factsRef])
   // Every render: a new title or state changes what is needed without
   // changing a size the observer sees.
   useLayoutEffect(measure)
@@ -480,7 +501,7 @@ function usePhoneName(
       words.disconnect()
     }
   }, [phone, measure, nameRef, stateRef, titleRef, stateLeadsFacts])
-  return { stateLeadsFacts, long }
+  return { stateLeadsFacts, long, ownRow }
 }
 
 /**
@@ -548,11 +569,12 @@ function factsOf(box: HTMLElement): HTMLElement[] {
   )
 }
 
-/** The fixed phone gap between the name and its state. */
-const STATE_GAP = 12
+/** The fixed phone gap between the parts of the line, and the name and its state. */
+const PHONE_GAP = 12
 
 /**
- * The name's width at its full length and size, however its box is held now.
+ * The name's width at its full length and size, however its box is held now, or
+ * with `min-content` the width of its longest word.
  * Read off a hidden copy laid beside it, out of the flow: the element
  * itself, asked for `max-content` in place, answered with the width its
  * content had already been squeezed to whenever that content held a
@@ -560,7 +582,11 @@ const STATE_GAP = 12
  * nothing measured as nothing and the state never gave the row back
  * (reduced motion, where no animation measured again before the cut).
  */
-function naturalWidth(element: HTMLElement) {
+function naturalWidth(
+  element: HTMLElement,
+  width: "max-content" | "min-content" = "max-content",
+  fontSize = "var(--text-page)",
+) {
   const parent = element.parentElement
   if (!parent) return element.getBoundingClientRect().width
   const copy = element.cloneNode(true) as HTMLElement
@@ -573,10 +599,14 @@ function naturalWidth(element: HTMLElement) {
     left: "0",
     top: "0",
     flex: "none",
-    width: "max-content",
+    width,
     maxWidth: "none",
-    fontSize: "var(--text-page)",
+    fontSize,
+    overflowWrap: "normal",
   })
+  if (width === "min-content")
+    for (const part of [copy, ...copy.querySelectorAll<HTMLElement>(".truncate")])
+      part.style.whiteSpace = "normal"
   parent.appendChild(copy)
   const natural = copy.getBoundingClientRect().width
   copy.remove()
