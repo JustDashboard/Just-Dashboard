@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import { usePathname, useRouter } from "next/navigation"
+import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types"
 import { useAuth } from "@/hooks/use-auth"
 import { MetricsStream, useHostName } from "@/hooks/use-metrics"
 import { SelfUpdateProvider } from "@/hooks/use-self-update"
@@ -31,6 +32,7 @@ import { signInAddress } from "@/lib/sign-in-return"
 import { waitingReason } from "@/lib/session-probe"
 import { ServerSwitcher } from "@/components/hub-link/server-switcher"
 import { focusHeading } from "@/hooks/use-focus-return"
+import { watchLinkIntent } from "@/lib/routing/link-intent"
 import { SectionLinks } from "./section-links"
 
 /**
@@ -71,6 +73,9 @@ function TabTitle() {
   return <title>{tabTitle(pathname, hub ? (host ?? undefined) : undefined, name)}</title>
 }
 
+/** The page whole: what the router takes for `prefetch` on a link, and has no public name for here. */
+const WHOLE = { kind: "full" as PrefetchKind }
+
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const { status, loading, stalled, sessionEnded } = useAuth()
   const router = useRouter()
@@ -99,6 +104,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       )
     else if (onboarding) router.replace("/welcome")
   }, [loading, status, sessionEnded, onboarding, router])
+
+  useEffect(() => watchLinkIntent(document, (href) => router.prefetch(href, WHOLE)), [router])
 
   if (loading || !status?.authenticated || onboarding)
     return <ShellSplash waiting={stalled === undefined ? undefined : waitingReason(stalled)} />
