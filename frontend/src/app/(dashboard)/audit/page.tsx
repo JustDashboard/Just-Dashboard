@@ -35,7 +35,7 @@ import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ProductGlyph, platformProduct } from "@/components/product-logo"
-import { ROW_BLEED, TABLE_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList, TABLE_BLEED } from "@/components/row-list"
 import { Address, addressTitle } from "@/components/security/marks"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -467,11 +467,13 @@ export default function AuditPage() {
                 </div>
                 {/* The sidebar can leave too little room for five columns even on a desktop.
                     At large type give the action its own line below the mark and time. */}
-                <div className="px-4 group-data-[plain]/panel:px-0 @4xl/trail:hidden">
+                <div className="@4xl/trail:hidden">
                   {days.map(({ label, entries: rows }) => (
                     <section key={label} className="pt-4">
-                      <DayLabel label={label} count={rows.length} />
-                      <ul className="mt-1.5 divide-y divide-hairline">
+                      <div className="group-data-[framed]/panel:px-5">
+                        <DayLabel label={label} count={rows.length} />
+                      </div>
+                      <RowList className="mt-1.5 group-data-[framed]/panel:py-0">
                         {rows.map((entry) => (
                           <li
                             key={entry.id}
@@ -510,7 +512,7 @@ export default function AuditPage() {
                             />
                           </li>
                         ))}
-                      </ul>
+                      </RowList>
                     </section>
                   ))}
                 </div>

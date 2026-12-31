@@ -88,7 +88,7 @@ function MountRow({ mount }: { mount: MountForecast }) {
         <span className="truncate text-body font-medium">{mount.mountpoint}</span>
         <span
           className={cn(
-            "numeric shrink-0 text-title font-semibold tracking-tight",
+            "numeric shrink-0 text-title font-semibold",
             tone === "warning" && "text-warning",
             tone === "danger" && "text-destructive",
             tone === "default" && mount.status !== "filling" && "text-muted-foreground",

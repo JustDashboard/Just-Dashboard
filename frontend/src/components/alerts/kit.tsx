@@ -10,9 +10,9 @@ import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/compo
 import { Field } from "@/components/form"
 import { ProductGlyph, ProductLogo, hasProductLogo } from "@/components/product-logo"
 import { Bone } from "@/components/bone"
-import { WireMark, WirePlaceholder } from "@/components/wire/wire"
+import { WirePlaceholder } from "@/components/wire/wire"
 import { Panel, PanelHeader } from "@/components/panel"
-import { ReadingLine, ReadingLines } from "@/components/reading-line"
+import { ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { SidePanel } from "@/components/side-panel"
 import { isFiring, type AlertSubjectView, type AlertTone } from "@/components/alerts/alert-parts"
 import {
@@ -80,31 +80,24 @@ export function KindTile<K extends string>({
         size={size}
         fallback={Glyph}
         className={cn(
-          tone === "danger" && "border-rule-danger [&_svg]:text-destructive",
-          tone === "warning" && "border-rule-warning [&_svg]:text-warning",
+          tone === "danger" && "bg-wash-danger text-destructive",
+          tone === "warning" && "bg-wash-warning text-warning",
           className,
         )}
       />
     )
   return (
     <span className={cn("relative flex shrink-0", className)}>
-      <ProductLogo
-        id={product}
-        size={size}
-        className={cn(
-          tone === "danger" && "border-rule-danger",
-          tone === "warning" && "border-rule-warning",
-        )}
-      />
+      <ProductLogo id={product} size={size} />
       <span
         aria-hidden
         className={cn(
-          "absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border bg-background",
+          "absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]",
           tone === "danger"
-            ? "border-rule-danger text-destructive"
+            ? "text-destructive"
             : tone === "warning"
-              ? "border-rule-warning text-warning"
-              : "border-hairline text-muted-foreground",
+              ? "text-warning"
+              : "text-muted-foreground",
         )}
       >
         <Glyph className="size-3" />
@@ -295,9 +288,9 @@ function AreaLine<K extends string>({
       {...press}
       mark={
         watched ? (
-          <WireMark tone={tone ?? "logo"} size="md">
+          <ReadingMark tone={tone}>
             {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Glyph aria-hidden />}
-          </WireMark>
+          </ReadingMark>
         ) : (
           <WirePlaceholder size="md" product={product} fallback={Glyph} />
         )

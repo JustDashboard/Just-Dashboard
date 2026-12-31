@@ -15,7 +15,7 @@ import {
   unpinCrosshair,
 } from "@/lib/metrics/crosshair"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { RowList, ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, rowChosen, RowList } from "@/components/row-list"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { MagnifyingGlassPlus } from "@/components/icons"
 import { eventColor, type ChartRowLike } from "@/components/metrics/metric-chart"
@@ -296,7 +296,7 @@ function IncidentRow({
         className={cn(
           "group flex min-w-0 items-center gap-3 transition-colors",
           ROW_BLEED,
-          selected ? "bg-accent" : hovered && "bg-row-hover",
+          selected ? rowChosen : hovered && "bg-row-hover",
         )}
       >
         <button
