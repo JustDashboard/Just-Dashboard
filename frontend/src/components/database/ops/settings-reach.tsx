@@ -831,7 +831,11 @@ function ReachFacts({
         </Detail>
       )}
       {(wall || (loading && !remote)) && (
-        <Detail label="Firewall">
+        <Detail
+          label="Firewall"
+          // Its word takes two lines beside its label on a phone.
+          className={cn(!wall && "@max-xs/details:min-h-[2lh] @max-3xs/details:min-h-0")}
+        >
           {wall ?? <Skeleton className="inline-block h-3 w-48 max-w-full align-middle" />}
         </Detail>
       )}

@@ -292,7 +292,8 @@ export function ControlCenter() {
         />
       }
       sort={
-        <div className="grid min-w-0 grid-cols-2 gap-2 max-sm:w-full sm:flex sm:flex-wrap @max-3xs:grid-cols-1">
+        // Even halves on a phone, until one choice needs a little of the other's.
+        <div className="grid min-w-0 grid-cols-[repeat(2,minmax(max-content,1fr))] gap-2 max-sm:w-full sm:flex sm:flex-wrap @max-3xs:grid-cols-1">
           <Select
             value={sort}
             onValueChange={(value) => setSort(value as FleetSort)}
