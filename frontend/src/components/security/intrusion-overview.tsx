@@ -231,7 +231,7 @@ function EngineFigure({ engine }: { engine: EngineStanding }) {
         <span
           data-slot="engine-figure"
           className={cn(
-            "numeric text-page font-semibold",
+            "numeric text-name font-semibold",
             (engine.kind === "stopped" || engine.kind === "failing") && "text-muted-foreground",
           )}
         >

@@ -32,7 +32,7 @@ export function codeDigits(text: string): string {
  * own there, and a code field is the one place its size is not a field's.
  */
 const SIZE = {
-  flow: "h-14 text-page sm:h-14 sm:text-page pointer-coarse:h-14",
+  flow: "h-14 text-name sm:h-14 sm:text-name pointer-coarse:h-14",
   reading: "h-11 max-w-48 text-title sm:h-11 sm:text-title pointer-coarse:h-11",
 } as const
 
