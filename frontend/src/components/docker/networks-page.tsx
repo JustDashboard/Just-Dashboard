@@ -453,13 +453,13 @@ export function Networks() {
                       <span className="numeric">
                         {visibleNetworks.length} of {networks.length} shown
                       </span>
-                      <span className="text-faint">·</span>
+                      <span className="text-faint max-sm:hidden">·</span>
                     </>
                   )}
                   <span>in use first, then unused, then Docker&apos;s own</span>
                   {traffic.now > 0 && (
                     <>
-                      <span className="text-faint">·</span>
+                      <span className="text-faint max-sm:hidden">·</span>
                       <span>traffic is each bridge&apos;s, every two seconds</span>
                     </>
                   )}
@@ -476,7 +476,8 @@ export function Networks() {
               label="Containers"
               className="scroll-mt-4"
               title="Containers"
-              count={containers.length}
+              // Narrow, the chips fill the head's line and the count would stand under them alone.
+              count={wide && containers.length}
               strip={
                 <>
                   <ChipStrip aria-label="Which containers" bleed={false} className={CHIPS_WRAP}>
@@ -552,7 +553,7 @@ export function Networks() {
                     <span className="numeric">
                       {visibleContainers.length} of {containers.length} shown
                     </span>
-                    <span className="text-faint">·</span>
+                    <span className="text-faint max-sm:hidden">·</span>
                   </>
                 )}
                 <span>a network&apos;s name narrows the table to it</span>

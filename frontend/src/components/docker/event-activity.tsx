@@ -322,10 +322,10 @@ export function ActivityTable({
 
   if (wide) {
     return (
-      <Table className="table-fixed" containerClassName="max-h-rail">
+      <Table className="table-fixed" containerClassName="@container/lanes max-h-rail">
         <TableHeader className={stickyTableHeader}>
           <TableRow>
-            <TableHead className="w-56">Container</TableHead>
+            <TableHead className="w-56 @5xl/lanes:w-60">Container</TableHead>
             <TableHead className="w-44 px-2">State</TableHead>
             <TableHead>
               <span className="sr-only">Activity</span>

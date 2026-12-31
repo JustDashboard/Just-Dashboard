@@ -406,7 +406,7 @@ export function EventsPage() {
               ref={timelineRef}
               label="Containers"
               title="Containers"
-              count={rows.length}
+              count={wide && rows.length}
               link={
                 !wide && rows.length >= 4
                   ? { href: "#docker-events", label: "Jump to events" }
