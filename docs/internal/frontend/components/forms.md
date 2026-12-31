@@ -71,8 +71,15 @@ A button is a flat fill with no line, no shadow and no glass.
 | `outline` | a grey fill | every other command |
 | `ghost` | no fill until the pointer is on it | a control inside a row, a menu's trigger |
 | `link` | a word, underlined on hover | a word in a line |
-| `destructive` | a red fill, white words | the last step of a destructive act, in its confirmation |
+| `danger` | the same grey fill, red words | a destructive command where it stands: in a row, a section, a danger zone, a bar over what is chosen |
+| `destructive` | a red fill, white words | the button that confirms a destructive act, in the dialog or sheet that asks |
 
+- **A destructive command has one look before it is pressed, and one where it is confirmed.** On the page
+  its words are red on the grey of the buttons beside it. The red fill appears only on the answer, so a
+  page never shows more than one filled command. Never write the red ink on a grey button by hand:
+  `danger` uses `--destructive-on-fill`, which keeps 4.5:1 on that fill, where `text-destructive` does
+  not on a phone. In a menu it is the red item ([`menus.md`](menus.md)); as an icon alone it is grey at
+  rest (`DANGER_AT_REST`).
 - **The shape follows the size.** At 32px and up a button with words is a capsule. A button that holds one
   glyph is a circle. At 24px a button with words is a rounded rectangle with an 8px corner, because a
   capsule that small reads as a tag.
@@ -225,7 +232,7 @@ do not match yet." is announced.
       title="Remove its container"
       sentence="Removes the container that runs this server, with the volumes it wrote to."
       facts={<>Container <span className="font-id text-foreground">{name}</span></>}
-      action={<Button variant="destructive" size="sm" onClick={remove}><WarningFill />Remove…</Button>}
+      action={<Button variant="danger" size="sm" onClick={remove}><WarningFill />Remove…</Button>}
     />
   </DangerRows>
 </SettingSection>

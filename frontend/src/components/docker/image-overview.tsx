@@ -259,7 +259,7 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
         title="Containers"
         actions={
           onRemove && (
-            <Button size="xs" variant="outline" onClick={onRemove}>
+            <Button size="xs" variant="danger" onClick={onRemove}>
               Remove
             </Button>
           )

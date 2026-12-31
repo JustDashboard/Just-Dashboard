@@ -232,7 +232,7 @@ function AddressMain({
   const command = mayBlock ? (
     <Button
       size="sm"
-      variant="destructive"
+      variant="danger"
       disabled={!blocksRead}
       aria-label="Block at the firewall"
       onClick={() => setBlocking(true)}

@@ -278,10 +278,9 @@ export function useContainerChoice({
                 key={verb.action}
                 data-verb={verb.action}
                 size="sm"
-                variant="outline"
+                variant={verb.action === "remove" ? "danger" : "outline"}
                 disabled={count === 0 || busy !== undefined}
                 aria-label={`${verb.label} ${plural(count, "container")}`}
-                className={verb.action === "remove" ? "text-destructive" : undefined}
                 onClick={() => run(verb)}
               >
                 {verb.label}

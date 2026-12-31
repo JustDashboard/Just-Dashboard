@@ -530,13 +530,7 @@ function ReleaseButton({
   return (
     <>
       {dialog}
-      <Button
-        variant="outline"
-        size="sm"
-        className="text-destructive"
-        disabled={inUse}
-        onClick={ask}
-      >
+      <Button variant="danger" size="sm" disabled={inUse} onClick={ask}>
         Release
       </Button>
     </>

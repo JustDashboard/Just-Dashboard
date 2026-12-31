@@ -62,7 +62,7 @@ export function UninstallRow({ onUninstall }: { onUninstall: () => void }) {
       title="Uninstall Just Dashboard"
       sentence="Takes the dashboard off this server. You choose whether its deployments and data stay for a reinstall or go with it."
       action={
-        <Button variant="destructive" size="sm" onClick={onUninstall}>
+        <Button variant="danger" size="sm" onClick={onUninstall}>
           <Trash />
           Uninstall…
         </Button>
