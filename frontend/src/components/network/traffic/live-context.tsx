@@ -30,7 +30,7 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
   const waiting = live.now === 0 && !live.error
   return (
     <section className="min-w-0">
-      <PanelHeader plain level={3} title="Live on this server" />
+      <PanelHeader plain title="Live on this server" />
       <ReadingLines reflow aria-label="Live context" role="group">
         <ReadingLine
           mark={

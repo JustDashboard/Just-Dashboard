@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Children, useEffect, useMemo, useState } from "react"
-import { PanelHeader } from "@/components/panel"
+import { GROUP, PanelHeader } from "@/components/panel"
 import { get } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { dateFormatter, plural } from "@/lib/format"
@@ -321,7 +321,11 @@ export function InterfaceCharts({
             picker={phone && remembered > 1}
           />
         ))}
-        {phone && remembered > 1 && <RowsSkeleton rows={remembered - 1} mark={false} />}
+        {phone && remembered > 1 && (
+          <div className={OTHERS}>
+            <RowsSkeleton rows={remembered - 1} mark={false} />
+          </div>
+        )}
       </ChartGrid>
     )
   }
@@ -411,38 +415,43 @@ export function InterfaceCharts({
           />
         ))}
         {picking && (
-          <RowList
-            className="@container/other-devices"
-            aria-label={recorded ? "Other devices’ last averages" : "Other devices’ live rates"}
-          >
-            {devices
-              .filter((link) => link !== chosen)
-              .map((link) => {
-                const latest = rowsFor(link.name).at(-1)
-                return (
-                  <Row
-                    key={link.name}
-                    className="@max-3xs/other-devices:flex-col @max-3xs/other-devices:items-start @max-3xs/other-devices:gap-1 @max-3xs/other-devices:[&>span]:max-w-full"
-                    title={<span className="font-id">{link.name}</span>}
-                    subtitle={link.dockerNetwork ?? ROLE_LABEL[link.role]}
-                    trailing={
-                      latest ? (
-                        <InOut rx={latest.rx} tx={latest.tx} unit="rate" layout="stacked" />
-                      ) : (
-                        <span className="text-hint text-muted-foreground">
-                          {reading ? "Reading…" : recorded ? "No samples" : "Collecting…"}
-                        </span>
-                      )
-                    }
-                  />
-                )
-              })}
-          </RowList>
+          <div className={OTHERS}>
+            <RowList
+              className="@container/other-devices"
+              aria-label={recorded ? "Other devices’ last averages" : "Other devices’ live rates"}
+            >
+              {devices
+                .filter((link) => link !== chosen)
+                .map((link) => {
+                  const latest = rowsFor(link.name).at(-1)
+                  return (
+                    <Row
+                      key={link.name}
+                      className="@max-3xs/other-devices:flex-col @max-3xs/other-devices:items-start @max-3xs/other-devices:gap-1 @max-3xs/other-devices:[&>span]:max-w-full"
+                      title={<span className="font-id">{link.name}</span>}
+                      subtitle={link.dockerNetwork ?? ROLE_LABEL[link.role]}
+                      trailing={
+                        latest ? (
+                          <InOut rx={latest.rx} tx={latest.tx} unit="rate" layout="stacked" />
+                        ) : (
+                          <span className="text-hint text-muted-foreground">
+                            {reading ? "Reading…" : recorded ? "No samples" : "Collecting…"}
+                          </span>
+                        )
+                      }
+                    />
+                  )
+                })}
+            </RowList>
+          </div>
         )}
       </ChartGrid>
     </div>
   )
 }
+
+/** On a phone the devices without a chart are the rows of one group. */
+const OTHERS = cn(GROUP, "overflow-hidden px-5 py-2")
 
 const LEAD_HEIGHT = 220
 const CHART_HEIGHT = 160
@@ -491,7 +500,7 @@ function ChartGrid({
       {health}
       {others.length > 0 && (
         <section className="min-w-0">
-          <PanelHeader plain level={3} title="Other devices" count={count - 1} />
+          <PanelHeader plain title="Other devices" count={count - 1} />
           <div className="grid min-w-0 gap-x-10 gap-y-8 lg:grid-cols-2">{others}</div>
         </section>
       )}
@@ -603,6 +612,7 @@ function DeviceChart({
     >
       <ChartPanel
         title={compact ? `${title} · ${ROLE_LABEL[link.role]}` : title}
+        level={3}
         titleHidden={compact}
         actions={compact ? undefined : actions}
         rows={rows}

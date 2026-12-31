@@ -27,6 +27,7 @@ import { useSessionState } from "@/lib/view-state"
 import { containerHref } from "./address"
 import { WINDOW_WORDS, isRange, type RecordedWindow, type TrafficSpan } from "./span"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -239,20 +240,33 @@ function Reading({
 }) {
   return (
     <Panel aria-label={label}>
-      <PanelHeader title={title} className="h-10 flex-nowrap" actions={figure || undefined} />
+      <PanelHeader
+        level={3}
+        title={title}
+        className="h-10 flex-nowrap"
+        actions={figure || undefined}
+      />
       <PanelBody>
-        <div className="min-h-40 pointer-coarse:min-h-55">
+        {/* Held at five rows, so the blocks below stand still between readings.
+            The line under a short list follows it on a phone; side by side the
+            two lists' lines stay level. */}
+        <div
+          className={cn(
+            "flex min-w-0 flex-col",
+            note ? "min-h-49 pointer-coarse:min-h-68" : "min-h-40 pointer-coarse:min-h-55",
+          )}
+        >
           {message ? (
             <p className="py-2 text-hint text-muted-foreground">{message}</p>
           ) : (
             <RankList items={items} />
           )}
+          {note && (
+            <div className="@container/note mt-2 flex min-h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground sm:mt-auto pointer-coarse:min-h-11">
+              {note}
+            </div>
+          )}
         </div>
-        {note && (
-          <div className="@container/note flex min-h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground pointer-coarse:min-h-11">
-            {note}
-          </div>
-        )}
       </PanelBody>
     </Panel>
   )
