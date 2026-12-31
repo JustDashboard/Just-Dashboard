@@ -177,10 +177,10 @@ The passes, in order. Each one is a diff you can review on its own.
    chart where the operator can inspect history. Before moving a figure, name its new home and
    explain in the page's doc comment how it still answers the same question.
 
-   A short list of counts can use a `RowList`. On SSH and fail2ban, `DayCounts` pairs each
-   `FilterChip` with a `ChipCount`. Keep all four buttons visible. Let labels and values wrap
-   when necessary. Pressing the button opens the matching log lines. On SSH, pressing the
-   selected filter again opens the whole log.
+   A short list of counts can use a `RowList`. On SSH and fail2ban, `DayCounts` is one
+   group of four labels and figures with no edge round any of them. Keep all four visible. Let
+   labels and values wrap when necessary. Pressing a count opens the matching log lines. On SSH,
+   pressing the selected count again opens the whole log.
 
    Where each page's figures went, page by page, is in [`../decisions/`](../decisions/README.md).
 

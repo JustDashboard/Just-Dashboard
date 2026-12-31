@@ -17,7 +17,7 @@ A reading in words, a figure that moves, a rank, a share and a chart (D4, D10).
 | You are saying | Use | Not |
 | --- | --- | --- |
 | One reading the page is opened for, in words | `ReadingLine` with a `ReadingMark` | a grid of figures |
-| The last 24 hours on SSH and fail2ban | `DayCounts` with four labelled filter chips | a card and a separate control for each figure |
+| The last 24 hours on SSH and fail2ban | `DayCounts`, one group of four labels and figures you can press | a card, or an edge, round each figure |
 | A reading inside a log that filters its lines | `LensReadingLine` | a second control beside the reading |
 | How full something is, 0 to 100 | `Meter` | a hand-drawn track and fill |
 | What one whole is made of | `SplitBar` (with `legend` when nothing else names the parts) | four widths in a hand-built `flex` |
@@ -114,17 +114,22 @@ filter. `logs-lens.spec.ts` and `forced-colours.spec.ts` check the pointer and k
 
 ## DayCounts and DayCountsWaiting
 
-SSH Overview and fail2ban show four [filter chips](tabs-chips-segments.md#filterchip-chipstrip-and-chipcount)
-under **Last 24 hours**. Each `FilterChip` keeps the sentence-case label and a right-aligned
-`ChipCount` together. Show zero when nothing happened and a dash when no reading is available.
-Use the chip's `title` for the hint. The accessible name gives the label, count and action.
+SSH Overview and fail2ban show four counts under **Last 24 hours** as one group: a sentence-case
+label with its figure right after it, four times over. Each is a
+[`FilterChip`](tabs-chips-segments.md#filterchip-chipstrip-and-chipcount) with a `ChipCount`, drawn
+without the chip's edge. An edge round each made four boxes of one reading, louder than the tables
+under them. The underline on the figure says it can be pressed, and hover washes the whole count.
+Show zero when nothing happened and a dash when no reading is available. Use the chip's `title`
+for the hint. The accessible name gives the label, count and action.
 
-All four stay visible. The group fits one, two or four chips across as its width allows.
-The count can wrap below its label at enlarged text sizes. Each chip is at least 44px high
-under a finger. `DayCountsWaiting` holds four places in the same layout.
+All four stay visible, on one, two or four columns of a set width as the space allows, so a figure
+landing moves no other. The group is at most 42rem wide, and its words keep the page's left edge
+while the wash reaches 8px past them. The count can wrap below its label at enlarged text sizes.
+Each is at least 44px high under a finger. `DayCountsWaiting` holds the same four places at the
+same size, without an edge.
 
-Pass `pressed={activeId ?? null}` on SSH. A check and `aria-pressed` identify the active
-filter. Its count inherits the label's ink, including HighlightText in forced colours.
+Pass `pressed={activeId ?? null}` on SSH. A check, the chosen fill and `aria-pressed` identify the
+active filter. Its count inherits the label's ink, including HighlightText in forced colours.
 A second press shows every log line again. On fail2ban, omit `pressed` so each chip opens
 the matching log lines as an action. `onPick` receives the reading in both cases.
 

@@ -1896,8 +1896,8 @@ and a measure's p95 appears with its figures below it. The database Logs page pa
 `insightTiles={false}` through `ServiceLogs` to open Insights directly on the chart.
 
 A page with its own readings hands the results of `useLensReadings` to the pane (`answeredBy`).
-`only` limits which readings are queried. On SSH and fail2ban, `DayCounts` pairs a `FilterChip`
-with a `ChipCount` for each **Last 24 hours** filter. A dash means unavailable and zero means
+`only` limits which readings are queried. On SSH and fail2ban, `DayCounts` shows the **Last 24
+hours** counts as one group of labels and figures. A dash means unavailable and zero means
 no matches. Selecting a count opens the matching log lines. On SSH a second press clears it.
 
 **`service-logs.tsx` is the one thing a page that shows a service's log embeds** — a database's server

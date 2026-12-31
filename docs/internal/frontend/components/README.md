@@ -417,7 +417,7 @@ where they are used); a page in that area takes them instead of drawing a copy.
 | `RoleTag`, `ROLE_NAME` | [Workspace](../features/workspace.md) | `components/account/role.tsx` | An account's role as a tag, and the name each role is said by. | keep |
 | `ViewHead`, `ViewBody`, `ReadingView`, `WorkbenchView`, `LogPaneWaiting`, `ViewInstead`, `VIEW_SCROLL`, `PANEL_INSET`, `HEAD_LINE` | [Proxy and Security](../features/proxy-security.md) | `components/security/view-frame.tsx` | A stable header, content column and scrollbar allowance for Packages and Security. | keep |
 | `SettingsIndex`, `IndexedSection` (type) | [Forms and settings](forms.md) | `components/security/settings-index.tsx` | Jump to a section of the SSH settings form with the current section, directive counts and draft marks. | keep |
-| `DayCounts`, `DayCountsWaiting` | [Readings](readings.md#daycounts-and-daycountswaiting) | `components/security/day-counts.tsx` | Four filter chips open the matching logs. SSH marks the active filter and a second press clears it. Loading holds four places in the same layout. | keep |
+| `DayCounts`, `DayCountsWaiting` | [Readings](readings.md#daycounts-and-daycountswaiting) | `components/security/day-counts.tsx` | One group of four labels and figures, each a press into the matching log lines, with no edge round any. SSH marks the active filter and a second press clears it. Loading holds four places in the same layout. | keep |
 | `LensReadingLine` | [Readings](readings.md) | `components/logs/lens-reading-line.tsx` | A log lens's reading as a `ReadingLine` whose press narrows the log to the lines it counts. | keep |
 | `lineDiff`, `diffCounts`, `unifiedBody` | [Values](values.md) | `lib/line-diff.ts` | Two texts as a line diff, its added and removed counts, and a unified body `DiffView` can draw. `exact` (a drift repair's file change) treats an empty file as no lines and keeps trailing whitespace and a missing final newline as changes. | keep |
 | `useAddressTab`, `ViewTabs`, `StepArrows`, `View` (type) | [Rail](rail.md) | `components/system-users/detail-shell.tsx` | System users now use `useDetailTab`, `ViewTabList` and `TabView`. The stepping arrows were removed. | retired (0.9.0) |
@@ -556,8 +556,9 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   never a page's approximation of it.
 - `components/explain.tsx` — `Explain`, the one toggletip for an explanation (ⓘ, dotted term, or
   wrapped control), opened by hover, focus, press or tap.
-- `components/security/day-counts.tsx` — `DayCounts` pairs each `FilterChip` with a `ChipCount`
-  under **Last 24 hours**. All four filters stay visible as the available width changes.
+- `components/security/day-counts.tsx` — `DayCounts` is the day's four counts under **Last 24
+  hours**, each a `FilterChip` with a `ChipCount` drawn without its edge. All four stay visible as
+  the available width changes.
   Use `DetailList` for static label and value pairs, such as a remote session's frame rates.
 - `components/outcome-strip.tsx` — `OutcomeStrip`, the last few attempts at something as a square per
   attempt in the colour of how it ended, oldest first: a backup job's runs, a project's runs, a

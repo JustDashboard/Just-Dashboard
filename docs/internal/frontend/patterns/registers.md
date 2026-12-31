@@ -204,7 +204,7 @@ reading page is revamped:
   edge): five are entered rather than read down columns, and the table of every container is
   `/docker/containers`'s;
 - a **figure** belongs in a `ReadingLine` or a sentence (§15 pass 2) in either register.
-  Security's *Last 24 hours* pairs each `FilterChip` with a `ChipCount`.
+  Security's *Last 24 hours* is one group of labels and figures (`DayCounts`), pressed for their lines.
 
 A page that is mostly readings with one run of choices in it takes the edge on that one run. That is
 the honest answer to "use it everywhere": everywhere something is picked.
