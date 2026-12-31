@@ -148,7 +148,7 @@ export function OverviewLogs({
             <ViewTabs
               label="Log views"
               size="sm"
-              className="px-2"
+              className="px-2 pt-1.5"
               rootClassName="min-h-0 flex-1"
               value={view}
               onValueChange={setView}
