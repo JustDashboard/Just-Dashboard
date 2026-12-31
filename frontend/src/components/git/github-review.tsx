@@ -288,13 +288,13 @@ export function PullReview({
         label={`Views of #${pull.number}`}
         size="sm"
         value={tab}
-        className="px-1"
+        className="px-3"
         views={[
           {
             key: "conversation",
             label: (
               <>
-                <ChatBubble aria-hidden className="size-3.5" />
+                <ChatBubble aria-hidden className="size-3.5 max-sm:hidden" />
                 Conversation
               </>
             ),
@@ -305,7 +305,7 @@ export function PullReview({
             key: "files",
             label: (
               <>
-                <FileText aria-hidden className="size-3.5" />
+                <FileText aria-hidden className="size-3.5 max-sm:hidden" />
                 Files changed
               </>
             ),
@@ -416,7 +416,7 @@ export function PullReview({
               ))}
           </>
         ) : (
-          <div className="space-y-2.5 px-4 py-3">
+          <div className="space-y-2.5 p-3">
             {conversation.error && <ErrorState error={conversation.error} />}
             {conversation.loading && <LoadingRows rows={3} label="Reading comments" />}
             {conversation.data && entries.length === 0 && (
@@ -468,7 +468,7 @@ export function PullReview({
       {ctx.canControl && (
         <form
           aria-label={`Comment on #${pull.number}`}
-          className="space-y-2.5 px-4 py-3"
+          className="space-y-2.5 p-3"
           onSubmit={(event) => {
             event.preventDefault()
             if (!blocked) void send()

@@ -111,7 +111,7 @@ function ConflictEditor({
       <ViewTabs
         label="Conflict versions"
         size="sm"
-        className="px-2"
+        className="px-3"
         value={side}
         onValueChange={setSide}
         views={[

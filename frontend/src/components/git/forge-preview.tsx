@@ -521,7 +521,7 @@ function ForgeRequest({
             value={tab}
             onValueChange={setTab}
             size="sm"
-            className="px-1"
+            className="px-3"
             views={[
               { key: "files", label: "Changed files" },
               { key: "conversation", label: "Conversation" },

@@ -124,7 +124,7 @@ export function PullPreview({
         {pull.error && <ErrorState error={pull.error} className="m-3" />}
         {pull.loading && !p && <LoadingRows className="p-3" rows={5} />}
         {p && (
-          <div className="animate-rise space-y-3 px-4 py-3">
+          <div className="animate-rise space-y-3 p-3">
             {/* Who wants what. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-hint text-muted-foreground">
               <PullStateWord pull={p} />
@@ -356,7 +356,7 @@ function ChecksSection({
         aria-expanded={open}
         disabled={rows.length === 0}
         onClick={() => setPressed(!open)}
-        className="mx-1.5 flex min-h-9 w-[calc(100%-0.75rem)] items-center gap-2 rounded-lg px-2.5 text-left focus-ring-inset enabled:hover:bg-row-hover pointer-coarse:min-h-11"
+        className="mx-1.5 flex min-h-9 w-[calc(100%-0.75rem)] items-center gap-2 rounded-lg px-1.5 text-left focus-ring-inset enabled:hover:bg-row-hover pointer-coarse:min-h-11"
       >
         {rows.length > 0 && (
           <ChevronRight
@@ -390,7 +390,7 @@ function ChecksSection({
         <EmptyNote dense>No checks on this commit.</EmptyNote>
       )}
       {open && rows.length > 0 && (
-        <ul className="divide-y divide-hairline px-4">
+        <ul className="divide-y divide-hairline px-3">
           {rows.map((check, i) => {
             const mark = checkMark(check)
             return (
