@@ -158,6 +158,32 @@ test("a refusal takes the page's remembered rows away", async ({ page }) => {
   await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
 })
 
+test("a role that was lowered since is drawn nothing it was shown before", async ({ page }) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+
+  const session = await page.evaluate(() => fetch("/api/v1/auth/session").then((res) => res.json()))
+  let asked = 0
+  await page.route("**/api/v1/auth/session", (route) => {
+    asked++
+    return json(route, {
+      ...session,
+      capabilities: ["read"],
+      user: { ...session.user, role: "readonly" },
+    })
+  })
+  // A request that was refused as signed out has the shell ask who is signed in.
+  await page.evaluate(() => window.dispatchEvent(new Event("jd:authentication-lost")))
+  await expect.poll(() => asked).toBe(1)
+  list.hold()
+  await link(page, "Volumes").click()
+  await slowly(page).toHaveURL(/\/docker\/volumes$/)
+  await expect(bones(page).first()).toBeVisible()
+  await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+})
+
 test("signing out forgets what the last account was shown", async ({ page }) => {
   const { list } = await mockList(page)
   await page.route("**/api/v1/auth/logout", (route) => json(route, {}))

@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
+import { ANSWERS_CHANNEL } from "../../src/lib/answers"
 import { expectPressBoxes } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
 import { navigationButton } from "./navigation-button"
@@ -284,6 +285,31 @@ async function scrollback(page: Page) {
   await expect(notice).toHaveCount(0)
   return Buffer.concat(chunks).toString("utf8")
 }
+
+// What a command changes is not in any request the page sends, so Enter is what says it: every
+// answer from before it is dropped, in this tab and in the browser's others (`lib/answers.ts`).
+test("a command that is sent makes the other pages ask again, and typing does not", async ({
+  page,
+}) => {
+  const { connections } = await terminalFixture(page, "dom")
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused()
+  await page.evaluate((name) => {
+    const heard: unknown[] = []
+    Object.assign(window, { heard, tabs: new BroadcastChannel(name) })
+    const { tabs } = window as unknown as { tabs: BroadcastChannel }
+    tabs.onmessage = ({ data }) => heard.push(data)
+  }, ANSWERS_CHANNEL)
+  const heard = () => page.evaluate(() => (window as unknown as { heard: unknown[] }).heard)
+
+  const [shell] = connections.get("window-a")!
+  const typed = () => shell.input.join("")
+  await page.keyboard.type("systemctl stop nginx")
+  await expect.poll(typed).toContain("systemctl stop nginx")
+  expect(await heard()).toEqual([])
+  await page.keyboard.press("Enter")
+  await expect.poll(typed).toContain("systemctl stop nginx\r")
+  await expect.poll(heard).toEqual([{ changed: "/terminal" }])
+})
 
 test("Clear screen returns the keyboard to the focused terminal", async ({ page }) => {
   const { connections } = await terminalFixture(page, "dom")

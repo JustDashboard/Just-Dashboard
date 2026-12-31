@@ -78,9 +78,10 @@ state.
 
 `design-system.spec.ts` (*reduced motion is honoured globally*, *a wire pulses …*), the unit tests
 `poll-share.test.js`, `use-poll.test.js`, `answers.test.js`, `recall.test.js`, `shared-reads.test.js`,
-`read-ahead.test.js` and `early-reads.test.js`, `instant-pages.spec.ts` (a page opened again, what is
-not drawn from memory, each listed page's reads), and the page specs that fail a second read and
-expect the first reading to stay. Whether a block may say Live is review.
+`answers-wiring.test.js`, `current-row.test.js`, `read-ahead.test.js` and `early-reads.test.js`,
+`instant-pages.spec.ts` (a page opened again, what is not drawn from memory, each listed page's reads),
+`instant-writes.spec.ts` (what is sent from a page that stands on what it remembers), and the page
+specs that fail a second read and expect the first reading to stay. Whether a block may say Live is review.
 
 ## Related
 
