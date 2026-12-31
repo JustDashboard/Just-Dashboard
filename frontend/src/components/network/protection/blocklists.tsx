@@ -212,11 +212,14 @@ export function BlocklistList({
           const state = listState(list)
           const fetch = fetchWords(list, relativeTime)
           const size = plural(list.count, "network")
+          const [count, unit] = size.split(" ")
+          const stated = !state.plain || !admin
           return (
             <ChoiceRow
               key={list.id}
               index={index}
               busy={refreshing === list.id}
+              className="@max-sm/choice:gap-x-2 @max-sm/choice:px-2.5"
               leading={<ListMark list={list} presets={presets} />}
               title={
                 <span className={list.enabled ? undefined : "text-muted-foreground"}>
@@ -236,13 +239,16 @@ export function BlocklistList({
                       line and the list size follows. The switch beside it
                       already says in force or off, unless there is none. */}
                   <span className="numeric @3xl/choice:hidden">
-                    {(!state.plain || !admin) && (
+                    {stated && (
                       <>
                         <span className={STATE_INK[state.tone]}>{state.label}</span>
                         {" · "}
                       </>
                     )}
-                    {size}
+                    {count}
+                    {/* The smallest phones have no room for the unit after a
+                        state, and cut the figure itself. */}
+                    <span className={cn(stated && "@max-[21rem]/choice:sr-only")}> {unit}</span>
                   </span>
                 </>
               }

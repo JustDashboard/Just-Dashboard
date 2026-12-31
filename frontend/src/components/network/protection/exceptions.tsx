@@ -152,9 +152,10 @@ export function ExceptionList({
 
 /**
  * A row of an address list at one height, whether or not it has a second
- * line: its title and a line under it, and the row's own padding.
+ * line: its title and a line under it, and the row's own padding. A
+ * phone's hint line is 2px taller.
  */
-export const ROW_HEIGHT = "min-h-[3.75rem]"
+export const ROW_HEIGHT = "min-h-[3.75rem] phone-screen:min-h-[3.875rem]"
 
 // Below 16rem the status and menu would leave no room for the address.
 export const ADDRESS_ROW = `${ROW_HEIGHT} ${NETWORK_ROW}`

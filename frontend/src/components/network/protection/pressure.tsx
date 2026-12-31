@@ -115,6 +115,8 @@ export function ConnectionTable({
             (#722): the states are By state's, under the charts. */}
         <div data-slot="table-reading">
           <PanelHeader
+            plain
+            className="pb-0"
             title="Connection table"
             actions={
               <span className="numeric text-hint text-muted-foreground">
@@ -202,7 +204,9 @@ export function ConnectionTable({
         />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
+      {/* Three rows at least where two stand side by side, so a pair of short
+          lists holds what is under it as it lands. */}
+      <div className="grid gap-6 md:grid-cols-2 [&>*]:min-w-0 md:[&>*]:min-h-32">
         {RANKS.map((rank) => (
           <section key={rank.label} aria-label={rank.label} className="space-y-1.5">
             <p className="text-hint font-medium">{rank.title}</p>
