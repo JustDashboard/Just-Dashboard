@@ -1,6 +1,7 @@
 "use client"
 
-import { DetailPage } from "@/components/detail-page"
+import { cn } from "@/lib/utils"
+import { DETAIL_VIEW_SCROLL, DetailPage } from "@/components/detail-page"
 import { Page, PageContext } from "@/components/page"
 import { ViewTabs } from "@/components/tabs"
 import { TabsContent } from "@/components/ui/tabs"
@@ -93,7 +94,7 @@ export function DetailTabs<T extends string>({
       <TabsContent
         value={tab}
         data-slot="detail-view"
-        className="min-h-0 min-w-0 flex-1 xl:overflow-y-auto"
+        className={cn("min-h-0 min-w-0 flex-1", DETAIL_VIEW_SCROLL)}
       >
         {children}
       </TabsContent>

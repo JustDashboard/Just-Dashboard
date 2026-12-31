@@ -82,7 +82,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `PurposeCard`, `ExperimentalMark` | [Choice card](choice-card.md) | `components/onboarding/purpose-card.tsx` | One purpose the server is for, as a card pressed to take or leave it, and what an experimental one says on it. | keep |
 | `FleetCardSurface` | [Card row](card-row.md#fleet-cards) | `components/fleet-card-surface.tsx` | The shared press and busy state of a project or database card. | keep |
 | `OpenCard` | [Card row](card-row.md) | `components/open-card.tsx` | A shelf card with a link for a destination or a button for an action. | keep |
-| `DetailPage`, `useDetailTab` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
+| `DetailPage`, `useDetailTab`, `DETAIL_VIEW_SCROLL` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
 | `BackLink` | [Page header](page-header.md) | `components/detail-page.tsx` | The re-export where a copy was drawn; `BackLink` from `components/page.tsx` is the one. | retired (0.9.0) |
 | `Rail`, `RailColumn`, `RailRow`, `RailName`, `RailLine`, `RailAction`, `RailNote`, `RailGhosts` | [Rail](rail.md) | `components/rail.tsx` | A source catalogue beside its form, with accessible two-line rows also used for file history. | keep |
 | `railRowClass`, `railInk` | [Rail](rail.md) | `components/rail.tsx` | A rail row's one 48px class, and a reading's tone as its ink, for a row drawn by hand. | keep |
