@@ -75,12 +75,15 @@ test("what is read to decide with is not kept, as it arrived or as something mad
 })
 
 test("a name an answer was given belongs to the very address that was asked", () => {
-  const at = (seconds) => `/logs/volume?since=2026-12-31T10:00:${seconds}.000Z`
-  answers.keep(at("01"), { text: "[1]", tag: 'W/"1"', size: 3 }, answers.mark())
-  expect(answers.tagged(at("01"))).toEqual({ text: "[1]", tag: 'W/"1"' })
+  // Ten minutes ago and a second or two, whatever the clock says: far from where the minute turns.
+  const now = Date.now()
+  const at = (seconds) =>
+    `/logs/volume?since=${new Date(now - 600_000 - seconds * 1000).toISOString()}`
+  answers.keep(at(2), { text: "[1]", tag: 'W/"1"', size: 3 }, answers.mark())
+  expect(answers.tagged(at(2))).toEqual({ text: "[1]", tag: 'W/"1"' })
   // Another window a second later: near enough to be drawn meanwhile, and another answer.
-  expect(answers.recall(at("02"))?.text).toBe("[1]")
-  expect(answers.tagged(at("02"))).toBeUndefined()
+  expect(answers.recall(at(1))?.text).toBe("[1]")
+  expect(answers.tagged(at(1))).toBeUndefined()
 })
 
 test("the document's own reads: an answer is kept, a refusal is dropped without a word", async () => {
