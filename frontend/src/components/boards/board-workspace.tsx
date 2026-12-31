@@ -881,7 +881,7 @@ function LoadedBoard({ board }: { board: Board }) {
                         )
                       }
                       // Apart from the undo and redo beside it, as Excalidraw sets its own.
-                      className="ml-2.5 rounded-md border border-hairline bg-popover p-0.5 pl-2"
+                      className="ml-2.5"
                     />
                   </Footer>
                 )}
@@ -1080,7 +1080,7 @@ function ResourceButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left focus-ring-inset transition-colors hover:bg-row-hover"
     >
       <ProjectFavicon
         projectId={projectId}

@@ -1,7 +1,6 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react"
-import { ArrowRight } from "@/components/icons"
 import { get } from "@/lib/api"
 import type { BoardResource } from "@/lib/board/boards"
 import { duration, percent } from "@/lib/format"
@@ -15,6 +14,7 @@ import { ProjectMark } from "@/components/project-mark"
 import { hostOf, ProjectStatus } from "@/components/deploy/vocabulary"
 import { LogoGlyph } from "@/components/logo"
 import { Status } from "@/components/status-dot"
+import { Button } from "@/components/ui/button"
 
 type Kind = BoardResource["kind"]
 type Live = {
@@ -147,13 +147,9 @@ export function LiveCard({ resource, href }: { resource: BoardResource; href: st
       </div>
       <div className="flex min-w-0 items-center justify-between gap-2 text-hint">
         <span className="min-w-0 flex-1">{line}</span>
-        <button
-          type="button"
-          onClick={() => live.open(href)}
-          className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground"
-        >
-          Open <ArrowRight className="size-3" />
-        </button>
+        <Button size="xs" variant="outline" onClick={() => live.open(href)}>
+          Open
+        </Button>
       </div>
     </div>
   )
