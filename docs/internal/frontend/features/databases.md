@@ -486,8 +486,8 @@ The four workbenches share one head
 (`WorkbenchSide`, 256px opening width on every workbench), one open-object strip (`ObjectHead`),
 and one container picker and mark (`kit/container-picker.tsx`, `kit/marks.tsx`; a menu, and past a
 dozen containers a combobox whose find box has the keyboard as it opens): the database's identity and the open thing's verbs in
-the frame's own bar, the glyph-only controls as words in its one menu, and on a phone one pane with
-a bar at the foot — Tables, Rows and Details on Data, where tapping anywhere on a row opens
+the frame's own bar, the glyph-only controls as words in its one menu, and on a phone one pane under
+a switcher — Tables, Rows and Details on Data, where tapping anywhere on a row opens
 Details (`data/row-cards.tsx`), and Editor, Results, Saved and, when available, Assistant on Query, where Run's menu holds the
 row limit and the head's menu Format and Save. A schema's and a table's figures are one line of
 facts, a table's Statistics are sentences, and the Diagram is zoomed and fitted from the maps' bar

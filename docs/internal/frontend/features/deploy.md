@@ -275,7 +275,7 @@ a name is detached is decided in one place, `appDomainStateOf` (`lib/app-domain.
 A project's Logs opens on *Requests* for routed web traffic and *Output* for workers, game
 servers and projects with no route. *Insights* summarises the selected window and *Events*
 shows container changes. Below
-`md` the four views share a bottom bar. Below `sm`, *Filters* groups audience and HTTP method
+`md` the four views share a switcher under the title. Below `sm`, *Filters* groups audience and HTTP method
 beside the path search. On touch screens under 30rem tall the request filters share one
 scrollable line and *Filters* also holds the active chips. From `md` in this layout the views
 join the project name in the same strip. The totals follow the last request and *Jump to the

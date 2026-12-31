@@ -1213,7 +1213,7 @@ it, using `files.MoveEnds` to learn where the entry actually landed, and a delet
 folder of the same name starts with the global colour, or blue if none was chosen. Both are best-effort
 after the filesystem operation has succeeded.
 
-Frontend `components/files/`: the page is **one workbench surface**, run to the sheet's edges with
+Frontend `components/files/`: the page is **one workbench surface**, run to the window's edges with
 no frame of its own and no page header above it — a
 strip across the top carrying where you are (a compact folder button for the global colour, the
 path and its star) and every page command (Find, content search, refresh, the view, arrange, the GitHub
@@ -1729,7 +1729,7 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
 
 Frontend `components/logs/`: the page is a workbench like the terminal — one frame, the source rail
 (`source-rail.tsx`, hideable and resizable, remembered through `view-state` and `panel-size`) beside
-`log-workspace.tsx`, a hairline between them. Below `md` a bar at the foot switches between two
+`log-workspace.tsx`, a hairline between them. Below `md` a switcher under the title moves between two
 full-height panes, **Log** and **Sources** (`components/phone-panes.tsx`). In **Log**, the source
 name opens its details and Export stays in reach. A mode picker beside the time window holds
 every view. Search stays visible and **Filters** counts the active choices and opens a sheet for
