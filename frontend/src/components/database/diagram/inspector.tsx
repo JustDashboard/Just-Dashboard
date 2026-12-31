@@ -121,7 +121,7 @@ export function Inspector({
         beside ? "border-l border-hairline" : "col-start-1 row-start-1",
       )}
     >
-      <PaneHeader className="min-h-10 justify-between gap-2 pointer-coarse:min-h-11">
+      <PaneHeader className="min-h-10 justify-between gap-2 pr-2.5 pl-3 pointer-coarse:min-h-11">
         <span className="min-w-0 truncate text-body font-medium">
           {focused ? (
             <span className="font-id text-xs">
@@ -142,7 +142,7 @@ export function Inspector({
       </PaneHeader>
       <div className={cn("min-h-0 flex-1 overflow-y-auto", ringSafeScroll)}>
         {focused ? (
-          <div className="space-y-4 p-3">
+          <div className="space-y-4 px-2 py-3">
             {!beside && (
               <Button
                 size="xs"
@@ -290,7 +290,7 @@ export function Inspector({
             </div>
           </div>
         ) : relation ? (
-          <div className="space-y-4 p-3">
+          <div className="space-y-4 px-2 py-3">
             <DetailList>
               <Detail label="Constraint">
                 <span className="font-id">{relation.name || "unnamed"}</span>
@@ -340,7 +340,7 @@ export function Inspector({
             </div>
           </div>
         ) : (
-          <div className="space-y-4 p-3">
+          <div className="space-y-4 px-2 py-3">
             <DetailList>
               <Detail label="Tables">
                 <span className="numeric">

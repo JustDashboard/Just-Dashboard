@@ -756,7 +756,7 @@ export function SqlQuery() {
         >
           <div
             className={cn(
-              "flex h-10 shrink-0 items-stretch border-b border-hairline pl-1.5 pointer-coarse:h-auto",
+              "flex h-10 shrink-0 items-stretch border-b border-hairline pl-1.5 max-sm:pl-3 pointer-coarse:h-auto",
               resultsOnly && "hidden",
             )}
           >

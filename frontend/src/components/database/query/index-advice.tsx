@@ -475,7 +475,7 @@ function MissingIndexesDialog({
               </FormFact>
               {report.since && (
                 <FormFact label="Counted since the server started">
-                  {timestamp(report.since)}
+                  <span className="whitespace-normal">{timestamp(report.since)}</span>
                 </FormFact>
               )}
             </FormFacts>
@@ -501,7 +501,7 @@ function MissingIndexesDialog({
                     {missingColumnsText(index)}
                   </p>
                   <p className="font-mono text-hint wrap-anywhere">{index.statement}</p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="-ml-2 flex flex-wrap gap-1.5">
                     <Button
                       size="xs"
                       variant="ghost"

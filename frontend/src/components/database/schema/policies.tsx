@@ -119,8 +119,8 @@ export function testableRoles(roles: DbRole[] | undefined): string[] {
 }
 
 const NARROW = 640
-const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
-const CELL = "px-3 py-1 align-top first:pl-4 last:pr-4"
+const HEAD = "h-8 px-3"
+const CELL = "px-3 py-1 align-top"
 // The two expressions share the width the names leave and are cut there, so the
 // row's own commands never stand past the pane's edge.
 const EXPRESSION = "w-1/2 max-w-40 font-mono"
@@ -181,7 +181,7 @@ export function Policies({
     <div ref={box} className="min-w-0 shrink-0">
       <section
         aria-label="Row-level security"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline px-4 py-3"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline p-3"
       >
         <Status
           tone={security.enabled ? "running" : "stopped"}
@@ -209,14 +209,14 @@ export function Policies({
       </section>
 
       {security.policies.length === 0 ? (
-        <EmptyNote className="px-4 py-8">
+        <EmptyNote className="px-3 py-8">
           This table has no policy.
           {mayChange ? " Add one to say which rows a role may see and write." : ""}
         </EmptyNote>
       ) : narrow ? (
         <ul aria-label="Policies" className="divide-y divide-hairline border-b border-hairline">
           {security.policies.map((policy) => (
-            <li key={policy.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
+            <li key={policy.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-id text-xs font-medium break-all">{policy.name}</span>
@@ -313,7 +313,7 @@ export function PoliciesPlaceholder({
     )
   }
   return (
-    <div aria-hidden className="space-y-3 px-4 py-4">
+    <div aria-hidden className="space-y-3 px-3 py-4">
       {[48, 72, 60].map((width) => (
         <Skeleton key={width} className="h-5" style={{ width: `${width}%` }} />
       ))}
@@ -559,11 +559,15 @@ export function PolicyDialog({
           label="Start from"
           hint="Fills the form below. The statement is shown before it runs."
         >
-          <div role="group" aria-label="Templates" className="flex flex-wrap gap-1.5">
+          <div
+            role="group"
+            aria-label="Templates"
+            className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-4"
+          >
             {TEMPLATES.map((one) => (
               <FilterChip
                 key={one.id}
-                className="h-auto min-h-7 max-w-full text-left whitespace-normal pointer-coarse:min-h-11"
+                className="h-auto min-h-7 max-w-full text-left whitespace-normal"
                 selected={template?.id === one.id}
                 onClick={() => pick(one.id)}
               >

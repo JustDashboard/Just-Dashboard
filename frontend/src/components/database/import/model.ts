@@ -99,7 +99,7 @@ export function importStage(
 export function statusWords(status: DbImportStatus): { word: string; tone: DotTone } {
   switch (status) {
     case "running":
-      return { word: "running", tone: "notice" }
+      return { word: "running", tone: "running" }
     case "replicating":
       return { word: "replicating", tone: "running" }
     case "cutting":
