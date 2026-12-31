@@ -246,6 +246,9 @@ export function NewAccount() {
             return (
               <ChoiceCard
                 key={option.id}
+                // Room for "Administrator" whole at the largest text on the
+                // narrowest phone.
+                className="@max-3xs/choice-grid:px-1"
                 verb={option.name}
                 selected={option.id === templateId}
                 onClick={() => pick(option)}
