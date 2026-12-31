@@ -891,6 +891,9 @@
   --text-title: 1.0625rem; /* 17px, 20 on a phone: a section's head, a dialog's */
   --text-title--line-height: 1.375rem; /* 22, 25 on a phone */
   --text-title--letter-spacing: var(--track-title);
+  --text-name: 1.375rem; /* 22px: a page's name too long for a phone at 28 */
+  --text-name--line-height: 1.75rem; /* 28 */
+  --text-name--letter-spacing: var(--track-page);
   --text-page: 1.625rem; /* 26px, 28 on a phone: the page's name */
   --text-page--line-height: 2rem; /* 32, 34 on a phone */
   --text-page--letter-spacing: var(--track-page);
@@ -1414,6 +1417,24 @@
         color: var(--faint);
       }
     }
+  }
+}
+
+/* The line between two rows of a list drawn without a table. A row's wash has
+ * round corners, and a border on the row would curl up with them: Apple's
+ * separators are straight and start where the words do. The transparent edge
+ * keeps the row's height, and is the line that forced colours draw. */
+@utility row-line {
+  position: relative;
+  border-bottom: 1px solid transparent;
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--row-line-inset, 0.75rem);
+    bottom: -1px;
+    height: 1px;
+    background: var(--hairline);
+    pointer-events: none;
   }
 }
 

@@ -362,6 +362,7 @@ The product's own steps, each with its line height. A phone retunes body, title 
 | `--text-body` | `0.875rem` / `1.25rem`; phone `0.9375rem` | `text-body` | 14px, 15 on a phone: the product's default |
 | `--text-sm` | `0.9375rem` / `1.25rem`; phone `1rem` / `1.3125rem` | `text-sm` | 15px, 16 on a phone: an option's title |
 | `--text-title` | `1.0625rem` / `1.375rem`; phone `1.25rem` / `1.5625rem` | `text-title` | 17px, 20 on a phone: a section's head, a dialog's |
+| `--text-name` | `1.375rem` / `1.75rem` | `text-name` | 22px: a page's name too long for a phone at 28 |
 | `--text-page` | `1.625rem` / `2rem`; phone `1.75rem` / `2.125rem` | `text-page` | 26px, 28 on a phone: the page's name |
 
 ### Fonts
@@ -386,7 +387,7 @@ Letter spacing. `--track-*` is what each size brings with it, nothing on an Appl
 | `--track-body` | `-0.006em`; phone `-0.009em` | `text-body--letter-spacing` |  |
 | `--track-sm` | `-0.009em`; phone `-0.011em` | `text-sm--letter-spacing` |  |
 | `--track-title` | `-0.013em`; phone `-0.015em` | `text-title--letter-spacing` |  |
-| `--track-page` | `-0.016em` | `text-page--letter-spacing` |  |
+| `--track-page` | `-0.016em` | `text-name--letter-spacing`, `text-page--letter-spacing` |  |
 | `--tracking-normal` | `var(--track-body)` | `tracking-normal` |  |
 | `--tracking-tight` | `initial` | `tracking-tight` |  |
 | `--tracking-tighter` | `initial` | `tracking-tighter` |  |
@@ -511,7 +512,7 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 
 ## Classes
 
-The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `checkerboard`, `glass-ground`, `glass-panel`, `glass-bar`, `glass-menu`, `glass-sheet`, `glass-chosen`, `glass-hover`, `command-face`, `scroll-edge-top-*`, `scroll-edge-bottom-*`, `concentric-*`, `rounded-concentric`, `rounded-lg`, `rounded-xl`, `rounded-group`, `rounded-choice`, `rounded-tile-md`, `rounded-tile-lg`, `rounded-t-lg`, `rounded-r-lg`, `rounded-b-lg`, `rounded-l-lg`, `rounded-t-xl`, `rounded-r-xl`, `rounded-b-xl`, `rounded-l-xl`, `rounded-full`, `rounded-md`, `rounded-sm`, `rounded-inherit`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
+The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `row-line`, `checkerboard`, `glass-ground`, `glass-panel`, `glass-bar`, `glass-menu`, `glass-sheet`, `glass-chosen`, `glass-hover`, `command-face`, `scroll-edge-top-*`, `scroll-edge-bottom-*`, `concentric-*`, `rounded-concentric`, `rounded-lg`, `rounded-xl`, `rounded-group`, `rounded-choice`, `rounded-tile-md`, `rounded-tile-lg`, `rounded-t-lg`, `rounded-r-lg`, `rounded-b-lg`, `rounded-l-lg`, `rounded-t-xl`, `rounded-r-xl`, `rounded-b-xl`, `rounded-l-xl`, `rounded-full`, `rounded-md`, `rounded-sm`, `rounded-inherit`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
 Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.map-swatch`, `.agent-streaming`, `.agent-attention`.
