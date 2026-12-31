@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test"
 import { mockDockerHost } from "./docker-fixture"
+import { mockHost } from "./host-fixture"
 
 /**
  * What a page costs before and beside what it shows: `scripts/page-weight.ts` prints the figures
- * for every route, these hold the three that came back unnoticed.
+ * for every route, these hold the ones that would come back unnoticed.
  */
 
 test("a page waits for its code without starting over", async ({ page }) => {
@@ -80,3 +81,41 @@ test("a link asks for its page when it is about to be pressed, not when it is in
   await expect(page).toHaveURL(/\/docker\/images$/)
   expect(asked.slice(fetched).filter((path) => path === "/docker/images")).toEqual([])
 })
+
+for (const width of [390, 1440]) {
+  test(`a figure added to a card restyles that card, not the page, at ${width}`, async ({
+    browser,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockHost(page)
+    await page.goto("/metrics")
+    const title = page.locator("main section header h2").first()
+    await expect(title).toBeVisible()
+    await page.waitForLoadState("networkidle")
+
+    // The browser says itself how many elements it restyled. A live figure can land in the same
+    // moment, so the least of a few tries is what the added element cost.
+    const costs: number[] = []
+    for (let tries = 0; tries < 4; tries++) {
+      await browser.startTracing(page, { categories: ["devtools.timeline"] })
+      await title.evaluate((heading) => {
+        const added = document.createElement("i")
+        heading.append(added)
+        void document.body.offsetWidth
+        added.remove()
+        void document.body.offsetWidth
+      })
+      const trace = JSON.parse((await browser.stopTracing()).toString()) as {
+        traceEvents: { name: string; args?: { elementCount?: number } }[]
+      }
+      const restyled = trace.traceEvents
+        .filter((event) => event.name === "UpdateLayoutTree")
+        .map((event) => event.args?.elementCount ?? 0)
+      expect(restyled.length).toBeGreaterThan(0)
+      costs.push(Math.max(...restyled))
+    }
+    // It was 1,600 on a phone and 300 on a desk, for a `:has()` that searched the page or its block.
+    expect(Math.min(...costs)).toBeLessThan(40)
+  })
+}

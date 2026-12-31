@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { LoaderCircle } from "@/components/icons"
 import { GROUP, useGrouped } from "@/components/panel"
 import { Skeleton } from "@/components/ui/skeleton"
+import { mark } from "@/lib/mark"
 import { cn } from "@/lib/utils"
 
 /**
@@ -142,6 +143,14 @@ export const SWEEP_STILL = [
 /** How long a block is held for the read above it: past this the page shows what it has. */
 export const HOLD_AT_MOST_MS = 4000
 
+/** The block of the page a marker stands in, and of any page around that one, says it holds the rest. */
+function holdTheRest(marker: Element | null) {
+  const off: (() => void)[] = []
+  for (let at = marker?.parentElement; at; at = at.parentElement)
+    if (at.parentElement?.matches("[data-slot=page]")) off.push(mark(at, "data-holds"))
+  return () => off.forEach((letGo) => letGo())
+}
+
 /**
  * Holds what is written under it off the page until the read above it has had
  * its first answer, so that nothing already on the page moves when that answer
@@ -174,7 +183,7 @@ export function Hold({ until, children }: { until: boolean; children?: ReactNode
   return (
     <>
       {children}
-      <span data-hold="" hidden />
+      <span ref={holdTheRest} data-hold="" hidden />
     </>
   )
 }

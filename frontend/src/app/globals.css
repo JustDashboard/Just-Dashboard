@@ -971,17 +971,17 @@
  * its skeleton, or one that was not there at all, has nothing under it to
  * push: things appear, and nothing already on the page moves. The first line
  * is for what follows the marker where it stands; the second is for the blocks
- * of the page under the one the marker is inside.
+ * of the page under the one the marker is inside, which the marker marks.
  *
- * The second names its subject as one of the page's own blocks. A selector is
- * matched from the right: written `… ~ *`, every element restyled anywhere —
- * each line of a build console, each frame of a shimmer — ran the `:has()`
- * over the whole subtree of every sibling before it, and a run page with
- * three thousand lines spent a quarter of a second a frame on it. Now an
- * element that is not a block of the page fails at the first test.
+ * The block is marked and not asked with `:has()`: whatever was added to a
+ * block or taken from it, a row or a figure, then had the whole of it
+ * restyled, on every page that holds anything, long after it let go. And the
+ * subject is one of the page's own blocks. A selector is matched from the
+ * right: written `… ~ *`, every element restyled anywhere, each line of a
+ * build console, each frame of a shimmer, looked back over its siblings.
  */
 [data-hold] ~ *,
-[data-slot="page"] > :has([data-hold]) ~ :is([data-slot="page"] > *) {
+[data-slot="page"] > [data-holds] ~ :is([data-slot="page"] > *) {
   display: none !important;
 }
 

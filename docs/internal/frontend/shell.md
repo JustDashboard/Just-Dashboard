@@ -26,7 +26,7 @@ fails when two routes share a page module or one reaches another's. An index ove
 `bun scripts/page-weight.ts` opens every route with its fixture against a running build and prints what
 it sent (JavaScript, styles, fonts, reads) and what it did in thirty seconds while nobody touched it
 (times React changed the page, components drawn, reads). `--compare before.json` sets a run beside an
-earlier one. Run it before and after a change to the shell, a provider or a shared component. Five
+earlier one. Run it before and after a change to the shell, a provider or a shared component. Six
 rules keep the figures where they are:
 
 - **The shell carries what every page draws.** What a few pages need arrives with them. The motion
@@ -35,7 +35,7 @@ rules keep the figures where they are:
   (`remote-desktop/held-dock.tsx`, `assistant/agent/dock-slot.tsx`); the shell reads the colours of
   folders from `components/folder-colours.tsx` and leaves the file drawings to the pages with files.
 - **A page is fetched when its link is about to be pressed.** `components/link.tsx` is Next's link
-  without its prefetch of every link in view, which cost up to 29 requests a page and saved the press
+  without its prefetch of every link in view, which cost up to 46 requests a page and saved the press
   nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer that rests on a link,
   a finger that lands or the focus that arrives fetches the page's code. The router keeps it for an
   hour (`staleTimes` in `next.config.ts`), so a page opened again asks the frontend's server for
@@ -51,8 +51,14 @@ rules keep the figures where they are:
   document whose shell code is still arriving is drawn, found incomplete and started over without a
   pause, hundreds of times a second on the slowest devices. It stands around the body and not in it:
   inside, the server sends any page over 12 KB hidden, with a script to reveal it.
+- **No rule searches a page or its blocks with `:has()`.** Where the thing that has it is that large
+  (`main:has(…) .title`), whatever is added to it or taken from it has all of it restyled, some 1,500
+  elements for one figure. The part that is searched for says it instead, with a ref and `mark`
+  (`lib/mark.ts`): the line that names a page spreads `NAMES_PAGE` (`components/names-page.ts`), which
+  marks the pane `data-named`, and a phone's title goes by that; `Hold` marks its block `data-holds`.
+  ESLint refuses `data-identity` written by hand. On a row, a control or a header `:has()` is fine.
 
-`tests/browser/page-cost.spec.ts` holds the second and the last, `hooks/clock.test.js` the third.
+`tests/browser/page-cost.spec.ts` holds the second and the last two, `hooks/clock.test.js` the third.
 
 ## The shell
 

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { FactLine, hasFacts } from "@/components/fact-line"
+import { NAMES_PAGE } from "@/components/names-page"
 
 const PLATFORM_NAME: Record<string, string> = {
   ubuntu: "Ubuntu",
@@ -192,7 +193,7 @@ export function IdentityHeader({
   return (
     <div
       data-slot={slot}
-      data-identity=""
+      {...NAMES_PAGE}
       aria-label={label}
       aria-busy={loading || undefined}
       role={label ? "region" : undefined}
@@ -337,7 +338,7 @@ function ProjectLine({
       aria-label={label}
       aria-busy={loading || undefined}
       data-slot={slot}
-      data-identity=""
+      {...NAMES_PAGE}
       data-layout="project"
       className={cn(
         "identity-rows grid min-w-0 grid-cols-start-main-end items-center gap-x-3 pb-1 max-sm:@container/identity max-sm:gap-x-[12px]",

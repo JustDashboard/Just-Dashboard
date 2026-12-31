@@ -7,6 +7,7 @@ import { PaneHeader } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { NAMES_PAGE } from "@/components/names-page"
 
 /** The one way out of a workbench: a press, or a link to the list it was opened from. */
 export type WorkbenchBack = {
@@ -79,7 +80,7 @@ export function WorkbenchHeader({
       <PageContext title={heading} />
       <PaneHeader
         data-workbench-header=""
-        data-identity=""
+        {...NAMES_PAGE}
         className={cn("@container h-auto min-h-12 px-2 py-1.5", className)}
       >
         <div className="grid w-full min-w-0 grid-cols-start-main-end items-center gap-x-2 gap-y-1.5 @max-2xs:compact-toolbar @4xl:flex">
