@@ -1268,7 +1268,7 @@ function AutomaticDeploymentForm({
                   onChange={(event) => patch({ include: event.target.value })}
                   readOnly={!canEdit}
                   placeholder={"services/api/**\npackages/shared/**"}
-                  className="min-h-20 font-mono sm:text-xs"
+                  className="min-h-20 font-id sm:text-xs"
                 />
               </Field>
               <Field

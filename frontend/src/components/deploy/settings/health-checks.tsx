@@ -244,6 +244,12 @@ export function HealthChecks({
                 {entries.map(({ check, index }) => {
                   const name = check.name || `Health check ${index + 1}`
                   const error = rowError?.(index)
+                  const state = (
+                    <Status
+                      tone={error ? "danger" : check.required ? "running" : "stopped"}
+                      label={error ? "Not saved" : check.required ? "Required" : "Optional"}
+                    />
+                  )
                   return (
                     <ChoiceRow
                       key={index}
@@ -266,9 +272,13 @@ export function HealthChecks({
                             {error}
                           </span>
                         ) : (
-                          <span className="font-id max-sm:whitespace-normal">
-                            {checkSummary(check, port)}
-                          </span>
+                          <>
+                            <span className="font-id max-sm:block max-sm:whitespace-normal">
+                              {checkSummary(check, port)}
+                            </span>
+                            {/* A phone's line has no end to stand it at. */}
+                            <span className="mt-0.5 flex sm:hidden">{state}</span>
+                          </>
                         )
                       }
                       trailing={
@@ -276,11 +286,9 @@ export function HealthChecks({
                           <span className="numeric w-28 text-right text-hint whitespace-nowrap text-muted-foreground max-sm:hidden">
                             gives up ~{duration(Math.max(0, Math.round(givesUpAfter(check))))}
                           </span>
-                          <Status
-                            tone={error ? "danger" : check.required ? "running" : "stopped"}
-                            label={error ? "Not saved" : check.required ? "Required" : "Optional"}
-                            className="sm:w-20"
-                          />
+                          <span className={cn("flex sm:w-20", !error && "max-sm:hidden")}>
+                            {state}
+                          </span>
                         </>
                       }
                       actions={

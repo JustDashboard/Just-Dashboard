@@ -64,6 +64,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
+import { Fact, FactLine } from "@/components/fact-line"
 import { VerbActions, type Verb } from "@/components/verbs"
 import {
   ScheduleBuilder,
@@ -714,10 +715,13 @@ function ScheduleCard({
         <span className={cn(!schedule.enabled && "text-muted-foreground")}>{schedule.name}</span>
       }
       description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          {describeCron(schedule.expression)} · {schedule.timezone} ·{" "}
-          <StepWords schedule={schedule} jobs={jobs} />
-        </span>
+        <FactLine>
+          <Fact>{describeCron(schedule.expression)}</Fact>
+          <Fact>{schedule.timezone}</Fact>
+          <Fact>
+            <StepWords schedule={schedule} jobs={jobs} />
+          </Fact>
+        </FactLine>
       }
       trailing={
         wide && (

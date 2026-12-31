@@ -17,6 +17,7 @@ import type {
   DeploymentTrigger,
 } from "@/lib/types"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { Modal } from "@/components/modal"
@@ -448,19 +449,20 @@ function ApprovalCard({
         <span className={cn(rejected && "text-muted-foreground")}>PR {approval.providerRef}</span>
       }
       description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          {approval.author || "unknown author"} ·{" "}
-          <span className="font-id">{approval.headRepository || approval.repository}</span>
+        <FactLine nowrap={wide}>
+          <Fact>{approval.author || "unknown author"}</Fact>
+          <Fact mono>{approval.headRepository || approval.repository}</Fact>
           {approval.headRef && (
-            <>
-              <SourceBranch aria-hidden className="mx-1 glyph-inline size-3" />
-              <span className="font-id">{approval.headRef}</span>
-            </>
+            <Fact mono>
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                <SourceBranch aria-hidden className="size-3 shrink-0" />
+                <span className="truncate">{approval.headRef}</span>
+              </span>
+            </Fact>
           )}
-          {" · "}
-          <span className="font-mono">{approval.revision.slice(0, 7)}</span>
-          {` · ${relativeTime(approval.updatedAt)}`}
-        </span>
+          <Fact code>{approval.revision.slice(0, 7)}</Fact>
+          <Fact>{relativeTime(approval.updatedAt)}</Fact>
+        </FactLine>
       }
       trailing={
         wide && (
@@ -723,23 +725,19 @@ function PreviewCard({
         </span>
       }
       description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          PR #{preview.providerRef}
+        <FactLine>
+          <Fact>PR #{preview.providerRef}</Fact>
           {address && (
-            <>
-              {" · "}
+            <Fact>
               <AddressLine url={address} published={preview.address?.published ?? true} />
-            </>
+            </Fact>
           )}
-          {preview.title && ` · ${preview.title}`}
-          {author && ` · ${author}`}
-          {revision && (
-            <>
-              {" · "}
-              <span className="font-mono">{revision.slice(0, 7)}</span>
-            </>
+          {preview.title && (
+            <Fact className="wrap-anywhere whitespace-normal">{preview.title}</Fact>
           )}
-        </span>
+          {author && <Fact>{author}</Fact>}
+          {revision && <Fact code>{revision.slice(0, 7)}</Fact>}
+        </FactLine>
       }
       trailing={
         wide && (

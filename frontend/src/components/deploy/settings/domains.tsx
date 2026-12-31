@@ -1150,7 +1150,7 @@ function DomainRow({
             </Popover>
           )}
         </div>
-        <div className="col-span-full flex h-4.5 min-w-0 items-center gap-x-1.5 overflow-x-clip text-xs whitespace-nowrap @max-3xs:h-auto! @max-3xs:flex-wrap @max-3xs:gap-y-1 @max-3xs:whitespace-normal @sm:@max-3xl:pl-11 pointer-coarse:h-11 @max-3xs:[&_[data-slot=status]]:whitespace-normal">
+        <div className="col-span-full flex h-4.5 min-w-0 items-center gap-x-3 overflow-x-clip text-xs whitespace-nowrap @max-3xs:h-auto! @max-3xs:flex-wrap @max-3xs:gap-y-1 @max-3xs:whitespace-normal @sm:@max-3xl:pl-11 pointer-coarse:h-11 @max-3xs:[&_[data-slot=status]]:whitespace-normal">
           {/* A name under a handle this server no longer holds does not resolve, so it leads
               the line, and what to do about it is a layer over the row, never a band under it. */}
           {appDomain === "detached" && (
