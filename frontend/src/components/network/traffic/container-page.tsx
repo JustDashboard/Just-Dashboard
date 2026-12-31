@@ -11,7 +11,7 @@ import { flowOwnerName, type FlowReport } from "@/lib/network/flows"
 import { foldHistoricalFlows, hourBounds, type ContainerTrafficDetail } from "@/lib/network/traffic"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { ArrowUpRight, Box } from "@/components/icons"
+import { Box } from "@/components/icons"
 import { Explain } from "@/components/explain"
 import { WindowPicker } from "@/components/window-picker"
 import { ChartPanel } from "@/components/chart-panel"
@@ -172,10 +172,7 @@ function ContainerHeader({
           command={
             d?.id ? (
               <Button asChild size="sm" variant="outline">
-                <Link href={`/docker/containers/${encodeURIComponent(d.id)}`}>
-                  Container
-                  <ArrowUpRight />
-                </Link>
+                <Link href={`/docker/containers/${encodeURIComponent(d.id)}`}>Container</Link>
               </Button>
             ) : undefined
           }
@@ -277,7 +274,7 @@ function ContainerBody({
             // the last two samples, which may be older than this window's end.
             <p
               aria-label={`What ${name} moved`}
-              className="numeric @container/totals flex flex-col flex-wrap gap-x-2 text-hint text-muted-foreground md:flex-row"
+              className="numeric @container/totals flex flex-col flex-wrap gap-x-2 text-hint text-muted-foreground md:flex-row md:items-baseline"
             >
               {d ? (
                 <>
