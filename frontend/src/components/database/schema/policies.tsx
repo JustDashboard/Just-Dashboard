@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { Fragment, useId, useState } from "react"
 import { Pencil, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
@@ -121,6 +121,9 @@ export function testableRoles(roles: DbRole[] | undefined): string[] {
 const NARROW = 640
 const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
 const CELL = "px-3 py-1 align-top first:pl-4 last:pr-4"
+// The two expressions share the width the names leave and are cut there, so the
+// row's own commands never stand past the pane's edge.
+const EXPRESSION = "w-1/2 max-w-40 font-mono"
 
 /** What a policy applies to, in the words of the form: "Reading, permissive". */
 function appliesTo(policy: DbPolicy): string {
@@ -192,12 +195,13 @@ export function Policies({
           </Button>
         )}
         {security.exempt.length > 0 && (
-          <p className="flex basis-full flex-wrap items-center gap-1.5 text-hint text-muted-foreground">
-            No policy filters
-            {security.exempt.map((name) => (
-              <Tag key={name} mono>
-                {name}
-              </Tag>
+          <p className="basis-full text-hint wrap-anywhere text-muted-foreground">
+            No policy filters{" "}
+            {security.exempt.map((name, index) => (
+              <Fragment key={name}>
+                {index > 0 && ", "}
+                <span className="font-id text-foreground">{name}</span>
+              </Fragment>
             ))}
             : an administrator or a role that bypasses row-level security.
           </p>
@@ -222,14 +226,14 @@ export function Policies({
                   {appliesTo(policy)} · for {who(policy)}
                 </p>
                 {policy.using && (
-                  <p className="font-id text-xs break-words">
-                    <span className="text-muted-foreground">using </span>
+                  <p className="font-mono text-xs break-words">
+                    <span className="font-sans text-muted-foreground">using </span>
                     {policy.using}
                   </p>
                 )}
                 {policy.withCheck && (
-                  <p className="font-id text-xs break-words">
-                    <span className="text-muted-foreground">with check </span>
+                  <p className="font-mono text-xs break-words">
+                    <span className="font-sans text-muted-foreground">with check </span>
                     {policy.withCheck}
                   </p>
                 )}
@@ -265,22 +269,22 @@ export function Policies({
                   </span>
                 </TableCell>
                 <TableCell className={cn(CELL, "font-id")}>{who(policy)}</TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-id")}>
+                <TableCell className={cn(CELL, EXPRESSION)}>
                   {policy.using ? (
                     <span className="block truncate" title={policy.using}>
                       {policy.using}
                     </span>
                   ) : (
-                    <span className="text-muted-foreground">none</span>
+                    <span className="font-sans text-muted-foreground">none</span>
                   )}
                 </TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-id")}>
+                <TableCell className={cn(CELL, EXPRESSION)}>
                   {policy.withCheck ? (
                     <span className="block truncate" title={policy.withCheck}>
                       {policy.withCheck}
                     </span>
                   ) : (
-                    <span className="text-muted-foreground">none</span>
+                    <span className="font-sans text-muted-foreground">none</span>
                   )}
                 </TableCell>
                 {acts && <TableCell className={cn(CELL, "pl-0")}>{row(policy)}</TableCell>}
@@ -570,7 +574,7 @@ export function PolicyDialog({
         </Field>
       )}
       {chosen && template && (
-        <div className="space-y-3 rounded-md border border-hairline p-3">
+        <div className="space-y-3">
           <p className="text-hint text-muted-foreground">{chosen.says}</p>
           <div className="flex flex-wrap items-end gap-3">
             {chosen.needs.includes("column") && (
@@ -596,7 +600,7 @@ export function PolicyDialog({
                   id={`${ids}-setting`}
                   autoComplete="off"
                   spellCheck={false}
-                  className="h-8 font-mono text-xs"
+                  className="font-id text-xs"
                   value={template.inputs.setting}
                   onChange={(event) =>
                     fill(chosen.id, { ...template.inputs, setting: event.target.value })

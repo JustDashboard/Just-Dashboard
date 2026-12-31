@@ -201,7 +201,7 @@ export function CollectionRail({
       </div>
 
       {data && own.length > 0 && (
-        <div className="flex h-8 shrink-0 items-center gap-1.5 border-t border-hairline bg-surface-header px-3 text-hint text-muted-foreground">
+        <div className="flex h-8 shrink-0 items-center gap-1.5 border-t border-hairline px-3 text-hint text-muted-foreground">
           <span className="numeric min-w-0 truncate">
             {grouped(documents)} {documents === 1 ? engine.nouns.row : engine.nouns.rows}
             {" · "}

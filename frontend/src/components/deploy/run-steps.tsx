@@ -11,6 +11,8 @@ import type {
   DeploymentStep,
   DeploymentSummary,
 } from "@/lib/types"
+import { GROUP, InGroup } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { Section } from "@/components/section"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -404,18 +406,23 @@ export function RunDetails({
     >
       <div
         id="run-details"
-        className="grid min-w-0 scroll-mt-16 overflow-hidden rounded-xl border bg-card lg:h-[min(80svh,48rem)] lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]"
+        className={cn(
+          GROUP,
+          "grid min-w-0 scroll-mt-16 overflow-hidden lg:h-[min(80svh,48rem)] lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]",
+        )}
       >
-        {railList}
-        <div ref={inspector} className="min-h-0 min-w-0 scroll-mt-16 overflow-y-auto">
-          {record ?? (
-            <p className="p-4 text-body text-muted-foreground sm:p-5">
-              {active
-                ? "Each step's record appears here once it starts."
-                : "The run ended before any step started."}
-            </p>
-          )}
-        </div>
+        <InGroup>
+          {railList}
+          <div ref={inspector} className="min-h-0 min-w-0 scroll-mt-16 overflow-y-auto">
+            {record ?? (
+              <p className="p-4 text-body text-muted-foreground sm:p-5">
+                {active
+                  ? "Each step's record appears here once it starts."
+                  : "The run ended before any step started."}
+              </p>
+            )}
+          </div>
+        </InGroup>
       </div>
     </Section>
   )
@@ -450,7 +457,7 @@ function StageHead({
       <span className="min-w-0 flex-1">
         <Segment state={state} />
       </span>
-      <span className="numeric w-10 shrink-0 text-right text-hint text-muted-foreground">
+      <span className="numeric min-w-10 shrink-0 text-right text-hint whitespace-nowrap text-muted-foreground">
         {seconds !== undefined ? duration(seconds) : ""}
       </span>
     </div>
@@ -515,7 +522,7 @@ function StepRow({
         onClick={onSelect}
         className={cn(
           "relative flex w-full min-w-0 items-start gap-3 rounded-lg px-2 py-2.5 text-left focus-ring-inset transition-colors",
-          selected ? "bg-accent" : "hover:bg-row-hover",
+          selected ? rowChosen : "hover:bg-row-hover",
         )}
       >
         <StepTile step={step} state={step.state} deployment={deployment} />
@@ -653,7 +660,7 @@ function Inspector({
           <Heading
             data-step-heading={bare || undefined}
             tabIndex={bare ? -1 : undefined}
-            className="truncate text-title font-semibold tracking-tight"
+            className="truncate text-title font-semibold"
           >
             {name}
           </Heading>
@@ -692,7 +699,7 @@ function Inspector({
       {step.errorCode && (
         <Notice tone="danger" title={<code className="font-mono">{step.errorCode}</code>}>
           {step.errorMessage && (
-            <p className="font-id text-xs leading-relaxed wrap-anywhere text-foreground">
+            <p className="font-mono text-xs leading-relaxed wrap-anywhere text-foreground">
               {step.errorMessage}
             </p>
           )}
@@ -705,8 +712,8 @@ function Inspector({
       {railpack && <RailpackView evidence={railpack} />}
 
       {tail.length > 0 && (
-        <figure className="min-w-0 overflow-hidden rounded-lg border border-hairline bg-surface-sunken">
-          <figcaption className="flex min-h-8 items-center gap-2 border-b border-hairline px-3 py-1 text-hint text-muted-foreground">
+        <figure className="min-w-0 overflow-hidden rounded-lg bg-surface-sunken">
+          <figcaption className="flex min-h-8 items-center gap-2 px-3 pt-1.5 text-hint text-muted-foreground">
             <Logs aria-hidden className="size-3.5" />
             <span className="font-medium text-foreground">Output</span>
             <span className="numeric">
@@ -717,7 +724,7 @@ function Inspector({
                   : `from line ${tail[0].line.number} of ${lines}`}
             </span>
           </figcaption>
-          <ol aria-label={`${name} output`} className="py-1.5 font-mono text-xs leading-6">
+          <ol aria-label={`${name} output`} className="pt-0.5 pb-1.5 font-mono text-xs leading-6">
             {tail.map((row) => (
               <TranscriptRow
                 key={row.id}
@@ -780,7 +787,7 @@ function SetAside({
 }) {
   if (skipped.length === 0 && waiting.length === 0) return null
   return (
-    <div className="mt-2 space-y-3 border-t border-hairline px-2 pt-3 pb-2">
+    <div className="mt-4 space-y-3 px-2 pb-2">
       {skipped.length > 0 && (
         <section aria-label="Skipped steps" className="space-y-1.5">
           <p className="eyebrow">Skipped</p>

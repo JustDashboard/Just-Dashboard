@@ -34,7 +34,6 @@ export function UpgradeStep({
   projectId,
   canChange,
   pendingChanges,
-  first,
   onStarted,
   onSettled,
 }: {
@@ -43,8 +42,6 @@ export function UpgradeStep({
   canChange: boolean
   /** The deployment has changes saved but not deployed, which the release takes with it. */
   pendingChanges: boolean
-  /** The page's one next step, so its command wears the brand. */
-  first: boolean
   onStarted: (answer: SmartStackUpgradeStarted) => void
   /** Nothing was left to add after all: the page reads the stack again. */
   onSettled: () => void
@@ -62,7 +59,7 @@ export function UpgradeStep({
       </p>
       {canChange ? (
         <div className="pt-1">
-          <Button size="sm" variant={first ? "default" : "outline"} onClick={() => setOpen(true)}>
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
             {upgrade.saved ? "Deploy again" : `Add ${titles}`}
           </Button>
         </div>
@@ -179,9 +176,9 @@ function UpgradeDialog({
       <div className="space-y-4">
         <ul aria-label="The apps added" className="divide-y divide-hairline">
           {upgrade.added.map((service) => (
-            <li key={service.service} className="flex h-9 min-w-0 items-center gap-3">
+            <li key={service.service} className="flex min-w-0 items-baseline gap-3 py-2">
               <span className="w-28 shrink-0 truncate text-body">{service.title}</span>
-              <span className="min-w-0 flex-1 truncate text-hint text-muted-foreground">
+              <span className="min-w-0 flex-1 text-hint text-muted-foreground">
                 {service.purpose}
               </span>
             </li>

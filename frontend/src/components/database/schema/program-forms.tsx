@@ -101,8 +101,8 @@ function BodyEditor({
       data-slot="program-body"
       data-invalid={invalid || undefined}
       className={cn(
-        "h-64 overflow-hidden rounded-md border bg-card",
-        invalid ? "border-destructive" : "border-input",
+        "h-64 overflow-hidden rounded-lg border bg-surface-sunken",
+        invalid ? "border-destructive" : "border-transparent",
       )}
     >
       <CodeEditor

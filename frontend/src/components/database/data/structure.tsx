@@ -241,7 +241,7 @@ export function TableDefinition({ detail }: { detail: DbTableDetail }) {
       filename={`${detail.name}.sql`}
       label={
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono">{detail.name}.sql</span>
+          <span className="truncate font-id">{detail.name}.sql</span>
           {detail.createSqlSource === "generated" && (
             <Tag title="Assembled by the dashboard from the catalogue: the engine keeps no CREATE text">
               generated
@@ -249,7 +249,7 @@ export function TableDefinition({ detail }: { detail: DbTableDetail }) {
           )}
         </span>
       }
-      className="h-auto min-h-0 flex-1 rounded-none border-0"
+      className="h-auto min-h-0 flex-1 rounded-none"
     />
   )
 }

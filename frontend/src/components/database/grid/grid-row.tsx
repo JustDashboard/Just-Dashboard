@@ -143,10 +143,10 @@ export function Tick({ state }: { state: boolean | "mixed" }) {
     <span
       aria-hidden
       data-state={state === true ? "checked" : state === "mixed" ? "mixed" : "unchecked"}
-      className="flex size-3.5 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-primary-foreground data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=mixed]:border-primary data-[state=mixed]:bg-primary"
+      className="flex size-4 shrink-0 items-center justify-center rounded-check border border-field-edge bg-field text-brand-foreground data-[state=checked]:border-transparent data-[state=checked]:bg-command data-[state=mixed]:border-transparent data-[state=mixed]:bg-command"
     >
-      {state === true && <Check className="size-3" />}
-      {state === "mixed" && <Minus className="size-3" />}
+      {state === true && <Check className="size-3.5" />}
+      {state === "mixed" && <Minus className="size-3.5" />}
     </span>
   )
 }

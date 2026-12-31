@@ -262,7 +262,9 @@ function McpServerDialog({
               </Button>
             </>
           ) : (
-            <Button onClick={onClose}>Done</Button>
+            <Button className={DIALOG_ACTION} onClick={onClose}>
+              Done
+            </Button>
           ))
         }
         onCloseAutoFocus={onCloseAutoFocus}
@@ -336,11 +338,11 @@ function McpServerDialog({
                   No MCP keys yet. A key reaches only the databases and deployments you give it.
                 </EmptyNote>
               ) : (
-                <RowList aria-label="MCP keys">
+                <RowList aria-label="MCP keys" className="rounded-lg bg-surface-sunken">
                   {mine.map((token) => (
                     <Row
                       key={token.id}
-                      className="group"
+                      className="group px-3"
                       leading={<ProductLogo id={keyProduct(token.name)} size="sm" fallback={Key} />}
                       title={token.name}
                       subtitle={
@@ -493,7 +495,10 @@ function KeyFields({
         {connections.length === 0 ? (
           <EmptyNote>There are no saved databases to give a key.</EmptyNote>
         ) : (
-          <ul aria-label="Databases" className="divide-y divide-hairline rounded-lg border">
+          <ul
+            aria-label="Databases"
+            className="divide-y divide-hairline rounded-lg bg-surface-sunken"
+          >
             {connections.map((conn) => {
               const engine = engineFor(conn)
               const refusal = conn.readOnly

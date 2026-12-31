@@ -1,7 +1,7 @@
 import { Suspense } from "react"
-import { Page, PageContext } from "@/components/page"
+import { Page } from "@/components/page"
 import { ArchivedSkeleton } from "@/components/deploy/archived-projects"
-import { FleetSkeleton, ProjectsPage } from "@/components/deploy/projects-page"
+import { FleetHead, FleetSkeleton, ProjectsPage } from "@/components/deploy/projects-page"
 
 export default async function DeployPage({
   searchParams,
@@ -19,7 +19,7 @@ export default async function DeployPage({
           <ArchivedSkeleton />
         ) : (
           <Page>
-            <PageContext eyebrow="Apps" title="Deployments" />
+            <FleetHead />
             <FleetSkeleton />
           </Page>
         )

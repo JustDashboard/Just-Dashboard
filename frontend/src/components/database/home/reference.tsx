@@ -8,12 +8,14 @@ import { Archive, Cpu, File, Globe, LockClosed, Plus } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { bytes, compactCount, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { GROUP } from "@/components/panel"
 import { cn } from "@/lib/utils"
 import type { Container, DbAccess, DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { WireMark } from "@/components/wire/wire"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { Modal } from "@/components/modal"
 import { OutcomeStrip, type Outcome } from "@/components/outcome-strip"
 import { ProductGlyph } from "@/components/product-logo"
@@ -69,7 +71,7 @@ export function ServerLines({
 }) {
   const { engine } = useDatabase()
   return (
-    <div data-slot="server-lines" className="-my-2 flex min-w-0 flex-col">
+    <div data-slot="server-lines" className={cn(GROUP, "flex min-w-0 flex-col px-5 py-2")}>
       <RunsAs uptimeSeconds={answering ? uptimeSeconds : undefined} />
       {engine.can("server") && <ReachableFrom />}
       {backups && <BackupsLine backups={backups} answering={answering} />}
@@ -103,7 +105,7 @@ function FactLine({
       className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1.5 py-2"
     >
       {mark}
-      <div className="min-w-0 flex-[1_1_16rem]">
+      <div className="min-w-0 flex-[1_1_10rem]">
         <p className="eyebrow">{name}</p>
         <div className="flex min-h-5 min-w-0 items-center gap-2 text-body leading-snug font-medium">
           {reading}
@@ -113,7 +115,7 @@ function FactLine({
         </div>
       </div>
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:pl-[3.625rem]">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:basis-full max-sm:pl-[3.625rem]">
           {actions}
         </div>
       )}
@@ -917,10 +919,16 @@ function CreateDatabase({
           <FormNote className="min-w-0 basis-full wrap-anywhere">
             It is connected with the same account.
           </FormNote>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button variant="outline" className={DIALOG_ACTION} onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={!valid} pending={busy}>
+          <Button
+            type="submit"
+            form={form}
+            className={DIALOG_ACTION}
+            disabled={!valid}
+            pending={busy}
+          >
             Create
           </Button>
         </>

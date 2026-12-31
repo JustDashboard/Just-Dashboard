@@ -19,6 +19,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { nameHue } from "@/components/database/home/kinds"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { read } from "@/components/database/home/read"
 import {
   accountKey,
@@ -82,14 +83,15 @@ type Entry = {
 
 // A 36px chip needs 8px between wrapped lines for its 44px touch target.
 // The invisible ALL spacer takes the same width as the buttons below it.
+// ALL and four words stand on one line of a 390px phone.
 const CHIP_HEIGHT = "h-6 pointer-coarse:h-9"
-const PRIVILEGE_CHIP = cn(
-  CHIP_HEIGHT,
-  "px-2.5 font-id text-micro max-sm:h-9 sm:px-2 pointer-coarse:min-w-11",
+const PRIVILEGE_CHIP = cn(CHIP_HEIGHT, "px-2 font-id text-micro max-sm:h-9 pointer-coarse:min-w-11")
+const PRIVILEGE_ROW = cn(
+  COMPACT_ROW,
+  "flex flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3",
 )
-const PRIVILEGE_ROW = "flex min-w-0 flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3"
 const PRIVILEGE_SET =
-  "flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-2 sm:gap-x-1 sm:pointer-fine:gap-y-1"
+  "flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1.5 pointer-coarse:gap-y-2 sm:pointer-fine:gap-y-1"
 
 /**
  * What one account holds, object by object, and the way to change it.
@@ -384,7 +386,7 @@ export function GrantsMatrix({
             </span>
           }
         />
-        <PanelBody className="space-y-3 pt-3">
+        <PanelBody className="space-y-3">
           <ServerGrants privileges={server} superuser={detail.superuser} />
           <GrantLevelPicker
             counts={counts}
@@ -652,7 +654,7 @@ function GrantMemberships({
           </>
         }
       />
-      <PanelBody className="space-y-2 pt-3">
+      <PanelBody className="space-y-2">
         <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
           {inRoles.length === 0 ? (
             <span className="text-body text-muted-foreground">No other role.</span>
@@ -733,7 +735,6 @@ function GrantLevelPicker({
           mode="buttons"
           size="sm"
           label="Grants by level"
-          className="flex min-w-0 gap-4 overflow-x-auto border-b border-hairline"
           value={current}
           onValueChange={onChange}
           views={levels.map((level) => ({
@@ -784,9 +785,16 @@ function GrantRows({
   const domain = levelPrivileges(level)
   // A level with one privilege has no "all" to press beside it.
   const hasAll = domain.length > 1 && level.privileges.some((one) => one.toUpperCase() === "ALL")
+  const listed = editable
+    ? objects
+    : objects.filter(({ cell }) => {
+        const held = holds(cell)
+        return held.privileges.length > 0 || held.other.length > 0
+      })
+  if (listed.length === 0) return null
 
   return (
-    <ul className="divide-y divide-hairline" aria-label={LEVEL_WORD[level.level].tab}>
+    <CompactList aria-label={LEVEL_WORD[level.level].tab}>
       {editable && level.allObjects && objects.length > 1 && (
         <li data-slot="whole-scope" className={PRIVILEGE_ROW}>
           <span className={cn(rowName, "font-medium")}>
@@ -833,11 +841,10 @@ function GrantRows({
           </span>
         </li>
       )}
-      {objects.map(({ key: name, label, aria, cell }) => {
+      {listed.map(({ key: name, label, aria, cell }) => {
         const held = holds(cell)
         const want = wanted[cellKey(cell)]?.privileges
         const now = want ?? held.privileges
-        if (!editable && held.privileges.length === 0 && held.other.length === 0) return null
         const full = domain.every((one) => now.includes(one))
         return (
           <li key={name} data-object={name} className={PRIVILEGE_ROW}>
@@ -902,7 +909,7 @@ function GrantRows({
           </li>
         )
       })}
-    </ul>
+    </CompactList>
   )
 }
 
@@ -944,14 +951,11 @@ export function ServerGrants({
 
 type Previewed = { planned: Planned; statements: string[]; notes: string[]; error?: string }
 
-/** What a request is about, over its statements: the act in the label's small caps, the name as written. */
+/** What a request is about, over its statements: the act, then the name as written. */
 function PlannedLabel({ planned }: { planned: Planned }) {
   return (
     <>
-      {planned.act}{" "}
-      <span className="font-id tracking-normal wrap-anywhere text-foreground normal-case">
-        {planned.on}
-      </span>
+      {planned.act} <span className="font-id wrap-anywhere text-foreground">{planned.on}</span>
     </>
   )
 }

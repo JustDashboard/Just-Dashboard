@@ -171,6 +171,8 @@ export function SetupPitr({
         <Segments
           label="Destination"
           size="field"
+          // Four names are a little wider than a phone's field.
+          scrollable
           value={form.source}
           onChange={(source) => set({ source })}
           options={[

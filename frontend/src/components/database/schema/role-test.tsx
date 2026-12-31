@@ -91,7 +91,7 @@ export function RoleTester({
   }
 
   return (
-    <section aria-label="Try it as a role" className="space-y-4 border-t border-hairline px-4 py-4">
+    <section aria-label="Try it as a role" className="space-y-4 px-4 py-4">
       <PanelHeader plain level={3} title="Try it as a role" className="pb-0" />
       <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
         <Field label="Role" htmlFor={`${ids}-role`}>
@@ -100,7 +100,7 @@ export function RoleTester({
               value={role}
               onValueChange={setRole}
               id={`${ids}-role`}
-              className="h-8 font-id text-xs"
+              className="h-8 w-full font-id text-xs"
               placeholder="Choose a role"
             >
               {roles.map((name) => (
@@ -207,7 +207,13 @@ export function RoleTester({
         />
       </Field>
       <div className="flex items-center gap-3">
-        <Button onClick={() => void run()} disabled={!body} pending={outcome?.status === "running"}>
+        {/* Grey: the view's command is Add policy, in the strip above. */}
+        <Button
+          variant="outline"
+          onClick={() => void run()}
+          disabled={!body}
+          pending={outcome?.status === "running"}
+        >
           Run{role ? ` as ${role}` : ""}
         </Button>
         {!role && (
@@ -261,7 +267,7 @@ function TestAnswer({ answer, serial }: { answer: DbRoleTestResult; serial: numb
         </FormNote>
       ))}
       {result.columns.length > 0 && result.rowCount > 0 ? (
-        <div className="flex h-72 min-h-0 flex-col overflow-hidden rounded-md border border-hairline">
+        <div className="flex h-72 min-h-0 flex-col overflow-hidden rounded-lg bg-surface-sunken">
           <ResultGrid
             label={`Rows ${answer.role} can see`}
             result={result}
@@ -269,9 +275,7 @@ function TestAnswer({ answer, serial }: { answer: DbRoleTestResult; serial: numb
           />
         </div>
       ) : (
-        <EmptyNote className="rounded-md border border-hairline">
-          No row is visible to {answer.role}.
-        </EmptyNote>
+        <EmptyNote>No row is visible to {answer.role}.</EmptyNote>
       )}
       <Statement
         label="Sent before the query"

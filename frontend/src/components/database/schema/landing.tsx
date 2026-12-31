@@ -247,7 +247,7 @@ export function SchemaLanding({
                           <li key={type.name}>
                             <Link
                               href={href("schema", objectParams(type))}
-                              className="-mx-2 flex flex-col gap-1.5 rounded-md px-2 py-2 focus-ring-inset transition-colors hover:bg-row-hover"
+                              className="-mx-2 flex flex-col gap-1.5 rounded-lg px-2 py-2 focus-ring-inset transition-colors hover:bg-row-hover"
                             >
                               <span className="flex min-w-0 items-center gap-1.5">
                                 <GroupGlyph group="types" />
@@ -320,7 +320,7 @@ function ObjectRow({
     <li>
       <Link
         href={href}
-        className="-mx-2 flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
+        className="-mx-2 flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
       >
         <GroupGlyph group={group} />
         <span className="max-w-full shrink-0 truncate font-id text-xs font-medium">{name}</span>

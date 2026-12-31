@@ -32,6 +32,7 @@ import type { ServiceLogsContext, ServiceLogsView } from "@/components/logs/serv
 import { laneStyle } from "@/components/logs/log-text"
 import { Address } from "@/components/deploy/request-marks"
 import { PaneFooter, Well } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ChipStrip, FilterChip } from "@/components/chips"
@@ -541,7 +542,7 @@ function EnableNotice({
         )}
         <div className="flex flex-wrap gap-1.5">
           {turnOn ? (
-            <Button size="xs" onClick={() => void turnOn()} pending={busy}>
+            <Button size="xs" variant="outline" onClick={() => void turnOn()} pending={busy}>
               <Play className="size-3" />
               Turn on
             </Button>
@@ -601,7 +602,7 @@ function QueryRows({
   }
 
   return (
-    <div className="animate-rise py-1 font-id text-xs leading-relaxed">
+    <div className="animate-rise py-1 font-mono text-xs leading-relaxed">
       {wide && (
         <div className="sticky top-0 z-raised flex items-center gap-3 border-b border-hairline bg-surface-sunken pr-4 pb-1 pl-3 font-sans text-hint font-medium text-muted-foreground">
           <span className="w-16 shrink-0">Time</span>
@@ -617,10 +618,10 @@ function QueryRows({
         const key = keys[i]
         const slow = latencyTone(entry.durationMs) === "warning"
         const face = cn(
-          "flex min-h-6 w-full cursor-default text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-[44px]",
+          "flex min-h-6 w-full cursor-default rounded-lg text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-[44px]",
           wide && "scroll-mt-6",
           entry.error && !plain && "bg-wash-danger",
-          selected === i && "bg-accent hover:bg-accent",
+          selected === i && rowChosen,
         )
         const took = (
           <span
@@ -633,13 +634,16 @@ function QueryRows({
           </span>
         )
         return (
-          <div key={key} className="[contain-intrinsic-size:auto_22px] [content-visibility:auto]">
+          <div
+            key={key}
+            className="px-1.5 [contain-intrinsic-size:auto_22px] [content-visibility:auto]"
+          >
             <button
               type="button"
               data-inspect-row={i}
               aria-pressed={selected === i}
               onClick={() => select(i)}
-              className={cn(face, wide ? "items-center gap-3 py-px pr-4 pl-3" : "gap-3 pr-3 pl-3")}
+              className={cn(face, wide ? "items-center gap-3 py-px pr-2.5 pl-1.5" : "gap-3 px-1.5")}
             >
               {wide ? (
                 <>

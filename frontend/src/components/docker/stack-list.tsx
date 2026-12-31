@@ -21,6 +21,7 @@ import {
   RUN_FACTS,
   RUN_NAME,
   RUN_ROW,
+  rowGround,
   MissingReading,
   RUN_USAGE,
 } from "@/components/docker/owned-row"
@@ -302,7 +303,7 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        rowGround(chosen),
         arrived && "animate-rise",
       )}
     >
@@ -383,7 +384,8 @@ function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPor
       data-workspace-item={`stack:${name}`}
       data-workspace-name={row.name}
       className={cn(
-        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors",
+        rowGround(false),
         RUN_ROW,
         arrived && "animate-rise",
       )}

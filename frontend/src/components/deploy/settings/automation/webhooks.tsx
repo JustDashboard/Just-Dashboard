@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useGitHubApp } from "@/hooks/use-github"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import type {
   DeploymentDraftSource,
@@ -75,7 +76,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { humanize, isActiveRun } from "@/components/deploy/vocabulary"
+import { humanize, isActiveRun, MENU_ROW, rowVerbs } from "@/components/deploy/vocabulary"
 import { useProject } from "@/components/deploy/project-context"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import {
@@ -391,7 +392,7 @@ export function Webhooks({
         {triggers.loading && !triggers.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : triggers.error && !triggers.data ? (
-          <ErrorState error={triggers.error} onRetry={triggers.refresh} />
+          <ErrorState what="the webhooks" error={triggers.error} onRetry={triggers.refresh} />
         ) : list.length === 0 ? (
           canAdmin ? (
             <ProviderStarters onPick={(provider) => sheet.openAdd({ provider })} />
@@ -583,6 +584,7 @@ function WebhookCard({
   return (
     <ChoiceRow
       verb={`Open ${trigger.name}`}
+      className={MENU_ROW}
       index={index}
       onSelect={onOpen}
       disabled={!onOpen}
@@ -627,7 +629,15 @@ function WebhookCard({
           </span>
         )
       }
-      actions={verbs && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${trigger.name}`} />}
+      actions={
+        verbs && (
+          <VerbActions
+            dim
+            verbs={rowVerbs(verbs, wide)}
+            menuLabel={`Actions for ${trigger.name}`}
+          />
+        )
+      }
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground sm:pl-11">
@@ -794,7 +804,7 @@ function DeliveriesSheet({
           <div className="flex min-w-0 items-start gap-3">
             <TriggerMark trigger={trigger} />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">{providerLabel(trigger)}</p>
+              <p className="text-title font-semibold">{providerLabel(trigger)}</p>
               <FormFacts>
                 <SenderFacts trigger={trigger} />
               </FormFacts>
@@ -836,6 +846,7 @@ function DeliveriesSheet({
  */
 function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTriggerDelivery[] }) {
   const project = useProject()
+  const phone = useIsPhone()
   const [filter, setFilter] = useState<DecisionFilter>("all")
   const arrived = useArrivals(log.map((delivery) => delivery.deliveryId))
   const zone = browserZone()
@@ -867,6 +878,7 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
           {(delivery) => {
             const event = eventOf(delivery.event)
             const decision = deliveryDecision(delivery.decision)
+            const state = <Status tone={decision.tone} label={decision.label} />
             const run = project.runs.find((one) => one.id === delivery.runId)
             const ref = shortRef(delivery.ref)
             return (
@@ -876,21 +888,20 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
                 leading={<ProductLogo size="sm" fallback={event.glyph} />}
                 title={ref ? `${event.word} · ${ref}` : event.word}
                 subtitle={
-                  <span className="block wrap-anywhere whitespace-normal">
-                    {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-3 wrap-anywhere whitespace-normal">
+                    {/* Beside a phone's button the decision took the end of
+                        the event's name, so there it stands under it. */}
+                    {phone && state}
+                    <span>
+                      {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </span>
                 }
                 trailing={
                   <>
-                    {/* On a phone the decision is the row's last word,
-                              so every one ends at the same edge. */}
-                    <Status
-                      tone={decision.tone}
-                      label={decision.label}
-                      className="max-sm:order-last"
-                    />
+                    {!phone && state}
                     {/* From sm, a slot of its own whether or not there is a
                               run, so the decisions stand in one column. */}
                     <span className="flex w-28 justify-end max-sm:w-auto">

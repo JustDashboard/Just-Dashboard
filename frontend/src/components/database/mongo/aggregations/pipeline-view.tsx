@@ -306,7 +306,11 @@ export function PipelineView({
                 saved.map((entry) => (
                   <DropdownMenuItem
                     key={entry.name}
-                    className={cn("items-baseline gap-3", entry.name === loadedName && "bg-accent")}
+                    aria-current={entry.name === loadedName || undefined}
+                    className={cn(
+                      "items-baseline gap-3",
+                      entry.name === loadedName && "glass-chosen",
+                    )}
                     onSelect={() => load(entry)}
                   >
                     <MenuItemText
@@ -386,7 +390,6 @@ export function PipelineView({
             variant="ghost"
             aria-pressed={auto}
             title="Preview each stage as it is typed"
-            className={cn(auto && "bg-accent")}
             onClick={() => setAuto(!auto)}
           >
             Auto-preview
@@ -588,7 +591,7 @@ function Start({
   return (
     <div className="animate-rise space-y-6">
       <EmptyState
-        className="border-0 py-8"
+        className="py-8"
         icon={Play}
         title="No stages yet"
         description="A pipeline passes these documents through stages, one after another. Each stage shows a sample of what it leaves."
@@ -726,8 +729,8 @@ function Result({
             : "The pipeline returned no documents."}
         </p>
       ) : view === "table" ? (
-        // A frame because the grid is a working region with its own scroll.
-        <div className="flex h-96 min-h-0 max-w-full min-w-0 flex-col overflow-hidden rounded-lg border border-hairline">
+        // A well, because the grid is a working region with its own scroll.
+        <div className="flex h-96 min-h-0 max-w-full min-w-0 flex-col overflow-hidden rounded-lg bg-surface-sunken">
           <TableView
             label="Result of the pipeline"
             listed={listed}

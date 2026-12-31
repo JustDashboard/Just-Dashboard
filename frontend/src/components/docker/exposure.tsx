@@ -303,7 +303,7 @@ function TailnetPortTag({
             <a
               href={share.url}
               rel="noopener noreferrer"
-              className="block font-id break-all text-primary underline-offset-2 hover:underline"
+              className="block font-id break-all underline-offset-2 hover:underline"
             >
               {share.url}
             </a>

@@ -1,10 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import {
-  ArrowLeft,
   ArrowUpRight,
   External,
   Link as LinkGlyph,
@@ -19,7 +17,7 @@ import { previewURL } from "@/lib/pull-requests"
 import { copyText } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import type {
   DeploymentEngineRun,
   DeploymentEnvironment,
@@ -31,7 +29,7 @@ import type {
   DeploymentRunsPage,
   DeploymentSummary,
 } from "@/lib/types"
-import type { ProjectDetail } from "@/components/deploy/project-context"
+import { notFound, type ProjectDetail } from "@/components/deploy/project-context"
 import { Page, PageContext } from "@/components/page"
 import { RunPanes, type RunStop } from "@/components/deploy/run-panes"
 import { useBelow, useShortTouch } from "@/lib/breakpoints"
@@ -81,6 +79,37 @@ import {
 import { RollbackDialog } from "@/components/deploy/rollback-dialog"
 import { RestoreDataDialog, RunDataCopies } from "@/components/deploy/data-copies"
 
+/** The page before its run has been read, and when it cannot be. */
+function RunUnread({
+  route,
+  read,
+  valid,
+}: {
+  route: { id: string; run: string }
+  read: PollState<DeploymentRunSnapshot>
+  valid: boolean
+}) {
+  return (
+    <Page>
+      <PageContext
+        back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
+        title={read.loading ? `Deployment #${route.run}` : "Deployment unavailable"}
+      />
+      {read.loading && <LoadingPanel rows={7} plain />}
+      {!valid && <Notice title="This address names no deployment" />}
+      {read.error && (
+        // A run that is gone says so in its own words; any other failed read
+        // is named, so it offers another try.
+        <ErrorState
+          what={notFound(read.error) ? undefined : "this deployment"}
+          error={read.error}
+          onRetry={read.refresh}
+        />
+      )}
+    </Page>
+  )
+}
+
 /**
  * The deployment's own destination — a breadcrumb back to the project, not a
  * tab of it, exactly as a Vercel deployment page sits outside the project
@@ -128,7 +157,7 @@ export function RunPage() {
   // of the transcript.
   const [selectedStepId, setSelectedStepId] = useState<number>()
   const [inspectedStepId, setInspectedStepId] = useState<number>()
-  // On a phone the run is one pane at a time, picked on a bar at the foot:
+  // On a phone the run is one pane at a time, picked in the row under the head:
   // stacked, the build logs were a box 600px tall scrolling inside the page,
   // with the steps and the picked step's record under it.
   const phone = useBelow("lg")
@@ -292,28 +321,7 @@ export function RunPage() {
     wasActive.current = activeNow
   }, [runState, runOperation, refreshProject])
 
-  if (initial.error || !snapshot) {
-    return (
-      <Page>
-        <PageContext
-          back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
-          title={initial.loading ? `Deployment #${route.run}` : "Deployment unavailable"}
-        />
-        {initial.loading ? (
-          <LoadingPanel rows={7} plain />
-        ) : (
-          <>
-            {initial.error && <ErrorState error={initial.error} />}
-            <Button variant="outline" size="sm" asChild className="w-fit">
-              <Link href={`/deploy/${projectId}`}>
-                <ArrowLeft className="size-3.5" /> Back to deployment
-              </Link>
-            </Button>
-          </>
-        )}
-      </Page>
-    )
-  }
+  if (initial.error || !snapshot) return <RunUnread route={route} read={initial} valid={validIds} />
 
   const run = snapshot.run
   const active = isActiveRun(run.state)

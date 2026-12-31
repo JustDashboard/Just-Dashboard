@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Layers } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import type { FileEntry, GitStatus, StackDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useSettled } from "@/hooks/use-settled"
@@ -294,13 +295,13 @@ function ReadsList({
         <ErrorState what="the Compose file" error={error} onRetry={retry} className="mt-2" />
       )}
       {outside.length > 0 && (
-        <section className="mt-2 border-t border-hairline pt-2">
+        <section className="mt-3">
           <h3 className="eyebrow px-2 pb-1">Outside the directory</h3>
           <ul className="space-y-px">{outside.map(item)}</ul>
         </section>
       )}
       {unresolved.length > 0 && (
-        <section className="mt-2 border-t border-hairline pt-2">
+        <section className="mt-3">
           <h3 className="eyebrow px-2 pb-1">Set at runtime</h3>
           <ul className="space-y-px">{unresolved.map(item)}</ul>
         </section>
@@ -339,7 +340,7 @@ function ReadItem({
       onClick={pressable ? onPick : undefined}
       title={closed ? undefined : [row.path, ...targets].filter(Boolean).join("\n") || undefined}
       className={cn(
-        "flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left focus-ring-inset",
+        "flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left focus-ring-inset",
         !pressable && "cursor-default",
       )}
     >
@@ -402,8 +403,8 @@ function ReadItem({
   return (
     <li
       className={cn(
-        "group/row flex items-center rounded-md transition-colors",
-        active ? "bg-accent text-accent-foreground" : pressable && "hover:bg-row-hover",
+        "group/row flex items-center rounded-lg transition-colors",
+        active ? rowChosen : pressable && "hover:bg-row-hover",
       )}
     >
       {closed ? (

@@ -42,6 +42,14 @@ const MAP_EVERY = 20_000
 const FILLING = 3_000
 
 /**
+ * On a phone the rail's head, which names the page, is not drawn, so the
+ * heading is, as the server map's (`components/map`). Held sideways, the
+ * canvas needs the height more.
+ */
+const PHONE_NAME =
+  "max-sm:[&>h1]:not-sr-only max-sm:[&>h1]:px-[min(1.25rem,20px)] max-sm:[&>h1]:pt-3 max-sm:[&>h1]:pb-1"
+
+/**
  * The databases map's own words on the shared canvas (`components/map`): its
  * rail grouped by engine, a database's diagram summed up by what it feeds,
  * and the inspector's account of them all.
@@ -152,7 +160,7 @@ function compareScores(a: readonly number[], b: readonly number[]): number {
  * is wired to while the inspector names each link and opens the other end.
  *
  * On a phone the canvas is one of three panes: the rail of databases and the
- * inspector are the other two, and a bar at the foot picks which is shown.
+ * inspector are the other two, and the switcher over them picks which is shown.
  * It was the canvas alone there, with no way to the list or to a link's name.
  *
  * Its lines say what the old picture's did: one with sessions open on it
@@ -199,7 +207,7 @@ export function DatabaseMap() {
   const failed = !map.data && !topology.data && map.error && topology.error
 
   return (
-    <Page fill="workspace" className="gap-2">
+    <Page fill="workspace" className={PHONE_NAME}>
       <PageContext title="Map" />
       <div
         ref={root}

@@ -47,6 +47,7 @@ import {
 import { sessionHref } from "@/components/database/ops/performance-address"
 import { endSession, readChQueries } from "@/components/database/ops/performance-api"
 import {
+  FILTER_HEAD,
   FIT_COLUMN,
   Named,
   NoFigure,
@@ -66,6 +67,7 @@ import type {
   DbSessionStatus,
 } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 
 /**
@@ -146,6 +148,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
       {stopping.dialog}
       <PanelHeader
         title="Sessions"
+        className={FILTER_HEAD}
         actions={
           <>
             <Stale poll={activity} />
@@ -383,11 +386,15 @@ function SessionRows({
   const { known, queued, wide, onOpen } = tools
   if (!wide) {
     return (
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <CompactList>
         {sessions.map((session) => (
           // Three lines in every state: what a session waits on stands
           // beside its state, and one with no statement keeps the line.
-          <li key={session.pid} data-list-row="session" className="space-y-1.5 py-2.5">
+          <li
+            key={session.pid}
+            data-list-row="session"
+            className={cn(COMPACT_ROW, "space-y-1.5 py-2.5")}
+          >
             <div className="flex h-6 min-w-0 items-center justify-between gap-3 pointer-coarse:h-11">
               <span className="flex min-w-0 items-center gap-2 overflow-hidden">
                 <SessionState status={statusOf(session)} late={Boolean(concernOf(session))} />
@@ -418,7 +425,7 @@ function SessionRows({
             </button>
           </li>
         ))}
-      </ul>
+      </CompactList>
     )
   }
   return (
@@ -579,9 +586,9 @@ function RunningQueries() {
                 <EmptyNote>Nothing is running but this page&apos;s own read of the list.</EmptyNote>
               ) : width < TABLE_FROM ? (
                 // Drawn down where a table has no room: nothing is dropped.
-                <ul className="divide-y divide-hairline border-y border-hairline">
+                <CompactList>
                   {others.map((query) => (
-                    <li key={query.id} className="space-y-1.5 py-2.5 text-xs">
+                    <li key={query.id} className={cn(COMPACT_ROW, "space-y-1.5 py-2.5 text-xs")}>
                       <div className="flex min-w-0 items-center justify-between gap-3">
                         <span className="flex min-w-0 items-center gap-2">
                           <Named name={query.user} className="font-medium" />
@@ -608,7 +615,7 @@ function RunningQueries() {
                       </div>
                     </li>
                   ))}
-                </ul>
+                </CompactList>
               ) : (
                 <Table>
                   <TableHeader>

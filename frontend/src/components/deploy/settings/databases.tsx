@@ -38,6 +38,7 @@ import { JobCard } from "@/components/backups/job-card"
 import { destinationProduct } from "@/components/backups/marks"
 import { scheduleLabel } from "@/components/backups/shared"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Field, OptionList, OptionRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { ProductGlyph, ProductLogo, ProductLogos } from "@/components/product-logo"
@@ -64,6 +65,7 @@ import {
   LINK_STATUS,
   MOUNT_STATUS,
   MountMark,
+  MENU_ROW,
 } from "@/components/deploy/vocabulary"
 import { volumeProduct } from "@/components/deploy/service-product"
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -697,6 +699,7 @@ function DatabasesBody({
                         index={index}
                         href={sectionHref(id)}
                         verb={name}
+                        className={MENU_ROW}
                         busy={busy === `ping-${id}`}
                         leading={<ProductLogo size="sm" id={link?.driver} fallback={Database} />}
                         title={name}
@@ -707,17 +710,13 @@ function DatabasesBody({
                           (link || wide) && (
                             <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                               {link && (
-                                <span className="flex min-w-0 items-center gap-1.5 @max-3xs/choice:grid @max-3xs/choice:grid-cols-1 @max-3xs/choice:gap-1 @max-3xs/choice:[&>[aria-hidden]]:hidden">
-                                  <span className="shrink-0">
-                                    {DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}
-                                  </span>
-                                  <span aria-hidden>·</span>
-                                  <span className="shrink-0 font-id">{link.database}</span>
-                                  <span aria-hidden>·</span>
-                                  <span className="min-w-0 truncate font-id @max-3xs/choice:whitespace-normal">
+                                <FactLine nowrap={wide}>
+                                  <Fact>{DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}</Fact>
+                                  <Fact mono>{link.database}</Fact>
+                                  <Fact mono className="wrap-anywhere">
                                     {link.hostname}
-                                  </span>
-                                </span>
+                                  </Fact>
+                                </FactLine>
                               )}
                               {wide && via}
                             </span>
@@ -791,6 +790,7 @@ function DatabasesBody({
                       index={databaseDependencies.length + at}
                       href={sectionHref(id)}
                       verb={address.name}
+                      className={MENU_ROW}
                       busy={busy === `ping-${id}`}
                       leading={<ProductLogo size="sm" id={address.driver} fallback={Database} />}
                       title={address.name}

@@ -18,7 +18,7 @@ import { databasePlace } from "@/components/database/shell/routes"
 import { DatabaseStatusMark } from "@/components/database/shell/status"
 
 /** Pages under the full header that carry their own brand-faced primary action. */
-const PAGE_COMMAND: readonly SectionId[] = ["assistant", "search"]
+const PAGE_COMMAND: readonly SectionId[] = ["assistant", "search", "generate"]
 
 /**
  * The frame around every page of one database.
@@ -121,11 +121,13 @@ function IdentityStrip() {
   const labelled = Boolean(conn.environment?.trim()) || readOnly
   return (
     <div data-slot="database-strip" className="@container shrink-0 border-b border-hairline">
-      <div className="mx-auto flex w-full max-w-[1640px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-(--page-inset) py-2 page-inset @max-2xs:compact-toolbar @max-2xs:gap-x-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-x-3 @max-lg:flex-wrap @max-lg:gap-x-1.5 @max-xs:basis-full">
-          <EngineMark engine={engine} size="sm" />
-          <ConnectionSwitcher className="@max-lg:min-h-11 @max-lg:flex-1" />
-          <DatabaseStatusMark status={status} className="@max-lg:basis-full" />
+      <div className="mx-auto flex w-full max-w-[1640px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-(--page-inset) py-2 page-inset @max-lg:py-1.5 @max-2xs:compact-toolbar @max-2xs:gap-x-1.5">
+        {/* The state stands under the name, not under the mark: the two are
+            one column beside it, as a row's title and its second line are. */}
+        <div className="flex min-w-0 flex-1 items-center gap-x-3 @max-lg:grid @max-lg:grid-cols-[auto_minmax(0,1fr)] @max-xs:basis-full">
+          <EngineMark engine={engine} size="sm" className="@max-lg:row-span-2" />
+          <ConnectionSwitcher className="@max-lg:justify-self-start" />
+          <DatabaseStatusMark status={status} className="@max-lg:col-start-2" />
           {/* What it is and where, for a strip with the width to say it.
               The home says the same in full, so a narrow one loses nothing
               it cannot reach. It shrinks long before the name does. */}

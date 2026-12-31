@@ -1,13 +1,13 @@
 import { cn } from "@/lib/utils"
-import { PanelHeader } from "@/components/panel"
+import { InSection, PanelHeader } from "@/components/panel"
 
 /**
  * A labelled group of panels inside a page, for the pages that hold more than
  * one idea (account, certificates, the dashboard's own configuration), and
  * the section of a detail page whose body is not one panel.
  *
- * A page that nests a `Section` over panels with their own heads
- * gives those panels `level={3}`.
+ * A panel with a head of its own inside it is one rank down, drawn a step
+ * smaller, without being told.
  */
 export function Section({
   title,
@@ -40,7 +40,7 @@ export function Section({
         actions={actions}
         className="pb-0"
       />
-      {children}
+      <InSection>{children}</InSection>
     </section>
   )
 }

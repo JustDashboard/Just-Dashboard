@@ -46,7 +46,7 @@ export function AddAlertSheet({
       size="md"
     >
       {summary && (
-        <FormFacts className="mb-4 shrink-0 border-b border-hairline pb-3">
+        <FormFacts className="mb-4 shrink-0">
           <FormFact label="Now">
             <span className="numeric">{(summary.errorRate * 100).toFixed(1)}% failing</span>
           </FormFact>

@@ -762,11 +762,8 @@ function TableGroup({
       data-slot="search-table"
       className="@container/result min-w-0 space-y-2"
     >
-      {/* `GroupRule`'s anatomy — a mark, a name, a count, a rule running right
-          — drawn here because its name is a small-caps eyebrow, and a table's
-          name is somebody's own word: `Mixed Case Table` in capitals is another
-          table. So the name is mono, as typed, and the rule ends on the way to
-          every match. */}
+      {/* `GroupRule`'s anatomy, a mark, a name and a count, drawn here because
+          the head ends on the way to every match. */}
       <div className="flex min-w-0 items-center gap-2.5 @max-3xs/result:grid @max-3xs/result:grid-cols-start-main-end @max-3xs/result:gap-1.5">
         <span className="flex shrink-0 items-center">
           <KindGlyph kind="table" />
@@ -783,12 +780,11 @@ function TableGroup({
         >
           {countText(group)}
         </span>
-        <span aria-hidden className="h-px min-w-0 flex-1 bg-hairline @max-3xs/result:hidden" />
         <Button
           size="xs"
           variant="outline"
           asChild
-          className="@max-3xs/result:col-span-full @max-3xs/result:justify-self-end"
+          className="ml-auto @max-3xs/result:col-span-full @max-3xs/result:justify-self-end"
         >
           <Link href={everyHref} aria-label={`Every row of ${group.table} that matches`}>
             Every match

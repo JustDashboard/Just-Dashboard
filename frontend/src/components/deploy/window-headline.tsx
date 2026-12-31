@@ -55,10 +55,7 @@ export function WindowHeadline({
 }) {
   const period = periodWords(range, since, until, atMinute)
   return (
-    <div
-      data-slot="window-headline"
-      className="flex shrink-0 flex-col gap-1 border-b border-hairline px-4 py-3"
-    >
+    <div data-slot="window-headline" className="flex shrink-0 flex-col gap-1 px-4 pt-1.5 pb-3">
       {data?.status === "available" ? (
         <Sentence data={data} />
       ) : (

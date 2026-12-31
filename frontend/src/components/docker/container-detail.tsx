@@ -23,7 +23,7 @@ import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
@@ -314,7 +314,7 @@ function ContainerBody({ containerId }: { containerId: string }) {
             {tab === "mounts" && <ContainerStorageTab detail={detail} />}
           </TabsContent>
 
-          <TabsContent value="configure" className={DOCKER_TOOL}>
+          <TabsContent value="configure" className={DOCKER_SECTIONS}>
             {tab === "configure" && (
               <ContainerConfiguration
                 key={asked}

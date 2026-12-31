@@ -32,7 +32,8 @@ export function SecretStoreMark({
   kind: SecretStoreKind
   className?: string
 }) {
-  if (kind === "openbao") return <LockClosed aria-hidden className={cn("text-brand", className)} />
+  if (kind === "openbao")
+    return <LockClosed aria-hidden className={cn("text-muted-foreground", className)} />
   return <ProductGlyph id={kind} className={className} />
 }
 

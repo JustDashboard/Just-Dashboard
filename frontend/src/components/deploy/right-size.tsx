@@ -149,7 +149,7 @@ export function RightSizeCard({
           </>
         }
       />
-      <PanelBody className="space-y-4 pt-4">
+      <PanelBody className="space-y-4">
         <SizingBody sizing={sizing} product={product} />
       </PanelBody>
     </Panel>

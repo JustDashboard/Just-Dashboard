@@ -172,7 +172,12 @@ function MachineDetail({ provider, id }: { provider: string; id: string }) {
                 value="console"
                 forceMount
                 hidden={tab !== "console"}
-                className={cn(WORKBENCH_PANE, tab !== "console" && "hidden")}
+                // The form that opens a session is a reading, on the page's own ground.
+                className={cn(
+                  WORKBENCH_PANE,
+                  "has-data-[slot=console-setup]:bg-transparent",
+                  tab !== "console" && "hidden",
+                )}
               >
                 <VMConsole machine={machine} active={tab === "console"} />
               </TabsContent>

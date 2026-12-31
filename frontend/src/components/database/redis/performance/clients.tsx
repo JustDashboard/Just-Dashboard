@@ -7,7 +7,7 @@ import { LANES, hueFor } from "@/lib/hue"
 import type { PollState } from "@/hooks/use-poll"
 import { Detail } from "@/components/detail-list"
 import { VerbMenu } from "@/components/verbs"
-import { useAsk, RETURNS_FOCUS } from "@/components/database/ops/performance-parts"
+import { FILTER_HEAD, RETURNS_FOCUS, useAsk } from "@/components/database/ops/performance-parts"
 import { CompactReading, PerformanceReadings } from "@/components/database/ops/performance-readings"
 import { Stale } from "@/components/stale"
 import { FormFact } from "@/components/form"
@@ -139,6 +139,7 @@ export function ClientsView({
       {dialog}
       <PanelHeader
         title="Connected clients"
+        className={FILTER_HEAD}
         actions={
           <SearchInput
             dense

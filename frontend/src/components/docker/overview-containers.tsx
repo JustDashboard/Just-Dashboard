@@ -131,7 +131,7 @@ export function ContainerCards({
           ) : !read || (running && Object.keys(stats).length === 0) ? (
             // Its place from the first paint, so the head is one line before
             // the readings land as after.
-            <Bone className="w-24" />
+            <Bone className="w-24 @max-xs:hidden" />
           ) : totals.measured > 0 || totals.memory > 0 ? (
             <HeadFigures totals={totals} hostCores={hostCores} hostMemory={hostMemory} />
           ) : undefined
@@ -143,17 +143,15 @@ export function ContainerCards({
           <ChoiceListSkeleton
             rows={waiting}
             lines={2}
-            className="pt-3 @max-3xs:[&>li>div]:flex-col @max-3xs:[&>li>div]:items-stretch @max-3xs:[&>li>div]:gap-1"
+            className="@max-3xs:[&>li>div]:flex-col @max-3xs:[&>li>div]:items-stretch @max-3xs:[&>li>div]:gap-1"
           />
         ) : shown.length === 0 ? (
-          <div className="pt-3">
-            {/* One card's box, which is what it waits as next time. */}
-            <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
-              No containers are on this server yet.
-            </EmptyNote>
-          </div>
+          // One card's box, which is what it waits as next time.
+          <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
+            No containers are on this server yet.
+          </EmptyNote>
         ) : (
-          <ChoiceList aria-label="Containers" className="animate-rise pt-3">
+          <ChoiceList aria-label="Containers" className="animate-rise">
             {shown.map((container) => (
               <ContainerCard
                 key={container.id}
@@ -179,8 +177,9 @@ export function ContainerCards({
  * for it on the head's one line: "0.93 of 8 cores · 2.6 GB of 16 GB" from a
  * column of 28rem (the half of a 1280px screen, where even "128 of 128 cores
  * · 999.9 GB of 1 TB" leaves the title and the link their room), "0.93 cores
- * · 2.6 GB" from 24rem, and the memory alone under that, on a phone. Wrapped,
- * the head grew a line under the title a moment after the page drew, and every
+ * · 2.6 GB" from 24rem, the memory alone under that, on a phone, and under
+ * 20rem none, or the link would stand on the title's help mark. Wrapped, the
+ * head grew a line under the title a moment after the page drew, and every
  * card under it moved down.
  *
  * The processor is said only once a container has measured an interval: the
@@ -210,7 +209,7 @@ function HeadFigures({
   // it, and the whole sentence is said once instead.
   return (
     <>
-      <span aria-hidden title={sentence} data-head-figures>
+      <span aria-hidden title={sentence} data-head-figures className="@max-xs:hidden">
         {processor && (
           <span className={cn(memory && "@max-sm:hidden")}>
             {hostCores > 0 ? (

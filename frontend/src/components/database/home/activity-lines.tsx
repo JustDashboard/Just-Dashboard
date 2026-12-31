@@ -3,8 +3,7 @@
 import { memo, useMemo } from "react"
 import { ArrowUpDown, Cpu, Layers, Lightning, Table, Users, type Icon } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
-import { WireMark } from "@/components/wire/wire"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { HistoryFact, HistoryRange } from "@/components/database/home/activity"
 import { offeredViews, type ChartView } from "@/components/database/home/charts"
 import { lineReading } from "@/components/database/home/lines"
@@ -97,11 +96,7 @@ export const ActivityLines = memo(function ActivityLines({
                 key={view.id}
                 href={performance}
                 label={`${view.label} on Performance`}
-                mark={
-                  <WireMark size="md" hue={first.color}>
-                    <Glyph aria-hidden />
-                  </WireMark>
-                }
+                mark={<ReadingMark hue={first.color} glyph={Glyph} />}
                 name={view.label}
                 hint={reading.words ? reading.rest : waiting}
               >

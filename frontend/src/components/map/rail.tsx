@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import type { MapBoard } from "@/components/map/board"
 import { SystemMark } from "@/components/map/inspector"
 import { TONE_DOT } from "@/components/map/marks"
+import { rowChosen } from "@/components/row-list"
 import { EmptyNote } from "@/components/state"
 
 /**
@@ -66,10 +67,10 @@ export function SystemRail({
       {head && (
         // The page's mark and name, level with the inspector's head across
         // the canvas. Words, not a heading: the rail stands before the page's
-        // own outline (A11Y-12). A phone's top bar names the page already.
+        // own outline (A11Y-12). A phone names the page over its panes.
         <div
           data-slot="map-rail-head"
-          className="flex h-11 shrink-0 items-center gap-2 border-b border-hairline px-4 max-lg:hidden"
+          className="flex h-11 shrink-0 items-center gap-2 px-4 max-lg:hidden"
         >
           <head.icon aria-hidden className="size-4 text-muted-foreground" />
           <span className="text-body font-semibold text-foreground">{head.title}</span>
@@ -96,7 +97,7 @@ export function SystemRail({
                       data-system={s.id}
                       className={cn(
                         "flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left focus-ring transition-colors hover:bg-row-hover",
-                        focus === s.id && "bg-row-hover",
+                        focus === s.id && rowChosen,
                       )}
                     >
                       <SystemMark system={s} />

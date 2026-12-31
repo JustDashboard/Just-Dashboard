@@ -295,6 +295,8 @@ function StepTable({
             <TableCell
               className={cn(
                 "numeric px-2 py-2 text-right",
+                // Without the share this is the last cell, so it closes the chosen row's fill.
+                "@max-md/steps:in-data-[state=selected]:before:right-2! @max-md/steps:in-data-[state=selected]:before:rounded-r-lg!",
                 step.size <= 0 && "text-muted-foreground",
               )}
             >

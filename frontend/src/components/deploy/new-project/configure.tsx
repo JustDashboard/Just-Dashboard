@@ -1056,7 +1056,7 @@ function ProjectOutcome({
       <FlowPanelBody className="space-y-4 xl:min-h-0 xl:overflow-y-auto">
         <div className="flex min-w-0 items-center gap-2">
           <Check aria-hidden className="size-5 shrink-0 text-success" />
-          <p className="text-title font-semibold tracking-tight wrap-anywhere">{name}</p>
+          <p className="text-title font-semibold wrap-anywhere">{name}</p>
         </div>
         {failure ? (
           <>

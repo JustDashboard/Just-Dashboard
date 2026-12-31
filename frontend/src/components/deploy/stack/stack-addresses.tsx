@@ -47,7 +47,6 @@ export function AddressesStep({
   stackId,
   canChange,
   pendingChanges,
-  first,
   onStarted,
   onSettled,
 }: {
@@ -58,8 +57,6 @@ export function AddressesStep({
   canChange: boolean
   /** The deployment has changes saved but not deployed, which the release takes with it. */
   pendingChanges: boolean
-  /** The page's one next step, so its command wears the brand. */
-  first: boolean
   onStarted: (answer: SmartStackAddressesStarted) => void
   /** Nothing was missing after all: the page reads the stack again. */
   onSettled: () => void
@@ -77,7 +74,7 @@ export function AddressesStep({
       </p>
       {canChange ? (
         <div className="pt-1">
-          <Button size="sm" variant={first ? "default" : "outline"} onClick={() => setOpen(true)}>
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
             <Globe />
             {republish ? "Deploy again" : "Give every app its address"}
           </Button>

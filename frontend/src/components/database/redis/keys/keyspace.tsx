@@ -120,7 +120,7 @@ export function Keyspace({
         {head}
         <EmptyState
           mark={<EngineMark engine={engine} />}
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title="The server did not answer"
           description="What the database is made of is drawn here once its keys can be read."
         />
@@ -147,7 +147,7 @@ export function Keyspace({
         ) : (
           <EmptyState
             mark={<EngineMark engine={engine} />}
-            className="min-h-0 flex-1 border-0"
+            className="min-h-0 flex-1"
             title={`db${db ?? ""} is empty`}
             description="What it is made of — by type and by namespace — is drawn here once it holds a key."
           />
