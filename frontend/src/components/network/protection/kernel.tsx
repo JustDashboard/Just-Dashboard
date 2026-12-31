@@ -407,7 +407,7 @@ export function KernelSkeleton() {
         {SETTING_GROUPS.map((group) => (
           <div key={group.title} className="space-y-4 py-8 first:pt-0 last:pb-0">
             <div className="space-y-1">
-              <p className="text-base font-semibold tracking-tight">{group.title}</p>
+              <p className="text-sm font-semibold">{group.title}</p>
               <Skeleton className="h-4 w-20" />
             </div>
             <div className="divide-y divide-hairline">

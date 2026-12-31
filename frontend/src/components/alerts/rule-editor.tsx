@@ -39,7 +39,7 @@ export function RuleEditor({
     >
       {children}
       <SidePanelFooter>
-        <p className="mr-auto min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
+        <p className="mr-auto min-w-0 basis-full text-hint text-muted-foreground sm:flex-1 sm:basis-0">
           {sentence}
         </p>
         <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>

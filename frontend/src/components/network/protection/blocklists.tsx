@@ -66,7 +66,7 @@ function ListMark({
     return (
       <span
         aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-base leading-none"
+        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-sm leading-none"
       >
         {flag(list.countries[0])}
       </span>

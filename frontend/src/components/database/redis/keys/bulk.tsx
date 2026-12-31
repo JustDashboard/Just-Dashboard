@@ -362,7 +362,7 @@ export function BulkDialog({
           {counted && (
             <Group data-slot="redis-bulk-count" className="animate-rise space-y-2">
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <p className="numeric text-base font-semibold">
+                <p className="numeric text-sm font-semibold">
                   {counted.complete ? "" : "At least "}
                   {noun} {counted.matched === 1 ? "matches" : "match"}
                 </p>

@@ -72,7 +72,7 @@
       "RepoWorkspace": 966
     },
     "src/components/github/list-page.tsx": {
-      "GitHubListPage": 577
+      "GitHubListPage": 575
     },
     "src/components/map/canvas.tsx": {
       "MapCanvas": 780
@@ -87,10 +87,10 @@
       "SiteFormBody": 1719
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 715
+      "TLSReport": 707
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1106
+      "SitesPage": 1101
     },
     "src/components/remote-desktop/session.tsx": {
       "RemoteSession": 732

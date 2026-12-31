@@ -122,7 +122,7 @@ const opening = (sameTab?: boolean) =>
 // Each rung opens more room above it than it leaves below, so a heading reads
 // as the start of what follows rather than the end of what came before.
 const HEADING = [
-  "pt-4 text-base font-semibold",
+  "pt-4 text-name font-semibold",
   "pt-4 text-title font-semibold",
   "pt-2 text-sm font-semibold",
   "text-body font-semibold",

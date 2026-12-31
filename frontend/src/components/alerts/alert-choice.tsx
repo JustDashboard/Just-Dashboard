@@ -31,9 +31,7 @@ export function AlertChoice({
         />
         <ChoiceCardTitle className="min-w-0 wrap-anywhere">{label}</ChoiceCardTitle>
       </span>
-      <ChoiceCardHint className={selected !== undefined ? "line-clamp-2" : undefined}>
-        {hint}
-      </ChoiceCardHint>
+      <ChoiceCardHint>{hint}</ChoiceCardHint>
     </ChoiceCard>
   )
 }
