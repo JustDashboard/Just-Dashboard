@@ -151,6 +151,9 @@ export function SessionState({ status, late }: { status: DbSessionStatus; late?:
   return <Status tone={tone} label={label} />
 }
 
+/** A head whose filter takes a phone's whole row, as a list's search does there. */
+export const FILTER_HEAD = "max-sm:[&>div:last-child]:w-full"
+
 /** A dash where a row has no figure: the engine does not count it. */
 export function NoFigure() {
   return <span className="text-faint">—</span>

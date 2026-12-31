@@ -953,14 +953,11 @@ export function ServerGrants({
 
 type Previewed = { planned: Planned; statements: string[]; notes: string[]; error?: string }
 
-/** What a request is about, over its statements: the act in the label's small caps, the name as written. */
+/** What a request is about, over its statements: the act, then the name as written. */
 function PlannedLabel({ planned }: { planned: Planned }) {
   return (
     <>
-      {planned.act}{" "}
-      <span className="font-id tracking-normal wrap-anywhere text-foreground normal-case">
-        {planned.on}
-      </span>
+      {planned.act} <span className="font-id wrap-anywhere text-foreground">{planned.on}</span>
     </>
   )
 }

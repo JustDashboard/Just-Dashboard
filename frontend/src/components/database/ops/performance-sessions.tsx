@@ -47,6 +47,7 @@ import {
 import { sessionHref } from "@/components/database/ops/performance-address"
 import { endSession, readChQueries } from "@/components/database/ops/performance-api"
 import {
+  FILTER_HEAD,
   FIT_COLUMN,
   Named,
   NoFigure,
@@ -147,6 +148,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
       {stopping.dialog}
       <PanelHeader
         title="Sessions"
+        className={FILTER_HEAD}
         actions={
           <>
             <Stale poll={activity} />

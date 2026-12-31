@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { FormFact, FormFacts, FormNote, Statement } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { Modal } from "@/components/modal"
 import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
@@ -327,13 +328,13 @@ function MaintenanceRun({
             <FormNote className="mr-auto">
               One request, held until the command ends. Stop closes it.
             </FormNote>
-            <Button variant="outline" onClick={onStop}>
+            <Button variant="outline" className={DIALOG_ACTION} onClick={onStop}>
               <StopCircle />
               Stop
             </Button>
           </>
         ) : (
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" className={DIALOG_ACTION} onClick={onClose}>
             Close
           </Button>
         )

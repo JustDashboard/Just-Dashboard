@@ -253,9 +253,9 @@ export function TablesView() {
                   // it does not grow from row to row.
                   <p
                     data-slot="tables-split"
-                    className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-hint text-muted-foreground"
+                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground max-sm:w-full sm:ml-auto sm:justify-end"
                   >
-                    <span className="w-28 shrink-0">
+                    <span className="w-28 shrink-0 max-sm:w-full">
                       <SplitBar
                         label={split.map((part) => `${part.label} ${bytes(part.bytes)}`).join(", ")}
                         parts={split.map((part) => ({

@@ -31,6 +31,7 @@ import {
   useMaintenance,
 } from "@/components/database/ops/performance-maintenance"
 import {
+  FILTER_HEAD,
   FIT_COLUMN,
   NoFigure,
   NotAvailable,
@@ -184,6 +185,7 @@ export function IndexesView() {
       {maintenance.dialogs}
       <PanelHeader
         title="Indexes"
+        className={FILTER_HEAD}
         actions={
           <>
             <Stale poll={stats} />
@@ -299,7 +301,7 @@ export function IndexesView() {
                                 {agree(index.scans, "scan", "scans")}
                               </span>
                             )}
-                            <IndexTags index={index} />
+                            <IndexTags index={index} oneLine />
                           </span>
                         </li>
                       )
@@ -402,31 +404,43 @@ export function IndexesView() {
 }
 
 /** What an index is, and what is wrong with it, as the words at its row's edge. */
-function IndexTags({ index }: { index: DbIndexStat }) {
+function IndexTags({
+  index,
+  oneLine,
+}: {
+  index: DbIndexStat
+  /** On one line, where the name of another index is what gives way. */
+  oneLine?: boolean
+}) {
+  const names = cn("max-w-full min-w-0", oneLine && "shrink")
   return (
     // Two lines at most, which is what a row's name and its table already
     // take: an index with a third thing wrong does not make its row taller
     // than its neighbours, and the chips over the list narrow to each.
-    <span className="flex max-h-9 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 overflow-hidden">
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-x-2.5 overflow-hidden",
+        !oneLine && "max-h-9 flex-wrap gap-y-0.5",
+      )}
+    >
       {index.primary ? <Tag>primary key</Tag> : index.unique && <Tag>unique</Tag>}
       {!index.valid && <Tag tone="danger">invalid</Tag>}
       {index.duplicateOf && (
-        <Tag
-          tone="warning"
-          className="max-w-full truncate"
-          title={`An identical index: ${index.duplicateOf}`}
-        >
-          duplicate of{" "}
-          <span className="font-id tracking-normal normal-case">{index.duplicateOf}</span>
+        <Tag tone="warning" className={names} title={`An identical index: ${index.duplicateOf}`}>
+          <span className="truncate">
+            duplicate of <span className="font-id">{index.duplicateOf}</span>
+          </span>
         </Tag>
       )}
       {index.coveredBy && (
         <Tag
           tone="warning"
-          className="max-w-full truncate"
+          className={names}
           title={`A wider index starts with these columns: ${index.coveredBy}`}
         >
-          covered by <span className="font-id tracking-normal normal-case">{index.coveredBy}</span>
+          <span className="truncate">
+            covered by <span className="font-id">{index.coveredBy}</span>
+          </span>
         </Tag>
       )}
       {index.unused && <Tag tone="warning">unused</Tag>}
