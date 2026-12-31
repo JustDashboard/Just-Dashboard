@@ -586,38 +586,42 @@ function TokenForm({
   return (
     <form
       aria-label="Connect with a token"
-      className="min-w-0 space-y-5"
+      className="min-w-0"
       onSubmit={(event) => {
         event.preventDefault()
         void connect()
       }}
     >
-      <Field
-        label="Tunnel token"
-        htmlFor="tunnel-token"
-        info={`In Cloudflare's dashboard: Zero Trust › Networks › Tunnels, create a cloudflared tunnel and copy its install command; the whole command is fine. The token is sealed here and never shown again. ${
-          status.api.available
-            ? "With the saved credentials, its routes and records are set here."
-            : "Without saved credentials, you add each name's route and record in Cloudflare; this page lists them."
-        }`}
-        error={error}
-      >
-        <Input
-          id="tunnel-token"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          className="font-id"
-          value={token}
-          onChange={(event) => {
-            setToken(event.target.value)
-            setError(undefined)
-          }}
-        />
-      </Field>
-      <Button type="submit" pending={busy} disabled={!token.trim() || busy}>
-        Connect
-      </Button>
+      <Panel framed>
+        <PanelBody className="space-y-5">
+          <Field
+            label="Tunnel token"
+            htmlFor="tunnel-token"
+            info={`In Cloudflare's dashboard: Zero Trust › Networks › Tunnels, create a cloudflared tunnel and copy its install command; the whole command is fine. The token is sealed here and never shown again. ${
+              status.api.available
+                ? "With the saved credentials, its routes and records are set here."
+                : "Without saved credentials, you add each name's route and record in Cloudflare; this page lists them."
+            }`}
+            error={error}
+          >
+            <Input
+              id="tunnel-token"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              className="font-id"
+              value={token}
+              onChange={(event) => {
+                setToken(event.target.value)
+                setError(undefined)
+              }}
+            />
+          </Field>
+          <Button type="submit" pending={busy} disabled={!token.trim() || busy}>
+            Connect
+          </Button>
+        </PanelBody>
+      </Panel>
     </form>
   )
 }
@@ -674,41 +678,45 @@ function CreateForm({
   return (
     <form
       aria-label="Create a tunnel"
-      className="min-w-0 space-y-5"
+      className="min-w-0"
       onSubmit={(event) => {
         event.preventDefault()
         void create()
       }}
     >
-      <Field label="Tunnel name" htmlFor="tunnel-name" error={error}>
-        <Input
-          id="tunnel-name"
-          value={name}
-          placeholder="production"
-          autoComplete="off"
-          onChange={(event) => {
-            setName(event.target.value)
-            setError(undefined)
-          }}
-        />
-      </Field>
-      <Field
-        label="Account ID"
-        htmlFor="tunnel-account"
-        info="Only when the saved token reaches more than one Cloudflare account."
-      >
-        <Input
-          id="tunnel-account"
-          value={account}
-          autoComplete="off"
-          spellCheck={false}
-          className="font-id"
-          onChange={(event) => setAccount(event.target.value)}
-        />
-      </Field>
-      <Button type="submit" pending={busy} disabled={!name.trim() || busy}>
-        Create tunnel
-      </Button>
+      <Panel framed>
+        <PanelBody className="space-y-5">
+          <Field label="Tunnel name" htmlFor="tunnel-name" error={error}>
+            <Input
+              id="tunnel-name"
+              value={name}
+              placeholder="production"
+              autoComplete="off"
+              onChange={(event) => {
+                setName(event.target.value)
+                setError(undefined)
+              }}
+            />
+          </Field>
+          <Field
+            label="Account ID"
+            htmlFor="tunnel-account"
+            info="Only when the saved token reaches more than one Cloudflare account."
+          >
+            <Input
+              id="tunnel-account"
+              value={account}
+              autoComplete="off"
+              spellCheck={false}
+              className="font-id"
+              onChange={(event) => setAccount(event.target.value)}
+            />
+          </Field>
+          <Button type="submit" pending={busy} disabled={!name.trim() || busy}>
+            Create tunnel
+          </Button>
+        </PanelBody>
+      </Panel>
     </form>
   )
 }
