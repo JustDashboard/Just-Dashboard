@@ -464,7 +464,9 @@ function PackagesPage({ asked }: { asked: string | null }) {
                     VIEW_SCROLL,
                     PANEL_INSET,
                     "flex flex-col",
-                    log && "max-sm:-ml-(--page-inset) max-sm:px-0",
+                    // The scroll box clips, so the first field's focus ring
+                    // needs the 4px it stands out by inside it.
+                    log ? "max-sm:-ml-(--page-inset) max-sm:px-0" : "-mt-1 pt-1",
                   )}
                 >
                   {content}
