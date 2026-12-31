@@ -190,7 +190,7 @@ export function FleetCard({
             <Link
               href={href}
               aria-label={`Open ${entry.name}`}
-              className="block max-w-full min-w-0 truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+              className="block max-w-full min-w-0 truncate rounded-sm text-title leading-tight font-semibold focus-ring @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
             >
               {entry.name}
             </Link>
@@ -321,7 +321,7 @@ export function FleetCard({
           {/* What needs a hand, else the one fact that is good to know,
                 beside the ways in. Give the links their own line when
                 enlarged text would push a command past the card's edge. */}
-          <div className="mt-auto flex min-w-0 items-center justify-between gap-3 border-t border-hairline pt-3 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1 @max-3xs/choice:pt-2">
+          <div className="mt-auto flex min-w-0 items-center justify-between gap-3 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
             <p
               data-slot="fleet-facts"
               className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden text-hint whitespace-nowrap text-muted-foreground @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap [&>*]:min-w-0 [&>*]:truncate @max-3xs/choice:[&>*]:whitespace-normal"
@@ -422,7 +422,7 @@ function Figure({
     <span className="numeric shrink-0 whitespace-nowrap" title={title}>
       <span
         className={cn(
-          "text-title font-semibold tracking-tight",
+          "text-title font-semibold",
           muted ? "text-muted-foreground" : "text-foreground",
         )}
       >

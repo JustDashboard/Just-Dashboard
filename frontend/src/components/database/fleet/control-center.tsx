@@ -47,6 +47,7 @@ import {
 } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
+import { GROUP } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
@@ -61,6 +62,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { BackupJob, DbConnection, DbFleetEntry } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import Link from "next/link"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -564,6 +566,9 @@ export function ControlCenter() {
   )
 }
 
+/** A saved database before its health is known: the ground and the press of the card it becomes. */
+const SAVED_CARD = cn(GROUP, "flex min-w-0 gap-3 p-4 focus-ring transition-colors hover:bg-muted")
+
 /**
  * The fleet's loading and initial-failure body: holds the protection block's
  * footprint, the disabled toolbar and full-height cards so the page stays
@@ -613,11 +618,11 @@ function LoadingFleet({
                         onFocus={() => onFocus(conn.id)}
                         onBlur={() => onFocus(null)}
                         aria-label={`Open ${conn.name}`}
-                        className="flex min-w-0 items-center gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
+                        className={cn(SAVED_CARD, "items-center")}
                       >
                         <EngineMark engine={engine} />
                         <span className="min-w-0">
-                          <span className="block truncate text-title font-semibold tracking-tight">
+                          <span className="block truncate text-title font-semibold">
                             {conn.name}
                           </span>
                           <span className="block truncate text-hint text-muted-foreground">
@@ -634,12 +639,12 @@ function LoadingFleet({
                       onFocus={() => onFocus(conn.id)}
                       onBlur={() => onFocus(null)}
                       aria-label={`Open ${conn.name}`}
-                      className="flex min-w-0 flex-col gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
+                      className={cn(SAVED_CARD, "flex-col")}
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         <EngineMark engine={engine} />
                         <span className="min-w-0">
-                          <span className="block truncate text-title font-semibold tracking-tight">
+                          <span className="block truncate text-title font-semibold">
                             {conn.name}
                           </span>
                           <span className="block truncate text-hint text-muted-foreground">
@@ -651,7 +656,7 @@ function LoadingFleet({
                         <Skeleton className="h-5 w-16 rounded-md" />
                         <Skeleton className="h-5 w-20 rounded-md" />
                       </span>
-                      <span className="mt-auto flex h-8 items-center justify-between border-t border-hairline pt-3">
+                      <span className="mt-auto flex h-5 items-center justify-between">
                         <Skeleton className="h-3.5 w-24 rounded-md" />
                         <Skeleton className="h-3.5 w-16 rounded-md" />
                       </span>
@@ -659,7 +664,7 @@ function LoadingFleet({
                   )
                 })
               : [0, 1, 2, 3, 4, 5].map((card) => (
-                  <Skeleton key={card} className="h-44 rounded-xl" />
+                  <Skeleton key={card} className="h-40 rounded-group" />
                 ))}
           </div>
         </Section>

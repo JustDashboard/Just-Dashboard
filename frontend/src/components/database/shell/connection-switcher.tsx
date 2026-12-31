@@ -36,7 +36,7 @@ import { fleetStatus, statusLabel, statusTone } from "@/components/database/shel
 
 /** A row at the foot of the list, drawn as the rows above it are. */
 const FOOT =
-  "flex min-h-8 items-center gap-2 rounded-sm px-2 text-sm focus-ring-inset hover:bg-menu-hover phone-screen:min-h-11"
+  "flex min-h-8 items-center gap-2 rounded-concentric px-2.5 text-sm focus-ring-inset hover:glass-hover phone-screen:min-h-11"
 
 /**
  * A plain substring match. cmdk's own scoring is fuzzy, which among a dozen
@@ -235,7 +235,7 @@ export function ConnectionSwitcher({
         {/* The two ways out of the list stay put under it, whatever was
             typed and however far it has scrolled: they are where a search
             that found nothing goes next. */}
-        <div className="flex flex-col border-t border-hairline p-1">
+        <div className="flex flex-col border-t border-hairline p-1.5 concentric-1.5">
           <Link href={DATABASES_HREF} onClick={() => setOpen(false)} className={FOOT}>
             <Layers className="size-4 text-muted-foreground" />
             All databases

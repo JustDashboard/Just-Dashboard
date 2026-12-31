@@ -493,7 +493,10 @@ function KeyFields({
         {connections.length === 0 ? (
           <EmptyNote>There are no saved databases to give a key.</EmptyNote>
         ) : (
-          <ul aria-label="Databases" className="divide-y divide-hairline rounded-lg border">
+          <ul
+            aria-label="Databases"
+            className="divide-y divide-hairline rounded-lg bg-surface-sunken"
+          >
             {connections.map((conn) => {
               const engine = engineFor(conn)
               const refusal = conn.readOnly

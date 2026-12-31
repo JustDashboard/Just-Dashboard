@@ -91,7 +91,7 @@ export function AssistantProtected({ className }: { className?: string }) {
   const { conn, href } = useDatabase()
   return (
     <EmptyState
-      className={cn("border-0 px-3 py-10", className)}
+      className={cn("px-3 py-10", className)}
       icon={LockClosed}
       title="Off for a protected connection"
       description={`Nothing about ${conn.name} is sent to the assistant while it is protected.`}
