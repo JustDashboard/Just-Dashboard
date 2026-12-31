@@ -16,13 +16,13 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { INLINE_LINK } from "@/components/inline-link"
 import { ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { PageViewsWaiting } from "@/components/page-views"
 import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
+import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import type { Verb } from "@/components/verbs"
 import { CronJobOverview, CronJobRuns } from "@/components/procs/cron-job-parts"
@@ -42,7 +42,6 @@ import {
 import { TimerOverview, TimerRuns } from "@/components/procs/timer-parts"
 import { TimerState, useTimerVerbs } from "@/components/procs/timers"
 import { useUnitControl } from "@/components/procs/unit-actions"
-import { cn } from "@/lib/utils"
 
 const BACK = { href: "/processes/scheduled", label: "Scheduled" }
 
@@ -155,9 +154,9 @@ export function CronJobPage() {
           title="No cron line by that name on this host"
           description="It may have been removed or moved to another line. Pick another from the list."
           action={
-            <Link href="/processes/scheduled" className={cn("text-body font-medium", INLINE_LINK)}>
-              Back to the schedules
-            </Link>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/processes/scheduled">Back to the schedules</Link>
+            </Button>
           }
         />
       </ScheduleFrame>
@@ -299,9 +298,9 @@ export function TimerPage() {
           title={`No timer named ${unit || "that"} on this host`}
           description="It may have been removed, or the name in the link is misspelt. Pick another from the list."
           action={
-            <Link href="/processes/scheduled" className={cn("text-body font-medium", INLINE_LINK)}>
-              Back to the schedules
-            </Link>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/processes/scheduled">Back to the schedules</Link>
+            </Button>
           }
         />
       </ScheduleFrame>

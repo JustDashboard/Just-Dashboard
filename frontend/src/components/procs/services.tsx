@@ -520,7 +520,9 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
   return (
     <div ref={measure} className="min-w-0">
       {wide ? (
-        <Table className="table-fixed" containerClassName="max-h-rail">
+        // The head above it is two lines tall, so the table and its foot fill
+        // one window and only the table scrolls.
+        <Table className="table-fixed" containerClassName="max-h-[max(20rem,100svh-16.5rem)]">
           <TableHeader className={stickyTableHeader}>
             <TableRow>
               <TableHead>Service</TableHead>
@@ -682,7 +684,6 @@ function UnitNarrowRow({
           <RowLink data-workspace-primary onClick={() => onOpen(unit)}>
             {unit.name}
           </RowLink>
-          <StartupTag unit={unit} />
         </div>
         <p className="truncate text-hint text-muted-foreground">{unit.description}</p>
       </div>
@@ -691,15 +692,26 @@ function UnitNarrowRow({
       ) : (
         <span aria-hidden className="w-8 pointer-coarse:w-10" />
       )}
-      {/* The reason a service failed has the full line below its controls. */}
-      <div className={cn(PROCESS_FACTS, "items-start")}>
+      {/* Two lines in every state, so the rows keep one height: the state with
+          the reason a service failed, then what it takes and whether it starts
+          with the host. */}
+      <div className={cn(PROCESS_FACTS, "flex-col gap-y-0.5")}>
         <UnitState unit={unit} busy={pending[unit.name]} now={now} inline />
-        {running && (
-          <span className="numeric font-id text-muted-foreground">
-            {unit.cpuReady ? `${percent(unit.cpuPercent ?? 0)} CPU` : "measuring"}
-            {(unit.memoryBytes ?? 0) > 0 && ` · ${bytes(unit.memoryBytes)}`}
+        <span className="numeric font-id text-muted-foreground">
+          {running && (
+            <>
+              {unit.cpuReady ? `${percent(unit.cpuPercent ?? 0)} CPU` : "measuring"}
+              {(unit.memoryBytes ?? 0) > 0 && ` · ${bytes(unit.memoryBytes)}`}
+              {" · "}
+            </>
+          )}
+          <span
+            className={cn(unit.unitFileState === "masked" && "text-warning")}
+            title={STARTUP.find((s) => s.value === startupOf(unit))?.title}
+          >
+            {unit.unitFileState || "unknown"}
           </span>
-        )}
+        </span>
       </div>
     </li>
   )
