@@ -285,6 +285,10 @@ test("the page is three views in the address, and a line of what is kept opens i
   expect(
     (await top(page, page.getByRole("region", { name: "Latest native sample" }))).y,
   ).toBeLessThan((await top(page, kept)).y)
+  // The press lies over "Kernel observer · opt-in", and its name says all of it.
+  await expect(
+    kept.getByRole("button", { name: "Go to the kernel observer · opt-in" }),
+  ).toBeVisible()
   await kept.getByRole("button", { name: "Go to the recorded hours" }).click()
   await expect(page).toHaveURL(/\/network\/flows$/)
   await expect(page.getByRole("region", { name: "Recorded hours" })).toBeInViewport()
