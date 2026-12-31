@@ -12,7 +12,6 @@ import { StatusDot } from "@/components/status-dot"
 import {
   STANDING_COLOR,
   STANDING_LABEL,
-  holderHue,
   holderOf,
   isAnonymous,
   shortName,
@@ -105,15 +104,12 @@ export function VolumeIdentity({
               {stacks.has(holder.name) ? (
                 <Link
                   href={`/docker/stacks/${encodeURIComponent(holder.name)}`}
-                  className="rounded-sm font-medium focus-ring hover:underline"
-                  style={{ color: holderHue(holder) }}
+                  className="rounded-sm focus-ring hover:text-foreground hover:underline"
                 >
                   {holder.name}
                 </Link>
               ) : (
-                <span className="font-medium" style={{ color: holderHue(holder) }}>
-                  {holder.name}
-                </span>
+                holder.name
               )}
             </Fact>
           )}

@@ -8,7 +8,7 @@ import type { BackupCoverer, BackupJob, FileUsage, VolumeDetail } from "@/lib/ty
 import { usePoll } from "@/hooks/use-poll"
 import { destinations } from "@/components/backups/marks"
 import { scheduleLabel, targetLabel } from "@/components/backups/shared"
-import { holderHue, holderOf, prunable, standing, type Backup } from "@/components/docker/volumes"
+import { holderOf, prunable, standing, type Backup } from "@/components/docker/volumes"
 import { FileIcon } from "@/components/file-icon"
 import { TextLink } from "@/components/inline-link"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
@@ -116,10 +116,8 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
       <span>
         {s === "down" ? (
           <>
-            <span className="font-medium" style={{ color: holderHue(holder) }}>
-              {holder.name}
-            </span>{" "}
-            left this volume behind.
+            <span className="font-medium text-foreground">{holder.name}</span> left this volume
+            behind.
           </>
         ) : s === "anonymous" ? (
           "The container that used this volume was removed."
@@ -169,12 +167,7 @@ function MountedBy({
               <span title={user.name}>
                 {user.name}
                 {user.stack && (
-                  <span
-                    className="ml-2 text-hint"
-                    style={{ color: holderHue({ kind: "stack", name: user.stack }) }}
-                  >
-                    {user.stack}
-                  </span>
+                  <span className="ml-2 text-hint text-muted-foreground">{user.stack}</span>
                 )}
               </span>
             }
