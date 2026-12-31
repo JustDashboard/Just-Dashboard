@@ -1234,6 +1234,26 @@
   }
 }
 
+/* The ring for a card opened by the name inside it. The press covers only the
+ * name, so its own ring said "this word" where Enter opens the whole card.
+ * Only the name's press paints it: a menu or a copy button at the card's end
+ * keeps its own. */
+@utility focus-ring-card {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  & [data-slot="choice-press"] {
+    outline: none;
+  }
+  &:has([data-slot="choice-press"]:focus-visible) {
+    outline-color: var(--ring);
+  }
+  @media (forced-colors: active) {
+    &:not(:has([data-slot="choice-press"]:focus-visible)) {
+      outline-style: none;
+    }
+  }
+}
+
 /* The same ring for a control with no room outside itself to draw one — a tab
  * in a strip that would clip it, a table row, a segment in a toolbar. */
 @utility focus-ring-inset {

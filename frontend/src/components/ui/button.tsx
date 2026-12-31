@@ -53,7 +53,7 @@ const buttonVariants = cva(
         // The page's one command, and the only blue face on it. The utility
         // carries its own hover and press steps, which go deeper rather than
         // lighter, so the white label keeps its contrast.
-        default: "command-face",
+        default: "command-face [--count-ink:currentColor]",
         // The same three steps in red. White on the red ink itself is under
         // 3:1, so the face starts from a deeper red and only goes deeper.
         destructive:

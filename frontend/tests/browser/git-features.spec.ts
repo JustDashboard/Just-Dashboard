@@ -1792,7 +1792,8 @@ test("Test this pull request posts the exact head with the variable choice", asy
   await expect(
     dialog.getByRole("checkbox", { name: "Copy production variables into this preview" }),
   ).toBeChecked()
-  await expect(dialog).toContainText("on your tailnet at vps.tail.ts.net")
+  await expect(dialog).toContainText("reachable only on your tailnet at")
+  await expect(dialog).toContainText("vps.tail.ts.net")
   await expect(dialog).toContainText("Production environment 9")
   await expect(dialog).toContainText(sha)
   await dialog.getByRole("button", { name: "Build preview" }).click()

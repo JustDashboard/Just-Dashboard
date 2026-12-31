@@ -21,7 +21,6 @@ import {
 
 import { surfacePress } from "@/lib/choice-press"
 import { duration } from "@/lib/format"
-import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerNetwork, NetworkEndpoint } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { answersTo, networkHue } from "@/components/docker/networks"
@@ -214,9 +213,7 @@ function ContainerTitle({ container, onOpen }: { container: Container; onOpen: (
         <p className="truncate text-hint text-muted-foreground">
           {container.composeStack ? (
             <>
-              <span style={{ color: hueFor(container.composeStack, LANES) }}>
-                {container.composeStack}
-              </span>
+              <span className="text-foreground">{container.composeStack}</span>
               {container.composeService && ` · ${container.composeService}`}
             </>
           ) : (

@@ -160,7 +160,7 @@ export function PhoneHead() {
   return (
     <header
       data-slot="phone-head"
-      className="grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 pr-[max(0.5rem,var(--safe-right))] pl-[max(0.5rem,var(--safe-left))]"
+      className="grid min-h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 pr-[max(0.5rem,var(--safe-right))] pl-[max(0.5rem,var(--safe-left))]"
     >
       <Link
         href={back.href}

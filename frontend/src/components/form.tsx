@@ -411,7 +411,11 @@ export function FormSection({
       >
         <InGroup>
           {head}
-          <div className="min-w-0 space-y-5">{children}</div>
+          {/* A section whose fields are not there yet is its head alone, with no
+              gap under it for a body that draws nothing. */}
+          {Children.toArray(children).length > 0 && (
+            <div className="min-w-0 space-y-5">{children}</div>
+          )}
         </InGroup>
       </section>
     )

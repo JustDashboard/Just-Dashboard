@@ -181,17 +181,19 @@ export function ChoiceCard({
                 </span>
               ) : href ? (
                 <Link
+                  data-slot="choice-press"
                   href={href}
                   aria-label={verb}
                   // The card around it already navigates on the pointer; the
                   // link is the keyboard's way in and must not go twice.
                   onClick={(event) => event.stopPropagation()}
-                  className="line-clamp-2 min-w-0 flex-1 rounded-sm text-body font-medium wrap-break-word focus-ring"
+                  className="line-clamp-2 min-w-0 flex-1 text-body font-medium wrap-break-word"
                 >
                   {title}
                 </Link>
               ) : (
                 <button
+                  data-slot="choice-press"
                   type="button"
                   aria-label={verb}
                   {...choice}
@@ -201,7 +203,7 @@ export function ChoiceCard({
                     event.stopPropagation()
                     press.go()
                   }}
-                  className="line-clamp-2 min-w-0 flex-1 rounded-sm text-left text-body font-medium wrap-break-word focus-ring"
+                  className="line-clamp-2 min-w-0 flex-1 text-left text-body font-medium wrap-break-word"
                 >
                   {title}
                 </button>
@@ -255,7 +257,7 @@ function JoinedChoice({
       data-selected={selected || undefined}
       aria-describedby={hint ? detail : undefined}
       className={cn(
-        "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:-outline-offset-2",
+        "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:rounded-choice focus-visible:-outline-offset-2",
         // The whole group measures the available line. Keep the name with
         // the radio, and let its explanation run beneath both at large type.
         "@max-3xs/choice-grid:grid @max-3xs/choice-grid:gap-1 @max-3xs/choice-grid:px-1.5",

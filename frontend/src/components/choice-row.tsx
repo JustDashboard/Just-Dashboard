@@ -212,7 +212,7 @@ export function ChoiceRow({
                   href={href}
                   aria-label={verb}
                   onClick={(event) => event.stopPropagation()}
-                  className="absolute inset-0 rounded-sm focus-ring"
+                  className="absolute inset-0"
                 />
               ) : (
                 <button
@@ -227,7 +227,7 @@ export function ChoiceRow({
                     event.stopPropagation()
                     press.go()
                   }}
-                  className="absolute inset-0 rounded-sm focus-ring"
+                  className="absolute inset-0"
                 />
               )}
             </span>

@@ -613,8 +613,6 @@ function HorizontalViews<T extends string>({
       data-slot="view-tabs"
       className={cn(
         "flex min-w-0 shrink-0 items-stretch",
-        // The small strip is a pane's own head, ruled off as its neighbours' are.
-        size === "sm" && "border-b border-hairline",
         sticky && "sticky top-0 z-sticky [background-color:var(--panel-ground,var(--background))]",
         className,
       )}

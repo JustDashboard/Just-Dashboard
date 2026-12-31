@@ -330,7 +330,9 @@ export function FileManagerStrip(props: StripProps) {
               onSymlink={props.newSymlink}
               onLink={props.fetchLink}
             />
+            {/* Held inside another page, the blue is that page's to give. */}
             <UploadMenu
+              variant={props.root ? "outline" : "default"}
               className={wideOnly}
               onFiles={props.uploadFiles}
               onFolder={props.uploadFolder}
