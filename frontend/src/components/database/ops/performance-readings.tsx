@@ -31,13 +31,7 @@ export function PerformanceReadings({
   const { rowRef: frame, width, scale } = useColumnRoom()
   return (
     <div ref={frame} className={FIT_COLUMN}>
-      {width >= tableFrom * scale ? (
-        children()
-      ) : (
-        <RowList aria-label={label} className="border-y border-hairline">
-          {compact()}
-        </RowList>
-      )}
+      {width >= tableFrom * scale ? children() : <RowList aria-label={label}>{compact()}</RowList>}
     </div>
   )
 }

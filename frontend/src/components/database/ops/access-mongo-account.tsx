@@ -205,7 +205,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
               ) : (
                 <Panel aria-hidden>
                   <PanelHeader title="Roles" />
-                  <PanelBody className="space-y-2.5 pt-3">
+                  <PanelBody className="space-y-2.5">
                     {[38, 30].map((width) => (
                       <Skeleton key={width} className="h-6" style={{ width: `${width}%` }} />
                     ))}

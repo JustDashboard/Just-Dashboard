@@ -435,7 +435,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
               summary={`Earlier archives (${data.earlier.length})`}
               facts="Kept until deleted: the moments before a switch, or before archiving was turned off."
             >
-              <ul className="divide-y divide-hairline border-y border-hairline">
+              <ul className="divide-y divide-hairline">
                 {data.earlier.map((earlier) => (
                   <li
                     key={earlier.id}
@@ -687,7 +687,7 @@ function ArchiveReading({
           </Table>
         </PanelBody>
       ) : (
-        <ul aria-label="Base backups" className="divide-y divide-hairline border-y border-hairline">
+        <ul aria-label="Base backups" className="divide-y divide-hairline">
           {backups.map((one) => (
             <li key={one.name} className="py-2 text-xs">
               <p className="truncate font-id">{one.name}</p>
@@ -746,7 +746,7 @@ function RestoredCopies({
   return (
     <div role="group" aria-label="Recovered copies" className="space-y-1.5">
       <p className="eyebrow">recovered copies</p>
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <ul className="divide-y divide-hairline">
         {restores.map((copy) => (
           <li key={copy.id} className="group flex min-w-0 items-center gap-3 py-2 text-body">
             <div className="min-w-0 flex-1">

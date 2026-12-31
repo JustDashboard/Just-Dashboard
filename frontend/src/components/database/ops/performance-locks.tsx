@@ -370,7 +370,7 @@ function LockTable({
   return (
     <div className={cn("space-y-2", FIT_COLUMN)}>
       {width < 560 ? (
-        <ul className="max-h-[28rem] divide-y divide-hairline overflow-y-auto border-y border-hairline">
+        <ul className="max-h-[28rem] divide-y divide-hairline overflow-y-auto">
           {locks.map((lock, index) => (
             <li
               key={`${lock.pid}:${lock.object}:${lock.mode}:${index}`}

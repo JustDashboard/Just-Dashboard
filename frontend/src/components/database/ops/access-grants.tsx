@@ -384,7 +384,7 @@ export function GrantsMatrix({
             </span>
           }
         />
-        <PanelBody className="space-y-3 pt-3">
+        <PanelBody className="space-y-3">
           <ServerGrants privileges={server} superuser={detail.superuser} />
           <GrantLevelPicker
             counts={counts}
@@ -652,7 +652,7 @@ function GrantMemberships({
           </>
         }
       />
-      <PanelBody className="space-y-2 pt-3">
+      <PanelBody className="space-y-2">
         <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
           {inRoles.length === 0 ? (
             <span className="text-body text-muted-foreground">No other role.</span>
@@ -733,7 +733,6 @@ function GrantLevelPicker({
           mode="buttons"
           size="sm"
           label="Grants by level"
-          className="flex min-w-0 gap-4 overflow-x-auto border-b border-hairline"
           value={current}
           onValueChange={onChange}
           views={levels.map((level) => ({

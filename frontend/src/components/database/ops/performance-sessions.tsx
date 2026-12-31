@@ -383,7 +383,7 @@ function SessionRows({
   const { known, queued, wide, onOpen } = tools
   if (!wide) {
     return (
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <ul className="divide-y divide-hairline">
         {sessions.map((session) => (
           // Three lines in every state: what a session waits on stands
           // beside its state, and one with no statement keeps the line.
@@ -579,7 +579,7 @@ function RunningQueries() {
                 <EmptyNote>Nothing is running but this page&apos;s own read of the list.</EmptyNote>
               ) : width < TABLE_FROM ? (
                 // Drawn down where a table has no room: nothing is dropped.
-                <ul className="divide-y divide-hairline border-y border-hairline">
+                <ul className="divide-y divide-hairline">
                   {others.map((query) => (
                     <li key={query.id} className="space-y-1.5 py-2.5 text-xs">
                       <div className="flex min-w-0 items-center justify-between gap-3">

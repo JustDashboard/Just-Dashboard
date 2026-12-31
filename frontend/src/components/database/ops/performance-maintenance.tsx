@@ -231,7 +231,7 @@ export function MaintenanceList({
   on: string
 }) {
   return (
-    <ul className="divide-y divide-hairline border-y border-hairline">
+    <ul className="divide-y divide-hairline">
       {byAction(verbs).map((group) => (
         <MaintenanceRow key={group[0].action.id} verbs={group} maintenance={maintenance} on={on} />
       ))}

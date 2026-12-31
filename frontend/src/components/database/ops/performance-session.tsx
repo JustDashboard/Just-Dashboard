@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { CodeBracket, Copy, Cross, StopCircle } from "@/components/icons"
+import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
 import { duration, timestamp } from "@/lib/format"
 import { useAuth } from "@/hooks/use-auth"
@@ -12,6 +13,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { ROW_BLEED } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -440,7 +442,7 @@ function Others({
         actions={<span className="numeric text-hint">{pids.length}</span>}
       />
       <PanelBody flush>
-        <ul className="divide-y divide-hairline border-b border-hairline">
+        <ul className="divide-y divide-hairline">
           {pids.map((pid) => {
             const other = sessions.find((session) => session.pid === pid)
             return (
@@ -449,7 +451,10 @@ function Others({
                   // The waits it was opened from are what its reader follows.
                   href={sessionHref(id, pid, { ...carried, tab: "waits" })}
                   aria-label={`Open session ${pid}`}
-                  className="flex h-12 min-w-0 items-center gap-3 px-1 focus-ring-inset transition-colors hover:bg-row-hover"
+                  className={cn(
+                    "flex h-12 min-w-0 items-center gap-3 focus-ring-inset transition-colors hover:bg-row-hover",
+                    ROW_BLEED,
+                  )}
                 >
                   {other ? <ClientTile session={other} known={known} /> : <DbClientMark />}
                   <span className="shrink-0 font-id text-xs">{pid}</span>

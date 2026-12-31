@@ -269,7 +269,7 @@ export function IndexesView() {
                 ) : rows.length === 0 ? (
                   <EmptyNote>No index matches.</EmptyNote>
                 ) : width < TABLE_FROM ? (
-                  <ul className="divide-y divide-hairline border-y border-hairline">
+                  <ul className="divide-y divide-hairline">
                     {rows.map((index) => {
                       const verbs = verbsFor(index)
                       return (

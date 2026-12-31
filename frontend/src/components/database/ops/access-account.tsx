@@ -204,7 +204,7 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
       title={title}
       state={
         // The phone keeps one line of facts. A long role list can pan within it.
-        <span className="scroll-affordance flex min-w-0 snap-x snap-mandatory [scrollbar-width:none] items-center gap-[inherit] overflow-x-auto overscroll-x-contain [--panel-ground:var(--background)] *:shrink-0 *:snap-start sm:contents">
+        <span className="scroll-affordance flex min-w-0 snap-x snap-mandatory [scrollbar-width:none] items-center gap-[inherit] overflow-x-auto overscroll-x-contain *:shrink-0 *:snap-start sm:contents">
           <Status
             className="shrink-0 [&>span]:whitespace-nowrap"
             tone={connections > 0 ? "running" : signsIn(data) ? "unknown" : "stopped"}
@@ -314,7 +314,7 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
             ) : privileges.data || privileges.error ? (
               <Panel aria-label="Grants" className="animate-rise">
                 <PanelHeader title="Grants" />
-                <PanelBody className="space-y-3 pt-3">
+                <PanelBody className="space-y-3">
                   <ServerGrants
                     privileges={data.grants
                       .filter((grant) => grant.level === "server")
@@ -376,7 +376,7 @@ function GrantsSkeleton() {
       {["Member of", "Grants"].map((title) => (
         <Panel key={title}>
           <PanelHeader title={title} />
-          <PanelBody className="space-y-2.5 pt-3">
+          <PanelBody className="space-y-2.5">
             {(title === "Grants" ? [52, 40, 64] : [24]).map((width) => (
               <Skeleton key={width} className="h-6" style={{ width: `${width}%` }} />
             ))}

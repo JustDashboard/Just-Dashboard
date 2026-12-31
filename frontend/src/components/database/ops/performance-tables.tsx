@@ -434,7 +434,7 @@ export function TablesView() {
                     </TableBody>
                   </Table>
                 ) : (
-                  <ul className="divide-y divide-hairline border-y border-hairline">
+                  <ul className="divide-y divide-hairline">
                     {rows.map((table) => (
                       <li
                         key={objectParam(table.schema, table.table)}

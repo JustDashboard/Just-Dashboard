@@ -18,15 +18,15 @@ import { copyText } from "@/lib/clipboard"
 import { compactCount, percent, plural, relativeTime } from "@/lib/format"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { WireMark } from "@/components/wire/wire"
 import { IdentityHeader } from "@/components/identity-header"
-import { ReadingLine } from "@/components/reading-line"
+import { ReadingLine, ReadingMark } from "@/components/reading-line"
 import { StaleNotice } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Tile } from "@/components/tile"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { statementVerb } from "@/components/database/home/kinds"
 import { CodeView, EngineMark } from "@/components/database/kit"
@@ -326,19 +326,12 @@ function heightFor(text: string): string {
  * A statement's mark: what it does, as the hue the lists give its first word
  * (`statementVerb`), on the tile every identity line stands its thing on.
  */
-function StatementTile({ text, small }: { text?: string; small?: boolean }) {
+function StatementTile({ text }: { text?: string }) {
   const hue = text === undefined ? undefined : statementVerb(oneLine(text))?.color
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex shrink-0 items-center justify-center border border-hairline bg-card text-muted-foreground",
-        small ? "size-7 rounded-md [&>svg]:size-3.5" : "size-10 rounded-lg [&>svg]:size-5",
-      )}
-      style={hue ? { color: hue } : undefined}
-    >
-      <CodeBracket />
-    </span>
+    <Tile aria-hidden style={hue ? { color: hue } : undefined}>
+      <CodeBracket className="size-5" />
+    </Tile>
   )
 }
 
@@ -385,22 +378,14 @@ function Figures({ statement, since }: { statement: DbStatement; since?: string 
     <div className="@container" data-slot="statement-figures">
       <div className="-mx-2 grid min-w-0 gap-x-6 @5xl:grid-cols-2">
         <ReadingLine
-          mark={
-            <WireMark size="md" hue="var(--chart-1)">
-              <Stopwatch aria-hidden />
-            </WireMark>
-          }
+          mark={<ReadingMark hue="var(--chart-1)" glyph={Stopwatch} />}
           name="Time"
           hint={`${millis(statement.totalMs)} in all${since ? `, counted from ${relativeTime(since)}` : ""}`}
         >
           {shareWords(statement.share)} of all statement time
         </ReadingLine>
         <ReadingLine
-          mark={
-            <WireMark size="md" hue="var(--chart-2)">
-              <Layers aria-hidden />
-            </WireMark>
-          }
+          mark={<ReadingMark hue="var(--chart-2)" glyph={Layers} />}
           name="Calls"
           hint={
             each === undefined
@@ -411,11 +396,7 @@ function Figures({ statement, since }: { statement: DbStatement; since?: string 
           {plural(statement.calls, "call")}, {plural(statement.rows, "row")}
         </ReadingLine>
         <ReadingLine
-          mark={
-            <WireMark size="md" hue="var(--chart-4)">
-              <Clock aria-hidden />
-            </WireMark>
-          }
+          mark={<ReadingMark hue="var(--chart-4)" glyph={Clock} />}
           name="Each call"
           hint={
             statement.maxMs === undefined ? undefined : `${millis(statement.maxMs)} at its slowest`
@@ -426,9 +407,11 @@ function Figures({ statement, since }: { statement: DbStatement; since?: string 
         {statement.hitRatio >= 0 && (
           <ReadingLine
             mark={
-              <WireMark size="md" tone={missed ? "warning" : "success"}>
-                {missed ? <MagnifyingGlass aria-hidden /> : <Database aria-hidden />}
-              </WireMark>
+              <ReadingMark
+                tone={missed ? "warning" : "default"}
+                hue="var(--chart-3)"
+                glyph={missed ? MagnifyingGlass : Database}
+              />
             }
             name="Cache"
           >

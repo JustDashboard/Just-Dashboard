@@ -153,7 +153,7 @@ export function TransferProgress({
       data-slot="transfer-progress"
       className="min-w-0 animate-rise space-y-2"
     >
-      <div className="relative rounded-xl">
+      <div className="relative">
         <JobConsole
           job={job}
           // The result line is the job's answer to the page, not output.
@@ -169,7 +169,7 @@ export function TransferProgress({
           // scrolled sideways each time the light passed down its right side.
           <span
             aria-hidden
-            className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-group"
           >
             <BorderBeam size={96} duration={4} />
           </span>

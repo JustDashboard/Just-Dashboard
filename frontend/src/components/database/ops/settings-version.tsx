@@ -694,7 +694,7 @@ function CheckReport({ report }: { report: DbUpgradeReport }) {
     <ul
       aria-label="What the checks found"
       data-slot="upgrade-report"
-      className="animate-rise divide-y divide-hairline border-y border-hairline"
+      className="animate-rise divide-y divide-hairline"
     >
       {report.checks.map((check) => {
         const mark = VERDICT[check.verdict]

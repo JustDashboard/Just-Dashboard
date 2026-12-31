@@ -197,7 +197,7 @@ export function RedisAccount({ name }: { name: string }) {
               ) : (
                 <Panel aria-hidden>
                   <PanelHeader title="Rule" />
-                  <PanelBody className="space-y-2.5 pt-3">
+                  <PanelBody className="space-y-2.5">
                     {[72, 34, 28, 22].map((width) => (
                       <Skeleton key={width} className="h-6" style={{ width: `${width}%` }} />
                     ))}
@@ -258,7 +258,7 @@ function RuleReading({ user }: { user: RedisACLUser }) {
   return (
     <Panel aria-label="Rule" className="animate-rise">
       <PanelHeader title="Rule" />
-      <PanelBody className="space-y-3 pt-3">
+      <PanelBody className="space-y-3">
         <Well
           aria-label="The rule as the server holds it"
           className="text-hint leading-relaxed break-words whitespace-pre-wrap"
