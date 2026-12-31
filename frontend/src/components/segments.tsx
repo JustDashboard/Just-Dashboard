@@ -21,10 +21,9 @@ import { segmentDestination, segmentTabStop } from "./segments-model"
  * It always has a name. Inside a `Field` it is named by the field's visible
  * label (a `<label for>` cannot name a group); elsewhere `label` names it.
  *
- * It is drawn as Just Hub's segmented control (`ToggleGroup`): a
- * control-filled track, the choice on the chosen fill with no outline that
- * slides to the next one, and the segments that are not the choice in the
- * muted ink.
+ * It is drawn as a segmented control (`ToggleGroup`): a capsule track, the
+ * choice on a lighter fill with no outline that slides to the next one, and
+ * the segments that are not the choice in the muted ink.
  */
 
 /**
@@ -180,7 +179,7 @@ export function Segments<T extends string>({
             "data-[state=on]:[--count-ink:currentColor]",
             sized.item,
             presets &&
-              "px-2 text-muted-foreground data-[state=on]:border-brand data-[state=on]:bg-row-hover data-[state=on]:text-foreground pointer-coarse:min-w-11",
+              "px-2.5 text-muted-foreground data-[state=on]:text-foreground pointer-coarse:min-w-11",
             fill && !scrollable && "flex-1",
             fill && scrollable && "min-w-11 px-0.5",
             // Split the spare space after the words fit. "Through nginx" needs
