@@ -108,7 +108,8 @@ kind's boxes
 
 Job cards share one request to `/backups/runs/recent` each minute for the latest fourteen marks per job.
 The card reserves room for two overlapping product marks, or three on a wide card with more than
-two sources, so late readings leave the title in place. Opening a job still reads its own history.
+two sources, so late readings leave the title in place. Opening a job still reads its own history, every five seconds and without the runs' logs; the open
+run's log is its own request (`RunOutput`).
 
 Routes: `/backups`, `/backups/new`, `/backups/import`, `/backups/[job]`, `/backups/[job]/edit`
 

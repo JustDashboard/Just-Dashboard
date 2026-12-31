@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { risen } from "./risen"
-import { jobs, mockWorkbench, pickName, run } from "./workbench-fixture"
+import { jobs, mockWorkbench, pickName, run, serveRuns } from "./workbench-fixture"
 
 /**
  * The Backups page: an identity line of how the jobs stand, each job a card
@@ -933,7 +933,7 @@ test("failed run history shows its read error and retries without claiming there
   page,
 }) => {
   let failed = true
-  await page.route("**/api/v1/backups/1/runs", (route) =>
+  await page.route("**/api/v1/backups/1/runs*", (route) =>
     failed
       ? route.fulfill({
           status: 503,
@@ -1091,7 +1091,7 @@ for (const width of [1280, 390]) {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    await page.route("**/api/v1/backups/1/runs", async (route) => {
+    await page.route("**/api/v1/backups/1/runs*", async (route) => {
       await gate
       return route.fallback()
     })
@@ -1266,9 +1266,7 @@ for (const width of [390, 1024, 1440]) {
       ...Array(70).fill("archiving"),
       "FAILED: unfinished",
     ].join("\n")
-    await page.route("**/api/v1/backups/2/runs", (route) =>
-      route.fulfill({ json: { runs: history, running: false } }),
-    )
+    await serveRuns(page, 2, () => ({ runs: history, running: false }))
     await page.goto("/backups/2")
     const first = page.getByRole("button", { name: /^Run 10000,/ })
     await expect(first).toBeInViewport()
@@ -1320,6 +1318,40 @@ for (const width of [390, 1024, 1440]) {
   })
 }
 
+test("the runs are listed without their logs, and the open run's is read on its own", async ({
+  page,
+}) => {
+  const failed = { ...run(181, 2, 60_000, "failed", 0), log: "FAILED: no room left" }
+  const older = { ...run(180, 2, 120_000, "success", 1024), log: "archived 12 files" }
+  const unread = run(179, 2, 180_000, "success", 1024)
+  await serveRuns(page, 2, () => ({ runs: [failed, older, unread], running: false }))
+  await page.route("**/api/v1/backups/runs/179/log", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "unavailable", message: "The log could not be read" } },
+    }),
+  )
+  const asked: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (/^\/api\/v1\/backups\/(2\/runs|runs\/\d+\/log)$/.test(url.pathname))
+      asked.push(url.pathname.replace("/api/v1/backups/", "") + url.search)
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/backups/2")
+  await expect(page.getByRole("region", { name: "Run 181" })).toContainText("FAILED: no room left")
+  expect(new Set(asked)).toEqual(new Set(["2/runs?log=false", "runs/181/log"]))
+
+  await page.getByRole("button", { name: /^Run 180,/ }).click()
+  await expect(page.getByRole("region", { name: "Run 180" })).toContainText("archived 12 files")
+  expect(new Set(asked)).toEqual(new Set(["2/runs?log=false", "runs/181/log", "runs/180/log"]))
+
+  await page.getByRole("button", { name: /^Run 179,/ }).click()
+  const opened = page.getByRole("region", { name: "Run 179" })
+  await expect(opened).toContainText("The log could not be read")
+  await expect(opened).not.toContainText("No output recorded.")
+})
+
 test("an active backup waits for output without showing a missing duration", async ({ page }) => {
   const active = {
     ...run(171, 2, 2000, "running", 0),
@@ -1330,9 +1362,7 @@ test("an active backup waits for output without showing a missing duration", asy
   // The shared fixture timestamps are relative to when the worker loaded them.
   const started = Date.parse(active.startedAt)
   await page.clock.setFixedTime(new Date(started + 59_000))
-  await page.route("**/api/v1/backups/2/runs", (route) =>
-    route.fulfill({ json: { runs: [active], running: true } }),
-  )
+  await serveRuns(page, 2, () => ({ runs: [active], running: true }))
   await page.setViewportSize({ width: 1440, height: 800 })
   await page.goto("/backups/2")
   const inspector = page.getByRole("region", { name: "Run 171" })
@@ -1405,9 +1435,7 @@ test("a job stays busy after the archive succeeds until the runner releases it",
 }) => {
   let running = true
   const archive = run(173, 3, 60_000, "success", 1234)
-  await page.route("**/api/v1/backups/3/runs", (route) =>
-    route.fulfill({ json: { runs: [archive], running } }),
-  )
+  await serveRuns(page, 3, () => ({ runs: [archive], running }))
   await page.setViewportSize({ width: 1280, height: 840 })
   // A manual run can still be busy on a paused schedule.
   await page.goto("/backups/3")

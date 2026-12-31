@@ -50,6 +50,34 @@ export const run = (id: number, jobId: number, ago: number, status: string, size
   trigger: "schedule",
   duration: "48s",
 })
+
+type Runs = { runs: { id: number; log?: string }[]; running: boolean }
+
+/** The runs as the list answers them: without their logs for a page that asks for none. */
+const listedRuns = (url: string, { runs, running }: Runs) => ({
+  running,
+  runs:
+    new URL(url).searchParams.get("log") === "false"
+      ? runs.map((run) => ({ ...run, log: undefined }))
+      : runs,
+})
+
+/** One job's runs, and each run's log as the read of its own it is. */
+export async function serveRuns(page: Page, jobId: number, answer: () => Runs) {
+  await page.route(
+    (url) => url.pathname === `/api/v1/backups/${jobId}/runs`,
+    (route) => json(route, listedRuns(route.request().url(), answer())),
+  )
+  await page.route(
+    (url) => /^\/api\/v1\/backups\/runs\/\d+\/log$/.test(url.pathname),
+    (route) => {
+      const id = Number(new URL(route.request().url()).pathname.split("/").at(-2))
+      const run = answer().runs.find((run) => run.id === id)
+      return run ? json(route, { log: run.log }) : route.fallback()
+    },
+  )
+}
+
 export const jobs = [
   {
     id: 1,
@@ -489,6 +517,8 @@ async function json(route: Route, body: unknown) {
 export async function mockWorkbench(page: Page, tab = "git") {
   const mutations: WorkbenchMutation[] = []
   const created: Record<string, unknown>[] = []
+  // Every job here has a run 100, so a log is one of the job last listed.
+  let listedJob = 0
   await page.addInitScript((tab) => {
     localStorage.setItem(
       "jd.view.state",
@@ -551,7 +581,18 @@ export async function mockWorkbench(page: Page, tab = "git") {
       )
     if (path === "/backups/resources") return json(route, resources)
     const m = path.match(/^\/backups\/(\d+)\/runs$/)
-    if (m) return json(route, { runs: runsFor(Number(m[1])), running: false })
+    if (m) {
+      listedJob = Number(m[1])
+      return json(
+        route,
+        listedRuns(route.request().url(), { runs: runsFor(listedJob), running: false }),
+      )
+    }
+    const log = path.match(/^\/backups\/runs\/(\d+)\/log$/)
+    if (log)
+      return json(route, {
+        log: runsFor(listedJob).find((run) => run.id === Number(log[1]))?.log ?? "",
+      })
     const one = path.match(/^\/backups\/(\d+)$/)
     if (one)
       return json(

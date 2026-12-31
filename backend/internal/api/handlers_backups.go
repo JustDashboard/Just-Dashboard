@@ -38,6 +38,7 @@ func (s *Server) mountBackupRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/{id}/runs", s.handle(s.handleBackupRuns))
 		r.Method(http.MethodGet, "/runs/recent", s.handle(s.handleRecentBackupRuns))
 		r.Method(http.MethodGet, "/runs/{runID}/contents", s.handle(s.handleBackupContents))
+		r.Method(http.MethodGet, "/runs/{runID}/log", s.handle(s.handleBackupRunLog))
 		// Where a restore in place would write on this host, and what it
 		// would make first, read from the manifest before anything is done.
 		r.Method(http.MethodGet, "/runs/{runID}/restore-plan", s.handle(s.handleBackupRestorePlan))
@@ -642,8 +643,22 @@ func (s *Server) handleRecentBackupRuns(w http.ResponseWriter, r *http.Request) 
 	return nil
 }
 
+// loglessRun is a run without its log field: an empty one would read as a run
+// that wrote nothing.
+type loglessRun struct {
+	*backups.Run
+	Log *string `json:"log,omitempty"`
+}
+
+// handleBackupRuns answers a job's runs, each with its log. A page that polls
+// them asks for log=false and reads the log of the run it shows on its own
+// (handleBackupRunLog).
 func (s *Server) handleBackupRuns(w http.ResponseWriter, r *http.Request) error {
 	limitParam, err := httpx.QueryInt(r, "limit", 50, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
+	logs, err := httpx.QueryBoolOr(r, "log", true)
 	if err != nil {
 		return err
 	}
@@ -651,14 +666,39 @@ func (s *Server) handleBackupRuns(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	runs, err := s.modules.backupStore.Runs(r.Context(), id, limitParam)
+	read := s.modules.backupStore.Runs
+	if !logs {
+		read = s.modules.backupStore.RunsWithoutLogs
+	}
+	runs, err := read(r.Context(), id, limitParam)
 	if err != nil {
 		return httpx.Internal(err)
 	}
+	var answer any = runs
+	if !logs {
+		listed := make([]loglessRun, len(runs))
+		for i, run := range runs {
+			listed[i].Run = run
+		}
+		answer = listed
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
-		"runs":    runs,
+		"runs":    answer,
 		"running": s.modules.backupRunner.IsRunning(id),
 	})
+	return nil
+}
+
+func (s *Server) handleBackupRunLog(w http.ResponseWriter, r *http.Request) error {
+	runID, err := strconv.ParseInt(chi.URLParam(r, "runID"), 10, 64)
+	if err != nil {
+		return httpx.BadRequest("invalid run id")
+	}
+	log, err := s.modules.backupStore.RunLog(r.Context(), runID)
+	if err != nil {
+		return mapBackupError(err)
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"log": log})
 	return nil
 }
 

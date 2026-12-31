@@ -217,6 +217,11 @@ reader pool, newest first by start time and then ID. The response groups run IDs
 and byte counts by job ID. A job without history has no entry. Logs, manifests, paths and restore
 evidence stay on the existing detail routes.
 
+`GET /backups/{id}/runs` answers a job's runs with each one's log. The job's page polls it every five
+seconds and shows one log, so it asks with `?log=false`, which leaves the field out of every run
+(`Store.RunsWithoutLogs`), and reads the open run's from `GET /backups/runs/{runID}/log` (read), which
+answers `{"log": …}`: empty while the run is out, since a log is written when its run ends.
+
 The job frontend selects runs through `?run=` and remembers archive selection per run. Shift ranges
 and keyboard selection operate on the rendered entries; review and restore still use the route
 contracts below. See [workspace interactions](../frontend/patterns/keyboard-and-place.md).
