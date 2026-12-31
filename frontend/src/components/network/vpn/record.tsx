@@ -365,6 +365,7 @@ function PeerBudget({
         </Field>
         <Button
           size="sm"
+          variant="outline"
           className="self-end"
           onClick={() => void save()}
           disabled={!parsed || busy}

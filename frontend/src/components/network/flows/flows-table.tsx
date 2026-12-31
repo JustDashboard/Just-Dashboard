@@ -360,10 +360,7 @@ export function FlowsTable({
             </Table>
             {/* On a phone the hour stays beside the owner, leaving a full
               line for the endpoints and one for the socket and its readings. */}
-            <ul
-              aria-label="Socket hours"
-              className="divide-y divide-hairline py-1 @3xl/sockets:hidden"
-            >
+            <ul aria-label="Socket hours" className="divide-y divide-hairline @3xl/sockets:hidden">
               {loading &&
                 [0, 1, 2].map((i) => (
                   <li key={i} aria-hidden className="flex h-20 items-center px-5">
@@ -377,14 +374,14 @@ export function FlowsTable({
                   <li
                     key={key}
                     data-state={chosen ? "selected" : undefined}
-                    className="flex h-20 min-w-0 px-2 py-1 @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
+                    className="flex h-20 min-w-0 @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
                   >
                     <button
                       type="button"
                       aria-pressed={chosen}
                       onClick={() => onSelect(key)}
                       className={cn(
-                        "flex min-w-0 flex-1 flex-col justify-center gap-1 rounded-lg px-3 text-left focus-ring-inset @max-3xs/sockets:py-1",
+                        "flex min-w-0 flex-1 flex-col justify-center gap-1 px-5 text-left focus-ring-inset @max-3xs/sockets:py-2",
                         chosen && rowChosen,
                       )}
                     >

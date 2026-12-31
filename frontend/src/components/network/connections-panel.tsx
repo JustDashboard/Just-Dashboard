@@ -162,7 +162,7 @@ export function ConnectionsPanel() {
     />
   )
   // Under both views, in the column of the list it acts on.
-  const blocked = (
+  const blocksPanel = (
     <BlocksPanel
       blocks={blocks.data}
       error={blocks.error}
@@ -353,7 +353,7 @@ export function ConnectionsPanel() {
             {when === "live" && (
               <>
                 {liveView}
-                {blocked}
+                {blocksPanel}
               </>
             )}
           </TabsContent>
@@ -367,7 +367,7 @@ export function ConnectionsPanel() {
                   query={query}
                   search={search}
                 />
-                {blocked}
+                {blocksPanel}
               </>
             )}
           </TabsContent>
@@ -379,7 +379,7 @@ export function ConnectionsPanel() {
             {pending}
           </div>
           {liveView}
-          {blocked}
+          {blocksPanel}
         </div>
       )}
 
