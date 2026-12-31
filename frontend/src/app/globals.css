@@ -570,8 +570,9 @@
   }
 }
 
-/* Keep the field boundary visible when the reader asks for more contrast.
-   Change the neutral tokens so error and checked colours still win. */
+/* A reader who asks for more contrast gets the quiet inks at 7:1 on every ground
+   they stand on, and a field boundary that can be seen. Change the neutral
+   tokens so error and checked colours still win. */
 @media (prefers-contrast: more) {
   .bg-field,
   .bg-control,
@@ -581,6 +582,22 @@
     --field-edge-hover: var(--foreground);
     --border: var(--faint);
     --border-strong: var(--muted-foreground);
+  }
+  :root {
+    --muted-foreground: oklch(0.8532 0.0082 286.22); /* #ceced4 */
+    --faint: oklch(0.8165 0.0111 286.15); /* #c2c2ca */
+  }
+}
+
+/* Forced colours leave a drawing the colour it was given, so a grey glyph stayed
+   grey on whatever ground the reader chose. A glyph takes the words' colour; a
+   product's own mark names its fills and keeps them. */
+@media (forced-colors: active) {
+  svg {
+    color: inherit !important;
+  }
+  [data-slot="user-avatar"] {
+    forced-color-adjust: none;
   }
 }
 

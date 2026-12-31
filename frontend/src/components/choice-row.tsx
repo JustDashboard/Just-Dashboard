@@ -250,7 +250,7 @@ export function ChoiceRow({
           )}
         </span>
       </span>
-      <span className="ml-auto flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
+      <span className="ml-auto flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
         {trailing}
         {chosen && <ChoiceMark />}
         {actions && (

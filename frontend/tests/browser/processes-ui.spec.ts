@@ -3159,9 +3159,13 @@ for (const surface of ["pm2", "services"] as const) {
     expect(await table.evaluate((element) => element.isConnected)).toBe(true)
     await expect(row.getByRole("button", { name: /^(Restart|Stop)$/ })).toHaveCount(0)
     await row.getByRole("button", { name: /More actions for/ }).click()
-    for (const name of ["Restart", "Stop"]) {
+    // Red is for what stops or removes: a restart brings its own subject back.
+    for (const [name, variant] of [
+      ["Restart", "default"],
+      ["Stop", "destructive"],
+    ]) {
       const item = page.getByRole("menuitem", { name, exact: true })
-      await expect(item).toHaveAttribute("data-variant", "destructive")
+      await expect(item).toHaveAttribute("data-variant", variant)
       await expect(item.locator("svg")).toHaveCount(0)
     }
     await page.getByRole("menuitem", { name: "Stop", exact: true }).click()

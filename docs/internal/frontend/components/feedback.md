@@ -127,7 +127,7 @@ ones that ran recently, so a job started before lunch can be read after it.
 state: "running" | "ok" | "failed" | "cancelled", detail?, note?, lines: { key, line, prefix? }[],
 dropped?, error?, empty?, onCancel?, onDismiss?, rise?, className? })`, each `line` a transcript
 line. The header is the title, the state as a `Status` word spoken when it changes, and Stop or
-Dismiss. The well is one `max-h-80` `role="log"` region that follows the newest line, and its
+Dismiss, whose words stand without a symbol on a phone so the title keeps the room. The well is one `max-h-80` `role="log"` region that follows the newest line, and its
 lines are `TranscriptRow`s. `JobConsole` maps job lines with `jobLineToTranscript` (status becomes
 a `note` heading, stderr a washed `warning`, the number is the job's `seq`). Compose uses `JobConsole` and
 `RecentJobs`, with the action and service on each recent button. The console resumes by id after

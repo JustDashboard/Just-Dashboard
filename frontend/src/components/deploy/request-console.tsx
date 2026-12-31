@@ -164,7 +164,7 @@ export function RequestConsole({
           controls keep a column of their own, so on a phone the last chip can
           run off the edge but Copy cannot. */}
       <div className="flex min-h-9 min-w-0 shrink-0 items-stretch @max-3xs:compact-toolbar pointer-coarse:min-h-11">
-        <div className="scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto px-2 py-1 [&::-webkit-scrollbar]:hidden">
+        <div className="scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto px-3 py-1 [&::-webkit-scrollbar]:hidden">
           {leading}
         </div>
         <div className="scroll-affordance flex max-w-[62%] shrink-0 items-center gap-0.5 overflow-x-auto px-1">

@@ -195,7 +195,9 @@ export function NoticeLine({
         label={title}
         className="max-w-full min-w-0 font-medium wrap-anywhere whitespace-normal"
       />
-      {detail && <span className="min-w-0 flex-1 text-hint text-muted-foreground">{detail}</span>}
+      {detail && (
+        <span className="min-w-0 flex-[1_1_7rem] text-hint text-muted-foreground">{detail}</span>
+      )}
       {children && (
         <span className="ml-auto flex max-w-full flex-wrap items-center gap-2">{children}</span>
       )}

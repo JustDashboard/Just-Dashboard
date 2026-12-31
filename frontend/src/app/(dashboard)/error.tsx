@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 import { Page, PageContext } from "@/components/page"
-import { RenderFailure } from "@/components/standalone-state"
+import { RENDER_FAILURE_TITLE, RenderDiagnostic, RenderRetry } from "@/components/standalone-state"
 import { answers } from "@/lib/answers"
 
 /**
@@ -42,8 +42,11 @@ export default function DashboardError({
 
   return (
     <Page>
-      <PageContext title="Page error" />
-      <RenderFailure inShell error={error} reset={reset} />
+      <PageContext title={RENDER_FAILURE_TITLE} shown />
+      <RenderDiagnostic error={error} />
+      <div className="flex">
+        <RenderRetry reset={reset} />
+      </div>
     </Page>
   )
 }

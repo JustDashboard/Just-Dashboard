@@ -3518,8 +3518,13 @@ test.describe("settings and the danger zone", () => {
     await form.getByLabel("Description").fill("Orders and refunds")
     const save = page.getByRole("button", { name: "Save", exact: true })
     await expect(save).toBeInViewport()
-    const box = (await save.boundingBox())!
-    expect(box.y + box.height).toBeLessThan((await tabBar(page).boundingBox())!.y)
+    // The bar rises into place: where it comes to rest is what counts.
+    await expect
+      .poll(async () => {
+        const box = (await save.boundingBox())!
+        return (await tabBar(page).boundingBox())!.y - (box.y + box.height)
+      })
+      .toBeGreaterThan(0)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0)

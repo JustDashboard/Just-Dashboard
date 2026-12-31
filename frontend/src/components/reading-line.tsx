@@ -81,6 +81,7 @@ export function ReadingLine({
   mark: React.ReactNode
   name: React.ReactNode
   children: React.ReactNode
+  /** The detail under the value. `null` where the measure never has one. */
   hint?: React.ReactNode
   /** Allow a complete value and hint to grow, including any inline press targets. */
   wrap?: boolean
@@ -130,11 +131,14 @@ export function ReadingLine({
               so a line with one stood taller than its bone and than a line
               without. */}
           <span className={cn(row, "text-body leading-snug font-medium")}>{children}</span>
-          {/* The line's third row holds its place when there is no detail, so
-              a line with a hint and one without are the same height. */}
-          <span className={cn(row, "text-hint leading-snug text-muted-foreground")}>
-            {hint ?? " "}
-          </span>
+          {/* The line's third row holds its place while there is no detail, so
+              a reading and its bone hold one place. `null` says there never is
+              one: the line keeps its height, and its two rows stand in the middle. */}
+          {hint !== null && (
+            <span className={cn(row, "text-hint leading-snug text-muted-foreground")}>
+              {hint ?? " "}
+            </span>
+          )}
         </span>
       </span>
       {/* Beside the words from a tablet up, wherever the line itself has the room. */}

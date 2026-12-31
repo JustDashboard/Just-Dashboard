@@ -566,6 +566,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       lens={lensId}
       compact={compact || tightHistory}
       short={short || tightHistory}
+      leads={tightHistory}
       onZoom={pickSpan}
     />
   )
@@ -922,12 +923,15 @@ function HistoryChart({
   search,
   compact,
   short,
+  leads,
   lens,
   onZoom,
 }: {
   search: ReturnType<typeof useHistorySearch>
   compact: boolean
   short: boolean
+  /** Its button opens the console's row, so its word stands on the row's edge. */
+  leads: boolean
   lens?: string
   onZoom: (from: Date, to: Date) => void
 }) {
@@ -951,7 +955,7 @@ function HistoryChart({
     return (
       <Popover phoneTitle="Timeline">
         <PopoverTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-11 first:pr-2 first:pl-1">
+          <Button size="sm" variant="ghost" className={cn("h-11", leads && "pr-2 pl-1")}>
             Timeline
           </Button>
         </PopoverTrigger>

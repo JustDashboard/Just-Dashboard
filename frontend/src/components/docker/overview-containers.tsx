@@ -115,6 +115,9 @@ export function ContainerCards({
     // column it stands in has room for (`HeadFigures`).
     <Panel aria-label="Containers" className="@container">
       <PanelHeader
+        // Where the head has no room for the figures, their place goes with them:
+        // empty, it pushed the link off the edge once it had a line of its own.
+        className="@max-xs:[&_[data-slot=panel-count]]:contents"
         title={
           <span className="inline-flex items-center gap-1.5">
             Containers

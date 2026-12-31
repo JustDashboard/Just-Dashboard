@@ -74,11 +74,15 @@ Glass lets through what is under it, so the page's second grey and its blue cann
 The utilities change the ink tokens for everything inside them. A component writes
 `text-muted-foreground` or `text-brand` as anywhere else and gets the ink that reads.
 
-| Ink | In the page | On a menu, a dialog, the sidebar | On a bar |
-| --- | --- | --- | --- |
-| second, and faint | `#a1a1a9`, `#92929b` | `#b8b8c0` | `#e8e8ec` |
-| blue | `#3d9bff` | `#6cb6ff` | `#6cb6ff`, only on `glass-chosen` |
-| red | `#ff6259` | `#ff948c` | `#ff948c`, only on `glass-chosen` |
+| Ink | In the page | On a menu, a dialog | In the sidebar | On a bar |
+| --- | --- | --- | --- | --- |
+| second, and faint | `#a1a1a9`, `#92929b` | `#b8b8c0` | `#c2c2ca` | `#e8e8ec` |
+| blue | `#3d9bff` | `#6cb6ff` | `#6cb6ff` | `#6cb6ff`, only on `glass-chosen` |
+| red | `#ff6259` | `#ff948c` | `#ff948c` | `#ff948c`, only on `glass-chosen` |
+
+The sidebar's is a step lighter because its Search is a fill in the brightest corner of the window.
+With *Increase contrast* the second and faint inks go up to `#ceced4` and `#c2c2ca` in the page and
+`#d6d6dc` on glass, which is 7:1 on the page's own grounds.
 
 A switcher's track on a menu or a dialog is darker than the glass, not lighter. White under the
 grey labels would take them below 4.5:1.

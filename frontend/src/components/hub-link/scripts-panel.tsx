@@ -187,7 +187,6 @@ function ScriptReview({
           )}
           {!approved && (
             <Button
-              variant="outline"
               disabled={!!busy}
               pending={busy === "save" || busy === "approve"}
               onClick={() => void change(saved ? "approve" : "save")}

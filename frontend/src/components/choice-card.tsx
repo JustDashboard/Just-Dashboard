@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useId, useLayoutEffect, useRef } from "react"
 import Link from "@/components/link"
-import { Check, type Icon } from "@/components/icons"
+import type { Icon } from "@/components/icons"
 import { useChoicePress } from "@/components/choice-row"
 import { useGrouped } from "@/components/panel"
 import { ChoiceMark, PickSurface } from "@/components/pick-surface"
@@ -297,16 +297,10 @@ function JoinedChoice({
           </ChoiceCardHint>
         )}
       </span>
-      <span
-        aria-hidden
-        className={cn(
-          "grid size-4 shrink-0 place-items-center rounded-full border",
-          selected ? "border-command bg-command text-brand-foreground" : "border-field-edge-hover",
-          "forced-colors:border-[ButtonText]",
-          selected && "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]",
-        )}
-      >
-        {selected && <Check className="size-3" />}
+      {/* The tick a chosen card carries, in room every option keeps, so no name
+          wraps differently once it is picked. */}
+      <span aria-hidden className="size-4 shrink-0">
+        {selected && <ChoiceMark />}
       </span>
     </button>
   )

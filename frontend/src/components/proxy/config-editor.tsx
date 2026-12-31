@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { CheckCircle, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
@@ -94,6 +94,27 @@ function useConfigReview() {
     setReview(null)
   }
   return { review, setReview, editorFocusRef, resume }
+}
+
+/**
+ * Ctrl+S while the review is shown. It takes the key on the way down: the
+ * editor under the review is hidden but keeps the focus for an instant, and its
+ * own Ctrl+S would only ask for the review that is already there. A key held
+ * down asks once.
+ */
+function useReviewSaveKey(shown: boolean, save: () => void) {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) save()
+  })
+  useEffect(() => {
+    if (!shown) return
+    const listener = (event: KeyboardEvent) => press(event)
+    window.addEventListener("keydown", listener, true)
+    return () => window.removeEventListener("keydown", listener, true)
+  }, [shown])
 }
 
 /**
@@ -320,16 +341,8 @@ function ConfigEditorBody({
   }
 
   // Only a visible review owns Ctrl+S. History can cover a mounted draft.
-  useEffect(() => {
-    if (!review || view !== "file" || !open) return
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault()
-        if (!busy && !leaving) void save(review.reload)
-      }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+  useReviewSaveKey(open && view === "file" && review !== null, () => {
+    if (review && !busy && !leaving) void save(review.reload)
   })
 
   const requestClose = (next: boolean) => {

@@ -166,6 +166,8 @@ the pointer or the keyboard (`DANGER_AT_REST`): a phone has no hover to keep a r
 and a list of dumps showed a red bin on every card. The red is for the moment of pressing and for
 the confirmation that follows ([`overlays-confirm.md`](overlays-confirm.md)). One drawn with its word, as
 `VerbBar` draws its inline verbs, is the `danger` button: red words on grey ([`forms.md`](forms.md)).
+A verb is a danger verb when what it acts on stops or is gone afterwards: Stop, Delete, Empty. Restart
+is not one, though it asks first where it interrupts somebody, because it brings its subject back.
 
 ## The phone
 

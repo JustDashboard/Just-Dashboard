@@ -316,6 +316,16 @@ describe("contrast, from the tokens", () => {
     }
   })
 
+  test("higher contrast lifts the quiet inks to 7:1", () => {
+    const rule = css.match(/--border-strong: var\(--muted-foreground\);\s*}\s*:root {([^}]+)}/)?.[1]
+    for (const ink of ["muted-foreground", "faint"]) {
+      const value = rule?.match(new RegExp(`--${ink}: (oklch\\([^)]+\\));`))?.[1]
+      const scope = { ...tokens, [ink]: value }
+      for (const ground of ["background", "card", "popover"])
+        expect(contrast(ink, ground, scope)).toBeGreaterThanOrEqual(7)
+    }
+  })
+
   // The window, a group on it, and what floats over both: each a step up, so a
   // surface is told by its ground and needs no edge.
   test("each surface is a step up from the one it stands on", () => {

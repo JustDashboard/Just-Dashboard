@@ -200,6 +200,8 @@ export function Status({
       <span
         className={cn(
           "not-has-[>.font-id:first-child]:first-letter:uppercase",
+          // The shimmer is a box of its own, whose letters the word's rule does not reach.
+          "[&>[data-slot=text-shimmer]:first-child]:first-letter:uppercase",
           TEXT_TONE[tone],
           truncate && "min-w-0 truncate",
         )}

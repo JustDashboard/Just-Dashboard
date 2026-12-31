@@ -62,7 +62,7 @@ export function RepoIdentity({
     <IdentityHeader
       label={`About ${repo.fullName}`}
       slot="github-repo-identity"
-      // The views strip under it draws the rule, so the line draws none of its own. className="animate-rise"
+      className="animate-rise"
       logo={<OwnerFace login={repo.owner.login} />}
       title={<RepoName owner={repo.owner.login} name={repo.name} />}
       facts={
