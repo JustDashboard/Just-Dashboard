@@ -527,6 +527,12 @@ export function ImageEditor({
       <span className="max-lg:pointer-coarse:sr-only">Open full editor</span>
     </Button>
   )
+  // On a phone's one line it follows Cancel, where the strip's end cannot cut it.
+  const apply = cropping && crop && crop.w >= 1 && crop.h >= 1 && (
+    <Button size="sm" onClick={applyCrop}>
+      Apply {Math.round(crop.w)}×{Math.round(crop.h)}
+    </Button>
+  )
   // Every strip starts on the edge its own head does: a sheet's, or a pane's.
   const edge = destination ? "px-3" : "px-4"
   return (
@@ -587,6 +593,7 @@ export function ImageEditor({
           <Crop className="size-3" />
           {cropping ? "Cancel crop" : "Crop"}
         </Button>
+        {touch && apply}
         {cropping && (
           <>
             <Select
@@ -606,11 +613,7 @@ export function ImageEditor({
             </Select>
           </>
         )}
-        {cropping && crop && crop.w >= 1 && crop.h >= 1 && (
-          <Button size="sm" onClick={applyCrop}>
-            Apply {Math.round(crop.w)}×{Math.round(crop.h)}
-          </Button>
-        )}
+        {!touch && apply}
         {touch && cropping && openFull}
         <span className="flex-1" />
         <Button

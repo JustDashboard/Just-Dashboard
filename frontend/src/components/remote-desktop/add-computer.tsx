@@ -250,7 +250,7 @@ export function AddComputer({ peer: first }: { peer?: string }) {
           <FlowActions
             note="The password is sealed on this server and only ever sent to guacd."
             secondary={
-              <Button variant="ghost" className="text-muted-foreground" onClick={() => setStep(1)}>
+              <Button variant="ghost" onClick={() => setStep(1)}>
                 Back
               </Button>
             }
@@ -485,8 +485,9 @@ function TurnItOn({
         >
           {open ? (
             <>
-              <span className="flex size-5 items-center justify-center rounded-full bg-plot-success text-success">
-                <Check className="size-3" />
+              {/* As wide as a step's number, so the words stand on the steps' edge. */}
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-plot-success text-success">
+                <Check className="size-3.5" />
               </span>
               <span className="min-w-0">
                 <span className="font-medium">{draft.name || draft.host}</span> answers on port{" "}
@@ -499,7 +500,7 @@ function TurnItOn({
             </>
           ) : (
             <>
-              <StatusDot tone="notice" live className="mx-1.5 size-2" />
+              <StatusDot tone="notice" live className="mx-2 size-2" />
               <span className="min-w-0 text-muted-foreground">
                 Waiting for {server} on{" "}
                 <span className="font-id text-foreground">
@@ -512,7 +513,7 @@ function TurnItOn({
         </div>
         <FlowActions
           secondary={
-            <Button variant="ghost" className="text-muted-foreground" onClick={onBack}>
+            <Button variant="ghost" onClick={onBack}>
               Back
             </Button>
           }
