@@ -6,6 +6,7 @@ import type { DNSTLSReport, DNSView } from "@/lib/types"
 import { WireMark } from "@/components/wire/wire"
 import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { GhostMark } from "@/components/network/dns/ghost"
 import { LinkScopes } from "@/components/network/dns/link-scopes"
@@ -70,19 +71,17 @@ export function ResolverView({
         </PanelBody>
       </Panel>
 
-      <Panel aria-label="Answering on port 53">
-        <PanelHeader
-          title="Answering on port 53"
-          actions={
-            listeners !== undefined && (
-              <span className="numeric text-hint text-muted-foreground">{listeners}</span>
-            )
-          }
-        />
-        <PanelBody>
-          <Port53 view={view} shape={shape} />
-        </PanelBody>
-      </Panel>
+      <GroupSection
+        aria-label="Answering on port 53"
+        title="Answering on port 53"
+        actions={
+          listeners !== undefined && (
+            <span className="numeric text-hint text-muted-foreground">{listeners}</span>
+          )
+        }
+      >
+        <Port53 view={view} shape={shape} />
+      </GroupSection>
 
       <Panel id="dns-links" data-section-pending={!view || undefined} className="scroll-mt-6">
         <PanelHeader

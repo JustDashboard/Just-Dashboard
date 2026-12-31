@@ -6,6 +6,7 @@ import { ArrowRight, Bridge, Copy, Globe, Layers, Trash, type Icon } from "@/com
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { ProductLogo } from "@/components/product-logo"
 import { Status, type DotTone } from "@/components/status-dot"
 import { EmptyNote } from "@/components/state"
@@ -216,56 +217,55 @@ export function IPAMCoverageTable({
   const gaps = coverage.filter((row) => row.state !== "observed").length
   if (!loading && coverage.length === 0 && limitations.length === 0) return null
   return (
-    <Panel aria-label="Coverage">
-      <PanelHeader
-        title="Coverage"
-        count={
-          loading || coverage.length === 0
-            ? undefined
-            : gaps === 0
-              ? "every source read"
-              : `${gaps} ${gaps === 1 ? "gap" : "gaps"}`
-        }
-        actions={
-          limitations.length > 0 && (
-            <Explain label="What the plan cannot vouch for">
-              {limitations.map((detail, i) => (
-                <p key={i}>{detail}</p>
-              ))}
-            </Explain>
-          )
-        }
-      />
-      <PanelBody flush>
-        {loading ? (
-          <div aria-hidden className="divide-y divide-hairline">
-            {[0, 1].map((i) => (
-              <div key={i} className="flex min-h-20 items-center gap-6 sm:min-h-10">
-                <Skeleton className="h-3.5 w-28" />
-                <Skeleton className="h-3.5 w-20" />
-                <Skeleton className="h-3.5 w-64 max-sm:hidden" />
-              </div>
+    <GroupSection
+      aria-label="Coverage"
+      title="Coverage"
+      count={
+        loading || coverage.length === 0
+          ? undefined
+          : gaps === 0
+            ? "every source read"
+            : `${gaps} ${gaps === 1 ? "gap" : "gaps"}`
+      }
+      actions={
+        limitations.length > 0 && (
+          <Explain label="What the plan cannot vouch for">
+            {limitations.map((detail, i) => (
+              <p key={i}>{detail}</p>
             ))}
-          </div>
-        ) : coverage.length === 0 ? (
-          <EmptyNote>No sources reported.</EmptyNote>
-        ) : (
-          <ul aria-label="Sources" className="@container/sources divide-y divide-hairline">
-            {coverage.map((row, i) => (
-              <li
-                key={i}
-                className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-body @xl/sources:min-h-10 @xl/sources:grid-cols-[8rem_7rem_minmax(0,1fr)]"
-              >
-                <span className="font-id wrap-anywhere">{row.source}</span>
-                <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />
-                <span className="min-w-0 wrap-anywhere text-muted-foreground @max-xl/sources:col-span-full @max-xl/sources:text-hint">
-                  {row.detail}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </PanelBody>
-    </Panel>
+          </Explain>
+        )
+      }
+      bodyClassName="px-5 py-2"
+    >
+      {loading ? (
+        <div aria-hidden className="divide-y divide-hairline">
+          {[0, 1].map((i) => (
+            <div key={i} className="flex min-h-20 items-center gap-6 sm:min-h-10">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-3.5 w-20" />
+              <Skeleton className="h-3.5 w-64 max-sm:hidden" />
+            </div>
+          ))}
+        </div>
+      ) : coverage.length === 0 ? (
+        <EmptyNote>No sources reported.</EmptyNote>
+      ) : (
+        <ul aria-label="Sources" className="@container/sources divide-y divide-hairline">
+          {coverage.map((row, i) => (
+            <li
+              key={i}
+              className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-body @xl/sources:min-h-10 @xl/sources:grid-cols-[8rem_7rem_minmax(0,1fr)]"
+            >
+              <span className="font-id wrap-anywhere">{row.source}</span>
+              <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />
+              <span className="min-w-0 wrap-anywhere text-muted-foreground @max-xl/sources:col-span-full @max-xl/sources:text-hint">
+                {row.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </GroupSection>
   )
 }

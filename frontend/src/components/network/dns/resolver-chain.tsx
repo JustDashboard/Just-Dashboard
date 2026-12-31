@@ -123,7 +123,7 @@ export function ResolverChain({
           )}
         </ReadingLine>
       </ReadingLines>
-      <section aria-label="Upstream servers" className="mt-2 min-w-0">
+      <section aria-label="Upstream servers" className="mt-3 flex min-w-0 flex-col gap-3">
         {view && total === 0 ? (
           <p className="px-0 py-3 text-body text-muted-foreground">
             No upstream is configured, so nothing here can answer a lookup.

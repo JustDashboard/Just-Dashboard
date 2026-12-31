@@ -19,7 +19,7 @@ import { CopyValue } from "@/components/copy"
 import { Explain } from "@/components/explain"
 import { Field, OptionRow } from "@/components/form"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { EmptyNote, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,8 +28,8 @@ import { dnsDraftLines, dnsStageProblem } from "./service-form"
 import { DNSServicePolicyForm, type DNSPolicyAction } from "./service-policy-form"
 
 /**
- * A section of the inventory: a title, its count at the far
- * end where it counts rows (design-system §5).
+ * A section of the inventory: a title, its count at the far end where it
+ * counts rows (design-system §5), and one group that holds what it says.
  */
 function InventorySection({
   title,
@@ -41,22 +41,23 @@ function InventorySection({
   children: ReactNode
 }) {
   return (
-    <Panel aria-label={title}>
-      <PanelHeader
-        title={title}
-        actions={
-          count !== undefined && (
-            <span
-              className="numeric text-hint text-muted-foreground"
-              aria-label={`${count} ${title.toLowerCase()}`}
-            >
-              {count}
-            </span>
-          )
-        }
-      />
-      <PanelBody className="space-y-4">{children}</PanelBody>
-    </Panel>
+    <GroupSection
+      aria-label={title}
+      title={title}
+      actions={
+        count !== undefined && (
+          <span
+            className="numeric text-hint text-muted-foreground"
+            aria-label={`${count} ${title.toLowerCase()}`}
+          >
+            {count}
+          </span>
+        )
+      }
+      bodyClassName="space-y-4 px-5 py-3"
+    >
+      {children}
+    </GroupSection>
   )
 }
 
@@ -176,6 +177,7 @@ export function DNSEngineReadings({
             value={view.connection.endpoint}
             label="Copy management origin"
             wrap="anywhere"
+            className="[&_code]:font-id"
           />
         )}
       </div>
@@ -197,6 +199,7 @@ export function DNSEngineReadings({
                   value={view.connection.endpoint}
                   label="Copy management origin"
                   wrap="anywhere"
+                  className="[&_code]:font-id"
                 />
               </Line>
               <Line label="Ownership">{view.connection.ownership}</Line>

@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
+import { cn } from "@/lib/utils"
 import type { IPAMPool, IPAMUtilization, IPAMView } from "@/lib/network/ipam"
 import {
   exact,
@@ -94,28 +95,30 @@ export function IPAMPools({
             }
           />
         ) : (
-          <RowList aria-label="Address pools" className="@container/pools grid auto-rows-fr">
-            {loading
-              ? [0, 1].map((i) => (
-                  <li key={i} aria-hidden className={POOL_HEIGHT}>
-                    <div className="flex h-full flex-col justify-center gap-2">
-                      <Skeleton className="h-3.5 w-36" />
-                      <Skeleton className="h-3 w-52 max-w-full" />
-                    </div>
-                  </li>
-                ))
-              : pools.map((pool) => (
-                  <li key={pool.id} className={POOL_HEIGHT}>
-                    <PoolReading
-                      pool={pool}
-                      view={view!}
-                      canRetire={canRetire}
-                      busy={busy}
-                      onRetire={onRetire}
-                    />
-                  </li>
-                ))}
-          </RowList>
+          <Panel framed>
+            <RowList aria-label="Address pools" className="@container/pools grid auto-rows-fr">
+              {loading
+                ? [0, 1].map((i) => (
+                    <li key={i} aria-hidden className={cn(POOL_HEIGHT, "px-5")}>
+                      <div className="flex h-full flex-col justify-center gap-2">
+                        <Skeleton className="h-3.5 w-36" />
+                        <Skeleton className="h-3 w-52 max-w-full" />
+                      </div>
+                    </li>
+                  ))
+                : pools.map((pool) => (
+                    <li key={pool.id} className={cn(POOL_HEIGHT, "px-5")}>
+                      <PoolReading
+                        pool={pool}
+                        view={view!}
+                        canRetire={canRetire}
+                        busy={busy}
+                        onRetire={onRetire}
+                      />
+                    </li>
+                  ))}
+            </RowList>
+          </Panel>
         )}
       </PanelBody>
     </Panel>

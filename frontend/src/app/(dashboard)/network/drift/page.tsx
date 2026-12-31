@@ -322,7 +322,7 @@ function Verdict({
   const words = (
     <span
       className={cn(
-        "text-xs font-medium",
+        "text-xs font-medium whitespace-nowrap",
         tone === "warning" && "text-warning",
         tone === "danger" && "text-destructive",
         tone === "running" && "text-success",
