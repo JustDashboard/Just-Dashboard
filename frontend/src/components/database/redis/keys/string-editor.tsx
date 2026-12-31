@@ -313,7 +313,7 @@ export function StringEditor({ redis, name, meta, epoch, onChanged }: KeyEditorP
         />
       )}
 
-      <PaneFooter className="gap-x-4 gap-y-1 text-hint text-muted-foreground">
+      <PaneFooter className="gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground">
         <span className="numeric">
           {binary
             ? "Bytes, not text"
