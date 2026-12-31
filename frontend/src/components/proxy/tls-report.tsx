@@ -1566,7 +1566,13 @@ function AdvancedScan({
         <Field
           label="Connect to"
           htmlFor="tls-connect"
-          hint="An IP to dial in place of the name's records, as curl --resolve does: the origin behind a CDN, or a new server before cutover. SNI and Host still name the domain."
+          hint={
+            <>
+              An IP to dial in place of the name&apos;s records, as{" "}
+              <span className="whitespace-nowrap">curl --resolve</span> does: the origin behind a
+              CDN, or a new server before cutover. SNI and Host still name the domain.
+            </>
+          }
           error={error && <span className="wrap-anywhere">{error}</span>}
         >
           <Input

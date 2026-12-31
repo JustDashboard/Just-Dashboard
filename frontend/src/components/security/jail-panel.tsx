@@ -377,7 +377,7 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
   return (
     <Panel framed>
       <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
-        <Detail label="Reads" mono>
+        <Detail label="Reads" mono className="wrap-anywhere">
           {data.watches.kind === "files"
             ? (data.watches.files ?? []).join(", ")
             : data.watches.kind === "journal"

@@ -1762,7 +1762,7 @@ function Leftovers({
           )
         }
       >
-        <p className="text-muted-foreground">
+        <p className="leading-relaxed text-muted-foreground">
           Deleted or archived deployments can leave routes answering their domains.
         </p>
         <ul className="min-w-0 divide-y divide-hairline">

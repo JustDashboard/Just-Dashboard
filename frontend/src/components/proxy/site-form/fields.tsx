@@ -52,7 +52,7 @@ export function Part({
   // What the part is for is a sentence nobody needs before acting, so it is
   // behind an ⓘ beside the title in both, never a line under it (PRM-16).
   const named = hint ? (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1.5 whitespace-normal">
       {title}
       <Explain label={`About ${title.toLowerCase()}`}>{hint}</Explain>
     </span>
