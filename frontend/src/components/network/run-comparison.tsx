@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Field } from "@/components/form"
+import { Disclosure, Field } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Well } from "@/components/panel"
 import { ErrorState, Notice } from "@/components/state"
@@ -111,12 +111,9 @@ export function RunComparison({ run, runs }: { run: DiagnosticRun; runs: Diagnos
             </div>
           )}
           <Difference diff={result.records} label="Structured records" />
-          <details className="text-body">
-            <summary className="cursor-pointer focus-ring">Output line differences</summary>
-            <div className="mt-3">
-              <Difference diff={result.output} label="Tool output" />
-            </div>
-          </details>
+          <Disclosure quiet summary="Output line differences">
+            <Difference diff={result.output} label="Tool output" />
+          </Disclosure>
           {result.limitations.map((line) => (
             <p key={line} className="text-hint text-muted-foreground">
               {line}

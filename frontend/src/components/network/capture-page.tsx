@@ -276,9 +276,13 @@ function CaptureOverview({ run, links }: { run: CaptureRun; links?: NetworkLink[
       )}
       <CaptureReadings run={run} links={links} />
       {(run.request.source || run.request.destination) && (
-        <DetailList aria-label="Filter addresses" className="max-w-3xl items-center gap-y-3">
-          <CaptureAddresses request={run.request} />
-        </DetailList>
+        <Panel framed>
+          <PanelBody>
+            <DetailList aria-label="Filter addresses" className="items-center gap-y-3">
+              <CaptureAddresses request={run.request} />
+            </DetailList>
+          </PanelBody>
+        </Panel>
       )}
       {run.request.incidentRunId && <RelatedRun id={run.request.incidentRunId} capture={run} />}
     </div>
@@ -362,14 +366,22 @@ function CaptureAddresses({ request }: { request: CaptureRun["request"] }) {
     <>
       <Detail label="From">
         {request.source ? (
-          <CopyValue value={request.source} label="Copy source address" />
+          <CopyValue
+            value={request.source}
+            label="Copy source address"
+            className="[&_code]:font-id"
+          />
         ) : (
           "Any in this family"
         )}
       </Detail>
       <Detail label="To">
         {request.destination ? (
-          <CopyValue value={request.destination} label="Copy destination address" />
+          <CopyValue
+            value={request.destination}
+            label="Copy destination address"
+            className="[&_code]:font-id"
+          />
         ) : (
           "Any in this family"
         )}
@@ -386,77 +398,86 @@ function CaptureFacts({ run }: { run: CaptureRun }) {
     value ? <time dateTime={value}>{timestamp(value)}</time> : none
   return (
     <div className="min-w-0 space-y-8">
-      <DetailList aria-label="Capture facts" className="max-w-3xl pointer-coarse:gap-y-3">
-        <Detail label="Interface">
-          <span className="font-id">{request.interface}</span>
-          {result && (
-            <span className="text-muted-foreground"> · index {result.interfaceIndex}</span>
-          )}
-        </Detail>
-        <Detail label="Family">{familyWord(request.family)}</Detail>
-        <Detail label="Protocol">{request.protocol}</Detail>
-        <CaptureAddresses request={request} />
-        <Detail label="Port filter">{request.port || "Any"}</Detail>
-        <Detail label="Limits">
-          {request.packets} packets · {request.seconds} s · {request.maxBytes} bytes
-        </Detail>
-        <Detail label="Snapshot">First {request.snapshotLength} bytes of each packet</Detail>
-        <Detail label="Requested">
-          {time(run.createdAt)} · {run.createdBy}
-        </Detail>
-        <Detail label="Started">{time(run.startedAt, "Not started")}</Detail>
-        <Detail label="Ended">{time(run.endedAt, "Not ended")}</Detail>
-        {result && (
-          <>
-            <Detail label="Observed packets">
-              {result.packets}
-              <span className="text-muted-foreground">
-                {finished ? " · complete retained records" : " · provisional until capture ends"}
-              </span>
+      <Panel framed>
+        <PanelBody>
+          <DetailList aria-label="Capture facts" className="pointer-coarse:gap-y-3">
+            <Detail label="Interface">
+              <span className="font-id">{request.interface}</span>
+              {result && (
+                <span className="text-muted-foreground"> · index {result.interfaceIndex}</span>
+              )}
             </Detail>
-            <Detail label="PCAP bytes">
-              {result.bytes}
-              <span className="text-muted-foreground"> of {request.maxBytes}</span>
+            <Detail label="Family">{familyWord(request.family)}</Detail>
+            <Detail label="Protocol">{request.protocol}</Detail>
+            <CaptureAddresses request={request} />
+            <Detail label="Port filter">{request.port || "Any"}</Detail>
+            <Detail label="Limits">
+              {request.packets} packets · {request.seconds} s · {request.maxBytes} bytes
             </Detail>
-            <Detail label="Kernel drops">
-              <span
-                className={
-                  result.kernelDropped === undefined || result.kernelDropped > 0
-                    ? "text-warning"
-                    : undefined
-                }
-              >
-                {result.kernelDropped ?? "Unknown"}
-              </span>
-              <span className="text-muted-foreground"> · only when the native tool reports it</span>
+            <Detail label="Snapshot">First {request.snapshotLength} bytes of each packet</Detail>
+            <Detail label="Requested">
+              {time(run.createdAt)} · {run.createdBy}
             </Detail>
-            <Detail label="Last progress">{time(result.checkedAt)}</Detail>
-            <Detail label="Stop reason">{result.stopReason.replaceAll("_", " ")}</Detail>
-            <Detail label="Interface readback">
-              {!finished
-                ? "Awaiting final readback"
-                : result.identityVerified
-                  ? "Native index and attributes matched before and after"
-                  : "Unknown or changed"}
-            </Detail>
-            {finished && (
-              <Detail label="Native process cleanup">
-                Exit {result.cleanup.exitCode} · TERM{" "}
-                {result.cleanup.termSent ? "sent" : "not sent"} · KILL{" "}
-                {result.cleanup.killSent ? "sent" : "not sent"}
-              </Detail>
+            <Detail label="Started">{time(run.startedAt, "Not started")}</Detail>
+            <Detail label="Ended">{time(run.endedAt, "Not ended")}</Detail>
+            {result && (
+              <>
+                <Detail label="Observed packets">
+                  {result.packets}
+                  <span className="text-muted-foreground">
+                    {finished
+                      ? " · complete retained records"
+                      : " · provisional until capture ends"}
+                  </span>
+                </Detail>
+                <Detail label="PCAP bytes">
+                  {result.bytes}
+                  <span className="text-muted-foreground"> of {request.maxBytes}</span>
+                </Detail>
+                <Detail label="Kernel drops">
+                  <span
+                    className={
+                      result.kernelDropped === undefined || result.kernelDropped > 0
+                        ? "text-warning"
+                        : undefined
+                    }
+                  >
+                    {result.kernelDropped ?? "Unknown"}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · only when the native tool reports it
+                  </span>
+                </Detail>
+                <Detail label="Last progress">{time(result.checkedAt)}</Detail>
+                <Detail label="Stop reason">{result.stopReason.replaceAll("_", " ")}</Detail>
+                <Detail label="Interface readback">
+                  {!finished
+                    ? "Awaiting final readback"
+                    : result.identityVerified
+                      ? "Native index and attributes matched before and after"
+                      : "Unknown or changed"}
+                </Detail>
+                {finished && (
+                  <Detail label="Native process cleanup">
+                    Exit {result.cleanup.exitCode} · TERM{" "}
+                    {result.cleanup.termSent ? "sent" : "not sent"} · KILL{" "}
+                    {result.cleanup.killSent ? "sent" : "not sent"}
+                  </Detail>
+                )}
+                <Detail label="Partial trailing packet">
+                  {result.partialPacket ? "Omitted from the artifact" : "None recorded"}
+                </Detail>
+                {result.sha256 && (
+                  <Detail label="Artifact SHA-256">
+                    <span className="font-mono break-all">{result.sha256}</span>
+                  </Detail>
+                )}
+              </>
             )}
-            <Detail label="Partial trailing packet">
-              {result.partialPacket ? "Omitted from the artifact" : "None recorded"}
-            </Detail>
-            {result.sha256 && (
-              <Detail label="Artifact SHA-256">
-                <span className="font-mono break-all">{result.sha256}</span>
-              </Detail>
-            )}
-          </>
-        )}
-      </DetailList>
+          </DetailList>
+        </PanelBody>
+      </Panel>
       {run.limitations.length > 0 && (
         <Panel aria-label="Scope and limitations">
           <PanelHeader title="Scope and limitations" />

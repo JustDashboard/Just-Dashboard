@@ -9,7 +9,7 @@ import { PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
-import { ChoiceCard } from "@/components/choice-card"
+import { rowChosen } from "@/components/row-list"
 import { WireHost } from "@/components/wire/wire"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
@@ -255,13 +255,17 @@ function RailRow({
   onChoose: () => void
 }) {
   return (
-    <ChoiceCard
-      selected={selected}
+    <button
+      type="button"
+      aria-pressed={selected}
       onClick={onChoose}
-      className="min-h-0 flex-row items-center gap-2.5 px-2 py-1.5 pointer-coarse:min-h-11"
+      className={cn(
+        "flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
+        selected && rowChosen,
+      )}
     >
       <ToolMark tool={tool} hue={hue} />
       <span className="truncate text-body font-medium">{label}</span>
-    </ChoiceCard>
+    </button>
   )
 }

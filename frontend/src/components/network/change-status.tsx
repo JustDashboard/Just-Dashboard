@@ -4,6 +4,7 @@ import type { NetworkChangeStatus } from "@/lib/types"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
+import { Disclosure } from "@/components/form"
 import { Notice } from "@/components/state"
 import {
   BOOT_STATE,
@@ -43,9 +44,8 @@ export function NetworkChange({ change }: { change: NetworkChangeStatus }) {
             </ul>
           </Notice>
         )}
-        <details className="text-hint text-muted-foreground">
-          <summary className="cursor-pointer focus-ring">Change record</summary>
-          <dl className="mt-2 space-y-1 break-all">
+        <Disclosure quiet summary="Change record">
+          <dl className="space-y-1 text-hint break-all text-muted-foreground">
             <div>
               <dt className="inline">Updated: </dt>
               <dd className="inline">
@@ -61,7 +61,7 @@ export function NetworkChange({ change }: { change: NetworkChangeStatus }) {
               <dd className="inline font-id">{change.generation || "unavailable"}</dd>
             </div>
           </dl>
-        </details>
+        </Disclosure>
       </PanelBody>
     </Panel>
   )
