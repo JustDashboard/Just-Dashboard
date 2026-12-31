@@ -360,9 +360,10 @@ export function ConsoleView({
             />
           ) : log.length === 0 ? (
             <EmptyNote className="py-10 text-pretty">
-              Type a command document below — <span className="font-mono">{"{ ping: 1 }"}</span>,{" "}
-              <span className="font-mono">{'{ collStats: "orders" }'}</span> — and its reply is
-              drawn here. What a command does is said before it runs.
+              Type a command document below —{" "}
+              <span className="font-mono whitespace-nowrap">{"{ ping: 1 }"}</span>,{" "}
+              <span className="font-mono whitespace-nowrap">{'{ collStats: "orders" }'}</span> — and
+              its reply is drawn here. What a command does is said before it runs.
             </EmptyNote>
           ) : (
             log.map((entry) => (

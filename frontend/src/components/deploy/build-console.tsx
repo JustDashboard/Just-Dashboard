@@ -338,7 +338,7 @@ export const BuildConsole = memo(function BuildConsole({
           containerClassName={
             compact
               ? "order-1 min-w-0 flex-1"
-              : "order-1 min-w-0 flex-1 max-sm:min-w-32 @max-2xs/build:min-w-56 sm:max-w-64"
+              : "order-1 min-w-32 flex-1 @max-2xs/build:min-w-56 sm:max-w-64"
           }
         />
         {stagePicker}

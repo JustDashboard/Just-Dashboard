@@ -170,7 +170,7 @@ export function RepoBranchesPane({
           <AbilityButton
             ability="push"
             disabledReason={empty}
-            size="xs"
+            size="sm"
             variant="outline"
             onClick={() => setCreating(true)}
           >

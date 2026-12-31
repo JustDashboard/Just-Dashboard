@@ -112,12 +112,6 @@ const CATEGORY_GLYPHS: Partial<Record<string, React.ComponentType<{ className?: 
   Vectors: Topology,
 }
 
-/** A category's glyph on its own, beside its heading. */
-export function CategoryGlyph({ category, className }: { category?: string; className?: string }) {
-  const Glyph = CATEGORY_GLYPHS[category ?? ""] ?? Puzzle
-  return <Glyph className={className} />
-}
-
 /** The extension drawn as itself: its project's mark, or what kind of thing it is. */
 export function ExtensionMark({
   extension,
@@ -461,10 +455,7 @@ export function DisableExtension({ extension, onClose, onDone }: DialogProps) {
                 className="max-h-52 divide-y divide-hairline overflow-y-auto"
               >
                 {data.dependents.map((dependent) => (
-                  <li
-                    key={dependent.object}
-                    className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5"
-                  >
+                  <li key={dependent.object} className="grid min-w-0 gap-y-0.5 py-1.5">
                     <span className="min-w-0 font-id text-xs wrap-anywhere">
                       {dependent.object}
                     </span>

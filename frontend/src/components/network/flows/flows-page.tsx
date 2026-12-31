@@ -311,11 +311,11 @@ export function SocketHistoryPage() {
                   <Fact title="Kernel observer · opt-in · payload bytes, when switched on">
                     <button
                       type="button"
+                      aria-label={`Go to the kernel observer · ${observer.label}`}
                       aria-describedby="flow-observer-purpose"
                       className="rounded-sm focus-ring hover:text-foreground hover:underline"
                       onClick={() => jump("flow-observer")}
                     >
-                      <span className="sr-only">Go to the kernel observer · </span>
                       {observer.label}
                     </button>
                     <span className="sr-only" id="flow-observer-purpose">

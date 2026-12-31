@@ -110,6 +110,8 @@ screen the back arrow sits beside the identity and retains the parent link's acc
 Keep 16px after the identity. A link in its last line of facts reaches 14px below that line
 on touch and needs to clear the view picker.
 The frame can scroll when a warning or the keyboard takes room from the active panel.
+On a short touch screen it always leaves a tool its toolbar, its keys and three whole lines
+above what floats at the foot, and scrolls for the rest.
 Use `DETAIL_SCROLL` on the scrolling panel to keep the page inset available to its rows.
 For Docker and VM readings, `READING_SCROLL` limits that space to 0.75rem from `sm` up
 so rows in a plain panel can extend into the gutter without adding a horizontal scrollbar.

@@ -191,6 +191,7 @@ export function LensBar({
   answered,
   levelCounts,
   applied,
+  arriving,
   onClear,
 }: {
   /** A phone's Filters sheet has space to wrap every choice. */
@@ -212,6 +213,8 @@ export function LensBar({
   levelCounts: Record<string, number>
   /** What Options has set, as chips that clear it. */
   applied?: React.ReactNode
+  /** The lines are still on their way, and chips may come with them. */
+  arriving?: boolean
   /** Lets every narrowing go; offered while there is one. */
   onClear?: () => void
 }) {
@@ -260,6 +263,9 @@ export function LensBar({
     predicateKeys.length > 0 ||
     Boolean(applied) ||
     presentLevels(filter, levelCounts).length > 0
+
+  // A log with no lens and no levels has nothing to narrow it by here.
+  if (!inSheet && !asks && !leads && !onClear && !arriving) return null
 
   const chips = (
     <>
@@ -399,7 +405,7 @@ export function LensBar({
           ? "flex min-w-0 flex-col items-start gap-2"
           : // Under a finger a chip's press box is 44px, and the bar holds
             // all of it.
-            "flex min-h-10 shrink-0 items-center gap-1 pr-2 pointer-coarse:min-h-11"
+            "flex min-h-10 shrink-0 items-center gap-1 pr-[calc(var(--tool-inset,0.75rem)-0.25rem)] pointer-coarse:min-h-11"
       }
     >
       {inSheet ? (
@@ -412,7 +418,7 @@ export function LensBar({
           oneLine
           // The chips fade out at the ends. The shaded edge of a wide table
           // showed as a dark block in the padding after the last chip.
-          className="flex-1 scroll-pr-6 [mask-image:linear-gradient(to_right,transparent,black_0.75rem,black_calc(100%-1.25rem),transparent)] py-1.5 pr-6 pl-3 [--strip-edge:0.75rem]"
+          className="flex-1 scroll-pr-6 [mask-image:linear-gradient(to_right,transparent,black_0.75rem,black_calc(100%-1.25rem),transparent)] py-1.5 pr-6 pl-(--strip-edge) [--strip-edge:var(--tool-inset,0.75rem)]"
         >
           {chips}
         </ChipStrip>

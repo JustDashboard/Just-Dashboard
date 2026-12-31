@@ -130,7 +130,7 @@ function FeedRow({
                 </Tag>
               )}
             </p>
-            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-hint text-muted-foreground @max-3xs/feed:col-span-full">
+            <p className="flex min-h-5 min-w-0 flex-wrap items-center gap-1.5 text-hint text-muted-foreground @max-3xs/feed:col-span-full">
               {loop ? (
                 <span className="numeric" title={timestamp(loop.since)}>
                   {clock(loop.since)}–{clock(loop.until)}
@@ -168,7 +168,9 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
         <Button
           size="xs"
           variant="ghost"
-          className="hit-area h-auto min-h-5 max-w-full px-1.5 text-hint whitespace-normal text-muted-foreground pointer-coarse:min-h-11"
+          // Under a finger it reaches up over the row's title, so a folded row
+          // stands as tall as the event beside it.
+          className="hit-area h-auto min-h-5 max-w-full px-1.5 text-hint whitespace-normal text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:@3xs/feed:relative pointer-coarse:@3xs/feed:z-raised pointer-coarse:@3xs/feed:-mt-6 pointer-coarse:@3xs/feed:pt-6 pointer-coarse:@3xs/feed:active:bg-transparent"
         >
           <ChevronRight aria-hidden className="size-3" />
           Show the {events.length} events

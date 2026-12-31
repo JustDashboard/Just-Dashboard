@@ -314,7 +314,9 @@ function PM2Applications() {
               {can("system.admin") && daemons.length > 0 && (
                 <Button size="sm" aria-label="Start application" onClick={() => setStarting(true)}>
                   <Plus className="size-3.5" />
-                  Start<span className="max-sm:hidden"> application</span>
+                  <span>
+                    Start<span className="max-sm:hidden"> application</span>
+                  </span>
                 </Button>
               )}
             </>
@@ -480,7 +482,7 @@ function PM2Applications() {
                 {plural(processes.length, "worker")} · all applications use{" "}
                 {bytes(apps.reduce((s, a) => s + a.memory, 0))}
               </span>
-              <span className="text-faint">·</span>
+              <span className="text-faint max-sm:hidden">·</span>
               <span>read from PM2 every {POLL / 1000}s</span>
             </PanelFooter>
           )}

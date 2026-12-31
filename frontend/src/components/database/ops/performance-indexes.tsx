@@ -317,7 +317,7 @@ export function IndexesView() {
                       <col className="w-20" />
                       <col className="w-14" />
                       {counted && <col className="w-16" />}
-                      <col className="w-52" />
+                      <col className={wide ? "w-72" : "w-52"} />
                       <col className="w-12" />
                     </colgroup>
                     <TableHeader>

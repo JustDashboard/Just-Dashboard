@@ -639,7 +639,8 @@ test("a single pointer moves a selection from under the drawing, one press at a 
   // A press on the shape selects it; the buttons then carry it, the arrows'
   // longer step a press, and it is saved where they left it.
   const ground = (await page.locator("canvas.interactive").boundingBox())!
-  await page.mouse.click(ground.x + 180, ground.y + 140)
+  // A drawing opens with what is drawn in the middle of its ground.
+  await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
   await expect(moves).toBeVisible()
   await moves.getByRole("button", { name: "Move the selection right" }).click()
   await moves.getByRole("button", { name: "Move the selection down" }).click()
@@ -681,7 +682,8 @@ test("a Move button under the drawing answers Enter and Space as a button, not a
   })
   await openBoard(page)
   const ground = (await page.locator("canvas.interactive").boundingBox())!
-  await page.mouse.click(ground.x + 180, ground.y + 140)
+  // A drawing opens with what is drawn in the middle of its ground.
+  await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
   const right = page
     .getByRole("group", { name: "Move the selection" })
     .getByRole("button", { name: "Move the selection right" })

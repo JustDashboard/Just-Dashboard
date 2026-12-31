@@ -475,7 +475,7 @@ function Configuration() {
                 verb="Use a self-signed certificate"
                 title="Self-signed"
                 logo={<ProductLogo id="caddy" />}
-                description="Encrypted. Browsers may warn about Caddy’s CA."
+                description="Encrypted. Browsers may warn before opening it."
                 trailing={<ModeReading>any address · HTTPS</ModeReading>}
                 index={1}
                 selected={draft.tls === "internal"}

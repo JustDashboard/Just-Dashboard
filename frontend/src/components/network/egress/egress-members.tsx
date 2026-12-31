@@ -339,7 +339,7 @@ function FailoverHelp({ group }: { group: EgressGroup }) {
 /** Keep targets and the effect of a switch visible beside the member bindings. */
 function ProbeSettings({ group }: { group: EgressGroup }) {
   return (
-    <GroupSection title="Probes and connections">
+    <GroupSection aria-label="Probes and connections" title="Probes and connections">
       <DetailList size="body" stackOnNarrow>
         <Detail label="Targets" mono className="break-words">
           {group.probes

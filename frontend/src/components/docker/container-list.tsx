@@ -21,7 +21,10 @@ import {
   ROW,
   ROW_PRESS,
   RUN_BLEED,
-  RUN_FACTS,
+  OWNED_FACTS,
+  NAME_REACH,
+  OWNER_PRESS,
+  OWNER_REACH,
   RUN_NAME,
   RUN_ROW,
   rowGround,
@@ -151,7 +154,7 @@ export function ContainerList({
       >
         {loading ? (
           <NarrowInventoryGhosts slot="container-ghosts" widths={GHOSTS.slice(0, 5)} detail="w-40">
-            <span className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
+            <span className={cn(OWNED_FACTS, "space-y-1.5")}>
               <GhostLine height="h-5" width="w-28" />
               <GhostLine height="h-4" width="w-44" />
               <GhostLine height="h-5" width="w-20" />
@@ -413,7 +416,7 @@ function NarrowRow({
     >
       <Identity container={container} {...rest} />
       <VerbMenu verbs={verbs} label={`More actions for ${container.name}`} />
-      <div data-slot="container-facts" className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
+      <div data-slot="container-facts" className={cn(OWNED_FACTS, "space-y-1.5")}>
         <State
           container={container}
           busy={rest.pending[container.id]}
@@ -491,7 +494,7 @@ function Identity({
         name={
           <RowLink
             {...ROW_NAME}
-            className={cn(ROW_PRESS, RUN_NAME)}
+            className={cn(ROW_PRESS, NAME_REACH, RUN_NAME)}
             title={container.name}
             onClick={() => onOpen(container.id)}
           >
@@ -514,7 +517,8 @@ function Identity({
               className={cn(
                 // Where the image gives way (below), its room is the owner's.
                 "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground @max-xs:max-w-full @max-xs:shrink",
-                ROW_PRESS,
+                OWNER_PRESS,
+                OWNER_REACH,
                 owner.kind === "deployment" && "text-foreground",
               )}
             >

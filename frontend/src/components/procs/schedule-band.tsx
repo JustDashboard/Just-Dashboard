@@ -226,7 +226,7 @@ export function ScheduleBand({
           ) : (
             <ol
               aria-label="Schedules"
-              className="@container/up-next divide-y divide-hairline"
+              className="@container/up-next"
               onMouseLeave={() => setPointed(null)}
             >
               {shown.map((lane) => (
@@ -492,8 +492,12 @@ function DayChart({
                 // Leave room for Now even when the next tick is a marked hour.
                 i === 1 && "@max-3xl:invisible",
                 i === 2 && "@max-xs:invisible",
-                // At double text size the last tick needs the room on its left.
-                i > 0 && i < 6 && "@max-3xs:invisible",
+                // A label wider than its column starts on the column's left:
+                // the last two ran past the chart, on a phone off the screen.
+                i >= columns.length - 2 && "@max-3xl:justify-self-end",
+                // At double text size the last tick needs the room on its left,
+                // and six hours are narrower than the two times at their ends.
+                i > 0 && (i < 6 || col.hour % 12 !== 0) && "@max-3xs:invisible",
                 i === 0
                   ? "@max-3xs:justify-self-start"
                   : i >= columns.length - 3
@@ -549,7 +553,7 @@ function UpNextRow({
       data-lane={lane.key}
       onMouseEnter={onPoint}
       className={cn(
-        "group -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-3 transition-colors hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
+        "group row-line -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-3 transition-colors last:after:hidden hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
         "@max-3xs/up-next:h-auto @max-3xs/up-next:compact-toolbar @max-3xs/up-next:grid-cols-main-end @max-3xs/up-next:gap-y-1 @max-3xs/up-next:py-2",
         pointed && "bg-row-hover",
         arrived && "animate-rise",

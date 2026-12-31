@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react"
 import { useColumnRoom } from "@/hooks/use-column-width"
+import { cn } from "@/lib/utils"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Modal } from "@/components/modal"
 import { RowLink } from "@/components/row-link"
@@ -61,7 +62,8 @@ export function CompactReading({
   const [open, setOpen] = useState(false)
   const reading = useId()
   return (
-    <li className="flex min-w-0 items-center gap-2 px-2">
+    // The command's word ends where the hairlines do; its press box reaches back from there.
+    <li className={cn("flex min-w-0 items-center gap-2 pl-2", action ? "pr-5" : "pr-2")}>
       <button
         type="button"
         aria-label={label}
@@ -75,7 +77,9 @@ export function CompactReading({
         </span>
       </button>
       {action && (
-        <span className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center">{action}</span>
+        <span className="inline-grid min-h-11 min-w-11 shrink-0 items-center justify-items-end">
+          {action}
+        </span>
       )}
       {open && (
         <Modal
@@ -135,7 +139,7 @@ export function DatabaseBreakdown({
               <RowLink
                 onClick={row.open}
                 aria-label={row.link}
-                className="min-h-11 min-w-11 px-1 text-center"
+                className="min-h-11 min-w-11 pl-1 text-right"
               >
                 Open
               </RowLink>

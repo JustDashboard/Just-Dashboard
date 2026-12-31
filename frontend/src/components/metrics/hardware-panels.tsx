@@ -176,7 +176,7 @@ export function SensorsPanel({ sensors }: { sensors: SensorReading[] }) {
             const product = sensorProduct(s.name)
             return (
               <li key={s.name} className="min-w-0 space-y-1.5">
-                <div className="flex min-w-0 items-baseline justify-between gap-3">
+                <div className="flex min-w-0 items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-1.5 text-hint">
                     {product && <ProductGlyph id={product} />}
                     <span className="truncate font-id text-muted-foreground" title={s.name}>

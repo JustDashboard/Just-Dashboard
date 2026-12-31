@@ -106,7 +106,9 @@ export function FieldValue({
           ) : (
             <Place aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           )}
-          <Address ip={value} plain={plain} />
+          {/* The address gives the line its baseline: the mark's foot hung
+              the words beside it 3px lower and cut their letters. */}
+          <Address ip={value} plain={plain} className="self-baseline" />
         </span>
       )
     }
@@ -223,4 +225,14 @@ export function FieldMark({ name, value }: { name: string; value: string }) {
   }
   const product = field.kind === "product" && field.product && PRODUCT[field.product](value)
   return product ? <ProductGlyph id={product} /> : null
+}
+
+/**
+ * Whether a value has a mark. A list whose values have none (the ports a
+ * firewall refused) keeps no empty column before them.
+ */
+export function hasFieldMark(name: string, value: string) {
+  const field = fieldOf(name)
+  if (field.kind === "address") return true
+  return field.kind === "product" && !!field.product && !!PRODUCT[field.product](value)
 }

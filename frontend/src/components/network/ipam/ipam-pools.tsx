@@ -36,8 +36,9 @@ const OWNER_WORD: Record<string, string> = {
 }
 
 // At the row's own width the estimate and its counts move beneath the
-// prefix together. A missing reading and the loading rows keep the same room.
-const POOL_HEIGHT = "min-h-29 @2xl/pools:min-h-17"
+// prefix together, and on the narrowest phone each of the two wraps. A missing
+// reading and the loading rows keep the same room.
+const POOL_HEIGHT = "min-h-37 @2xs/pools:min-h-29 @2xl/pools:min-h-17"
 
 /** Pool readings are compared down the list. Only the menu is a control. */
 export function IPAMPools({
@@ -154,7 +155,7 @@ function PoolReading({
     <section
       data-slot="pool"
       aria-label={`${pool.name}, ${pool.prefix}`}
-      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5 @2xl/pools:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_8rem]"
+      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-2 py-2.5 @2xl/pools:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_8rem]"
     >
       <h3 className="min-w-0 text-body font-medium wrap-anywhere">
         {pool.name}

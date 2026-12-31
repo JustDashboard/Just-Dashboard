@@ -32,17 +32,25 @@ export function ConfigurationGroup({ className, ...props }: React.ComponentProps
 
 /**
  * A group's facts, the labels in one column so that every section's values
- * start on the same line. The space between the two belongs to the label, which
- * keeps the hairline between rows whole. A value with a copy button beside it
- * wraps: this is where a long one is read whole.
+ * start on the same line. A value with a copy button beside it wraps: this is
+ * where a long one is read whole. `long` is for hashes and paths: on a phone
+ * each stands under its label at the group's whole width, where the column
+ * beside the labels would break one over six lines.
  */
-export function ConfigurationFacts(props: React.ComponentProps<typeof DetailList>) {
+export function ConfigurationFacts({
+  long,
+  ...props
+}: Omit<React.ComponentProps<typeof DetailList>, "className"> & { long?: boolean }) {
   return (
     <DetailList
       ruled
       stackOnNarrow
       size="body"
-      className="grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-0 max-sm:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] pointer-coarse:*:py-3 [&>dd>.truncate]:whitespace-normal [&>dt]:pr-4"
+      className={cn(
+        "grid-cols-[minmax(0,9rem)_minmax(0,1fr)] max-sm:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] pointer-coarse:*:py-3 [&>dd>.truncate]:whitespace-normal",
+        long &&
+          "max-sm:*:col-span-full max-sm:[&>dd]:border-t-0 max-sm:[&>dd]:pt-0 max-sm:[&>dt]:pb-1",
+      )}
       {...props}
     />
   )

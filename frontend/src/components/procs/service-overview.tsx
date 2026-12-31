@@ -577,7 +577,7 @@ function ServiceWhere({
           )}
         </span>
       ),
-      hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "open connection")}`,
+      hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "connection")}`,
       href: `/processes/${main.pid}?tab=network`,
       label: `Show what it listens on and its ${plural(connections, "connection")}`,
       tone: open ? "warning" : undefined,

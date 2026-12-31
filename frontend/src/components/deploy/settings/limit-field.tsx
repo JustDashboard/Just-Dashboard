@@ -55,11 +55,11 @@ export function LimitField({
   // that only moves is not re-announced.
   const reading =
     peak !== undefined ? (
-      <span key="peak" className="block animate-rise">
+      <span key="peak" className="block animate-rise first-letter:uppercase">
         peak {peakLabel(peak)} in the last hour
       </span>
     ) : value === 0 ? (
-      <span key="unlimited" className="block animate-rise">
+      <span key="unlimited" className="block animate-rise first-letter:uppercase">
         no limit
       </span>
     ) : undefined

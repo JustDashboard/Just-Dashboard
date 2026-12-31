@@ -48,7 +48,7 @@ export function ToolbarToggle({
             grouped
               ? logSegment
               : cn(
-                  "h-7 rounded-sm px-2 text-xs text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11",
+                  "h-7 px-2 text-xs text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11",
                   phone && "h-11 min-w-11 rounded-full [&_svg]:size-4",
                 )
           }

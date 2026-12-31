@@ -24,6 +24,7 @@ import { GitTools } from "@/components/terminal/git-tools"
 import { ViewControl } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Pane, PaneHeader } from "@/components/panel"
+import { trackClasses, useChosenFace } from "@/components/ui/chosen-face"
 
 type Overlay = { kind: "file"; path: string } | null
 
@@ -144,14 +145,14 @@ export function WorkspaceTools({
     <Pane flush className="relative flex-1">
       {/* The two halves are section tabs that split the strip between them:
           two small words at the left edge of a 336px column read as a label
-          rather than as the panel's switch. The brand underline says which one
-          you are in, the way it does under the top bar. No glyph beside the
-          word — a folder in front of "Files" is the label twice — and the one
-          fact worth carrying across is the count of changed files, which is
-          what decides whether the git half needs a visit. A phone's bar
-          carries both stops and that count, so the strip is not drawn there. */}
+          rather than as the panel's switch. The lighter segment says which one
+          you are in, as every switcher's does. No glyph beside the word: a
+          folder in front of "Files" is the label twice. The one fact worth
+          carrying across is the count of changed files, which decides whether
+          the git half needs a visit. A phone's bar carries both stops and that
+          count, so the strip is not drawn there. */}
       {onTab && (
-        <PaneHeader className="h-10 gap-0 p-0 pointer-coarse:h-12">
+        <ToolTabs>
           <TabButton
             active={tab === "files"}
             onClick={() => onTab("files")}
@@ -167,7 +168,7 @@ export function WorkspaceTools({
             Git
             {changed > 0 && <ChipCount>{changed}</ChipCount>}
           </TabButton>
-        </PaneHeader>
+        </ToolTabs>
       )}
 
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -247,6 +248,26 @@ export function WorkspaceTools({
   )
 }
 
+/** One track for both halves, painted 2px short of what can be pressed, as a tab strip's is. */
+function ToolTabs({ children }: { children: React.ReactNode }) {
+  const track = useRef<HTMLDivElement>(null)
+  const face = useChosenFace(track, "[aria-current]")
+  return (
+    <PaneHeader className="h-10 gap-0 px-0.5 py-0 pointer-coarse:h-12">
+      <div
+        ref={track}
+        className={cn(
+          trackClasses,
+          "flex h-9 min-w-0 flex-1 bg-clip-content p-0.5 pointer-coarse:h-11",
+        )}
+      >
+        {face}
+        {children}
+      </div>
+    </PaneHeader>
+  )
+}
+
 function TabButton({
   active,
   onClick,
@@ -265,7 +286,7 @@ function TabButton({
       <ViewControl
         selected={active}
         size="md"
-        className="h-auto flex-1 justify-center self-stretch"
+        className="-my-0.5 h-auto flex-1 justify-center self-stretch first-of-type:-ml-0.5 last-of-type:-mr-0.5"
       >
         <TooltipTrigger asChild>
           <button type="button" aria-current={active ? "page" : undefined} onClick={onClick}>

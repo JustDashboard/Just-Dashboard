@@ -2,7 +2,7 @@
 
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowRight, Cross, Sparkles } from "@/components/icons"
+import { ArrowLeft, Cross, Sparkles } from "@/components/icons"
 import { inertOthers } from "@/hooks/use-fullscreen"
 import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import { IconAction } from "@/components/icon-action"
@@ -181,7 +181,6 @@ function SetupConversation({ flow, takeover, onClose, onPrepare, onReview }: Set
             }}
           >
             Review and deploy
-            <ArrowRight />
           </Button>
         </div>
       )}

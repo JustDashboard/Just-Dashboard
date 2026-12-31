@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Archive, LockClosed } from "@/components/icons"
-import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
+import { bytes, calendarDate, clockMinute, plural, relativeTime, timestamp } from "@/lib/format"
 import { FormNote } from "@/components/form"
 import { Panel } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
@@ -169,6 +169,10 @@ function ArchiveRow({
   onReview: () => void
 }) {
   const state = archiveState(archive)
+  // The run list's own words for the same moment; the seconds are in the tip.
+  const name = archive.startedAt
+    ? `${calendarDate(archive.startedAt)} ${clockMinute(archive.startedAt)}`
+    : archive.name
   const facts = [
     contentsWords(archive.contents),
     bytes(archive.bytes),
@@ -190,8 +194,13 @@ function ArchiveRow({
         )
       }
       title={
-        <span className="numeric wrap-anywhere whitespace-normal" title={archive.key}>
-          {archive.startedAt ? timestamp(archive.startedAt) : archive.name}
+        <span
+          className="numeric wrap-anywhere whitespace-normal"
+          title={
+            archive.startedAt ? `${timestamp(archive.startedAt)} · ${archive.key}` : archive.key
+          }
+        >
+          {name}
         </span>
       }
       subtitle={
@@ -209,7 +218,7 @@ function ArchiveRow({
             size="sm"
             variant="outline"
             disabled={disabled}
-            aria-label={`Review the archive of ${archive.startedAt ? timestamp(archive.startedAt) : archive.name}`}
+            aria-label={`Review the archive of ${name}`}
             onClick={onReview}
           >
             Review

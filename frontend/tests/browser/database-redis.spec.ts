@@ -2374,7 +2374,7 @@ test.describe("performance", () => {
         .locator("td:first-child > span:first-child")
         .evaluateAll((cells) => cells.map((cell) => cell.textContent))
     await expect.poll(names).toEqual(["SET", "GET", "KEYS"])
-    await page.getByRole("button", { name: "Time per call" }).click()
+    await page.getByRole("radio", { name: "Time per call" }).click()
     await expect.poll(names).toEqual(["KEYS", "SET", "GET"])
 
     await choosePageView(page, "Persistence & replication")
@@ -2911,7 +2911,9 @@ test.describe("touch Redis members", () => {
       const table = pane(page).getByRole("table")
       await expect(table).toHaveAttribute("data-shape", width === 390 ? "stacked" : "columns")
       const actions = table.getByRole("button", { name: "Actions for plan" })
-      await actions.tap({ position: { x: 2, y: 41 } })
+      // The button is a circle: its reach towards the expiry ends on its curve,
+      // not in the corner of its box.
+      await actions.tap({ position: { x: 7, y: 37 } })
       const menu = page.getByRole("menu")
       await expect(menu.getByRole("menuitem")).toHaveText(
         limited ? ["Copy", "Edit"] : ["Copy", "Edit", "Remove"],
@@ -3058,7 +3060,7 @@ test.describe("compact Redis readings", () => {
     await choosePageView(page, "Commands")
     const rows = page.getByRole("list", { name: "Command rankings" }).getByRole("listitem")
     await expect(rows.first()).toContainText("Failed 0")
-    await page.getByRole("button", { name: "Time per call" }).click()
+    await page.getByRole("radio", { name: "Time per call" }).click()
     await expect(rows.first()).toContainText("SLOWLOG GET")
     await expect(rows.first()).toContainText("Time per call 50 µs")
     await expect(rows.first()).toContainText("Failed —")
@@ -3069,10 +3071,7 @@ test.describe("compact Redis readings", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(get).toBeFocused()
     await expect(rows.first()).toContainText("SLOWLOG GET")
-    await expect(page.getByRole("button", { name: "Time per call" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    )
+    await expect(page.getByRole("radio", { name: "Time per call" })).toBeChecked()
   })
 
   test("each numbered database keeps its key count, expiry details and Data link", async ({
@@ -3395,7 +3394,8 @@ test.describe("console controls on touch", () => {
     await expectPressBoxes(log.getByRole("button"))
     const size = log.getByRole("button", { name: "DBSIZE" })
     const { width, height } = (await size.boundingBox())!
-    await size.tap({ position: { x: width / 2, y: height - 1 } })
+    // Its last row of pixels: a tap is placed from inside the button's 1px border.
+    await size.tap({ position: { x: width / 2, y: height - 2 } })
     await expect(prompt).toHaveValue("DBSIZE")
     expect(redis.asked("/redis/command")).toHaveLength(0)
     for (let i = 0; i < 9; i++) {

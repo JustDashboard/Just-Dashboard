@@ -90,7 +90,7 @@ function Schema(workbench: Workbench) {
                 label: entry.label,
                 count: entry.id === "indexes" && info?.statsKnown ? info.indexCount : undefined,
               }))}
-              className="h-[39px]"
+              className="h-[2.4375rem]"
             />
           )
         }

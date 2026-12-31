@@ -157,11 +157,25 @@ export function TrustedList({
                     cidr={entry.address}
                   />
                 }
-                subtitle={note || undefined}
+                subtitle={
+                  state || note ? (
+                    <>
+                      {state && (
+                        <span className="sm:hidden">
+                          <Status tone={state.tone} label={state.label} className="align-top" />
+                          {note && " · "}
+                        </span>
+                      )}
+                      {note}
+                    </>
+                  ) : undefined
+                }
                 trailing={
                   <>
-                    {state && <Status tone={state.tone} label={state.label} />}
-                    <span className="w-24 text-right text-hint text-muted-foreground @max-3xs/rows:w-auto">
+                    {state && (
+                      <Status tone={state.tone} label={state.label} className="max-sm:hidden" />
+                    )}
+                    <span className="text-right text-hint text-muted-foreground sm:w-24">
                       {ORIGIN_WORD[entry.origin]}
                     </span>
                     {admin &&

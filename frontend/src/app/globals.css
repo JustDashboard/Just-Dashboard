@@ -1031,6 +1031,15 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* What has no ring of its own still wears the house one: a heading a link leads
+     to, a page's body. The browser's own is a white box with square corners. */
+  :where(:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  :where([tabindex="-1"]:focus-visible) {
+    border-radius: var(--radius-sm);
+  }
   /* The scale's emphasis is semibold; a browser's own bold is the page name's weight. */
   b,
   strong {

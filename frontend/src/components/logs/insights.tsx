@@ -45,7 +45,7 @@ import { IconAction } from "@/components/icon-action"
 import { useLogSize } from "@/components/logs/use-log-size"
 import { FAMILY_HUE, Facet } from "@/components/deploy/traffic-facets"
 import { LatencyReadings } from "@/components/deploy/latency-readings"
-import { FieldMark, FieldValue } from "@/components/logs/field-value"
+import { FieldMark, FieldValue, hasFieldMark } from "@/components/logs/field-value"
 import { Histogram, SERIES_HUES } from "@/components/logs/histogram"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -218,7 +218,7 @@ export function Insights(props: InsightsProps) {
           {answer.overview.histogram.length > 0 && (
             <Histogram
               heading
-              className="animate-rise px-5"
+              className="animate-rise"
               title={lens ? "Events over time" : "Lines over time"}
               buckets={answer.overview.histogram}
               bucketSeconds={answer.overview.bucketSeconds ?? 60}
@@ -228,7 +228,7 @@ export function Insights(props: InsightsProps) {
             />
           )}
 
-          <div className="flex flex-col gap-8 px-5 py-5">
+          <div className={cn("flex flex-col gap-8 py-5", INSET)}>
             {timed && measure && (
               <Facet
                 title={measure.label}
@@ -342,6 +342,9 @@ function telling(key: string, facet: LogFacet | undefined) {
   return values > 0
 }
 
+/** The edge the pane's search field and its lines start on (`pane-head.ts`). */
+const INSET = "px-[var(--tool-inset,0.75rem)]"
+
 const ERROR_LEVELS: LogLevel[] = ["critical", "error"]
 const WARN_LEVELS: LogLevel[] = ["warn"]
 
@@ -402,7 +405,7 @@ function Readings({
   const warningTone = !warningsOut && warnings > 0 ? "warning" : "default"
 
   return (
-    <div className="shrink-0 px-5 py-1">
+    <div className={cn("shrink-0 py-1", INSET)}>
       <ReadingLines data-testid="insights-readings">
         <ReadingLine
           mark={<ReadingMark glyph={Logs} hue="var(--chart-2)" />}
@@ -690,7 +693,7 @@ function FacetList({
   const verdict = name === "event" || name === "level"
   const whole = WHOLE.has(name)
   const swatches = whole ? swatchesOf(name, values, lensId) : undefined
-  const marked = field.kind === "address" || field.kind === "product"
+  const marked = values.some((v) => hasFieldMark(name, v.value))
   const pressable = name === "level" || isFilterable(name)
   const named = (value: string) =>
     name === "level"

@@ -15,21 +15,40 @@ import { filesystemName } from "./filesystems"
  * The Overview draws these after its readings (`overview/resources.tsx`).
  * Metrics draws its filesystems with this row too, with its scan as the
  * `action` beside the name and the scan's answer as `children` under it.
+ *
+ * `inLine` is the one disk of a server that has one: it stands in the run of
+ * reading lines and keeps their height, so the page does not move when the
+ * first frame lands. The line before it says what the disk is doing, so its
+ * rates are drawn only where they take no second row.
  */
 export function Filesystem({
   mount,
+  inLine,
   action,
   children,
 }: {
   mount: MountStats
+  inLine?: boolean
   action?: React.ReactNode
   children?: React.ReactNode
 }) {
   const tone = utilisationTone(mount.usedPercent)
   return (
     <li className="@container/mount min-w-0 space-y-2">
-      <div className="flex min-w-0 items-baseline justify-between gap-3 @max-3xs/mount:flex-col @max-3xs/mount:gap-1">
-        <span className="flex min-w-0 items-baseline gap-2 @max-3xs/mount:max-w-full @max-3xs/mount:flex-wrap">
+      <div
+        className={cn(
+          "flex min-w-0 items-baseline justify-between gap-3",
+          inLine
+            ? "@max-[12rem]/mount:flex-col @max-[12rem]/mount:gap-1"
+            : "@max-3xs/mount:flex-col @max-3xs/mount:gap-1",
+        )}
+      >
+        <span
+          className={cn(
+            "flex min-w-0 items-baseline gap-2",
+            !inLine && "@max-3xs/mount:max-w-full @max-3xs/mount:flex-wrap",
+          )}
+        >
           <span className="truncate text-body font-medium">{mount.mountpoint}</span>
           <Tag>{filesystemName(mount.fstype)}</Tag>
           {action}
@@ -53,13 +72,13 @@ export function Filesystem({
         label={`${mount.mountpoint} used`}
         className="h-2"
       />
-      <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-3xs/mount:flex-col @max-3xs/mount:gap-1">
+      <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-sm/mount:flex-col @max-sm/mount:gap-0.5">
         <span className="truncate">
           {percent(mount.usedPercent, 0)} of {bytes(mount.total)} · {mount.device}
         </span>
         {/* A share has no device here to count: two zeros would say it is idle. */}
         {!mount.remote && (
-          <span className="shrink-0">
+          <span className={cn("shrink-0", inLine && "@max-sm/mount:hidden")}>
             {rate(mount.readRate)} read · {rate(mount.writeRate)} write
           </span>
         )}

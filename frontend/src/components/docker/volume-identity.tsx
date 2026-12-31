@@ -59,7 +59,8 @@ export function VolumeIdentity({
   return (
     <IdentityHeader
       label={`About ${volume.name}`}
-      // The views strip under it draws the rule, so the line draws none of its own. className="animate-rise"
+      // The views strip under it draws the rule, so the line draws none of its own.
+      className="animate-rise"
       mark={volumeProduct(volume, productOf)}
       fallback={Database}
       title={

@@ -104,7 +104,8 @@ export type StripProps = {
  * together and the boxed ones read as the only ones that were buttons.
  *
  * In one pane the strip has Back, the path, Find, New and a button for the
- * rest. When text grows, the parent becomes a grid. The path and Search
+ * rest. When text grows, the strip becomes a grid, by the room `/strip` gives
+ * it rather than the width of the files. The path and Search
  * span two columns each, so Find cannot squeeze the current folder out.
  * Those spans are inert when the same strip is one flex row.
  *
@@ -113,15 +114,29 @@ export type StripProps = {
  * page's, and the path cannot be typed past the place's top.
  */
 export function FileManagerStrip(props: StripProps) {
+  return (
+    // Held in a place, the strip stands on that page's inset, and breaks by
+    // what the inset leaves it.
+    <div className={cn("@container/strip shrink-0", props.root && "px-[var(--tool-inset,0.5rem)]")}>
+      <StripControls {...props} />
+    </div>
+  )
+}
+
+function StripControls(props: StripProps) {
   const { root, path, here, canWrite, navigation, compact } = props
   const wideOnly = compact ? "hidden" : undefined
   return (
     <PaneHeader
       className={cn(
-        "gap-x-2 gap-y-1.5 px-2 py-1.5",
+        "gap-x-2 gap-y-1.5 py-1.5",
+        root ? "px-0" : "px-2",
         // A path must still have room for a folder and its menu after text grows.
         compact
-          ? "@max-xs/files:grid @max-xs/files:compact-toolbar @max-xs/files:grid-cols-start-main-end @max-xs/files:[--control-compact:max(44px,1.5rem)] pointer-coarse:gap-x-1 pointer-coarse:px-1.5"
+          ? cn(
+              "@max-xs/strip:grid @max-xs/strip:compact-toolbar @max-xs/strip:grid-cols-start-main-end @max-xs/strip:[--control-compact:max(44px,1.5rem)] pointer-coarse:gap-x-1",
+              !root && "pointer-coarse:px-1.5",
+            )
           : "flex-wrap",
       )}
     >
@@ -257,13 +272,13 @@ export function FileManagerStrip(props: StripProps) {
               className={cn(
                 "h-full gap-2 rounded-none font-normal text-muted-foreground focus-ring-inset hover:text-foreground",
                 compact
-                  ? "w-(--control-compact) has-[>svg]:px-0 @max-xs/files:w-auto @max-xs/files:px-1.5!"
+                  ? "w-(--control-compact) has-[>svg]:px-0 @max-xs/strip:w-auto @max-xs/strip:px-1.5!"
                   : "w-44 pointer-coarse:w-auto",
               )}
               onClick={() => props.search("names")}
             >
               <MagnifyingGlass className="size-4 shrink-0" />
-              <span className={cn("flex-1 text-left @max-xs/files:inline", wideOnly)}>
+              <span className={cn("flex-1 text-left @max-xs/strip:inline", wideOnly)}>
                 Find files
               </span>
               <kbd className={cn(KEYCAP, "font-normal pointer-coarse:sr-only", wideOnly)}>

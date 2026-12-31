@@ -26,6 +26,7 @@ import {
   whyTitle,
 } from "@/components/backups/shared"
 import { ResourceMark, resourceProducts } from "@/components/backups/marks"
+import { cn } from "@/lib/utils"
 
 export type CoverageFilter = "unprotected" | "all"
 
@@ -230,18 +231,24 @@ function CoverageCard({
       disabled={Boolean(kept) || (!job && !canCreate)}
       description={
         <>
+          {/* A phone's line holds one of these whole: how old the copy is
+              where there is one, and what kind of thing it is where there is
+              none. The rest is a press away. */}
+          {reading && <span className="sm:hidden">{reading.detail}</span>}
           {job && (
-            <span title={history}>
+            <span title={history} className="max-sm:hidden">
               {job.jobName}
               {others.length > 0 && ` +${others.length}`} ·{" "}
             </span>
           )}
-          {RESOURCE_KIND_LABEL[resource.kind]}
+          <span className={cn(reading && "max-sm:hidden")}>
+            {RESOURCE_KIND_LABEL[resource.kind]}
+          </span>
           {(path ?? resource.detail) && (
-            <>
+            <span className="max-sm:hidden">
               {" · "}
               <span className={path ? "font-id" : undefined}>{path ?? resource.detail}</span>
-            </>
+            </span>
           )}
         </>
       }
@@ -256,7 +263,7 @@ function CoverageCard({
         ) : reading ? (
           <span className="flex max-w-40 flex-col items-end" title={history}>
             <Status tone={reading.tone} label={reading.word} />
-            <span className="max-w-full truncate text-hint text-muted-foreground">
+            <span className="max-w-full truncate text-hint text-muted-foreground max-sm:hidden">
               {reading.detail}
             </span>
           </span>

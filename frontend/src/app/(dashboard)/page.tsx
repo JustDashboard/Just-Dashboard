@@ -522,24 +522,23 @@ function DeploymentsSection({
   return (
     <Section
       title="Deployments"
-      actions={
-        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          {deployments.length > shown.length && (
-            <span className="numeric text-hint text-muted-foreground">
-              Showing {shown.length} of {deployments.length}
-            </span>
-          )}
-          {admin && deployments.length > 0 && (
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/deploy/new">
-                <Plus className="size-3.5" />
-                New project
-              </Link>
-            </Button>
-          )}
-          <SectionLink href="/deploy">All projects</SectionLink>
-        </div>
+      count={
+        deployments.length > shown.length && `Showing ${shown.length} of ${deployments.length}`
       }
+      actions={
+        // A phone has it as the first shortcut on the screen, and the head
+        // keeps to one line without it.
+        admin &&
+        deployments.length > 0 && (
+          <Button variant="outline" size="sm" className="mr-1.5 max-sm:hidden" asChild>
+            <Link href="/deploy/new">
+              <Plus className="size-3.5" />
+              New project
+            </Link>
+          </Button>
+        )
+      }
+      link={{ href: "/deploy", label: "All projects" }}
     >
       {fleet.loading && !fleet.data ? (
         <ul aria-hidden className={PROJECT_GRID}>

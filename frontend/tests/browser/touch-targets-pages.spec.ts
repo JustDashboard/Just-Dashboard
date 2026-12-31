@@ -957,7 +957,8 @@ test.describe("landscape chip targets", () => {
     const stacks = strip.getByRole("button", { name: /^Compose stacks/ })
     await expect(stacks).toHaveAttribute("aria-pressed", "true")
     await expect(strip.getByRole("button", { name: /^Picked/ })).toBeVisible()
-    await page.setViewportSize({ width: 844, height: 600 })
+    // Narrow enough that Compose stacks starts the second row.
+    await page.setViewportSize({ width: 700, height: 600 })
     await checkEdges(strip)
     expect((await stacks.boundingBox())!.y).toBeGreaterThan((await all.boundingBox())!.y)
     await pressEdge(all, 21)

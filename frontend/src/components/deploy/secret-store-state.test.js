@@ -5,7 +5,7 @@ import {
   storeReaders,
   storeState,
   storeStateWord,
-  storesCount,
+  storesState,
 } from "./secret-store-state"
 
 const now = Date.parse("2026-11-14T12:00:00Z")
@@ -53,10 +53,15 @@ describe("storeStateWord", () => {
   })
 })
 
-describe("storesCount", () => {
-  test("the count, then what needs a look", () => {
-    expect(storesCount([answering])).toBe("1 store")
-    expect(storesCount([answering, refused, untested])).toBe("3 stores · 1 refused")
+describe("storesState", () => {
+  test("a store that refused before the ones that answer", () => {
+    expect(storesState([answering, refused, untested])).toEqual({
+      tone: "warning",
+      label: "1 refused",
+    })
+    expect(storesState([answering])).toEqual({ tone: "running", label: "All answering" })
+    expect(storesState([answering, untested])).toEqual({ tone: "running", label: "1 answering" })
+    expect(storesState([untested])).toEqual({ tone: "unknown", label: "Not tested" })
   })
 })
 

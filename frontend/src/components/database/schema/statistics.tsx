@@ -59,6 +59,7 @@ import type {
   DbTableStat,
   DbTableStats,
 } from "@/components/database/schema/types"
+import { TABLE_EDGE } from "@/components/database/workbench/table-edge"
 
 /** How many tables are asked for: the server's ceiling, so the one wanted is among them. */
 const MOST = 1000
@@ -146,7 +147,7 @@ export function TableStatistics({
 
   return (
     <div ref={box} className="min-h-0 flex-1 overflow-y-auto">
-      <div className="space-y-6 p-4">
+      <div className="space-y-6 px-3 py-4">
         {engine.can("tableStats") &&
           (stats.error && !stats.data ? (
             <ErrorState retryable error={stats.error} onRetry={stats.refresh} />
@@ -270,8 +271,8 @@ function IndexUse({
     )
   }
   return (
-    <div className="-mx-4">
-      <Table>
+    <div className="-mx-3">
+      <Table className={TABLE_EDGE}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="h-8">Index</TableHead>
@@ -555,7 +556,7 @@ function Maintenance({ detail, onRan }: { detail: DbTableDetail; onRan: () => vo
   }
 
   return (
-    <section aria-label="Maintenance" className="min-w-0 space-y-3">
+    <section aria-label="Maintenance" className="min-w-0 space-y-1">
       <PanelHeader plain level={3} title="Maintenance" />
       {list.error && !list.data ? (
         <ErrorState retryable error={list.error} onRetry={list.refresh} />
@@ -657,7 +658,7 @@ export function MaintenanceBand({ schema, table }: { schema: string; table: stri
     <div
       role="status"
       data-slot="maintenance-band"
-      className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-4 py-1.5"
+      className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-3 py-1.5"
     >
       <TextShimmer className="text-body">{`${run.label} is running on ${table}`}</TextShimmer>
       <span className="numeric text-hint text-muted-foreground">{elapsed(running)}</span>

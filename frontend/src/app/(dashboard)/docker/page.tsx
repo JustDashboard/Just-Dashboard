@@ -29,6 +29,7 @@ import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { Status } from "@/components/status-dot"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { TextLink } from "@/components/inline-link"
@@ -450,10 +451,14 @@ export default function DockerOverviewPage() {
             />
           ) : (
             disk.data && (
-              // Plain, like everything around it: a bar and a legend are a reading.
-              <Panel className="animate-rise">
-                <PanelHeader title="Disk" link={{ href: "/docker/images", label: "Images" }} />
-                <PanelBody className="space-y-3">
+              // A group, as the server's own disks are on its Overview.
+              <Section
+                grouped
+                className="animate-rise"
+                title="Disk"
+                link={{ href: "/docker/images", label: "Images" }}
+              >
+                <PanelBody className="space-y-3 px-5 py-4">
                   <DiskSummary usage={disk.data} />
                   <p className="text-hint text-muted-foreground">
                     {/* Images and build cache, which a sweep takes back: the
@@ -481,7 +486,7 @@ export default function DockerOverviewPage() {
                     </p>
                   )}
                 </PanelBody>
-              </Panel>
+              </Section>
             )
           )}
         </div>

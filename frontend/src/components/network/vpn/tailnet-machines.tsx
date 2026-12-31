@@ -242,7 +242,7 @@ function Machine({ machine: p, wide }: { machine: TailscalePeer; wide: boolean }
           key: "moved",
           className: "w-40",
           node: moved ? (
-            <InOut rx={p.rxBytes} tx={p.txBytes} unit="bytes" className="text-body" />
+            <InOut rx={p.rxBytes} tx={p.txBytes} unit="bytes" />
           ) : (
             <span className="text-muted-foreground">nothing moved</span>
           ),

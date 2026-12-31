@@ -215,33 +215,23 @@ export function Alerts() {
           count={data ? rules.length : undefined}
           actions={
             <>
-              {firing > 0 && (
-                <span
-                  key={firing}
-                  className="numeric animate-rise text-hint font-medium text-destructive"
-                >
-                  {firing} firing
-                </span>
-              )}
-              {firing > 0 && rules.length > 0 && (
-                <span aria-hidden className="hidden text-hint text-faint md:inline">
-                  ·
-                </span>
-              )}
-              {data?.lastPass && (
-                <span
-                  title={`${timestamp(data.lastPass)}; read every ${data.everySeconds} s`}
-                  className="hidden text-hint text-muted-foreground md:inline"
-                >
-                  checked {relativeTime(data.lastPass)}
-                </span>
-              )}
-              {rules.length > 0 && (
-                <GoesTo
-                  channels={reached}
-                  className="hidden text-hint text-muted-foreground md:inline-flex"
-                />
-              )}
+              {/* Three facts, one distance apart, before the command. */}
+              <span className="flex min-w-0 items-center gap-x-4 text-hint text-muted-foreground md:mr-1.5">
+                {firing > 0 && (
+                  <span key={firing} className="numeric animate-rise font-medium text-destructive">
+                    {firing} firing
+                  </span>
+                )}
+                {data?.lastPass && (
+                  <span
+                    title={`${timestamp(data.lastPass)}; read every ${data.everySeconds} s`}
+                    className="max-md:hidden"
+                  >
+                    checked {relativeTime(data.lastPass)}
+                  </span>
+                )}
+                {rules.length > 0 && <GoesTo channels={reached} className="max-md:hidden" />}
+              </span>
               {admin && (
                 <Button size="sm" variant="outline" onClick={() => edit({})}>
                   <Plus />

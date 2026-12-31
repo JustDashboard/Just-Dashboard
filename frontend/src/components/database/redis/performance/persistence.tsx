@@ -93,7 +93,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
               actions={
                 canWrite && (
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="outline"
                     pending={saving}
                     onClick={() => void save("bgsave")}
@@ -164,7 +164,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                 data.features.aof &&
                 aof.enabled && (
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="outline"
                     pending={rewriting}
                     onClick={() => void save("bgrewriteaof")}

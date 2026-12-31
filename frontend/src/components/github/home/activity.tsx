@@ -150,7 +150,8 @@ export function ActivityFeed({
     <ol
       aria-label="Recent activity"
       data-slot="github-activity"
-      className="@container/activity min-w-0"
+      // Each entry holds two press boxes on a phone, so half as many fit a screen.
+      className="@container/activity min-w-0 max-sm:[&>li:nth-child(n+6)]:hidden"
     >
       {events.slice(0, count).map((event) => {
         const { glyph: Mark, colour } = markOf(event)

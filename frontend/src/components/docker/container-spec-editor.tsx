@@ -264,7 +264,7 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
     <>
       <div className="flex min-h-0 flex-1">
         <Pane flush className={cn("flex-1", paneShown(shown === "spec", "tool"))}>
-          <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-1.5">
+          <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-(--tool-inset) py-1.5">
             <span id="spec-title" className="text-body font-medium">
               Specification
             </span>
@@ -289,7 +289,10 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
             )}
           </div>
           {(editor.problem || editor.failure) && (
-            <p role="alert" className="shrink-0 px-4 pb-1.5 text-hint text-destructive">
+            <p
+              role="alert"
+              className="shrink-0 px-(--tool-inset) pb-1.5 text-hint text-destructive"
+            >
               {editor.problem || editor.failure}
             </p>
           )}
@@ -315,7 +318,6 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
         </Pane>
       </div>
       <PaneBar
-        className="px-0"
         until="tool"
         label="Edit"
         stops={[
@@ -335,7 +337,7 @@ function Review({ editor }: { editor: SpecEditorState }) {
   const lines = useMemo(() => compose?.replace(/\n$/, "").split("\n") ?? [], [compose])
   return (
     <>
-      <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2 px-4 py-1.5">
+      <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2 px-(--tool-inset) py-1.5">
         <span className="text-body font-medium">Compose equivalent</span>
         {compose && (
           <CopyAction
@@ -346,17 +348,17 @@ function Review({ editor }: { editor: SpecEditorState }) {
         )}
       </div>
       {editor.refusal && (
-        <p className="shrink-0 px-4 pb-1.5 text-hint text-warning">{editor.refusal}</p>
+        <p className="shrink-0 px-(--tool-inset) pb-1.5 text-hint text-warning">{editor.refusal}</p>
       )}
       {dropped.length > 0 && (
         <p
           title="Settings the running container has that the specification has no field for"
-          className="shrink-0 px-4 pb-1.5 text-hint text-warning"
+          className="shrink-0 px-(--tool-inset) pb-1.5 text-hint text-warning"
         >
           Not carried: {dropped.join(", ")}
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed">
+      <div className="min-h-0 flex-1 overflow-auto px-(--tool-inset) py-3 font-mono text-xs leading-relaxed">
         {compose ? (
           <YamlLines lines={lines} />
         ) : (

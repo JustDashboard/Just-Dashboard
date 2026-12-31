@@ -86,14 +86,14 @@ export function PlanStep({
         title={
           // The source as the product that answered, its name, and what it
           // holds as one line: four tiles said the same as figures to add up.
-          <span className="flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 items-start gap-3">
             {hasProductLogo(inspection.source.flavor) ? (
               <ProductLogo id={inspection.source.flavor} size="sm" />
             ) : (
               <EngineMark engine={engine} size="sm" />
             )}
             <span className="flex min-w-0 flex-col">
-              <span className="truncate">
+              <span className="wrap-anywhere">
                 {inspection.source.database
                   ? `${inspection.source.database} on ${inspection.source.address}`
                   : inspection.source.address}
@@ -160,7 +160,7 @@ export function PlanStep({
 
         {replication ? (
           <Disclosure
-            summary="The publication, and who makes it"
+            summary={<span className="block text-balance">The publication, and who makes it</span>}
             facts={`Called ${plan.name}${plan.publicationExists ? ", made on the source by hand" : ", made by the dashboard"}`}
           >
             <div className="space-y-4">
@@ -237,9 +237,11 @@ export function PlanStep({
       </FlowPanelBody>
       <FlowActions
         note={
-          replication
-            ? "Makes the database here, copies the structure, then the rows, and keeps following the source."
-            : "Makes the database here and loads it from the source as it reads."
+          <span className="block text-balance">
+            {replication
+              ? "Makes the database here, copies the structure, then the rows, and keeps following the source."
+              : "Makes the database here and loads it from the source as it reads."}
+          </span>
         }
         secondary={
           <>

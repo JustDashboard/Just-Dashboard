@@ -54,6 +54,7 @@ import {
   type RedisConfig,
   type RedisConfigChange,
 } from "@/components/database/ops/settings-parameters-model"
+import { useSectionHead } from "@/components/database/ops/settings-head"
 import { usePendingReport } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
 
@@ -390,6 +391,11 @@ export function ParametersSection() {
     </ul>
   )
 
+  const head = useSectionHead(
+    data?.supported && <ParameterCount total={parameters.length} changed={changed} />,
+    settingStatus({ dirty, refused: Object.keys(refusals).length > 0 }),
+  )
+
   return (
     <SettingForm
       name={title}
@@ -405,31 +411,7 @@ export function ParametersSection() {
         setRefusals({})
       }}
     >
-      <SettingSection
-        id="parameters"
-        title={title}
-        state={
-          data?.supported ? (
-            <span className="numeric flex flex-wrap items-center gap-x-1.5">
-              <EngineGlyph engine={engine} className="size-3.5" />
-              {/* One item, so the words stay a sentence. On a phone it stops at how
-                  many there are, and the chip under it counts the changed ones: with
-                  more words the line left no room beside it for "Unsaved changes",
-                  which then landed on a row of its own and moved every parameter
-                  down 26px as the first one was typed in. */}
-              <span>
-                {plural(parameters.length, noun)}
-                <span className="max-sm:hidden">
-                  {changed > 0
-                    ? ` · ${changed} changed from the default`
-                    : " · every one at its default"}
-                </span>
-              </span>
-            </span>
-          ) : undefined
-        }
-        status={settingStatus({ dirty, refused: Object.keys(refusals).length > 0 })}
-      >
+      <SettingSection id="parameters" title={title} {...head}>
         {down ? (
           <FormNote>
             {title} are read from the running server; they are listed once {conn.name} answers
@@ -619,6 +601,23 @@ export function ParametersSection() {
         )}
       </SettingSection>
     </SettingForm>
+  )
+}
+
+/** How many the server lists, and on a desk how many of them were changed: a chip says it on a phone. */
+function ParameterCount({ total, changed }: { total: number; changed: number }) {
+  const { engine } = useDatabase()
+  return (
+    <span className="numeric flex items-center gap-x-1.5">
+      <EngineGlyph engine={engine} className="size-3.5" />
+      {/* One item, so the words stay a sentence. */}
+      <span>
+        {plural(total, "parameter")}
+        <span className="max-sm:hidden">
+          {changed > 0 ? ` · ${changed} changed from the default` : " · every one at its default"}
+        </span>
+      </span>
+    </span>
   )
 }
 

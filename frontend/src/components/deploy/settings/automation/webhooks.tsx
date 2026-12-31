@@ -481,7 +481,7 @@ function ProviderStarters({ onPick }: { onPick: (provider: Provider) => void }) 
             key={provider.key}
             product={provider.key === "generic_hook" ? "webhook" : provider.key}
             label={provider.label}
-            detail={provider.key === "generic_hook" ? "anything that signs" : "push · pull request"}
+            detail={provider.key === "generic_hook" ? "signed requests" : "push · pull request"}
             onClick={() => onPick(provider.key)}
           />
         ))}
@@ -517,12 +517,13 @@ function DeliveryFact({ trigger }: { trigger: DeploymentTrigger }) {
 
 /**
  * One webhook as a card that opens its deliveries, on one line: drawn as the
- * forge that sends to it, named, with what it listens to under the name — the
- * repository and branch, the paths it is narrowed to, whether it opens
- * previews, and how deliveries arrive. At its other end are how the last
- * delivery went, in the colour of what happened, whether it is on, and its
- * last fourteen deliveries as a strip. Each reading rises into its new state
- * when it changes: a delivery arriving, the run it started, the switch.
+ * forge that sends to it, named, with whether it is on beside the name and
+ * what it listens to under it — the repository and branch, the paths it is
+ * narrowed to, whether it opens previews, and how deliveries arrive. At its
+ * other end are how the last delivery went, in the colour of what happened,
+ * and its last fourteen deliveries as a strip. Each reading rises into its
+ * new state when it changes: a delivery arriving, the run it started, the
+ * switch.
  *
  * One line, so the verbs stand on the card's middle: the strip, the paths and
  * the preview address were a second band under the name, which left the verbs
@@ -559,24 +560,14 @@ function WebhookCard({
     runId === undefined
       ? undefined
       : project.runs.find((run) => run.id === runId && isActiveRun(run.state))
-  const readings = (
-    <>
-      {deploying ? (
-        <span key={`deploying-${deploying.id}`} className="flex animate-rise">
-          <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
-            {`deploying #${deploying.runNumber}`}
-          </TextShimmer>
-        </span>
-      ) : (
-        <LastDelivery trigger={trigger} />
-      )}
-      <Status
-        key={trigger.enabled ? "enabled" : "disabled"}
-        tone={trigger.enabled ? "running" : "stopped"}
-        label={trigger.enabled ? "Enabled" : "Disabled"}
-        className="animate-rise"
-      />
-    </>
+  const reading = deploying ? (
+    <span key={`deploying-${deploying.id}`} className="flex animate-rise">
+      <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
+        {`Deploying #${deploying.runNumber}`}
+      </TextShimmer>
+    </span>
+  ) : (
+    <LastDelivery trigger={trigger} />
   )
   const strip = <DeliveryStrip recent={trigger.recent} />
   const include = trigger.config.watchInclude ?? []
@@ -592,7 +583,17 @@ function WebhookCard({
       // Disabled is said by its status and the name's muted ink (FND-07).
       leading={<TriggerMark trigger={trigger} />}
       title={
-        <span className={cn(!trigger.enabled && "text-muted-foreground")}>{trigger.name}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate", !trigger.enabled && "text-muted-foreground")}>
+            {trigger.name}
+          </span>
+          <Status
+            key={trigger.enabled ? "enabled" : "disabled"}
+            tone={trigger.enabled ? "running" : "stopped"}
+            label={trigger.enabled ? "Enabled" : "Disabled"}
+            className="shrink-0 animate-rise font-normal"
+          />
+        </span>
       }
       description={
         <span className={cn(!wide && "whitespace-normal")}>
@@ -621,7 +622,7 @@ function WebhookCard({
       trailing={
         wide && (
           <span className="flex items-center gap-4">
-            {readings}
+            {reading}
             {/* Only an administrator's list carries deliveries, so only theirs
                 keeps a column for them: anyone else's would be an empty one
                 on every card. */}
@@ -641,7 +642,7 @@ function WebhookCard({
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground sm:pl-11">
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{readings}</span>
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{reading}</span>
           {strip}
         </div>
       )}
@@ -650,9 +651,9 @@ function WebhookCard({
 }
 
 const LAST_WORD: Record<string, string> = {
-  accepted: "accepted",
-  suppressed: "ignored",
-  rejected: "refused",
+  accepted: "Accepted",
+  suppressed: "Ignored",
+  rejected: "Refused",
 }
 
 /**
@@ -666,9 +667,9 @@ function LastDelivery({ trigger }: { trigger: DeploymentTrigger }) {
   const at = trigger.lastDelivery?.receivedAt ?? trigger.lastDeliveryAt
   if (!decision)
     return (
-      <span className="text-xs whitespace-nowrap text-muted-foreground">no deliveries yet</span>
+      <span className="text-xs whitespace-nowrap text-muted-foreground">No deliveries yet</span>
     )
-  const word = LAST_WORD[decision] ?? humanize(decision).toLowerCase()
+  const word = LAST_WORD[decision] ?? humanize(decision)
   return (
     <Status
       key={`${decision}-${at}`}
@@ -1173,7 +1174,7 @@ export function WebhookSheet({
                     label={provider.label}
                     detail={
                       provider.key === "generic_hook"
-                        ? "anything that signs"
+                        ? "signed requests"
                         : (provider.host ??
                           (source.provider === "gitea" ? source.host : "self-hosted"))
                     }

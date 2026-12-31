@@ -91,7 +91,7 @@ export function RoleTester({
   }
 
   return (
-    <section aria-label="Try it as a role" className="space-y-4 px-4 py-4">
+    <section aria-label="Try it as a role" className="space-y-4 px-3 py-4">
       <PanelHeader plain level={3} title="Try it as a role" className="pb-0" />
       <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
         <Field label="Role" htmlFor={`${ids}-role`}>
@@ -168,6 +168,7 @@ export function RoleTester({
               <Button
                 size="xs"
                 variant="ghost"
+                className="-ml-1.5"
                 onClick={() => setClaims([...claims, blankClaim()])}
               >
                 <Plus />

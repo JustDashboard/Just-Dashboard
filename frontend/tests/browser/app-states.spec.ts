@@ -249,7 +249,7 @@ test.describe("a read that failed is not an empty list", () => {
           }),
     )
     await page.goto("/docker")
-    const panel = page.locator('[data-slot="panel"]').filter({ hasText: "Docker cleanup" })
+    const panel = page.getByRole("region", { name: "Docker cleanup" })
     await expect(panel.getByRole("alert")).toContainText("The read was refused")
     await expect(panel.getByText("Nothing selected.")).toHaveCount(0)
     await expect(panel.getByRole("button", { name: "Reclaim" })).toHaveCount(0)
@@ -310,7 +310,9 @@ test.describe("an answer that is not a failure", () => {
     expect((await explanation.boundingBox())!.x).toBeCloseTo(mark.x, 0)
     await expect(box).not.toHaveClass(/border-rule-|bg-wash-/)
     await expect(box.locator("p svg.message-mark.text-muted-foreground")).toHaveCount(1)
-    await expect(page.getByRole("link", { name: "Back to deployments" })).toBeVisible()
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Deployments", exact: true }),
+    ).toBeVisible()
   })
 
   test("a server that asked for a pause offers Try again, and the page comes back by itself", async ({
@@ -331,7 +333,8 @@ test.describe("an answer that is not a failure", () => {
     await page.goto("/deploy/7")
     const box = page.locator('[data-slot="error-state"]')
     await expect(box).toHaveAttribute("data-kind", "throttled")
-    await expect(box.getByText("Too many requests, slow down", { exact: true })).toBeVisible()
+    // The headline names what could not be read; the server's own words follow it.
+    await expect(box).toContainText("Too many requests, slow down")
     await expect(box).toContainText(/Retrying in \d+ seconds?\./)
     await expect(box).not.toHaveClass(/border-rule-|bg-wash-/)
     await expect(box.locator("p svg.message-mark.text-muted-foreground")).toHaveCount(1)

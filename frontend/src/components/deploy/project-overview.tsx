@@ -303,7 +303,7 @@ export function ProjectOverview() {
               reason={
                 liveService && liveService.state !== "running"
                   ? "The containers are not running"
-                  : runtime?.reason || "Usage appears when your application starts."
+                  : runtime?.reason || "Appears when your app starts"
               }
               href={`/deploy/${project.projectId}/runtime`}
             />
