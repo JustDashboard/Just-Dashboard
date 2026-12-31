@@ -1502,9 +1502,11 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
   await expectPane(bar, page.locator("[data-slot=remote-screen-pane]"))
   // No sheet and no button for one: the bar has the stop.
   await expect(page.getByRole("button", { name: /the session tools$/ })).toBeHidden()
-  // The strip is one row, and the name is whole in it.
-  const strip = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
-  expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(44)
+  // The strip is one row over the bar, so the name comes first, and it is whole in it.
+  const strip = page.locator("[data-slot=remote-workspace] [data-slot=pane-header]")
+  const stripBox = (await strip.boundingBox())!
+  expect(stripBox.height).toBeLessThanOrEqual(44)
+  expect(stripBox.y + stripBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
   const name = strip.getByText("studio-mac", { exact: true })
   await expect(name).toBeVisible()
   expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
@@ -1733,7 +1735,7 @@ test("a failed stream read offers one retry on the phone and still names the com
   )
   await page.goto(`/remote-desktop/${MAC}?mode=stream`)
   await expect(page.getByText("Stream unavailable", { exact: true })).toBeVisible()
-  const header = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
+  const header = page.locator("[data-slot=remote-workspace] [data-slot=pane-header]")
   await expect(header.getByText("studio-mac", { exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Disconnect" })).toBeInViewport()
   const retry = page.getByRole("button", { name: "Try again" })
