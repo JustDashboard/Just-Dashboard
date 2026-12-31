@@ -12,7 +12,12 @@ import { Bone } from "@/components/bone"
 import { MissingThing } from "@/components/missing-thing"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductGlyph, ProductLogos, productsByFrequency } from "@/components/product-logo"
+import {
+  ProductGlyph,
+  ProductLogo,
+  ProductLogos,
+  productsByFrequency,
+} from "@/components/product-logo"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -294,7 +299,7 @@ function Marks({ overview }: { overview: RdOverview }) {
           both it was too long for its size, and shrank as the computers
           landed. */}
       <span className="contents sm:hidden">
-        <ProductLogos ids={ids.slice(0, 1)} size="md" />
+        <ProductLogo id={ids[0]} size="md" />
       </span>
       <span className="contents max-sm:hidden">
         <ProductLogos ids={ids} size="md" />
