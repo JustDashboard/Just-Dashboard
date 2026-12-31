@@ -10,10 +10,8 @@ import {
   useRef,
   useState,
 } from "react"
-import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft } from "@/components/icons"
-import { get } from "@/lib/api"
+import { ApiError, get } from "@/lib/api"
 import { useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
@@ -31,15 +29,19 @@ import type {
   DeploymentRunsPage,
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
-import { ErrorState } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { Button } from "@/components/ui/button"
 import { IdentityHeader } from "@/components/identity-header"
 import { useProjectStart } from "@/components/deploy/project-verbs"
 import { RUN_IN_FLIGHT_POLL_MS, isActiveRun, projectProduct } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { EnvironmentChoice, INLINE_ENVIRONMENT_WIDTH } from "@/components/deploy/environment-choice"
 import { OverviewSkeleton } from "@/components/deploy/overview-skeleton"
+
+/** A read of something that is gone, which the server's own words say best. */
+export function notFound(error: Error) {
+  return error instanceof ApiError && error.status === 404
+}
 
 /**
  * One project, read once for every page under it.
@@ -444,7 +446,11 @@ export function ProjectProvider({
   if (!valid || missingEnvironment || (detail.error && !detail.data)) {
     return (
       <Page>
-        <PageContext title="Deployment unavailable" />
+        <PageContext
+          back={{ href: "/deploy", label: "Deployments" }}
+          title="Deployment unavailable"
+        />
+        {!valid && <Notice title="This address names no project" />}
         {missingEnvironment ? (
           <ErrorState
             what="deployment environments"
@@ -452,13 +458,16 @@ export function ProjectProvider({
             onRetry={environmentList.refresh}
           />
         ) : (
-          detail.error && <ErrorState error={detail.error} onRetry={detail.refresh} />
+          // A project that is gone says so in its own words; any other failed
+          // read is named, so it offers another try.
+          detail.error && (
+            <ErrorState
+              what={notFound(detail.error) ? undefined : "this project"}
+              error={detail.error}
+              onRetry={detail.refresh}
+            />
+          )
         )}
-        <Button variant="outline" size="sm" asChild className="w-fit">
-          <Link href="/deploy">
-            <ArrowLeft className="size-3.5" /> Back to deployments
-          </Link>
-        </Button>
       </Page>
     )
   }

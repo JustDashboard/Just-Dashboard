@@ -313,7 +313,7 @@ export function LogDrainsPage() {
                 {queued > 0 && <Fact>{plural(queued, "record")} waiting</Fact>}
               </>
             ) : failed ? (
-              "Unavailable"
+              <Fact className="text-warning">Log drains unavailable</Fact>
             ) : undefined
           }
           command={

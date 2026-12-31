@@ -284,7 +284,9 @@ export function SecretStoresPage() {
             label="About secret stores"
             // Reserve the warning's first line and gap while loading and
             // when healthy. Additional names can still wrap below it.
-            className={heldBack.length > 0 ? "border-transparent pb-0" : "pb-6"}
+            className={
+              heldBack.length > 0 ? "border-transparent pb-0" : failed ? undefined : "pb-6"
+            }
             title="Secret stores"
             fallback={LockClosed}
             loading={stores.loading}
@@ -297,7 +299,7 @@ export function SecretStoresPage() {
                   {variables > 0 && <Fact>{plural(variables, "variable")}</Fact>}
                 </>
               ) : failed ? (
-                "Unavailable"
+                <Fact className="text-warning">Secret stores unavailable</Fact>
               ) : undefined
             }
             command={
