@@ -1,6 +1,6 @@
 # The shell
 
-Routing, the shell around every page, the rail, sign-in, the hub link, command search and the
+Routing, the shell around every page, the sidebar, the phone's tab bar, sign-in, the hub link, command search and the
 editor. The component map that used to close this page is in
 [`components/README.md`](components/README.md), and the chart notes are in
 [`components/readings.md`](components/readings.md).
@@ -22,6 +22,14 @@ fails when two routes share a page module or one reaches another's. An index ove
 (`database/kit`) is not this: every page that imports it uses most of it.
 
 ## The shell
+
+The window has one ground and three things on it.
+
+| | On a desk, from `xl` | On a narrow window or a tablet | On a phone |
+| --- | --- | --- | --- |
+| Navigation | the sidebar, a sheet of glass 10px in from the window's edges | a strip at the top that opens the sidebar as a drawer | a tab bar at the foot, and *More* for the rest |
+| The page | on the window's ground, with no frame round it | the same | the same, one screen at a time |
+| What floats | menus, dialogs, the save bar, docks | the same | the same, above the tab bar |
 
 `(dashboard)/layout.tsx` owns `CommandPaletteProvider`, `SelfUpdateProvider`, `NavScopeProvider`,
 `SidebarProvider` + `AppSidebar`, `MetricsStream` — which renders nothing and exists to hold the
@@ -67,24 +75,44 @@ wheels; reduced motion jumps rather than glides. The database `DataGrid` fills i
 page around it to move.
 
 From `xl` the rail stays open if the shell has 80rem available. When text grows without a
-viewport resize, the rail yields its width to the workspace. The top strip then opens navigation.
+viewport resize, the rail yields its width to the workspace. A strip at the top then opens navigation.
 `SidebarProvider` ignores the old `shell.sidebar` preference and
 Ctrl/Cmd+B leaves the rail in place. There is no collapse button across the rail's edge, so Back
 and the first workspace controls keep their full targets. When the rail is hidden, Ctrl/Cmd+B
-or the button in the top strip opens navigation. The `<header>` above `<main>` gives the strip 48px
-plus the top safe area. Below 18rem of strip width or on a touch screen under 30rem tall,
-compact spacing keeps that height even with enlarged text. Search, the navigation button and
-the linked server switcher have targets at least 44px tall. The compact strip keeps the product
-mark 28px tall. The version follows the text size when it fits, and below 18rem it stays available
-to screen readers. On a phone the strip opens a full navigation screen. The controls clear
-all four safe edges, including when turned sideways. The header, navigation, notices and
-account scroll together within the visible height, even when the keyboard pans the screen.
-The named Back button takes focus on entry. Use `SidebarTrigger` with `backTo` inside
-the screen. It acts as the sheet's close button unless a nested group handles the press
-to return to its parent. It opens no tooltip, so one press of Escape closes navigation
-and returns focus to the strip.
-On wider displays without a permanent rail, navigation opens in a drawer. The drawer adds
-the leading inset to the rail width and leaves a strip of backdrop.
+or the button in the strip opens navigation. The `<header>` above `<main>` gives the strip 48px
+plus the top safe area. It stands on the window's ground with no line under it. Below 18rem of
+strip width compact spacing keeps that height even with enlarged text. Search, the navigation
+button and the linked server switcher have targets at least 44px tall. The version follows the text
+size when it fits, and below 18rem it stays available to screen readers. There navigation opens in a
+drawer. The drawer adds the leading inset to the rail width and leaves a strip of backdrop.
+
+### The phone's tab bar
+
+A phone has no strip. Its navigation is one bar at the foot of every page: *Overview*, *Projects*, *Files*
+and *More*, with a round *Search* button beside it. The rules of how it looks and when it gives way are in
+[`foundations/layout-phone.md`](foundations/layout-phone.md#the-tab-bar).
+
+- **It follows the account.** A tab for a section the account may not open, or keeps out of its sidebar,
+  gives its place to the next page of the rail. The tabs do not change as the reader moves, because a bar
+  that changes cannot be learnt.
+- **It is a landmark of links**, named *Main*. The page's own tab carries `aria-current`. *More* is a button,
+  because it opens a screen rather than going to a page.
+- **A page outside the first three lights *More*.**
+- **It is in the bottom stack, under every other bar**
+  ([`components/overlays-confirm.md`](components/overlays-confirm.md#the-bottom-stack-save-bar-and-docks)).
+  The save bar, a dock and a toast stand above it, and the last row of a page scrolls clear of it.
+- **A page that takes the whole screen has a head in its place.** The terminal and the assistant have no
+  head of their own, so the shell draws one with the way back and the page's name. An editor, a drawing, a
+  remote screen and a flow already have a way back.
+- **Running sessions fold into a small glass capsule** above it.
+
+*More* opens the navigation as a full screen. It starts with its own name in the page's title size, and
+its rows stand in groups, as the rows of any page on a phone do. The controls clear all four safe edges,
+including when turned sideways. The header, navigation, notices and account scroll together within the
+visible height, even when the keyboard pans the screen. The named Back button takes focus on entry. Use
+`SidebarTrigger` with `backTo` inside the screen. It acts as the screen's close button unless a nested
+group handles the press to return to its parent. It opens no tooltip, so one press of Escape closes
+navigation and returns focus to *More*.
 
 Choosing a destination closes navigation, even if it links to the current page. Opening a
 section keeps navigation open. Dismissal returns focus to the opener unless the destination already
@@ -187,25 +215,30 @@ over could make read "Session expired - sign in", and a title has no room to say
 `welcome/` have small layouts that do. Next's metadata writes over `document.title` when it resolves, and
 beside a second `<title>` it would come first.
 
-### How the rail is drawn
+### How the sidebar is drawn
 
-The rail is drawn as Just Hub's (27 Nov 2026), on the window's ground with no edge of its own. Everything
-in it stands on one line 20px in from its edge: the wordmark (or the server switcher), the search
-field's glass, the way back, the panel's name, the group labels and every row's glyph. The header and
-the list are 12px in, and each of them starts 8px further in again.
+The sidebar is one sheet of glass, `glass-panel`, over the soft light of `glass-ground`. It stands 10px in
+from the window's edges with 22px corners. Setting `--shell-inset` to zero runs it to the edges, square,
+with a light edge only on the side of the page. Nothing scrolls under it, so it has no live blur. The code
+calls it the rail, and so does this page.
 
-- **Rows** (`SidebarMenuButton`, `ui/sidebar.tsx`) are 44px, or 32px from `md` with a fine pointer, with 8px corners, a
-  16px glyph in the muted ink and the label in body 500 in the secondary ink, 1px apart. Every row is
-  the same weight, so the current one does not widen as it lights. The pointer's fill is `--control`,
-  the search field's face. The current row is the selection fill (`--accent`), primary text and its
-  glyph in the mark's ice, and nothing at its edge. A row that goes in ends on a faint chevron that
-  takes the muted ink with the row's hover; nothing moves on hover.
-- **Group labels** are the eyebrow's caps in the faint ink, 14px of label and 6px to the first row,
-  and a labelled group stands 20px below the one before it. A panel's unlabelled first shelf sits
-  12px under the panel's name.
-- **The search field** follows the same heights with the lit top edge, the glass and "Search…" in the
-  muted ink. The mark's ice is kept for the current row.
-- **The foot** holds the notices, then a hairline, then the account row.
+Everything in it stands on one line 20px in from its edge: the wordmark or the server switcher, the search
+field's magnifying glass, the way back, the panel's name, the group labels and every row's glyph. The header
+and the list are 12px in, and each of them starts 8px further in again.
+
+- **Rows** (`SidebarMenuButton`, `ui/sidebar.tsx`) are 32px tall, or 44px on a touch screen, with 12px corners, a
+  16px glyph in the muted ink and the name in the first ink at body 500, 1px apart. Hover is a faint fill
+  with no movement.
+- **The current row** is the one lighter fill on the glass. Its name is semibold and its glyph is blue. There
+  is nothing at its edge.
+- **Group labels** are written as a sentence is, 12px and medium in the quiet ink, 6px over the first row. A
+  labelled group stands 20px below the one before it. A panel's unlabelled first shelf sits 12px under the
+  panel's name.
+- **The search field** is a capsule with a flat fill. Its magnifying glass is grey, because blue in the
+  sidebar says which page you are on.
+- **The foot** holds the notices and then the account row. No line parts them. Both stand on the glass as
+  flat fills, never as glass on glass.
+- **A row that goes in** ends on a faint chevron that takes the muted ink with the row's hover.
 
 ### The rail drills in
 
@@ -243,9 +276,9 @@ Alerts) is the landing page and is current on its own address alone, unless it i
 open under (`LIST_LANDINGS`: Processes for `/processes/<pid>`, Projects for a project and `/deploy/new`,
 Databases for a database), which keeps the addresses no other row owns. A run is one of its
 project's Deployments. An address under a section that no row owns lights nothing. The lit row is
-drawn two ways: the selection fill (`bg-accent`) and the medium label, with no bar on its edge
-(removed in 0.9.1, [*No colour bars*](standard.md#the-operators-decisions)). The pointer gets the menu's hover fill (`bg-menu-hover`), so the page you are on and
-the row under the pointer never look alike. It is said, too: a page's row carries
+drawn three ways: the chosen fill, a semibold name and a blue glyph, with no bar on its edge
+([*No colour bars*](standard.md#the-operators-decisions)). The pointer gets a thinner fill, so the page you
+are on and the row under the pointer never look alike. It is said, too: a page's row carries
 `aria-current="page"`, and a section or group you are inside, seen from a level above, carries
 `aria-current="true"`.
 
@@ -353,10 +386,10 @@ its card and the coverage reading say enrollment is required before completing s
 two-factor reset explains that requirement. Enabled/disabled account counts describe account state;
 they do not promise that an unenrolled account can bypass the sign-in enrollment step.
 
-`app/login/page.tsx` is one `FlowPanel` card: the form, and from `lg` a picture half drawing
+`app/login/page.tsx` is one `FlowPanel`, an opaque group on the window's ground: the form, and from `lg` a picture half drawing
 `ProductOrbit` (`components/onboarding/product-orbit.tsx`) — the same server rack, ringed by the
 products the dashboard drives with a beam running out to each. Nothing in it is read from the server, because nobody has signed in. On a phone the
-picture is a strip across the top of the card. Up to 32rem tall the strip drops away.
+picture is a strip across the top of the group. Up to 32rem tall the strip drops away.
 On short touch screens the credentials share a line when the form has 28rem to use, keeping
 Continue in reach above the home indicator. Both fields keep text typed or filled by the browser
 while the scripts load. Only submitting the form sends those values. The spine names only the steps the account has, from
@@ -417,15 +450,12 @@ with `schema`, `table`, `sql`, `source` and `view` carried over, and `/databases
 map. An old page with no valid `conn` opens the control center rather than a guess.
 
 A panel's head is its name at `text-title` semibold in the primary ink, a step above the rows, so the
-name reads as what the rows belong to rather than as one of them, as Just Hub draws its Settings.
+name reads as what the rows belong to rather than as one of them.
 Before the name stands the thing's own picture on the rows' glyph line: a section's or a group's glyph
 in the muted ink (`icon` on the panel, from its `NavEntry`), or a scope's `mark`, the thing drawn as
 itself at the rows' icon size, a project's favicon or product (`ProjectMark size="xs"`), a
-connection's engine (`ProductGlyph`). Until 0.9.1 a section's name was an eyebrow, the voice of the
-group labels under it, so Network's head and its Connectivity, Activity and Diagnostics shelves said the same
-thing at the same 11px; the 16px semibold name is also what keeps the head from reading as one more
-row to press. A project or a connection is a name somebody typed and is printed as written (small
-caps turned `api-production` into API-PRODUCTION). The mark rides along with the rest of the scope but
+connection's engine (`ProductGlyph`). The larger name is also what keeps the head from reading as one more
+row to press. A project or a connection is a name somebody typed and is printed as written. The mark rides along with the rest of the scope but
 is not what decides a republish, so it is derived from the same data as the title.
 
 Full has 20 primary rows for an administrator, grouped in this order.
@@ -499,7 +529,8 @@ offers *Open in Just Hub*.
   server's row reads *First report due*, and the shell reads the status every three seconds until the
   report has gone rather than every fifteen. Every address is checked again in the
   browser (`openable`: `https`, or loopback `http` for the test origin) before it becomes a link. On a
-  phone the strip's wordmark and navigation open the same full-screen server list.
+  phone the switcher stands at the top of *More* and opens a full-screen server list. On a tablet the strip's
+  wordmark opens it.
 - **Servers in the palette** — a scope after Recent, offered only on a linked server
   (`searchScopes(hubLinked)`; unlinked, `server:` is plain text again). Each server is a result with its
   state and where it opens, found by name or address, its preview saying who listed it (*Just Hub
@@ -508,8 +539,8 @@ offers *Open in Just Hub*.
   origin, `localDestination`), and **Just Hub (hub)** is the last entry.
 - **The host in the tab's title**, above.
 - **The hub notice** (`components/hub-link/hub-notice.tsx`), between the update notice and the account
-  card, built the way the update notice is (`RailNotice`, drawn as Just Hub's own rail notices: a compact
-  card with a 16px glyph on the first line and full-width text below) and rendering
+  row, built the way the update notice is (`RailNotice`, a flat fill on the sidebar's glass with a 16px glyph
+  on the first line and full-width text below) and rendering
   nothing when there is nothing to say: the newest notice this browser has not dismissed. Its first line is
   who says it, *Just Hub (hub) says*, with when at its end in the largest unit (*2m*, the full time as its
   title) and the dismiss after it; then its title, the card's one strong line, and its body as plain text
@@ -548,37 +579,39 @@ neighbour's preview. Nothing moved to another section. `nav.test.js` holds the r
 `PERSONAL_NAV` is a flat list of leaves — Profile (`/account`), Security, Sessions, API keys, Workspace
 and, for `system.admin`, Users — drawn three times from the one array: `ACCOUNT_SECTION`, which is that list as a
 panel the rail drills into once you are inside `/account`; the palette's Account group; and the menu on
-the rail's foot. Its button is a row like the rail's, 48px and unframed under a hairline, with a
+the rail's foot. Its button is a row like the rail's, 48px tall, with a
 circular picture, display name and role on the rows' glyph line, and no chevron. On a phone
 the account opens a full screen with Back at its head. On a wider display, above the card
 the menu is exactly the card's width (Radix's trigger width),
-so it reads as the card opening rather than a panel overhanging the rail. It
+so it reads as the row opening rather than a panel overhanging the rail. It
 opens with a small picture, display name, sign-in name and a role `Tag`, then the six pages
 (Security carries a `Status` for two-factor) and a separate neutral Sign out row. It grows out of the
-card on the product's ease, and its rows `rise` in an 18ms stagger starting from the row nearest the
-card; the stagger is `motion-safe` because the reduced-motion rule collapses durations, not delays.
+row and leaves the same way, as every menu does.
 Menu rows are 44px on touch screens and 32px on a wide screen with a fine pointer, with the current page marked by `aria-current`, an
-accent wash and a brand glyph. The card is named by the words it shows and then by what it opens:
-"Operator, admin, account menu" (WCAG 2.5.3). Between the pages and Sign out is **Pause
-animations**, a checked menu row that keeps the menu open when pressed: it is this browser's, not
-the account's (`components/shell/motion-pause.ts`,
-[`foundations/motion.md`](foundations/motion.md)). The picture is `components/user-avatar.tsx`: the stored image when
+a lighter fill and a blue glyph. The row is named by the words it shows and then by what it opens:
+"Operator, admin, account menu" (WCAG 2.5.3). Between the pages and Sign out are **Pause
+animations** and **Reduce transparency**, two checked menu rows that keep the menu open when pressed. Both
+are this browser's and not the account's. The first is in `components/shell/motion-pause.ts` and
+[`foundations/motion.md`](foundations/motion.md). The second turns every glass surface into a solid one,
+for a reader who asks for it in a browser that does not pass on the system's own setting
+([`foundations/surfaces.md`](foundations/surfaces.md)). The picture is `components/user-avatar.tsx`: the stored image when
 there is one, otherwise the display name's initials in a hue taken from the username (`lib/hue.ts`'s
 `LANES`, so the same person keeps one colour in the rail, the users list and their profile). Pictures and
 initials are circular at every account-avatar size and carry `data-slot="user-avatar"`, the design
-system's identity exception to the pill ban. `InitialsMark` for a person drawn from a bare name
+system's one round thing that is not pressed. `InitialsMark` for a person drawn from a bare name
 retains the compact mark radius used in commit lines and forge faces.
 
 ## Workspace commands and place
 
 ### Global command search
 
-`components/shell/command-palette.tsx` opens with Ctrl/Cmd+K, the rail's search field (drawn as a framed field with
+`components/shell/command-palette.tsx` opens with Ctrl/Cmd+K, the rail's search field (a capsule with
 the shortcut in keycaps for the reader's platform — ⌘K on Apple keyboards, Ctrl K elsewhere, via
 `lib/platform.ts`; the field is a well with the button and the keycaps side by side, not a button
 holding both: a control is named by the words it shows, and inside the button the caps were words
 it showed. The button's `::after` covers the well, so a press on the caps is a press on Search,
-and the shortcut is said by `aria-keyshortcuts`), or the search button in the top strip a phone gets in place of the rail.
+and the shortcut is said by `aria-keyshortcuts`), the round search button beside a phone's tab bar, or the
+one in a tablet's strip.
 On a phone search fills the visible screen. **Cancel** restores focus to the button that
 opened search. If search opened from navigation, supported browsers return there on Back.
 A second Back closes the current navigation level. Picking a result closes both layers even
@@ -624,8 +657,7 @@ listed once something is typed) begins a new chat on `/assistant` about the page
 the chat with, and lets go of (`agent/about.ts` bounds both as the server does and refuses an
 address that is not the dashboard's own, since it is drawn as a link back). It is not offered on
 the assistant's own pages or to a role without `service.control`. Search stands alone in the
-rail's head and in the phone's strip: the **Ask** button that stood beside it on every page was
-removed in 0.9.1. There is no keyboard shortcut for it: the shell has no registry of global keys
+rail's head and beside the phone's tab bar. There is no keyboard shortcut for it: the shell has no registry of global keys
 beyond the palette's own.
 
 `model.ts` supplies scope aliases, AND matching of query terms, accent/punctuation normalization,
@@ -644,17 +676,14 @@ section's name and also answers to the name the rail gives it inside the section
 
 Every result is one line — its mark, its name, its second line in the hint size after it, and at
 the far end its state, when it was visited, *Previous*, *Current* or its shortcut — so a screen holds
-twice the rows the two-line list did. The highlighted result takes the menus' hover fill and nothing
+twice the rows a two-line list does. The highlighted result takes the menus' hover fill and nothing
 else; it is where the keyboard is, not a selection. The mark is drawn as what the result is
 (`command-search/marks.tsx`). An inventory row carries the product it is as a `ProductLogo` key — a
 container its image's, a database its flavour or driver, a site nginx or Caddy, a repository its forge
 or Git, a service the unit's program, a PM2 app its interpreter, a stack Compose's, a project
 `projectProduct`'s, a B2 backup Backblaze's — drawn bare (`ProductGlyph`), and the pages that are one
 product's own (Docker, Stacks, Git, PM2, Terminal) carry theirs. Everything else is its glyph as the
-rail draws it, grey at rest and ink on the selected row. There is no hue per kind: the rows used to
-stand on tiles tinted in seven `--tag-*` lanes, with the same hue on the group heading and the scope
-chip, and a column of faded squares said nothing the heading did not — the icon plate §14 removed
-everywhere else. The colour in the list is now the products' own. A recent destination is drawn as
+rail draws it, grey at rest and ink on the selected row. There is no hue per kind. The colour in the list is the products' own. A recent destination is drawn as
 the rail entry it is under, or as the resource it was opened as, with how long ago it was visited. A
 container, service or PM2 app shows its running state as a `Status`; the words a title matched are
 drawn in `--signal`, the search-hit colour (`highlight` in `model.ts`); page commands show their
