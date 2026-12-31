@@ -3,12 +3,7 @@
 import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
 import { createContext, useCallback, useContext, useMemo, useState } from "react"
-import { Dock, DockRow } from "@/components/dock"
-import { DesktopDevice } from "@/components/icons"
-import { ProductGlyph } from "@/components/product-logo"
-import { ComputerMark } from "@/components/remote-desktop/marks"
 import { LoadingPanel } from "@/components/loading"
-import { StatusDot } from "@/components/status-dot"
 import { sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
 
 // The Guacamole client draws into the page's own DOM and reads the window's
@@ -16,6 +11,11 @@ import { sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
 const RemoteSession = dynamic(
   () => import("@/components/remote-desktop/session").then((mod) => mod.RemoteSession),
   { ssr: false, loading: () => <LoadingPanel /> },
+)
+
+const HeldSessionsDock = dynamic(
+  () => import("@/components/remote-desktop/held-dock").then((dock) => dock.HeldSessionsDock),
+  { ssr: false },
 )
 
 /** What a held session says of itself, for the dock and the rail's link. */
@@ -35,7 +35,7 @@ export type HeldState = {
  * chosen is whether the mode came from the address or the reader; a session
  * opened without one takes the computer's own default once it is read.
  */
-type Held = { id: string; mode: SessionMode; chosen: boolean } & Partial<HeldState>
+export type Held = { id: string; mode: SessionMode; chosen: boolean } & Partial<HeldState>
 
 type HeldSessions = {
   held: Held[]
@@ -119,6 +119,10 @@ export function HeldSessionsHost() {
   const pathname = usePathname()
   const router = useRouter()
   const shown = held.find((session) => pathname === sessionHref(session.id))
+  // The dock's code comes with the first session, while that is still on
+  // screen, and the dock then stays: it sinks away when the last one ends.
+  const [used, setUsed] = useState(false)
+  if (held.length > 0 && !used) setUsed(true)
   return (
     <>
       {held.map((session) => {
@@ -146,74 +150,9 @@ export function HeldSessionsHost() {
           </div>
         )
       })}
-      <HeldSessionsDock open={!shown && held.length > 0} held={held} onRelease={release} />
+      {used && (
+        <HeldSessionsDock open={!shown && held.length > 0} held={held} onRelease={release} />
+      )}
     </>
-  )
-}
-
-/**
- * The sessions still connected while another page is up: each one as its
- * computer, how it is drawn and whether it is live, one press back to it and
- * one to end it. Without it a stream would play on unseen. It has the corner
- * first: the lowest dock in the bottom stack (`components/dock.tsx`).
- */
-function HeldSessionsDock({
-  open,
-  held,
-  onRelease,
-}: {
-  open: boolean
-  held: Held[]
-  onRelease: (id: string) => void
-}) {
-  return (
-    <Dock
-      open={open}
-      label="Remote sessions"
-      icon={<DesktopDevice className="size-4" />}
-      slot="held-sessions-dock"
-      order={0}
-    >
-      {held.map((session) => {
-        const name = session.name ?? "Remote session"
-        return (
-          <DockRow
-            key={session.id}
-            href={heldHref(session)}
-            name={name}
-            label={`Open ${name}`}
-            mark={
-              session.os ? (
-                <ComputerMark os={session.os} size="sm" />
-              ) : (
-                <span className="size-9 rounded-xl bg-control" />
-              )
-            }
-            status={
-              <span className="flex min-w-0 items-center gap-1.5">
-                <StatusDot
-                  tone={session.live ? "running" : "stopped"}
-                  live={session.live}
-                  className="size-1.5"
-                />
-                {session.mode === "stream" && <ProductGlyph id="sunshine" />}
-                <span className="line-clamp-2 wrap-anywhere">
-                  {session.live
-                    ? [
-                        session.mode === "stream" ? "Streaming" : (session.drawn ?? "Connected"),
-                        session.latency,
-                        session.path,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : "Not connected"}
-                </span>
-              </span>
-            }
-            close={{ label: `Disconnect ${name}`, run: () => onRelease(session.id) }}
-          />
-        )
-      })}
-    </Dock>
   )
 }

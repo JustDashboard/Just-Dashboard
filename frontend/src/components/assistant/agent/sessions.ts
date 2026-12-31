@@ -28,6 +28,7 @@ import {
 import type { AgentChatSummary } from "@/components/assistant/agent/chats"
 import { imageSource, type PastedImage } from "@/components/assistant/agent/images"
 import { boundAbout } from "@/components/assistant/agent/about"
+import { agentsBegan } from "@/components/assistant/agent/begun"
 
 /**
  * The conversations going on in this tab, kept outside any page.
@@ -249,6 +250,7 @@ function blank(scope: AgentScope, mode?: AssistantMode, about?: AgentAbout): Age
 
 function install(session: AgentSession) {
   sessions.set(session.key, session)
+  agentsBegan(endAgentSessions)
   current.set(agentScopeKey(session.scope), session.key)
   snapshot = [...sessions.values()]
 }

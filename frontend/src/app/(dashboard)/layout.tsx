@@ -23,7 +23,7 @@ import { SavedFolderColours } from "@/components/files/file-places"
 import { WorkspaceCommandsProvider } from "@/components/workspace/commands"
 import { NetworkChangeConfirmation } from "@/components/network/change-confirmation"
 import { HeldSessionsHost, HeldSessionsProvider } from "@/components/remote-desktop/held-sessions"
-import { AgentDock } from "@/components/assistant/agent/dock"
+import { AgentDockSlot } from "@/components/assistant/agent/dock-slot"
 import { SessionActions } from "@/components/dock"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { HubLinkProvider, useShellHub } from "@/hooks/use-hub-link"
@@ -152,7 +152,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                   <HeldSessionsHost />
                   {/* The way back to a conversation with the assistant, from
                   whatever page a shortcut of its led to. */}
-                  <AgentDock />
+                  <AgentDockSlot />
                 </PageArea>
               </CommandPaletteProvider>
             </HeldSessionsProvider>
