@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 
 import { Modal } from "@/components/modal"
+import { Group } from "@/components/panel"
 
 type Scope = "owner" | "group" | "other"
 const SCOPES: Scope[] = ["owner", "group", "other"]
@@ -112,7 +113,7 @@ function Body({
       title={entry.name}
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={apply} disabled={busy || (!modeChanged && !ownerChanged)} pending={busy}>
@@ -123,7 +124,7 @@ function Body({
     >
       <div className="space-y-4">
         {isSymlink && (
-          <p className="rounded-md border border-hairline bg-muted/40 px-2.5 py-1.5 text-hint text-muted-foreground">
+          <p className="text-hint text-muted-foreground">
             This is a symlink — its mode cannot be changed (Linux has no lchmod), but its owner can.
           </p>
         )}
@@ -139,10 +140,10 @@ function Body({
                 aria-label="Octal mode"
               />
             </div>
-            <div className="overflow-hidden rounded-md border border-hairline">
+            <Group className="p-0">
               <table className="w-full text-center text-xs">
                 <thead>
-                  <tr className="border-b border-hairline bg-surface-header text-hint text-muted-foreground">
+                  <tr className="border-b border-hairline text-hint text-muted-foreground">
                     <th className="py-1.5 ps-3 text-left font-normal"></th>
                     {BITS.map((b) => (
                       <th key={b.key} className="py-1.5 font-normal">
@@ -174,7 +175,7 @@ function Body({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </Group>
           </div>
         )}
 

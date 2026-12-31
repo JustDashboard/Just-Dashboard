@@ -1015,9 +1015,6 @@ function ManagerBody({
           {
             "--jd-files-rail": `${left.value}px`,
             "--jd-files-inspector": `${right.value}px`,
-            // Not a Panel, so it declares the ground its sticky table header
-            // is opaque with; without it the rows show through the header.
-            "--panel-ground": "var(--card)",
           } as React.CSSProperties
         }
         className="@container/files flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"

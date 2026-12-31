@@ -178,7 +178,7 @@ export function SelectionBar({
     <div
       role="toolbar"
       aria-label="Selection actions"
-      className="flex flex-wrap items-center gap-1.5 rounded-md border border-hairline bg-popover px-2.5 py-2 @max-2xs/actions:gap-1! @max-2xs/actions:p-1! pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:py-1.5 @max-xl/actions:pointer-coarse:px-2"
+      className="glass-bar flex flex-wrap items-center gap-1.5 py-2 pr-2.5 pl-4 @max-2xs/actions:gap-1! @max-2xs/actions:p-1! pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:py-1.5 @max-xl/actions:pointer-coarse:px-2"
     >
       {/* On touch the footer carries the count, leaving a single row for the commands. */}
       <span className="numeric mr-1 text-body font-medium pointer-coarse:hidden" aria-live="polite">
@@ -340,7 +340,7 @@ function SymlinkBody({
       title="New symlink"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={create} disabled={busy || !target.trim() || !name.trim()}>

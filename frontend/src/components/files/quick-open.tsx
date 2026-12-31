@@ -258,7 +258,7 @@ function SearchBody({
         <PaletteCancel />
       </div>
 
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3 @max-3xs/finder:flex-wrap @max-3xs/finder:gap-y-0 @max-3xs/finder:px-1">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 @max-3xs/finder:flex-wrap @max-3xs/finder:gap-y-0 @max-3xs/finder:px-1">
         <ViewTabs
           mode="buttons"
           size="sm"
@@ -327,8 +327,8 @@ function SearchBody({
                   aria-selected={i === cursor}
                   tabIndex={-1}
                   className={cn(
-                    "flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors pointer-coarse:min-h-11",
-                    i === cursor ? "bg-accent text-accent-foreground" : "hover:bg-menu-hover",
+                    "flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left pointer-coarse:min-h-11",
+                    i === cursor && "glass-hover",
                   )}
                   onMouseMove={() => setSelected(hit.path + ":" + (hit.line ?? 0))}
                   onClick={() => onChoose(hit)}

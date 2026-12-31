@@ -60,7 +60,7 @@ export function useConflicts() {
       }
       footer={
         <>
-          <Button variant="ghost" onClick={() => answer(null)}>
+          <Button variant="outline" onClick={() => answer(null)}>
             Cancel
           </Button>
           {request.names.length > 0 && (

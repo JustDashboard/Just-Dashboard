@@ -24,7 +24,7 @@ export function FileSelection({
       data-slot="checkbox"
       data-state={checked ? "checked" : "unchecked"}
       className={cn(
-        "peer grid size-4 shrink-0 place-content-center rounded-sm border border-border-strong bg-control focus-ring transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-signal data-[state=checked]:bg-signal data-[state=checked]:text-signal-foreground",
+        "peer grid size-4 shrink-0 place-content-center rounded-check border border-field-edge bg-field focus-ring transition-colors duration-fast hover:border-field-edge-hover focus-visible:border-field-edge-hover disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-transparent data-[state=checked]:bg-command data-[state=checked]:text-brand-foreground data-[state=checked]:hover:bg-command-hover",
         hitAreaClasses,
         className,
       )}

@@ -712,7 +712,7 @@ export function ImageEditor({
           </ReactCrop>
         </div>
 
-        <div className="grid shrink-0 gap-3 border-t border-hairline p-3 lg:grid-cols-2">
+        <div className="grid shrink-0 gap-3 p-3 lg:grid-cols-2">
           <div className="space-y-2">
             <Label className="text-xs text-muted-foreground">Size</Label>
             <div className="flex flex-wrap items-center gap-2">
