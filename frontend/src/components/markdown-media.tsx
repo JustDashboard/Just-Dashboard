@@ -63,7 +63,7 @@ export function MediaImage({
         aria-label={alt || "Video"}
         src={forgeMediaUrl(src)}
         onError={() => setKind("link")}
-        className="block max-h-[32rem] w-full rounded-lg border border-hairline bg-surface-sunken"
+        className="block max-h-[32rem] w-full rounded-lg bg-surface-sunken"
       />
     )
   }
@@ -73,7 +73,7 @@ export function MediaImage({
       aria-label={alt ? `Enlarge ${alt}` : "Enlarge the image"}
       onClick={() => lightbox?.open(src)}
       className={cn(
-        "inline-block max-w-full cursor-zoom-in overflow-hidden rounded-lg border border-hairline align-top focus-ring",
+        "inline-block max-w-full cursor-zoom-in overflow-hidden rounded-lg align-top focus-ring",
         // eslint-disable-next-line design-system/tokens -- the image's own frame is its placeholder until it loads
         !loaded && "min-h-32 w-full animate-pulse bg-surface-sunken",
         fill && "w-full",
