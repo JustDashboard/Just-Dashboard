@@ -496,7 +496,10 @@ with path, key and an
 optional version (`StoreReferencePicker`, `components/deploy/secret-store-picker.tsx`), which makes the
 variable secret; a variable reading one draws the store's mark and name, linked here, and where in it the
 key is (`StoreReferenceLabel`). A first read that fails is one settled failure: the list's
-`ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
+`ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). The
+line under the page's facts names the projects whose next run cannot read a key; it keeps its place
+while the stores load and while none refuses, so the list never moves. Checked by
+`deploy-secret-stores.spec.ts` and, for the place, `design-system.spec.ts`. Settings → Runtime exposes memory,
 CPU and process limits, the restart policy, a Shutdown section (stop signal, grace and drain
 periods — `settings/shutdown.ts`) and the health-check editor. Its sheet and Build's release-task
 sheet keep the page-level save reminder beside *Done* at every width. Settings → Databases names
