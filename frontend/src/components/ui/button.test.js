@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test"
-import { buttonVariants, hitAreaClasses } from "./button"
+import { createElement as h } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { Button, buttonVariants, hitAreaClasses } from "./button"
+import { ButtonGroup } from "./button-group"
 import { cn } from "@/lib/utils"
 
 /**
@@ -68,39 +71,70 @@ test("a caller's height replaces the one height class, so the coarse step cannot
   expect(square).not.toContain("size-(--control-h)")
 })
 
-test("outline buttons carry Just Hub's hairline edge, control face, 8px corners and lit top catch", () => {
+test("what you press is a capsule at 32px and up, a small rectangle under it, round with one glyph", () => {
+  const corners = (size) =>
+    cn(buttonVariants({ size }))
+      .split(" ")
+      .filter((c) => c.startsWith("rounded"))
+  for (const size of SIZES)
+    expect(corners(size)).toEqual([size === "xs" ? "rounded-sm" : "rounded-full"])
+})
+
+test("a neutral button is a flat fill, with an edge only for who asks for contrast", () => {
   const classes = buttonVariants({ variant: "outline" }).split(" ")
   for (const token of [
-    "rounded-lg",
     "border",
-    "border-border",
-    "bg-control",
-    "shadow-edge",
-    "hover:border-border-strong",
-    "hover:bg-control-hover",
-    "active:bg-control-active",
+    "border-transparent",
+    "bg-fill",
+    "hover:bg-fill-hover",
+    "active:bg-fill-active",
+    "contrast-more:border-border",
+    // Clear unless the bar or command row it stands in sets the rim.
+    "shadow-rim",
   ]) {
     expect(classes).toContain(token)
   }
-  expect(buttonVariants({ variant: "outline", size: "xs" }).split(" ")).toContain("rounded-md")
-  expect(classes).not.toContain("border-control-edge")
-  expect(classes).not.toContain("border-transparent")
+  expect(classes).not.toContain("border-border")
+})
+
+test("the command and the danger face go deeper under the pointer, never lighter", () => {
+  expect(buttonVariants({ variant: "default" }).split(" ")).toContain("command-face")
+  const danger = buttonVariants({ variant: "destructive" }).split(" ")
+  expect(danger).toContain("bg-destructive-face")
+  expect(danger).toContain("active:bg-destructive-active")
+  expect(danger).not.toContain("hover:bg-destructive")
+})
+
+test("a press settles the button under a finger only, and not for who asked for no motion", () => {
+  const scale = buttonVariants()
+    .split(" ")
+    .filter((c) => c.includes("scale-"))
+  expect(scale).toEqual(["motion-safe:pointer-coarse:active:scale-97"])
 })
 
 test("quiet commands follow aria-pressed without switching button variants", () => {
   for (const variant of ["outline", "ghost"]) {
     const classes = buttonVariants({ variant }).split(" ")
-    expect(classes).toContain("aria-pressed:bg-accent")
-    expect(classes).toContain("aria-pressed:text-accent-foreground")
-    expect(classes).toContain("aria-pressed:active:bg-control-active")
+    // Laid over the face rather than in place of it, so a pressed grey button
+    // is lighter than the same button at rest.
+    expect(classes).toContain("aria-pressed:bg-[linear-gradient(var(--chosen)_0_0)]")
+    expect(classes).toContain("aria-pressed:text-foreground")
+    expect(classes).toContain("aria-pressed:forced-colors:bg-[Highlight]")
+    expect(classes).toContain("aria-pressed:forced-colors:text-[HighlightText]")
   }
   const ghost = buttonVariants({ variant: "ghost" }).split(" ")
-  expect(ghost).toContain("hover:bg-accent")
-  expect(ghost).toContain("active:bg-menu-hover")
-  expect(ghost).toContain("aria-[pressed=false]:hover:bg-menu-hover")
+  expect(ghost).toContain("hover:bg-fill")
+  expect(ghost).toContain("active:bg-fill-active")
+})
 
-  const outline = buttonVariants({ variant: "outline" }).split(" ")
-  expect(outline).not.toContain("aria-[pressed=false]:hover:bg-menu-hover")
+test("a button group squares the corners between its members and leaves the ends alone", () => {
+  const html = renderToStaticMarkup(
+    h(ButtonGroup, { "aria-label": "Run" }, h(Button, {}, "Run"), h(Button, { size: "icon" }, "v")),
+  )
+  expect(html).toContain('role="group"')
+  expect(html).toContain("[&amp;&gt;:not(:first-child)]:rounded-l-none")
+  expect(html).toContain("[&amp;&gt;:not(:last-child)]:rounded-r-none")
+  expect(html.match(/rounded-full/g)).toHaveLength(2)
 })
 
 test("no face hand-mixes an opacity step or keeps a dark: pair", () => {

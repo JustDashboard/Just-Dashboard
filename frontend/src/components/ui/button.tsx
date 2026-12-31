@@ -18,10 +18,12 @@ import { LoaderCircle } from "@/components/icons"
 const hitAreaClasses = "hit-area"
 
 // A pressed command already says so to assistive technology. Use the same
-// state to hold its face down, including IconAction and toolbar buttons, and
-// settle it on press so a click still reads while held.
+// state to hold its face down, including IconAction and toolbar buttons: the
+// chosen fill laid over whatever face it has, as a chosen segment lies on its
+// track, so a pressed grey button is lighter than a grey button at rest.
+// Forced colours drop every fill, so there it takes the system's selection.
 const pressed =
-  "aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:active:bg-control-active"
+  "aria-pressed:bg-[linear-gradient(var(--chosen)_0_0)] aria-pressed:text-foreground aria-pressed:forced-colors:bg-[Highlight] aria-pressed:forced-colors:text-[HighlightText] aria-pressed:forced-colors:forced-color-adjust-none"
 
 const buttonVariants = cva(
   // The label is the body size, the size of the field and the menu item beside
@@ -32,45 +34,37 @@ const buttonVariants = cva(
   // would survive a caller's `h-auto` and stand an inline text button 40px tall
   // on a phone. Each size sets `--control-h` and its coarse step; `h-*`,
   // `size-*` or `h-auto` from a caller replaces the one height class.
-  "inline-flex h-(--control-h) shrink-0 items-center justify-center gap-2 rounded-lg text-body font-medium whitespace-nowrap focus-ring transition-[background-color,border-color,color,box-shadow] duration-fast disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  //
+  // What you press is a capsule at 32px and up, a rounded rectangle under
+  // that, and round when it holds one glyph. Buttons that are one control
+  // stand in a `ButtonGroup`, which squares the corners between them.
+  //
+  // A press dims the face. Under a finger, which covers the face, the button
+  // also settles by 3%; the reduced-motion reader gets the dimming alone.
+  "inline-flex h-(--control-h) shrink-0 items-center justify-center gap-2 rounded-full text-body font-medium whitespace-nowrap focus-ring transition-[background-color,border-color,color,box-shadow,scale] duration-fast ease-snappy disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive motion-safe:pointer-coarse:active:scale-97 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
-      // A button is a control face on the page: its dark `--control` fill, a
-      // subtle white-alpha hairline border (`border-border`), and one lit pixel
-      // along its top inner edge (`shadow-edge`), as Just Hub draws every
-      // control. The lift it once carried — a gloss, a shine, a lip, a drop
-      // shadow and a one-pixel translate on press — stays gone: 553 controls
-      // all standing off the page is a page with no foreground.
-      //
-      // Feedback is colour, in two steps. Hover steps the face and edge up
-      // (`bg-control-hover`, `border-border-strong`); press settles the face
-      // past rest (`bg-control-active`), so the gesture still has a beginning
-      // and an end without anything moving. Ghost and link have no face to
-      // move, so they borrow the accent wash.
+      // A button is a flat face: no line, no lift and no glass. Hover steps
+      // the face up and a press takes it under rest. Ghost and link have no
+      // face at rest, so ghost borrows the wash and link its underline.
       variant: {
-        // The command face is the brand blue, not ink: the product's one
-        // pressable action wears its one colour, and the token carries the
-        // hover and press steps so no call site re-mixes an opacity pair.
-        default:
-          "bg-brand text-brand-foreground shadow-edge-brand hover:bg-brand-hover active:bg-brand-active",
-        //
-        // The danger face has the same three steps as opaque colours. At rest
-        // it is the red a sixth of the way to black, because white on the
-        // token itself is 3.8:1 and the label is 13px; hover lifts it to the
-        // token, press settles it past rest. The steps are tokens in
-        // globals.css (`--destructive-face`, `--destructive-active`).
+        // The page's one command, and the only blue face on it. The utility
+        // carries its own hover and press steps, which go deeper rather than
+        // lighter, so the white label keeps its contrast.
+        default: "command-face",
+        // The same three steps in red. White on the red ink itself is under
+        // 3:1, so the face starts from a deeper red and only goes deeper.
         destructive:
-          "bg-destructive-face text-destructive-foreground shadow-edge-danger hover:bg-destructive active:bg-destructive-active",
-        // Control fill, a subtle 9% white hairline (`border-border`) and the
-        // lit top inner catch (`shadow-edge`), stepping to `border-border-strong`
-        // and `bg-control-hover` under the pointer, as Just Hub draws it.
-        outline: `border border-border bg-control shadow-edge hover:border-border-strong hover:bg-control-hover hover:text-accent-foreground active:bg-control-active aria-pressed:border-border-strong ${pressed}`,
-        // Unpressed ghost toggles use the softer menu hover so hovering one
-        // stays distinct from its pressed `bg-accent` rest state on desktop.
-        ghost: `hover:bg-accent hover:text-accent-foreground active:bg-menu-hover aria-[pressed=false]:hover:bg-menu-hover ${pressed}`,
+          "bg-destructive-face text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--destructive-face),var(--destructive-active))] active:bg-destructive-active",
+        // Grey, for everything that is not the command. The line is there and
+        // clear, so forced colours draw an edge; a reader who asks for more
+        // contrast gets it in ink. The rim is the thin light edge of a control
+        // in a bar or a page's command row, whose parent sets `--control-rim`.
+        outline: `border border-transparent bg-fill shadow-rim hover:bg-fill-hover active:bg-fill-active contrast-more:border-border ${pressed}`,
+        ghost: `hover:bg-fill active:bg-fill-active ${pressed}`,
         // Press steps the ink down to the muted one rather than fading it:
         // text never takes an opacity.
-        link: "text-primary underline-offset-4 hover:underline active:text-muted-foreground",
+        link: "text-foreground underline-offset-4 hover:underline active:text-muted-foreground",
       },
       // One step per density, fine pointer then coarse (the control-size
       // table in the foundations). Dense and compact stay short under a finger
@@ -81,11 +75,11 @@ const buttonVariants = cva(
       size: {
         default:
           "px-4 py-2 [--control-h:2.25rem] has-[>svg]:px-3 pointer-coarse:[--control-h:2.75rem]",
-        xs: `gap-1 rounded-md px-2 text-xs [--control-h:1.5rem] has-[>svg]:px-1.5 pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
-        sm: `gap-1.5 rounded-lg px-3 [--control-h:2rem] has-[>svg]:px-2.5 pointer-coarse:[--control-h:2.5rem] [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,
-        lg: "rounded-lg px-6 [--control-h:2.5rem] has-[>svg]:px-4 pointer-coarse:[--control-h:3rem]",
+        xs: `gap-1 rounded-sm px-2 text-xs [--control-h:1.5rem] has-[>svg]:px-1.5 pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
+        sm: `gap-1.5 px-3 [--control-h:2rem] has-[>svg]:px-2.5 pointer-coarse:[--control-h:2.5rem] [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,
+        lg: "px-6 [--control-h:2.5rem] has-[>svg]:px-4 pointer-coarse:[--control-h:3rem]",
         icon: "size-(--control-h) [--control-h:2.25rem] pointer-coarse:[--control-h:2.75rem]",
-        "icon-xs": `size-(--control-h) rounded-md [--control-h:1.5rem] pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
+        "icon-xs": `size-(--control-h) [--control-h:1.5rem] pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
         "icon-sm": `size-(--control-h) [--control-h:2rem] pointer-coarse:[--control-h:2.5rem] [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,
         "icon-lg": "size-(--control-h) [--control-h:2.5rem] pointer-coarse:[--control-h:3rem]",
       },
