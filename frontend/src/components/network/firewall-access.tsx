@@ -11,6 +11,7 @@ import type {
   FirewallStatus,
 } from "@/lib/types"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { StaleNotice } from "@/components/stale"
 import { useBelow } from "@/lib/breakpoints"
@@ -233,30 +234,32 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
         {detection.length > 0 && (
           <section aria-label="Firewalls on this host" className="space-y-2">
             <p className="text-body font-medium">Firewalls on this host</p>
-            <ul className="divide-y divide-hairline rounded-lg border border-hairline">
-              {detection.map((d) => (
-                <li
-                  key={d.backend}
-                  className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2"
-                >
-                  <span className="w-24 shrink-0 font-id text-xs">{d.backend}</span>
-                  <Status
-                    tone={
-                      d.active === "active"
-                        ? "running"
-                        : d.active === "unknown"
-                          ? "unknown"
-                          : "stopped"
-                    }
-                    label={!d.installed ? "not installed" : d.active.replace("_", " ")}
-                  />
-                  {d.selected && <Tag className="text-brand">in charge</Tag>}
-                  <span className="min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
-                    {d.reason}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <Panel framed>
+              <RowList>
+                {detection.map((d) => (
+                  <li
+                    key={d.backend}
+                    className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-5 py-2.5"
+                  >
+                    <span className="w-24 shrink-0 font-id text-xs">{d.backend}</span>
+                    <Status
+                      tone={
+                        d.active === "active"
+                          ? "running"
+                          : d.active === "unknown"
+                            ? "unknown"
+                            : "stopped"
+                      }
+                      label={!d.installed ? "not installed" : d.active.replace("_", " ")}
+                    />
+                    {d.selected && <Tag>in charge</Tag>}
+                    <span className="min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
+                      {d.reason}
+                    </span>
+                  </li>
+                ))}
+              </RowList>
+            </Panel>
           </section>
         )}
         {families.length > 0 && (
@@ -298,24 +301,26 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
         {interfaces.length > 0 && (
           <section aria-label="Policy by interface" className="space-y-2">
             <p className="text-body font-medium">Policy by interface</p>
-            <ul className="divide-y divide-hairline rounded-lg border border-hairline">
-              {interfaces.map((i) => (
-                <li
-                  key={`${i.interface}:${i.zone}`}
-                  className="flex min-w-0 flex-wrap items-baseline gap-x-3 px-3 py-2 text-xs"
-                >
-                  <span className="font-id">{i.interface}</span>
-                  {i.zone && <span className="text-muted-foreground">zone {i.zone}</span>}
-                  <span>inbound {i.incoming || "—"}</span>
-                  <span className="numeric text-muted-foreground">
-                    {i.rules} rule{i.rules === 1 ? "" : "s"}
-                  </span>
-                  {i.reason && (
-                    <span className="basis-full text-hint text-muted-foreground">{i.reason}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <Panel framed>
+              <RowList>
+                {interfaces.map((i) => (
+                  <li
+                    key={`${i.interface}:${i.zone}`}
+                    className="flex min-w-0 flex-wrap items-baseline gap-x-3 px-5 py-2.5 text-xs"
+                  >
+                    <span className="font-id">{i.interface}</span>
+                    {i.zone && <span className="text-muted-foreground">zone {i.zone}</span>}
+                    <span>inbound {i.incoming || "—"}</span>
+                    <span className="numeric text-muted-foreground">
+                      {i.rules} rule{i.rules === 1 ? "" : "s"}
+                    </span>
+                    {i.reason && (
+                      <span className="basis-full text-hint text-muted-foreground">{i.reason}</span>
+                    )}
+                  </li>
+                ))}
+              </RowList>
+            </Panel>
           </section>
         )}
         {zones.length > 0 && (

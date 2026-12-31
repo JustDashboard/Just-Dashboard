@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types"
 import { Modal } from "@/components/modal"
 import { Disclosure, Field, FieldRow, FormSection } from "@/components/form"
+import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -519,23 +520,25 @@ function RouteForm({
 
 function PlanSummary({ plan }: { plan: NetworkRoutePlan }) {
   return (
-    <section aria-label="Plan" className="space-y-2 rounded-lg border border-hairline p-3">
-      <p className="flex flex-wrap items-center gap-2 text-body font-medium">
-        Plan
-        <Tag>{plan.replace ? "replaced in place" : "added, then the old one removed"}</Tag>
-      </p>
-      <ul className="space-y-1 text-xs">
-        {plan.changes.map((change) => (
-          <li key={change}>{change}</li>
-        ))}
-      </ul>
-      <ol className="space-y-1">
-        {plan.commands.map((command) => (
-          <li key={command}>
-            <code className="font-mono text-hint break-all text-muted-foreground">{command}</code>
-          </li>
-        ))}
-      </ol>
+    <section aria-label="Plan">
+      <Well plain className="space-y-2">
+        <p className="flex flex-wrap items-center gap-2 text-body font-medium">
+          Plan
+          <Tag>{plan.replace ? "replaced in place" : "added, then the old one removed"}</Tag>
+        </p>
+        <ul className="space-y-1 text-xs">
+          {plan.changes.map((change) => (
+            <li key={change}>{change}</li>
+          ))}
+        </ul>
+        <ol className="space-y-1">
+          {plan.commands.map((command) => (
+            <li key={command}>
+              <code className="font-mono text-hint break-all text-muted-foreground">{command}</code>
+            </li>
+          ))}
+        </ol>
+      </Well>
     </section>
   )
 }
@@ -929,7 +932,7 @@ function describeDecision(d: NetworkRouteDecision) {
 function RulePreviewSummary({ preview }: { preview: NetworkRulePreview }) {
   return (
     <section aria-label="Rule preview" className="space-y-3">
-      <div className="space-y-1 rounded-lg border border-hairline p-3 text-xs">
+      <Well plain className="space-y-1 text-xs">
         <p className="text-body font-medium">
           Priority <span className="numeric font-id">{preview.rule.priority}</span>
         </p>
@@ -945,14 +948,14 @@ function RulePreviewSummary({ preview }: { preview: NetworkRulePreview }) {
         {preview.shadows.map((relation) => (
           <p key={`over-${relation.priority}`}>Shadows: {relation.reason}.</p>
         ))}
-      </div>
+      </Well>
       {preview.refusal && (
         <Notice tone="danger" icon={Warning} title="The server would refuse this rule">
           {preview.refusal}
         </Notice>
       )}
       {preview.probe && (
-        <div className="space-y-1 rounded-lg border border-hairline p-3 text-xs">
+        <Well plain className="space-y-1 text-xs">
           <p className="text-body font-medium">Your packet</p>
           <p>
             <span className="text-muted-foreground">Kernel now: </span>
@@ -969,7 +972,7 @@ function RulePreviewSummary({ preview }: { preview: NetworkRulePreview }) {
             {describeDecision(preview.probe.with)}
           </p>
           <p className="text-muted-foreground">{AGREEMENT[preview.probe.agreement]}</p>
-        </div>
+        </Well>
       )}
       <RouteImpactList impact={preview.impact} title="What the rule would move" />
     </section>

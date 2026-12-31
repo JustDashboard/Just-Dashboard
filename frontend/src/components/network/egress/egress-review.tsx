@@ -50,7 +50,7 @@ export function EgressReview({
     />
   )
   return (
-    <div className="flex min-w-0 flex-col gap-4 text-body wrap-anywhere">
+    <div className="flex min-w-0 flex-col gap-6 text-body wrap-anywhere">
       <Notice
         tone={editing ? "warning" : "default"}
         title={`${group.name} · ${group.family === "inet6" ? "IPv6" : "IPv4"}`}
@@ -74,7 +74,7 @@ export function EgressReview({
           ))}
         </ul>
       </section>
-      <section className="space-y-2 border-t border-hairline pt-3">
+      <section className="space-y-2">
         {heading("traffic", "Traffic")}
         <p>{egressPolicySummary(policy)}.</p>
         <p>
@@ -91,7 +91,7 @@ export function EgressReview({
           Enabling adds your address if this group would carry it.
         </p>
       </section>
-      <section className="space-y-2 border-t border-hairline pt-3">
+      <section className="space-y-2">
         {heading("probes", "Probes")}
         <ul className="space-y-1">
           {group.probes.map((probe, i) => (
@@ -109,7 +109,7 @@ export function EgressReview({
           {t.latencyMillis} ms · loss threshold {t.lossPercent}% over {t.window} samples
         </p>
       </section>
-      <section className="space-y-2 border-t border-hairline pt-3">
+      <section className="space-y-2">
         {heading("recovery", "Recovery")}
         <p>
           Down after {t.failAfter} consecutive bad samples. Up after {t.recoverAfter} consecutive

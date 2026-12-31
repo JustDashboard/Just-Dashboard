@@ -15,6 +15,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -267,10 +268,11 @@ export function RoutesTable({
                   key={row.key}
                   data-routing-row="route"
                   data-selected={answers(row) ? "" : undefined}
-                  className={cn("h-11", answers(row) && "bg-wash-brand")}
+                  data-state={answers(row) ? "selected" : undefined}
+                  className="h-11"
                 >
                   <TableCell className="py-0">
-                    <RouteReading row={row} selected={selected(row)} lit={answers(row)} />
+                    <RouteReading row={row} selected={selected(row)} />
                   </TableCell>
                   <TableCell className="py-0">
                     <Via route={row.route} />
@@ -299,18 +301,22 @@ export function RoutesTable({
                 key={row.key}
                 data-routing-row="route"
                 data-selected={answers(row) ? "" : undefined}
-                className={cn(
-                  "flex h-16 min-w-0 items-center gap-x-3 px-4 text-xs",
-                  "@max-3xs/routing:grid @max-3xs/routing:h-auto @max-3xs/routing:grid-cols-main-end @max-3xs/routing:gap-2 @max-3xs/routing:p-2",
-                  answers(row) && "bg-wash-brand",
-                )}
+                className="flex h-16 min-w-0 px-2 text-xs @max-3xs/routing:h-auto"
               >
-                <RouteReading compact row={row} selected={selected(row)} lit={answers(row)} />
-                <div className="flex max-w-1/3 min-w-0 flex-col items-end gap-1 @max-3xs/routing:max-w-full @max-3xs/routing:items-start">
-                  <TableName table={row.table} />
-                  <Owner route={row.route} short />
+                <div
+                  className={cn(
+                    "flex min-w-0 flex-1 items-center gap-x-3 rounded-lg px-3",
+                    "@max-3xs/routing:grid @max-3xs/routing:grid-cols-main-end @max-3xs/routing:gap-2 @max-3xs/routing:px-0 @max-3xs/routing:py-2",
+                    answers(row) && rowChosen,
+                  )}
+                >
+                  <RouteReading compact row={row} selected={selected(row)} />
+                  <div className="flex max-w-1/3 min-w-0 flex-col items-end gap-1 @max-3xs/routing:max-w-full @max-3xs/routing:items-start">
+                    <TableName table={row.table} />
+                    <Owner route={row.route} short />
+                  </div>
+                  {verbs(row)}
                 </div>
-                {verbs(row)}
               </li>
             ))}
           </ul>
@@ -321,7 +327,7 @@ export function RoutesTable({
   )
 }
 
-type DestinationProps = { row: RouteRow; selected: boolean; lit: boolean; compact?: boolean }
+type DestinationProps = { row: RouteRow; selected: boolean; compact?: boolean }
 
 /** Even the widest table can clip an IPv6 prefix. Open the same full
  * reading from its destination as from both lines of a compact route. */
@@ -383,7 +389,7 @@ function RouteReading(props: DestinationProps) {
   )
 }
 
-function Destination({ row, selected, lit, compact }: DestinationProps) {
+function Destination({ row, selected, compact }: DestinationProps) {
   const route = row.route
   const term = "truncate underline decoration-dotted underline-offset-2"
   return (
@@ -395,7 +401,7 @@ function Destination({ row, selected, lit, compact }: DestinationProps) {
       )}
       {compact && <HopKind route={route} />}
       {route.family === "inet6" && <Tag>IPv6</Tag>}
-      {selected && <Tag className={lit ? "text-brand" : undefined}>selected</Tag>}
+      {selected && <Tag>selected</Tag>}
       {route.comment && (
         <span
           className="min-w-0 flex-1 truncate text-hint text-muted-foreground"
@@ -469,7 +475,7 @@ function Owner({ route, short }: { route: NetworkRoute; short?: boolean }) {
       {route.owner === "just-dashboard" && (
         <LogoGlyph small className="h-3.5 w-auto shrink-0 text-brand" />
       )}
-      <span className={cn("truncate", route.managed ? "text-brand" : "text-muted-foreground")}>
+      <span className={cn("truncate", !route.managed && "text-muted-foreground")}>
         {OWNER_WORD[route.owner]}
       </span>
       {!short && <span className="text-faint">· {route.protocol}</span>}
@@ -623,7 +629,8 @@ export function RulesTable({
                   key={ruleKey(rule)}
                   data-routing-row="rule"
                   data-answers={answer ? "" : undefined}
-                  className={cn("h-11", answer && "bg-wash-brand")}
+                  data-state={answer ? "selected" : undefined}
+                  className="h-11"
                 >
                   <TableCell className="numeric py-0 text-right font-id">{rule.priority}</TableCell>
                   <TableCell className="py-0">
@@ -632,7 +639,9 @@ export function RulesTable({
                   <TableCell className="py-0">
                     <Then rule={rule} table={table} answer={answer} />
                     {answer && (
-                      <span className="block truncate text-hint text-brand">{answer}</span>
+                      <span className="block truncate text-hint text-muted-foreground">
+                        {answer}
+                      </span>
                     )}
                   </TableCell>
                   <TableCell className="py-0">
@@ -650,27 +659,31 @@ export function RulesTable({
                 key={ruleKey(rule)}
                 data-routing-row="rule"
                 data-answers={answer ? "" : undefined}
-                className={cn(
-                  "grid h-14 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_auto_1.5rem] items-center gap-x-3 px-4 text-xs",
-                  "@max-3xs/routing:h-auto @max-3xs/routing:grid-cols-start-main-end @max-3xs/routing:gap-2 @max-3xs/routing:p-2",
-                  answer && "bg-wash-brand",
-                )}
+                className="flex h-14 min-w-0 px-2 text-xs @max-3xs/routing:h-auto"
               >
-                <span className="numeric text-right font-id">{rule.priority}</span>
-                <div className="min-w-0 space-y-1 @max-3xs/routing:col-span-2">
-                  <Matches rule={rule} />
-                  <Then rule={rule} table={table} answer={answer} />
-                </div>
-                <div className="flex flex-col items-end gap-1 @max-3xs/routing:col-span-2 @max-3xs/routing:min-h-9 @max-3xs/routing:items-start">
-                  <Whose rule={rule} />
-                  {answer && (
-                    <span className="text-hint text-brand">
-                      <span aria-hidden>{asked ? "Target" : "Your replies"}</span>
-                      <span className="sr-only">{answer}</span>
-                    </span>
+                <div
+                  className={cn(
+                    "grid min-w-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)_auto_1.5rem] items-center gap-x-3 rounded-lg px-3",
+                    "@max-3xs/routing:grid-cols-start-main-end @max-3xs/routing:gap-2 @max-3xs/routing:px-0 @max-3xs/routing:py-2",
+                    answer && rowChosen,
                   )}
+                >
+                  <span className="numeric text-right font-id">{rule.priority}</span>
+                  <div className="min-w-0 space-y-1 @max-3xs/routing:col-span-2">
+                    <Matches rule={rule} />
+                    <Then rule={rule} table={table} answer={answer} />
+                  </div>
+                  <div className="flex flex-col items-end gap-1 @max-3xs/routing:col-span-2 @max-3xs/routing:min-h-9 @max-3xs/routing:items-start">
+                    <Whose rule={rule} />
+                    {answer && (
+                      <span className="text-hint text-muted-foreground">
+                        <span aria-hidden>{asked ? "Target" : "Your replies"}</span>
+                        <span className="sr-only">{answer}</span>
+                      </span>
+                    )}
+                  </div>
+                  {verbs(rule)}
                 </div>
-                {verbs(rule)}
               </li>
             ))}
           </ul>
@@ -742,7 +755,7 @@ function Whose({ rule }: { rule: NetworkRule }) {
       {rule.owner === "just-dashboard" && (
         <LogoGlyph small className="h-3.5 w-auto shrink-0 text-brand" />
       )}
-      <span className={cn("truncate", rule.managed ? "text-brand" : "text-muted-foreground")}>
+      <span className={cn("truncate", !rule.managed && "text-muted-foreground")}>
         {rule.owner === "just-dashboard" ? "made here" : rule.owner}
       </span>
     </span>
@@ -767,7 +780,7 @@ export function TableWaiting({ kind, rows }: { kind: keyof typeof TABLES; rows: 
             <li
               key={i}
               className={cn(
-                "flex items-center gap-4 px-4",
+                "flex items-center gap-4 px-5",
                 wide ? "h-11" : kind === "routes" ? "h-16" : "h-14",
               )}
             >

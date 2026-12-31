@@ -8,6 +8,7 @@ import {
   type EgressGroup,
   type EgressView,
 } from "@/lib/network/egress"
+import { Panel, PanelBody } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Disclosure } from "@/components/form"
 import { CheckCircle, CrossCircle } from "@/components/icons"
@@ -130,41 +131,43 @@ export function EgressSimulationPanel({
 function Phases({ group }: { group: EgressGroup }) {
   const phases = egressPhaseSummary(group.lastSimulation!)
   return (
-    <div className="overflow-x-auto rounded-xl border">
-      <Table aria-label="Simulated phases">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Phase</TableHead>
-            <TableHead className="text-right">Samples</TableHead>
-            <TableHead>What the rules did</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {phases.map((p) => (
-            <TableRow key={p.name}>
-              <TableCell>
-                <span className="font-medium">{p.name}</span>
-                <div className="text-hint text-muted-foreground">{p.description}</div>
-              </TableCell>
-              <TableCell className="numeric text-right">{p.samples}</TableCell>
-              <TableCell className="text-body">
-                {p.switches.length === 0 ? (
-                  <span className="text-muted-foreground">
-                    No switch{p.holds ? ` · held ${p.holds} samples` : ""}
-                  </span>
-                ) : (
-                  p.switches.map((s) => (
-                    <div key={s.sample}>
-                      Sample {s.sample}: {s.action} to {egressNames(group, s.active)}
-                      <div className="text-hint text-muted-foreground">{s.reason}</div>
-                    </div>
-                  ))
-                )}
-              </TableCell>
+    <Panel framed>
+      <PanelBody flush>
+        <Table aria-label="Simulated phases">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Phase</TableHead>
+              <TableHead className="text-right">Samples</TableHead>
+              <TableHead>What the rules did</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          </TableHeader>
+          <TableBody>
+            {phases.map((p) => (
+              <TableRow key={p.name}>
+                <TableCell>
+                  <span className="font-medium">{p.name}</span>
+                  <div className="text-hint text-muted-foreground">{p.description}</div>
+                </TableCell>
+                <TableCell className="numeric text-right">{p.samples}</TableCell>
+                <TableCell className="text-body">
+                  {p.switches.length === 0 ? (
+                    <span className="text-muted-foreground">
+                      No switch{p.holds ? ` · held ${p.holds} samples` : ""}
+                    </span>
+                  ) : (
+                    p.switches.map((s) => (
+                      <div key={s.sample}>
+                        Sample {s.sample}: {s.action} to {egressNames(group, s.active)}
+                        <div className="text-hint text-muted-foreground">{s.reason}</div>
+                      </div>
+                    ))
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </PanelBody>
+    </Panel>
   )
 }

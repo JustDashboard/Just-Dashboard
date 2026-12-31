@@ -113,7 +113,7 @@ export function TargetField({
             aria-label="Filters, source and mark"
             className={cn(
               "@max-2xl/decision:min-h-11 @max-2xl/decision:w-auto! @max-2xl/decision:px-2",
-              set && "border-border-strong bg-accent",
+              set && "bg-chosen",
             )}
           >
             <SettingsSliders aria-hidden />

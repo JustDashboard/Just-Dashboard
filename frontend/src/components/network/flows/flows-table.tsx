@@ -8,6 +8,7 @@ import { ArrowRight, Download, Filter } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
 
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { ProductGlyph } from "@/components/product-logo"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -358,7 +359,7 @@ export function FlowsTable({
           <ul aria-label="Socket hours" className="divide-y divide-hairline @3xl/sockets:hidden">
             {loading &&
               [0, 1, 2].map((i) => (
-                <li key={i} aria-hidden className="flex h-20 items-center px-4">
+                <li key={i} aria-hidden className="flex h-20 items-center px-5">
                   <Skeleton className="h-3.5 w-2/3" />
                 </li>
               ))}
@@ -369,13 +370,16 @@ export function FlowsTable({
                 <li
                   key={key}
                   data-state={chosen ? "selected" : undefined}
-                  className="h-20 min-w-0 data-[state=selected]:bg-accent @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
+                  className="flex h-20 min-w-0 px-2 py-1 @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
                 >
                   <button
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => onSelect(key)}
-                    className="flex size-full min-w-0 flex-col justify-center gap-1 px-4 text-left focus-ring-inset @max-3xs/sockets:py-2"
+                    className={cn(
+                      "flex min-w-0 flex-1 flex-col justify-center gap-1 rounded-lg px-3 text-left focus-ring-inset @max-3xs/sockets:py-1",
+                      chosen && rowChosen,
+                    )}
                   >
                     <span className="flex w-full min-w-0 items-center gap-2 @max-3xs/sockets:flex-wrap @max-3xs/sockets:gap-y-0.5">
                       <OwnerGlyph row={row} />

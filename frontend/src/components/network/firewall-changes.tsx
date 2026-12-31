@@ -1,5 +1,6 @@
 "use client"
 
+import { RowList } from "@/components/row-list"
 import { Explain } from "@/components/explain"
 import { useRef, useState } from "react"
 import { get, post } from "@/lib/api"
@@ -43,7 +44,7 @@ function Request({ label, rule }: { label: string; rule: Record<string, unknown>
         {Object.entries(rule).map(([key, value]) => (
           <div key={key} className="contents">
             <dt className="text-muted-foreground">{key}</dt>
-            <dd className="font-mono break-all">
+            <dd className="font-id break-all">
               {typeof value === "string" ? value : JSON.stringify(value)}
             </dd>
           </div>
@@ -209,7 +210,7 @@ export function RuleHistory({ rule }: { rule: FirewallRule }) {
         </ol>
       )}
       {history.data && history.data.limits.length > 0 && (
-        <ul className="space-y-1 border-t border-hairline pt-3 text-hint text-muted-foreground">
+        <ul className="space-y-1 pt-1 text-hint text-muted-foreground">
           {history.data.limits.map((limit) => (
             <li key={limit}>{limit}</li>
           ))}
@@ -351,28 +352,30 @@ export function FirewallPlanTray({
         }
       />
       <PanelBody className="space-y-3">
-        <ol
-          className="divide-y divide-hairline rounded-lg border border-hairline"
-          aria-label="Staged changes"
-        >
-          {staged.map((change, index) => (
-            <li key={`${change.op}:${index}`} className="flex min-w-0 items-center gap-3 px-3 py-2">
-              <Tag tone={change.op === "delete" ? "danger" : "success"}>
-                {change.op === "delete" ? "remove" : "add"}
-              </Tag>
-              <span className="min-w-0 flex-1 font-id text-xs break-all">{change.label}</span>
-              <IconAction
-                size="icon-xs"
-                variant="ghost"
-                className="[&_svg:not([class*='size-'])]:size-3"
-                label={`Unstage ${change.label}`}
-                onClick={() => onUnstage(index)}
+        <Panel framed>
+          <RowList aria-label="Staged changes">
+            {staged.map((change, index) => (
+              <li
+                key={`${change.op}:${index}`}
+                className="flex min-w-0 items-center gap-3 px-5 py-2"
               >
-                <Trash aria-hidden />
-              </IconAction>
-            </li>
-          ))}
-        </ol>
+                <Tag tone={change.op === "delete" ? "danger" : "success"}>
+                  {change.op === "delete" ? "remove" : "add"}
+                </Tag>
+                <span className="min-w-0 flex-1 font-id text-xs break-all">{change.label}</span>
+                <IconAction
+                  size="icon-xs"
+                  variant="ghost"
+                  className="[&_svg:not([class*='size-'])]:size-3"
+                  label={`Unstage ${change.label}`}
+                  onClick={() => onUnstage(index)}
+                >
+                  <Trash aria-hidden />
+                </IconAction>
+              </li>
+            ))}
+          </RowList>
+        </Panel>
         {!current && (
           <p className="text-hint text-muted-foreground">
             Review the plan to see the order the server runs it in and which ways in it keeps.

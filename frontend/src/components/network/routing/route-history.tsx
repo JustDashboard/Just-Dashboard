@@ -164,7 +164,7 @@ function Change({ event }: { event: NetworkRouteEvent }) {
               : ""}
             {event.family === "inet6" ? " · IPv6" : ""}
           </span>
-          <span className={event.managed ? "text-brand" : undefined}>
+          <span className={event.managed ? "text-foreground" : undefined}>
             {event.managed ? "made here" : event.owner}
           </span>
         </p>
