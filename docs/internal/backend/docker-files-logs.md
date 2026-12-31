@@ -60,7 +60,7 @@ dropped by any event that could change a line of it (`changesListing`: a contain
 not `exec_*`, `top` and the like; an image's, since a listing names the tag that is on it now; a
 network's) and by any change this client makes, once the Engine has answered it. That second rule is
 the client's HTTP transport (`engine_transport.go`), so a new mutation is covered without being told to,
-and `FollowCompose` and `RunComposeRelease` drop it when the compose process ends. A listing
+and `FollowCompose`, `RunCompose` and `RunComposeRelease` drop it when the compose process ends. A listing
 that was out when either came answers its own readers and is not kept. Nor is one asked for within a second
 of a network's join or leave, a pause or an unpause (`settlesLate`): the daemon reports those before it
 writes the state its listings are read from. (An inspection waits for the container's lock, which the daemon

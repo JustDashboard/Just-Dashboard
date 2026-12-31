@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -326,6 +328,114 @@ func TestReadersThatArriveTogetherShareOneListing(t *testing.T) {
 	h.expect(t, 1, "and four after them")
 }
 
+// eventually asks until the answer is the wanted one, for what the event
+// stream has still to bring.
+func eventually(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !done(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("waited 10 s for %s", what)
+		}
+	}
+}
+
+// What the event log hears is what the caches live by: they keep once the
+// stream is connected, drop on an event, and stop when it ends.
+func TestTheEventLogKeepsAndDropsTheListing(t *testing.T) {
+	t.Parallel()
+	c, h := newListingHost(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	show := ReadToShow(ctx, true)
+	limits := func() (names string, memory int64) {
+		t.Helper()
+		list, err := c.ListContainers(show, false)
+		if err != nil || len(list) == 0 {
+			t.Fatalf("%d containers, %v", len(list), err)
+		}
+		for _, ct := range list {
+			names += ct.Name + " "
+		}
+		return names, list[0].MemoryLimit
+	}
+	// asks says whether a listing is asked of the Engine now.
+	asks := func() bool {
+		before := h.lists.Load()
+		limits()
+		return h.lists.Load() > before
+	}
+	c.NewEventLog(slog.New(slog.DiscardHandler)).Start(ctx)
+	<-h.following
+	eventually(t, "a listing to be kept", func() bool { return !asks() })
+
+	// An event: the kept listing and the container's inspection both go.
+	h.mu.Lock()
+	h.states["db"], h.memory = "exited", 64<<20
+	h.mu.Unlock()
+	if names, memory := limits(); names != "api db held " || memory != 0 {
+		t.Fatalf("before the event: %s with a limit of %d", names, memory)
+	}
+	for _, msg := range []events.Message{
+		{Type: events.ContainerEventType, Action: events.ActionDie, Actor: events.Actor{ID: "db"}},
+		{Type: events.ContainerEventType, Action: events.ActionUpdate, Actor: events.Actor{ID: "api"}},
+	} {
+		h.events <- msg
+	}
+	eventually(t, "the listing after the event", func() bool {
+		names, memory := limits()
+		return names == "api held " && memory == 64<<20
+	})
+	eventually(t, "it to be kept in turn", func() bool { return !asks() })
+
+	// The stream ends, and until it is back nothing is kept.
+	h.hangUp <- struct{}{}
+	eventually(t, "a listing with no stream", asks)
+	for range 3 {
+		if !asks() {
+			t.Fatal("a listing was kept with no event stream to drop it")
+		}
+	}
+	h.set("api", "exited")
+	<-h.following
+	eventually(t, "a listing to be kept again", func() bool { return !asks() })
+	if list, err := c.ListContainers(show, false); err != nil || len(list) != 1 || list[0].Name != "held" {
+		t.Fatalf("after the stream came back: %+v, %v", list, err)
+	}
+}
+
+// Neither cache trusts a stream in its first second, when the daemon has
+// answered it and may not have subscribed it, nor what was kept before it.
+func TestNothingIsKeptAcrossAConnection(t *testing.T) {
+	var listings listingCache
+	var inspections inspectCache
+	now := time.Now()
+	lists := 0
+	read := func(at time.Time) bool {
+		t.Helper()
+		_, ok := listings.read(t.Context(), at, func(context.Context) ([]container.Summary, error) { lists++; return nil, nil })
+		return ok
+	}
+	for round := 1; round <= 2; round++ {
+		listings.follow(true, now)
+		inspections.follow(true, now)
+		if early := now.Add(followingSettles - time.Millisecond); read(early) || inspections.begin("db", early) != nil {
+			t.Fatal("kept within a second of the stream connecting")
+		}
+		later := now.Add(followingSettles)
+		if _, kept := inspections.get("db", later); kept {
+			t.Fatal("an inspection outlived the stream it was kept under")
+		}
+		if !read(later) || !read(later) || lists != round {
+			t.Fatalf("connection %d: %d listings", round, lists)
+		}
+		inspections.keep("db", inspections.begin("db", later), later, container.InspectResponse{ContainerJSONBase: &container.ContainerJSONBase{ID: "db"}}, nil, nil)
+		if _, kept := inspections.get("db", later); !kept {
+			t.Fatal("an inspection was not kept")
+		}
+		now = later
+	}
+}
+
 // The daemon says a container joined or left a network, was paused or
 // unpaused, before its listings do. A listing asked for right then may be from
 // before it, and no later reader is to be given it.
@@ -370,6 +480,76 @@ func TestAListingRightAfterALateSettlingEventIsNotKept(t *testing.T) {
 		if before = lists; listings(now.Add(listingSettles)) != before {
 			t.Errorf("%s: nothing is kept a second after it", tc.msg.Action)
 		}
+	}
+}
+
+// An inventory that is out when something changes is for whoever was waiting
+// for it. A page that asks afterwards is not given it.
+func TestAnInventoryOvertakenByAChangeIsNotJoined(t *testing.T) {
+	c, h := newListingHost(t)
+	hears(c)
+	names := func() string {
+		list, err := c.sharedInventory(showing(t))
+		if err != nil {
+			return err.Error()
+		}
+		out := []string{}
+		for _, ct := range list {
+			if ct.State == "running" {
+				out = append(out, ct.Name)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	out, release := h.holdFirst()
+	first := make(chan string)
+	go func() { first <- names() }()
+	<-out
+	h.set("db", "exited")
+	c.heard(events.Message{Type: events.ContainerEventType, Action: events.ActionDie, Actor: events.Actor{ID: "db"}})
+	if got := names(); got != "api" {
+		t.Errorf("a page that asked after the change was given %q", got)
+	}
+	close(release)
+	if got := <-first; got != "api db" {
+		t.Fatalf("the page that asked before it was given %q", got)
+	}
+}
+
+// Compose changes containers in a process of its own, which the transport
+// never sees: the page drawn when it has ended is not drawn from before it.
+func TestComposeEndingDropsTheListing(t *testing.T) {
+	c, h := newListingHost(t)
+	hears(c)
+	dir := filepath.Join(t.TempDir(), "shop")
+	writeFiles(t, dir, map[string]string{"compose.yaml": "services: {}\n", "pins.yaml": "services: {}\n"})
+	fakeComposeBinary(t, "{}")
+	project := StackActionProject(&ComposeStack{Name: "shop", WorkingDir: dir})
+	quiet := func(LogLine) error { return nil }
+	show := ReadToShow(t.Context(), true)
+	for name, run := range map[string]func() error{
+		"the runner": func() error {
+			_, err := c.FollowCompose(t.Context(), project, ComposeUp, "", quiet)
+			return err
+		},
+		"a removal": func() error {
+			_, err := c.RunCompose(t.Context(), project, ComposeDown, "")
+			return err
+		},
+		"a release": func() error {
+			return c.RunComposeRelease(t.Context(), ComposeReleaseSpec{ProjectName: "shop", ProjectDirectory: dir,
+				Files: []string{"compose.yaml"}, OverrideFile: filepath.Join(dir, "pins.yaml")}, ComposeReleaseStop, 5, quiet)
+		},
+	} {
+		shownNames(t, c, show, true, nil)
+		before := h.lists.Load()
+		shownNames(t, c, show, true, nil)
+		h.expect(t, before, name+": kept before it")
+		if err := run(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		shownNames(t, c, show, true, nil)
+		h.expect(t, before+1, name+": after it ended")
 	}
 }
 
