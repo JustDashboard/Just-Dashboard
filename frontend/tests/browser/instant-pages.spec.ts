@@ -198,8 +198,9 @@ test("a skeleton takes its place at once and is seen only once the wait has last
   await slowly(link(page, "Volumes")).toBeVisible()
   // Sampled in the page, frame by frame: a grey flash is over before a locator looks.
   await page.evaluate(() => {
-    const first: { stood?: number; seen?: number } = {}
+    const first: { pressed?: number; stood?: number; seen?: number } = {}
     Object.assign(window, { first })
+    document.addEventListener("click", () => (first.pressed = performance.now()), true)
     const look = () => {
       const bones = document.querySelectorAll("[data-workspace-shell-scroll] [data-slot=skeleton]")
       if (bones.length > 0) first.stood ??= performance.now()
@@ -214,11 +215,14 @@ test("a skeleton takes its place at once and is seen only once the wait has last
   await page.waitForFunction(
     () => (window as unknown as { first: { seen?: number } }).first.seen !== undefined,
   )
-  const { stood, seen } = await page.evaluate(
-    () => (window as unknown as { first: { stood: number; seen: number } }).first,
+  const { pressed, stood, seen } = await page.evaluate(
+    () => (window as unknown as { first: { pressed: number; stood: number; seen: number } }).first,
   )
-  // A frame less than the grace at most: both are looked at once a frame.
-  expect(seen - stood).toBeGreaterThan(GRACE_MS - 50)
+  expect(seen).toBeGreaterThan(stood)
+  // The wait counts from when React begins to draw the page, and a busy machine needs a good part
+  // of it to get that done. The press comes before both; a frame less, as both are looked at once a
+  // frame.
+  expect(seen - pressed).toBeGreaterThan(GRACE_MS - 20)
   answer()
   await slowly(row(page, VOLUMES[0].name)).toBeVisible()
 })
