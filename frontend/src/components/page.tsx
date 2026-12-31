@@ -209,6 +209,7 @@ export function PageContext({
   back,
   eyebrow,
   title,
+  shown,
   actions,
   className,
 }: {
@@ -220,6 +221,8 @@ export function PageContext({
    */
   eyebrow?: React.ReactNode
   title: React.ReactNode
+  /** Draw the name at every width: nothing else on the page says it. */
+  shown?: boolean
   actions?: React.ReactNode
   className?: string
 }) {
@@ -232,7 +235,9 @@ export function PageContext({
 
   const name = (
     <>
-      <h1 className={cn("sr-only", PHONE_TITLE)}>{title}</h1>
+      <h1 className={shown ? "text-page font-bold wrap-anywhere" : cn("sr-only", PHONE_TITLE)}>
+        {title}
+      </h1>
       <TabHeading title={title} />
     </>
   )
@@ -308,7 +313,7 @@ export function PageState({
 }) {
   return (
     <Page>
-      <PageContext back={back} eyebrow={eyebrow} title={title} />
+      <PageContext back={back} eyebrow={eyebrow} title={title} shown={error !== undefined} />
       {error ? <ErrorState error={error} onRetry={onRetry} /> : (skeleton ?? <LoadingPanel />)}
     </Page>
   )

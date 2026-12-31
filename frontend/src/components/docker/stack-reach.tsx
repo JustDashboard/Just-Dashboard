@@ -4,7 +4,7 @@ import Link from "next/link"
 import { Box, Route, Warning } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { cn } from "@/lib/utils"
-import { GroupSection } from "@/components/docker/group-section"
+import { Section } from "@/components/section"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { RowLink } from "@/components/row-link"
 import { Status } from "@/components/status-dot"
@@ -141,7 +141,8 @@ function StackPortsTable({
   const skippable = routes.some((route) => route?.reach === "external" && route.vhost)
   return (
     <div className="@container/ports flex min-w-0 flex-col gap-3">
-      <GroupSection
+      <Section
+        grouped
         label="Ports"
         title={<Definition name="port">Ports</Definition>}
         count={ports.length}
@@ -260,7 +261,7 @@ function StackPortsTable({
             })}
           </TableBody>
         </Table>
-      </GroupSection>
+      </Section>
       {/* The two facts that change what an operator does, one line each with
           the reasoning on hover, as a container's Ports says them. */}
       {bypassed && (
@@ -300,7 +301,8 @@ function StackNetworksTable({
   onOpen: (service: string) => void
 }) {
   return (
-    <GroupSection
+    <Section
+      grouped
       label="Networks"
       className="@container/networks"
       title={<Definition name="network">Networks</Definition>}
@@ -348,6 +350,6 @@ function StackNetworksTable({
           ))}
         </TableBody>
       </Table>
-    </GroupSection>
+    </Section>
   )
 }

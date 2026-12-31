@@ -146,16 +146,8 @@ export function MapInspector({
       {/* In the foot, so it stays put while the inspector above it scrolls. */}
       {onMove && moving && (
         <div className="shrink-0 space-y-2 border-t border-hairline px-4 pt-2.5 pb-1">
-          <MoveBar name={moving} onMove={onMove} className={DOCKED_BAR} />
-          {onSize && (
-            <MoveBar
-              name={moving}
-              onMove={onSize}
-              verb="Size"
-              can={canSize}
-              className={DOCKED_BAR}
-            />
-          )}
+          <MoveBar name={moving} onMove={onMove} docked />
+          {onSize && <MoveBar name={moving} onMove={onSize} verb="Size" can={canSize} docked />}
         </div>
       )}
 
@@ -179,12 +171,6 @@ export function MapInspector({
     </aside>
   )
 }
-
-/**
- * The move bar floats as glass over a drawing. In the inspector, which is
- * docked and opaque, it is a plain row of the foot.
- */
-const DOCKED_BAR = "[&>.glass-bar]:p-0 [&>.glass-bar]:shadow-none [&>.glass-bar]:before:hidden"
 
 function Identity({
   mark,

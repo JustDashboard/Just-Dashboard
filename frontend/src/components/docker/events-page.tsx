@@ -30,7 +30,7 @@ import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { ListToolbar } from "@/components/toolbar"
 import { SearchInput } from "@/components/search-input"
-import { GroupSection } from "@/components/docker/group-section"
+import { Section } from "@/components/section"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -402,7 +402,8 @@ export function EventsPage() {
           <EmptyState {...quietReading(since, to, listening)} />
         ) : (
           <>
-            <GroupSection
+            <Section
+              grouped
               ref={timelineRef}
               label="Containers"
               title="Containers"
@@ -453,7 +454,7 @@ export function EventsPage() {
                   />
                 )}
               </PanelBody>
-            </GroupSection>
+            </Section>
 
             {/* The feed scrolls with the page, so only its rows need dividers. */}
             <Panel aria-label="Events" id="docker-events" tabIndex={-1} className="scroll-mt-4">

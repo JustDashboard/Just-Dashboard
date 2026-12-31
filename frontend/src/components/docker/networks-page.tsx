@@ -10,7 +10,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
-import { GroupSection } from "@/components/docker/group-section"
+import { Section } from "@/components/section"
 import { Panel, PanelBody, PanelFooter } from "@/components/panel"
 import { FilterChoices } from "@/components/filter-choices"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -471,7 +471,8 @@ export function Networks() {
 
         {list.data && (
           <>
-            <GroupSection
+            <Section
+              grouped
               ref={containersPanel}
               label="Containers"
               className="scroll-mt-4"
@@ -558,7 +559,7 @@ export function Networks() {
                 )}
                 <span>a network&apos;s name narrows the table to it</span>
               </PanelFooter>
-            </GroupSection>
+            </Section>
 
             <AttachDialog
               open={attachTo !== null}

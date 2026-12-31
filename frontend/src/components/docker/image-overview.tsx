@@ -25,7 +25,6 @@ import {
   verbHue,
 } from "@/components/docker/image-page-model"
 
-import { GroupSection } from "@/components/docker/group-section"
 import { ProductGlyph, hasProductLogo, hostProduct } from "@/components/product-logo"
 import { RankList } from "@/components/rank-list"
 import { Section } from "@/components/section"
@@ -270,7 +269,8 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
     )
   }
   return (
-    <GroupSection
+    <Section
+      grouped
       label="Containers made from it"
       slot="image-containers"
       title="Containers"
@@ -335,7 +335,7 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
           ))}
         </TableBody>
       </Table>
-    </GroupSection>
+    </Section>
   )
 }
 

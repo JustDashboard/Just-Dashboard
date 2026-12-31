@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { HUE } from "@/components/live-figure"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct, imageProduct } from "@/components/product-logo"
-import { GroupSection } from "@/components/docker/group-section"
+import { Section } from "@/components/section"
 import { PanelBody } from "@/components/panel"
 import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
@@ -96,7 +96,8 @@ export function ServicesPanel({
   const present = STATES.filter(({ value }) => counts[value] > 0)
   const chips = present.length > 1 || state !== ""
   return (
-    <GroupSection
+    <Section
+      grouped
       label="Services"
       title="Services"
       count={all}
@@ -158,7 +159,7 @@ export function ServicesPanel({
           <ServiceRows rows={readings} {...rows} />
         )}
       </PanelBody>
-    </GroupSection>
+    </Section>
   )
 }
 

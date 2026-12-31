@@ -161,9 +161,11 @@ export function NeedsAdmin({
 /**
  * "need" after a plural subject the caller names ("Server diagnostics"), and
  * "needs" after anything else. A subject is plural when its last word ends on
- * an s that is not a double s ("Access" stays one thing).
+ * an s that is not a double s ("Access" stays one thing). An act is one thing
+ * whatever it is done to ("Creating virtual machines").
  */
 export function needsVerb(what: string): "need" | "needs" {
+  if (/^\w+ing\s/i.test(what.trim())) return "needs"
   const last = what.trim().split(/\s+/).pop() ?? ""
   return /[^s]s$/i.test(last) && !/(ss|us|is)$/i.test(last) ? "need" : "needs"
 }
@@ -382,7 +384,7 @@ export function Notice({
       data-tone={tone}
       {...props}
       className={cn(
-        "min-w-0 space-y-1 border border-transparent wrap-anywhere",
+        "min-w-0 border border-transparent wrap-anywhere",
         grouped ? "rounded-lg px-3.5 py-2.5" : "rounded-group px-5 py-3.5",
         grouped && tone === "default" ? "bg-row-hover" : NOTICE_GROUND[tone],
         className,
@@ -391,18 +393,26 @@ export function Notice({
       <div
         className={cn(
           "min-w-0",
-          action && "flex flex-wrap items-center justify-between gap-x-3 gap-y-1",
+          action ? "flex flex-wrap items-center justify-between gap-x-3 gap-y-1" : "space-y-1",
         )}
       >
         <p className="min-w-0 text-body font-medium text-foreground">
           <MessageMark tone={tone} icon={icon} />
           {title}
         </p>
-        {action}
+        {/* On a phone what to press comes after what it is about. */}
+        {action && children ? <div className="max-w-full max-sm:order-last">{action}</div> : action}
+        {children && (
+          <div
+            className={cn(
+              "min-w-0 text-hint leading-relaxed text-muted-foreground",
+              action && "basis-full",
+            )}
+          >
+            {children}
+          </div>
+        )}
       </div>
-      {children && (
-        <div className="min-w-0 text-hint leading-relaxed text-muted-foreground">{children}</div>
-      )}
     </div>
   )
 }

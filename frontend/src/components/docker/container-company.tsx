@@ -9,7 +9,7 @@ import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
-import { GroupSection } from "@/components/docker/group-section"
+import { Section } from "@/components/section"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import {
@@ -91,7 +91,8 @@ export function ContainerCompany({
     `/docker/containers/${encodeURIComponent(id)}?tab=${encodeURIComponent(tab)}`
 
   return (
-    <GroupSection
+    <Section
+      grouped
       label="Containers beside it"
       className="animate-rise"
       eyebrow={company.kind === "stack" ? "Compose project" : "On its network"}
@@ -197,7 +198,7 @@ export function ContainerCompany({
           </TableBody>
         </Table>
       )}
-    </GroupSection>
+    </Section>
   )
 }
 
