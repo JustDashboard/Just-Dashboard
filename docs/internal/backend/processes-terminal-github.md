@@ -211,7 +211,9 @@ socket-activated service's port.
   that both pages share) stand until an entry of a folder in systemd's own `UnitPath` has another
   inode, size, time or mode, ten minutes at most: a unit enabled or masked in a shell shows at the
   next read. Where the folders cannot be looked in they stand thirty seconds, and enable, disable
-  and daemon-reload run here always drop them. Readings are best-effort: a `show` that fails leaves
+  and daemon-reload run here always drop them, with any reading that is out. One reading is out at a
+  time: whoever asks meanwhile waits for it as long as its own request does, then looks for itself, and
+  takes a failure as it is, so a systemd that hangs is not asked by every tab in turn. Readings are best-effort: a `show` that fails leaves
   the list without figures rather than failing it.
 - systemd grew `reset-failed` (`service.control`) and `POST /systemd/daemon-reload` (`system.admin`),
   and `GET /systemd/timers` joins `list-timers --all` (schedule) with `list-units --type=timer` (state)

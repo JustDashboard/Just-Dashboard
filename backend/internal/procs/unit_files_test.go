@@ -1,27 +1,33 @@
 package procs
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 // unitFolder stands a systemd whose one unit folder is the one returned, and
-// answers how many times its unit files have been listed.
+// answers how many times its unit files have been listed. Files beside the
+// folder steer the listing: it waits while <dir>.slow is there, fails where
+// <dir>.broken is, and has a.service enabled by <dir>.enabled too.
 func unitFolder(t *testing.T) (dir string, listed func() int) {
 	t.Helper()
 	bin, dir := t.TempDir(), t.TempDir()
 	log := filepath.Join(bin, "calls")
 	script := fmt.Sprintf(`#!/bin/sh
-echo "$1 $2" >> %[1]q
 case "$1" in
 show) echo %[2]q ;;
 list-unit-files)
 	state=disabled
-	[ -e %[2]q/multi-user.target.wants/a.service ] && state=enabled
+	[ -e %[2]q/multi-user.target.wants/a.service ] || [ -e %[2]q.enabled ] && state=enabled
+	echo "$1" >> %[1]q
+	while [ -e %[2]q.slow ]; do sleep 0.01; done
+	[ -e %[2]q.broken ] && exit 1
 	printf '[{"unit_file":"a.service","state":"%%s"},{"unit_file":"a.timer","state":"static"}]\n' "$state" ;;
 *) echo '[{"unit":"a.service","load":"loaded","active":"active","sub":"running","description":"A"}]' ;;
 esac
@@ -104,5 +110,123 @@ func TestUnitFilesWithoutFoldersStandForAWhile(t *testing.T) {
 	s.state.filesAt = time.Now().Add(-unitFilesFor)
 	if s.enabledStates(t.Context()); listed() != 2 {
 		t.Fatalf("%d listings", listed())
+	}
+}
+
+func put(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func eventually(t *testing.T, what string, is func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); !is(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("never " + what)
+		}
+	}
+}
+
+// A systemd that hangs keeps the pages waiting once, together: they are told
+// what the one reading came to, and one that is closed waits for nothing.
+func TestPagesWaitForAHangingSystemdTogether(t *testing.T) {
+	dir, listed := unitFolder(t)
+	put(t, dir+".slow")
+	put(t, dir+".broken")
+	s := NewSystemd()
+	answers := make(chan map[string]string, 6)
+	var asking sync.WaitGroup
+	for range cap(answers) {
+		asking.Add(1)
+		go func() {
+			asking.Done()
+			answers <- s.enabledStates(t.Context())
+		}()
+	}
+	asking.Wait()
+	eventually(t, "asked", func() bool { return listed() == 1 })
+
+	closing, leave := context.WithCancel(t.Context())
+	left := make(chan struct{})
+	go func() {
+		s.enabledStates(closing)
+		close(left)
+	}()
+	leave()
+	select {
+	case <-left:
+	case <-time.After(20 * time.Second):
+		t.Fatal("a page that was closed is still waiting")
+	}
+
+	time.Sleep(200 * time.Millisecond)
+	if err := os.Remove(dir + ".slow"); err != nil {
+		t.Fatal(err)
+	}
+	for range cap(answers) {
+		if states := <-answers; len(states) != 0 {
+			t.Fatalf("a listing that failed said %v", states)
+		}
+	}
+	if n := listed(); n != 1 {
+		t.Fatalf("%d pages had systemd asked %d times", cap(answers), n)
+	}
+	// It is not kept: the next page asks, and is answered.
+	if err := os.Remove(dir + ".broken"); err != nil {
+		t.Fatal(err)
+	}
+	if states := s.enabledStates(t.Context()); states["a.service"] != "disabled" {
+		t.Fatalf("after it failed: %v", states)
+	}
+}
+
+// Where the folders cannot say that a unit was enabled here while the states
+// were being read, that reading is neither kept nor given to who asks after.
+func TestAReadingOfUnitFilesAChangeOvertookIsNotKept(t *testing.T) {
+	dir, listed := unitFolder(t)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	remove := func(path string) {
+		t.Helper()
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := NewSystemd()
+	page := func() chan map[string]string {
+		states := make(chan map[string]string, 1)
+		go func() { states <- s.enabledStates(t.Context()) }()
+		return states
+	}
+	put(t, dir+".slow")
+	early := page()
+	eventually(t, "asked", func() bool { return listed() == 1 })
+	put(t, dir+".enabled")
+	s.forgetUnitFiles()
+	remove(dir + ".slow")
+	if states := <-early; states["a.service"] != "disabled" {
+		t.Fatalf("asked before it: %v", states)
+	}
+	if states := s.enabledStates(t.Context()); states["a.service"] != "enabled" {
+		t.Fatalf("kept: %v", states)
+	}
+
+	s.forgetUnitFiles()
+	put(t, dir+".slow")
+	early = page()
+	eventually(t, "asked", func() bool { return listed() == 3 })
+	remove(dir + ".enabled")
+	s.forgetUnitFiles()
+	late := page()
+	eventually(t, "asked beside the reading that is out", func() bool { return listed() == 4 })
+	remove(dir + ".slow")
+	if states := <-early; states["a.service"] != "enabled" {
+		t.Fatalf("asked before it: %v", states)
+	}
+	if states := <-late; states["a.service"] != "disabled" {
+		t.Fatalf("asked after it: %v", states)
 	}
 }

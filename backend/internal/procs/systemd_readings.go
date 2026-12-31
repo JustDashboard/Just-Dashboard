@@ -64,13 +64,14 @@ type readings struct {
 	history map[string][]UnitPoint
 	idle    map[string]idleRead
 	// files is what enabledStates read last, filesState what systemd's
-	// folders held then, and folders where those are. filesTurn is held while
-	// they are read, and mu is not.
+	// folders held then, and folders where those are. filesRun is the reading
+	// that is out, and filesGen counts the commands run here that change them.
 	files      map[string]string
 	filesAt    time.Time
 	filesState string
 	folders    []string
-	filesTurn  sync.Mutex
+	filesRun   *unitFilesRun
+	filesGen   uint64
 }
 
 type cpuSample struct {
