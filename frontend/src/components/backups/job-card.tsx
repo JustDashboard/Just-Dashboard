@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { get } from "@/lib/api"
 import { bytes, relativeTime } from "@/lib/format"
 import type { BackupJob, BackupRun } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceRow } from "@/components/choice-row"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -197,8 +198,10 @@ function contentWidth(card: Element) {
  * The last run's outcome, in its colour, beside the name. Exported for the
  * other surfaces that draw a backup job — a project's runtime, its database
  * settings — so the words and colours are this card's rather than a copy.
+ * `brief` leaves "backed up" to the green dot and a screen reader on a phone,
+ * for a row whose name would be cut to make room for it.
  */
-export function LastRun({ job }: { job: BackupJob }) {
+export function LastRun({ job, brief }: { job: BackupJob; brief?: boolean }) {
   if (job.imported) return <Status state="stopped" label="imported" />
   const paused = !job.enabled && job.schedule && <Status state="stopped" label="paused" />
   if (paused && (!job.lastRun || job.lastRun.status === "success")) return paused
@@ -211,9 +214,16 @@ export function LastRun({ job }: { job: BackupJob }) {
         tone={status === "failed" ? "danger" : undefined}
         live={status === "running"}
         label={
-          status === "running"
-            ? "running now"
-            : `${status === "success" ? "backed up" : "failed"} ${relativeTime(startedAt)}`
+          status === "running" ? (
+            "running now"
+          ) : status === "success" ? (
+            <>
+              <span className={cn(brief && "max-sm:sr-only")}>backed up </span>
+              {relativeTime(startedAt)}
+            </>
+          ) : (
+            `failed ${relativeTime(startedAt)}`
+          )
         }
       />
       {/* A paused schedule can still have a failed or active manual run. */}
