@@ -148,7 +148,7 @@ export const HOLD_AT_MOST_MS = 4000
  * lands taller than its skeleton, or lands as a block that was not there.
  *
  *     {day.data && <DayReadings day={day.data} />}
- *     <Hold until={!day.loading} />
+ *     <Hold until={!day.loading || day.data !== undefined} />
  *     <Panel>…</Panel>
  *
  * Its children are what stands there meanwhile, a skeleton, and go when it

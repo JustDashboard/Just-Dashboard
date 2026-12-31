@@ -9,7 +9,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
  * tenth of a second that usually takes, nothing needs to say so. This is for when it takes
  * longer: the shell says how old what is on screen is (`RememberedNotice`), and a confirmation
  * does not carry out something that was decided on a picture the server has not confirmed yet
- * (`useSettledPicture`).
+ * (`usePictureSettled`).
  */
 
 /** How long a page may stand on what it remembers before it says so. */

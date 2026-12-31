@@ -40,6 +40,8 @@ rules keep the figures where they are:
   a finger that lands or the focus that arrives fetches the page's code. The router keeps it for an
   hour (`staleTimes` in `next.config.ts`), so a page opened again asks the frontend's server for
   nothing. It is the names of a page's scripts, the same for every account; the readings are not in it.
+  The same listener asks for what the page reads first (`readAhead`,
+  [`patterns/data-flow.md`](patterns/data-flow.md#remembered-answers)).
   ESLint refuses `next/link` anywhere else.
 - **A time that runs draws its own words.** `useClock` and `ClockText` read one timer per pace for the
   whole page and draw again when the words change. `useNow` draws its component on every beat, so a
