@@ -1590,7 +1590,7 @@ test("large type keeps the session and tools controls separate before and after 
   const strip = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
   const toggle = strip.getByRole("button", { name: "Show the session tools" })
   const disconnect = strip.getByRole("link", { name: "Disconnect" })
-  for (const width of [1440, 1280]) {
+  for (const width of [1440, 1200]) {
     await page.setViewportSize({ width, height: 900 })
     // With the shell rail folded only the wider desk still has 40rem to
     // keep Computers beside the session. Both use a sheet for the tools.
