@@ -8,6 +8,7 @@ import type { HeadscaleView, TailscaleView } from "@/lib/types"
 import { ChoiceList } from "@/components/choice-row"
 
 import { IdentityHeader } from "@/components/identity-header"
+import { SECTION_IDENTITY } from "@/components/network/vpn/tunnel-identity"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { MissingThing } from "@/components/missing-thing"
 import { Notice } from "@/components/state"
@@ -114,6 +115,7 @@ export function TailscaleBlock({
       <IdentityHeader
         label="About this server on the tailnet"
         slot="tailnet-identity"
+        className={SECTION_IDENTITY}
         mark="tailscale"
         fallback={LockClosed}
         title={
@@ -203,6 +205,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
     <section ref={ref} aria-label="Headscale" className="flex min-w-0 flex-col gap-4">
       <IdentityHeader
         slot="headscale-identity"
+        className={SECTION_IDENTITY}
         mark="headscale"
         fallback={LockClosed}
         title="Headscale"
