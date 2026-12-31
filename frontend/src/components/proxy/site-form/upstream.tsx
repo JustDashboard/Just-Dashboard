@@ -152,7 +152,7 @@ const RETRY_CONDITIONS: { value: RetryCondition; label: string }[] = [
 const DEFAULT_RETRY: RetryCondition[] = ["error", "timeout"]
 
 /** A new pool starts from the single upstream it replaces, when that is a bare address. */
-export function poolFrom(upstream: string | undefined): SitePool {
+function poolFrom(upstream: string | undefined): SitePool {
   const match = /^(https?):\/\/([^/]+)$/.exec(upstream?.trim() ?? "")
   if (!match) return { servers: [{ address: "" }] }
   return { scheme: match[1] === "https" ? "https" : undefined, servers: [{ address: match[2] }] }
@@ -161,6 +161,33 @@ export function poolFrom(upstream: string | undefined): SitePool {
 /** Whole numbers only; empty is nginx's default. */
 function count(value: string): number | undefined {
   return Number(value) || undefined
+}
+
+/** Whether one server answers the site's requests or several share them. */
+export function ServerCount({
+  spec,
+  set,
+}: {
+  spec: SiteSpec
+  set: <K extends keyof SiteSpec>(key: K, value: SiteSpec[K]) => void
+}) {
+  return (
+    <Segments
+      activation="manual"
+      label="How many servers"
+      fill
+      scrollable
+      value={spec.pool ? "pool" : "one"}
+      options={[
+        { value: "one", label: "One server" },
+        { value: "pool", label: "Several servers" },
+      ]}
+      onChange={(v) => {
+        if (v === "pool" && !spec.pool) set("pool", poolFrom(spec.upstream))
+        if (v === "one") set("pool", undefined)
+      }}
+    />
+  )
 }
 
 /** Several servers sharing the site's requests, as one nginx upstream block. */
