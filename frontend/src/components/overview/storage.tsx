@@ -38,15 +38,14 @@ export function Filesystem({
       <div
         className={cn(
           "flex min-w-0 items-baseline justify-between gap-3",
-          inLine
-            ? "@max-[12rem]/mount:flex-col @max-[12rem]/mount:gap-1"
-            : "@max-3xs/mount:flex-col @max-3xs/mount:gap-1",
+          // The disk in the line keeps one row for as long as its words fit it.
+          inLine ? "flex-wrap gap-y-1" : "@max-3xs/mount:flex-col @max-3xs/mount:gap-1",
         )}
       >
         <span
           className={cn(
             "flex min-w-0 items-baseline gap-2",
-            !inLine && "@max-3xs/mount:max-w-full @max-3xs/mount:flex-wrap",
+            inLine ? "max-w-full" : "@max-3xs/mount:max-w-full @max-3xs/mount:flex-wrap",
           )}
         >
           <span className="truncate text-body font-medium">{mount.mountpoint}</span>

@@ -232,7 +232,7 @@ export function AlertsWatched<K extends string>({
   return (
     <Panel aria-label="What the rules watch">
       <PanelHeader title="What the rules watch" />
-      <ReadingLines data-slot="alerts-watched">
+      <ReadingLines reflow data-slot="alerts-watched">
         {kinds.areas.map((area) => (
           <AreaLine
             key={area.key}

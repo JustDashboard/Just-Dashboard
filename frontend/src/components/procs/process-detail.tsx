@@ -145,6 +145,7 @@ export function ProcessReadings({
       {/* On a phone the words reach the section's edge: memory on the GPU beside
           the swap needs all of it. */}
       <ReadingLines
+        reflow
         data-testid="process-readings"
         className="max-sm:[&_[data-slot=reading-line]]:pr-0"
       >

@@ -338,6 +338,27 @@ function SourcePicker({
 }
 
 /**
+ * What stands at the end of the pane's strip: the caller's commands, then
+ * Export. A view with no lines to export keeps Export's place, so the strip's
+ * segments stay under the pointer that moves from one to the next.
+ */
+function PaneActions({
+  commands,
+  children,
+}: {
+  commands?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <>
+      {commands}
+      {children ||
+        (!commands && <span aria-hidden className="size-8 shrink-0 pointer-coarse:size-10" />)}
+    </>
+  )
+}
+
+/**
  * A service's logs, on the service's own page.
  *
  * The logs page's reading of one source — Live, History, Insights, the
@@ -793,9 +814,8 @@ export function ServiceLogs(props: ServiceLogsProps) {
           facts={facts}
           windowLabel={onWindow ? props.window?.label : undefined}
           actions={
-            (props.actions || exportable) && (
-              <>
-                {props.actions}
+            (props.actions || !sheet) && (
+              <PaneActions commands={props.actions}>
                 {exportable && (
                   <ExportDialog
                     sourceId={sourceId}
@@ -806,7 +826,7 @@ export function ServiceLogs(props: ServiceLogsProps) {
                     compact
                   />
                 )}
-              </>
+              </PaneActions>
             )
           }
           source={{ ...source, rotated: source.rotated ?? false }}

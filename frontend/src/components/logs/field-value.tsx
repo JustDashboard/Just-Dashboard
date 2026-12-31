@@ -183,7 +183,8 @@ export function FieldValue({
       return (
         <span title={value} className={cn("flex min-w-0 items-center gap-1.5", className)}>
           <ProductGlyph id={product} />
-          <span className="truncate">{value}</span>
+          {/* The name gives the line its baseline, as an address does. */}
+          <span className="self-baseline truncate">{value}</span>
         </span>
       )
     }

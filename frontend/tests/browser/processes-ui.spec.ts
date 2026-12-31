@@ -1808,7 +1808,7 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
   await expect(readings).toHaveCount(4)
   await readings.first().scrollIntoViewIfNeeded()
   await expect(readings.first()).toContainText("45.6% of one core")
-  await expect(readings.nth(1)).toContainText("of the 300 MB")
+  await expect(readings.nth(1)).toContainText("of its 300 MB limit")
   await expect(readings.nth(3)).toContainText("Restarted 6 times")
   await expect(readings.locator("svg[role=img]")).toHaveCount(0)
   const picture = page.getByRole("group", { name: "Where it runs" })
