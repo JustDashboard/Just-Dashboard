@@ -64,6 +64,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
+import { Fact, FactLine } from "@/components/fact-line"
 import { VerbActions, type Verb } from "@/components/verbs"
 import {
   ScheduleBuilder,
@@ -80,6 +81,8 @@ import {
   RunStatus,
   humanize,
   isActiveRun,
+  MENU_ROW,
+  rowVerbs,
   runDurationSeconds,
   runTitle,
 } from "@/components/deploy/vocabulary"
@@ -388,7 +391,7 @@ export function Schedules({
         {schedules.loading && !schedules.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : schedules.error && !schedules.data ? (
-          <ErrorState error={schedules.error} onRetry={schedules.refresh} />
+          <ErrorState what="the schedules" error={schedules.error} onRetry={schedules.refresh} />
         ) : list.length === 0 ? (
           canAdmin ? (
             <div className="space-y-2">
@@ -703,6 +706,7 @@ function ScheduleCard({
   return (
     <ChoiceRow
       verb={`Open ${schedule.name}`}
+      className={MENU_ROW}
       index={index}
       onSelect={onOpen}
       busy={running}
@@ -713,10 +717,13 @@ function ScheduleCard({
         <span className={cn(!schedule.enabled && "text-muted-foreground")}>{schedule.name}</span>
       }
       description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          {describeCron(schedule.expression)} · {schedule.timezone} ·{" "}
-          <StepWords schedule={schedule} jobs={jobs} />
-        </span>
+        <FactLine>
+          <Fact>{describeCron(schedule.expression)}</Fact>
+          <Fact>{schedule.timezone}</Fact>
+          <Fact>
+            <StepWords schedule={schedule} jobs={jobs} />
+          </Fact>
+        </FactLine>
       }
       trailing={
         wide && (
@@ -730,7 +737,7 @@ function ScheduleCard({
         verbs && (
           <VerbActions
             dim
-            verbs={verbs(runs.data?.runs.length)}
+            verbs={rowVerbs(verbs(runs.data?.runs.length), wide)}
             menuLabel={`Actions for ${schedule.name}`}
           />
         )
@@ -839,7 +846,7 @@ function ScheduleTimeline({
       <span aria-hidden className="absolute top-2 h-7 w-px bg-brand" style={{ left: "48%" }} />
       <span
         aria-hidden
-        className="absolute top-9 -translate-x-1/2 text-micro text-brand"
+        className="absolute top-9 -translate-x-1/2 text-micro font-medium text-foreground"
         style={{ left: "48%" }}
       >
         now
@@ -868,11 +875,11 @@ function ScheduleTimeline({
             className="absolute top-3.5 flex -translate-x-1/2 flex-col items-center"
             style={{ left: `${at(when.getTime())}%` }}
           >
-            <span className="h-3 w-1.5 rounded-sm border border-border-strong bg-background" />
-            <span className="mt-1.5 text-micro leading-tight whitespace-nowrap text-muted-foreground">
+            <span className="h-3 w-1.5 rounded-sm border border-border-strong bg-[var(--panel-ground,var(--background))]" />
+            <span className="mt-1.5 text-micro whitespace-nowrap text-muted-foreground">
               {moment.day.split(" ")[0]}
             </span>
-            <span className="numeric text-micro leading-tight whitespace-nowrap text-foreground">
+            <span className="numeric text-micro whitespace-nowrap text-foreground">
               {moment.time}
             </span>
           </span>
@@ -949,9 +956,7 @@ function ScheduleRunsSheet({
           <div className="flex min-w-0 items-start gap-3">
             <ScheduleMark schedule={schedule} />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">
-                {describeCron(schedule.expression)}
-              </p>
+              <p className="text-title font-semibold">{describeCron(schedule.expression)}</p>
               <FormFacts>
                 <FormFact label="In">
                   {schedule.timezone}

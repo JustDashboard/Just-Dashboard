@@ -25,6 +25,7 @@ import {
   sourceProduct,
   type ReleaseNodeState,
 } from "@/components/deploy/vocabulary"
+import { Tile } from "@/components/tile"
 import { BranchChip, ShortSha } from "@/components/git/marks"
 import { CODE, ShellWords } from "@/components/code"
 import {
@@ -177,23 +178,20 @@ function PlanIdentity({ flow }: { flow: ConfigureFlow }) {
         )
       : undefined
   return (
-    <div
-      data-slot="plan-identity"
-      className="flex min-w-0 items-center gap-3 border-b border-hairline px-2 pb-4"
-    >
+    <div data-slot="plan-identity" className="flex min-w-0 items-center gap-3 px-2 pb-3">
       {/* A repository's project carries its forge in the tile's corner, the
           way `ProjectMark` does once it has a favicon: the framework is what
           it is, the forge is where it comes from. */}
       <span aria-hidden className="relative flex shrink-0">
         <WorkloadMark profile={flow.profile} product={product} />
         {hasProductLogo(forge) && forge !== product && (
-          <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background">
+          <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]">
             <ProductGlyph id={forge} className="size-2.5" />
           </span>
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-title font-semibold tracking-tight @max-3xs/plan:wrap-anywhere @max-3xs/plan:whitespace-normal">
+        <p className="truncate text-title font-semibold @max-3xs/plan:wrap-anywhere @max-3xs/plan:whitespace-normal">
           {flow.name.trim() || <span className="text-muted-foreground">Unnamed project</span>}
         </p>
         <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
@@ -218,7 +216,7 @@ function GroupHead({ label, position }: { label: string; position: Position }) {
           position === "here" && "text-foreground",
         )}
       >
-        {position === "done" && <Check className="size-3 text-brand" />}
+        {position === "done" && <Check className="size-3" />}
         {label}
       </span>
       <span
@@ -281,22 +279,18 @@ function PlanRowItem({
           {/* A source no product names keeps the chooser's glyph for its
               kind, on the same tile. */}
           {row.glyph === "source" && !row.product ? (
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background">
-              <SourceMark source={source} className="size-4 text-muted-foreground" />
-            </span>
+            <Tile size="sm">
+              <SourceMark source={source} />
+            </Tile>
           ) : (
             <ProductLogo
               id={row.product}
               size="sm"
               fallback={row.glyph === "source" ? Box : GLYPH[row.glyph]}
-              className={cn(
-                row.tone === "danger" && "border-rule-danger",
-                position === "here" && row.tone === "default" && "border-border-strong",
-              )}
             />
           )}
           {mark && (
-            <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background">
+            <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]">
               <StepMark state={mark} className="size-3 [&_svg]:size-3" />
             </span>
           )}

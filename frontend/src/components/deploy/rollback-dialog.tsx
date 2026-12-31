@@ -200,7 +200,7 @@ export function RollbackDialog({
                     selected={candidate.id === selected}
                     onClick={() => setSelected(candidate.id)}
                     className="min-h-0"
-                    logo={run && <RunActorMark run={run} remote={remote} />}
+                    logo={<RunActorMark run={run} remote={remote} />}
                     title={
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="numeric shrink-0">Release #{candidate.number}</span>
@@ -331,7 +331,7 @@ function ReleaseLine({
   const commit = runCommit(run)
   return (
     <div className="flex min-w-0 items-center gap-3">
-      {run && <RunActorMark run={run} remote={remote} />}
+      <RunActorMark run={run} remote={remote} />
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="flex min-w-0 items-baseline gap-2 text-body font-medium">
           <span className="numeric shrink-0">Release #{release.number}</span>

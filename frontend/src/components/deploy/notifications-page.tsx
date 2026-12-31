@@ -81,7 +81,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { latestAttempts, retryAttempt } from "@/components/alerts/delivery"
-import { ChannelGlyph, channelMark, mailProduct } from "@/components/deploy/vocabulary"
+import { ChannelGlyph, channelMark, hostOf, mailProduct } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { useBreakpoint } from "@/lib/breakpoints"
 
@@ -1147,7 +1147,7 @@ function FirstChannel({ onAdd }: { onAdd: (kind: NotificationChannelKind) => voi
       columns="compact"
       role="group"
       aria-label="Add a channel"
-      className="animate-rise gap-2"
+      className="animate-rise gap-2 max-sm:[&_.truncate]:whitespace-normal"
     >
       {KINDS.map((item) => (
         <ProductCard
@@ -1184,7 +1184,7 @@ function ChannelTile({
       {channel.kind === "email" && product && (
         <span
           aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]"
         >
           <Envelope className="size-2.5 text-muted-foreground" />
         </span>
@@ -1241,7 +1241,11 @@ function ChannelCard({
       description={
         <>
           {wide && `${eventLabel(channel.events)} · `}
-          <span className="font-id">{channel.target || channel.url}</span>
+          {/* Where it posts, by host: the whole address is in the channel's sheet,
+              and a long one took the events' place on the line. */}
+          <span className="font-id" title={channel.target || channel.url}>
+            {hostOf(channel.target || channel.url) ?? (channel.target || channel.url)}
+          </span>
           {channel.via && ` · via ${channel.via}`}
         </>
       }
@@ -1391,7 +1395,7 @@ function ChannelSheet({
           <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
             <ChannelTile channel={channel} size="md" />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">{kindTitle(channel.kind)}</p>
+              <p className="text-title font-semibold">{kindTitle(channel.kind)}</p>
               <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                 {channel.target || channel.url}
                 {channel.via && ` · via ${channel.via}`}
@@ -1546,7 +1550,9 @@ function KindPicker({
         columns="compact"
         mode="single"
         label="Deliver to"
-        className="gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1!"
+        // Two columns on a phone: a service's name takes a second line there
+        // rather than losing its end.
+        className="gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1! max-sm:[&_.truncate]:whitespace-normal"
       >
         {KINDS.map((item) => (
           <ProductCard

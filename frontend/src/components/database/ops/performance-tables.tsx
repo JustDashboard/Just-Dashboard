@@ -78,6 +78,7 @@ import {
 } from "@/components/database/ops/performance-words"
 import type { DbTableStat } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 import { capitalize } from "@/components/database/kit/figures"
 
@@ -252,9 +253,9 @@ export function TablesView() {
                   // it does not grow from row to row.
                   <p
                     data-slot="tables-split"
-                    className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-hint text-muted-foreground"
+                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground max-sm:w-full max-sm:pt-2 sm:ml-auto sm:justify-end"
                   >
-                    <span className="w-28 shrink-0">
+                    <span className="w-28 shrink-0 max-sm:w-full">
                       <SplitBar
                         label={split.map((part) => `${part.label} ${bytes(part.bytes)}`).join(", ")}
                         parts={split.map((part) => ({
@@ -434,12 +435,12 @@ export function TablesView() {
                     </TableBody>
                   </Table>
                 ) : (
-                  <ul className="divide-y divide-hairline border-y border-hairline">
+                  <CompactList>
                     {rows.map((table) => (
                       <li
                         key={objectParam(table.schema, table.table)}
                         data-list-row="table"
-                        className="space-y-1 py-2.5"
+                        className={cn(COMPACT_ROW, "space-y-1 py-2.5")}
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -469,7 +470,7 @@ export function TablesView() {
                         </p>
                       </li>
                     ))}
-                  </ul>
+                  </CompactList>
                 )}
               </PanelBody>
               <Notes notes={data.notes} />

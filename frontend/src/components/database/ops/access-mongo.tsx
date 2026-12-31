@@ -24,6 +24,7 @@ import { AccountMark, AccountName, SecretShown } from "@/components/database/ops
 import { QuietWord, TAGS_BESIDE_FROM, TagsUnder } from "@/components/database/ops/access-row"
 import type { MongoRoleRef, MongoUser, MongoUsers } from "@/components/database/ops/access-types"
 import { accountHref } from "@/components/database/ops/account-address"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
 import { useFocusTrail } from "@/hooks/use-focus-return"
@@ -455,9 +456,9 @@ function RolesView() {
                 )}
               </FormNote>
             ) : (
-              <ul className="divide-y divide-hairline">
+              <CompactList>
                 {custom.map((role) => (
-                  <li key={role.role} className="py-2">
+                  <li key={role.role} className={cn(COMPACT_ROW, "py-2")}>
                     <Disclosure
                       quiet
                       summary={<span className="font-id text-xs">{role.role}</span>}
@@ -488,7 +489,7 @@ function RolesView() {
                     </Disclosure>
                   </li>
                 ))}
-              </ul>
+              </CompactList>
             )}
           </div>
           <div className="space-y-1.5">
@@ -496,7 +497,7 @@ function RolesView() {
               Built in{" "}
               <span className="numeric font-normal text-muted-foreground">{builtin.length}</span>
             </p>
-            <p className={cn("flex flex-wrap gap-1.5")}>
+            <p className="flex flex-wrap gap-1.5">
               {builtin.map((role) => (
                 <Tag key={role.role} mono>
                   {role.role}

@@ -17,6 +17,7 @@ import { useSessionState } from "@/lib/view-state"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
+import { rowChosen } from "@/components/row-list"
 import { Pane, PaneFooter } from "@/components/panel"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { Spinner } from "@/components/loading"
@@ -264,7 +265,7 @@ export function KeyRail({
           <Button
             size="xs"
             variant={selected === undefined ? "default" : "outline"}
-            className="h-7"
+            className="h-7 pointer-coarse:rounded-full"
             onClick={onNew}
           >
             <Plus />
@@ -352,7 +353,7 @@ function PatternBox({ pattern, onApply }: { pattern: string; onApply: (next: str
       clearLabel="Clear the pattern"
       spellCheck={false}
       autoComplete="off"
-      className="font-mono sm:h-7"
+      className="font-id sm:h-7"
       containerClassName="flex-1 sm:w-auto"
     />
   )
@@ -379,7 +380,6 @@ function NoKeys({
     return (
       <EmptyState
         icon={Key}
-        className="border-0"
         title={`db${redis.db ?? ""} holds no keys`}
         description="Create the first one here, or pick another database above."
         action={
@@ -439,7 +439,7 @@ function TreeBody({
       onFocus={onFocus}
       role="group"
       aria-label="Keys by namespace"
-      className="min-h-0 flex-1 overflow-auto py-1"
+      className="min-h-0 flex-1 overflow-auto px-1.5 py-1"
     >
       {root.error && !level ? (
         <ErrorState retryable error={root.error} onRetry={root.reload} className="m-2" />
@@ -531,11 +531,11 @@ function LevelRows({
   )
 }
 
-const indent = (depth: number) => ({ paddingLeft: `${depth * 14 + 8}px` })
+const indent = (depth: number) => ({ paddingLeft: `${depth * 14 + 6}px` })
 
 const ROW = cn(
   RAIL_ROW,
-  "flex w-full min-w-0 items-center gap-1.5 pr-2 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover",
+  "flex w-full min-w-0 items-center gap-1.5 rounded-lg pr-1.5 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover",
 )
 
 function FolderRow({
@@ -621,14 +621,14 @@ function FolderRow({
             // A pointer's shortcut: from the keyboard the row itself does it.
             tabIndex={-1}
             label={`List the keys of ${name}`}
-            className="mr-1 size-6 pointer-coarse:size-11"
+            className="size-6 pointer-coarse:size-11"
             onClick={() => onNarrow(listable)}
           >
             <Filter />
           </IconAction>
         ) : (
           // The control's column, kept: every count of the tree ends on one edge.
-          <span className="mr-1 size-6 shrink-0 pointer-coarse:size-11" />
+          <span className="size-6 shrink-0 pointer-coarse:size-11" />
         )}
       </div>
       {isOpen &&
@@ -691,11 +691,7 @@ function KeyRow({
       title={entry.ttl >= 0 ? `${label} — expires in ${ttlWord(entry.ttl)}` : label}
       onClick={() => onOpen(entry.key)}
       style={indent(depth)}
-      className={cn(
-        ROW,
-        tree && "pr-9 pointer-coarse:pr-14",
-        current && "bg-accent hover:bg-accent",
-      )}
+      className={cn(ROW, tree && "pr-7.5 pointer-coarse:pr-12.5", current && rowChosen)}
     >
       {/* The chevron's width, so a key's mark sits under its namespace's name. */}
       {depth > 0 && <span className="w-3 shrink-0" />}
@@ -785,7 +781,7 @@ function ListBody({
       aria-label="Keys"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto">
+      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-1.5">
         {list.error && !list.state ? (
           <ErrorState retryable error={list.error} onRetry={list.reload} className="m-2" />
         ) : !list.state ? (

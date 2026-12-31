@@ -36,13 +36,14 @@ import type {
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
 import { IdentityHeader } from "@/components/identity-header"
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { Hold, Sweep } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Modal } from "@/components/modal"
 import { SidePanel } from "@/components/side-panel"
+import { TILE } from "@/components/tile"
 import { Tag } from "@/components/tag"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
@@ -77,6 +78,7 @@ import {
   GitHubAppPanel,
   projectsUsing,
 } from "@/components/deploy/github-app-card"
+import { MENU_ROW, rowVerbs } from "@/components/deploy/vocabulary"
 import { SourceBranch } from "@/components/git/glyphs"
 import { ProjectMark } from "@/components/project-mark"
 import { useGitHubApp } from "@/hooks/use-github"
@@ -309,10 +311,7 @@ function CredentialMark({
   return (
     <span className="relative flex shrink-0">
       {credential.kind === "github_app" && installation ? (
-        <AccountFace
-          account={installation.account}
-          className="size-8 rounded-lg border border-hairline"
-        />
+        <AccountFace account={installation.account} className={TILE.sm} />
       ) : (
         <ProductLogo
           id={credentialProduct(credential)}
@@ -323,7 +322,7 @@ function CredentialMark({
       {badge && (
         <span
           aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]"
         >
           {badge}
         </span>
@@ -807,7 +806,7 @@ function CredentialCard({
       <Tag>{KIND_LABEL[credential.kind]}</Tag>
     )
   const shown = projects.slice(0, 3)
-  const phoneMarks = !wide && shown.length > 2
+  const phoneMarks = !wide && shown.length > 1
   const usage = usageLabel(projectsUsing(credential), reportsFor(credential))
   const lastUsed = (
     <span className={cn("shrink-0", !credential.lastUsedAt && "text-warning")}>
@@ -879,24 +878,17 @@ function CredentialCard({
       disabled={!onEdit}
       busy={probing}
       description={
-        <span className="flex min-w-0 flex-wrap items-center gap-1">
+        <FactLine>
           {where ? (
-            <span className="min-w-0 font-id wrap-anywhere whitespace-normal" title={where}>
+            <Fact mono title={where} className="wrap-anywhere whitespace-normal">
               {where}
-            </span>
+            </Fact>
           ) : (
-            !wide && "No host"
+            !wide && <Fact>No host</Fact>
           )}
-          {wide && (
-            <>
-              <span className="shrink-0">
-                {where && "· "}
-                {usage} ·
-              </span>
-              {lastUsed}
-            </>
-          )}
-        </span>
+          {wide && <Fact>{usage}</Fact>}
+          {wide && <Fact>{lastUsed}</Fact>}
+        </FactLine>
       }
       trailing={
         wide && (
@@ -910,7 +902,14 @@ function CredentialCard({
           </span>
         )
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${credential.name}`} />}
+      actions={
+        <VerbActions
+          dim
+          verbs={rowVerbs(verbs, wide)}
+          menuLabel={`Actions for ${credential.name}`}
+        />
+      }
+      className={MENU_ROW}
     >
       {!wide && (
         <div className="space-y-2 text-hint text-muted-foreground">

@@ -81,7 +81,7 @@ export function OutputLines({
       ) : lines.length === 0 ? (
         <p className="text-hint text-muted-foreground">{empty}</p>
       ) : (
-        <div className="max-h-64 overflow-auto rounded-lg border border-hairline bg-surface-sunken py-1 font-mono text-xs leading-relaxed">
+        <div className="max-h-64 overflow-auto rounded-lg bg-surface-sunken py-1 font-mono text-xs leading-relaxed">
           {lines.map((line, i) => (
             <LogRow
               key={i}

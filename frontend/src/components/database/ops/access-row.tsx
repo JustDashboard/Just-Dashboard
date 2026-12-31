@@ -12,13 +12,15 @@ export const TAGS_BESIDE_FROM = 640
  * narrow to hold it beside: a phone's card.
  *
  * At large text sizes the session count can take the whole reserved line.
- * Let the tags wrap below it while keeping the count first.
+ * Let the tags wrap below it while keeping the count first. On the narrowest
+ * phone the tags stand closer, so the connection's own administrator still
+ * says both beside its sessions.
  */
 export function TagsUnder({ children }: { children: React.ReactNode }) {
   return (
     <span
       data-slot="account-tags"
-      className="flex h-[1.125rem] min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 overflow-hidden whitespace-nowrap @max-3xs/choice:h-auto"
+      className="flex h-[1.125rem] min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 overflow-hidden whitespace-nowrap @max-xs/choice:gap-x-1 @max-3xs/choice:h-auto @max-xs/choice:[&_[data-slot=tag]]:px-1"
     >
       {children}
     </span>

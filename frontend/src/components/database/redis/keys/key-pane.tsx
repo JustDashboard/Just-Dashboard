@@ -219,7 +219,6 @@ export function KeyPane({
       <Blank>
         <EmptyState
           mark={<EngineMark engine={engine} />}
-          className="border-0"
           title="This key is gone"
           description={
             <>
@@ -386,7 +385,7 @@ export function KeyPane({
       ) : (
         <EmptyState
           mark={<EngineMark engine={engine} />}
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title={`${read.type} is a module's own type`}
           description="The dashboard has no reader for it. Its module's commands read it from the Console."
           action={

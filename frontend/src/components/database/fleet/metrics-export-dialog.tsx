@@ -17,7 +17,7 @@ import { Well } from "@/components/panel"
 import { ErrorState } from "@/components/state"
 import { CopyButton } from "@/components/copy"
 import { CredentialValue } from "@/components/credential-value"
-import { useDiscardGuard } from "@/components/discard-guard"
+import { DIALOG_ACTION, useDiscardGuard } from "@/components/discard-guard"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -150,7 +150,7 @@ function MetricsExportDialog({
         description="Scrape the recorded database metrics with Prometheus, and choose how long they are kept."
         footer={
           guard.footer ?? (
-            <Button disabled={minting || saving} onClick={onClose}>
+            <Button className={DIALOG_ACTION} disabled={minting || saving} onClick={onClose}>
               Done
             </Button>
           )

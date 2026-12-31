@@ -3,6 +3,7 @@
 import { Connection } from "@/components/icons"
 import { LogoGlyph } from "@/components/logo"
 import { ProductGlyph, ProductLogo, hasProductLogo } from "@/components/product-logo"
+import { Tile } from "@/components/tile"
 import { WireMark } from "@/components/wire/wire"
 import { ProjectFavicon, ProjectMarkOf } from "@/components/project-mark"
 
@@ -35,12 +36,9 @@ export function DbClientMark({
   if (size === "tile") {
     if (self) {
       return (
-        <span
-          aria-hidden
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-brand"
-        >
-          <LogoGlyph small className="size-4" />
-        </span>
+        <Tile size="sm" aria-hidden className="text-brand">
+          <LogoGlyph small />
+        </Tile>
       )
     }
     return (

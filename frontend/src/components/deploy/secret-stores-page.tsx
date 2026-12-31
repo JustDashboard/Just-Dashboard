@@ -16,7 +16,7 @@ import type {
   SecretStoreTest,
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { TextLink } from "@/components/inline-link"
 import { Panel, PanelBody } from "@/components/panel"
@@ -284,7 +284,9 @@ export function SecretStoresPage() {
             label="About secret stores"
             // Reserve the warning's first line and gap while loading and
             // when healthy. Additional names can still wrap below it.
-            className={heldBack.length > 0 ? "border-transparent pb-0" : "pb-6"}
+            className={
+              heldBack.length > 0 ? "border-transparent pb-0" : failed ? undefined : "pb-6"
+            }
             title="Secret stores"
             fallback={LockClosed}
             loading={stores.loading}
@@ -297,7 +299,7 @@ export function SecretStoresPage() {
                   {variables > 0 && <Fact>{plural(variables, "variable")}</Fact>}
                 </>
               ) : failed ? (
-                "Unavailable"
+                <Fact className="text-warning">Secret stores unavailable</Fact>
               ) : undefined
             }
             command={
@@ -329,7 +331,7 @@ export function SecretStoresPage() {
             </p>
           )}
         </header>
-        <PanelBody ref={column}>
+        <PanelBody ref={column} className="group-data-[plain]/panel:pt-5">
           {list && (
             <Stale
               form="strip"
@@ -489,7 +491,6 @@ function StoreRow({
     // Shown as typed.
   }
   const where = storeWhere(store)
-  const access = store.allowPreviews ? " · previews too" : ""
   const state = <StoreStatus store={store} />
   return (
     <ChoiceRow
@@ -504,10 +505,13 @@ function StoreRow({
       disabled={!onEdit}
       description={
         <>
-          <span className="font-id" title={endpoint}>
+          <span
+            className={cn("font-id", !wide && "wrap-anywhere whitespace-normal")}
+            title={endpoint}
+          >
             {host}
           </span>
-          {wide && ` · ${where}${access}`}
+          {wide && ` · ${where}${store.allowPreviews ? " · previews too" : ""}`}
         </>
       }
       trailing={
@@ -528,10 +532,10 @@ function StoreRow({
     >
       {!wide && (
         <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
-          <span className="flex min-w-0 whitespace-nowrap">
-            <span className="truncate">{where}</span>
-            {access}
-          </span>
+          <FactLine>
+            <Fact>{where}</Fact>
+            {store.allowPreviews && <Fact>previews too</Fact>}
+          </FactLine>
           {/* Leave both press boxes clear of the menu when the count wraps. */}
           <div className="flex items-center justify-between gap-3 @max-3xs/choice:flex-wrap">
             {state}
@@ -588,7 +592,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
               {previous.message}
             </p>
           )}
-          <div className="space-y-1 border-t border-hairline pt-3 wrap-anywhere text-muted-foreground">
+          <div className="space-y-1 wrap-anywhere text-muted-foreground">
             <p className="font-id">{store.endpoint || store.address}</p>
             <p>{storeWhere(store)}</p>
             <p>{store.allowPreviews ? "Previews allowed" : "Previews blocked"}</p>

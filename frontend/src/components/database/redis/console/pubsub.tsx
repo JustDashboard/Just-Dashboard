@@ -105,7 +105,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
               spellCheck={false}
               autoComplete="off"
               onChange={(event) => setFilter(event.target.value)}
-              className="h-7 px-2 font-mono text-xs sm:h-7 sm:text-xs"
+              className="h-7 px-2 text-xs sm:h-7 sm:text-xs"
             />
           </div>
           <div className="min-h-24 overflow-auto @max-4xl/pubsub:max-h-36 @4xl/pubsub:min-h-0 @4xl/pubsub:flex-1">
@@ -126,7 +126,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
                   : "."}
               </EmptyNote>
             ) : (
-              <ul className="py-1">
+              <ul className="px-1.5 py-1">
                 {channels.data.channels.map((entry) => {
                   const name = bytesLabel(entry.name)
                   return (
@@ -140,7 +140,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
                           setChannel(name)
                           setPublishing(true)
                         }}
-                        className="h-7 w-full min-w-0 rounded-none px-3 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
+                        className="h-7 w-full min-w-0 rounded-lg px-1.5 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
                       >
                         <span className="min-w-0 flex-1 truncate font-id">{name}</span>
                         <span className="numeric shrink-0 text-hint text-muted-foreground">
@@ -151,7 +151,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
                   )
                 })}
                 {channels.data.channelsOmitted ? (
-                  <li className="px-3 py-1 text-hint text-muted-foreground">
+                  <li className="px-1.5 py-1 text-hint text-muted-foreground">
                     {channels.data.channelsOmitted.toLocaleString()} more — narrow the pattern
                   </li>
                 ) : null}

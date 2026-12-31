@@ -15,6 +15,7 @@ import type {
   WorkloadProfile,
 } from "@/lib/types"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Disclosure, Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
 import { ProductGlyph, imageProduct, portProduct } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
@@ -1612,19 +1613,25 @@ function ListenLine({
   const hostNetwork = Boolean(runtime.hostNetwork)
   const hostKind = hostNetwork ? "host" : port === 0 ? "none" : hostPort > 0 ? "fixed" : "leased"
   return (
-    <span className="block">
-      {domain ? (
-        <span className="font-id">
-          {domain.hostname}
-          {domains.length > 1 && <span className="font-sans"> and {domains.length - 1} more</span>}
-        </span>
-      ) : (
-        <TextLink href={`/deploy/${projectId}/settings/domains`} className="hover:text-foreground">
-          No domain
-        </TextLink>
-      )}
-      {" · "}
-      <span key={hostKind} className="inline-block animate-rise">
+    <FactLine>
+      <Fact>
+        {domain ? (
+          <span className="font-id">
+            {domain.hostname}
+            {domains.length > 1 && (
+              <span className="font-sans"> and {domains.length - 1} more</span>
+            )}
+          </span>
+        ) : (
+          <TextLink
+            href={`/deploy/${projectId}/settings/domains`}
+            className="hover:text-foreground"
+          >
+            No domain
+          </TextLink>
+        )}
+      </Fact>
+      <Fact key={hostKind} className="animate-rise">
         {hostNetwork ? (
           <>
             host network, <span className="font-id">:{port || "any"}</span> on the server
@@ -1642,17 +1649,16 @@ function ListenLine({
             to <span className="font-id">:{port}</span>
           </>
         )}
-      </span>
+      </Fact>
       {exposed && (
-        <span key="anywhere" className="inline-block animate-rise text-warning">
-          {" · "}
+        <Fact key="anywhere" className="animate-rise text-warning">
           <span className="font-id">
             {bind}:{hostPort}
           </span>{" "}
           answers any address, past the proxy
-        </span>
+        </Fact>
       )}
-    </span>
+    </FactLine>
   )
 }
 

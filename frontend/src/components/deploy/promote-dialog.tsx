@@ -220,7 +220,12 @@ export function PromoteDialog({
           {releases.loading && !releases.data ? (
             <Skeleton className="h-16 w-full" />
           ) : releases.error && !releases.data ? (
-            <ErrorState error={releases.error} onRetry={releases.refresh} retryable />
+            <ErrorState
+              what="the releases"
+              error={releases.error}
+              onRetry={releases.refresh}
+              retryable
+            />
           ) : eligible.length === 0 ? (
             <p className="py-6 text-center text-body text-muted-foreground">
               Staging has no release to promote yet. Deploy staging first.
@@ -237,7 +242,7 @@ export function PromoteDialog({
                     selected={release.id === chosen}
                     onClick={() => setSelected(release.id)}
                     className="min-h-0"
-                    logo={run && <RunActorMark run={run} remote={remote} />}
+                    logo={<RunActorMark run={run} remote={remote} />}
                     title={
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="numeric shrink-0">Release #{release.number}</span>
@@ -353,7 +358,7 @@ function PromotionReview({
 
       <div className="space-y-2">
         <div className="flex min-w-0 items-center gap-3">
-          {run && <RunActorMark run={run} />}
+          <RunActorMark run={run} />
           <div className="min-w-0 flex-1 space-y-0.5">
             <p className="flex min-w-0 items-baseline gap-2 text-body font-medium">
               <span className="numeric shrink-0">

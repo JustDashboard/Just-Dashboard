@@ -237,7 +237,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         <ViewTabs
           mode="buttons"
           label="How the document is read"
-          className="-ml-3 self-stretch"
+          className="self-stretch"
           value={view}
           onValueChange={setView}
           views={[
@@ -302,13 +302,13 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         <LoadingRows rows={6} className="p-3" />
       ) : json?.tooLarge ? (
         <EmptyState
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title={`This document is ${bytes(json.bytes)}`}
           description="It is too large to read whole. Give a path above to read a part of it, such as $.items[0]."
         />
       ) : !matches || matches.length === 0 ? (
         <EmptyState
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title="Nothing is at that path"
           description={`${path} matches no place in the document.`}
           action={

@@ -12,6 +12,7 @@ import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Field, FieldRow, FormNote } from "@/components/form"
+import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -450,9 +451,9 @@ function AddressForm() {
                 label="Hosts"
                 info="This string names several servers. Edit them in the whole string."
               >
-                <p className="rounded-md bg-surface-sunken px-3 py-2 font-id text-xs wrap-anywhere">
+                <Well plain className="font-id wrap-anywhere">
                   {parts.hosts}
-                </p>
+                </Well>
               </Field>
             ) : (
               <FieldRow columns={3}>
@@ -526,7 +527,7 @@ function AddressForm() {
                   data-slot="kept-options"
                   title={parts?.options.join(" ")}
                   className={cn(
-                    "flex h-11 items-center truncate rounded-md bg-surface-sunken px-3 text-xs sm:h-9",
+                    "flex h-11 items-center truncate rounded-lg bg-surface-sunken px-3 text-xs sm:h-9",
                     parts?.options.length ? "font-id" : "text-muted-foreground",
                   )}
                 >

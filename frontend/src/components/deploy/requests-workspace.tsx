@@ -371,7 +371,7 @@ export function RequestsWorkspace({
           />
         )}
         {charted && (
-          <div className="shrink-0 border-b border-hairline px-3 py-3">
+          <div className="shrink-0 px-3 pb-3">
             <Skeleton className="h-36 w-full" />
           </div>
         )}
@@ -455,11 +455,7 @@ export function RequestsWorkspace({
             blockUnavailable={blocks.unavailable}
             dockerIngress={data.driver === "docker-caddy"}
           />
-          <WindowNotes
-            data={data}
-            labelOf={siteLabel}
-            className="border-t border-hairline px-3 py-2"
-          />
+          <WindowNotes data={data} labelOf={siteLabel} className="px-3 py-2" />
         </div>
       </>
     )
@@ -811,7 +807,7 @@ function RequestFilterBar({
           onQueryChange({ ...query, statuses: query.statuses.filter((c) => c !== code) })
         }
       >
-        <span className={cn("numeric font-mono", CLASS_TEXT[statusClass(code)])}>{code}</span>
+        <span className={cn("numeric font-id", CLASS_TEXT[statusClass(code)])}>{code}</span>
         <Cross aria-hidden className="size-3 text-muted-foreground" />
       </FilterChip>
     )),
@@ -882,9 +878,9 @@ function RequestFilterBar({
   // The window's methods are counted after the filter, so choosing POST
   // leaves only POST — and the chosen chip is the one way back. The chosen
   // ones stay drawn whatever the window now holds, as the class chips do.
-  // The label is plain: in a row of chips a blue POST read as the chosen one
-  // (§3 — selection is the chip's fill, never a hue), and the method's hue
-  // belongs to the rows it describes.
+  // The label is plain: in a row of chips an emphasised POST read as the
+  // chosen one (§3 — selection is the chip's fill), and the emphasis belongs
+  // to the rows it describes.
   const methodList = [...new Set([...query.methods, ...methods])]
   const methodChips =
     methodList.length > 1 || query.methods.length > 0
@@ -926,7 +922,7 @@ function RequestFilterBar({
   return (
     <div
       className={cn(
-        "scroll-affordance flex shrink-0 items-center gap-2 border-b border-hairline px-3 @max-2xs/requests:compact-toolbar @max-2xs/requests:flex-nowrap @max-2xs/requests:overflow-x-auto",
+        "scroll-affordance flex shrink-0 items-center gap-2 px-3 @max-2xs/requests:compact-toolbar @max-2xs/requests:flex-nowrap @max-2xs/requests:overflow-x-auto",
         shortTouch ? "min-w-0 [scrollbar-width:none] overflow-x-auto py-1" : "flex-wrap py-2",
       )}
     >
@@ -1055,10 +1051,7 @@ function RequestFilterBar({
             aria-pressed={live}
             onClick={() => onLiveChange(!live)}
             title="Follow new requests as they arrive, on top of this window"
-            className={cn(
-              "shrink-0 gap-2 px-2.5 font-normal",
-              live && "border-border-strong bg-accent",
-            )}
+            className="shrink-0 gap-2 px-2.5 font-normal"
           >
             {live ? <LiveDot state={liveState} /> : <StatusDot tone="stopped" />}
             <span className="text-body">Live</span>
@@ -1121,10 +1114,8 @@ function PhoneRequestFilters({
         <Button
           size="sm"
           variant="outline"
-          className={cn(
-            "h-11 max-w-1/2 shrink-0 gap-1.5 px-2.5 font-normal",
-            active && "border-border-strong bg-accent",
-          )}
+          aria-pressed={Boolean(active)}
+          className="h-11 max-w-1/2 shrink-0 gap-1.5 px-2.5 font-normal"
         >
           Filters
           {active && <span className="truncate font-medium">{active}</span>}
@@ -1199,10 +1190,7 @@ function TookFilter({
           variant="outline"
           aria-pressed={banded}
           title="Only requests that took between two durations"
-          className={cn(
-            "shrink-0 gap-1.5 px-2.5 font-normal",
-            banded && "border-border-strong bg-accent",
-          )}
+          className="shrink-0 gap-1.5 px-2.5 font-normal"
         >
           <Stopwatch aria-hidden className="size-3.5 text-muted-foreground" />
           {/* Out of sight on a phone rather than gone: the word is the

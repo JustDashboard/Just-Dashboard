@@ -106,7 +106,7 @@ function ExtensionRow({
             </Tag>
           )}
           {newer && (
-            <Tag tone="warning" className="shrink-0">
+            <Tag tone="warning" className="shrink-0 @max-md/extensions:hidden">
               {newer} available
             </Tag>
           )}
@@ -115,6 +115,11 @@ function ExtensionRow({
           className="truncate text-xs text-muted-foreground @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal"
           title={[state?.text, where && `in ${where}`, said].filter(Boolean).join(" · ")}
         >
+          {newer && (
+            <span className="hidden text-warning @max-md/extensions:inline">
+              {newer} available{(state || where || said) && " · "}
+            </span>
+          )}
           {state && (
             <>
               <span

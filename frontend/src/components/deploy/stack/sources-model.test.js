@@ -64,8 +64,8 @@ test("a long catalogue is cut with a line that says so, and a row says what it a
   expect(cutWords(60, 60)).toBeUndefined()
   expect(cutWords(60, 1512)).toBe("The first 60 of 1,512. Search to reach the rest.")
   expect(definitionLine(definitions[0])).toBe("Public")
-  expect(definitionLine(definitions[1])).toBe("Private · asks for your account")
-  expect(definitionLine(definitions[2])).toBe("Semi-private · asks for your account · fr-FR")
+  expect(definitionLine(definitions[1])).toBe("Private · needs an account")
+  expect(definitionLine(definitions[2])).toBe("Semi-private · needs an account · fr-FR")
   expect(PRIVACY_WORD.semiPrivate).toBe("Semi-private")
 })
 

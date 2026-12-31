@@ -52,7 +52,9 @@ test("a row's controls share one axis and its readings one line", async ({ page 
   const route = (await line.getByText("Routed here", { exact: true }).boundingBox())!
   const certificate = (await line.getByText("Certificate valid", { exact: true }).boundingBox())!
   expect(Math.abs(route.y - certificate.y)).toBeLessThanOrEqual(1)
-  expect((await line.boundingBox())!.height).toBeLessThanOrEqual(60)
+  // Two lines: the controls', and the readings' own under them.
+  expect(route.y).toBeGreaterThan((await middle(owner)).y)
+  expect((await line.boundingBox())!.height).toBeLessThanOrEqual(80)
 
   await owner.hover()
   await expect(page.getByRole("tooltip")).toContainText(
