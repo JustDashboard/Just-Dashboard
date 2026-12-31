@@ -86,7 +86,9 @@ export function DeviceReadiness({ link }: { link: NetworkLink }) {
               {readiness.error.message}
             </Notice>
           ) : (
-            <LoadingRows rows={3} />
+            <Panel framed>
+              <LoadingRows rows={3} className="p-5" />
+            </Panel>
           )
         ) : (
           <div className="flex flex-col gap-4">

@@ -161,7 +161,12 @@ export function TunnelTraffic({
 export function TunnelHistory({ name, history }: { name: string; history: History }) {
   if (history.error && !history.data)
     return <ErrorState error={history.error} onRetry={history.refresh} />
-  if (!history.data) return <LoadingRows rows={6} />
+  if (!history.data)
+    return (
+      <Panel framed>
+        <LoadingRows rows={6} className="p-5" />
+      </Panel>
+    )
   return (
     <>
       <StaleNotice

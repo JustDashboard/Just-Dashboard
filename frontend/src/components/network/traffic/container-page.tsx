@@ -341,7 +341,7 @@ function ContainerBody({
             Which addresses a container talks to is an administrator&rsquo;s to see.
           </EmptyNote>
         ) : !d ? (
-          <LoadingRows rows={3} />
+          <LoadingRows rows={3} className="p-5" />
         ) : !d.id ? (
           <EmptyNote>
             Docker no longer lists this container, so its socket history cannot be matched to it.
@@ -349,7 +349,7 @@ function ContainerBody({
         ) : flows.error && !flows.data ? (
           <ErrorState error={flows.error} onRetry={flows.refresh} retryable />
         ) : !flows.data ? (
-          <LoadingRows rows={3} />
+          <LoadingRows rows={3} className="p-5" />
         ) : !flows.data.settings.enabled && flows.data.rows.length === 0 ? (
           <EmptyState
             className="mt-2"

@@ -232,7 +232,12 @@ export function PeerTraffic({
 export function PeerHistory({ peer, history }: { peer: WGPeer; history: PeerRead }) {
   if (history.error && !history.data)
     return <ErrorState error={history.error} onRetry={history.refresh} />
-  if (!history.data) return <LoadingRows rows={4} />
+  if (!history.data)
+    return (
+      <Panel framed>
+        <LoadingRows rows={4} className="p-5" />
+      </Panel>
+    )
   return (
     <EventList events={history.data.events ?? []} label={`${peer.name || peer.address} history`} />
   )
