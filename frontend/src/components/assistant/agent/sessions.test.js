@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { answers } from "@/lib/answers"
 import {
   agentChatHref,
   agentPageOf,
@@ -124,6 +125,50 @@ const image = {
   width: 2,
   height: 2,
 }
+
+test("what the assistant changes is not drawn as it was: at each change, and when it ends", async () => {
+  const { calls } = turnServer()
+  const remember = () => {
+    answers.keep("/docker/containers/", { text: "[]", size: 2 }, answers.mark())
+    answers.keep("/account/sessions", { text: "[]", size: 2 }, answers.mark())
+  }
+  const remembered = () =>
+    ["/docker/containers/", "/account/sessions"].filter((name) => answers.recall(name))
+  askAgent(freshChat(), "Restart it")
+  await settle()
+  remember()
+  const read = { ...change, id: "r", kind: "read" }
+  calls[0].answer(
+    [start, { type: "call", call: read }, { type: "called", id: "r", ok: true }],
+    false,
+  )
+  await settle()
+  expect(remembered()).toHaveLength(2)
+  calls[0].answer(
+    [
+      { type: "call", call: change },
+      { type: "called", id: "x", ok: true },
+    ],
+    false,
+  )
+  await settle()
+  expect(remembered()).toEqual([])
+  // One that failed may have done half of it, which the end of the answer stands for.
+  remember()
+  const failed = { ...change, id: "y" }
+  calls[0].answer(
+    [
+      { type: "call", call: failed },
+      { type: "called", id: "y", ok: false },
+    ],
+    false,
+  )
+  await settle()
+  expect(remembered()).toHaveLength(2)
+  calls[0].answer([done()])
+  await settle()
+  expect(remembered()).toEqual([])
+})
 
 describe("a question sent while it answers waits its turn", () => {
   test("it waits, goes once the answer ends, and the next after that, in order", async () => {
