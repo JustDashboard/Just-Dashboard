@@ -6,7 +6,7 @@ import { Fact } from "@/components/fact-line"
 import { Plus, Trash, Users } from "@/components/icons"
 import { InitialsMark } from "@/components/user-avatar"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { DimActions } from "@/components/icon-action"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
@@ -16,7 +16,6 @@ import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { VerdictButton } from "@/components/verdict-button"
 import {
-  ChoiceRowsWaiting,
   GroupMark,
   NewGroupDialog,
   REACH_INK,
@@ -203,7 +202,7 @@ function SystemGroups() {
             </FilterChip>
           </PanelToolbar>
           <PanelBody ref={measure} flush>
-            {loading && !data && <ChoiceRowsWaiting />}
+            {loading && !data && <ChoiceListSkeleton rows={4} lines={2} />}
             {data && rows.length === 0 && (
               <EmptyState
                 mark={<GroupFaces />}

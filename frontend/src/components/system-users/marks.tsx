@@ -3,6 +3,7 @@
 import { SettingsGear, Shield, ShieldCheck, UserMinus } from "@/components/icons"
 import { InitialsMark } from "@/components/user-avatar"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
+import { TILE } from "@/components/tile"
 import type { SystemUser } from "@/lib/types"
 
 /**
@@ -90,15 +91,14 @@ export function groupProduct(name: string) {
 /** The account on the tile its list lines up on: a face for a person, a product or a glyph for the rest. */
 export function AccountMark({
   user,
-  size = "md",
+  size = "sm",
 }: {
   user: Pick<SystemUser, "username" | "system" | "uid">
-  size?: "sm" | "md" | "lg"
+  size?: keyof typeof TILE
 }) {
-  const box = size === "lg" ? "size-12 rounded-xl" : size === "md" ? "size-9" : "size-8"
-  if (!user.system) return <InitialsMark name={user.username} size="md" className={box} />
+  if (!user.system) return <InitialsMark name={user.username} size="md" className={TILE[size]} />
   const glyph = user.uid === 0 ? Shield : user.uid === 65534 ? UserMinus : SettingsGear
-  return <ProductLogo id={accountProduct(user)} size="sm" fallback={glyph} className={box} />
+  return <ProductLogo id={accountProduct(user)} size={size} fallback={glyph} />
 }
 
 /**

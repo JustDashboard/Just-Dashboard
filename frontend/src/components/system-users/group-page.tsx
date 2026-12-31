@@ -165,12 +165,9 @@ function GroupMain({
             title={`No group named ${name || "that"} on this host`}
             description="It may have been deleted or renamed. Pick another from the list."
             action={
-              <Link
-                href="/system-users/groups"
-                className="text-body font-medium text-brand hover:underline"
-              >
-                Back to the groups
-              </Link>
+              <Button size="sm" variant="outline" asChild>
+                <Link href="/system-users/groups">Back to the groups</Link>
+              </Button>
             }
           />
         )}
@@ -305,7 +302,7 @@ function GroupViews({
       identity={
         <IdentityHeader
           className="animate-rise @max-3xs/identity:[&_[data-slot=identity-facts]]:h-auto"
-          logo={<GroupMark group={group} size="lg" />}
+          logo={<GroupMark group={group} size="md" />}
           title={<span className="truncate font-id">{group.name}</span>}
           state={
             reach.label ? (
@@ -709,7 +706,7 @@ function MembersForm({
 function MemberName({ user }: { user: Pick<SystemUser, "username" | "system" | "uid"> }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <AccountMark user={user} size="sm" />
+      <AccountMark user={user} />
       <span className="min-w-0 truncate font-id">{user.username}</span>
     </span>
   )

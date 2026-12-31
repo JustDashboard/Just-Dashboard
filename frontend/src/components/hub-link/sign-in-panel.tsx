@@ -67,8 +67,8 @@ export function SignInPanel({
       {!signIn?.enabled ? (
         <p className="max-w-prose text-body text-muted-foreground">
           Off on this server. With <code className="font-mono">JD_HUB_SIGNIN=true</code> in its{" "}
-          <code className="font-mono">.env</code>, each account here may choose to let a Just Hub
-          user open it already signed in. Until then the hub reaches this server only through the
+          <code className="font-id">.env</code>, each account here may choose to let a Just Hub user
+          open it already signed in. Until then the hub reaches this server only through the
           commands its scope allows.
         </p>
       ) : idle ? (

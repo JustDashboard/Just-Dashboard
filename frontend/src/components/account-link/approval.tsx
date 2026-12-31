@@ -24,7 +24,7 @@ export function LinkingDisabled({
   return (
     <Notice icon={Slash} title={children}>
       Remove <code className="font-mono">{setting}=false</code> from{" "}
-      <code className="font-mono">.env</code> or set it to <code className="font-mono">true</code>,
+      <code className="font-id">.env</code> or set it to <code className="font-mono">true</code>,
       then restart the dashboard.
     </Notice>
   )

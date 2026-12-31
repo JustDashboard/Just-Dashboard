@@ -71,7 +71,7 @@ export function ScriptsPanel({
           description={
             <>
               As root, put a UTF-8 shell script such as{" "}
-              <code className="font-mono wrap-anywhere">
+              <code className="font-id wrap-anywhere">
                 /etc/just-dashboard/hub-scripts/weekly-check.sh
               </code>{" "}
               on this server, then refresh. Use a regular file of up to 64 KiB. Root must own the

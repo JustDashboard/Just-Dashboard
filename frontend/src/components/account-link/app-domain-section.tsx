@@ -87,7 +87,7 @@ export function AppDomainSection({
       <Section title={title} className={className}>
         <p className="text-body text-muted-foreground">
           Turned off by <code className="font-mono">JD_APP_DOMAINS=false</code> in this
-          server&apos;s <code className="font-mono">.env</code>.
+          server&apos;s <code className="font-id">.env</code>.
         </p>
       </Section>
     )

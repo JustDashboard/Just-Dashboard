@@ -161,12 +161,9 @@ function AccountMain({
               title={`No account named ${name || "that"} on this host`}
               description="It may have been deleted or renamed. Pick another from the list."
               action={
-                <Link
-                  href="/system-users"
-                  className="text-body font-medium text-brand hover:underline"
-                >
-                  Back to the accounts
-                </Link>
+                <Button size="sm" variant="outline" asChild>
+                  <Link href="/system-users">Back to the accounts</Link>
+                </Button>
               }
             />
           ) : (
