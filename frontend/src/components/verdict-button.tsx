@@ -26,7 +26,7 @@ export function VerdictButton({
       aria-label={label}
       title={title}
       onClick={onPress}
-      className="hit-area -mx-1.5 inline-flex max-w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left underline-offset-2 focus-ring transition-colors hover:bg-row-hover aria-pressed:bg-accent aria-pressed:underline @max-3xs/identity:mx-0 @max-3xs/identity:px-0"
+      className="hit-area -mx-1.5 inline-flex max-w-full min-w-0 items-center gap-2 rounded-sm px-1.5 text-left underline-offset-2 focus-ring transition-colors hover:bg-fill aria-pressed:bg-chosen aria-pressed:underline @max-3xs/identity:mx-0 @max-3xs/identity:px-0"
     >
       {children}
     </button>

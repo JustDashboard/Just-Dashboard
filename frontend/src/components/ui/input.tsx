@@ -37,7 +37,7 @@ function Input({ className, type, ...rest }: React.ComponentProps<"input">) {
       data-slot="input"
       className={cn(
         fieldSurface,
-        "h-11 w-full min-w-0 rounded-lg px-3 py-1 text-base text-foreground focus-ring transition-[background-color,border-color,color] duration-fast selection:bg-signal selection:text-signal-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-body file:font-medium file:text-foreground placeholder:text-faint disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 sm:h-9 sm:text-body",
+        "h-11 w-full min-w-0 rounded-lg px-3 py-1 text-base text-foreground focus-ring transition-[background-color,border-color,color] duration-fast file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-body file:font-medium file:text-foreground placeholder:text-faint disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 sm:h-9 sm:text-body",
         "aria-invalid:border-destructive aria-invalid:hover:border-destructive pointer-coarse:h-11",
         className,
         // The zoom guard goes after the caller's classes, so even a prefixed
