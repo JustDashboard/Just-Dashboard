@@ -104,7 +104,12 @@ function Family({
   const reading = state ? familyReading(state) : undefined
   const exit = [reading?.exit ?? fallback.exit, reading?.reason].filter(Boolean).join(" · ")
   return (
-    <li className="flex min-h-14 min-w-0 items-center gap-3 py-2 max-sm:min-h-[4.5rem] sm:gap-4">
+    <li
+      className={cn(
+        "flex min-h-14 min-w-0 items-center gap-3 py-2 sm:gap-4",
+        state ? "max-sm:min-h-24" : "max-sm:min-h-[4.5rem]",
+      )}
+    >
       <span className="eyebrow w-9 shrink-0">{label}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body font-medium">
@@ -115,16 +120,26 @@ function Family({
             <span className="font-normal text-muted-foreground"> · {reading.runtime}</span>
           )}
         </span>
-        {/* Two lines on a phone, where the verdict and the switch leave the
-            sentence half a row; the row is that tall in every state there. */}
+        {/* Two lines on a phone, with the verdict under them: beside the
+            switch the three had half a row, and the network's own line was
+            cut for it. The row is that tall in every state there. */}
         <span
           className="block text-hint text-muted-foreground max-sm:line-clamp-2 sm:truncate"
           title={exit}
         >
           {exit}
         </span>
+        {reading?.verdict && (
+          <Status tone={reading.verdict.tone} label={reading.verdict.label} className="sm:hidden" />
+        )}
       </span>
-      {reading?.verdict && <Status tone={reading.verdict.tone} label={reading.verdict.label} />}
+      {reading?.verdict && (
+        <Status
+          tone={reading.verdict.tone}
+          label={reading.verdict.label}
+          className="max-sm:hidden"
+        />
+      )}
       {control}
     </li>
   )

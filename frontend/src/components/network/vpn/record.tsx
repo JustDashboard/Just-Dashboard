@@ -86,6 +86,7 @@ export function Trend({ history, title }: { history: WGHistory | undefined; titl
   return (
     <ChartPanel
       title={title}
+      level={3}
       rows={rows}
       series={TREND_SERIES}
       format={formatRate}
@@ -343,7 +344,7 @@ function PeerBudget({
           )}
         </div>
       )}
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         <Field label="Per">
           <Segments
             label="Budget period"
@@ -362,7 +363,13 @@ function PeerBudget({
             className="w-32 font-id"
           />
         </Field>
-        <Button size="sm" onClick={() => void save()} disabled={!parsed || busy} pending={busy}>
+        <Button
+          size="sm"
+          className="self-end"
+          onClick={() => void save()}
+          disabled={!parsed || busy}
+          pending={busy}
+        >
           Set budget
         </Button>
       </div>

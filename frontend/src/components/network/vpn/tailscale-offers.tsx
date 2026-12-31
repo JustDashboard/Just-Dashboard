@@ -153,6 +153,7 @@ export function TailscaleOffers({
       }
     >
       <SettingSection
+        className="max-w-none"
         title="Exit node"
         status={settingStatus({ dirty: exitDirty, refused: Boolean(error) && exitDirty })}
         state={
@@ -209,6 +210,7 @@ export function TailscaleOffers({
       </SettingSection>
 
       <SettingSection
+        className="max-w-none"
         title="Subnet routes"
         status={settingStatus({ dirty: routesDirty, refused: Boolean(error) && routesDirty })}
         state={

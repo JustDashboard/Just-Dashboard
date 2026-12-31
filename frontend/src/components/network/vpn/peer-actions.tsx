@@ -302,12 +302,12 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
   }
   return (
     <GroupSection title="Verify the site" bodyClassName="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-2">
-        <Field
-          label="A host on its network"
-          htmlFor={`site-target-${peer.id}`}
-          hint="Optional: proves the round trip into its LAN"
-        >
+      <Field
+        label="A host on its network"
+        htmlFor={`site-target-${peer.id}`}
+        hint="Optional: proves the round trip into its LAN"
+      >
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             id={`site-target-${peer.id}`}
             value={target}
@@ -315,17 +315,17 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
             onChange={(event) => setTarget(event.target.value)}
             className="w-44 font-id"
           />
-        </Field>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void run()}
-          pending={busy}
-          disabled={busy}
-        >
-          Verify
-        </Button>
-      </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void run()}
+            pending={busy}
+            disabled={busy}
+          >
+            Verify
+          </Button>
+        </div>
+      </Field>
       {error && (
         <p role="alert" className="text-hint text-destructive">
           {error}
