@@ -268,7 +268,7 @@ function PreviewVerdict({ preview }: { preview: SitePlacement }) {
             : `nginx refuses the configuration with ${preview.name} added`
       }
     >
-      <p className="font-id text-hint break-all">{preview.path}</p>
+      <p className="font-id text-hint wrap-anywhere">{preview.path}</p>
       {preview.serverNames.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {preview.serverNames.map((host) => (
@@ -485,13 +485,13 @@ function NpmImportRow({
         />
         <label htmlFor={id} className="min-w-0 flex-1 space-y-0.5">
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-id break-all">{item.name}</span>
+            <span className="font-id wrap-anywhere">{item.name}</span>
             <span className="text-hint text-muted-foreground">
               {KIND_WORD[item.kind]} · {item.source}
               {item.kind !== "access" && !item.enabled && " · off in NPM"}
             </span>
           </span>
-          <span className="block font-id text-hint break-all text-muted-foreground">
+          <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
             {item.target}
           </span>
         </label>

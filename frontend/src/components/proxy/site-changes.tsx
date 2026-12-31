@@ -171,7 +171,7 @@ export function useSiteChanges({
                 {vhost.linkedAs.map((alias, i) => (
                   <span key={alias}>
                     {i > 0 && " and "}
-                    <code className="font-id break-all">sites-enabled/{alias}</code>
+                    <code className="font-id wrap-anywhere">sites-enabled/{alias}</code>
                   </span>
                 ))}
                 , which {vhost.linkedAs.length === 1 ? "serves" : "serve"} it under another name.
@@ -194,12 +194,12 @@ export function useSiteChanges({
         confirmLabel: "Enable and reload",
         description: (
           <p>
-            <code className="font-id break-all">sites-enabled/{vhost.name}</code> is how nginx
+            <code className="font-id wrap-anywhere">sites-enabled/{vhost.name}</code> is how nginx
             serves{" "}
             {displaced ? (
               <b>{displaced.name}</b>
             ) : (
-              <code className="font-id break-all">{vhost.linkTarget}</code>
+              <code className="font-id wrap-anywhere">{vhost.linkTarget}</code>
             )}{" "}
             now. Enabling points it at this site&apos;s file, and{" "}
             {displaced ? (

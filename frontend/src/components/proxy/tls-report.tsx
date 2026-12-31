@@ -339,7 +339,7 @@ function TLSReport() {
           mark={scan?.certificate ? issuerProduct(scan.certificate.issuer) : undefined}
           fallback={Inspect}
           title={
-            <span role="heading" aria-level={2} className="break-all">
+            <span role="heading" aria-level={2} className="wrap-anywhere">
               {scanned || targetKey || "Live TLS report"}
             </span>
           }

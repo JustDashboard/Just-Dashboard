@@ -390,7 +390,7 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
       </Detail>
       {result.banner !== undefined && (
         <Detail label="Banner">
-          <span className="font-id break-all">{result.banner}</span>
+          <span className="font-id wrap-anywhere">{result.banner}</span>
         </Detail>
       )}
       {!result.banner && (
@@ -405,7 +405,7 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
               </span>
               {tls.subject && <span className="block font-id">{tls.subject}</span>}
               {tls.names && tls.names.length > 0 && (
-                <span className="block font-id break-all text-muted-foreground">
+                <span className="block font-id wrap-anywhere text-muted-foreground">
                   {tls.names.join(", ")}
                 </span>
               )}
@@ -439,7 +439,7 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
                 <span className="text-muted-foreground"> · Server {http.server}</span>
               )}
               {http.location && (
-                <span className="block font-id break-all text-muted-foreground">
+                <span className="block font-id wrap-anywhere text-muted-foreground">
                   to {http.location}
                 </span>
               )}

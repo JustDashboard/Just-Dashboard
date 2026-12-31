@@ -147,7 +147,7 @@ function CertificateFact({ label, cert }: { label: string; cert: Certificate }) 
     <Detail label={label}>
       <Link
         href={certificateFileHref(cert)}
-        className="font-id break-all underline-offset-4 hover:underline"
+        className="font-id wrap-anywhere underline-offset-4 hover:underline"
       >
         {cert.path}
       </Link>

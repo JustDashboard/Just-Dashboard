@@ -202,7 +202,7 @@ export function PendingStrip({
         </p>
         {pending.problem && (
           <Notice tone="warning" title="Fix the configuration before reloading">
-            <p className="font-id break-all">{pending.problem}</p>
+            <p className="font-id wrap-anywhere">{pending.problem}</p>
           </Notice>
         )}
         {count > 0 && (

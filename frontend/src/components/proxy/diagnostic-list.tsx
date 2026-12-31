@@ -56,7 +56,7 @@ export function DiagnosticList({
                 <span className="min-w-0 break-words">{d.message}</span>
               </p>
               {d.file && (
-                <p className="font-id text-hint break-all text-muted-foreground">
+                <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                   {d.file}
                   {d.line ? `:${d.line}` : ""}
                 </p>
@@ -119,13 +119,13 @@ function Claim({
         <span className={claim.ignored ? "font-medium text-warning" : "text-muted-foreground"}>
           {claim.ignored ? "ignored in" : "served by"}
         </span>{" "}
-        <span className="font-id break-all text-muted-foreground">
+        <span className="font-id wrap-anywhere text-muted-foreground">
           {claim.file}:{claim.line}
         </span>
         {claim.nameFile && (
           <span className="block text-muted-foreground">
             server_name in{" "}
-            <span className="font-id break-all">
+            <span className="font-id wrap-anywhere">
               {claim.nameFile}:{claim.nameLine}
             </span>
           </span>

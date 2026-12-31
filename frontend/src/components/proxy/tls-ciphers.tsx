@@ -211,7 +211,7 @@ function DeepReport({
           <PanelBody className="space-y-3">
             <p className="text-hint text-muted-foreground">
               <Ago at={deep.checkedAt} verb="Checked" /> · {deep.connections} connections to{" "}
-              <span className="font-id break-all">{deep.address}</span>
+              <span className="font-id wrap-anywhere">{deep.address}</span>
               {elsewhere && ", which is not this server"}
             </p>
             <FindingList findings={findings} emptyLabel="Nothing beyond the findings above" />
@@ -446,7 +446,7 @@ function DeepRow({
   return (
     <li className="flex min-w-0 flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div className="min-w-0 space-y-0.5">
-        <div className="text-body font-medium break-all">{title}</div>
+        <div className="text-body font-medium wrap-anywhere">{title}</div>
         {subtitle && (
           <div className="text-hint leading-relaxed break-words text-muted-foreground">
             {subtitle}

@@ -177,7 +177,7 @@ export function ChainView({ chain }: { chain: CertificateChain }) {
         {chain.certificates.map((facts, index) => (
           <li key={facts.sha256} className="min-w-0 space-y-1 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-body font-medium break-all">
+              <span className="text-body font-medium wrap-anywhere">
                 {facts.subject || facts.dnsNames[0] || "—"}
               </span>
               <Tag>{index === 0 ? "leaf" : facts.selfSigned ? "root" : "intermediate"}</Tag>
@@ -185,8 +185,9 @@ export function ChainView({ chain }: { chain: CertificateChain }) {
                 <Tag tone="danger">does not sign the one above</Tag>
               )}
             </div>
-            <p className="text-hint break-all text-muted-foreground">
-              Issued by {facts.issuer} · until {calendarDate(facts.notAfter)}
+            <p className="text-hint wrap-anywhere text-muted-foreground">
+              Issued by {facts.issuer} ·{" "}
+              <span className="whitespace-nowrap">until {calendarDate(facts.notAfter)}</span>
             </p>
             <CopyValue value={facts.sha256} label="Copy SHA-256 fingerprint" />
           </li>

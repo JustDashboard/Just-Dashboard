@@ -81,7 +81,7 @@ export function RoutesTable({ spec }: { spec: SiteSpec }) {
                 <div className="text-hint text-muted-foreground">{route.rule}</div>
               </TableCell>
               <TableCell className="align-top">
-                <div className="font-id break-all">{route.target || "—"}</div>
+                <div className="font-id wrap-anywhere">{route.target || "—"}</div>
                 {route.notes.length > 0 && (
                   <div className="text-hint text-muted-foreground">{route.notes.join(" · ")}</div>
                 )}

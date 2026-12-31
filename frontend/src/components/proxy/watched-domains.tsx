@@ -278,7 +278,7 @@ export function WatchedDomains({
                   autoCapitalize="none"
                   autoCorrect="off"
                   inputMode="url"
-                  className="min-w-0 flex-1"
+                  className="min-w-0 flex-1 text-ellipsis"
                 />
               </Field>
               <Field label="IP address (optional)" htmlFor="watch-ip">

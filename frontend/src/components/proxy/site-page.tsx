@@ -699,8 +699,8 @@ function Unrecorded({ kind, href }: { kind: "off" | "shared"; href?: string }) {
       data-slot="site-unrecorded"
       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-body text-muted-foreground pointer-coarse:pb-2"
     >
-      <Logs aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 basis-60">
+        <Logs aria-hidden className="message-mark" />
         {kind === "off"
           ? "This site keeps no access log. Requests and Insights need one."
           : "This site has no access log of its own. Requests and Insights need a site log. Requests currently go to nginx's shared log, syslog or a stream."}

@@ -556,7 +556,9 @@ function StateNotice({ stream }: { stream: StreamEntry }) {
           ) : null}
         </p>
         {stream.bindError && (
-          <p className="font-id text-hint break-all text-muted-foreground">{stream.bindError}</p>
+          <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+            {stream.bindError}
+          </p>
         )}
       </div>
     </Notice>

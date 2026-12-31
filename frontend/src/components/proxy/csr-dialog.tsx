@@ -128,8 +128,8 @@ function CsrDialogBody({
       {request ? (
         <div className="space-y-4">
           <Notice tone="success" icon={CheckCircle} title="The key is on this server">
-            Made at <code className="font-id break-all">{request.keyPath}</code>, readable by root
-            only, and it never leaves. Send the request below to your authority, then add the
+            Made at <code className="font-id wrap-anywhere">{request.keyPath}</code>, readable by
+            root only, and it never leaves. Send the request below to your authority, then add the
             certificate it signs from Signing requests on this page.
           </Notice>
           <SigningRequestView request={request} />

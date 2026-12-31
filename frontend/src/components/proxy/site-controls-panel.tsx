@@ -95,7 +95,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                   <span className="text-body font-medium">{control.title}</span>
                   <Status tone={state.tone} label={state.label} />
                 </div>
-                <p className="flex flex-wrap items-center gap-2 font-id text-hint break-all">
+                <p className="flex flex-wrap items-center gap-2 font-id text-hint wrap-anywhere">
                   <span
                     className={cn(!control.configured && "text-muted-foreground")}
                     style={control.configured ? { color: controlHue(control.id) } : undefined}
@@ -112,7 +112,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                   )}
                 </p>
                 {control.paths?.map((p) => (
-                  <p key={p} className="font-id text-hint break-all text-muted-foreground">
+                  <p key={p} className="font-id text-hint wrap-anywhere text-muted-foreground">
                     {p}
                   </p>
                 ))}

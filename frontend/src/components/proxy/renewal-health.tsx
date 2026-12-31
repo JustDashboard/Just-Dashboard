@@ -323,8 +323,8 @@ export function ReloadHookOption({
       confirmLabel: "Remove the hook",
       description: (
         <p>
-          <code className="font-id break-all">{hook.path}</code> is deleted. certbot keeps renewing,
-          but a certificate it renews reaches browsers only once something reloads nginx.
+          <code className="font-id wrap-anywhere">{hook.path}</code> is deleted. certbot keeps
+          renewing, but a certificate it renews reaches browsers only once something reloads nginx.
         </p>
       ),
       action: async () => {

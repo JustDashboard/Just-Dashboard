@@ -186,7 +186,7 @@ export function RequestTester() {
             <span
               role="heading"
               aria-level={2}
-              className={cn("break-all", (hop || url) && "code-inline")}
+              className={cn("wrap-anywhere", (hop || url) && "code-inline")}
             >
               {hop?.url ?? (url || "Request tester")}
             </span>

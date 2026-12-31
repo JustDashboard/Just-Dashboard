@@ -415,8 +415,8 @@ function ImportPreview({
           <div className="space-y-2">
             <p>
               The certificate says its issuer can be fetched from{" "}
-              <code className="font-id break-all">{inspection.issuerURL}</code>. Fetching it adds it
-              to the chain only if it really signed this one.
+              <code className="font-id wrap-anywhere">{inspection.issuerURL}</code>. Fetching it
+              adds it to the chain only if it really signed this one.
             </p>
             <Button size="xs" variant="outline" onClick={onFetchIssuer} pending={busy}>
               Fetch it
