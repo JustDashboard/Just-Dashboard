@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
 import { N8N, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
-import { framesAlongTheSheet } from "./sheet-frame"
+import { boxesAlongTheWindow } from "./window-frame"
 
 /**
  * A container's Logs and Shell tabs as workbenches (0.9.22), drawn as a
@@ -95,8 +95,8 @@ test("the logs open on the lines with no readings over them", async ({ page }) =
   await expect(strip.getByRole("tab")).toHaveText(["Output", "Events"])
   await expect(strip.getByRole("tab", { name: "Output" })).toHaveAttribute("data-state", "active")
 
-  // No frame inside the sheet: the workbench draws no border of its own.
-  expect(await framesAlongTheSheet(page)).toEqual([])
+  // The workbench is the window's own surface: it draws no box along the edge.
+  expect(await boxesAlongTheWindow(page)).toEqual([])
   const edge = await workbench(page).evaluate((el) => {
     const style = getComputedStyle(el)
     return [style.borderTopWidth, style.borderLeftWidth, style.borderRadius]
@@ -292,7 +292,7 @@ test("the shell fills the tab with no frame of its own", async ({ page }) => {
   const shell = page.locator("[data-slot=shell-workbench]")
   await expect(page.locator(".xterm-rows")).toBeVisible()
   await expect(shell.getByRole("textbox", { name: "Terminal input" })).toBeFocused()
-  expect(await framesAlongTheSheet(page)).toEqual([])
+  expect(await boxesAlongTheWindow(page)).toEqual([])
   const pane = shell.locator("[data-slot=pane]")
   await expect(pane).toHaveAttribute("data-flush", "")
   // The terminal runs to the tab's foot, not to a box with a floor.
