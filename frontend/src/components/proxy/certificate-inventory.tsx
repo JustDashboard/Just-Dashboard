@@ -244,13 +244,14 @@ export function CertificateInventory({
       {/* The list's one toolbar: the search, the order at the end, the
           sources under them, as every list in the area has it. */}
       <ListToolbar
+        className="max-sm:*:w-full"
         search={<CertificateSearch ref={searchRef} value={query} onChange={setQuery} />}
         sort={
           <Select
             value={sort}
             onValueChange={(v) => setSort(v as CertSort)}
             size="sm"
-            className="w-44 max-w-full"
+            className="w-44 max-w-full max-sm:grow"
             aria-label="Sort"
           >
             {CERT_SORT_CHOICES.map((choice) => (
