@@ -35,7 +35,7 @@ import {
 export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
   return (
     <div className="min-w-0 space-y-5">
-      {result.summary && <p className="text-body leading-relaxed">{result.summary}</p>}
+      {result.summary && <p className="text-body">{result.summary}</p>}
 
       {Boolean(result.stages?.length) && (
         <section aria-label="Checks" className="space-y-2">

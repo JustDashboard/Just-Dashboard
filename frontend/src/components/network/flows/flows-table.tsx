@@ -317,7 +317,7 @@ export function FlowsTable({
                           aria-pressed={chosen}
                           title={ownerEvidence(row)}
                           onClick={() => onSelect(key)}
-                          className="min-w-0 truncate rounded-sm text-body font-medium focus-ring hover:text-primary"
+                          className="min-w-0 truncate rounded-sm text-body font-medium underline-offset-4 focus-ring hover:underline"
                         >
                           <span>{flowOwnerName(row.socket.owner)}</span>
                           <span className="sr-only">

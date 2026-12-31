@@ -64,7 +64,7 @@ export function ListStanding({
           {list.error}
         </p>
       )}
-      <p className="text-hint leading-relaxed text-muted-foreground">
+      <p className="text-hint text-muted-foreground">
         {listFacts(list, presets, relativeTime).join(" · ")}
       </p>
       <p className="numeric text-hint text-muted-foreground">

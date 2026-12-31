@@ -133,7 +133,7 @@ export function ExternalChecks({
                         type="button"
                         aria-pressed={selected?.id === check.id}
                         onClick={() => onSelect(check.id)}
-                        className="max-w-full rounded-sm text-left text-body font-medium wrap-anywhere focus-ring hover:text-primary"
+                        className="max-w-full rounded-sm text-left text-body font-medium wrap-anywhere underline-offset-4 focus-ring hover:underline"
                       >
                         {name}
                       </button>

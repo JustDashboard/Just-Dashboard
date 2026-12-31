@@ -62,7 +62,7 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
   return (
     <div
       aria-label={`${device.name} queue evidence`}
-      className="flex min-w-0 flex-col gap-1.5 text-hint leading-relaxed text-muted-foreground"
+      className="flex min-w-0 flex-col gap-1.5 text-hint text-muted-foreground"
     >
       {stat && (
         <p className="numeric text-foreground">

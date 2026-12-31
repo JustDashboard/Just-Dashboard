@@ -243,7 +243,7 @@ export function ConnectionTable({
                 />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <p className="text-body font-medium">{c.evidence}.</p>
-                  <p className="text-hint leading-relaxed text-muted-foreground">{c.message}</p>
+                  <p className="text-hint text-muted-foreground">{c.message}</p>
                 </div>
                 <span className="eyebrow shrink-0 pt-1">{c.kind}</span>
               </li>
