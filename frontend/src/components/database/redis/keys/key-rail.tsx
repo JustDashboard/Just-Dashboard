@@ -22,6 +22,7 @@ import { Pane, PaneFooter } from "@/components/panel"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { Segments } from "@/components/segments"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
@@ -237,7 +238,7 @@ export function KeyRail({
 
   return (
     <Pane flush data-slot="redis-key-rail" className="min-w-0 flex-1">
-      <RailHead>
+      <RailHead className="max-sm:pr-3 max-sm:pointer-coarse:pr-3">
         {server.data ? (
           <DbPicker server={server.data} db={db} onChange={redis.setDb} fill />
         ) : (
@@ -274,22 +275,21 @@ export function KeyRail({
         )}
       </RailHead>
 
-      <div className="flex shrink-0 flex-col gap-2 border-b border-hairline p-2">
+      <div className="flex shrink-0 flex-col gap-2 border-b border-hairline p-2 max-sm:px-3">
         <div className="flex min-w-0 items-center gap-1.5">
           <PatternBox pattern={pattern} onApply={(next) => select({ pattern: next })} />
           {tree && (
-            <div
-              role="group"
-              aria-label="Arrangement"
-              className="flex shrink-0 items-center gap-0.5"
-            >
-              <FilterChip selected={view === "tree"} onClick={() => setView("tree")}>
-                Tree
-              </FilterChip>
-              <FilterChip selected={view === "list"} onClick={() => setView("list")}>
-                List
-              </FilterChip>
-            </div>
+            <Segments
+              label="Arrangement"
+              size="inline"
+              className="shrink-0"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "tree", label: "Tree" },
+                { value: "list", label: "List" },
+              ]}
+            />
           )}
         </div>
         <ChipStrip aria-label="Key type" role="group" bleed={false}>
@@ -841,7 +841,7 @@ function RailFoot({
           })
         : ""
   return (
-    <PaneFooter className="gap-2 text-hint text-muted-foreground">
+    <PaneFooter className="gap-2 text-hint text-muted-foreground max-sm:px-3">
       <span data-slot="redis-scan-progress" className="numeric min-w-0 flex-1 truncate">
         {scan.error ? `${words} — the last read failed` : words}
       </span>

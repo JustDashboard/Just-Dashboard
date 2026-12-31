@@ -940,8 +940,8 @@ test.describe("keys", () => {
     await page.goto(KEYS)
     // "List" is a type of key too: the arrangement is the one in its own group.
     await rail(page)
-      .getByRole("group", { name: "Arrangement" })
-      .getByRole("button", { name: "List" })
+      .getByRole("radiogroup", { name: "Arrangement" })
+      .getByRole("radio", { name: "List" })
       .click()
 
     const cursors = () => redis.asked("/keys").map((call) => call.query.get("cursor"))
@@ -2708,8 +2708,8 @@ test.describe("touch key list", () => {
     await mockRedis(page, { keys })
     await page.goto(KEYS)
     await rail(page)
-      .getByRole("group", { name: "Arrangement" })
-      .getByRole("button", { name: "List" })
+      .getByRole("radiogroup", { name: "Arrangement" })
+      .getByRole("radio", { name: "List" })
       .tap()
     const list = rail(page).getByRole("group", { name: "Keys", exact: true })
     const scroller = list.locator(":scope > div").first()
@@ -3321,8 +3321,8 @@ test.describe("narrow Redis controls", () => {
     await showPane(page, "Keys")
     for (const mode of ["List", "Tree"]) {
       await rail(page)
-        .getByRole("group", { name: "Arrangement" })
-        .getByRole("button", { name: mode })
+        .getByRole("radiogroup", { name: "Arrangement" })
+        .getByRole("radio", { name: mode })
         .tap()
       const row = rail(page).getByRole("button", { name: `Open ${name}`, exact: true })
       await expect(row).toHaveAttribute("aria-current", "true")
