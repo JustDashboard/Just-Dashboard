@@ -356,6 +356,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useSolidGlass` | [Shell](../shell.md) | `components/shell/solid-glass.ts` | Whether this browser draws glass as solid colour, and the switch for it. | new (0.10.4, the shell) |
 | `useFloatingSidebar` | [Shell](../shell.md#how-the-sidebar-is-drawn) | `components/shell/flush-sidebar.ts` | Whether the sidebar and the side panels stand off the window's edge in this browser, and the switch for it. | new (0.10.4, the shell) |
 | `pageTitle` | [Shell](../shell.md) | `components/shell/nav.ts` | The name of the page an address belongs to, for a phone's title. | new (0.10.4, the shell) |
+| `useLatePart` | [Shell](../shell.md) | `hooks/use-late-part.ts` | A part of the shell whose code comes when it is first wanted; one that cannot be loaded is missing until it is asked for again, instead of taking the window with it. | new (0.10.4, the shell) |
 | `useSoftKeyboard`, `keyboardUp` | [Shell](../shell.md) | `hooks/use-soft-keyboard.ts` | Whether a phone's keyboard is open, so what floats at the foot steps aside. | new (0.10.4, the shell) |
 | `RememberedNotice` | [Data and reads](../patterns/data-flow.md#remembered-answers) | `components/shell/remembered-notice.tsx` | Says how old a page is once it has stood on what it remembers for three seconds. Mounted once, by the shell. | new (0.10.4, instant pages) |
 | `useHiddenSections` | [Shell](../shell.md) | `hooks/use-hidden-sections.ts` | The sections an account keeps out of its sidebar, and the way to change them. | keep |

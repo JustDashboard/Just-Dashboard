@@ -34,6 +34,10 @@ rules keep the figures where they are:
   the docks of a held remote session and of a running conversation are read when there is one
   (`remote-desktop/held-dock.tsx`, `assistant/agent/dock-slot.tsx`); the shell reads the colours of
   folders from `components/folder-colours.tsx` and leaves the file drawings to the pages with files.
+  The shell stands above the page's error screen, so a part of it that throws takes the window and a
+  live session with it. Such a part is read with `useLatePart` (`hooks/use-late-part.ts`), not
+  `next/dynamic`: a tab left open over an update asks for files that are gone, and there the part is
+  only missing until the next page, the line or the reader's *Try again* asks once more.
 - **A page is fetched when its link is about to be pressed.** `components/link.tsx` is Next's link
   without its prefetch of every link in view, which cost up to 46 requests a page and saved the press
   nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer that rests on a link,
@@ -59,6 +63,7 @@ rules keep the figures where they are:
   ESLint refuses `data-identity` written by hand. On a row, a control or a header `:has()` is fine.
 
 `tests/browser/page-cost.spec.ts` holds the second and the last two, `hooks/clock.test.js` the third.
+The files a spec makes unreadable are named with `forgetCode` (`tests/browser/missing-code.ts`).
 
 ## The shell
 

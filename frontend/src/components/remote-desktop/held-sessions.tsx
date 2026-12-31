@@ -3,7 +3,11 @@
 import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
 import { createContext, useCallback, useContext, useMemo, useState } from "react"
+import { dockOffset, firstDock, useBottomStack, useStackOccupant } from "@/components/dock"
+import Link from "@/components/link"
 import { LoadingPanel } from "@/components/loading"
+import { Button } from "@/components/ui/button"
+import { useLatePart } from "@/hooks/use-late-part"
 import { sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
 
 // The Guacamole client draws into the page's own DOM and reads the window's
@@ -13,10 +17,8 @@ const RemoteSession = dynamic(
   { ssr: false, loading: () => <LoadingPanel /> },
 )
 
-const HeldSessionsDock = dynamic(
-  () => import("@/components/remote-desktop/held-dock").then((dock) => dock.HeldSessionsDock),
-  { ssr: false },
-)
+const loadDock = () =>
+  import("@/components/remote-desktop/held-dock").then((dock) => dock.HeldSessionsDock)
 
 /** What a held session says of itself, for the dock and the rail's link. */
 export type HeldState = {
@@ -123,6 +125,8 @@ export function HeldSessionsHost() {
   // screen, and the dock then stays: it sinks away when the last one ends.
   const [used, setUsed] = useState(false)
   if (held.length > 0 && !used) setUsed(true)
+  const { part: HeldSessionsDock, failed, again } = useLatePart(loadDock, used)
+  const behind = !shown && held.length > 0
   return (
     <>
       {held.map((session) => {
@@ -150,9 +154,45 @@ export function HeldSessionsHost() {
           </div>
         )
       })}
-      {used && (
-        <HeldSessionsDock open={!shown && held.length > 0} held={held} onRelease={release} />
+      {HeldSessionsDock ? (
+        <HeldSessionsDock open={behind} held={held} onRelease={release} />
+      ) : (
+        behind && failed && <HeldWithoutDock held={held} onRetry={again} />
       )}
     </>
+  )
+}
+
+/**
+ * The way back to the sessions while the dock's code cannot be had: they are still connected, and
+ * one of them may be playing. It is written with what the shell already holds.
+ */
+function HeldWithoutDock({ held, onRetry }: { held: Held[]; onRetry: () => void }) {
+  const [element, setElement] = useState<HTMLElement | null>(null)
+  const { docks, occupied } = useBottomStack()
+  const id = useStackOccupant(element, "dock")
+  return (
+    <aside
+      ref={setElement}
+      aria-label="Remote sessions"
+      data-slot="held-sessions-missing"
+      style={{ bottom: dockOffset(docks[id] ?? firstDock(occupied), occupied) }}
+      className="fixed right-[max(min(1.25rem,20px),var(--safe-right))] z-float flex w-inspector max-w-[calc(100vw-max(min(1.25rem,20px),var(--safe-left))-max(min(1.25rem,20px),var(--safe-right)))] flex-col gap-2 glass-menu p-3"
+    >
+      <p role="status" className="text-body">
+        {held.length === 1 ? "A remote session is" : `${held.length} remote sessions are`} still
+        connected. The panel for {held.length === 1 ? "it" : "them"} could not be loaded.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {held.map((session) => (
+          <Button key={session.id} asChild size="xs" variant="outline">
+            <Link href={heldHref(session)}>Open {session.name ?? "the session"}</Link>
+          </Button>
+        ))}
+        <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    </aside>
   )
 }

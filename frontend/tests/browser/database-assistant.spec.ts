@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { expectPressBox } from "./press-box"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { forgetCode } from "./missing-code"
 import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 import { expectOnlyPane } from "./database-workbench"
@@ -694,6 +695,33 @@ test("the connection's Assistant is beside its Home, and carries on the editor's
   await expect(dock).toContainText("shop")
   await dock.getByRole("link", { name: "Back to chat" }).click()
   await expect(page).toHaveURL(/\/databases\/1\/assistant$/)
+})
+
+test("a chat whose dock cannot be loaded leaves the page standing, and the next page asks again", async ({
+  page,
+}) => {
+  await mockAssistant(page, { settings: ON })
+  const code = await forgetCode(page, "agent-dock-row")
+  await openEditor(page)
+  await openAssistant(page)
+  await ask(pane(page), "How many orders has each customer placed?")
+  await expect(statements(page)).toBeVisible()
+  await expect.poll(code.asked).toBeGreaterThan(0)
+
+  const rail = page.getByRole("navigation", { name: "Sidebar" })
+  const before = code.asked()
+  await rail.getByRole("link", { name: "Logs", exact: true }).click()
+  await expect(page).toHaveURL(/\/databases\/1\/logs/)
+  await expect.poll(code.asked).toBeGreaterThan(before)
+  await expect(rail.getByRole("link", { name: "Assistant", exact: true })).toBeVisible()
+  const dock = page.locator("[data-slot=agent-dock]")
+  await expect(dock).toHaveCount(0)
+
+  code.back()
+  await rail.getByRole("link", { name: "Home", exact: true }).click()
+  await expect(dock).toContainText("shop")
+  await dock.getByRole("link", { name: "Back to chat" }).click()
+  await expect(chat(page)).toContainText("How many orders has each customer placed?")
 })
 
 test("the page offers questions in the engine's own words, and one press asks", async ({
