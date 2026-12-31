@@ -274,6 +274,43 @@ function useHistoryEnvironments() {
 }
 
 /**
+ * The fleet's rule: a state nothing is in gets no chip, unless it is the one
+ * chosen, and a Failed with runs in it is red.
+ */
+function StatusChips({
+  counts,
+  filter,
+  onChange,
+}: {
+  counts: Record<StatusFilter, number>
+  filter: StatusFilter
+  onChange: (next: StatusFilter) => void
+}) {
+  return (
+    <ChipStrip role="group" aria-label="Deployment status">
+      {STATUS_FILTERS.map((entry) =>
+        entry.key === "all" || counts[entry.key] > 0 || filter === entry.key ? (
+          <FilterChip
+            key={entry.key}
+            selected={filter === entry.key}
+            aria-controls="deployment-history-results"
+            onClick={() => onChange(entry.key)}
+            className={cn(
+              counts[entry.key] > 0 &&
+                entry.key === "failed" &&
+                "text-destructive hover:text-destructive",
+            )}
+          >
+            {entry.label}
+            <ChipCount>{counts[entry.key]}</ChipCount>
+          </FilterChip>
+        ) : null,
+      )}
+    </ChipStrip>
+  )
+}
+
+/**
  * The project's release history: runs in progress and filtered history
  * before the delivery figures.
  *
@@ -605,29 +642,8 @@ export function ProjectDeployments() {
               </>
             }
           />
-          {/* The fleet's rule: a state nothing is in gets no chip, unless it
-              is the one chosen, and a Failed with runs in it is red. */}
           <PanelToolbar>
-            <ChipStrip role="group" aria-label="Deployment status">
-              {STATUS_FILTERS.map((entry) =>
-                entry.key === "all" || counts[entry.key] > 0 || filter === entry.key ? (
-                  <FilterChip
-                    key={entry.key}
-                    selected={filter === entry.key}
-                    aria-controls="deployment-history-results"
-                    onClick={() => changeFilter(entry.key)}
-                    className={cn(
-                      counts[entry.key] > 0 &&
-                        entry.key === "failed" &&
-                        "text-destructive hover:text-destructive",
-                    )}
-                  >
-                    {entry.label}
-                    <ChipCount>{counts[entry.key]}</ChipCount>
-                  </FilterChip>
-                ) : null,
-              )}
-            </ChipStrip>
+            <StatusChips counts={counts} filter={filter} onChange={changeFilter} />
           </PanelToolbar>
           <div ref={results} id="deployment-history-results" className="pt-3">
             <PanelBody ref={column} flush>
