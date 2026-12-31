@@ -154,8 +154,8 @@ export function PromptInput({
         data-slot="prompt-frame"
         data-dragging={dragging || undefined}
         className={cn(
-          "relative cursor-text rounded-group border border-field-edge bg-field transition-colors hover:border-field-edge-hover",
-          dragging && "border-ring hover:border-ring",
+          "relative cursor-text rounded-group border border-field-edge bg-field transition-colors",
+          dragging && "border-ring",
         )}
         onMouseDown={(event) => {
           // The frame's own ground and the toolbar's gaps are the box's too; a
