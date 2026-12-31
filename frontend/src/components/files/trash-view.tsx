@@ -391,7 +391,7 @@ export function TrashView() {
                 {items.map((item) => (
                   <ChoiceRow
                     key={item.id}
-                    className="py-1.5 @max-3xs/choice:compact-toolbar"
+                    className="py-1.5 @max-3xs/choice:compact-toolbar phone-screen:py-1.5"
                     leading={<FileIcon entry={asEntry(item)} className="size-5" />}
                     title={item.name}
                     verb={item.name}
