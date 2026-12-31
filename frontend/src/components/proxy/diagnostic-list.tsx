@@ -74,10 +74,7 @@ export function DiagnosticList({
             )}
           </div>
           {d.claims && d.claims.length > 0 && (
-            <ul
-              aria-label="Sites that claim this name"
-              className="space-y-1.5 border-l border-hairline pl-3"
-            >
+            <ul aria-label="Sites that claim this name" className="space-y-1.5 pl-3">
               {d.claims.map((claim, index) => (
                 <Claim
                   key={index}

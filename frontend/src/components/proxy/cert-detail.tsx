@@ -173,9 +173,9 @@ export function ChainView({ chain }: { chain: CertificateChain }) {
         <Status verdict={verdict.verdict} label={verdict.label} />
         <p className="text-xs text-muted-foreground">{chain.note}</p>
       </div>
-      <ol className="space-y-3">
+      <ol className="divide-y divide-hairline">
         {chain.certificates.map((facts, index) => (
-          <li key={facts.sha256} className="min-w-0 space-y-1 border-l border-border pl-3">
+          <li key={facts.sha256} className="min-w-0 space-y-1 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-body font-medium break-all">
                 {facts.subject || facts.dnsNames[0] || "—"}
@@ -211,11 +211,11 @@ export function CertificateTimeline({ name }: { name: string }) {
       {events.length === 0 ? (
         <EmptyNote>Nothing recorded for this certificate yet.</EmptyNote>
       ) : (
-        <ol className="space-y-3">
+        <ol className="divide-y divide-hairline">
           {events.map((event, index) => (
             <li
               key={`${event.time}-${event.kind}-${index}`}
-              className="min-w-0 space-y-0.5 border-l border-border pl-3"
+              className="min-w-0 space-y-0.5 py-3 first:pt-0 last:pb-0"
             >
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="text-body font-medium">{event.title}</span>
