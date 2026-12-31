@@ -15,7 +15,7 @@ import {
 } from "@/lib/docker-events"
 import type { Container, DockerEvent } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { BLED_LINES } from "@/components/docker/owned-row"
+import { BLED_CORNER, BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED, rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -270,7 +270,7 @@ function Mark({ event, left, fresh }: { event: DockerEvent; left: number; fresh:
         className={cn(
           "relative",
           dot
-            ? "size-2 rounded-full ring-2 ring-background"
+            ? "size-2 rounded-full ring-2 ring-[var(--panel-ground,var(--background))]"
             : outcome === "restarted" || outcome === "started" || outcome === "changed"
               ? "h-3 w-0.5 rounded-full"
               : "h-2 w-px",
@@ -324,7 +324,7 @@ export function ActivityTable({
       <Table className="table-fixed" containerClassName="@container/lanes max-h-rail">
         <TableHeader className={stickyTableHeader}>
           <TableRow>
-            <TableHead className="w-56 @5xl/lanes:w-60">Container</TableHead>
+            <TableHead className="w-56 @5xl/lanes:w-68">Container</TableHead>
             <TableHead className="w-44 px-2">State</TableHead>
             <TableHead>
               <span className="sr-only">Activity</span>
@@ -333,7 +333,7 @@ export function ActivityTable({
             <TableHead className="w-16 text-right">Failed</TableHead>
             <TableHead className="w-20 text-right">Restarts</TableHead>
             <TableHead className="w-24 px-2 text-right">Last</TableHead>
-            <TableHead className="w-32 xl:w-40">Who</TableHead>
+            <TableHead className="w-32 xl:w-36">Who</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -391,6 +391,7 @@ export function ActivityTable({
             className={cn(
               "group min-w-0 cursor-pointer py-3 focus-ring-inset transition-colors hover:bg-row-hover",
               ROW_BLEED,
+              BLED_CORNER,
               selected === row.key && rowChosen,
               arrived.has(row.key) && "animate-rise",
             )}
@@ -478,7 +479,8 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
         <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground @max-3xs/activity:flex-col @max-3xs/activity:items-start @max-3xs/activity:gap-0 @max-3xs/activity:*:max-w-full @max-3xs/activity:*:wrap-anywhere @max-3xs/activity:*:whitespace-normal">
           {row.stack && (
             <span
-              className="truncate text-foreground"
+              // Whose it is stays whole while the image beside it gives way.
+              className="max-w-3/4 shrink-0 truncate text-foreground"
               title={[row.stack, row.service].filter(Boolean).join("/")}
             >
               {row.stack}
@@ -626,7 +628,7 @@ function Who({ row }: { row: ContainerActivity }) {
   const others = row.actors.filter((actor) => actor !== row.last.trigger?.actor)
   const outside = row.last.source === "docker" && !row.last.trigger ? row.outside - 1 : row.outside
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 @3xs/activity:flex @3xs/activity:items-center @3xs/activity:gap-2">
       <EventSource event={row.last} />
       {(others.length > 0 || outside > 0) && (
         <p className="truncate text-hint text-muted-foreground">

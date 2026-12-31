@@ -142,7 +142,7 @@ export const FileRow = memo(function FileRow({
       onKeyDown={onKeyDown}
     >
       <TableCell
-        className="w-8 pointer-coarse:w-12 pointer-coarse:[&>[role=checkbox]]:translate-y-0"
+        className="w-8 pl-[var(--tool-inset,1rem)] pointer-coarse:w-12 [&>[role=checkbox]]:translate-y-0"
         onClick={(e) => e.stopPropagation()}
       >
         <FileSelection

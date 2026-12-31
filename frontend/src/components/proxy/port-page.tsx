@@ -15,6 +15,7 @@ import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { EmptyState, ErrorState } from "@/components/state"
+import { Status } from "@/components/status-dot"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Tag } from "@/components/tag"
@@ -190,9 +191,9 @@ function PortMain({
           loading ? (
             true
           ) : error ? (
-            <span className="text-xs text-destructive">not read</span>
+            <Status verdict="critical" label="not read" />
           ) : (
-            <span className="text-xs font-medium">not listening</span>
+            <Status tone="stopped" label="not listening" />
           )
         }
         command={loading ? true : undefined}

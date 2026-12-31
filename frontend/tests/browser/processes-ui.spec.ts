@@ -2007,7 +2007,7 @@ test("scheduled says what each schedule means and builds a new one in words", as
   ).toContainText("Next run")
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   const line = page.locator("[data-slot='host-identity']")
-  await expect(line.getByRole("button", { name: "Disable" })).toBeVisible()
+  await expect(line.getByRole("button", { name: "Edit" })).toBeVisible()
   const facts = line.locator("[data-slot=fact-line]")
   await expect(facts).toContainText(/root's crontab · next in /)
   await expect(facts.locator("[data-slot=fact]")).toHaveCount(2)
@@ -3216,10 +3216,9 @@ test("a cron job's page follows its job when an edit adds or removes its note", 
   })
   const line = page.locator("[data-slot='host-identity']")
   const form = page.getByRole("dialog", { name: "Edit cron job" })
-  // Edit is in the line's menu at this width, beside Disable.
+  // Edit is the line's one command; Disable is in the menu beside it.
   const edit = async () => {
-    await line.getByRole("button", { name: /^More actions for / }).click()
-    await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
+    await line.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(form).toBeVisible()
   }
 

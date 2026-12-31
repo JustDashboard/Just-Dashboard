@@ -811,7 +811,7 @@ function QueryDetail({
   ]
 
   const action =
-    "h-auto min-h-8 w-full py-1.5 font-sans whitespace-normal pointer-coarse:min-h-[44px]"
+    "h-auto min-h-8 w-full py-1.5 font-sans whitespace-normal sm:w-auto pointer-coarse:min-h-[44px]"
 
   return (
     <section
@@ -845,7 +845,7 @@ function QueryDetail({
             </div>
           ))}
         </dl>
-        <div className="mt-3 flex flex-col gap-1.5">
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {ctx && (
             <Button
               size="sm"
@@ -857,7 +857,7 @@ function QueryDetail({
                 ctx.openHistory({ ...around(entry.at), fields: {}, levels: [], q: "" })
               }}
             >
-              <ClockRewind className="size-3.5" />
+              <ClockRewind />
               Server log around this
             </Button>
           )}
@@ -869,7 +869,7 @@ function QueryDetail({
               data-inspection-action="query"
               onClick={() => onQuery(entry.query, () => controls.remember("query"))}
             >
-              <CodeBracket className="size-3.5" />
+              <CodeBracket />
               Open in Query
             </Button>
           )}
@@ -885,7 +885,7 @@ function QueryDetail({
                 data-inspection-action="more"
                 aria-label={`More actions for this ${noun.one}`}
               >
-                <MoreHorizontal className="size-3.5" />
+                <MoreHorizontal />
                 More actions
               </Button>
             }

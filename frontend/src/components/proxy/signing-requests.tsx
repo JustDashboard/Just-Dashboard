@@ -8,10 +8,10 @@ import { keyTypeName } from "@/lib/private-certificates"
 import type { SigningRequest } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { VerbBar, type Verb } from "@/components/verbs"
+import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { CompleteRequestDialog, SigningRequestView } from "@/components/proxy/csr-dialog"
 
 /**
@@ -97,12 +97,9 @@ export function SigningRequests({
   return (
     <>
       {error ? (
-        <Panel>
-          <PanelHeader title="Signing requests" />
-          <PanelBody flush>
-            <ErrorState error={error} onRetry={onRetry} />
-          </PanelBody>
-        </Panel>
+        <Section title="Signing requests">
+          <ErrorState error={error} onRetry={onRetry} />
+        </Section>
       ) : (
         requests &&
         requests.length > 0 && <SigningRequestList requests={requests} verbsFor={verbsFor} />
@@ -138,19 +135,30 @@ function SigningRequestList({
   verbsFor: (request: SigningRequest) => Verb[]
 }) {
   return (
-    <Panel>
-      <PanelHeader title="Signing requests" />
-      <PanelBody flush>
-        <ul aria-label="Signing requests" className="animate-rise divide-y divide-hairline">
-          {requests.map((request) => (
-            <li key={request.name} className="space-y-3 py-4 first:pt-1">
-              <div className="min-w-0">
-                <p className="truncate text-body font-medium" title={request.name}>
-                  {request.name}
-                </p>
-                <p className="font-id text-hint wrap-anywhere text-muted-foreground">
-                  {request.domains.join(", ")}
-                </p>
+    <Section title="Signing requests" grouped>
+      <ul
+        aria-label="Signing requests"
+        className="animate-rise divide-y divide-hairline px-4 sm:px-5"
+      >
+        {requests.map((request) => {
+          const verbs = verbsFor(request)
+          const more = verbs.filter((verb) => !verb.inline)
+          return (
+            <li key={request.name} className="space-y-3 py-4">
+              {/* The menu beside the name: at the end of the commands it fell to
+                  a line of its own on a narrow phone. */}
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-body font-medium" title={request.name}>
+                    {request.name}
+                  </p>
+                  <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+                    {request.domains.join(", ")}
+                  </p>
+                </div>
+                {more.length > 0 && (
+                  <VerbMenu verbs={more} label={`More actions for the request ${request.name}`} />
+                )}
               </div>
               <p className="text-hint text-muted-foreground">
                 {keyTypeName(request.keyType)} · made {relativeTime(request.created)}
@@ -166,15 +174,12 @@ function SigningRequestList({
                 ) : (
                   <Status verdict="notice" label="waiting for the certificate" />
                 )}
-                <VerbBar
-                  verbs={verbsFor(request)}
-                  menuLabel={`More actions for the request ${request.name}`}
-                />
+                <VerbBar verbs={verbs.filter((verb) => verb.inline)} />
               </div>
             </li>
-          ))}
-        </ul>
-      </PanelBody>
-    </Panel>
+          )
+        })}
+      </ul>
+    </Section>
   )
 }

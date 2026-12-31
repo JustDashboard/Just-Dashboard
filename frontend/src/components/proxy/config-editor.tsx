@@ -503,7 +503,7 @@ function ConfigEditorBody({
               >
                 Back to editing
               </Button>
-              <span className="flex-1" />
+              <span className="flex-1 phone-screen:hidden" />
               <Button size="sm" onClick={() => void save(review.reload)} pending={saving}>
                 {saveLabel(review.reload, saving)}
               </Button>

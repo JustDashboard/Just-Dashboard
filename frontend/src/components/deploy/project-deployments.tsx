@@ -670,7 +670,7 @@ export function ProjectDeployments() {
                   </Button>
                 </ProjectEmpty>
               ) : (
-                <div className="space-y-5">
+                <div className="space-y-7">
                   {groups.map((group) => (
                     <div key={group.label} className="space-y-2.5">
                       {/* A day's count beside its date reads as part of it

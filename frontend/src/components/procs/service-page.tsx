@@ -36,6 +36,7 @@ import { LoadingRows } from "@/components/loading"
 import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
+import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { NoSystemd } from "@/components/procs/no-systemd"
@@ -253,9 +254,9 @@ export function ServicePage() {
             title={`No unit named ${name || "that"} on this host`}
             description="It may have been removed, or the name in the link is misspelt. Pick another from the list."
             action={
-              <Link href="/processes/services" className={cn("text-body font-medium", INLINE_LINK)}>
-                Back to the services
-              </Link>
+              <Button size="sm" variant="outline" asChild>
+                <Link href="/processes/services">Back to the services</Link>
+              </Button>
             }
           />
         ) : (

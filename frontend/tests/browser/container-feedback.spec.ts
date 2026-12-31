@@ -166,8 +166,13 @@ test.describe("on a phone", () => {
     const live = page
       .getByRole("navigation", { name: "Log mode" })
       .getByRole("button", { name: "Live" })
+    // The name has a line of its own over the modes, where it is read whole.
     const box = (await source.boundingBox())!
-    expect(box.x + box.width).toBeLessThanOrEqual((await live.boundingBox())!.x)
+    expect(box.y + box.height).toBeLessThanOrEqual((await live.boundingBox())!.y)
+    const cut = await source.evaluate((el) =>
+      [el, ...el.querySelectorAll("span")].some((part) => part.scrollWidth > part.clientWidth + 1),
+    )
+    expect(cut).toBe(false)
   })
 })
 

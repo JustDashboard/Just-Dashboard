@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 import type { DeployPreview, DiffLine, ServiceChange } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Explain } from "@/components/explain"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Stale } from "@/components/stale"
@@ -285,25 +286,19 @@ function Headline({
           </Explain>
         )}
       </h3>
-      <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
-        <span>{when ? `Against the last deploy, ${when}` : "Against what runs now"}</span>
-        <span className="text-faint">·</span>
-        {destroys ? (
-          <span className="flex items-center gap-1 font-medium text-destructive">
-            <Warning aria-hidden className="size-3.5" />
-            {plural(preview.volumesRemoved.length, "volume")} destroyed
-          </span>
-        ) : (
-          <span>No volume removed</span>
-        )}
-        {unsaved && (
-          <>
-            <span className="text-faint @max-split/tool:hidden">·</span>
-            <span className="text-warning @max-split/tool:basis-full">
-              The file on disk, not your unsaved draft
-            </span>
-          </>
-        )}
+      <p>
+        <FactLine className="text-hint text-muted-foreground">
+          <Fact>{when ? `Against the last deploy, ${when}` : "Against what runs now"}</Fact>
+          {destroys ? (
+            <Fact className="font-medium text-destructive">
+              <Warning aria-hidden className="message-mark" />
+              {plural(preview.volumesRemoved.length, "volume")} destroyed
+            </Fact>
+          ) : (
+            <Fact>No volume removed</Fact>
+          )}
+          {unsaved && <Fact className="text-warning">The file on disk, not your unsaved draft</Fact>}
+        </FactLine>
       </p>
     </section>
   )

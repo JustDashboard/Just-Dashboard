@@ -26,6 +26,7 @@ import {
 } from "@/components/icons"
 import { get, put } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { calendarDate, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -38,6 +39,7 @@ import { ProjectMark } from "@/components/project-mark"
 import { Page, PageContext } from "@/components/page"
 import { PageViewLinks } from "@/components/tabs"
 import { ProductLogo } from "@/components/product-logo"
+import { IdentityHeader } from "@/components/identity-header"
 import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -249,7 +251,7 @@ export function AssistantPage() {
           )}
         </PageViewLinks>
       ) : (
-        <AssistantSettingsView settings={settings} />
+        <AssistantSettingsView settings={settings} named />
       )}
     </Page>
   )
@@ -369,7 +371,10 @@ function ServerChat({ settings }: { settings: ReturnType<typeof useAssistantSett
 /**
  * Who answers, how much it may do, and where it works: the install's settings,
  * as one column of sections on hairlines, the shape a project's settings have.
- * They were a bordered card over four framed panels, two of them side by side.
+ *
+ * Where they are the whole page, with no chat beside them, they open on the
+ * assistant's own line, which says who answers and turns it on. A phone's head
+ * already has the name, so there the first section says the rest.
  *
  * Nothing here waits for a save bar: a provider is saved in its sheet and a
  * mode is the install's the moment it is pressed, so each control says its
@@ -377,11 +382,15 @@ function ServerChat({ settings }: { settings: ReturnType<typeof useAssistantSett
  */
 function AssistantSettingsView({
   settings,
+  named,
 }: {
   settings: ReturnType<typeof useAssistantSettings>
+  /** The page is these settings alone, so they say what it is. */
+  named?: boolean
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
+  const line = !usePhoneScreen() && named
   const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<{ preset?: string } | null>(null)
   // The mode being written: a second press waits for the first.
@@ -416,53 +425,89 @@ function AssistantSettingsView({
   const unsaved = presets.filter((preset) => !profileOf(preset))
   const provider = presets.find((preset) => preset.id === view.preset)
   const projects = deployments.data ?? []
+  const answers = view.configured && (
+    <>
+      <Fact product={line ? undefined : assistantProduct(view)}>
+        {provider?.label ?? view.provider}
+      </Fact>
+      <Fact className="font-id text-foreground">{view.model}</Fact>
+      {view.updatedBy && (
+        <Fact>
+          set up by {view.updatedBy}
+          {view.updatedAt && ` on ${calendarDate(view.updatedAt)}`}
+        </Fact>
+      )}
+    </>
+  )
 
   return (
     <>
-      <div className="settings-column animate-rise">
-        <FormSections>
-          <SettingSection
-            id="assistant-model"
-            title="Model"
-            state={
-              view.configured ? (
-                <FactLine>
-                  <Fact product={assistantProduct(view)}>{provider?.label ?? view.provider}</Fact>
-                  <Fact className="font-id text-foreground">{view.model}</Fact>
-                  {view.updatedBy && (
-                    <Fact>
-                      set up by {view.updatedBy}
-                      {view.updatedAt && ` on ${calendarDate(view.updatedAt)}`}
-                    </Fact>
-                  )}
-                </FactLine>
-              ) : (
-                <span className="font-medium text-foreground">The assistant is off</span>
-              )
-            }
-            actions={
-              view.configured && (
-                <ModelPicker
-                  settings={view}
-                  onChanged={agentModelChanged}
-                  className="h-8 rounded-full bg-fill px-3 hover:bg-fill-hover"
-                />
-              )
-            }
-          >
-            {/* Off, the way to turn it on is the section's one command: under
-                the words on a phone and at their full width, where beside
-                them it squeezed the head into a column a word wide. */}
-            {!view.configured && admin && (
-              <Button
-                onClick={() => setEditing({})}
-                className="h-auto min-h-(--control-h) py-1 text-balance whitespace-normal max-sm:w-full"
-              >
+      {line && (
+        <IdentityHeader
+          label="About the assistant"
+          mark={view.configured ? assistantProduct(view) : undefined}
+          fallback={Sparkles}
+          title="Assistant"
+          state={
+            view.configured ? (
+              <Status tone="running" label="on" />
+            ) : (
+              <Status tone="stopped" label="off" />
+            )
+          }
+          facts={
+            answers || (
+              <Fact>{admin ? "no provider set up" : "an administrator chooses who answers"}</Fact>
+            )
+          }
+          command={
+            !view.configured &&
+            admin && (
+              <Button size="sm" onClick={() => setEditing({})}>
                 <Sparkles />
                 Set up the assistant
               </Button>
-            )}
-          </SettingSection>
+            )
+          }
+        />
+      )}
+      <div className="settings-column animate-rise">
+        <FormSections>
+          {(!line || (view.configured && admin)) && (
+            <SettingSection
+              id="assistant-model"
+              title="Model"
+              state={
+                view.configured ? (
+                  !line && <FactLine>{answers}</FactLine>
+                ) : (
+                  <span className="font-medium text-foreground">The assistant is off</span>
+                )
+              }
+              actions={
+                view.configured && (
+                  <ModelPicker
+                    settings={view}
+                    onChanged={agentModelChanged}
+                    className="h-8 rounded-full bg-fill px-3 hover:bg-fill-hover"
+                  />
+                )
+              }
+            >
+              {/* Off, the way to turn it on is the section's one command: under
+                  the words on a phone and at their full width, where beside
+                  them it squeezed the head into a column a word wide. */}
+              {!view.configured && admin && (
+                <Button
+                  onClick={() => setEditing({})}
+                  className="h-auto min-h-(--control-h) py-1 text-balance whitespace-normal max-sm:w-full"
+                >
+                  <Sparkles />
+                  Set up the assistant
+                </Button>
+              )}
+            </SettingSection>
+          )}
 
           <SettingSection
             title="Providers"

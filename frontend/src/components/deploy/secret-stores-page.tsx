@@ -21,11 +21,17 @@ import { IdentityHeader } from "@/components/identity-header"
 import { TextLink } from "@/components/inline-link"
 import { Panel, PanelBody } from "@/components/panel"
 import { Stale } from "@/components/stale"
-import { EmptyNote, ErrorState } from "@/components/state"
+import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Disclosure,
@@ -49,7 +55,7 @@ import {
   storeLatest,
   storeReaders,
   storeStateWord,
-  storesCount,
+  storesState,
 } from "@/components/deploy/secret-store-state"
 import {
   AZURE_CLOUDS,
@@ -273,28 +279,25 @@ export function SecretStoresPage() {
   const readers = list ? storeReaders(list) : []
   const heldBack = readers.filter((reader) => reader.refused)
   const variables = readers.reduce((sum, reader) => sum + reader.variables, 0)
+  const state = list?.length ? storesState(list) : undefined
 
   return (
     <Page>
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Secret stores" />
+      <PageContext title="Secret stores" />
       <Panel aria-busy={stores.loading}>
-        <header data-slot="panel-header" className="space-y-1">
+        <header data-slot="panel-header" className="space-y-4">
           <IdentityHeader
             slot="stores-identity"
             label="About secret stores"
-            // Reserve the warning's first line and gap while loading and
-            // when healthy. Additional names can still wrap below it.
-            className={
-              heldBack.length > 0 ? "border-transparent pb-0" : failed ? undefined : "pb-6"
-            }
             title="Secret stores"
             fallback={LockClosed}
             loading={stores.loading}
             oneLine
+            state={state ? <Status tone={state.tone} label={state.label} /> : stores.loading}
             facts={
               list ? (
                 <>
-                  <Fact>{storesCount(list)}</Fact>
+                  <Fact>{plural(list.length, "store")}</Fact>
                   {list.length > 0 && <Fact>{plural(readers.length, "project")}</Fact>}
                   {variables > 0 && <Fact>{plural(variables, "variable")}</Fact>}
                 </>
@@ -312,23 +315,24 @@ export function SecretStoresPage() {
               )
             }
           />
-          {/* A project name must survive even when the header's single line
-            leaves off its last fact, so give the warning room to wrap. */}
           {heldBack.length > 0 && (
-            <p data-testid="stores-held-back" className="text-body wrap-anywhere text-warning">
-              Next run cannot read a key:{" "}
-              {heldBack.map((reader, index) => (
-                <Fragment key={reader.projectId}>
-                  {index > 0 && ", "}
-                  <TextLink
-                    href={`/deploy/${reader.projectId}/settings/variables`}
-                    className="font-medium"
-                  >
-                    {reader.projectName}
-                  </TextLink>
-                </Fragment>
-              ))}
-            </p>
+            <Notice
+              data-testid="stores-held-back"
+              tone="warning"
+              title={
+                <>
+                  Next run cannot read a key:{" "}
+                  {heldBack.map((reader, index) => (
+                    <Fragment key={reader.projectId}>
+                      {index > 0 && ", "}
+                      <TextLink href={`/deploy/${reader.projectId}/settings/variables`}>
+                        {reader.projectName}
+                      </TextLink>
+                    </Fragment>
+                  ))}
+                </>
+              }
+            />
           )}
         </header>
         <PanelBody ref={column} className="group-data-[plain]/panel:pt-5">
@@ -506,7 +510,9 @@ function StoreRow({
       description={
         <>
           <span
-            className={cn("font-id", !wide && "wrap-anywhere whitespace-normal")}
+            // One line on a phone, so the rows are one height: the address is
+            // whole in the status beside it, and at large type it wraps here.
+            className="font-id @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
             title={endpoint}
           >
             {host}
@@ -730,7 +736,7 @@ function StoreForm({
                   }}
                 >
                   <StoreLogo kind={option.kind} />
-                  <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <ChoiceCardTitle className="leading-tight wrap-anywhere">
                       {option.title}
                     </ChoiceCardTitle>
@@ -738,6 +744,7 @@ function StoreForm({
                       {option.short}
                     </ChoiceCardHint>
                   </span>
+                  {selected && <ChoiceMark />}
                 </ChoiceCard>
               )
             })}

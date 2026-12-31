@@ -218,7 +218,7 @@ test("each channel says how its last message went, and its sheet reads every att
   await expect(messages.nth(0)).toContainText("Run started · run 41")
   await expect(messages.nth(0)).toContainText("Sending")
   await expect(messages.nth(1)).toContainText("Release live · run 39")
-  await expect(messages.nth(1)).toContainText(/retrying in/)
+  await expect(messages.nth(1)).toContainText(/Retrying in/)
   await expect(messages.nth(2)).toContainText("Run failed · run 40")
   await expect(messages.nth(2)).toContainText("Status hook · 2h ago · attempt 2 · server error")
   await expect(messages.nth(2).getByText("Failed", { exact: true })).toBeVisible()
@@ -235,7 +235,7 @@ test("each channel says how its last message went, and its sheet reads every att
   // The channel that gave up on its last message comes first.
   await expect(cards.first()).toContainText("Status hook")
   const hook = cards.filter({ hasText: "Status hook" })
-  await expect(hook.getByText(/^failed 2h/)).toBeVisible()
+  await expect(hook.getByText(/^Failed 2h/)).toBeVisible()
   await expect(hook.getByRole("img", { name: "Last 2 deliveries: 1 failed" })).toBeVisible()
   await expect(hook).toContainText("Started, Failed")
   // One line: the verbs stand on the card's middle, where a second line under
@@ -256,7 +256,7 @@ test("each channel says how its last message went, and its sheet reads every att
   await expect(sheet.getByText("1 retrying", { exact: false })).toBeVisible()
   // A pending attempt is sending, not failed; one with a retry scheduled says so.
   await expect(sheet.getByText("Sending", { exact: true })).toBeVisible()
-  await expect(sheet.getByText(/^retrying in/)).toBeVisible()
+  await expect(sheet.getByText(/^Retrying in/)).toBeVisible()
   await expect(sheet.getByText("Failed", { exact: true })).toHaveCount(1)
   await expect(sheet.getByText("Delivered", { exact: true })).toHaveCount(1)
   await expect(sheet.getByText(/accepted/)).toHaveCount(0)

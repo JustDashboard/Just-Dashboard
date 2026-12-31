@@ -80,7 +80,15 @@ export function ContributionCalendar({
   const { longest, current } = streaks(contributions)
   const busiest = busiestDay(contributions)
   const streaky = Boolean(contributions && contributions.total > 0)
-  const svgWidth = WEEKDAY_GUTTER + shown.length * (CELL + CELL_GAP) - CELL_GAP
+  // The weeks run to the block's far edge, where the key under them ends: a
+  // day is as wide as that takes, up to half again as wide as it is tall.
+  const pitch = Math.max(
+    CELL + CELL_GAP,
+    Math.min(CELL * 1.5 + CELL_GAP, (width - WEEKDAY_GUTTER + CELL_GAP) / (shown.length || 1)),
+  )
+  const across = Math.floor(pitch - CELL_GAP)
+  const left = (column: number) => WEEKDAY_GUTTER + Math.round(column * pitch)
+  const svgWidth = left(shown.length - 1) + across
 
   return (
     <section
@@ -134,7 +142,7 @@ export function ContributionCalendar({
             {months.map((month) => (
               <text
                 key={`${month.column}-${month.label}`}
-                x={WEEKDAY_GUTTER + month.column * (CELL + CELL_GAP)}
+                x={left(month.column)}
                 y={11}
                 className="fill-muted-foreground text-micro"
               >
@@ -158,7 +166,7 @@ export function ContributionCalendar({
             {shown.map((week, column) => (
               <g
                 key={week.days[0]?.date ?? column}
-                transform={`translate(${WEEKDAY_GUTTER + column * (CELL + CELL_GAP)} ${MONTH_ROW})`}
+                transform={`translate(${left(column)} ${MONTH_ROW})`}
                 className="animate-in duration-500 fade-in-0 fill-mode-backwards"
                 style={{ animationDelay: `${Math.min(column, 52) * 8}ms` }}
               >
@@ -167,7 +175,7 @@ export function ContributionCalendar({
                     key={day.date}
                     data-level={day.level}
                     y={day.weekday * (CELL + CELL_GAP)}
-                    width={CELL}
+                    width={across}
                     height={CELL}
                     rx={2.5}
                     className={cn(
@@ -207,11 +215,11 @@ export function ContributionCalendar({
         </span>
         {contributions && (
           <span aria-hidden className="flex shrink-0 items-center gap-1">
-            Less
+            <span className="max-sm:hidden">Less</span>
             {LEVEL_BG.map((fill) => (
               <span key={fill} className={cn("size-2.5 rounded-xs", fill)} />
             ))}
-            More
+            <span className="max-sm:hidden">More</span>
           </span>
         )}
       </div>

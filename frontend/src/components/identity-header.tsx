@@ -482,8 +482,9 @@ function usePhoneName(
       return
     }
     // The facts are always the whole line, so what is left between the tile and
-    // the verbs is the same answer whichever row the name is on now.
-    const line = factsRef.current?.clientWidth ?? 0
+    // the verbs is the same answer whichever row the name is on now. A short
+    // screen does not draw them, and there the row itself is the line.
+    const line = factsRef.current?.clientWidth || (cell.parentElement?.clientWidth ?? 0)
     const beside = [cell.previousElementSibling, cell.nextElementSibling].reduce(
       (room, side) => room - PHONE_GAP - (side?.getBoundingClientRect().width ?? 0),
       line,
@@ -600,6 +601,10 @@ const PHONE_GAP = 12
  * `max-w-full` (a database's switcher), so a name the state had cut to
  * nothing measured as nothing and the state never gave the row back
  * (reduced motion, where no animation measured again before the cut).
+ * Every property the name's state changes and its width depends on is set
+ * here, the letter spacing with the size: a copy that kept the spacing of the
+ * size it is drawn at now gave each state a width that asked for the other,
+ * and the two took turns until React stopped the page.
  */
 function naturalWidth(
   element: HTMLElement,
@@ -621,6 +626,7 @@ function naturalWidth(
     width,
     maxWidth: "none",
     fontSize,
+    letterSpacing: "var(--track-page)",
     overflowWrap: "normal",
   })
   if (width === "min-content")

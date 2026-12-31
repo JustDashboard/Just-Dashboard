@@ -217,12 +217,12 @@ test("every layer is a row with its state, its facts and the way to its page", a
     await expect(row.locator("[data-slot=status]")).toContainText(state)
     for (const fact of facts) await expect(row).toContainText(fact)
   }
-  // Passwords are the amber one; the port is in the port hue.
+  // Passwords are the amber one. A port asks for nothing, so it is in the page's ink.
   await expect(layer(page, "ssh").getByText("passwords allowed", { exact: true })).toHaveClass(
     /text-warning/,
   )
-  await expect(layer(page, "firewall").getByText("22", { exact: true })).toHaveClass(
-    /text-tag-pink/,
+  await expect(layer(page, "firewall").getByText(":22", { exact: true })).toHaveClass(
+    /text-foreground/,
   )
   // The products are their own marks, small, beside their names.
   await expect(layer(page, "intrusion").locator('img[src="/logos/fail2ban.webp"]')).toHaveCount(1)

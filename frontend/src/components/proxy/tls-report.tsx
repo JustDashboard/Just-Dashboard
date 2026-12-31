@@ -70,6 +70,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductGlyph, ProductLogo, issuerProduct } from "@/components/product-logo"
 import { RowList } from "@/components/row-list"
 import { FindingList } from "@/components/finding-list"
@@ -559,48 +560,45 @@ function TLSReport() {
                 </PanelBody>
               </Panel>
               {scan.checks.length > 0 && <GradeChecks checks={scan.checks} />}
-              <Panel>
-                <PanelHeader
-                  title={
-                    <>
-                      Protocol versions{" "}
-                      <Explain label="How each version is asked">
-                        Each version is asked for on a connection of its own, so the answer is the
-                        server&rsquo;s. &ldquo;refused&rdquo; is the server saying no;
-                        &ldquo;unknown&rdquo; is no answer to stand behind, and the row says why.
-                      </Explain>
-                    </>
-                  }
-                />
-                <PanelBody flush>
-                  <RowList aria-label="Protocol versions">
-                    {scan.protocols.map((protocol) => (
-                      <ReportRow
-                        key={protocol.name}
-                        title={<span className="font-id text-xs">{protocol.name}</span>}
-                        subtitle={protocol.detail}
-                        trailing={
-                          <Status
-                            verdict={
-                              protocol.status === "offered"
-                                ? isOldProtocol(protocol.name)
-                                  ? "critical"
-                                  : "ok"
-                                : "notice"
-                            }
-                            label={protocol.status}
-                          />
-                        }
-                        className="py-2"
-                      />
-                    ))}
-                  </RowList>
-                </PanelBody>
-              </Panel>
+              <Section
+                title={
+                  <>
+                    Protocol versions{" "}
+                    <Explain label="How each version is asked">
+                      Each version is asked for on a connection of its own, so the answer is the
+                      server&rsquo;s. &ldquo;refused&rdquo; is the server saying no;
+                      &ldquo;unknown&rdquo; is no answer to stand behind, and the row says why.
+                    </Explain>
+                  </>
+                }
+                grouped
+              >
+                <RowList aria-label="Protocol versions">
+                  {scan.protocols.map((protocol) => (
+                    <ReportRow
+                      key={protocol.name}
+                      title={<span className="font-id text-xs">{protocol.name}</span>}
+                      subtitle={protocol.detail}
+                      trailing={
+                        <Status
+                          verdict={
+                            protocol.status === "offered"
+                              ? isOldProtocol(protocol.name)
+                                ? "critical"
+                                : "ok"
+                              : "notice"
+                          }
+                          label={protocol.status}
+                        />
+                      }
+                      className="py-2"
+                    />
+                  ))}
+                </RowList>
+              </Section>
               {scan.http?.service === "other" && (
-                <Panel>
-                  <PanelHeader title="HTTP behaviour" />
-                  <PanelBody flush>
+                <Section title="HTTP behaviour">
+                  <Panel framed>
                     <RowList>
                       <ReportRow
                         title="HTTPS"
@@ -618,13 +616,12 @@ function TLSReport() {
                         className="py-2"
                       />
                     </RowList>
-                  </PanelBody>
-                </Panel>
+                  </Panel>
+                </Section>
               )}
               {scan.http && scan.http.service !== "other" && (
-                <Panel>
-                  <PanelHeader title="HTTP behaviour" />
-                  <PanelBody flush>
+                <Section title="HTTP behaviour">
+                  <Panel framed>
                     <RowList>
                       <ReportRow
                         title="HTTPS"
@@ -711,14 +708,13 @@ function TLSReport() {
                         </>
                       )}
                     </RowList>
-                    {scan.http.httpsError && (
-                      <p className="pt-3 text-hint leading-relaxed text-muted-foreground">
-                        Only TLS was checked. HSTS, the headers and the redirect need an HTTP
-                        answer.
-                      </p>
-                    )}
-                  </PanelBody>
-                </Panel>
+                  </Panel>
+                  {scan.http.httpsError && (
+                    <p className="text-hint leading-relaxed text-muted-foreground">
+                      Only TLS was checked. HSTS, the headers and the redirect need an HTTP answer.
+                    </p>
+                  )}
+                </Section>
               )}
               {scan.http?.service === "http" && !scan.http.httpsError && (
                 <TLSResponseHeaders http={scan.http} />
@@ -729,69 +725,71 @@ function TLSReport() {
             </div>
             <div className="min-w-0 space-y-8">
               {scan.origin && <TLSServedBy origin={scan.origin} onRescan={rescan} admin={admin} />}
-              <Panel>
-                <PanelHeader title="Live certificate" />
-                <PanelBody>
-                  <DetailList>
-                    <CopyDetail label="Subject" value={scan.certificate?.name} />
-                    <CopyDetail label="Names" value={scan.certificate?.domains.join(", ")} />
+              <Section title="Live certificate" grouped>
+                <DetailList
+                  ruled
+                  size="body"
+                  labelWidth="fixed"
+                  stackOnNarrow
+                  className="px-5 py-2"
+                >
+                  <CopyDetail label="Subject" value={scan.certificate?.name} />
+                  <CopyDetail label="Names" value={scan.certificate?.domains.join(", ")} />
+                  <CopyDetail
+                    label="Issuer"
+                    value={scan.certificate?.issuer}
+                    shown={scan.certificate && <IssuerFact issuer={scan.certificate.issuer} />}
+                  />
+                  <CopyDetail
+                    label="Valid from"
+                    value={scan.certificate?.notBefore}
+                    shown={scan.certificate && timestamp(scan.certificate.notBefore)}
+                  />
+                  <CopyDetail
+                    label="Valid until"
+                    value={scan.certificate?.notAfter}
+                    shown={scan.certificate && timestamp(scan.certificate.notAfter)}
+                  />
+                  <CopyDetail label="Lifetime" value={termText(scan)} />
+                  <CopyDetail
+                    label="Key"
+                    value={
+                      scan.keyType &&
+                      `${scan.keyType}${scan.keyBits ? ` ${scan.keyBits} bits` : ""}`
+                    }
+                  />
+                  <CopyDetail label="Signature" value={scan.signatureAlgorithm} />
+                  <CopyDetail code label="Serial" value={scan.serial} />
+                  <Detail label="OCSP stapled">
+                    {scan.ocspStapled
+                      ? "yes"
+                      : scan.ocspServers?.length
+                        ? "no"
+                        : "not applicable, the certificate names no OCSP responder"}
+                  </Detail>
+                  <Detail label="Revocation">
+                    <RevocationFact scan={scan} />
+                  </Detail>
+                  {scan.ocspServers?.length ? (
                     <CopyDetail
-                      label="Issuer"
-                      value={scan.certificate?.issuer}
-                      shown={scan.certificate && <IssuerFact issuer={scan.certificate.issuer} />}
+                      label="OCSP"
+                      value={scan.ocspServers.join(" ")}
+                      className="font-id text-hint wrap-anywhere"
                     />
+                  ) : null}
+                  {scan.crlUrls?.length ? (
                     <CopyDetail
-                      label="Valid from"
-                      value={scan.certificate?.notBefore}
-                      shown={scan.certificate && timestamp(scan.certificate.notBefore)}
+                      label="CRL"
+                      value={scan.crlUrls.join(" ")}
+                      className="font-id text-hint wrap-anywhere"
                     />
-                    <CopyDetail
-                      label="Valid until"
-                      value={scan.certificate?.notAfter}
-                      shown={scan.certificate && timestamp(scan.certificate.notAfter)}
-                    />
-                    <CopyDetail label="Lifetime" value={termText(scan)} />
-                    <CopyDetail
-                      label="Key"
-                      value={
-                        scan.keyType &&
-                        `${scan.keyType}${scan.keyBits ? ` ${scan.keyBits} bits` : ""}`
-                      }
-                    />
-                    <CopyDetail label="Signature" value={scan.signatureAlgorithm} />
-                    <CopyDetail code label="Serial" value={scan.serial} />
-                    <Detail label="OCSP stapled">
-                      {scan.ocspStapled
-                        ? "yes"
-                        : scan.ocspServers?.length
-                          ? "no"
-                          : "not applicable, the certificate names no OCSP responder"}
-                    </Detail>
-                    <Detail label="Revocation">
-                      <RevocationFact scan={scan} />
-                    </Detail>
-                    {scan.ocspServers?.length ? (
-                      <CopyDetail
-                        label="OCSP"
-                        value={scan.ocspServers.join(" ")}
-                        className="font-id text-micro wrap-anywhere"
-                      />
-                    ) : null}
-                    {scan.crlUrls?.length ? (
-                      <CopyDetail
-                        label="CRL"
-                        value={scan.crlUrls.join(" ")}
-                        className="font-id text-micro wrap-anywhere"
-                      />
-                    ) : null}
-                    <CopyDetail code label="SHA-256" value={scan.fingerprint} />
-                    <CopyDetail code label="SPKI pin" value={scan.spkiPin} />
-                  </DetailList>
-                </PanelBody>
-              </Panel>
-              <Panel>
-                <PanelHeader title="Chain as presented" />
-                <PanelBody flush>
+                  ) : null}
+                  <CopyDetail code label="SHA-256" value={scan.fingerprint} />
+                  <CopyDetail code label="SPKI pin" value={scan.spkiPin} />
+                </DetailList>
+              </Section>
+              <Section title="Chain as presented" grouped>
+                <div className="px-5 py-2">
                   <ol className="ml-4 border-l border-hairline pl-6">
                     {scan.chain.map((link, index) => (
                       <li key={`${link.subject}-${index}`} className="relative py-3 first:pt-1">
@@ -815,8 +813,8 @@ function TLSReport() {
                     ))}
                   </ol>
                   {scan.trustPath?.length ? <TrustPathList path={scan.trustPath} /> : null}
-                </PanelBody>
-              </Panel>
+                </div>
+              </Section>
               <Reproduce scan={scan} />
             </div>
           </div>
@@ -1150,49 +1148,47 @@ function FindingLink({ id }: { id: string }) {
  */
 function GradeChecks({ checks }: { checks: GradeCheck[] }) {
   return (
-    <Panel>
-      <PanelHeader
-        title={
-          <>
-            How this grade was reached{" "}
-            <Explain label="How the grade is worked out">
-              The grade is the lowest cap among the rules that failed, and A+ when none did. A rule
-              the scan could not judge caps nothing; a missing header never lowers the letter.
-            </Explain>
-          </>
-        }
-      />
-      <PanelBody flush>
-        <RowList aria-label="Grade rules">
-          {checks.map((check) => (
-            <ReportRow
-              key={check.id}
-              leading={
-                check.na ? (
-                  <Minus className="size-3.5 text-muted-foreground" />
-                ) : check.passed ? (
-                  <CheckCircle className="size-3.5 text-success" />
-                ) : (
-                  <CrossCircle className="size-3.5 text-destructive" />
-                )
-              }
-              title={
-                <>
-                  <span className="sr-only">{checkOutcome(check)}: </span>
-                  {check.title}
-                </>
-              }
-              trailing={
-                <Tag tone={check.passed || check.na ? "default" : capTone(check.cap)}>
-                  {check.na ? "not judged" : `caps at ${check.cap}`}
-                </Tag>
-              }
-              className="py-2"
-            />
-          ))}
-        </RowList>
-      </PanelBody>
-    </Panel>
+    <Section
+      title={
+        <>
+          How this grade was reached{" "}
+          <Explain label="How the grade is worked out">
+            The grade is the lowest cap among the rules that failed, and A+ when none did. A rule
+            the scan could not judge caps nothing; a missing header never lowers the letter.
+          </Explain>
+        </>
+      }
+      grouped
+    >
+      <RowList aria-label="Grade rules">
+        {checks.map((check) => (
+          <ReportRow
+            key={check.id}
+            leading={
+              check.na ? (
+                <Minus className="size-3.5 text-muted-foreground" />
+              ) : check.passed ? (
+                <CheckCircle className="size-3.5 text-success" />
+              ) : (
+                <CrossCircle className="size-3.5 text-destructive" />
+              )
+            }
+            title={
+              <>
+                <span className="sr-only">{checkOutcome(check)}: </span>
+                {check.title}
+              </>
+            }
+            trailing={
+              <Tag tone={check.passed || check.na ? "default" : capTone(check.cap)}>
+                {check.na ? "not judged" : `caps at ${check.cap}`}
+              </Tag>
+            }
+            className="py-2"
+          />
+        ))}
+      </RowList>
+    </Section>
   )
 }
 
@@ -1315,7 +1311,7 @@ function RevocationFact({ scan }: { scan: TLSScan }) {
         {via && `, by ${via}`}
       </span>
       {revocation.source && (
-        <span className="block font-id text-micro wrap-anywhere text-muted-foreground">
+        <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
           {revocation.source}
         </span>
       )}
@@ -1351,7 +1347,7 @@ function CopyDetail({
       label={label}
       className={cn(
         "group flex items-start gap-1",
-        code && "font-mono text-micro break-all",
+        code && "font-mono text-hint break-all",
         className,
       )}
     >
@@ -1378,29 +1374,26 @@ function CopyDetail({
  */
 function Reproduce({ scan }: { scan: TLSScan }) {
   return (
-    <Panel>
-      <PanelHeader title="Reproduce" />
-      <PanelBody>
-        <ul className="space-y-3">
-          {reproduceCommands(scan).map((command) => (
-            <li key={command.label} className="group min-w-0 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-hint text-muted-foreground">{command.label}</span>
-                <IconAction
-                  label={`Copy ${command.label.toLowerCase()} command`}
-                  reveal
-                  className="-my-1 size-6"
-                  onClick={() => void copyText(command.command, "Command copied")}
-                >
-                  <Copy />
-                </IconAction>
-              </div>
-              <code className="block font-mono text-micro wrap-anywhere">{command.command}</code>
-            </li>
-          ))}
-        </ul>
-      </PanelBody>
-    </Panel>
+    <Section title="Reproduce" grouped>
+      <ul className="divide-y divide-hairline px-5 py-1.5">
+        {reproduceCommands(scan).map((command) => (
+          <li key={command.label} className="group min-w-0 space-y-1 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-hint text-muted-foreground">{command.label}</span>
+              <IconAction
+                label={`Copy ${command.label.toLowerCase()} command`}
+                reveal
+                className="-my-1 size-6"
+                onClick={() => void copyText(command.command, "Command copied")}
+              >
+                <Copy />
+              </IconAction>
+            </div>
+            <code className="block font-mono text-hint wrap-anywhere">{command.command}</code>
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 
@@ -1573,7 +1566,13 @@ function AdvancedScan({
         <Field
           label="Connect to"
           htmlFor="tls-connect"
-          hint="An IP to dial in place of the name's records, as curl --resolve does: the origin behind a CDN, or a new server before cutover. SNI and Host still name the domain."
+          hint={
+            <>
+              An IP to dial in place of the name&apos;s records, as{" "}
+              <span className="whitespace-nowrap">curl --resolve</span> does: the origin behind a
+              CDN, or a new server before cutover. SNI and Host still name the domain.
+            </>
+          }
           error={error && <span className="wrap-anywhere">{error}</span>}
         >
           <Input
@@ -1675,14 +1674,13 @@ function AdvancedScan({
 function AddressesPanel({ scan }: { scan: TLSScan }) {
   const addresses = scan.addresses ?? []
   return (
-    <Panel>
-      <PanelHeader title="Addresses" />
-      <PanelBody flush>
-        {scan.addressesError ? (
-          <p className="text-body break-words text-muted-foreground">
-            The name&rsquo;s addresses could not be listed: {scan.addressesError}
-          </p>
-        ) : (
+    <Section title="Addresses">
+      {scan.addressesError ? (
+        <p className="text-body break-words text-muted-foreground">
+          The name&rsquo;s addresses could not be listed: {scan.addressesError}
+        </p>
+      ) : (
+        <Panel framed>
           <RowList>
             {addresses.map((address) => {
               const other =
@@ -1711,9 +1709,9 @@ function AddressesPanel({ scan }: { scan: TLSScan }) {
               )
             })}
           </RowList>
-        )}
-      </PanelBody>
-    </Panel>
+        </Panel>
+      )}
+    </Section>
   )
 }
 
@@ -1740,7 +1738,7 @@ function ReportRow({
   return (
     <li
       className={cn(
-        "flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4",
+        "flex min-w-0 flex-col gap-2 px-5 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4",
         className,
       )}
     >
@@ -1819,25 +1817,24 @@ function PreloadPanel({
 }) {
   const parent = preload.domain && preload.domain !== domain ? preload.domain : undefined
   return (
-    <Panel>
-      <PanelHeader
-        title={
-          <>
-            HSTS preload{" "}
-            <Explain label="What preloading does">
-              Browsers use HTTPS for a preloaded domain and every name under it before the first
-              visit. Coming off the list takes months.
-            </Explain>
-          </>
-        }
-        actions={
-          <Status
-            verdict={preload.eligible ? "ok" : "notice"}
-            label={preload.eligible ? "eligible" : "not eligible"}
-          />
-        }
-      />
-      <PanelBody flush>
+    <Section
+      title={
+        <>
+          HSTS preload{" "}
+          <Explain label="What preloading does">
+            Browsers use HTTPS for a preloaded domain and every name under it before the first
+            visit. Coming off the list takes months.
+          </Explain>
+        </>
+      }
+      actions={
+        <Status
+          verdict={preload.eligible ? "ok" : "notice"}
+          label={preload.eligible ? "eligible" : "not eligible"}
+        />
+      }
+    >
+      <Panel framed>
         <RowList aria-label="HSTS preload rules">
           {preload.rules.map((rule) => (
             <ReportRow
@@ -1860,27 +1857,27 @@ function PreloadPanel({
             />
           ))}
         </RowList>
-        <div className="flex flex-wrap gap-2 pt-3 empty:hidden">
-          {parent && admin && (
-            <Button variant="outline" size="xs" asChild>
-              <Link href={`/proxy/tls?domain=${encodeURIComponent(parent)}`}>Scan {parent}</Link>
-            </Button>
-          )}
-          {preload.eligible && (
-            <Button variant="outline" size="xs" asChild>
-              <a
-                href={`https://hstspreload.org/?domain=${encodeURIComponent(preload.domain)}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <External className="size-3.5" />
-                Submit at hstspreload.org
-              </a>
-            </Button>
-          )}
-        </div>
-      </PanelBody>
-    </Panel>
+      </Panel>
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {parent && admin && (
+          <Button variant="outline" size="xs" asChild>
+            <Link href={`/proxy/tls?domain=${encodeURIComponent(parent)}`}>Scan {parent}</Link>
+          </Button>
+        )}
+        {preload.eligible && (
+          <Button variant="outline" size="xs" asChild>
+            <a
+              href={`https://hstspreload.org/?domain=${encodeURIComponent(preload.domain)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <External className="size-3.5" />
+              Submit at hstspreload.org
+            </a>
+          </Button>
+        )}
+      </div>
+    </Section>
   )
 }
 

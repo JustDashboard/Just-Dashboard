@@ -16,14 +16,24 @@ import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 
 /**
+ * The material of a bar over a canvas. Below `md` the tab bar and its search
+ * button are the two live blurs a phone draws, so there the bar is what glass
+ * becomes when it may not be see-through.
+ */
+export const CANVAS_GLASS =
+  "glass-bar max-md:before:[box-shadow:var(--glass-rim-inset)] max-md:before:[backdrop-filter:none] max-md:before:[background:var(--glass-bar-solid)_border-box]"
+
+/**
  * The ground of a control that floats on a canvas: the zoom bar, the
  * inspector and full-screen toggles on the right. A glass capsule, since the
  * picture runs on under it, and what is pressed in it is round.
  * On touch each action needs its own slot. The press boxes of the 28px
  * faces otherwise reach into the next action on both sides.
  */
-export const FLOAT =
-  "absolute glass-bar flex items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:size-11"
+export const FLOAT = cn(
+  CANVAS_GLASS,
+  "absolute flex items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:size-11",
+)
 
 /** The same pair on both maps and a database's diagram. */
 export function CanvasViewControls({

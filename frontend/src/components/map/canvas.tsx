@@ -26,7 +26,13 @@ import { motionMs } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { CANVAS_MOVE, useCanvasPinch, zoomKey } from "@/components/canvas-move"
 import { arrowOf, panned } from "@/components/map/canvas-keys"
-import { CanvasViewControls, CanvasZoom, CanvasZoomWord, FLOAT } from "@/components/canvas-zoom"
+import {
+  CANVAS_GLASS,
+  CanvasViewControls,
+  CanvasZoom,
+  CanvasZoomWord,
+  FLOAT,
+} from "@/components/canvas-zoom"
 import { SERVER_BOARD, type MapBoard } from "@/components/map/board"
 import { edgeTypes, type WireData } from "@/components/map/edges"
 import { MapInspector, UnreadNotices } from "@/components/map/inspector"
@@ -992,7 +998,12 @@ function MapDestination({
         aboveBar ? "bottom-4" : "bottom-[max(1rem,env(safe-area-inset-bottom))]",
       )}
     >
-      <div className="glass-bar pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 p-1.5">
+      <div
+        className={cn(
+          CANVAS_GLASS,
+          "pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 p-1.5",
+        )}
+      >
         <Button size="sm" variant="ghost" aria-label="Fit system" onClick={onFit}>
           Fit
         </Button>

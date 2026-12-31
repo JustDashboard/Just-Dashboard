@@ -278,7 +278,10 @@ function CaptureOverview({ run, links }: { run: CaptureRun; links?: NetworkLink[
       {(run.request.source || run.request.destination) && (
         <Panel framed>
           <PanelBody>
-            <DetailList aria-label="Filter addresses" className="items-center gap-y-3">
+            <DetailList
+              aria-label="Filter addresses"
+              className="gap-y-3 max-sm:grid-cols-1 max-sm:gap-y-0.5 sm:items-center max-sm:[&>dt:not(:first-child)]:mt-2.5"
+            >
               <CaptureAddresses request={run.request} />
             </DetailList>
           </PanelBody>

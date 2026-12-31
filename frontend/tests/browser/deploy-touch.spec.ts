@@ -49,7 +49,8 @@ test.describe("at double text size on a narrow phone", () => {
     const headerValue = access.getByRole("textbox", { name: "Response headers: value" })
     await headerName.scrollIntoViewIfNeeded()
     // The whole width of the group they stand in, inside its own edges.
-    const room = await access.evaluate((el) => {
+    const group = access.locator("[data-slot=setting]")
+    const room = await group.evaluate((el) => {
       const { paddingLeft, paddingRight } = getComputedStyle(el)
       return el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
     })
@@ -386,7 +387,10 @@ test("fleet commands and filters keep separate touch targets on a narrow phone",
   const deploying = toolbar.getByRole("button", { name: /^Deploying/ })
   const failed = toolbar.getByRole("button", { name: /^Failed/ })
   for (const control of [create, more, deploying, failed]) await expectPressBox(control)
-  const name = (await main.getByRole("heading", { name: "Deployments", level: 1 }).boundingBox())!
+  const name = (await main
+    .locator("[data-slot=fleet-identity]")
+    .getByText("Projects", { exact: true })
+    .boundingBox())!
   const command = (await create.boundingBox())!
   expect(Math.abs(name.y + name.height / 2 - command.y - command.height / 2)).toBeLessThan(1)
 

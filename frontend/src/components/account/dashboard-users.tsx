@@ -73,7 +73,7 @@ function RolePicker({
       value={value}
       onValueChange={(v) => onChange(v as Role)}
       size="sm"
-      className="w-full max-w-44 text-xs *:data-[slot=select-value]:grow max-sm:gap-1 max-sm:has-[>svg]:px-2 @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @5xl/choice:w-38 @5xl/choice:pointer-coarse:w-44"
+      className="w-full max-w-44 text-xs *:data-[slot=select-value]:grow *:data-[slot=select-value]:text-start max-sm:gap-1 max-sm:has-[>svg]:px-2 @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @5xl/choice:w-38 @5xl/choice:pointer-coarse:w-44"
       aria-label={label}
       leading={
         <Mark
@@ -737,36 +737,40 @@ export function CreateDashboardUserDialog({ onDone }: { onDone: () => void }) {
           </>
         }
       >
-        <fieldset disabled={busy} className="min-w-0 space-y-5">
-          <UserNames
-            displayName={displayName}
-            username={username}
-            onName={setDisplayName}
-            onUsername={setUsername}
-          />
-          <Field
-            label="Temporary password"
-            htmlFor="du-pw"
-            hint="At least 12 characters, mixing three character classes. They replace it at first sign-in."
-          >
-            <Input
-              id="du-pw"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+        {/* The fieldset only disables: Chromium gives the cards of a joined choice
+            no height when a part beside them inside its box comes or goes. */}
+        <fieldset disabled={busy} className="contents">
+          <div className="min-w-0 space-y-5">
+            <UserNames
+              displayName={displayName}
+              username={username}
+              onName={setDisplayName}
+              onUsername={setUsername}
             />
-          </Field>
-          <RoleChoice label="Role" value={role} onChange={setRole} />
-          <FormNote>
-            Whether they must also enrol an authenticator is decided by this install&apos;s
-            two-factor policy, under Settings → Configuration.
-          </FormNote>
-          {refused && (
-            <Notice live="alert" tone="danger" title="Could not create user">
-              {refused}
-            </Notice>
-          )}
+            <Field
+              label="Temporary password"
+              htmlFor="du-pw"
+              hint="At least 12 characters, mixing three character classes. They replace it at first sign-in."
+            >
+              <Input
+                id="du-pw"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+            <RoleChoice label="Role" value={role} onChange={setRole} />
+            <FormNote>
+              Whether they must also enrol an authenticator is decided by this install&apos;s
+              two-factor policy, under Settings → Configuration.
+            </FormNote>
+            {refused && (
+              <Notice live="alert" tone="danger" title="Could not create user">
+                {refused}
+              </Notice>
+            )}
+          </div>
         </fieldset>
       </Modal>
     </>

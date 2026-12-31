@@ -753,8 +753,10 @@ and who set it up as a line of facts, the picker at its end), Providers (a `Choi
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is
 pressed, one write at a time) and **Where it works**, a `ChoiceList` of eight `ChoiceRow` links,
 then Ask about a deployment ([the deployment
-assistant](../../deployments/operator.md#providers)). A single **Set up the assistant** command
-opens setup. An administrator can also choose a provider by name to open that provider's
+assistant](../../deployments/operator.md#providers)). Where Settings is the whole page it opens on
+its name line, *Assistant* with *on* or *off* and who answers, and off the line holds the single
+**Set up the assistant** command in place of the Model section. A phone's head already has the name,
+so there the Model section says that it is off and holds the command. Either opens setup. An administrator can also choose a provider by name to open that provider's
 fields. Only saved providers carry a state. In a provider card narrower than 16rem
 the name stays beside the logo. The model or description and the state each get a full line. `?about=`
 and `?title=`, from the palette's *Ask the assistant about this page* on any page (`agent/about.ts`,
@@ -960,10 +962,16 @@ The full editor asks before leaving a file with edits through a link, Search or
 ## `/git`
 
 **Local Git** in the rail and the tab (it was "Git" until 0.9.1, when GitHub became a page of its
-own: [`github.md`](github.md)). The checkouts under the git roots (`JD_GIT_ROOTS`) shelved by the account their remote belongs to
+own: [`github.md`](github.md)). It opens on its name line (D1): the Git mark, what the checkouts
+wait for as one state (conflicts first, then *2 uncommitted, 1 behind*, then unpushed, else *clean*),
+how many repositories there are and the folders they are under (`repositoryFolders`, read off the
+list rather than asked for), the GitHub account, **Add repository** as the one command, and Rescan
+beside it. The line, the search and the chips stand while the list is read. With no repository
+**Add repository** is the empty page's own button, and without git the line keeps the name over the
+install hand-off. The checkouts under the git roots (`JD_GIT_ROOTS`) shelved by the account their remote belongs to
 (`lib/git-repos.ts`), as repository cards under the chips All, Uncommitted, Behind, Unpushed,
-Detached, Pull requests and Worktrees, with worktrees in a section of their own; Clone for
-`service.control` and the GitHub account beside them. A selected checkout takes the whole page as
+Detached, Pull requests and Worktrees, with worktrees in a section of their own; Clone is for
+`service.control`. A selected checkout takes the whole page as
 its workspace (`repo-workspace.tsx`). The remote link stays clear of the draft button
 above it and the branch below it. Each history entry has its own full touch target.
 `git-features.spec.ts` checks both the remote and the draft with a mouse and on touch.

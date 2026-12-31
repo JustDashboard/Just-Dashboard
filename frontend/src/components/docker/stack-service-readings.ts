@@ -660,6 +660,9 @@ export type ServiceChange = {
   containerId?: string
   verb: string
   tone: DotTone
+  /** The event it was read from, for its mark: a loop's last exit. */
+  event: DockerEvent
+  loop?: boolean
 }
 
 /**
@@ -703,6 +706,8 @@ export function serviceChanges(events: DockerEvent[]): ServiceChange[] {
         containerId: entry.exit.id,
         verb: `restarted ×${entry.times} in ${minutes} min${why ? ` · ${why}` : ""}`,
         tone: "danger",
+        event: entry.exit,
+        loop: true,
       })
       continue
     }
@@ -713,6 +718,7 @@ export function serviceChanges(events: DockerEvent[]): ServiceChange[] {
       at: Date.parse(entry.event.time),
       service: entry.event.service || entry.event.name,
       containerId: entry.event.id,
+      event: entry.event,
       ...said,
     })
   }

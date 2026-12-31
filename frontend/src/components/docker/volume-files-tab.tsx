@@ -177,7 +177,7 @@ function VolumePlaces({
   return (
     <nav
       aria-label="Volume"
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2 py-2"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-[calc(var(--tool-inset)-0.5rem)] py-2"
     >
       <ul>
         <li>

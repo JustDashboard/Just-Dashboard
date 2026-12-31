@@ -254,6 +254,8 @@ export function NewNetworkDialog({
         <Button
           variant="ghost"
           size="sm"
+          // Its word starts where the fields do.
+          className="-ml-3"
           aria-expanded={advanced}
           aria-controls="network-advanced"
           onClick={() => setAdvanced((shown) => !shown)}

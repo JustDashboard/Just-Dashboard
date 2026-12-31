@@ -35,7 +35,7 @@ import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
-import { Panel, Well } from "@/components/panel"
+import { Panel, PanelHeader, Well } from "@/components/panel"
 import { ProductLogo, processProduct, unitProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
@@ -385,40 +385,45 @@ export function ServiceFile({
         </Notice>
       )}
       {list.map((file) => (
-        <Section
-          key={file.path}
-          title={
-            <span className="inline-flex min-w-0 items-center gap-2">
-              <span className="font-id text-body wrap-anywhere whitespace-normal">{file.path}</span>
-              {file.dropIn && <Tag>override</Tag>}
-            </span>
-          }
-          actions={
-            <span className="flex items-center gap-1">
-              {!file.error && (
-                <>
-                  {" "}
-                  <span className="numeric mr-1 text-hint text-muted-foreground">
-                    {bytes(file.size)}
-                  </span>
-                  <IconAction
-                    label={`Copy ${file.path}`}
-                    onClick={() => void copyText(file.content, "Unit file copied")}
-                  >
-                    <Copy />
-                  </IconAction>
-                </>
-              )}{" "}
-              <Link
-                href={`/files?path=${encodeURIComponent(file.path)}`}
-                aria-label={`Open ${file.path} in Files`}
-                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground focus-ring hover:bg-row-hover hover:text-foreground pointer-coarse:size-11"
-              >
-                <External className="size-3.5" />
-              </Link>
-            </span>
-          }
-        >
+        <section key={file.path} className="flex min-w-0 flex-col gap-3">
+          {/* The files of one unit are parts of one view, so their paths are
+              set as its parts are, every one at the same size. */}
+          <PanelHeader
+            plain
+            quiet
+            className="pb-0"
+            title={
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <span className="font-id wrap-anywhere whitespace-normal">{file.path}</span>
+                {file.dropIn && <Tag>override</Tag>}
+              </span>
+            }
+            actions={
+              <span className="flex items-center gap-1">
+                {!file.error && (
+                  <>
+                    {" "}
+                    <span className="numeric mr-1 text-hint text-muted-foreground">
+                      {bytes(file.size)}
+                    </span>
+                    <IconAction
+                      label={`Copy ${file.path}`}
+                      onClick={() => void copyText(file.content, "Unit file copied")}
+                    >
+                      <Copy />
+                    </IconAction>
+                  </>
+                )}{" "}
+                <Link
+                  href={`/files?path=${encodeURIComponent(file.path)}`}
+                  aria-label={`Open ${file.path} in Files`}
+                  className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground focus-ring hover:bg-row-hover hover:text-foreground pointer-coarse:size-11"
+                >
+                  <External className="size-3.5" />
+                </Link>
+              </span>
+            }
+          />
           {file.error ? (
             <div className="flex flex-wrap items-center gap-2">
               <EmptyNote>{file.error}</EmptyNote>
@@ -436,7 +441,7 @@ export function ServiceFile({
               )}
             </Well>
           )}
-        </Section>
+        </section>
       ))}
     </div>
   )

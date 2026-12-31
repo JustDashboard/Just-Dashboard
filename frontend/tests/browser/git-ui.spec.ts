@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
-import { expectPressBoxes, expectPressBox } from "./press-box"
+import { expectPressBox } from "./press-box"
 import { heldResponse } from "./progress-recording"
 import { watchGitPane } from "./git-layout"
 import { colouredPills } from "./coloured-pills"
@@ -212,6 +212,14 @@ test("the list answers what is waiting before the rows are read", async ({ page 
   await mockGit(page)
   await page.goto("/git")
   await expect(page.getByRole("heading", { name: "Git" })).toBeVisible()
+
+  // The page opens on its name line: what waits, how many and where, one command.
+  const line = page.getByRole("region", { name: "About Local Git" })
+  await expect(line.locator("[data-slot=identity-state]")).toHaveText("1 uncommitted, 1 behind")
+  await expect(line.locator("[data-slot=identity-facts]")).toContainText("2 repositories")
+  await expect(line.locator("[data-slot=identity-facts]")).toContainText("under /srv")
+  await expect(line.getByRole("button", { name: "Add repository", exact: true })).toBeVisible()
+  await expect(line.getByRole("button", { name: "Rescan", exact: true })).toBeVisible()
 
   // The readings are on the chips, which is where the four stat tiles went:
   // each one names a state and carries its count, and pressing it is how the
@@ -601,7 +609,7 @@ test.describe("changed files on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
   for (const width of [320, 360, 390, 430]) {
-    test(`wrapped repository filters keep every pixel and the shelf stays put at ${width}`, async ({
+    test(`the repository filters keep every press box and the shelf stays put at ${width}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 925 })
@@ -639,12 +647,18 @@ test.describe("changed files on a phone", () => {
       const before = await Promise.all([appCard.boundingBox(), pull.boundingBox()])
       summary.release()
       await expect(pull).toHaveAccessibleName("Pull requests 1")
-      await expectPressBoxes(group.getByRole("button"))
       await expect(all).toBeFocused()
       expect((await appCard.boundingBox())!.y).toBe(before[0]!.y)
       expect(await pull.boundingBox()).toEqual(before[1])
+      // The filters are one line that scrolls sideways, as over every list, so
+      // each chip is asked for its press box once it has been swiped into view.
+      for (const chip of await group.getByRole("button").all()) {
+        await chip.scrollIntoViewIfNeeded()
+        await expectPressBox(chip)
+      }
       await pull.tap()
       await expect(page.getByRole("button", { name: "lib", exact: true })).toHaveCount(0)
+      await all.scrollIntoViewIfNeeded()
       const box = (await all.boundingBox())!
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
       await expect(all).toHaveAttribute("aria-pressed", "true")

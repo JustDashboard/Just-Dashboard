@@ -176,8 +176,13 @@ function UpgradeDialog({
       <div className="space-y-4">
         <ul aria-label="The apps added" className="divide-y divide-hairline">
           {upgrade.added.map((service) => (
-            <li key={service.service} className="flex min-w-0 items-baseline gap-3 py-2">
-              <span className="w-28 shrink-0 truncate text-body">{service.title}</span>
+            <li
+              key={service.service}
+              className="flex min-w-0 items-baseline gap-3 py-2 max-sm:flex-col max-sm:gap-0.5"
+            >
+              <span className="w-28 shrink-0 truncate text-body max-sm:w-full">
+                {service.title}
+              </span>
               <span className="min-w-0 flex-1 text-hint text-muted-foreground">
                 {service.purpose}
               </span>

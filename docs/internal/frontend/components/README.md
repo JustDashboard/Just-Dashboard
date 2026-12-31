@@ -63,7 +63,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FindingList`, `FindingAction` (type), `Finding` (type) | [List row](list-row.md) | `components/finding-list.tsx` | Results of a diagnostic tool: the problem, its consequence and the next step, the evidence in a popover off the title (rows never grow). | keep |
 | `RowLink` | [List row](list-row.md) | `components/row-link.tsx` | A table cell's primary column as the row's way into its detail page. | keep |
 | `RowList`, `Row` | [List row](list-row.md) | `components/row-list.tsx` | The list of rows you read: a mark, a title, a second line and the right edge, one height in every state. | keep |
-| `rowChosen` | [List row](list-row.md) | `components/row-list.tsx` | The rounded fill of a chosen row in any list. | new (0.10.4, the groups) |
+| `rowChosen` | [List row](list-row.md) | `components/row-list.tsx` | The rounded fill of a chosen row in any list, and the quiet ink that reads on it. | new (0.10.4, the groups) |
 | `Neighbours`, `NeighbourNode` (type), `NeighbourLane` (type) | [List row](list-row.md) | `components/neighbours.tsx` | What stands on either side of a thing, as two `RowList`s side by side under one `Section`: a process's supervisor and what it started, a package's needs and what it gives. Each row says what it is to the subject. | new (0.9.22) |
 | `ROW_BLEED` | [List row](list-row.md) | `components/row-list.tsx` | The bleed a row takes inside a plain panel, for a list laid out by hand. | keep |
 | `RowsSkeleton` | [List row](list-row.md) | `components/row-list.tsx` | Rows that have not arrived, at a `Row`'s own pitch, so a list is as tall loading as loaded. | keep |
@@ -76,13 +76,13 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ChoiceListSkeleton` | [Card row](card-row.md) | `components/choice-row.tsx` | Card rows that have not arrived, at the card's own box. | keep |
 | `useChoicePress` | [Card row](card-row.md) | `components/choice-row.tsx` | A card skips inner controls and text selection and opens a new tab on a modified click. Rows use the same rule from `lib/choice-press.ts`. | keep |
 | `CHOICE_ROW_BOX` | [Card row](card-row.md) | `components/choice-row.tsx` | A `ChoiceRow`'s box, shared with its skeleton so both are 58px. | keep |
-| `ChoiceGrid`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
+| `ChoiceGrid`, `ChoiceField`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
 | `ChoiceMark` | [Choice card](choice-card.md) | `components/choice-card.tsx` | The tick of the choice that was made. | new (0.10.4, the groups) |
 | `ProductCard` | [Choice card](choice-card.md) | `components/choice-card.tsx` | One product as a picker of products draws it: its logo, name and a line. | keep |
 | `PurposeCard`, `ExperimentalMark` | [Choice card](choice-card.md) | `components/onboarding/purpose-card.tsx` | One purpose the server is for, as a card pressed to take or leave it, and what an experimental one says on it. | keep |
 | `FleetCardSurface` | [Card row](card-row.md#fleet-cards) | `components/fleet-card-surface.tsx` | The shared press and busy state of a project or database card. | keep |
 | `OpenCard` | [Card row](card-row.md) | `components/open-card.tsx` | A shelf card with a link for a destination or a button for an action. | keep |
-| `DetailPage`, `useDetailTab` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
+| `DetailPage`, `useDetailTab`, `DETAIL_VIEW_SCROLL` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
 | `BackLink` | [Page header](page-header.md) | `components/detail-page.tsx` | The re-export where a copy was drawn; `BackLink` from `components/page.tsx` is the one. | retired (0.9.0) |
 | `Rail`, `RailColumn`, `RailRow`, `RailName`, `RailLine`, `RailAction`, `RailNote`, `RailGhosts` | [Rail](rail.md) | `components/rail.tsx` | A source catalogue beside its form, with accessible two-line rows also used for file history. | keep |
 | `railRowClass`, `railInk` | [Rail](rail.md) | `components/rail.tsx` | A rail row's one 48px class, and a reading's tone as its ink, for a row drawn by hand. | keep |
@@ -96,7 +96,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ViewTabs`, `PageViewLinks`, `TabView` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | In-page choices with counts and status, or links between routes. Both use a vertical list or view picker. | keep |
 | `PageViewsWaiting`, `PageViewContext`, `usePageViewLayout` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/page-views.tsx` | The space for local views, measured on their container and reserved during loading. | keep |
 | `DetailWorkspace`, `useDetailRefresh` | [Tabs, chips, segments](tabs-chips-segments.md#detailworkspace) | `components/detail-workspace.tsx` | A resource workspace with refresh shortcuts that follow the active detail. | keep |
-| `DetailFrame`, `DetailHead`, `DETAIL_SCROLL`, `READING_SCROLL`, `READING`, `WORKBENCH_PANE` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/detail-frame.tsx` | The shared resource header, scrolling panels, gutters and Focus for Docker, virtual machines and GitHub. An intrusion jail also uses the header. | keep |
+| `DetailFrame`, `DetailHead`, `DETAIL_SCROLL`, `READING_SCROLL`, `READING`, `WORKBENCH_PANE`, `WORKBENCH_GROUP` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/detail-frame.tsx` | The shared resource header, scrolling panels, gutters and Focus for Docker, virtual machines and GitHub. An intrusion jail also uses the header. | keep |
 | `CompactViews` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The account preference for a shorter list of tabs. |
 | `ViewTabList` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip alone, inside a `Tabs` the caller holds, whose `TabsContent` are the panels. | keep |
 | `useEdgeFade` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip's sideways scroll for any row of presses: the edge shaded where it runs on, a focused press scrolled clear. The Shell's keys use it. | keep |
@@ -300,7 +300,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `WireLink`, `WireLabel` | [Wiring pictures](wiring.md) | `components/wire/wire.tsx` | A linked mark and a caption on a line, for the pictures that went. | retired (0.9.22) |
 | `UpdateWire` | [Wiring pictures](wiring.md) | `components/update/update-art.tsx` | The line with a pulse between the installed and the newest version; said in words now. | retired (0.9.22) |
 | `CANVAS_MOVE`, `zoomKey`, `zoomAbout`, `useCanvasPinch` | [Workbench](workbench.md) | `components/canvas-move.ts` | How a canvas moves, Excalidraw's way: trackpad pans, pinch and keys zoom about a point. | keep |
-| `CanvasZoom`, `CanvasZoomWord`, `FLOAT` | [Workbench](workbench.md) | `components/canvas-zoom.tsx` | A canvas's zoom out, percent, in, Fit and Tidy, a word beside Fit, and the ground of a control floating on a canvas. | keep |
+| `CanvasZoom`, `CanvasZoomWord`, `FLOAT`, `CANVAS_GLASS` | [Workbench](workbench.md) | `components/canvas-zoom.tsx` | A canvas's zoom out, percent, in, Fit and Tidy, a word beside Fit, the ground of a control floating on a canvas, and the glass alone for a bar with a shape of its own. | keep |
 | `CanvasViewControls` | [Workbench](workbench.md) | `components/canvas-zoom.tsx` | The inspector and full-screen controls shared by both maps and the database diagram. | keep |
 | `MoveBar` | [Workbench](workbench.md) | `components/move-bar.tsx` | Four buttons that move what is chosen on a canvas a step a press, for a pointer that cannot drag (WCAG 2.5.7); with `verb="Size"` they size it (`data-verb`), and `can` holds a way that would change nothing. | keep |
 | `ZoomBar`, `FLOAT` | [Workbench](workbench.md) | `components/database/diagram/chrome.tsx` | The ER diagram's own zoom bar and its ground; `CanvasZoom` and `FLOAT` from `canvas-zoom.tsx` draw them. | retired (0.9.0) |

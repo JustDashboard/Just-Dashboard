@@ -355,7 +355,7 @@ export function ReloadHookOption({
               : `certbot reloads nginx itself only for certificates issued through nginx.${others}`
 
   return (
-    <div className="pt-3 pb-3">
+    <Panel framed className="mt-4 px-5 py-2">
       <OptionList>
         <OptionRow
           title="Reload nginx after every renewal"
@@ -370,7 +370,7 @@ export function ReloadHookOption({
         <Button
           size="xs"
           variant="outline"
-          className="mt-1"
+          className="mt-1 mb-2"
           pending={busy}
           onClick={() => install(true)}
         >
@@ -378,6 +378,6 @@ export function ReloadHookOption({
         </Button>
       )}
       {dialog}
-    </div>
+    </Panel>
   )
 }

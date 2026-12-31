@@ -101,7 +101,7 @@ export function ImageToolbar({
       actions={
         <div
           className={cn(
-            "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @2xl/inventory:shrink-0",
+            "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:justify-end @2xl/inventory:shrink-0",
             // At tablet widths the registry time, count, Check and Reclaim
             // need a line together. Reserve it even before the first read.
             reclaim && "@2xl/inventory:min-w-120 @2xl/inventory:justify-end",
@@ -112,7 +112,7 @@ export function ImageToolbar({
           <span className="contents text-hint text-muted-foreground @2xl/inventory:flex @2xl/inventory:items-center @2xl/inventory:gap-1">
             <span
               className={cn(
-                "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 @max-2xl/inventory:order-last @max-2xl/inventory:min-h-4 @max-2xl/inventory:basis-full",
+                "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end @max-2xl/inventory:order-last @max-2xl/inventory:min-h-4 @max-2xl/inventory:basis-full",
                 loaded &&
                   !said &&
                   !checkedAt &&

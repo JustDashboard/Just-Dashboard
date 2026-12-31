@@ -1035,7 +1035,7 @@ test.describe("a deployment's traffic", () => {
     await trigger.click()
     const sample = page.getByRole("dialog", { name: /Last lines/ })
     await expect(sample).toContainText("Container removed while reading")
-    await expect(sample).toContainText("the minute before")
+    await expect(sample).toContainText("The minute before")
     await page.keyboard.press("Escape")
     await expect(trigger).toBeFocused()
   })

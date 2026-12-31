@@ -475,7 +475,7 @@ function withinDay(iso: string) {
 function retryLabel(next: string) {
   const seconds = (Date.parse(next) - Date.now()) / 1000
   // To the minute: a retry is minutes away, and "9m 59s" reads as a countdown.
-  return seconds > 45 ? `retrying in ${duration(Math.round(seconds / 60) * 60)}` : "retrying now"
+  return seconds > 45 ? `Retrying in ${duration(Math.round(seconds / 60) * 60)}` : "Retrying now"
 }
 
 /**
@@ -785,7 +785,7 @@ export function NotificationsPage() {
 
   return (
     <Page rise className="@container">
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Notifications" />
+      <PageContext title="Notifications" />
 
       <ChannelIdentity channels={channels} onAdd={admin ? () => add("discord") : undefined} />
 
@@ -1003,6 +1003,14 @@ function ChannelIdentity({
   const list = channels.data ?? []
   const failing = list.filter((channel) => channelRank(channel) === 0).length
   const retrying = list.filter((channel) => channelRank(channel) === 1).length
+  const state =
+    failing > 0
+      ? ({ tone: "danger", label: `${failing} failing` } as const)
+      : retrying > 0
+        ? ({ tone: "warning", label: `${retrying} retrying` } as const)
+        : list.every((channel) => !channel.enabled)
+          ? ({ tone: "stopped", label: "All paused" } as const)
+          : ({ tone: "running", label: "Delivering" } as const)
   return (
     <IdentityHeader
       label="About notifications"
@@ -1010,22 +1018,14 @@ function ChannelIdentity({
       fallback={Bell}
       loading={channels.loading}
       oneLine
+      state={list.length > 0 ? <Status tone={state.tone} label={state.label} /> : channels.loading}
       facts={
         !channels.loading ? (
           <>
             {channels.error && !channels.data && (
               <Fact className="text-warning">Channels unavailable</Fact>
             )}
-            {failing > 0 && (
-              <Fact className="text-destructive">{plural(failing, "channel")} failing</Fact>
-            )}
-            {retrying > 0 && (
-              <Fact className="text-warning">{plural(retrying, "channel")} retrying</Fact>
-            )}
             {channels.data && list.length === 0 && <Fact>No channels yet</Fact>}
-            {list.length > 0 && list.every((channel) => !channel.enabled) && (
-              <Fact className="text-warning">All channels paused</Fact>
-            )}
             <Fact>All projects</Fact>
             {!onAdd && <Fact>Read only</Fact>}
           </>
@@ -1033,9 +1033,7 @@ function ChannelIdentity({
       }
       {...IdentityVerbs({
         name: "notifications",
-        verbs: onAdd
-          ? [{ key: "add", label: "Add channel", short: "Add", icon: Plus, run: onAdd }]
-          : [],
+        verbs: onAdd ? [{ key: "add", label: "Add channel", icon: Plus, run: onAdd }] : [],
       })}
     />
   )
@@ -1222,6 +1220,7 @@ function ChannelCard({
   wide: boolean
   onOpen: () => void
 }) {
+  const target = channel.target || channel.url
   const last = <LastDelivery channel={channel} sending={sending} switching={switching} />
   const strip = (
     <RecentStrip
@@ -1241,12 +1240,12 @@ function ChannelCard({
       description={
         <>
           {wide && `${eventLabel(channel.events)} · `}
-          {/* Where it posts, by host: the whole address is in the channel's sheet,
-              and a long one took the events' place on the line. */}
-          <span className="font-id" title={channel.target || channel.url}>
-            {hostOf(channel.target || channel.url) ?? (channel.target || channel.url)}
+          {wide && channel.via && `via ${channel.via} · `}
+          {/* Where it posts, last so that a long one is all that is cut. A phone
+              has room for the host; the whole address is in the channel's sheet. */}
+          <span className="font-id" title={target}>
+            {wide ? target : (hostOf(target) ?? target)}
           </span>
-          {channel.via && ` · via ${channel.via}`}
         </>
       }
       trailing={
@@ -1301,12 +1300,12 @@ function LastDelivery({
   if (!channel.enabled) return <Status tone="stopped" label="Paused" />
   const last = channel.lastDelivery
   if (!last)
-    return <span className="text-xs whitespace-nowrap text-muted-foreground">never sent</span>
-  if (last.status === "pending") return <Status tone="warning" label="sending" />
+    return <span className="text-xs whitespace-nowrap text-muted-foreground">Never sent</span>
+  if (last.status === "pending") return <Status tone="warning" label="Sending" />
   if (last.status === "delivered")
-    return <Status tone="running" label={`delivered ${relativeTime(last.createdAt)}`} />
+    return <Status tone="running" label={`Delivered ${relativeTime(last.createdAt)}`} />
   if (last.nextAttemptAt) return <Status tone="warning" label={retryLabel(last.nextAttemptAt)} />
-  return <Status tone="danger" label={`failed ${relativeTime(last.createdAt)}`} />
+  return <Status tone="danger" label={`Failed ${relativeTime(last.createdAt)}`} />
 }
 
 /**
@@ -1551,8 +1550,8 @@ function KindPicker({
         mode="single"
         label="Deliver to"
         // Two columns on a phone: a service's name takes a second line there
-        // rather than losing its end.
-        className="gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1! max-sm:[&_.truncate]:whitespace-normal"
+        // rather than losing its end, and every card is as tall as that one.
+        className="auto-rows-fr gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1! max-sm:[&_.truncate]:whitespace-normal [&_[data-slot=choice-card]]:h-full"
       >
         {KINDS.map((item) => (
           <ProductCard

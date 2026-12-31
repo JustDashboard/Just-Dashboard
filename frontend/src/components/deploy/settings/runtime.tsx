@@ -640,10 +640,10 @@ function RuntimeForm({
           >
             {argv.length > 0 ? (
               <>
-                runs <span className="font-mono text-foreground">{argv.join(" ")}</span>
+                Runs <span className="font-mono text-foreground">{argv.join(" ")}</span>
               </>
             ) : (
-              "runs the image's own command"
+              "Runs the image's own command"
             )}
           </span>
         }

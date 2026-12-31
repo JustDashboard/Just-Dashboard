@@ -86,6 +86,7 @@ export function Trend({ history, title }: { history: WGHistory | undefined; titl
   return (
     <ChartPanel
       title={title}
+      level={3}
       rows={rows}
       series={TREND_SERIES}
       format={formatRate}
@@ -102,7 +103,7 @@ export function EventList({ events, label }: { events: WGEvent[]; label: string 
   if (events.length === 0) return <EmptyNote>Nothing recorded yet.</EmptyNote>
   return (
     <Panel framed>
-      <RowList aria-label={label}>
+      <RowList aria-label={label} className="@container/rows">
         {events.map((e) => (
           <Row
             key={e.id}
@@ -112,11 +113,24 @@ export function EventList({ events, label }: { events: WGEvent[]; label: string 
                 {e.peerName ? <span className="text-muted-foreground"> · {e.peerName}</span> : null}
               </>
             }
-            subtitle={[e.detail, e.actor && `by ${e.actor}`].filter(Boolean).join(" · ")}
+            subtitle={
+              <>
+                {/* The time has the row's end where there is room; narrower it
+                    leads this line, so the event's own name is not cut for it. */}
+                <span className="@md/rows:hidden">
+                  {relativeTime(iso(e.at))}
+                  {(e.detail || e.actor) && " · "}
+                </span>
+                {[e.detail, e.actor && `by ${e.actor}`].filter(Boolean).join(" · ")}
+              </>
+            }
             trailing={
               <>
                 <Status tone={outcomeTone(e.outcome)} label={e.outcome} />
-                <time dateTime={iso(e.at)} className="text-hint text-muted-foreground">
+                <time
+                  dateTime={iso(e.at)}
+                  className="text-hint text-muted-foreground @max-md/rows:hidden"
+                >
                   {relativeTime(iso(e.at))}
                 </time>
               </>
@@ -330,7 +344,7 @@ function PeerBudget({
           )}
         </div>
       )}
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         <Field label="Per">
           <Segments
             label="Budget period"
@@ -349,7 +363,14 @@ function PeerBudget({
             className="w-32 font-id"
           />
         </Field>
-        <Button size="sm" onClick={() => void save()} disabled={!parsed || busy} pending={busy}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-end"
+          onClick={() => void save()}
+          disabled={!parsed || busy}
+          pending={busy}
+        >
           Set budget
         </Button>
       </div>

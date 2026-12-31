@@ -46,7 +46,13 @@ import { SidePanel } from "@/components/side-panel"
 import { TILE } from "@/components/tile"
 import { Tag } from "@/components/tag"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
 import {
   Field,
@@ -589,7 +595,7 @@ export function CredentialsPage() {
 
   return (
     <Page className="@container">
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Credentials" />
+      <PageContext title="Credentials" />
 
       <IdentityHeader
         slot="panel-header"
@@ -598,6 +604,16 @@ export function CredentialsPage() {
         fallback={Key}
         oneLine
         loading={credentials.loading}
+        state={
+          list?.length ? (
+            <Status
+              tone={neverUsed > 0 ? "warning" : "running"}
+              label={neverUsed > 0 ? `${neverUsed} never used` : "All used"}
+            />
+          ) : (
+            credentials.loading
+          )
+        }
         facts={
           !credentials.loading ? (
             <>
@@ -607,7 +623,6 @@ export function CredentialsPage() {
                 <Fact className="text-warning">Credentials unavailable</Fact>
               ) : list?.length ? (
                 <>
-                  {neverUsed > 0 && <Fact className="text-warning">{neverUsed} never used</Fact>}
                   <Fact>{plural(list.length, "credential")}</Fact>
                   {hosts.size > 0 && <Fact>{plural(hosts.size, "host")}</Fact>}
                 </>
@@ -624,13 +639,9 @@ export function CredentialsPage() {
         }
         command={
           admin && (
-            <Button
-              size="sm"
-              aria-label="Add credential"
-              onClick={() => open(emptyDraft("git_bearer"))}
-            >
+            <Button size="sm" onClick={() => open(emptyDraft("git_bearer"))}>
               <Plus className="size-3.5" />
-              Add
+              Add credential
             </Button>
           )
         }
@@ -886,8 +897,15 @@ function CredentialCard({
           ) : (
             !wide && <Fact>No host</Fact>
           )}
-          {wide && <Fact>{usage}</Fact>}
-          {wide && <Fact>{lastUsed}</Fact>}
+          {wide && shown.length === 0 && <Fact>{usage}</Fact>}
+          {wide && (
+            <Fact>
+              {/* The marks at the row's end name who uses it; the count beside
+                  them would only take the line from the last use. */}
+              {shown.length > 0 && <span className="sr-only">{usage} · </span>}
+              {lastUsed}
+            </Fact>
+          )}
         </FactLine>
       }
       trailing={
@@ -1051,10 +1069,8 @@ function CredentialForm({
           </FormFact>
         </FormFacts>
       ) : (
-        <fieldset className="min-w-0">
-          {/* Floated for Chromium's sake, as the kind of an API key is. */}
-          <legend className="float-left mb-1.5 w-full text-body font-medium">Kind</legend>
-          <ChoiceGrid columns={2} className="clear-both auto-rows-fr grid-cols-2 gap-2">
+        <ChoiceField label="Kind">
+          <ChoiceGrid columns={2} className="auto-rows-fr grid-cols-2 gap-2">
             {KIND_OPTIONS.map((option) => {
               const Glyph = KIND_GLYPH[option.kind]
               const selected = draft.kind === option.kind
@@ -1082,7 +1098,7 @@ function CredentialForm({
               )
             })}
           </ChoiceGrid>
-        </fieldset>
+        </ChoiceField>
       )}
 
       <FormSection title="Connection">
@@ -1375,7 +1391,7 @@ function TestCredentialDialog({
       title={<span className="min-w-0 wrap-anywhere">Test {credential?.name ?? "credential"}</span>}
       description="Send a live check using this credential right now."
       size="sm"
-      bodyClassName="relative p-4"
+      bodyClassName="scroll-fade relative p-4"
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={busy}>

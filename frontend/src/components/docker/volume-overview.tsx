@@ -305,6 +305,7 @@ function Contents({
   const total = data?.bytes ?? 0
   return (
     <Section
+      grouped
       title="Contents"
       count={
         data ? (
@@ -324,7 +325,7 @@ function Contents({
     >
       {data ? (
         <RankList
-          className="-mt-1"
+          className={largest.length > 0 ? "mx-0 px-3 py-2" : "px-5"}
           emptyLabel={data.truncated ? "No entries measured yet" : "Empty volume"}
           items={largest.map((entry) => ({
             key: entry.path,
@@ -343,7 +344,7 @@ function Contents({
           }))}
         />
       ) : (
-        <RankSkeleton rows={4} className="-mt-1" />
+        <RankSkeleton rows={4} className="mx-0 px-3 py-2" />
       )}
     </Section>
   )

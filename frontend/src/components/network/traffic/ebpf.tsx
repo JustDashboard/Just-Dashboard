@@ -217,7 +217,9 @@ export function EBPFPrograms() {
                             href={programHref(p.id, known, span)}
                             data-workspace-item={`program:${p.id}`}
                             aria-label={`${p.name || "unnamed"}, program ${p.id}`}
-                            className="min-w-0 truncate rounded-sm underline-offset-4 focus-ring hover:underline"
+                            // The tail of a j reaches left of its line, where the ellipsis's own
+                            // clip would cut it.
+                            className="-ml-0.5 min-w-0 truncate rounded-sm pl-0.5 underline-offset-4 focus-ring hover:underline"
                           >
                             {p.name ? (
                               <span className="font-id">{p.name}</span>
@@ -261,7 +263,7 @@ export function EBPFPrograms() {
               </Table>
             </PanelBody>
           </Panel>
-          <p className="text-hint text-muted-foreground">
+          <p className="max-w-3xl text-hint text-pretty text-muted-foreground">
             Read with bpftool. The dashboard loads programs only when its kernel observer is on in{" "}
             <TextLink href="/network/flows">Socket history</TextLink>.
             {!stats && " Run counts are off: kernel.bpf_stats_enabled is 0."}
