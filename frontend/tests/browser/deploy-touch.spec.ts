@@ -379,13 +379,18 @@ test("fleet commands and filters keep separate touch targets on a narrow phone",
   await page.setViewportSize({ width: 360, height: 780 })
   await page.goto("/deploy")
   const toolbar = page.locator('[data-slot="list-toolbar"]')
-  const create = toolbar.getByRole("link", { name: "New project" })
-  const more = toolbar.getByRole("button", { name: "More deployment pages" })
+  // The page's commands stand beside its name, not in the list's toolbar.
+  const main = page.getByRole("main")
+  const create = main.getByRole("link", { name: "New project" })
+  const more = main.getByRole("button", { name: "More deployment pages" })
   const deploying = toolbar.getByRole("button", { name: /^Deploying/ })
   const failed = toolbar.getByRole("button", { name: /^Failed/ })
   for (const control of [create, more, deploying, failed]) await expectPressBox(control)
+  const name = (await main.getByRole("heading", { name: "Deployments", level: 1 }).boundingBox())!
+  const command = (await create.boundingBox())!
+  expect(Math.abs(name.y + name.height / 2 - command.y - command.height / 2)).toBeLessThan(1)
 
-  // The top of Failed used to take the last two pixels of the menu's press.
+  // The whole 44px of the menu's press is its own, down to the last pixels.
   const box = (await more.boundingBox())!
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
   const menu = page.getByRole("menu")

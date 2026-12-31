@@ -88,6 +88,19 @@ export function ProjectsPage() {
 const GRID = "grid gap-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
 
 /**
+ * The page's name and, on a phone, its commands beside it, where an identity
+ * line has them. On a desk the toolbar's end holds them and this draws nothing.
+ */
+export function FleetHead({ children }: { children?: React.ReactNode }) {
+  return (
+    <div className="contents phone-screen:flex phone-screen:min-h-10 phone-screen:flex-wrap phone-screen:items-center phone-screen:justify-between phone-screen:gap-x-3 phone-screen:gap-y-2">
+      <PageContext title="Deployments" />
+      {children}
+    </div>
+  )
+}
+
+/**
  * The fleet before its first answer, in the shape it arrives in: the
  * toolbar's search, then three cards. The route's Suspense fallback draws the
  * same thing under the same header.
@@ -96,9 +109,11 @@ export function FleetSkeleton() {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ListToolbar
-        search={<SearchInputSkeleton />}
-        actions={
-          <Skeleton className="h-8 w-36 rounded-full pointer-coarse:my-0.5 pointer-coarse:h-10" />
+        search={
+          <>
+            <SearchInputSkeleton />
+            <Skeleton className="ml-auto h-8 w-36 rounded-full pointer-coarse:my-0.5 pointer-coarse:h-10 phone-screen:hidden" />
+          </>
         }
         chips={<Skeleton className="h-7 w-48 rounded-full" />}
       />
@@ -251,16 +266,25 @@ function Fleet() {
     },
   ]
 
+  const shown = narrowed && (
+    <span role="status" className="numeric text-hint text-muted-foreground phone-screen:sr-only">
+      {filtered.length} of {deployments.length}
+    </span>
+  )
   // The sidebar carries Notifications and Credentials on a desktop.
+  const menu = (
+    <VerbMenu
+      label="More deployment pages"
+      phoneTitle="Deployment pages"
+      variant={phone ? "outline" : "ghost"}
+      verbs={phone ? pages : pages.filter((verb) => verb.key === "archived")}
+    />
+  )
   const actions = (
     // The chips reach 8px above their line, taking the toolbar's whole gap.
     // Reserve the full 44px of the compact buttons on their own line.
     <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:py-0.5">
-      {narrowed && (
-        <span role="status" className="numeric text-hint text-muted-foreground">
-          {filtered.length} of {deployments.length}
-        </span>
-      )}
+      {shown}
       {admin && (
         <Button size="sm" asChild>
           <Link href="/deploy/new">
@@ -269,17 +293,28 @@ function Fleet() {
           </Link>
         </Button>
       )}
-      <VerbMenu
-        label="More deployment pages"
-        phoneTitle="Deployment pages"
-        verbs={phone ? pages : pages.filter((verb) => verb.key === "archived")}
-      />
+      {menu}
     </div>
   )
 
   return (
     <Page>
-      <PageContext title="Deployments" />
+      <FleetHead>
+        {phone && (
+          // The size, the rim and the space of an identity line's verbs on a phone.
+          <div className="flex items-center gap-3.5 [--control-rim:inset_0_0.5px_0_var(--line-strong),inset_0_0_0_0.5px_var(--line-strong)] pointer-coarse:[&_[data-size]]:[--control-h:2rem]">
+            {/* With no project the empty page's own command is the one. */}
+            {admin && !empty && (
+              <Button size="icon-sm" asChild>
+                <Link href="/deploy/new" aria-label="New project">
+                  <Plus />
+                </Link>
+              </Button>
+            )}
+            {menu}
+          </div>
+        )}
+      </FleetHead>
 
       {fleet.loading && !fleet.data && <FleetSkeleton />}
       {fleet.error && !fleet.data && (
@@ -309,16 +344,19 @@ function Fleet() {
             <div className="flex min-w-0 flex-col gap-4">
               <ListToolbar
                 search={
-                  <SearchInput
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Name, domain or source"
-                    aria-label="Search deployments"
-                    clearable
-                    clearLabel="Clear search"
-                  />
+                  <>
+                    <SearchInput
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder="Name, domain or source"
+                      aria-label="Search deployments"
+                      clearable
+                      clearLabel="Clear search"
+                    />
+                    {phone && shown}
+                  </>
                 }
-                actions={actions}
+                actions={phone ? undefined : actions}
                 chips={
                   <ChipStrip role="group" aria-label="Filter deployments">
                     {FLEET_FILTERS.map(({ key, label }) =>
