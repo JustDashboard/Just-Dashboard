@@ -76,13 +76,13 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ChoiceListSkeleton` | [Card row](card-row.md) | `components/choice-row.tsx` | Card rows that have not arrived, at the card's own box. | keep |
 | `useChoicePress` | [Card row](card-row.md) | `components/choice-row.tsx` | A card skips inner controls and text selection and opens a new tab on a modified click. Rows use the same rule from `lib/choice-press.ts`. | keep |
 | `CHOICE_ROW_BOX` | [Card row](card-row.md) | `components/choice-row.tsx` | A `ChoiceRow`'s box, shared with its skeleton so both are 58px. | keep |
-| `ChoiceGrid`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
+| `ChoiceGrid`, `ChoiceField`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
 | `ChoiceMark` | [Choice card](choice-card.md) | `components/choice-card.tsx` | The tick of the choice that was made. | new (0.10.4, the groups) |
 | `ProductCard` | [Choice card](choice-card.md) | `components/choice-card.tsx` | One product as a picker of products draws it: its logo, name and a line. | keep |
 | `PurposeCard`, `ExperimentalMark` | [Choice card](choice-card.md) | `components/onboarding/purpose-card.tsx` | One purpose the server is for, as a card pressed to take or leave it, and what an experimental one says on it. | keep |
 | `FleetCardSurface` | [Card row](card-row.md#fleet-cards) | `components/fleet-card-surface.tsx` | The shared press and busy state of a project or database card. | keep |
 | `OpenCard` | [Card row](card-row.md) | `components/open-card.tsx` | A shelf card with a link for a destination or a button for an action. | keep |
-| `DetailPage`, `useDetailTab` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
+| `DetailPage`, `useDetailTab`, `DETAIL_VIEW_SCROLL` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
 | `BackLink` | [Page header](page-header.md) | `components/detail-page.tsx` | The re-export where a copy was drawn; `BackLink` from `components/page.tsx` is the one. | retired (0.9.0) |
 | `Rail`, `RailColumn`, `RailRow`, `RailName`, `RailLine`, `RailAction`, `RailNote`, `RailGhosts` | [Rail](rail.md) | `components/rail.tsx` | A source catalogue beside its form, with accessible two-line rows also used for file history. | keep |
 | `railRowClass`, `railInk` | [Rail](rail.md) | `components/rail.tsx` | A rail row's one 48px class, and a reading's tone as its ink, for a row drawn by hand. | keep |

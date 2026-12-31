@@ -341,7 +341,8 @@ export function FlowPanelBody({
       data-slot="flow-panel-body"
       className={cn(
         "min-w-0",
-        flush ? "" : "p-5 [[data-slot=flow-panel-header]+&]:pt-2",
+        // From xl it is the scroller, and its choices dissolve before the commands under it.
+        flush ? "" : "p-5 xl:scroll-fade [[data-slot=flow-panel-header]+&]:pt-2",
         className,
       )}
       {...props}

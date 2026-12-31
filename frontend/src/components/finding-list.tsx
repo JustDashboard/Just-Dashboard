@@ -165,8 +165,6 @@ function FindingRow({
       className={cn(
         // A wrapped remedy starts under the words, past the dot.
         "flex max-w-full min-w-0 shrink-0 flex-wrap items-center gap-2 pl-4.5",
-        // Beside a short title on a narrow phone the indent is what pushed it down.
-        simple && "@max-xs/finding:pl-1",
         !simple && "basis-full @xl/finding:basis-auto @xl/finding:pl-0",
       )}
     >

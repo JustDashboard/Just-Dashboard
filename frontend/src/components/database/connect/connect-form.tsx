@@ -234,7 +234,7 @@ export function ConnectExisting({
               The list of engines this dashboard opens did not load. Reload the page to ask again.
             </Notice>
           ) : (
-            <div className="-mx-3 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+            <div className="-mx-3 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:scroll-fade-foot">
               <ChoiceGrid
                 columns="fill"
                 className="max-sm:grid-cols-1"

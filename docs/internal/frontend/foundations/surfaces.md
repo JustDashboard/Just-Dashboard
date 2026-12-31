@@ -103,8 +103,14 @@ Under forced colours each surface is the system's `Canvas` with a visible border
 
 Nothing draws a line where content passes under a bar. The content fades into the ground first.
 `scroll-edge-top-24` and `scroll-edge-bottom-32` are a sticky last child of the scroller, a gradient
-without a blur, there only while something is under the bar. Do not mask the scroller itself: that
+without a blur, there only while something is under the bar. Do not mask the page's scroller: that
 takes the blur from every glass control inside it.
+
+A box that scrolls between a title and its commands has no bar over it and holds no glass: the body
+of a dialog, a sheet or a flow step. It wears `scroll-fade`, a mask cut from its own padding, so
+nothing at rest is dimmed. `Modal`, `SidePanel` and `FlowPanelBody` do this by themselves. A caller
+that passes its own `bodyClassName` adds it only where the padding is at least 8px above and 12px
+below. `scroll-fade-foot` fades the lower edge alone. Where the glass is drawn solid, neither fades.
 
 ## Grounds
 

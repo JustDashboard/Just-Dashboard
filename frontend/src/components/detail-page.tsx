@@ -59,6 +59,9 @@ export function useDetailTab<T extends string>(
   return [tab, setTab, visited]
 }
 
+/** A view that scrolls by itself inside the body: it takes the body's foot over. */
+export const DETAIL_VIEW_SCROLL = "xl:-mb-(--detail-foot) xl:overflow-y-auto xl:pb-(--detail-foot)"
+
 /**
  * One item owns the available width. Back returns to its list, while the
  * identity stays in view above the desktop scroller. Narrow pages scroll as
@@ -94,7 +97,12 @@ export function DetailPage({
 }) {
   return (
     <Workspace name={name} stateKey={stateKey} refresh={refresh} escape={escape}>
-      <Page fill="xl">
+      {/* From xl the body keeps the page's foot inside it, so it runs to the
+          window's edge as a page that scrolls whole does. */}
+      <Page
+        fill="xl"
+        className="xl:pb-0 xl:[--detail-foot:calc(var(--page-foot)+var(--page-extra))]"
+      >
         <div className="flex min-w-0 shrink-0 flex-col gap-4">
           {head ?? (
             <PageContext
@@ -115,7 +123,7 @@ export function DetailPage({
         <div
           data-detail-scroll
           data-workspace-scroll={rememberScroll || undefined}
-          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto"
+          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto xl:pb-(--detail-foot)"
         >
           {children}
         </div>
