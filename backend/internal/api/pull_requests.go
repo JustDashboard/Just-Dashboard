@@ -465,8 +465,8 @@ func (p *pullRequests) CheckoutPulls(ctx context.Context, path, repository strin
 
 // checkoutFor is the path of a checkout of the repository under the git
 // roots, for the Overview's link to the Git page. Display only: nothing is
-// read through it. The discovery walks every root and runs git per
-// checkout, so its answer is kept for a minute.
+// read through it. The search walks every root, so its answer is kept for a
+// minute.
 func (p *pullRequests) checkoutFor(ctx context.Context, repository string) string {
 	p.mu.Lock()
 	paths, at := p.repoPaths, p.repoPathAt
@@ -475,7 +475,7 @@ func (p *pullRequests) checkoutFor(ctx context.Context, repository string) strin
 		paths = map[string]string{}
 		if p.git != nil && p.git.Available() {
 			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			repos, err := p.git.Discover(ctx)
+			repos, err := p.git.Origins(ctx)
 			cancel()
 			if err == nil {
 				for _, repo := range repos {

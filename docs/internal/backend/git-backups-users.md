@@ -43,20 +43,26 @@ directory or worktree file; `ResolveDir` is the containment half alone, for a cl
 `init` target that is not a repository yet. Remote URLs are scrubbed before they are returned because
 credentials embedded in HTTPS remotes must not reach the list page.
 
-Summary reads combine the abbreviated HEAD with commit metadata in one `log` call and use
-`for-each-ref`'s upstream tracking counts for divergence. A normal attached summary needs five Git
-commands, with fresh status on every request. Empty repositories, detached HEAD and gone upstreams
-retain their previous meanings; a failed metadata read can still recover HEAD with `rev-parse`.
+A summary is one `git status --porcelain=v2 --branch -z`, fresh on every request, which answers the
+branch, the commit's id, the upstream with its divergence and the changed files together
+(`gitx/state.go`). The commit's subject, author and date are kept by its id and the remote by the
+modification time, size and inode of the checkout's configuration files, each for a minute at most, so a
+first summary is three Git processes and a poll of an unchanged checkout is one. A checkout's status adds
+the committer identity (one `config` read) and `stash list` only where the stash has a reflog. An index
+git cannot read hides the changes and not the branch or the commit. `Origins` reads the remotes alone,
+for matching checkouts to a GitHub repository (`/git/pull-requests`, a project's link to the Git page):
+no status, and no process while no configuration has changed. `Toplevel` starts git only where the folder
+or one above it holds a `.git`.
 
 The read surface reports repository summary/status, commit history, local and remote branches, tags,
 stashes, remotes, one commit's detail, a two-branch comparison, diffs, and a bounded topological graph
-whose lane layout spans branches and tags. Status is read from `git status --porcelain=v1 -z`: the
+whose lane layout spans branches and tags. Status is read with `-z`: the
 NUL-separated form is the one whose paths are literal, and without it a file named `café.txt` arrived
 quoted and octal-escaped, which the page showed verbatim and then could not stage. A file changed on both
 sides — staged, then edited again — is one entry with both `staged` and `unstaged` set, and the two
 change lists draw it once each with the letter for that side; the unmerged codes that carry no `U` (`AA`,
 `DD`) are read as conflicts rather than as additions ready to commit. The summary names the branch
-through `symbolic-ref`, so a fresh `git init` reads as `main` with no commits rather than as no branch,
+before its first commit, so a fresh `git init` reads as `main` with no commits rather than as no branch,
 and carries the upstream, whether it is gone, and the staged/untracked/conflict breakdown. Status also
 reports the committer identity git resolves here and any merge, rebase, revert, cherry-pick or bisect
 in progress, including operations started by the workspace. History takes a limit and a skip for paging, a literal case-insensitive search
