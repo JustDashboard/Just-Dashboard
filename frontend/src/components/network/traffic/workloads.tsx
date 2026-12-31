@@ -13,6 +13,7 @@ import type { ContainerTraffic, ProcessTraffic } from "@/lib/types"
 
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { useBelow } from "@/lib/breakpoints"
 import { LiveBytes } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { GroupSection } from "@/components/network/group-section"
@@ -90,26 +91,43 @@ export function TrafficWorkloads({
     { enabled: admin },
   )
   const peers = programs.data?.programs.find((p) => p.name === open)
+  // Both lists hold five rows' room. A server often has just two busy
+  // programs, so one above the other they come last, where the room left
+  // over opens no hole in the page.
+  const stacked = useBelow("lg")
+  const programReading = (
+    <ProgramReading
+      key="programs"
+      data={programs.data}
+      admin={admin}
+      error={programs.error}
+      refresh={programs.refresh}
+      open={open}
+      onOpen={setOpen}
+    />
+  )
+  const containerReading = (
+    <ContainerReading
+      key="containers"
+      data={containers.data}
+      error={containers.error}
+      refresh={containers.refresh}
+      words={
+        <span>
+          in {WINDOW_WORDS[range]}
+          {/* Beside the head there is no room for it on a phone. */}
+          {isRange(span) && <span className="max-sm:sr-only"> (covers the range)</span>}
+        </span>
+      }
+      range={range}
+      span={span}
+    />
+  )
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
       <div data-slot="workloads" className="grid min-w-0 gap-x-10 gap-y-8 lg:grid-cols-2">
-        <ProgramReading
-          data={programs.data}
-          admin={admin}
-          error={programs.error}
-          refresh={programs.refresh}
-          open={open}
-          onOpen={setOpen}
-        />
-        <ContainerReading
-          data={containers.data}
-          error={containers.error}
-          refresh={containers.refresh}
-          words={`in ${WINDOW_WORDS[range]}${isRange(span) ? " (covers the range)" : ""}`}
-          range={range}
-          span={span}
-        />
+        {stacked ? [containerReading, programReading] : [programReading, containerReading]}
       </div>
       <StaleNotice
         error={programs.error && programs.data ? programs.error : undefined}
@@ -381,7 +399,7 @@ function ContainerReading({
   error?: Error
   refresh: () => void
   /** The window the total covers, as the head says it. */
-  words: string
+  words: React.ReactNode
   range: RecordedWindow
   span: TrafficSpan
 }) {

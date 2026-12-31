@@ -116,7 +116,9 @@ function ProgramHeader({
           label={`About program ${id}`}
           mark="linux"
           fallback={Code}
-          title={<span className="truncate font-id">{d?.name || `program ${id}`}</span>}
+          title={
+            <span className="-ml-0.5 truncate pl-0.5 font-id">{d?.name || `program ${id}`}</span>
+          }
           state={
             d ? (
               places > 0 ? (
@@ -204,7 +206,9 @@ function ProgramBody({
           {d.errors.join("; ")}
         </Notice>
       )}
-      <Panel framed>
+      {/* A group cuts what passes its corners, so the page's column could
+          squeeze it to nothing once the page is taller than the window. */}
+      <Panel framed className="shrink-0">
         <PanelBody>
           <DetailList aria-label={`Program ${id} in the kernel`} stackOnNarrow>
             <Detail label="Code" className="numeric font-id">

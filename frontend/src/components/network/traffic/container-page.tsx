@@ -256,7 +256,7 @@ function ContainerBody({
           it): one height before and after the samples land. */}
       <div
         data-slot="container-chart"
-        className="flex min-h-[407px] min-w-0 flex-col md:min-h-[391px]"
+        className="flex min-h-[407px] min-w-0 shrink-0 flex-col md:min-h-[391px]"
       >
         <ChartPanel
           title="Traffic"

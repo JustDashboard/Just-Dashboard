@@ -130,7 +130,7 @@ export function CakeTins({ stat, label }: { stat: QdiscStat | null | undefined; 
   return (
     <div className="flex min-w-0 flex-col gap-2" aria-label={label}>
       <h3 className="text-sm font-semibold">{label}</h3>
-      <Table>
+      <Table className="[&_:is(td,th)]:px-2 [&_:is(td,th):first-child]:pl-4 [&_:is(td,th):last-child]:pr-4">
         <TableHeader>
           <TableRow>
             <TableHead>Class</TableHead>

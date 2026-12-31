@@ -213,13 +213,19 @@ function BudgetRow({
           size="sm"
           fallback={linkGlyph(link?.kind ?? "")}
         />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-id text-body font-medium">{q.iface}</span>
-          <span className="numeric block truncate text-hint text-muted-foreground">
+        {/* On a phone the state shares the name's line, so the figure under
+            them has the whole row. */}
+        <span className="grid min-w-0 flex-1 grid-cols-main-end items-center gap-x-3">
+          <span className="truncate font-id text-body font-medium">{q.iface}</span>
+          <span className="numeric truncate text-hint text-muted-foreground max-sm:col-span-2">
             {words.reading}
           </span>
+          <Status
+            tone={reading.tone}
+            label={reading.label}
+            className="col-start-2 row-start-1 sm:row-span-2"
+          />
         </span>
-        <Status tone={reading.tone} label={reading.label} className="shrink-0" />
         {verbs.length > 0 && <VerbMenu verbs={verbs} label={`Budget on ${q.iface}`} />}
       </div>
       <Meter
@@ -305,7 +311,7 @@ function BudgetSheet({
       footer={
         <>
           {replaces && (
-            <FormNote className="mr-auto">
+            <FormNote className="mr-auto @max-md/overlay:basis-full">
               Replaces the budget <span className="font-id">{chosen}</span> has.
             </FormNote>
           )}
