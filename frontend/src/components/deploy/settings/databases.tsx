@@ -65,6 +65,7 @@ import {
   LINK_STATUS,
   MOUNT_STATUS,
   MountMark,
+  MENU_ROW,
 } from "@/components/deploy/vocabulary"
 import { volumeProduct } from "@/components/deploy/service-product"
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -698,6 +699,7 @@ function DatabasesBody({
                         index={index}
                         href={sectionHref(id)}
                         verb={name}
+                        className={MENU_ROW}
                         busy={busy === `ping-${id}`}
                         leading={<ProductLogo size="sm" id={link?.driver} fallback={Database} />}
                         title={name}
@@ -788,6 +790,7 @@ function DatabasesBody({
                       index={databaseDependencies.length + at}
                       href={sectionHref(id)}
                       verb={address.name}
+                      className={MENU_ROW}
                       busy={busy === `ping-${id}`}
                       leading={<ProductLogo size="sm" id={address.driver} fallback={Database} />}
                       title={address.name}

@@ -46,8 +46,13 @@ test.describe("at double text size on a narrow phone", () => {
     const headerName = access.getByRole("textbox", { name: "Response headers: name" })
     const headerValue = access.getByRole("textbox", { name: "Response headers: value" })
     await headerName.scrollIntoViewIfNeeded()
+    // The whole width of the group they stand in, inside its own edges.
+    const room = await access.evaluate((el) => {
+      const { paddingLeft, paddingRight } = getComputedStyle(el)
+      return el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+    })
     for (const input of [headerName, headerValue]) {
-      expect((await input.boundingBox())!.width).toBeCloseTo((await access.boundingBox())!.width, 0)
+      expect((await input.boundingBox())!.width).toBeCloseTo(room, 0)
     }
     await headerName.fill("X-Robots-Tag")
     await headerValue.fill("noindex, nofollow")

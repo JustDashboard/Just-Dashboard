@@ -81,6 +81,7 @@ import {
   RunStatus,
   humanize,
   isActiveRun,
+  MENU_ROW,
   rowVerbs,
   runDurationSeconds,
   runTitle,
@@ -705,6 +706,7 @@ function ScheduleCard({
   return (
     <ChoiceRow
       verb={`Open ${schedule.name}`}
+      className={MENU_ROW}
       index={index}
       onSelect={onOpen}
       busy={running}

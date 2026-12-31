@@ -92,6 +92,7 @@ import {
   ROUTE_LABEL,
   ROUTE_TONE,
   humanize,
+  MENU_ROW,
   rowVerbs,
 } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -979,7 +980,7 @@ function ServiceCard({
       href={`/docker/containers/${service.containerId}`}
       busy={Boolean(run)}
       index={index}
-      className={showsCopy ? "py-2" : undefined}
+      className={cn(MENU_ROW, showsCopy && "py-2")}
       leading={<ProductLogo id={product} size="sm" />}
       title={
         showsCopy ? (
@@ -1178,6 +1179,7 @@ function DomainCard({
   return (
     <ChoiceRow
       verb={domain.hostname}
+      className={MENU_ROW}
       href={domain.deepLink}
       disabled={!domain.deepLink}
       // The certificate's issuer, as Settings → Domains leads the same name:

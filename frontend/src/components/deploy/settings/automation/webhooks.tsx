@@ -76,7 +76,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { humanize, isActiveRun, rowVerbs } from "@/components/deploy/vocabulary"
+import { humanize, isActiveRun, MENU_ROW, rowVerbs } from "@/components/deploy/vocabulary"
 import { useProject } from "@/components/deploy/project-context"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import {
@@ -584,6 +584,7 @@ function WebhookCard({
   return (
     <ChoiceRow
       verb={`Open ${trigger.name}`}
+      className={MENU_ROW}
       index={index}
       onSelect={onOpen}
       disabled={!onOpen}

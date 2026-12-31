@@ -35,7 +35,14 @@ import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { VariablesPanel } from "@/components/deploy/settings/variables"
 import { DeploymentRuns } from "@/components/deploy/run-marks"
-import { RunStatus, hostOf, humanize, isActiveRun, rowVerbs } from "@/components/deploy/vocabulary"
+import {
+  RunStatus,
+  hostOf,
+  humanize,
+  isActiveRun,
+  MENU_ROW,
+  rowVerbs,
+} from "@/components/deploy/vocabulary"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import type { SourceHint } from "@/components/deploy/settings/automation/webhooks"
 import { PROVIDERS } from "@/components/deploy/settings/automation/marks"
@@ -714,6 +721,7 @@ function PreviewCard({
   return (
     <ChoiceRow
       verb={`Open ${preview.environmentSlug}`}
+      className={MENU_ROW}
       index={index}
       href={previewHref(projectId, preview.id)}
       busy={deploying || Boolean(active)}

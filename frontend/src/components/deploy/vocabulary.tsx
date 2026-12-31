@@ -1506,6 +1506,13 @@ export function rowVerbs(verbs: Verb[], wide: boolean): Verb[] {
   return wide ? verbs : verbs.map((verb) => ({ ...verb, inline: false }))
 }
 
+/**
+ * The class of a `ChoiceRow` whose only trailing thing on a phone is that menu.
+ * A name asks for the width of its own words there, so one word too many sends
+ * the menu to a line of its own on that row alone: here the name wraps instead.
+ */
+export const MENU_ROW = "[&_:has(>[data-slot=choice-press])]:contain-inline-size"
+
 export const MOUNT_STATUS: Record<
   DeploymentStorageMount["status"],
   { label: string; tone: DotTone }

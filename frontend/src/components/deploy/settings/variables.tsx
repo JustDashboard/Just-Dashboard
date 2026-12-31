@@ -62,7 +62,7 @@ import {
   Trash,
   Warning,
 } from "@/components/icons"
-import { LINK_STATUS, rowVerbs } from "@/components/deploy/vocabulary"
+import { LINK_STATUS, MENU_ROW, rowVerbs } from "@/components/deploy/vocabulary"
 import {
   isPlatformEntry,
   NAME,
@@ -1242,8 +1242,10 @@ function VariableRow({
       title={<span className="block font-id wrap-anywhere whitespace-normal">{variable.name}</span>}
       columns={wide}
       className={cn(
+        MENU_ROW,
         wide ? "min-h-11 py-1.5" : "py-2",
-        revealed === undefined && "pointer-coarse:[&_[data-slot=choice-press]]:-inset-y-3",
+        // An 18px name, reached to the 44px a finger needs.
+        revealed === undefined && "pointer-coarse:[&_[data-slot=choice-press]]:-inset-y-3.5",
       )}
       description={
         <span className="flex min-w-0 items-center gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1">
