@@ -76,8 +76,11 @@ export function ExternalChecks({
   const sourceOf = (check: ExternalCheck) => vantages.find((v) => v.id === check.vantageId)
   const retained = checks.filter((check) => check.result).length
   return (
-    <Panel framed aria-label="Checks" className="@container/results">
+    <section aria-label="Checks" className="@container/results flex min-w-0 flex-col">
       <PanelHeader
+        plain
+        // Compare's own height from the start: it comes with the second result.
+        className="min-h-11"
         title="Checks"
         count={checks.length > 0 ? checks.length : undefined}
         actions={
@@ -88,183 +91,185 @@ export function ExternalChecks({
           )
         }
       />
-      {!loading && checks.length === 0 ? (
-        <EmptyNote className="px-5 py-6">
-          No checks kept. Each check is kept for seven days.
-        </EmptyNote>
-      ) : (
-        <PanelBody flush>
-          {/* Capped, so the chosen check's reading under it stays near the row
+      <Panel framed>
+        {!loading && checks.length === 0 ? (
+          <EmptyNote className="px-5 py-6">
+            No checks kept. Each check is kept for seven days.
+          </EmptyNote>
+        ) : (
+          <PanelBody flush>
+            {/* Capped, so the chosen check's reading under it stays near the row
               that was pressed however many checks seven days hold. */}
-          <Table
-            className="table-fixed"
-            containerClassName="max-h-[21.5rem] @max-4xl/results:hidden"
-          >
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead className="w-[17%]">Source</TableHead>
-                <TableHead>Service</TableHead>
-                <TableHead className="w-32">State</TableHead>
-                <TableHead className="w-28">DNS</TableHead>
-                <TableHead className="w-28">TCP</TableHead>
-                <TableHead className="w-28">TLS</TableHead>
-                <TableHead className="w-28">When</TableHead>
-                <TableHead className="w-14">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            {/* Reserve the divider on the last record as well, so a poll
+            <Table
+              className="table-fixed"
+              containerClassName="max-h-[21.5rem] @max-4xl/results:hidden"
+            >
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead className="w-[17%]">Source</TableHead>
+                  <TableHead>Service</TableHead>
+                  <TableHead className="w-32">State</TableHead>
+                  <TableHead className="w-28">DNS</TableHead>
+                  <TableHead className="w-28">TCP</TableHead>
+                  <TableHead className="w-28">TLS</TableHead>
+                  <TableHead className="w-28">When</TableHead>
+                  <TableHead className="w-14">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              {/* Reserve the divider on the last record as well, so a poll
                 adding one does not change the height of the previous row. */}
-            <TableBody className="[&_tr:last-child]:border-b [&_tr:last-child]:border-transparent">
-              {loading && <LoadingRows columns={8} />}
+              <TableBody className="[&_tr:last-child]:border-b [&_tr:last-child]:border-transparent">
+                {loading && <LoadingRows columns={8} />}
+                {checks.map((check) => {
+                  const source = sourceOf(check)
+                  const name = source?.name ?? check.vantageId
+                  return (
+                    <TableRow
+                      key={check.id}
+                      data-state={selected?.id === check.id ? "selected" : undefined}
+                      onActivate={() => onSelect(check.id)}
+                      className="h-12"
+                    >
+                      <TableCell className="whitespace-normal">
+                        <button
+                          type="button"
+                          aria-pressed={selected?.id === check.id}
+                          onClick={() => onSelect(check.id)}
+                          className="max-w-full rounded-sm text-left text-body font-medium wrap-anywhere underline-offset-4 focus-ring hover:underline"
+                        >
+                          {name}
+                        </button>
+                      </TableCell>
+                      <TableCell className="font-id text-hint wrap-anywhere whitespace-normal">
+                        {checkTarget(check, vantages) ?? "Unknown target"}{" "}
+                        <span className="text-muted-foreground">
+                          {familyWord(check.request.family)} · {check.request.port}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <CheckState check={check} />
+                      </TableCell>
+                      {STAGES.map((stage) => (
+                        <TableCell key={stage} className="whitespace-normal">
+                          <StageWord check={check} stage={stage} />
+                        </TableCell>
+                      ))}
+                      <TableCell className="truncate text-muted-foreground">
+                        <time dateTime={checkTime(check)} title={calendarTime(checkTime(check))}>
+                          {relativeTime(checkTime(check))}
+                        </time>
+                      </TableCell>
+                      <TableCell className="py-0 text-right">
+                        <CheckVerbs
+                          check={check}
+                          name={name}
+                          canAct={canAct}
+                          busy={busy}
+                          onCancel={onCancel}
+                          onCompareFrom={onCompareFrom}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+            {/* The service has its own line so checks from the same source
+              keep their family and port. Every stage has its own reading. */}
+            <ul
+              aria-label="Checks"
+              data-slot="external-checks"
+              className="@container/checks divide-y divide-hairline @4xl/results:hidden"
+            >
+              {loading &&
+                [0, 1, 2].map((i) => (
+                  <li key={i} aria-hidden className="flex h-28 items-center px-5">
+                    <Skeleton className="h-3.5 w-2/3" />
+                  </li>
+                ))}
               {checks.map((check) => {
-                const source = sourceOf(check)
-                const name = source?.name ?? check.vantageId
+                const name = sourceOf(check)?.name ?? check.vantageId
                 return (
-                  <TableRow
+                  <li
                     key={check.id}
                     data-state={selected?.id === check.id ? "selected" : undefined}
-                    onActivate={() => onSelect(check.id)}
-                    className="h-12"
+                    className="flex min-h-28 min-w-0 px-2 py-1 last:border-b last:border-transparent"
                   >
-                    <TableCell className="whitespace-normal">
+                    <div
+                      className={cn(
+                        "flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-1 @max-3xs/checks:gap-1 @max-3xs/checks:px-0",
+                        selected?.id === check.id && rowChosen,
+                      )}
+                    >
                       <button
                         type="button"
                         aria-pressed={selected?.id === check.id}
                         onClick={() => onSelect(check.id)}
-                        className="max-w-full rounded-sm text-left text-body font-medium wrap-anywhere underline-offset-4 focus-ring hover:underline"
+                        className="min-w-0 flex-1 space-y-1 self-stretch rounded-sm text-left focus-ring-inset"
                       >
-                        {name}
-                      </button>
-                    </TableCell>
-                    <TableCell className="font-id text-hint wrap-anywhere whitespace-normal">
-                      {checkTarget(check, vantages) ?? "Unknown target"}{" "}
-                      <span className="text-muted-foreground">
-                        {familyWord(check.request.family)} · {check.request.port}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <CheckState check={check} />
-                    </TableCell>
-                    {STAGES.map((stage) => (
-                      <TableCell key={stage} className="whitespace-normal">
-                        <StageWord check={check} stage={stage} />
-                      </TableCell>
-                    ))}
-                    <TableCell className="truncate text-muted-foreground">
-                      <time dateTime={checkTime(check)} title={calendarTime(checkTime(check))}>
-                        {relativeTime(checkTime(check))}
-                      </time>
-                    </TableCell>
-                    <TableCell className="py-0 text-right">
-                      <CheckVerbs
-                        check={check}
-                        name={name}
-                        canAct={canAct}
-                        busy={busy}
-                        onCancel={onCancel}
-                        onCompareFrom={onCompareFrom}
-                      />
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-          {/* The service has its own line so checks from the same source
-              keep their family and port. Every stage has its own reading. */}
-          <ul
-            aria-label="Checks"
-            data-slot="external-checks"
-            className="@container/checks divide-y divide-hairline @4xl/results:hidden"
-          >
-            {loading &&
-              [0, 1, 2].map((i) => (
-                <li key={i} aria-hidden className="flex h-28 items-center px-5">
-                  <Skeleton className="h-3.5 w-2/3" />
-                </li>
-              ))}
-            {checks.map((check) => {
-              const name = sourceOf(check)?.name ?? check.vantageId
-              return (
-                <li
-                  key={check.id}
-                  data-state={selected?.id === check.id ? "selected" : undefined}
-                  className="flex min-h-28 min-w-0 px-2 py-1 last:border-b last:border-transparent"
-                >
-                  <div
-                    className={cn(
-                      "flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-1 @max-3xs/checks:gap-1 @max-3xs/checks:px-0",
-                      selected?.id === check.id && rowChosen,
-                    )}
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={selected?.id === check.id}
-                      onClick={() => onSelect(check.id)}
-                      className="min-w-0 flex-1 space-y-1 self-stretch rounded-sm text-left focus-ring-inset"
-                    >
-                      <span className="flex min-w-0 items-center gap-2 @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
-                        <span className="min-w-0 truncate text-body font-medium @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
-                          {name}
+                        <span className="flex min-w-0 items-center gap-2 @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                          <span className="min-w-0 truncate text-body font-medium @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
+                            {name}
+                          </span>
+                          <CheckState
+                            check={check}
+                            className="ml-auto shrink-0 @max-3xs/checks:ml-0"
+                          />
                         </span>
-                        <CheckState
+                        <span className="flex min-w-0 items-center gap-2 font-id text-hint text-muted-foreground @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                          <span className="min-w-0 truncate @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
+                            {checkTarget(check, vantages) ?? "Unknown target"}
+                          </span>
+                          <span className="ml-auto shrink-0 whitespace-nowrap @max-3xs/checks:ml-0">
+                            {familyWord(check.request.family)} · {check.request.port}
+                          </span>
+                        </span>
+                        <span className="flex flex-wrap items-center justify-between gap-1 text-hint">
+                          <time
+                            dateTime={checkTime(check)}
+                            title={calendarTime(checkTime(check))}
+                            className="numeric text-muted-foreground"
+                          >
+                            {relativeTime(checkTime(check))}
+                          </time>
+                        </span>
+                        <span className="grid grid-cols-3 gap-x-1 gap-y-1 text-hint @max-3xs/checks:grid-cols-1">
+                          {STAGES.map((stage) => (
+                            <span
+                              key={stage}
+                              className="flex min-w-0 flex-col wrap-anywhere @max-3xs/checks:flex-row @max-3xs/checks:flex-wrap @max-3xs/checks:gap-x-1"
+                            >
+                              <span className="font-id text-micro text-muted-foreground">
+                                {stage.toUpperCase()}
+                              </span>
+                              <StageWord check={check} stage={stage} />
+                            </span>
+                          ))}
+                        </span>
+                      </button>
+                      {/* A slot of one width whether the row has verbs or not, so
+                      every state word ends on the same edge. */}
+                      <span className="flex w-11 shrink-0 justify-end @max-3xs/checks:compact-toolbar [&_button]:size-11">
+                        <CheckVerbs
                           check={check}
-                          className="ml-auto shrink-0 @max-3xs/checks:ml-0"
+                          name={name}
+                          canAct={canAct}
+                          busy={busy}
+                          onCancel={onCancel}
+                          onCompareFrom={onCompareFrom}
                         />
                       </span>
-                      <span className="flex min-w-0 items-center gap-2 font-id text-hint text-muted-foreground @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
-                        <span className="min-w-0 truncate @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
-                          {checkTarget(check, vantages) ?? "Unknown target"}
-                        </span>
-                        <span className="ml-auto shrink-0 whitespace-nowrap @max-3xs/checks:ml-0">
-                          {familyWord(check.request.family)} · {check.request.port}
-                        </span>
-                      </span>
-                      <span className="flex flex-wrap items-center justify-between gap-1 text-hint">
-                        <time
-                          dateTime={checkTime(check)}
-                          title={calendarTime(checkTime(check))}
-                          className="numeric text-muted-foreground"
-                        >
-                          {relativeTime(checkTime(check))}
-                        </time>
-                      </span>
-                      <span className="grid grid-cols-3 gap-x-1 gap-y-1 text-hint @max-3xs/checks:grid-cols-1">
-                        {STAGES.map((stage) => (
-                          <span
-                            key={stage}
-                            className="flex min-w-0 flex-col wrap-anywhere @max-3xs/checks:flex-row @max-3xs/checks:flex-wrap @max-3xs/checks:gap-x-1"
-                          >
-                            <span className="font-id text-micro text-muted-foreground">
-                              {stage.toUpperCase()}
-                            </span>
-                            <StageWord check={check} stage={stage} />
-                          </span>
-                        ))}
-                      </span>
-                    </button>
-                    {/* A slot of one width whether the row has verbs or not, so
-                      every state word ends on the same edge. */}
-                    <span className="flex w-11 shrink-0 justify-end @max-3xs/checks:compact-toolbar [&_button]:size-11">
-                      <CheckVerbs
-                        check={check}
-                        name={name}
-                        canAct={canAct}
-                        busy={busy}
-                        onCancel={onCancel}
-                        onCompareFrom={onCompareFrom}
-                      />
-                    </span>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </PanelBody>
-      )}
-    </Panel>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </PanelBody>
+        )}
+      </Panel>
+    </section>
   )
 }
 
