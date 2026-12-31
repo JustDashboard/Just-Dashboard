@@ -241,7 +241,8 @@ func containerDB(t *testing.T) *sql.DB {
 		ts INTEGER NOT NULL, name TEXT NOT NULL,
 		net_rx INTEGER NOT NULL DEFAULT 0, net_tx INTEGER NOT NULL DEFAULT 0,
 		network_available INTEGER DEFAULT NULL,
-		PRIMARY KEY (name, ts))`); err != nil {
+		PRIMARY KEY (name, ts));
+		CREATE INDEX idx_container_samples_ts ON metric_container_samples(ts)`); err != nil {
 		t.Fatal(err)
 	}
 	return db

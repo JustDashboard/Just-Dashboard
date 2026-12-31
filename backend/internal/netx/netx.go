@@ -108,10 +108,13 @@ type Service struct {
 	// gateway table may ever match.
 	trustedRanges []netip.Prefix
 
-	sampler   *Sampler
-	vpn       *VPNStore
-	wg        *wgRecord
-	flows     *flowSampler
+	sampler     *Sampler
+	vpn         *VPNStore
+	wg          *wgRecord
+	flows       *flowSampler
+	flowWindows keptWindows[flowCell]
+	// reader is Options.Reader.
+	reader    func() *sql.DB
 	telemetry *gatewayTelemetry
 	// forwardChecks are the last target checks, by forward id, kept for the
 	// page; they are measurements, not configuration.
@@ -197,8 +200,15 @@ type Options struct {
 	Paths Paths
 	// DB is the dashboard's store, for the interface samples and the VPN
 	// clients' sealed configurations.
-	DB  *sql.DB
-	Log *slog.Logger
+	DB *sql.DB
+	// Reader is where the recorded past is read from: the store's read pool,
+	// so a long window does not hold a connection a session check is waiting
+	// for. nil reads it from DB.
+	Reader func() *sql.DB
+	// Bulk is where samples are written: the store's writer that does not sync
+	// the disk on every commit. nil writes them to DB.
+	Bulk func() *sql.DB
+	Log  *slog.Logger
 	// Allowlist is JD_ALLOWED_CIDRS.
 	Allowlist []string
 	// Seal and Open encrypt what the VPN store keeps; auth.Sealer's.
@@ -222,6 +232,7 @@ func New(opts Options) *Service {
 	s := &Service{
 		paths:               opts.Paths,
 		db:                  opts.DB,
+		reader:              opts.Reader,
 		log:                 opts.Log,
 		trustedRanges:       operatorRanges(opts.Allowlist),
 		independentRecovery: opts.IndependentRecovery,
@@ -230,6 +241,7 @@ func New(opts Options) *Service {
 	// (gateway.go, gatewayListDir).
 	gatewayListDir = filepath.Join(opts.Paths.Dir, "lists")
 	s.sampler = newSampler(opts.DB, opts.Log, opts.SampleEvery, opts.Retention)
+	s.sampler.reader, s.sampler.bulk = opts.Reader, opts.Bulk
 	s.vpn = newVPNStore(opts.DB, opts.Seal, opts.Open)
 	s.wg = newWGRecord(opts.DB, opts.Log, opts.Retention)
 	s.flows = newFlowSampler()

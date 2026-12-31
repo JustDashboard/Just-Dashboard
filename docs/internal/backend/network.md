@@ -292,9 +292,20 @@ peer's budget they only alert. `GET /traffic/annotations` (admin) is the window'
 audit entries and saved diagnostic runs, in the shape charts mark.
 
 Docker's veths are not recorded; each container's traffic is in `metric_container_samples`,
-which `/network/traffic/containers` differences per sample in SQL; `/traffic/containers/{name}` is one
+which `/network/traffic/containers` differences sample by sample (`container_flows.go`, in order of time, where
+the samples lie side by side); `/traffic/containers/{name}` is one
 container at twice the grain with what Docker says it is now (id, image, compose project/service,
-networks). Its peers come from the socket history's exact container id, read by the page under the
+networks).
+
+A window is worked out from every sample in it, a hundred and fifty thousand for a day of thirty
+containers, and pages poll it. So the steps of a window that have ended (two minutes ago, since a
+recorder writes a sample after its stamp) are kept in memory for the last eight windows of each kind
+(`kept_steps.go`, for the containers and for the devices' history), and a poll reads the step the window
+now starts in and the samples since. The answer is what reading all of it again would give, which is what
+the tests compare; samples the recorder has pruned leave it too, because no window starts before the oldest
+one. These reads run on the store's read pool.
+
+A container's peers come from the socket history's exact container id, read by the page under the
 history's own admin route. Per-program traffic differences `ss -tinpH`'s per-socket byte counters
 between reads and joins `ss -uanpH`: connected UDP peers are listed with `bytesKnown: false`, and
 unconnected UDP sockets (listeners, HTTP/3) are counted. Each read says what it could not see — TCP

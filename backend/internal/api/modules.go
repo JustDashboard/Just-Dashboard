@@ -451,6 +451,8 @@ func (s *Server) initModules() {
 	s.modules.network = netx.New(netx.Options{
 		Paths:               netx.DefaultPaths(),
 		DB:                  s.Store.DB,
+		Reader:              s.Store.Reader,
+		Bulk:                s.Store.Bulk,
 		Log:                 s.Log,
 		Allowlist:           allowlistStrings(s.Cfg.AllowedCIDRs),
 		Seal:                s.Sealer.Seal,

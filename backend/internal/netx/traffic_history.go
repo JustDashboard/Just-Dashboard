@@ -103,7 +103,7 @@ func (s *Sampler) rankPercentiles(ctx context.Context, from, to time.Time, iface
 		query += ` AND iface = ?`
 		args = append(args, iface)
 	}
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := poolOr(s.reader, s.db).QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
