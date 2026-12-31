@@ -653,10 +653,10 @@ export function ImportDialog({
                       <FormSection
                         title={detail ? "Which column goes where" : "The columns it is made of"}
                       >
-                        {/* Framed: a table owns its sideways scroll (§2). */}
+                        {/* A well: a table owns its sideways scroll (§2). */}
                         <div
                           className={cn(
-                            "overflow-hidden rounded-lg border",
+                            "overflow-hidden rounded-lg bg-surface-sunken",
                             plan.pending && "opacity-70",
                           )}
                         >
@@ -770,7 +770,7 @@ export function ImportDialog({
 
                       {report.preview && report.preview.rows.length > 0 && (
                         <FormSection title="The first rows, as they would be written">
-                          <div className="overflow-hidden rounded-lg border">
+                          <div className="overflow-hidden rounded-lg bg-surface-sunken">
                             <Table containerClassName="max-h-64">
                               <TableHeader>
                                 <TableRow className="hover:bg-transparent">

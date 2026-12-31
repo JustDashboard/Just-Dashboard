@@ -103,7 +103,9 @@ export function AssistantSettingsSheet({
       size="md"
       footer={
         <>
-          <FormNote className="mr-auto">Saved once the provider answers a check.</FormNote>
+          <FormNote className="mr-auto max-sm:basis-full">
+            Saved once the provider answers a check.
+          </FormNote>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>

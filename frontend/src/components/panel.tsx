@@ -81,11 +81,20 @@ export function Panel({
   )
 }
 
+const Sectioned = createContext(false)
+
+/** Says that what is inside stands under a section's title. `Section` wraps its body in it. */
+export function InSection({ children }: { children: React.ReactNode }) {
+  return <Sectioned.Provider value={true}>{children}</Sectioned.Provider>
+}
+
 /**
  * A section head's title: the surface title at 600, the weight every other
- * surface title (a dialog's, a sheet's, a form section's) has.
+ * surface title (a dialog's, a sheet's, a form section's) has. A head under
+ * another head is one step smaller, or "Sessions" would rank with the
+ * "Activity" it is a part of.
  */
-const HEAD_TITLE = "flex min-w-0 items-center gap-1.5 text-title font-semibold"
+const HEAD_TITLE = "flex min-w-0 items-center gap-1.5 font-semibold"
 
 /**
  * A panel's header: what this block is, and what you can do to it.
@@ -97,7 +106,8 @@ const HEAD_TITLE = "flex min-w-0 items-center gap-1.5 text-title font-semibold"
 export function PanelHeader({
   title,
   eyebrow,
-  level = 2,
+  level,
+  quiet,
   count,
   link,
   actions,
@@ -110,11 +120,13 @@ export function PanelHeader({
   title?: React.ReactNode
   eyebrow?: React.ReactNode
   /**
-   * The heading element, and only that: an h3 looks exactly like an h2. A
-   * head under another section head (a group of panels, a page that is a
-   * form) is one level down, so a screen reader's outline keeps its order.
+   * The rank. A head under another section head is an h3, and is drawn one
+   * step smaller, so the outline reads the same to the eye and to a screen
+   * reader. Inside a `Section` it is 3 without being asked.
    */
   level?: 2 | 3
+  /** Whether it is drawn as the smaller rank. Follows `level`. */
+  quiet?: boolean
   /**
    * How many there are: tabular, the hint size, muted, at the far end of the
    * title line before the actions. It stays outside the heading, so the
@@ -153,7 +165,9 @@ export function PanelHeader({
   className?: string
   children?: React.ReactNode
 }) {
-  const Heading = level === 3 ? "h3" : "h2"
+  const sectioned = useContext(Sectioned)
+  const under = level === 3 || (level === undefined && sectioned)
+  const Heading = under ? "h3" : "h2"
   const counted = count !== undefined && count !== null && count !== false
   return (
     <header
@@ -171,7 +185,7 @@ export function PanelHeader({
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-0.5">{eyebrow}</p>}
         {title && (
-          <Heading className={HEAD_TITLE}>
+          <Heading className={cn(HEAD_TITLE, (quiet ?? under) ? "text-sm" : "text-title")}>
             {/* A form heading names the fields below it. Let the words wrap
                 without clipping an adjacent help button's press box. */}
             <span

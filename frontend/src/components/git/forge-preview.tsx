@@ -142,7 +142,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
             />
           ) : (
             <>
-              <div className="flex flex-wrap gap-1 border-y border-hairline px-3 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
+              <div className="flex flex-wrap gap-1 px-3 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
                 {["open", "closed", "all"].map((v) => (
                   <FilterChip
                     key={v}
@@ -158,12 +158,12 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
               </div>
               {list.error && <ErrorState error={list.error} className="m-3" />}
               {list.loading && <LoadingRows className="p-3" rows={3} />}
-              <ul className="divide-y divide-hairline">
+              <ul className="divide-y divide-hairline px-1.5">
                 {list.data?.requests.map((r) => (
                   <li key={r.number}>
                     <button
                       type="button"
-                      className="w-full space-y-1 px-3 py-2 text-left wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
+                      className="w-full space-y-1 rounded-lg px-1.5 py-2 text-left wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
                       onClick={() => setNumber(r.number)}
                     >
                       <span className="block text-xs">{r.title}</span>
@@ -247,7 +247,7 @@ function ForgeSetup({
       title="Connect GitLab or Gitea"
       footer={
         <>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button form={form} type="submit" disabled={busy || !ready} pending={busy}>
@@ -474,7 +474,7 @@ function ForgeRequest({
   )
   const selected = files.data?.files.find((f) => f.path === file)
   return (
-    <div className="border-t border-hairline">
+    <div>
       <div className="flex flex-wrap gap-2 p-3 pointer-coarse:gap-y-4">
         <Button size="xs" variant="ghost" onClick={onBack}>
           Back to requests
@@ -505,7 +505,8 @@ function ForgeRequest({
           <div className="space-y-2 px-3 pb-3 wrap-anywhere">
             <p className="text-sm font-medium">{r.title}</p>
             <p className="text-hint text-muted-foreground">
-              #{number} · {r.head} → {r.base} · {r.state} · {r.sha.slice(0, 7)}
+              #{number} · {r.head} → {r.base} · {r.state} ·{" "}
+              <span className="font-mono">{r.sha.slice(0, 7)}</span>
             </p>
             <CommentCard
               provider={config.kind}
@@ -520,7 +521,7 @@ function ForgeRequest({
             value={tab}
             onValueChange={setTab}
             size="sm"
-            className="px-1"
+            className="px-3"
             views={[
               { key: "files", label: "Changed files" },
               { key: "conversation", label: "Conversation" },
@@ -615,7 +616,7 @@ function ForgeRequest({
             </TabsPrimitive.Content>
           </ViewTabs>
           {ctx.canControl && ["open", "opened"].includes(r.state) && (
-            <div className="space-y-3 border-t border-hairline p-3">
+            <div className="space-y-3 p-3">
               <p className="text-hint wrap-anywhere text-muted-foreground">
                 {provider} · {config.project} #{number} · as @{config.login}
               </p>

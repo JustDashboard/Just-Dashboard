@@ -70,7 +70,7 @@ export function PdfPreview({
     <iframe
       src={url}
       title="PDF preview"
-      className={cn("w-full rounded-lg border border-hairline", className ?? "h-72")}
+      className={cn("w-full rounded-lg", className ?? "h-72")}
     />
   )
 }

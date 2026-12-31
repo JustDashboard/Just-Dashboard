@@ -102,7 +102,7 @@ export function RemotesDialog({
       title="Remotes"
       size="md"
       footer={
-        <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+        <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
           Close
         </Button>
       }
@@ -159,7 +159,7 @@ export function RemotesDialog({
         )}
         {canControl && (
           <form
-            className="space-y-3 border-t border-hairline pt-3"
+            className="space-y-3 pt-2"
             onSubmit={(e) => {
               e.preventDefault()
               if (canAdd) void add()

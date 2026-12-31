@@ -54,7 +54,7 @@ export function TestCheckoutPull({
           title={`Which project tests #${pull.number}?`}
           size="sm"
           footer={
-            <Button variant="ghost" onClick={onClose}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
           }
@@ -270,7 +270,7 @@ export function TestPullDialog({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => change(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => change(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={build} disabled={!ready} pending={busy}>

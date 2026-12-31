@@ -6,9 +6,13 @@ import type { VolumeDetail } from "@/lib/types"
 import { timestamp } from "@/lib/format"
 import { CopyAction } from "@/components/copy"
 import { Section } from "@/components/section"
-import { Detail, DetailList } from "@/components/detail-list"
+import { Detail } from "@/components/detail-list"
 import { CODE } from "@/components/code"
-import { ComposeExcerptSection } from "@/components/docker/docker-configuration"
+import {
+  ComposeExcerptSection,
+  ConfigurationFacts,
+  ConfigurationGroup,
+} from "@/components/docker/docker-configuration"
 import { isAnonymous } from "@/components/docker/volumes"
 import { mountWords } from "@/components/docker/volume-settings"
 
@@ -64,68 +68,72 @@ export function VolumeSettings({
       )}
 
       <Section title="Storage" actions={!compose ? actions : undefined}>
-        <DetailList ruled size="body" className="sm:grid-cols-[8rem_minmax(0,1fr)]">
-          {/* The identity line shortens a hash nobody chose; here it is whole. */}
-          {isAnonymous(volume) && (
-            <Detail
-              label="Name"
-              mono
-              className="group break-all"
-              after={
-                <CopyAction
-                  text={volume.name}
-                  label="Copy volume name"
-                  className="-my-1.5 shrink-0"
-                  reveal
-                />
-              }
-            >
-              {volume.name}
-            </Detail>
-          )}
-          {volume.driver !== "local" && (
-            <Detail label="Driver" mono className="break-all">
-              {volume.driver}
-            </Detail>
-          )}
-          {options.length > 0 && (
-            <Detail label={words ? "Mounts" : "Options"}>
-              <div className="flex min-w-0 flex-col gap-1">
-                {words && <span className="break-all">{words}</span>}
-                <Pairs label="Driver options" pairs={options} />
-              </div>
-            </Detail>
-          )}
-          {volume.mountpoint && (
-            <Detail
-              label="Path"
-              mono
-              className="group break-all"
-              after={
-                <CopyAction
-                  text={volume.mountpoint}
-                  label="Copy mount path"
-                  className="-my-1.5 shrink-0"
-                  reveal
-                />
-              }
-            >
-              {volume.mountpoint}
-            </Detail>
-          )}
-          {volume.createdAt && (
-            <Detail label="Created" className="numeric">
-              {timestamp(volume.createdAt)}
-            </Detail>
-          )}
-          {volume.scope === "global" && <Detail label="Scope">every node of the swarm</Detail>}
-        </DetailList>
+        <ConfigurationGroup>
+          <ConfigurationFacts>
+            {/* The identity line shortens a hash nobody chose; here it is whole. */}
+            {isAnonymous(volume) && (
+              <Detail
+                label="Name"
+                mono
+                className="group break-all"
+                after={
+                  <CopyAction
+                    text={volume.name}
+                    label="Copy volume name"
+                    className="-my-1.5 shrink-0"
+                    reveal
+                  />
+                }
+              >
+                {volume.name}
+              </Detail>
+            )}
+            {volume.driver !== "local" && (
+              <Detail label="Driver" mono className="break-all">
+                {volume.driver}
+              </Detail>
+            )}
+            {options.length > 0 && (
+              <Detail label={words ? "Mounts" : "Options"}>
+                <div className="flex min-w-0 flex-col gap-1">
+                  {words && <span className="break-all">{words}</span>}
+                  <Pairs label="Driver options" pairs={options} />
+                </div>
+              </Detail>
+            )}
+            {volume.mountpoint && (
+              <Detail
+                label="Path"
+                mono
+                className="group break-all"
+                after={
+                  <CopyAction
+                    text={volume.mountpoint}
+                    label="Copy mount path"
+                    className="-my-1.5 shrink-0"
+                    reveal
+                  />
+                }
+              >
+                {volume.mountpoint}
+              </Detail>
+            )}
+            {volume.createdAt && (
+              <Detail label="Created" className="numeric">
+                {timestamp(volume.createdAt)}
+              </Detail>
+            )}
+            {volume.scope === "global" && <Detail label="Scope">every node of the swarm</Detail>}
+          </ConfigurationFacts>
+        </ConfigurationGroup>
       </Section>
 
       {(own.length > 0 || bookkeeping.length > 0) && (
         <Section title="Labels" count={own.length > 0 && own.length}>
-          {own.length > 0 && <Pairs label="Labels" pairs={own} />}
-          {bookkeeping.length > 0 && <Bookkeeping pairs={bookkeeping} />}
+          <ConfigurationGroup className="gap-2 py-3">
+            {own.length > 0 && <Pairs label="Labels" pairs={own} />}
+            {bookkeeping.length > 0 && <Bookkeeping pairs={bookkeeping} />}
+          </ConfigurationGroup>
         </Section>
       )}
     </>
@@ -165,7 +173,7 @@ function Bookkeeping({ pairs }: { pairs: [string, string][] }) {
         type="button"
         aria-expanded={opened}
         onClick={() => setOpened((on) => !on)}
-        className="-mx-2 flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground pointer-coarse:h-11"
+        className="-mx-2 flex h-9 min-w-0 items-center gap-2 rounded-lg px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground pointer-coarse:h-11"
       >
         <Chevron aria-hidden className="size-3.5 shrink-0" />
         <span className="shrink-0 font-medium">

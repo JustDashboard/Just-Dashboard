@@ -93,7 +93,7 @@ export function RowField({
     states.push({
       key: "default",
       label: "Default",
-      hint: column.defaultExpr && <span className="font-id">{column.defaultExpr}</span>,
+      hint: column.defaultExpr && <span className="font-mono">{column.defaultExpr}</span>,
       run: () => onStage(DEFAULT_VALUE),
     })
   }

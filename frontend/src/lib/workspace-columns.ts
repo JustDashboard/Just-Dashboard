@@ -47,7 +47,8 @@ export function terminalColumns(
 }
 
 export const TREE = { min: 208, max: 480, base: 240 }
-export const WORK = { min: 300, max: 640, base: 424 }
+// Wide enough at its base for the four views with a count on two of them.
+export const WORK = { min: 300, max: 640, base: 448 }
 const PREVIEW_MIN = 360
 
 export function gitColumns(width: number, tree: number, work: number) {

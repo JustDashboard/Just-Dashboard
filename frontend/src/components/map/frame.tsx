@@ -18,6 +18,7 @@ import type { MapItem } from "@/lib/types"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { ItemMark, TONE_DOT } from "@/components/map/marks"
+import { Tile } from "@/components/tile"
 
 /**
  * A system's frame: the ground its diagram is drawn on, and the head it is
@@ -300,9 +301,9 @@ function Head({
       >
         {shape === "window" && <WindowDots />}
         {loose ? (
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background">
-            <Layers className="size-4 text-muted-foreground" />
-          </span>
+          <Tile>
+            <Layers />
+          </Tile>
         ) : (
           <ItemMark item={data.anchor} kind={data.anchorKind} />
         )}

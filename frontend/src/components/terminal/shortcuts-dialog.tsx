@@ -93,7 +93,7 @@ export function ShortcutsDialog({
       size="lg"
       initialFocus={title}
       title={
-        <span ref={title} tabIndex={-1}>
+        <span ref={title} tabIndex={-1} className="outline-none">
           Keyboard shortcuts
         </span>
       }
@@ -189,7 +189,7 @@ function ShortcutRow({
   }
 
   return (
-    <div className="group flex flex-wrap items-center gap-1 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-row-hover">
+    <div className="group flex flex-wrap items-center gap-1 rounded-lg px-1.5 py-1 text-xs transition-colors hover:bg-row-hover">
       <span className="min-w-20 flex-1 wrap-anywhere">{spec.label}</span>
       <div className="ml-auto flex max-w-full items-center gap-1">
         {isCustomised(spec.action) && !recording && (
@@ -232,7 +232,7 @@ function ShortcutRow({
           onClick={onRecord}
           className={cn(
             "h-auto min-h-6 min-w-24 shrink py-0.5 font-id text-hint wrap-anywhere whitespace-normal pointer-coarse:min-h-11",
-            !chord && !recording && "border-dashed text-muted-foreground",
+            !chord && !recording && "text-muted-foreground",
           )}
         >
           {label}

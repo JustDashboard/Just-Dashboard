@@ -47,9 +47,9 @@ export function columnHeaderWidth(
 ): number {
   // Touch spacing is held at four pixels, even when the text grows.
   const spacing = touch ? 1 : scale
-  // Each mark has a 6px gap. The type tag also has 4px of padding on each side.
+  // Each mark has a 6px gap. The type tag also has 6px of padding on each side.
   const marks = (column.primaryKey ? 18 : 0) + (column.foreignKey ? 18 : 0)
-  const type = column.typeName ? typeWidth + 14 * spacing : 0
+  const type = column.typeName ? typeWidth + 18 * spacing : 0
   const menu = touch ? 44 : 24 * scale
   // Two 8px insets, a divider, the name's last pixel and the gap before the menu.
   return Math.ceil(nameWidth + type + (marks + 24) * spacing + menu + sortWidth)

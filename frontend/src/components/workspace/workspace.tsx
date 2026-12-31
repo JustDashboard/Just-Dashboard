@@ -327,8 +327,12 @@ export function Workspace({
                 ? undefined
                 : fields()[lastField]
             if (!target?.isConnected || overlayOpen()) return
-            if (!target.matches("a, button, input, textarea, select, [tabindex]"))
+            // Not a control: it takes the focus so that Tab goes on from there, and a
+            // ring round a whole section would say it can be pressed.
+            if (!target.matches("a, button, input, textarea, select, [tabindex]")) {
               target.tabIndex = -1
+              target.style.outline = "none"
+            }
             applyingFocus = true
             target.focus({ preventScroll: true })
             applyingFocus = false

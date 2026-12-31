@@ -125,7 +125,7 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
         <>
           {/* The run's own words take this place while it goes. */}
           {!busy && (
-            <span className="mr-auto text-body @max-sm/overlay:basis-full">
+            <span className="mr-auto text-body @max-md/overlay:basis-full">
               {kinds === 0 ? (
                 <span className="text-muted-foreground">Nothing chosen.</span>
               ) : (

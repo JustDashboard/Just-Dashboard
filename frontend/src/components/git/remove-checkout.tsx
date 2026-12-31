@@ -169,9 +169,9 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
             {blocked.removal.worktrees.length === 1 ? "points" : "point"} into this folder. Remove
             them first — each one&apos;s branch stays in this repository.
           </p>
-          <ul className="divide-y divide-hairline rounded-lg border border-hairline">
+          <ul className="divide-y divide-hairline rounded-lg border border-transparent bg-row-hover px-3">
             {blocked.removal.worktrees.map((tree) => (
-              <li key={tree.path} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
+              <li key={tree.path} className="flex min-w-0 flex-wrap items-center gap-2 py-2">
                 <div className="min-w-0 basis-full space-y-0.5 sm:flex-1">
                   <p className="font-id text-body wrap-anywhere">
                     {tree.branch || "detached HEAD"}

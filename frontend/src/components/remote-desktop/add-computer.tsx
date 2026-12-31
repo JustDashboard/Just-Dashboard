@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
 import { Instructions, type Instruction } from "@/components/remote-desktop/instructions"
@@ -15,6 +14,7 @@ import {
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
 import { ArrowRight, Check } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
 import { Page } from "@/components/page"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
@@ -209,7 +209,7 @@ export function AddComputer({ peer: first }: { peer?: string }) {
       {error && !data ? (
         <ErrorState error={error} onRetry={refresh} retryable />
       ) : !data ? (
-        <Skeleton className="h-72 rounded-xl" />
+        <Skeleton className="h-72 rounded-group" />
       ) : step === 0 ? (
         <ChooseComputer
           offered={offered}
@@ -354,9 +354,7 @@ function ChooseComputer({
           <p className="text-body text-muted-foreground">
             With Tailscale on this server and on the computer, the computer is reached privately
             wherever it is, and nothing is opened to the internet.{" "}
-            <Link href="/network/vpn" className="font-medium text-foreground hover:underline">
-              Set up Tailscale
-            </Link>
+            <TextLink href="/network/vpn">Set up Tailscale</TextLink>
           </p>
         </Notice>
       )}
@@ -364,10 +362,7 @@ function ChooseComputer({
           a card inside a box is one frame too many (PGW-24). */}
       <section aria-labelledby="tailnet-title" className="flex min-w-0 flex-col">
         <div className="flex min-w-0 items-center justify-between gap-4 pb-3">
-          <h2
-            id="tailnet-title"
-            className="min-w-0 truncate text-title font-semibold tracking-tight"
-          >
+          <h2 id="tailnet-title" className="min-w-0 truncate text-title font-semibold">
             On your tailnet
           </h2>
           <ProductGlyph id="tailscale" className="size-4" />
@@ -486,7 +481,7 @@ function TurnItOn({
         <div
           role="status"
           aria-live="polite"
-          className="flex min-w-0 items-center gap-3 border-t border-hairline px-4 py-3 text-body"
+          className="flex min-w-0 items-center gap-3 px-5 pb-4 text-body"
         >
           {open ? (
             <>

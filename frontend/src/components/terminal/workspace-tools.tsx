@@ -497,7 +497,7 @@ function InlineFile({
             data-slot="terminal-file-actions"
             className="pointer-events-none absolute inset-x-0 bottom-3 z-raised flex justify-center px-3 pointer-coarse:static pointer-coarse:my-3 pointer-coarse:shrink-0"
           >
-            <div className="pointer-events-auto flex max-w-full animate-rise flex-wrap items-center justify-end gap-1 rounded-lg border border-border-strong bg-popover py-1 pr-1 pl-3 text-popover-foreground shadow-lg">
+            <div className="glass-bar pointer-events-auto flex max-w-full flex-wrap items-center justify-end gap-1 py-1 pr-1.5 pl-4 transition-[translate] duration-slow ease-snappy motion-safe:starting:translate-y-[calc(100%+1rem)]">
               <span className="mr-1 text-xs text-muted-foreground">Unsaved changes</span>
               <Button
                 size="xs"

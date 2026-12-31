@@ -881,7 +881,7 @@ function LoadedBoard({ board }: { board: Board }) {
                         )
                       }
                       // Apart from the undo and redo beside it, as Excalidraw sets its own.
-                      className="ml-2.5 rounded-md border border-hairline bg-popover p-0.5 pl-2"
+                      className="ml-2.5"
                     />
                   </Footer>
                 )}
@@ -934,8 +934,9 @@ function DrawingStatus({
   const said = SAVE_WORDS[saveState]
   return (
     // The narrow toolbar reserves a full control even with a mouse. Keep
-    // the canvas still when a failed save adds the retry button.
-    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 @max-lg:min-h-[max(44px,1.5rem)] pointer-coarse:min-h-11">
+    // the canvas still when a failed save adds the retry button. On a line of
+    // its own there, its dot stands under the arrow of Back.
+    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 @max-lg:min-h-[max(44px,1.5rem)] @max-lg:pl-3.5 pointer-coarse:min-h-11">
       <span role="status" className="flex min-w-0">
         <Status
           tone={said.tone}
@@ -1080,7 +1081,7 @@ function ResourceButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left focus-ring-inset transition-colors hover:bg-row-hover"
     >
       <ProjectFavicon
         projectId={projectId}

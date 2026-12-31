@@ -139,7 +139,7 @@ export function startPathDrag(event: React.DragEvent, paths: string[]) {
   // row otherwise produces a ghost as wide as the listing with no count.
   const preview = document.createElement("div")
   preview.className =
-    "pointer-events-none fixed flex max-w-64 items-center gap-2 rounded-md border border-hairline bg-popover px-3 py-2 text-body text-foreground"
+    "pointer-events-none fixed flex max-w-64 items-center gap-2 rounded-lg bg-popover px-3 py-2 text-body text-foreground"
   preview.style.left = "-1000px"
   preview.style.top = "0"
   const icon = event.currentTarget

@@ -218,7 +218,7 @@ function Console({ machine, active }: { machine: VMMachine; active: boolean }) {
   if (provider) methods.push({ value: provider, label: providerMode })
   if (addresses.length) methods.push({ value: "ssh", label: "SSH" })
   return (
-    <div className={cn(READING, "min-h-0 flex-1 overflow-y-auto pt-6")}>
+    <div data-slot="console-setup" className={cn(READING, "min-h-0 flex-1 overflow-y-auto pt-1")}>
       {problem ? (
         <EmptyState icon={Terminal} title="Console unavailable" description={problem} />
       ) : (

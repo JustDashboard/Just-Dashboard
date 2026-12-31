@@ -317,12 +317,8 @@ export function TrashView() {
   )
 
   return (
-    <Page fill="workspace" data-files-workspace className="gap-2">
-      <div
-        ref={workspace}
-        style={{ "--panel-ground": "var(--card)" } as React.CSSProperties}
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
-      >
+    <Page fill="workspace" data-files-workspace>
+      <div ref={workspace} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
         <WorkbenchHeader
           back={{ label: "Back to Files", href: "/files" }}
           mark={<Trash aria-hidden className="size-5 text-muted-foreground" />}
@@ -376,9 +372,6 @@ export function TrashView() {
             ) : !trash.data ? (
               <LoadingRows rows={6} className="p-3" />
             ) : items.length === 0 ? (
-              // Plain, as an empty column of any workbench is: the dashed box
-              // filled the listing to 12px over the sheet's foot, a frame in
-              // the frame.
               <EmptyState
                 icon={Trash}
                 title="The Trash is empty"
@@ -391,14 +384,14 @@ export function TrashView() {
                     </Link>
                   </Button>
                 }
-                className="m-3 flex-1 border-0"
+                className="m-3 flex-1"
               />
             ) : phone ? (
               <ChoiceList aria-label="Trash" className="min-h-0 flex-1 overflow-auto p-3">
                 {items.map((item) => (
                   <ChoiceRow
                     key={item.id}
-                    className="py-1.5 @max-3xs/choice:compact-toolbar"
+                    className="py-1.5 @max-3xs/choice:compact-toolbar phone-screen:py-1.5"
                     leading={<FileIcon entry={asEntry(item)} className="size-5" />}
                     title={item.name}
                     verb={item.name}
@@ -440,7 +433,7 @@ export function TrashView() {
                   <TableRow>
                     <TableHead>Name</TableHead>
                     <TableHead className={COLUMN.from}>From</TableHead>
-                    <TableHead className="w-32 @lg:w-44">Deleted</TableHead>
+                    <TableHead className="w-32 @lg:w-48">Deleted</TableHead>
                     <TableHead className={COLUMN.kept}>Kept</TableHead>
                     <TableHead className={cn(COLUMN.size, "text-right")}>Size</TableHead>
                     <TableHead className="w-24 pointer-coarse:w-28" label="Actions" />
@@ -482,7 +475,7 @@ export function TrashView() {
             <div className="flex w-80 shrink-0 flex-col border-l border-hairline">
               {details}
               {chosen && (canDestruct || (canWrite && chosen.originalPath)) && (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline p-3">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 p-3">
                   {actions}
                 </div>
               )}
@@ -558,7 +551,7 @@ function TrashRow({
     <TableRow
       data-trash-item={item.id}
       data-state={active ? "selected" : undefined}
-      className={cn("group/row h-11 [&>td]:py-0", active && "bg-accent hover:bg-accent")}
+      className="group/row h-11 [&>td]:py-0"
       onActivate={onChoose}
     >
       <TableCell>
@@ -654,7 +647,7 @@ function TrashDetails({
       className="flex min-h-0 min-w-0 flex-1 flex-col wrap-anywhere xl:overflow-auto"
       aria-label={`${item.name} in the Trash`}
     >
-      <div className="flex flex-col items-center gap-3 border-b border-hairline px-4 py-6">
+      <div className="flex flex-col items-center gap-3 px-4 py-6">
         <FileIcon entry={asEntry(item)} className="size-14" />
         <p className="max-w-full text-center text-body font-medium">{item.name}</p>
         <p className="text-center text-xs text-muted-foreground">

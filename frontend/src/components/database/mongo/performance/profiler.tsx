@@ -234,7 +234,7 @@ export function ProfilerView({
         {entries.length === 0 ? (
           <EmptyState
             mark={<EngineMark engine={engine} />}
-            className="mx-4 border-0"
+            className="mx-4"
             title={
               data.level === 0
                 ? `The profiler of ${data.database} is off`
@@ -323,7 +323,7 @@ export function ProfilerView({
                     <TableCell className="numeric text-right">{grouped(entry.returned)}</TableCell>
                     <TableCell
                       className={cn(
-                        "max-w-56 truncate font-id max-lg:hidden",
+                        "max-w-56 truncate font-mono max-lg:hidden",
                         entry.planSummary.startsWith("COLLSCAN")
                           ? "text-warning"
                           : "text-muted-foreground",
@@ -364,7 +364,7 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
             {entry.client ? <span className="font-id"> · {entry.client}</span> : ""}
           </Detail>
           <Detail label="Plan">
-            <span className="font-id">{entry.planSummary || "—"}</span>
+            <span className="font-mono">{entry.planSummary || "—"}</span>
           </Detail>
         </DetailList>
         <DetailList>

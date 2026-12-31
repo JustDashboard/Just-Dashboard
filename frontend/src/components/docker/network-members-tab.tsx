@@ -160,9 +160,6 @@ export function NetworkMembersTab({
             <EmptyState
               icon={NetworkDevice}
               title="Nothing attached"
-              // The pane is the frame: a dashed box flush with the sheet's
-              // edges would be a frame in a frame.
-              className="border-0 py-12"
               action={
                 // Outline: the head's Attach is the page's one brand-faced command.
                 canAttach && (
@@ -301,7 +298,7 @@ function WideRow({
       <div role="cell" className="min-w-0">
         <AlsoOn member={member} />
       </div>
-      <div role="cell" className="min-w-0">
+      <div role="cell" className="flex min-w-0">
         <Status state={member.state} label={member.state} className="font-normal" truncate />
       </div>
       <div role="cell" className="hidden min-w-0 @5xl:block">
@@ -483,7 +480,7 @@ function AlsoOn({ member }: { member: MemberReading }) {
               <li key={name}>
                 <Link
                   href={networkHref(name)}
-                  className="flex items-center rounded-md px-2 py-1.5 font-id text-hint wrap-anywhere focus-ring hover:bg-row-hover pointer-coarse:min-h-11"
+                  className="flex items-center rounded-lg px-2 py-1.5 font-id text-hint wrap-anywhere focus-ring hover:bg-row-hover pointer-coarse:min-h-11"
                 >
                   {name}
                 </Link>
@@ -514,7 +511,7 @@ function More({
           variant="ghost"
           size="xs"
           aria-label={`+${count} more: ${label}`}
-          className="numeric min-w-6 rounded-sm px-1 text-hint font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
+          className="numeric min-w-6 px-1.5 text-hint font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
         >
           +{count}
         </Button>
@@ -588,7 +585,7 @@ function NoticeLine({ words, reason }: { words: string; reason: string }) {
   return (
     <p
       data-slot="member-notice"
-      className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-(--focus-inset) text-hint text-warning"
+      className="flex h-9 shrink-0 items-center gap-2 px-(--focus-inset) text-hint text-warning"
     >
       <Warning aria-hidden className="size-3.5 shrink-0" />
       <span className="truncate">{words}</span>

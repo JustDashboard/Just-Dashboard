@@ -17,8 +17,10 @@ export const OVERLAY_BODY =
 // own and no rule: the space round them does it.
 export const OVERLAY_HEADER =
   "shrink-0 gap-1 px-4 py-3 pr-12 text-left @max-2xs/overlay:compact-toolbar"
+// On a phone the buttons share the whole line, as an alert's do on iOS, and one
+// whose words do not fit beside the others takes a line of its own.
 export const OVERLAY_FOOTER =
-  "flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 pt-3 pb-4 @max-2xs/overlay:compact-toolbar"
+  "flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 pt-3 pb-4 @max-2xs/overlay:compact-toolbar max-sm:[&>[data-slot=button]:not([data-size^=icon])]:flex-auto max-sm:[&>[data-slot=side-panel-footer]>[data-slot=button]:not([data-size^=icon])]:flex-auto"
 
 // Dialogs and sheets use the same dim ground. It is what lets their glass be
 // clearer than a menu's, so the two go together, and both leave faster than

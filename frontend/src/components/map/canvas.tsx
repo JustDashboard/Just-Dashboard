@@ -61,6 +61,7 @@ const DRAWING = cn(
   "text-title leading-6 tracking-normal focus-ring-inset [--radius:8px] [--spacing:4px]",
   "[--text-micro--line-height:14px] [--text-micro:11px] pointer-coarse:[--text-micro--line-height:15px]",
   "[--text-hint--line-height:16px] [--text-hint:12px]",
+  "[--text-xs--line-height:16px] [--text-xs:12px]",
   "[--text-body:14px] [--text-sm:15px] [--text-title:16px]",
 )
 
@@ -121,8 +122,8 @@ export type Unread = { key: string; label: string; reason?: string }
  * with the rail of systems down its left and the inspector down its right, and
  * nothing over it but the few controls that float on it. On a phone it is the
  * canvas alone, unless the page asks for `panes`: then the rail and the
- * inspector are panes of their own over it, and a bar at the foot picks which
- * of the three is shown (`components/phone-panes.tsx`).
+ * inspector are panes of their own over it, and the switcher above them picks
+ * which of the three is shown (`components/phone-panes.tsx`).
  *
  * The server map draws every system the server runs on it; the databases map
  * draws one diagram for each database on the same canvas, so both move,
@@ -165,8 +166,8 @@ export function MapCanvas({
   /** A system asked for by the address (`?system=`), flown to on arrival. */
   initialSystem?: string
   /**
-   * On a phone, the rail and the inspector as panes with a bar at the foot to
-   * reach them. Without it a phone has the canvas alone. Both maps ask for it.
+   * On a phone, the rail and the inspector as panes with a switcher over them
+   * to reach them. Without it a phone has the canvas alone. Both maps ask for it.
    */
   panes?: boolean
   /** Whether the reader's last change is kept (`useMapMemory`), said at the canvas's foot. */
@@ -933,22 +934,19 @@ function MapReports({
       ref={ref}
       data-slot="map-reports"
       className={cn(
-        "absolute top-3 left-3 max-h-[40%] overflow-y-auto overscroll-contain",
-        notices ? "max-w-[min(26rem,calc(100%-1.5rem))]" : "max-w-[min(28rem,80%)] space-y-1",
+        "absolute top-3 left-3 max-h-[40%] overflow-y-auto overscroll-contain glass-menu px-4 py-2.5",
+        notices ? "max-w-[min(26rem,calc(100%-1.5rem))]" : "max-w-[min(28rem,80%)] space-y-1.5",
       )}
     >
       {notices ? (
         // The source's own words stay in the inspector.
         <UnreadNotices
           notices={notices.map((notice) => ({ ...notice, raw: undefined }))}
-          className="rounded-md border border-hairline bg-popover px-3 py-2"
+          className="p-0"
         />
       ) : (
         unread.map((k) => (
-          <p
-            key={k.key}
-            className="rounded-md border border-hairline bg-popover px-2.5 py-1.5 text-hint text-muted-foreground shadow-sm"
-          >
+          <p key={k.key} className="text-hint text-muted-foreground">
             <Warning aria-hidden className="message-mark text-warning" />
             <span className="wrap-anywhere">
               <span className="text-foreground">{k.label}</span> not read
@@ -972,7 +970,7 @@ function phonePadding(reports: HTMLDivElement | null, actions: HTMLDivElement | 
   return { x: "8px", top: `${top + 8}px`, bottom: `${bottom + 8}px` } as const
 }
 
-/** Toasts and docks clear the actions as well as the pane bar underneath. */
+/** One bar at the foot of a phone's canvas. Toasts and docks stand clear of it. */
 function MapDestination({
   ref,
   destination,
@@ -990,31 +988,33 @@ function MapDestination({
     <div
       ref={ref}
       className={cn(
-        "pointer-events-none absolute inset-x-0 flex flex-wrap items-center justify-center gap-1.5 px-2 [&>*]:pointer-events-auto",
+        "pointer-events-none absolute inset-x-0 flex justify-center px-2",
         aboveBar ? "bottom-4" : "bottom-[max(1rem,env(safe-area-inset-bottom))]",
       )}
     >
-      <Button size="sm" variant="outline" aria-label="Fit system" onClick={onFit}>
-        Fit
-      </Button>
-      {onZoom && destination && (
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`Zoom to node ${destination.name}`}
-          onClick={onZoom}
-        >
-          Zoom to node
+      <div className="glass-bar pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 p-1.5">
+        <Button size="sm" variant="ghost" aria-label="Fit system" onClick={onFit}>
+          Fit
         </Button>
-      )}
-      {destination && (
-        <Button asChild size="sm" className="max-w-full min-w-0">
-          <Link href={destination.href}>
-            <span className="truncate">Open {destination.name}</span>
-            <ArrowUpRight />
-          </Link>
-        </Button>
-      )}
+        {onZoom && destination && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Zoom to node ${destination.name}`}
+            onClick={onZoom}
+          >
+            Zoom to node
+          </Button>
+        )}
+        {destination && (
+          <Button asChild size="sm" className="max-w-full min-w-0">
+            <Link href={destination.href}>
+              <span className="truncate">Open {destination.name}</span>
+              <ArrowUpRight />
+            </Link>
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

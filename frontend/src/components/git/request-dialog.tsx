@@ -76,7 +76,7 @@ export function RequestDialog({
       initialFocus="body"
       footer={
         <>
-          <Button variant="ghost" onClick={close} disabled={busy}>
+          <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button form={id} type="submit" disabled={!allowed} pending={busy}>

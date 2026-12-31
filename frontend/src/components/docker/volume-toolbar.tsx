@@ -152,10 +152,12 @@ export function VolumeToolbar({
         loaded={loaded}
         failed={failed}
       />
-      {/* Its room is held before the list lands where the list had
-              holders to choose between last time, as the toggle's is: on a
-              tablet with the sidebar open it is what takes the chips to a
-              second line. */}
+      {/* The room the chips' counts will take. Without it the menu after them
+          went to a second line on a tablet as the list landed, and the rows
+          under it moved down. */}
+      {!loaded && !failed && <span aria-hidden className="w-15 shrink-0 max-sm:hidden" />}
+      {/* Its room is held before the list lands where the list had holders to
+          choose between last time, as the toggle's is. */}
       {(owners.length > 1 || holder !== "" || (!loaded && !failed && manyOwners)) && (
         <HolderMenu
           owners={owners}

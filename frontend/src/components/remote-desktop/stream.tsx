@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { Instructions, type Instruction } from "@/components/remote-desktop/instructions"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Download, Key, Play, TerminalWindow, Warning } from "@/components/icons"
+import { GROUP } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { ErrorState, Notice } from "@/components/state"
 import { StatusDot } from "@/components/status-dot"
@@ -30,6 +31,7 @@ import {
 import { meterVideo } from "@/lib/remote-desktop-stats"
 import { notify } from "@/lib/toast"
 import type { Job } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 /**
  * A computer's stream, read while Stream is open or a PIN is waiting to be
@@ -121,7 +123,7 @@ export function StreamPane({
   if (error && !stream)
     return (
       <Centered>
-        <ErrorState error={error} onRetry={onRefresh} retryable />
+        <ErrorState error={error} onRetry={onRefresh} retryable className="text-left" />
       </Centered>
     )
   if (!stream)
@@ -415,7 +417,7 @@ function TurnOnSunshine({
           Do it through Control
         </Button>
       </div>
-      <div className="rounded-xl border border-hairline bg-card p-4">
+      <div className={cn(GROUP, "p-5")}>
         <Instructions steps={stuck ? unstickSteps(computer.os) : sunshineSteps(computer.os)} />
       </div>
     </>
@@ -471,7 +473,7 @@ function TypePin({
         The bridge is waiting for it. Pairing finishes here on its own.
       </Heading>
       <PinDigits pin={pin} />
-      <div className="rounded-xl border border-hairline bg-card p-4">
+      <div className={cn(GROUP, "p-5")}>
         <Instructions
           steps={[
             {
@@ -520,8 +522,8 @@ function PinDigits({ pin, small }: { pin: string; small?: boolean }) {
           aria-hidden
           className={
             small
-              ? "numeric flex h-8 w-7 items-center justify-center rounded-md border border-border-strong bg-surface-sunken text-body font-semibold"
-              : "numeric flex h-14 w-12 items-center justify-center rounded-lg border border-border-strong bg-surface-sunken text-2xl font-semibold"
+              ? "numeric flex h-8 w-7 items-center justify-center rounded-md bg-fill text-body font-semibold"
+              : "numeric flex h-14 w-12 items-center justify-center rounded-lg bg-fill text-page font-semibold"
           }
         >
           {digit}
@@ -547,7 +549,7 @@ export function PinCard({
   return (
     <div
       role="status"
-      className="absolute top-3 right-3 z-raised flex max-w-xs flex-col gap-2.5 rounded-xl border border-hairline bg-popover p-3 shadow-lg"
+      className="absolute top-3 right-3 z-raised flex max-w-xs flex-col gap-2.5 glass-menu p-3.5"
     >
       <div className="flex items-center gap-2">
         <ProductLogo id="sunshine" size="sm" />
@@ -781,7 +783,7 @@ function WaitingForPicture({ onControl }: { onControl: () => void }) {
   }, [])
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center p-2">
-      <div className="flex max-w-full flex-wrap items-center justify-center gap-2 rounded-md bg-card px-3 py-2 text-body shadow-sm">
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-2 rounded-lg bg-popover px-3 py-2 text-body shadow-md">
         <span role="status">{late ? "No picture yet" : "Waiting for a picture…"}</span>
         {late && (
           <Button className="pointer-events-auto" size="sm" variant="outline" onClick={onControl}>
