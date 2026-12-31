@@ -500,9 +500,9 @@ export function SharedVariables({
  * One shared variable, drawn as an environment's variable is: its name and the
  * reference that reads it on one line, and at its edge whether a reader still
  * runs an earlier value, how many read it and who changed it. Its value,
- * revealed, takes the reference's place. On a phone the line under the name
- * holds the count, the type and the state, or the revealed value. The
- * complete reference is in the readers' popover.
+ * revealed, takes the reference's place. On a phone the count and mark share
+ * a press, leaving the line under the name for the type and state or the
+ * revealed value. The complete reference is in the readers' popover.
  */
 function SharedRow({
   variable,
@@ -538,9 +538,8 @@ function SharedRow({
       </span>
     ) : (
       <span className="flex min-w-0 items-center gap-2">
-        {!wide && <SharedReaders variable={variable} changed={changed} inline />}
-        {/* The state is worth more than the type where only one of them fits. */}
-        {waiting ? <Status tone="warning" label="Not live yet" /> : <span>{type}</span>}
+        <span>{type}</span>
+        {waiting && <Status tone="warning" label="Not live yet" />}
       </span>
     )
   const changedBy = variable.updatedBy && (
@@ -555,14 +554,14 @@ function SharedRow({
       verb={`Edit ${variable.name}`}
       disabled={!canEdit}
       onSelect={onEdit}
-      leading={mark}
+      leading={wide ? mark : <SharedReaders variable={variable} changed={changed} mark={mark} />}
       title={
         <span className="block font-id wrap-anywhere whitespace-normal" title={variable.name}>
           {variable.name}
         </span>
       }
       columns={wide}
-      className={wide ? "min-h-11 py-1.5" : undefined}
+      className={wide ? "min-h-11 py-1.5" : "gap-1.5 px-1.5 py-1"}
       description={
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 flex-1">{value}</span>
@@ -599,13 +598,12 @@ function SharedRow({
  */
 function SharedReaders({
   variable,
+  mark,
   changed,
-  inline,
 }: {
   variable: DeploymentSharedVariable
+  mark?: React.ReactNode
   changed: string
-  /** In the line under a phone's name rather than in the list's own column. */
-  inline?: boolean
 }) {
   const count = variable.usedBy.length ? `Read by ${variable.usedBy.length}` : "Not read"
   return (
@@ -614,16 +612,19 @@ function SharedReaders({
         aria-label={`${count}, details for ${variable.name}`}
         className={cn(
           "numeric hit-area shrink-0 rounded-sm text-hint whitespace-nowrap text-muted-foreground underline decoration-dotted underline-offset-2 focus-ring hover:text-foreground hover:decoration-solid",
-          !inline && "w-16 text-right",
+          // Under the mark the count is a caption, at the size that holds all of
+          // it in the mark's own column.
+          mark ? "flex w-14 flex-col items-center gap-0.5 text-micro" : "w-16 text-right",
         )}
       >
-        {count}
+        {mark}
+        <span className="block max-w-full truncate">{count}</span>
       </PopoverTrigger>
       {/* A press in here reaches the row through React even from a portal, and
           the row would open its editor. */}
       <PopoverContent
         aria-label={`Details for ${variable.name}`}
-        align={inline ? "start" : "end"}
+        align={mark ? "start" : "end"}
         collisionPadding={12}
         className="w-80 space-y-3 wrap-anywhere"
         onClick={(event) => event.stopPropagation()}
