@@ -11,8 +11,8 @@ import { VERSION } from "@/lib/version"
  * one place the mark's colour is named is `--brand` in the palette and the glyph
  * tints with whatever it is placed inside. The tittle is its own subpath rather
  * than a hole in one shape: the gap between it and the stem is the background
- * showing through, and it has to stay transparent over a card, the sidebar and
- * the sign-in wash alike.
+ * showing through, and it has to stay transparent over a group, the sidebar and
+ * the sign-in's soft light alike.
  *
  * `small` draws `just-mark-small.svg`, the brand's cut for sixteen pixels and
  * under. In the regular drawing the gap between tittle and stem is a twentieth
@@ -164,8 +164,8 @@ export function DashboardMark({
       aria-hidden
       data-slot="dashboard-mark"
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-brand",
-        size === "sm" ? "size-8" : "size-10",
+        "flex shrink-0 items-center justify-center bg-fill text-brand",
+        size === "sm" ? "size-8 rounded-md" : "size-10 rounded-tile-md",
         className,
       )}
     >
