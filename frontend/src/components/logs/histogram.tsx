@@ -163,8 +163,8 @@ export function Histogram({
   title?: string
   /**
    * The title as a block's head rather than an eyebrow: on Insights the chart
-   * is one block among the lists under it, whose heads are 13px and semibold,
-   * as the request record's chart is; over History's lines it stays a label.
+   * is one block among the lists under it, whose heads (`Facet`) it takes the
+   * size of; over History's lines it stays a label.
    */
   heading?: boolean
 }) {
@@ -241,7 +241,7 @@ export function Histogram({
     <div className={cn("shrink-0 px-[var(--tool-inset,0.75rem)] pt-2.5 pb-2", className)}>
       <div className="mb-2 flex min-h-4 items-baseline justify-between gap-3 text-hint">
         {heading ? (
-          <h3 className="shrink-0 text-title font-semibold text-foreground">{title}</h3>
+          <h3 className="shrink-0 text-sm font-semibold text-foreground">{title}</h3>
         ) : (
           <span className="eyebrow shrink-0">{title}</span>
         )}

@@ -293,7 +293,9 @@ export function SourceRail({
           once the list is long enough that scanning it stops being faster
           than typing. */}
       {(total > 5 || filter) && (
-        <div className="px-2 pb-1.5">
+        // A phone gives the list the whole screen, so its field stands on the
+        // edge the title and the marks do.
+        <div className="px-2 pb-1.5 max-md:px-3">
           <SearchInput
             dense
             value={filter}

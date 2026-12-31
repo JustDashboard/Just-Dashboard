@@ -405,7 +405,7 @@ export function LensBar({
           ? "flex min-w-0 flex-col items-start gap-2"
           : // Under a finger a chip's press box is 44px, and the bar holds
             // all of it.
-            "flex min-h-10 shrink-0 items-center gap-1 pr-2 pointer-coarse:min-h-11"
+            "flex min-h-10 shrink-0 items-center gap-1 pr-[calc(var(--tool-inset,0.75rem)-0.25rem)] pointer-coarse:min-h-11"
       }
     >
       {inSheet ? (

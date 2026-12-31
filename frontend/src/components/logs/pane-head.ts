@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils"
+
 /**
  * A log pane's bands and lines all start 12px in, or as far in as the page
  * that holds the pane says its own content does (`--tool-inset`).
@@ -8,10 +10,14 @@
  * before its words (`PICKER_PAD`), so its box starts that much sooner.
  */
 export function paneHeadInset(picker: boolean) {
-  return picker
-    ? "pr-1 pl-[calc(var(--tool-inset,0.75rem)-0.5rem)]"
-    : "pr-1 pl-[var(--tool-inset,0.75rem)]"
+  return cn(
+    STRIP_END,
+    picker ? "pl-[calc(var(--tool-inset,0.75rem)-0.5rem)]" : "pl-[var(--tool-inset,0.75rem)]",
+  )
 }
+
+/** The strip ends in an icon with 8px of its own around the glyph, so the glyph ends where the search field does. */
+export const STRIP_END = "pr-[calc(var(--tool-inset,0.75rem)-0.5rem)]"
 
 /** The picker's own padding. A `Button` with an icon in it sets one of its own, so this names the same case. */
 export const PICKER_PAD = "has-[>svg]:px-2"

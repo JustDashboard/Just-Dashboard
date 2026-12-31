@@ -141,12 +141,14 @@ export function EgressGroupPage() {
 function LoadingIdentity({ name }: { name: string }) {
   return (
     <IdentityHeader
+      loading
       slot="egress-group-header"
-      fallback={Lifebuoy}
       title={name}
       state={<Status tone="unknown" label="Reading" />}
-      // The verbs' place, so on a phone the line holds the row they land on.
-      menu={false}
+      // The verbs' place: a long name on a narrow phone breaks where they
+      // leave it, and one that broke when they arrived moved the page.
+      command
+      menu
       facts={<TextShimmer>Reading the group…</TextShimmer>}
     />
   )
