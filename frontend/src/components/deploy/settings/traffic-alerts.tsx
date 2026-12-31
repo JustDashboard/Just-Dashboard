@@ -573,13 +573,14 @@ export function AlertForm({
       editing={Boolean(rule)}
       onCancel={onCancel}
       sentence={
-        <>
+        // Held to two lines, so the two buttons keep one line beside it.
+        <span className="block sm:max-w-56">
           {words.label}:{" "}
           {words.describe(kind === "silence" ? 0 : limit, Number(windowMinutes) || 0)}.{" "}
           <span className={cn("numeric", !recipients && "text-warning")}>
             {recipients ? plural(recipients, "enabled channel") : "No enabled channels"}
           </span>
-        </>
+        </span>
       }
       saving={saving}
       onSave={() => void save()}

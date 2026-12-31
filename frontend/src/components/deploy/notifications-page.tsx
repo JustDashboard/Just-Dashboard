@@ -1147,7 +1147,7 @@ function FirstChannel({ onAdd }: { onAdd: (kind: NotificationChannelKind) => voi
       columns="compact"
       role="group"
       aria-label="Add a channel"
-      className="animate-rise gap-2"
+      className="animate-rise gap-2 max-sm:[&_.truncate]:whitespace-normal"
     >
       {KINDS.map((item) => (
         <ProductCard
@@ -1546,7 +1546,9 @@ function KindPicker({
         columns="compact"
         mode="single"
         label="Deliver to"
-        className="gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1!"
+        // Two columns on a phone: a service's name takes a second line there
+        // rather than losing its end.
+        className="gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1! max-sm:[&_.truncate]:whitespace-normal"
       >
         {KINDS.map((item) => (
           <ProductCard

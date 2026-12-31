@@ -302,7 +302,7 @@ export const ALERT_KINDS = {
   error_rate: {
     label: "Failing requests",
     unit: "%",
-    hint: "The share of requests answered 5xx over the window.",
+    hint: "The share of requests answered with a 5xx.",
     describe: (threshold: number, minutes: number) =>
       `more than ${threshold}% of requests fail over ${minutes} min`,
     read: (observed: number) => `${observed.toFixed(1)}% failing`,
@@ -310,7 +310,7 @@ export const ALERT_KINDS = {
   latency: {
     label: "Slow responses",
     unit: "ms",
-    hint: "How long 19 in 20 requests take at most, over the window.",
+    hint: "The time 19 in 20 requests finish inside.",
     describe: (threshold: number, minutes: number) =>
       `more than 1 in 20 requests slower than ${latency(threshold)} over ${minutes} min`,
     read: (observed: number) => `19 in 20 inside ${latency(observed)}`,
@@ -318,7 +318,7 @@ export const ALERT_KINDS = {
   silence: {
     label: "No traffic",
     unit: "",
-    hint: "A site that was busy and receives nothing for the window.",
+    hint: "A busy site that stops getting requests.",
     describe: (_threshold: number, minutes: number) => `no requests for ${minutes} min`,
     read: (observed: number) => `${observed} requests`,
   },

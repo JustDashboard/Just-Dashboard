@@ -884,21 +884,20 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
                 leading={<ProductLogo size="sm" fallback={event.glyph} />}
                 title={ref ? `${event.word} · ${ref}` : event.word}
                 subtitle={
-                  <span className="block wrap-anywhere whitespace-normal">
-                    {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-3 wrap-anywhere whitespace-normal">
+                    {/* Beside a phone's button the decision took the end of
+                        the event's name, so there it stands under it. */}
+                    <Status tone={decision.tone} label={decision.label} className="sm:hidden" />
+                    <span>
+                      {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </span>
                 }
                 trailing={
                   <>
-                    {/* On a phone the decision is the row's last word,
-                              so every one ends at the same edge. */}
-                    <Status
-                      tone={decision.tone}
-                      label={decision.label}
-                      className="max-sm:order-last"
-                    />
+                    <Status tone={decision.tone} label={decision.label} className="max-sm:hidden" />
                     {/* From sm, a slot of its own whether or not there is a
                               run, so the decisions stand in one column. */}
                     <span className="flex w-28 justify-end max-sm:w-auto">

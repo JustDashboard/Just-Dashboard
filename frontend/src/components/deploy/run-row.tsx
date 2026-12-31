@@ -247,10 +247,11 @@ function Provenance({
                 className="max-w-28 shrink-0 sm:max-w-40 @max-3xs/choice:max-w-full"
               />
               <ShortSha sha={shortRevision(runRevision(run, release))} />
+              {/* On a phone the author's face stands by their commit, without a
+                  dot of its own, so what started the run keeps the line. */}
+              {author && !wide && <AuthorMark name={author} />}
             </span>
           </Fact>
-          {/* The run page names the author; on a phone their face alone pushed
-              what started the run onto a line of its own. */}
           {author && wide && (
             <Fact>
               <span className="flex min-w-0 shrink items-center gap-1">
