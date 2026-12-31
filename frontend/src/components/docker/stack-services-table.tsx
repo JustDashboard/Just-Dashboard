@@ -184,7 +184,7 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
   const heaviest = rows.reduce((top, r) => Math.max(top, r.stat?.memUsage ?? 0), 0)
   if (!wide) {
     return (
-      <ul className={cn("@container/services px-4", BLED_LINES)}>
+      <ul className={cn("@container/services", BLED_LINES)}>
         {rows.map((reading) => (
           <ServiceNarrowRow
             key={reading.key}
@@ -424,7 +424,8 @@ function ServiceState({
   const status = acting ? (
     <Status tone="notice" label={<TextShimmer>{`${acting}…`}</TextShimmer>} />
   ) : (
-    <span title={reading.service.status || reading.state}>
+    // In the compact row its details stand beside it, on the same baseline.
+    <span className={cn(inline && "inline-flex")} title={reading.service.status || reading.state}>
       <Status
         tone={reading.finished ? "stopped" : tone}
         live={reading.state === "running" && reading.container !== undefined}

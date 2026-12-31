@@ -298,7 +298,7 @@ function WideRow({
       <div role="cell" className="min-w-0">
         <AlsoOn member={member} />
       </div>
-      <div role="cell" className="min-w-0">
+      <div role="cell" className="flex min-w-0">
         <Status state={member.state} label={member.state} className="font-normal" truncate />
       </div>
       <div role="cell" className="hidden min-w-0 @5xl:block">

@@ -791,7 +791,8 @@ function LoadedBoard({ board }: { board: Board }) {
             />
           }
           state={!ownLine && status}
-          tools={ownLine && status}
+          // Its dot stands under the arrow of Back.
+          tools={ownLine && <div className="min-w-0 pl-3.5">{status}</div>}
           command={
             // Nothing added to a drawing another tab changed could be saved,
             // so until it is read again the one verb is to read it again.

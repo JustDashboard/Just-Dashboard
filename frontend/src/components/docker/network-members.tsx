@@ -73,7 +73,7 @@ export function ContainerNetworkRows({
   const arrived = useArrivals(rows.map((c) => c.id))
   if (!wide) {
     return (
-      <ul aria-label="Containers" className={cn("@container/members px-4", BLED_LINES)}>
+      <ul aria-label="Containers" className={cn("@container/members", BLED_LINES)}>
         {rows.map((container) => (
           <ContainerNarrowRow
             key={container.id}
