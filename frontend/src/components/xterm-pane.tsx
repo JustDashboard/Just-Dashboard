@@ -1510,8 +1510,7 @@ export function XtermPane({
     <Pane
       ref={frameRef}
       inert={!visible}
-      // In fullscreen the pane is the whole screen, so its corners would cut
-      // nothing but the terminal.
+      // In fullscreen the pane is the whole screen: corners would cut the terminal.
       flush={flush || fullscreen}
       className={cn(
         PANE_SUNKEN,

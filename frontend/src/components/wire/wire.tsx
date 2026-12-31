@@ -125,10 +125,10 @@ export function WireMark({
   /** A measurement's own colour (§10), in place of a tone: its glyph on its tint. */
   hue?: string
   /**
-   * neutral is a step of ground, for a thing that is off; logo is a thing's
-   * own mark or glyph.
+   * neutral is a step of ground, for a thing that is off; brand is this
+   * product; logo is a thing's own mark or glyph.
    */
-  tone?: "neutral" | "logo" | "success" | "danger" | "warning"
+  tone?: "neutral" | "brand" | "logo" | "success" | "danger" | "warning"
   size?: "lg" | "md" | "sm"
   shape?: "round" | "square"
   className?: string
@@ -151,6 +151,7 @@ export function WireMark({
           size === "md" && "size-11 [&>img]:size-5 [&>svg]:size-5",
           size === "sm" && "size-9 [&>img]:size-4 [&>svg]:size-4",
           !hue && tone === "neutral" && "bg-fill text-foreground",
+          tone === "brand" && "bg-wash-brand text-brand",
           tone === "logo" && "bg-fill text-muted-foreground",
           tone === "success" && "bg-plot-success text-success",
           tone === "danger" && "bg-plot-danger text-destructive",
