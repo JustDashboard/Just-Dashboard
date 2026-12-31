@@ -14,6 +14,7 @@ import { branchLabel } from "@/components/git/marks"
 import { Modal } from "@/components/modal"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 function CheckoutFacts({ checkout }: { checkout: GitRepo }) {
   return (
@@ -122,8 +123,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
         <p>
           The folder is removed from the server.{" "}
           {worktree.detached ? "Its commits stay" : <>The branch and its commits stay</>} in the
-          repository at <span className="font-id break-all">{main}</span>, so nothing committed is
-          lost.
+          repository at <MonoValue value={main} />, so nothing committed is lost.
         </p>
       ),
       confirmLabel: "Remove worktree",
@@ -156,7 +156,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
             <ul className="space-y-1">
               {blocked.removal.nested.map((path) => (
                 <li key={path} className="font-id text-hint wrap-anywhere text-muted-foreground">
-                  {path}
+                  <MonoValue value={path} />
                 </li>
               ))}
             </ul>
@@ -177,7 +177,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
                     {tree.branch || "detached HEAD"}
                   </p>
                   <p className="font-id text-hint wrap-anywhere text-muted-foreground">
-                    {tree.path}
+                    <MonoValue value={tree.path} />
                   </p>
                 </div>
                 {tree.dirty && <span className="shrink-0 text-hint text-warning">changes</span>}

@@ -797,7 +797,7 @@ function ParameterRow({
                   onChange={(event) => set(event.target.value)}
                   autoComplete="off"
                   spellCheck={false}
-                  className="min-w-0 flex-1 font-id sm:h-8 sm:text-right sm:text-xs"
+                  className="min-w-0 flex-1 font-id sm:h-8 sm:text-right"
                 />
               </>
             )}
@@ -850,17 +850,17 @@ function ParameterRow({
 /** A value as the server prints it: never empty where it is hidden, unset or blank. */
 function ParameterValue({ parameter }: { parameter: Parameter }) {
   if (parameter.redacted) {
-    return <span className="block text-xs text-muted-foreground italic">hidden</span>
+    return <span className="block text-body text-muted-foreground italic">hidden</span>
   }
   if (parameter.secret) {
     return (
-      <span className="block text-xs text-muted-foreground italic">
+      <span className="block text-body text-muted-foreground italic">
         {parameter.secret.set ? "set" : "not set"}
       </span>
     )
   }
   if (parameter.value === "") {
-    return <span className="block text-xs text-muted-foreground italic">empty</span>
+    return <span className="block text-body text-muted-foreground italic">empty</span>
   }
   if (parameter.type === "bool") {
     return (
@@ -871,7 +871,7 @@ function ParameterValue({ parameter }: { parameter: Parameter }) {
     )
   }
   return (
-    <span className="block truncate font-id text-xs" title={parameter.value}>
+    <span className="block truncate font-id text-body" title={parameter.value}>
       {parameter.value}
       {parameter.unit && <span className="text-muted-foreground"> {parameter.unit}</span>}
     </span>

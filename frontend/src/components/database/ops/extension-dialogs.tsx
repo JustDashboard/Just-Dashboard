@@ -50,6 +50,7 @@ import { TaskDialog } from "@/components/database/ops/settings-dialog"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ErrorState } from "@/components/state"
 import { agree } from "@/components/database/kit/figures"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The three things done to one extension, each in the dialog its kind takes:
@@ -456,9 +457,7 @@ export function DisableExtension({ extension, onClose, onDone }: DialogProps) {
               >
                 {data.dependents.map((dependent) => (
                   <li key={dependent.object} className="grid min-w-0 gap-y-0.5 py-1.5">
-                    <span className="min-w-0 font-id text-body wrap-anywhere">
-                      {dependent.object}
-                    </span>
+                    <MonoValue value={dependent.object} className="min-w-0 text-body" />
                     {dependent.via && (
                       <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
                         uses {dependent.via}

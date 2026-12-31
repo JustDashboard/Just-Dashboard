@@ -167,7 +167,7 @@ function DomainLog({ domain }: { domain: CTDomain }) {
         </span>
       </div>
       {domain.error ? (
-        <p className="text-hint break-all text-destructive">{domain.error}</p>
+        <p className="text-hint wrap-anywhere text-destructive">{domain.error}</p>
       ) : domain.certificates.length === 0 ? (
         <p className="text-body text-muted-foreground">The logs hold no live certificate for it.</p>
       ) : (

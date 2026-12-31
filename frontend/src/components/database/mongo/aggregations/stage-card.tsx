@@ -442,7 +442,7 @@ function Samples({
               tabbable={run.active === keys[at]}
             />
           ) : (
-            <pre className="font-mono text-hint break-all whitespace-pre-wrap">
+            <pre className="font-mono text-hint wrap-anywhere whitespace-pre-wrap">
               {documents[at].canonical}
             </pre>
           )}

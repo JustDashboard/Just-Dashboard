@@ -86,6 +86,7 @@ import {
   ConfigurationState,
   useConfiguration,
 } from "@/components/deploy/settings/use-configuration"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The variables a build, a running release, or a release task can read.
@@ -234,7 +235,9 @@ function GeneratedNotice({
       className="animate-rise"
     >
       <p>Shown once. Store this value now.</p>
-      <Well className="mt-3 font-id break-all select-all">{generated.value}</Well>
+      <Well className="mt-3 font-id wrap-anywhere select-all">
+        <MonoValue value={generated.value} />
+      </Well>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -1239,7 +1242,7 @@ function VariableRow({
           mark
         )
       }
-      title={<span className="block font-id wrap-anywhere whitespace-normal">{variable.name}</span>}
+      title={<MonoValue value={variable.name} className="block whitespace-normal" />}
       columns={wide}
       className={cn(
         MENU_ROW,

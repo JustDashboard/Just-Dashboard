@@ -30,6 +30,7 @@ import { usePendingReport } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import type { DbConnectionSummary } from "@/components/database/shell/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Answer = { ok: boolean; words: string }
 
@@ -453,7 +454,7 @@ function AddressForm() {
                 info="This string names several servers. Edit them in the whole string."
               >
                 <Well plain className="font-id wrap-anywhere">
-                  {parts.hosts}
+                  <MonoValue value={parts.hosts} />
                 </Well>
               </Field>
             ) : (

@@ -100,7 +100,7 @@ function Stage({
   return (
     <div className="min-w-0 shrink-0 space-y-0.5">
       <p className="caps">{label}</p>
-      <ShortDigest value={generation || undefined} against={against} />
+      <ShortDigest value={generation || undefined} against={against} className="text-hint" />
       <p className="numeric text-micro text-muted-foreground">
         {count !== undefined ? `${count.toLocaleString()} entries` : (status ?? " ")}
       </p>

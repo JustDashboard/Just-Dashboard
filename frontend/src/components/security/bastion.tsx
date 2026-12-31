@@ -414,7 +414,7 @@ function Snippet({ label, caption, text }: { label: string; caption?: string; te
     <div className="min-w-0 space-y-1.5">
       {caption && <p className="font-id text-hint text-muted-foreground">{caption}</p>}
       <Well className="relative pr-11">
-        <pre data-slot="snippet" className="break-all whitespace-pre-wrap">
+        <pre data-slot="snippet" className="wrap-anywhere whitespace-pre-wrap">
           {text}
         </pre>
         <IconAction

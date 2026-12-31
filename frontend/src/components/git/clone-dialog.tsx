@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CloneDestination } from "@/components/git/clone-destination"
 import { cloneFolderProblem } from "@/components/github/list-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Mode = "clone" | "init"
 
@@ -394,9 +395,8 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
             </Field>
             {dir.trim() && (
               <FormNote>
-                Initialise{" "}
-                <span className="font-id wrap-anywhere text-foreground">{dir.trim()}</span> on
-                branch <span className="font-id">main</span>.
+                Initialise <MonoValue value={dir.trim()} className="text-foreground" /> on branch{" "}
+                <span className="font-id">main</span>.
               </FormNote>
             )}
           </>

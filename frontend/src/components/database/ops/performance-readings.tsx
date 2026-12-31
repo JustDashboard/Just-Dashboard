@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { FIT_COLUMN } from "./performance-parts"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Measure the reading's own column, including when it shares a row with another panel. */
 export function PerformanceReadings({
@@ -85,7 +86,7 @@ export function CompactReading({
         <Modal
           open
           onOpenChange={setOpen}
-          title={<span className="min-w-0 font-id wrap-anywhere">{title}</span>}
+          title={<MonoValue value={title} className="min-w-0" />}
           size="sm"
           initialFocus="body"
         >

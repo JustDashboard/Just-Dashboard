@@ -75,7 +75,7 @@ export function VolumeSettings({
               <Detail
                 label="Name"
                 mono
-                className="group break-all"
+                className="group wrap-anywhere"
                 after={
                   <CopyAction
                     text={volume.name}
@@ -89,14 +89,14 @@ export function VolumeSettings({
               </Detail>
             )}
             {volume.driver !== "local" && (
-              <Detail label="Driver" mono className="break-all">
+              <Detail label="Driver" mono className="wrap-anywhere">
                 {volume.driver}
               </Detail>
             )}
             {options.length > 0 && (
               <Detail label={words ? "Mounts" : "Options"}>
                 <div className="flex min-w-0 flex-col gap-1">
-                  {words && <span className="break-all">{words}</span>}
+                  {words && <span className="wrap-anywhere">{words}</span>}
                   <Pairs label="Driver options" pairs={options} />
                 </div>
               </Detail>
@@ -105,7 +105,7 @@ export function VolumeSettings({
               <Detail
                 label="Path"
                 mono
-                className="group break-all"
+                className="group wrap-anywhere"
                 after={
                   <CopyAction
                     text={volume.mountpoint}
@@ -148,7 +148,7 @@ function Pairs({ label, pairs }: { label: string; pairs: [string, string][] }) {
       className="flex min-w-0 flex-col gap-0.5 font-id text-xs leading-relaxed"
     >
       {pairs.map(([name, value]) => (
-        <li key={name} className="break-all">
+        <li key={name} className="wrap-anywhere">
           <span className={CODE.key}>{name}</span>
           <span className={CODE.punct}>=</span>
           <span className={CODE.string}>{value}</span>

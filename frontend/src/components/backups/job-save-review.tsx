@@ -61,12 +61,12 @@ export function JobSaveReview({ current, draft }: { current: BackupJob; draft: J
             <tr key={key} className="border-b border-hairline last:border-b-0">
               <th className="p-2 align-top font-medium">{label}</th>
               <td className="p-2 align-top">
-                <pre className="break-all whitespace-pre-wrap">
+                <pre className="wrap-anywhere whitespace-pre-wrap">
                   {shown((current as unknown as Record<string, unknown>)[key], key)}
                 </pre>
               </td>
               <td className="p-2 align-top">
-                <pre className="break-all whitespace-pre-wrap">{shown(draft[key], key)}</pre>
+                <pre className="wrap-anywhere whitespace-pre-wrap">{shown(draft[key], key)}</pre>
               </td>
             </tr>
           ))}

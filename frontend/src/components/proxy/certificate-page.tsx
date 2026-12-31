@@ -55,6 +55,7 @@ import { PrivateTrustNote } from "@/components/proxy/local-ca-panel"
 import { certificateProduct } from "@/components/proxy/marks"
 import { decodeSegment } from "@/lib/route-params"
 import { cn } from "@/lib/utils"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const BACK = { href: "/proxy/certificates", label: "Certificates" }
 
@@ -352,7 +353,7 @@ function CertificateOverview({
   return (
     <>
       {cert.error && (
-        <Notice tone="danger" title="Unreadable certificate" className="break-all">
+        <Notice tone="danger" title="Unreadable certificate" className="wrap-anywhere">
           {cert.error}
         </Notice>
       )}
@@ -420,14 +421,14 @@ function CertificateOverview({
             )}
           </Detail>
           <Detail label={cert.source === "caddy" ? "File in the Caddy container" : "File"}>
-            <span className="font-id wrap-anywhere">{cert.path}</span>
+            <MonoValue value={cert.path} />
           </Detail>
           {cert.evidence?.length ? (
             <Detail label="Release copies">
               <span className="flex flex-col gap-2">
                 {cert.evidence.map((copy) => (
                   <span key={copy.name} className="min-w-0">
-                    <span className="font-id wrap-anywhere">{copy.path}</span>
+                    <MonoValue value={copy.path} />
                     <span className="block text-hint text-muted-foreground">
                       kept when a deployment was activated · valid until{" "}
                       {calendarDate(copy.notAfter)}

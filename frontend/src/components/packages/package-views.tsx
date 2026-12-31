@@ -294,7 +294,7 @@ export function PackageOverview({
                 {detail.license && <Detail label="Licence">{detail.license}</Detail>}
                 {detail.maintainer && (
                   <Detail label="Maintainer">
-                    <span className="break-all">{detail.maintainer}</span>
+                    <span className="wrap-anywhere">{detail.maintainer}</span>
                   </Detail>
                 )}
                 {detail.homepage && (

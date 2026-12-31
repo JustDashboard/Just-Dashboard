@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { keyReach } from "@/components/backups/encryption"
 import { saveText } from "@/lib/download"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -81,7 +82,7 @@ export function BackupKeyPanel({
         ? {
             mark: <ProductLogo size="sm" fallback={Key} />,
             name: "This server's backup key",
-            facts: <span className="font-id break-all">{data.recipient}</span>,
+            facts: <MonoValue value={data.recipient} />,
           }
         : undefined,
       description: (
@@ -307,7 +308,7 @@ export function KeyImport({
       {wanted.length > 0 && (
         <div className="space-y-1">
           <p className="eyebrow">Sealed to</p>
-          <ul className="space-y-0.5 font-id text-xs break-all">
+          <ul className="space-y-0.5 font-id text-xs wrap-anywhere">
             {wanted.map((recipient) => (
               <li key={recipient}>{recipient}</li>
             ))}

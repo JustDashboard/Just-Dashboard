@@ -540,7 +540,7 @@ function StateNotice({ stream }: { stream: StreamEntry }) {
   if (stream.error) {
     return (
       <Notice tone="danger" icon={Warning} title="This file could not be read">
-        <p className="font-mono text-hint break-all">{stream.error}</p>
+        <p className="font-mono text-hint wrap-anywhere">{stream.error}</p>
       </Notice>
     )
   }

@@ -29,6 +29,7 @@ import { RowActions } from "@/components/icon-action"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useDropTarget, type DropMode } from "@/components/files/dnd"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A lazy, git-aware file tree rooted at one directory.
@@ -241,13 +242,13 @@ export function FileTree({
       confirmLabel: forGood ? "Delete permanently" : "Move to Trash",
       description: forGood ? (
         <>
-          <span className="font-id break-all">{entry.path}</span> cannot go to the Trash:{" "}
-          {plan.reason}. It is deleted permanently{inside}, and this cannot be undone.
+          <MonoValue value={entry.path} /> cannot go to the Trash: {plan.reason}. It is deleted
+          permanently{inside}, and this cannot be undone.
         </>
       ) : (
         <>
-          <span className="font-id break-all">{entry.path}</span> goes to the Trash{inside},{" "}
-          {keepSentence(plan?.keepDays)}, and can be restored from there.
+          <MonoValue value={entry.path} /> goes to the Trash{inside}, {keepSentence(plan?.keepDays)}
+          , and can be restored from there.
         </>
       ),
       action: async () => {

@@ -239,7 +239,7 @@ function Reading({
   }
   if (column.kind === "binary") {
     return (
-      <p id={id} className={cn("font-id text-body break-all", KIND_HUE.binary)}>
+      <p id={id} className={cn("font-id text-body wrap-anywhere", KIND_HUE.binary)}>
         {shown.lead && <span className="text-muted-foreground">{shown.lead} </span>}
         {shown.text}
       </p>
@@ -578,7 +578,7 @@ function BinaryControl({ id, column, value, onStage }: ControlProps) {
           }}
         />
       ) : (
-        <p id={id} className={cn("font-id text-body break-all", KIND_HUE.binary)}>
+        <p id={id} className={cn("font-id text-body wrap-anywhere", KIND_HUE.binary)}>
           {shown.lead && <span className="text-muted-foreground">{shown.lead} </span>}
           {shown.text}
         </p>

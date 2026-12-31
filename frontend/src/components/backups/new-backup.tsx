@@ -67,6 +67,7 @@ import { WhenFields } from "@/components/backups/job-when"
 import { WhereFields } from "@/components/backups/job-where"
 import { pickedInputs, selectedSources } from "@/components/backups/resource-picks"
 import { retentionLabel } from "@/components/backups/shared"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const STEPS = [
   { key: "what", label: "What" },
@@ -526,7 +527,7 @@ function DraftSummary({
                 ))}
                 {draft.picks.manual.sources.map((path) => (
                   <li key={`path:${path}`} className="font-id wrap-anywhere">
-                    {path}
+                    <MonoValue value={path} />
                   </li>
                 ))}
               </ul>

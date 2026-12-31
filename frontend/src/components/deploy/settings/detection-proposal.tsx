@@ -142,11 +142,11 @@ export function DetectionProposalPanel({
             >
               <span className="w-36 shrink-0 font-medium">{change.label}</span>
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 font-id">
-                <span className="break-all text-muted-foreground line-through decoration-muted-foreground/50">
+                <span className="wrap-anywhere text-muted-foreground line-through decoration-muted-foreground/50">
                   {proposedValue(change, change.saved)}
                 </span>
                 <ArrowRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-                <span className="break-all">{proposedValue(change, change.detected)}</span>
+                <span className="wrap-anywhere">{proposedValue(change, change.detected)}</span>
                 {!change.changed && (
                   <span className="font-sans text-hint text-muted-foreground">
                     (set on purpose; detection has not changed)

@@ -14,6 +14,7 @@ import { isDown } from "@/components/proxy/site-filters"
 import { projectProduct } from "@/components/deploy/vocabulary"
 import { ProjectFavicon, projectFavicon } from "@/components/project-mark"
 import { useProjects } from "@/hooks/use-projects"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const BACKEND_GLYPH = { app: Globe, files: FolderOpen, redirect: CornerUpRight, config: FileText }
 
@@ -214,7 +215,7 @@ export function ServingStatus({
  */
 export function SiteNotes({ vhost }: { vhost: VHost }) {
   const link = <span className="font-id">sites-enabled/{vhost.name}</span>
-  const target = <span className="font-id wrap-anywhere">{vhost.linkTarget}</span>
+  const target = <MonoValue value={vhost.linkTarget ?? ""} />
   const lines: { key: string; text: React.ReactNode }[] = []
   if (vhost.broken === "dangling") {
     lines.push({
@@ -266,8 +267,8 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
           <span className="font-id">
             {vhost.layout}/{vhost.name}
           </span>{" "}
-          links to <span className="font-id wrap-anywhere">{vhost.resolvesTo}</span>, outside the
-          nginx directory, so this page does not open it.
+          links to <MonoValue value={vhost.resolvesTo} />, outside the nginx directory, so this page
+          does not open it.
         </>
       ),
     })

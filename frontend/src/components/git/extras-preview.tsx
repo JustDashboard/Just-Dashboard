@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { FilterChip } from "@/components/chips"
 import { DiffView } from "@/components/diff-view"
 import { Select, SelectItem } from "@/components/ui/select"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Submodule = {
   name: string
@@ -104,7 +105,9 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
                       confirmLabel: label,
                       description: (
                         <div className="space-y-2">
-                          <p className="font-id wrap-anywhere">{abs}</p>
+                          <p className="font-id wrap-anywhere">
+                            <MonoValue value={abs} />
+                          </p>
                           <p>
                             {status}
                             {r.head && (

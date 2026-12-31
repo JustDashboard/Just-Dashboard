@@ -76,6 +76,7 @@ import {
   buildFieldChange,
   proposedValue,
 } from "@/components/deploy/settings/detection-changes"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * How the release is built — which toolchain, from which directory, into
@@ -1439,7 +1440,7 @@ function BuildForm({
                     className="inline-flex min-w-0 items-center gap-1 text-foreground"
                   >
                     <ProductGlyph id={imageProduct(base)} />
-                    <span className="min-w-0 font-id wrap-anywhere">{base}</span>
+                    <MonoValue value={base} className="min-w-0" />
                   </span>
                 ))}
               </span>

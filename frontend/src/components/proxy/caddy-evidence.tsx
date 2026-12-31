@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { Notice } from "@/components/state"
 import { Hold } from "@/components/loading"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The copies of Caddy's certificates that deployments left: kept when one was
@@ -57,9 +58,7 @@ export function CaddyEvidencePrune({ onPruned }: { onPruned: () => void }) {
                 <span className="wrap-anywhere">
                   {copy.domains.join(", ") || "No names reported"}
                 </span>
-                <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-                  {copy.path}
-                </span>
+                <MonoValue value={copy.path} className="block text-hint text-muted-foreground" />
               </li>
             ))}
           </ul>

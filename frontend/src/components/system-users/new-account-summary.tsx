@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 import { Detail, DetailList } from "@/components/detail-list"
 import { groupGrant } from "@/components/system-users/access"
 import type { SudoLevel, SystemGroup } from "@/lib/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Way = "key" | "github" | "password" | "none"
 
@@ -96,9 +97,7 @@ export function NewAccountSummary({
             <span className="flex flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
               in
               {other.map((name) => (
-                <span key={name} className="font-id wrap-anywhere" title={groupGrant(name)}>
-                  {name}
-                </span>
+                <MonoValue key={name} title={groupGrant(name)} value={name} />
               ))}
             </span>
           )}

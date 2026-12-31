@@ -356,10 +356,7 @@ function Activity({ session, ended }: { session: DbActivity; ended: boolean }) {
             {session.wait && (
               // The engine's own word for what the thread is doing: a lock it
               // waits on, or only a client that has not sent its next statement.
-              <Detail
-                label={status === "blocked" ? "Waiting on" : "Doing"}
-                className="font-id wrap-anywhere"
-              >
+              <Detail label={status === "blocked" ? "Waiting on" : "Doing"} mono>
                 {session.wait}
               </Detail>
             )}

@@ -35,6 +35,7 @@ import {
   type ImportResult,
   type KnownDestination,
 } from "@/components/backups/import-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Source = { kind: "job"; destination: KnownDestination } | { kind: "entered" }
 
@@ -363,13 +364,17 @@ function Review({
         <h2 className="text-title font-semibold wrap-anywhere">
           {selection.job.name} · {originTitle(selection.origin)}
         </h2>
-        <p className="font-id text-body wrap-anywhere">{catalogue.destination}</p>
+        <p className="font-id text-body wrap-anywhere">
+          <MonoValue value={catalogue.destination} />
+        </p>
         <p className="numeric text-body">
           {plural(review.archives.length, "archive")} selected · {bytes(review.bytes)}
           {review.skipped > 0 && ` · ${review.skipped} cannot be imported from this job`}
         </p>
         {selection.archive && (
-          <p className="font-id text-hint wrap-anywhere">{selection.archive.key}</p>
+          <p className="font-id text-hint wrap-anywhere">
+            <MonoValue value={selection.archive.key} />
+          </p>
         )}
         {catalogue.hostKeyFingerprint && (
           <FormNote>
@@ -420,7 +425,9 @@ function Review({
 function ImportComplete({ result }: { result: ImportResult }) {
   return (
     <>
-      <p className="font-id text-body wrap-anywhere">{result.destination}</p>
+      <p className="font-id text-body wrap-anywhere">
+        <MonoValue value={result.destination} />
+      </p>
       {result.jobs.map((job) => {
         const run = result.runs.findLast((item) => item.jobId === job.id)
         return (

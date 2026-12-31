@@ -93,7 +93,7 @@ function CommandLine({ command, className }: { command: string; className?: stri
     <pre
       data-slot="agent-command"
       className={cn(
-        "max-h-40 overflow-auto rounded-md bg-surface-sunken px-2.5 py-1.5 font-mono text-hint leading-relaxed break-all whitespace-pre-wrap",
+        "max-h-40 overflow-auto rounded-md bg-surface-sunken px-2.5 py-1.5 font-mono text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap",
         className,
       )}
     >
@@ -363,7 +363,10 @@ function DiffOutput({ diff }: { diff: string }) {
   return (
     <Well data-slot="agent-diff" className="max-h-56 p-2.5 text-hint" aria-label="What it changed">
       {diff.split("\n").map((line, at) => (
-        <div key={at} className={cn("break-all whitespace-pre-wrap", DIFF_TONE[diffTone(line)])}>
+        <div
+          key={at}
+          className={cn("wrap-anywhere whitespace-pre-wrap", DIFF_TONE[diffTone(line)])}
+        >
           {line || " "}
         </div>
       ))}
@@ -403,9 +406,9 @@ function ChangeCard({
             <li key={line.path} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <span className="text-muted-foreground">{line.path}</span>
               {line.from && (
-                <span className="break-all text-destructive line-through">{line.from}</span>
+                <span className="wrap-anywhere text-destructive line-through">{line.from}</span>
               )}
-              {line.to && <span className="break-all text-success">{line.to}</span>}
+              {line.to && <span className="wrap-anywhere text-success">{line.to}</span>}
             </li>
           ))}
         </ul>
@@ -458,7 +461,7 @@ function InputLines({ input }: { input: unknown }) {
       {lines.map((line) => (
         <li key={line.path} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span className="text-muted-foreground">{line.path}</span>
-          <span className="min-w-0 break-all">{line.value}</span>
+          <span className="min-w-0 wrap-anywhere">{line.value}</span>
         </li>
       ))}
       {more > 0 && <li className="text-muted-foreground">and {more} more</li>}

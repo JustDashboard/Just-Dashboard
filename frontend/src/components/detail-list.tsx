@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react"
 import { cn } from "@/lib/utils"
+import { MonoValue } from "@/components/wire/mono-value"
 type Size = "xs" | "body"
 
 const SizeContext = createContext<Size>("xs")
@@ -67,7 +68,8 @@ export function DetailList({
 
 /**
  * One row of a `DetailList`: the label, then the value. `mono` marks a name the
- * host gave (a path, an id), `code` a value that is code (a command, a hash),
+ * host gave (a path, an id), which wraps after its separators (`MonoValue`),
+ * `code` a value that is code (a command, a hash),
  * `icon` draws a glyph before the label, and `after` sits at the value's end (a
  * copy button, a link).
  */
@@ -111,7 +113,13 @@ export function Detail({
           className,
         )}
       >
-        {after !== undefined ? <span className="min-w-0 truncate">{children}</span> : children}
+        {after !== undefined ? (
+          <span className="min-w-0 truncate">{children}</span>
+        ) : mono && typeof children === "string" ? (
+          <MonoValue value={children} />
+        ) : (
+          children
+        )}
         {after}
       </dd>
     </>

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { previewReading, type IPAMPreview } from "@/lib/network/ipam"
 import { ownerProduct } from "@/components/network/ipam/reading"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Only a known overlap is a refusal; incomplete coverage is a caution, not a pass. */
 const TONE: Record<IPAMPreview["status"], DotTone> = {
@@ -84,9 +85,10 @@ export function IPAMPreviewField({
         <Panel framed data-testid="ipam-preview" className="gap-2 px-5 py-4">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:flex">
             <Status tone={TONE[preview.status]} label={reading.label} />
-            <span className="min-w-0 font-id text-body wrap-anywhere max-sm:order-last max-sm:col-span-full">
-              {preview.prefix}
-            </span>
+            <MonoValue
+              value={preview.prefix}
+              className="min-w-0 text-body max-sm:order-last max-sm:col-span-full"
+            />
             <IconAction label="Dismiss preview" className="ml-auto" onClick={onDismiss}>
               <Cross />
             </IconAction>

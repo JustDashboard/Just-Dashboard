@@ -1478,7 +1478,7 @@ export function ScheduleSheet({
                       >
                         <Input
                           id="schedule-container"
-                          className="font-id sm:text-xs"
+                          className="font-id"
                           value={draft.containerId}
                           onChange={(event) => patch({ containerId: event.target.value })}
                           spellCheck={false}

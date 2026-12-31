@@ -144,7 +144,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                   )}
                 </Detail>
                 {file && (
-                  <Detail label="Written to" className="font-id break-all">
+                  <Detail label="Written to" mono>
                     {file}
                   </Detail>
                 )}

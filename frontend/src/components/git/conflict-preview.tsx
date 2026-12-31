@@ -13,6 +13,7 @@ import { LoadingRows } from "@/components/loading"
 import { TabsContent } from "@/components/ui/tabs"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function ConflictPreview({
   file,
@@ -89,7 +90,7 @@ function ConflictEditor({
       confirmLabel: choice === "delete" ? "Delete and resolve" : "Use this version",
       description: (
         <p>
-          The file <span className="font-id wrap-anywhere">{conflict.file}</span> is{" "}
+          The file <MonoValue value={conflict.file} /> is{" "}
           {choice === "delete" ? "deleted" : "replaced with the selected version"} and marked
           resolved. Uncommitted edits to this file are discarded.
         </p>
@@ -168,9 +169,8 @@ function ConflictEditor({
                 title: "Discard conflict result",
                 description: (
                   <p>
-                    Restore the original conflict text for{" "}
-                    <span className="font-id break-all">{conflict.file}</span>. This leaves the file
-                    on disk unchanged.
+                    Restore the original conflict text for <MonoValue value={conflict.file} />. This
+                    leaves the file on disk unchanged.
                   </p>
                 ),
                 confirmLabel: "Discard",

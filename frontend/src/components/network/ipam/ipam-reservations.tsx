@@ -22,6 +22,7 @@ import {
   type IPAMReservation,
 } from "@/lib/network/ipam"
 import { useNetworkColumns } from "@/components/network/use-network-columns"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const OWNER_PRODUCT: Partial<Record<IPAMOwner, string>> = {
   docker_network: "docker",
@@ -144,11 +145,7 @@ export function IPAMReservations({
                       className="size-9 max-sm:size-8 [&_img]:size-5 [&_svg]:size-4"
                     />
                   }
-                  title={
-                    <span className="font-id wrap-anywhere @max-xl/choice:text-hint">
-                      {row.prefix}
-                    </span>
-                  }
+                  title={<MonoValue value={row.prefix} className="@max-xl/choice:text-hint" />}
                   wrapTitle
                   verb={link ? `Open ${creates} creation for ${row.resource}` : row.prefix}
                   href={link}
@@ -257,7 +254,7 @@ export function IPAMCoverageTable({
               key={i}
               className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-4 gap-y-1 py-2 text-body @xl/sources:min-h-10 @xl/sources:grid-cols-[8rem_7rem_minmax(0,1fr)]"
             >
-              <span className="font-id wrap-anywhere">{row.source}</span>
+              <MonoValue value={row.source} />
               <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />
               <span className="min-w-0 wrap-anywhere text-muted-foreground @max-xl/sources:col-span-full @max-xl/sources:text-hint">
                 {row.detail}

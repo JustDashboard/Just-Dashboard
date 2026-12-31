@@ -470,7 +470,7 @@ function FilterForm({
               placeholder={placeholderFor(column)}
               spellCheck={false}
               autoComplete="off"
-              className="font-id sm:h-8 sm:text-xs"
+              className="font-id sm:h-8"
               onChange={(event) => setOne(event.target.value)}
               onKeyDown={onEnter}
             />
@@ -487,7 +487,7 @@ function FilterForm({
               placeholder="From"
               spellCheck={false}
               autoComplete="off"
-              className="font-id sm:h-8 sm:text-xs"
+              className="font-id sm:h-8"
               onChange={(event) => setOne(event.target.value)}
               onKeyDown={onEnter}
             />
@@ -497,7 +497,7 @@ function FilterForm({
               placeholder="To"
               spellCheck={false}
               autoComplete="off"
-              className="font-id sm:h-8 sm:text-xs"
+              className="font-id sm:h-8"
               onChange={(event) => setTwo(event.target.value)}
               onKeyDown={onEnter}
             />

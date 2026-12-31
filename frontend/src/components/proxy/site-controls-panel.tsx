@@ -22,6 +22,7 @@ import {
   validPath,
 } from "@/components/proxy/site-controls"
 import { controlHue, controlState } from "@/components/proxy/site-overview"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A site's request limits, caching and HTTP versions — its service policy —
@@ -114,14 +115,17 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                 </p>
                 {control.paths?.map((p) => (
                   <p key={p} className="font-id text-hint wrap-anywhere text-muted-foreground">
-                    {p}
+                    <MonoValue value={p} />
                   </p>
                 ))}
                 {check && (
                   <div className="space-y-0.5">
                     <p className="text-body break-words">{check.detail}</p>
                     {check.evidence?.map((line) => (
-                      <p key={line} className="font-mono text-hint break-all text-muted-foreground">
+                      <p
+                        key={line}
+                        className="font-mono text-hint wrap-anywhere text-muted-foreground"
+                      >
                         {line}
                       </p>
                     ))}

@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/input-group"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { CopyButton } from "@/components/copy"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Where a deployment's names are changed, in the environment that carries this one. */
 export function domainsHref(use: AppDomainUse) {
@@ -190,8 +191,8 @@ function Offered({
       <p role="status" className="flex max-w-3xl min-w-0 items-start gap-2 text-body">
         <StatusDot tone="notice" live className="mt-1.5" />
         <span className="min-w-0 text-muted-foreground">
-          Claiming <span className="font-id wrap-anywhere text-foreground">{offer.hostname}</span>,
-          the address chosen when this server&apos;s link was approved…
+          Claiming <MonoValue value={offer.hostname} className="text-foreground" />, the address
+          chosen when this server&apos;s link was approved…
         </span>
       </p>
     )

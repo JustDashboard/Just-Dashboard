@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { reloadToast } from "@/components/proxy/load-proof"
 import { sitePath } from "@/components/proxy/site-verbs"
 import { certificateFileHref } from "@/components/proxy/certificate-paths"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const STATE: Record<TLSOrigin["state"], { verdict: Verdict; label: string }> = {
   current: { verdict: "ok", label: "Serving the current file" },
@@ -66,7 +67,7 @@ export function TLSServedBy({
                 href={sitePath(origin.site)}
                 className="font-id wrap-anywhere underline-offset-4 hover:underline"
               >
-                {origin.site}
+                <MonoValue value={origin.site} />
               </Link>
             ) : (
               "none"
@@ -144,7 +145,7 @@ function CertificateFact({ label, cert }: { label: string; cert: Certificate }) 
         href={certificateFileHref(cert)}
         className="font-id wrap-anywhere underline-offset-4 hover:underline"
       >
-        {cert.path}
+        <MonoValue value={cert.path} />
       </Link>
       {!cert.error && (
         <span className="block text-muted-foreground">

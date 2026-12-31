@@ -320,7 +320,7 @@ export function RequestInspector({
             {bracket && <span className="text-right">{bracket}</span>}
           </p>
           <p
-            className="font-id text-xs leading-5 break-all"
+            className="font-id text-xs leading-5 wrap-anywhere"
             title={`${entry.method} ${requestURI(entry)}`}
           >
             <MethodWord method={entry.method} className="mr-2" />
@@ -395,7 +395,7 @@ export function RequestInspector({
             </div>
           )}
           {entry.userAgent && (
-            <p className="font-id text-hint leading-4 break-all text-muted-foreground">
+            <p className="font-id text-hint leading-4 wrap-anywhere text-muted-foreground">
               {entry.userAgent}
             </p>
           )}

@@ -21,6 +21,7 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/use-now"
 import { activeNow, factorLabel } from "@/components/account/access"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function useSessions() {
   return usePoll((signal) => get<SessionInfo[]>("/account/sessions", undefined, signal), 20000)
@@ -137,11 +138,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                     <span className="flex min-w-0 basis-full items-center justify-between gap-3 text-hint text-muted-foreground @max-3xs/sessions:flex-col @max-3xs/sessions:items-start @max-3xs/sessions:gap-1 @max-3xs/sessions:[&>.inline-flex]:flex-wrap">
                       <NetworkFact
                         ip={session.ip}
-                        address={
-                          <span className="min-w-0 font-id wrap-anywhere text-faint">
-                            {session.ip}
-                          </span>
-                        }
+                        address={<MonoValue value={session.ip} className="min-w-0 text-faint" />}
                       />
                       <span className="shrink-0">{seen}</span>
                     </span>

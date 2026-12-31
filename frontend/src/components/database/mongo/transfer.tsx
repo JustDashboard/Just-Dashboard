@@ -207,7 +207,7 @@ export function ExportDialog({
               onChange={setScope}
             />
             {scope === "query" && request.draft && (
-              <Well className="mt-2 max-h-24 text-hint leading-relaxed break-all whitespace-pre-wrap">
+              <Well className="mt-2 max-h-24 text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap">
                 {draftLabel(request.draft)}
               </Well>
             )}

@@ -72,6 +72,7 @@ import { useQuerySelection } from "@/hooks/use-query-selection"
 import { PaneBack } from "@/components/phone-panes"
 import { useBelow } from "@/lib/breakpoints"
 import { rangeSelection } from "@/components/workspace/selection"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -670,8 +671,8 @@ function RunInspector({
             </Detail>
           </DetailList>
           {verification.applicationImage && (
-            <p className="font-id text-hint break-all text-muted-foreground">
-              {verification.applicationImage}
+            <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+              <MonoValue value={verification.applicationImage} />
             </p>
           )}
         </div>
@@ -722,7 +723,7 @@ function RunOrigin({ run }: { run: BackupRun }) {
       </Detail>
       <Detail label="Read from">
         {run.localCopy ? (
-          <span className="font-id break-all">{run.localCopy}, else the destination</span>
+          <span className="font-id wrap-anywhere">{run.localCopy}, else the destination</span>
         ) : (
           "the destination, on every restore"
         )}
@@ -1016,8 +1017,7 @@ function RestoreFilesDialog({
       ) : (
         <p>
           Unpacks {paths.length > 0 ? `${paths.length} selected entries` : "the archive"} into{" "}
-          <span className="font-id wrap-anywhere">{destination.trim()}</span>, overwriting files
-          that already exist there.
+          <MonoValue value={destination.trim()} />, overwriting files that already exist there.
         </p>
       ),
       action: async (confirmation) => {

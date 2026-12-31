@@ -26,6 +26,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 import { ClockRewind, Trash, Warning } from "@/components/icons"
 import { accessLosses, planOperations, type StagedChange } from "./firewall-reading"
 import { ruleWords } from "./firewall-words"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const OUTCOME_TONE: Record<FirewallRuleEvent["outcome"], DotTone> = {
   applied: "running",
@@ -363,9 +364,7 @@ export function FirewallPlanTray({
                 <Tag tone={change.op === "delete" ? "danger" : "success"}>
                   {change.op === "delete" ? "remove" : "add"}
                 </Tag>
-                <span className="min-w-0 flex-1 font-id text-body wrap-anywhere">
-                  {change.label}
-                </span>
+                <MonoValue value={change.label} className="min-w-0 flex-1 text-body" />
                 <IconAction
                   size="icon-xs"
                   variant="ghost"

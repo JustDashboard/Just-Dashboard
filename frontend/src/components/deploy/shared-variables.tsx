@@ -46,6 +46,7 @@ import {
   waitingReaders,
   type SharedScope,
 } from "@/components/deploy/shared-variables-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Shared variables: a value defined once and read by any environment whose
@@ -200,7 +201,7 @@ export function SharedVariables({
       workingLabel: "Removing variable…",
       subject: {
         mark: <VariableMark variable={variable} product={variableProduct(variable.name)} />,
-        name: <span className="font-id wrap-anywhere whitespace-normal">{variable.name}</span>,
+        name: <MonoValue value={variable.name} className="whitespace-normal" />,
         facts: (
           <FormFact label="Type">
             {variable.sensitivity === "secret" ? "Secret" : "Config"}
@@ -401,7 +402,7 @@ export function SharedVariables({
             {draft.editing ? (
               <div className="space-y-1">
                 <p className="font-id text-body wrap-anywhere">
-                  {sharedReference(scope.kind, name)}
+                  <MonoValue value={sharedReference(scope.kind, name)} />
                 </p>
                 {existing && (
                   <FormFacts>
@@ -432,9 +433,11 @@ export function SharedVariables({
                       This name is in use. Saving replaces its value and type.
                     </span>
                   ) : name && !nameProblem ? (
-                    <span key="read-as" className="block font-id wrap-anywhere">
-                      {sharedReference(scope.kind, name)}
-                    </span>
+                    <MonoValue
+                      key="read-as"
+                      value={sharedReference(scope.kind, name)}
+                      className="block"
+                    />
                   ) : undefined
                 }
               >
@@ -556,9 +559,11 @@ function SharedRow({
       onSelect={onEdit}
       leading={wide ? mark : <SharedReaders variable={variable} changed={changed} mark={mark} />}
       title={
-        <span className="block font-id wrap-anywhere whitespace-normal" title={variable.name}>
-          {variable.name}
-        </span>
+        <MonoValue
+          title={variable.name}
+          value={variable.name}
+          className="block whitespace-normal"
+        />
       }
       columns={wide}
       className={wide ? "min-h-11 py-1.5" : "gap-1.5 px-1.5 py-1"}

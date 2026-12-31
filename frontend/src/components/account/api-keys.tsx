@@ -291,7 +291,7 @@ function CallExample() {
         }
       />
       <PanelBody>
-        <Well className="break-all">
+        <Well className="wrap-anywhere">
           <ShellWords command={curlExample(origin)} />
         </Well>
       </PanelBody>
@@ -994,7 +994,7 @@ function KeyDialog({
                 <CopyButton label="Copy command" text={curlExample(origin, secret, scope)} />
               }
             >
-              <Well className="break-all">{curlExample(origin, secret, scope)}</Well>
+              <Well className="wrap-anywhere">{curlExample(origin, secret, scope)}</Well>
             </Field>
             {deploying && <CliDownload />}
           </div>

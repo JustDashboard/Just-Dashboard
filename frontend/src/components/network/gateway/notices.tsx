@@ -20,6 +20,7 @@ import {
   entryState,
 } from "@/components/network/gateway/evidence"
 import { FlowSummary } from "@/components/network/gateway/impacts"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What the gateway says before anything is pressed: that this host's firewall
@@ -264,7 +265,9 @@ export function EntryEvidence({
         // A press in here is not a press on the row the word sits in.
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="font-id text-body font-medium wrap-anywhere">{name}</p>
+        <p className="font-id text-body font-medium wrap-anywhere">
+          <MonoValue value={name} />
+        </p>
         {readiness ? (
           <div className="space-y-1 text-hint">
             <p className="text-muted-foreground">{readiness.reason}</p>

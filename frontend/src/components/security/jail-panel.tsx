@@ -45,6 +45,7 @@ import { Input } from "@/components/ui/input"
 import { Field, FieldRow, FormSection } from "@/components/form"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** A jail's own page. */
 export const jailHref = (name: string) => `/security/intrusion/jails/${encodeURIComponent(name)}`
@@ -407,7 +408,7 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
             // they stand one above the other (below `2xl`); an action's name
             // longer than it wraps (iptables-multiport at its hyphen) rather
             // than losing the part that tells actions apart.
-            label={<span className="block font-id break-words">{action.name}</span>}
+            label={<MonoValue value={action.name} className="block" />}
           >
             {/* The verdict is never cut: where the words do not fit beside it
               they take a line of their own under it. */}

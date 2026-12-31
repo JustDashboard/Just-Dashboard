@@ -1235,7 +1235,7 @@ export function WebhookSheet({
                       placeholder="owner/repository"
                       value={draft.repository}
                       onChange={(event) => patch({ repository: event.target.value })}
-                      className="font-id sm:text-xs"
+                      className="font-id"
                       spellCheck={false}
                       autoComplete="off"
                     />
@@ -1251,7 +1251,7 @@ export function WebhookSheet({
                       placeholder="main"
                       value={draft.branch}
                       onChange={(event) => patch({ branch: event.target.value })}
-                      className="font-id sm:text-xs"
+                      className="font-id"
                       spellCheck={false}
                       autoComplete="off"
                     />
@@ -1327,7 +1327,7 @@ export function WebhookSheet({
                         placeholder="pr-{number}.example.com"
                         value={draft.previewDomain}
                         onChange={(event) => patch({ previewDomain: event.target.value })}
-                        className="font-id sm:text-xs"
+                        className="font-id"
                         spellCheck={false}
                         autoComplete="off"
                       />

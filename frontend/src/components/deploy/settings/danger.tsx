@@ -704,7 +704,7 @@ function RemovalRow() {
       description: (
         <>
           <p>Only this exact managed {humanize(target.kind).toLowerCase()} is removed.</p>
-          <Well className="break-all">{target.resourceId}</Well>
+          <Well className="wrap-anywhere">{target.resourceId}</Well>
           {target.data && (
             <FormNote tone="danger">It holds persistent data, which goes with it.</FormNote>
           )}

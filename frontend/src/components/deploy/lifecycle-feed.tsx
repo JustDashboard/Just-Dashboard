@@ -207,7 +207,7 @@ export function LifecycleFeed({
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Filter — exited, unhealthy, a name"
             aria-label="Filter container events"
-            className="font-id placeholder:font-sans sm:text-xs"
+            className="font-id placeholder:font-sans"
           />
         </InputGroup>
 

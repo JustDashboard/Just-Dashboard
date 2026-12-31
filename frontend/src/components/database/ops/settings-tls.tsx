@@ -401,7 +401,7 @@ function TlsFacts({
       </Detail>
       {tls?.enabled && (
         <>
-          <Detail label="Names" className="font-id wrap-anywhere">
+          <Detail label="Names" mono className="wrap-anywhere">
             {namesLine(tls.names)}
           </Detail>
           {tls.authority && (

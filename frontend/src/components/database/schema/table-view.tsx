@@ -106,6 +106,7 @@ import type {
   SchemaObject,
 } from "@/components/database/schema/types"
 import { useDestroy } from "@/components/database/schema/use-destroy"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Form =
   | { type: "add-column" }
@@ -1014,7 +1015,7 @@ function Indexes({
             <li key={index.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-id text-body font-medium break-all">{index.name}</span>
+                  <MonoValue value={index.name} className="text-body font-medium" />
                   {kind(index)}
                 </div>
                 <p className="font-mono text-xs break-words" title={index.definition}>
@@ -1279,7 +1280,7 @@ function Keys({
             <li key={entry.id} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-id text-body font-medium break-all">{entry.name}</span>
+                  <span className="font-id text-body font-medium wrap-anywhere">{entry.name}</span>
                   {entry.kind}
                 </div>
                 <div className="font-mono text-xs break-words" title={entry.title}>

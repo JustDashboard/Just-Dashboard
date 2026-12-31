@@ -58,6 +58,7 @@ import {
   type DbUpgradeReport,
 } from "@/components/database/ops/settings-version-model"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The server's release, and moving it to a newer one.
@@ -402,7 +403,7 @@ function ContainerLink({ name }: { name: string }) {
       href={`/docker/containers/${encodeURIComponent(name)}`}
       className="inline-block max-w-full align-bottom font-id wrap-anywhere"
     >
-      {name}
+      <MonoValue value={name} />
     </TextLink>
   )
 }
@@ -474,7 +475,7 @@ function VersionFacts({
                 <span>
                   {" · "}
                   {gone ? (
-                    <span className="font-id wrap-anywhere">{kept.previous}</span>
+                    <MonoValue value={kept.previous} />
                   ) : (
                     <ContainerLink name={kept.previous} />
                   )}
@@ -719,7 +720,7 @@ function CheckReport({ report }: { report: DbUpgradeReport }) {
               </p>
               {check.items && check.items.length > 0 && (
                 <p className="font-id text-hint leading-relaxed wrap-anywhere text-muted-foreground">
-                  {check.items.join(" · ")}
+                  <MonoValue value={check.items.join(" · ")} />
                 </p>
               )}
             </div>
@@ -779,7 +780,7 @@ function KeptSection({
             {" "}
             The safety dump is{" "}
             <TextLink href={href("backups")} className="font-id wrap-anywhere">
-              {record.safetyDump}
+              <MonoValue value={record.safetyDump} />
             </TextLink>
             .
           </>

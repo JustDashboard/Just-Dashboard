@@ -47,6 +47,7 @@ import {
 import { BlueprintField, useSuggestedDomain } from "./blueprint-field"
 import { templateDraftSource, templateInputErrors } from "./template-inputs"
 import { useSourceInspection } from "./use-source-inspection"
+import { MonoValue } from "@/components/wire/mono-value"
 
 function asError(error: unknown) {
   return error instanceof Error ? error : new Error(String(error))
@@ -301,7 +302,9 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
                   >
                     <p className="font-medium text-foreground">{service.title}</p>
                     <p>{service.purpose}</p>
-                    <p className="font-id break-all">{service.image}</p>
+                    <p className="font-id wrap-anywhere">
+                      <MonoValue value={service.image} />
+                    </p>
                   </li>
                 ))}
               </ul>
@@ -471,7 +474,7 @@ function AddressPreview({
         {addresses.map((address) => (
           <li key={address.service} className="min-w-0 space-y-0.5 py-2 text-hint">
             <span className="block text-muted-foreground">{address.title}</span>
-            <span className="block font-id break-all text-foreground">{address.hostname}</span>
+            <MonoValue value={address.hostname} className="block text-foreground" />
           </li>
         ))}
       </ul>

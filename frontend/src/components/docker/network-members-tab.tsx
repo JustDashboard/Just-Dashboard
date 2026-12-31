@@ -37,6 +37,7 @@ import {
   resolvesNames,
   type MemberReading,
 } from "@/components/docker/networks"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Who is on a network, as a list that is the pane: a strip with a filter and
@@ -482,7 +483,7 @@ function AlsoOn({ member }: { member: MemberReading }) {
                   href={networkHref(name)}
                   className="flex items-center rounded-lg px-2 py-1.5 font-id text-hint wrap-anywhere focus-ring hover:bg-row-hover pointer-coarse:min-h-11"
                 >
-                  {name}
+                  <MonoValue value={name} />
                 </Link>
               </li>
             ))}

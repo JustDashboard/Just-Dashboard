@@ -352,7 +352,7 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
   const who = entry.appName || entry.user
   return (
     <div className="space-y-2 text-xs">
-      <Well className="max-h-48 overflow-auto text-hint leading-relaxed break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
+      <Well className="max-h-48 overflow-auto text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
         {entry.command}
         {entry.commandTruncated ? "…" : ""}
       </Well>

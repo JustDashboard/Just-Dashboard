@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const CHAIN_VERDICT: Record<ChainVerdict, { label: string; verdict: Verdict }> = {
   complete: { label: "Complete", verdict: "ok" },
@@ -345,7 +346,9 @@ export function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: ()
           Until the certificate expires, and nothing here can take a copy back: revoke the
           certificate if one leaks. The export is recorded in the audit log.
         </Notice>
-        <p className="font-id text-hint wrap-anywhere">{cert.path}</p>
+        <p className="font-id text-hint wrap-anywhere">
+          <MonoValue value={cert.path} />
+        </p>
         <Field label="Format">
           <Segments
             label="Format"

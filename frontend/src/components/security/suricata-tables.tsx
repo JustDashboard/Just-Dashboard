@@ -301,7 +301,7 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
         </span>
       </div>
       <Well className="max-h-48 in-[[data-screen-content]]:max-h-none">
-        <pre className="break-all whitespace-pre-wrap">{rule.text}</pre>
+        <pre className="wrap-anywhere whitespace-pre-wrap">{rule.text}</pre>
       </Well>
       <span className="font-id text-hint wrap-anywhere text-muted-foreground select-text">
         {rule.file}:{rule.line}

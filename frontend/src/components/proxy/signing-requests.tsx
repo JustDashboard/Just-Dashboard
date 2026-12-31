@@ -13,6 +13,7 @@ import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { CompleteRequestDialog, SigningRequestView } from "@/components/proxy/csr-dialog"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The signing requests still waiting for an authority's certificate: what the
@@ -153,7 +154,7 @@ function SigningRequestList({
                     {request.name}
                   </p>
                   <p className="font-id text-hint wrap-anywhere text-muted-foreground">
-                    {request.domains.join(", ")}
+                    <MonoValue value={request.domains.join(", ")} />
                   </p>
                 </div>
                 {more.length > 0 && (

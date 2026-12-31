@@ -46,6 +46,7 @@ import {
 } from "@/components/network/connections/model"
 import { RecordedHistory } from "@/components/network/connections/recorded"
 import { portDestination, PortLinks } from "@/components/network/connections/rows"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const endpoint = (addr: string, port: number) =>
   addr.includes(":") ? `[${addr}]:${port}` : `${addr}:${port}`
@@ -597,8 +598,7 @@ export function AddressPast({
       empty={
         rows.length ? undefined : (
           <>
-            Socket history kept nothing of <span className="font-id wrap-anywhere">{address}</span>{" "}
-            in this hour.
+            Socket history kept nothing of <MonoValue value={address} /> in this hour.
           </>
         )
       }

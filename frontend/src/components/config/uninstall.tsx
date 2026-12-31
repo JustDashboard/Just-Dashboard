@@ -439,7 +439,7 @@ function FootprintList({ footprint }: { footprint: DeploymentFootprint }) {
           <div key={label}>
             <p className="font-sans text-muted-foreground">{label}</p>
             {names.map((name) => (
-              <p key={name} className="break-all">
+              <p key={name} className="wrap-anywhere">
                 {name}
               </p>
             ))}
@@ -540,7 +540,7 @@ function Outcome({ run, live, gone }: { run: UninstallRun; live: boolean; gone: 
           The page lost the dashboard, which is what stopping it does. The rest finishes on the
           server within a minute, where nothing here can watch it.
         </RunNote>
-        <Well className="space-y-1 text-hint break-all">
+        <Well className="space-y-1 text-hint wrap-anywhere">
           <p className="font-sans text-muted-foreground"># follow it to the end</p>
           <p>sudo tail -f {DURABLE_LOG}</p>
           {run.mode === "keep" ? (

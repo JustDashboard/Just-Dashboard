@@ -389,7 +389,10 @@ function PromotionReview({
 
       <section aria-label="Image" className="space-y-1.5">
         <p className="eyebrow">Image</p>
-        <p data-slot="promotion-image" className="font-mono text-hint break-all text-foreground">
+        <p
+          data-slot="promotion-image"
+          className="font-mono text-hint wrap-anywhere text-foreground"
+        >
           {reading.source.imageId || reading.source.imageDigest}
         </p>
         <p className="text-hint text-muted-foreground">
@@ -435,7 +438,7 @@ function PromotionReview({
                     <dt className="truncate text-muted-foreground first-letter:uppercase">
                       {field.field}
                     </dt>
-                    <dd className="min-w-0 font-id break-all">
+                    <dd className="min-w-0 font-id wrap-anywhere">
                       <span className="text-muted-foreground">{ends.source} </span>
                       {field.from || "none"}
                       <span className="text-muted-foreground"> · {ends.target} </span>

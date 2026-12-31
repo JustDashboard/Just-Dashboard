@@ -9,6 +9,7 @@ import { siteTitle } from "@/components/proxy/site-details"
 import { reloadFailure, reloadOutput } from "@/components/proxy/site-outcome"
 import { reloadOutcome, type ReloadOutcome } from "@/components/proxy/site-serving"
 import { retireRoute, routeRetirement, sitePath } from "@/components/proxy/site-verbs"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a change that landed says when nginx did not reload: `notRunning` when
@@ -199,7 +200,9 @@ export function useSiteChanges({
             {displaced ? (
               <b>{displaced.name}</b>
             ) : (
-              <code className="font-id wrap-anywhere">{vhost.linkTarget}</code>
+              <code className="font-id wrap-anywhere">
+                <MonoValue value={vhost.linkTarget} />
+              </code>
             )}{" "}
             now. Enabling points it at this site&apos;s file, and{" "}
             {displaced ? (

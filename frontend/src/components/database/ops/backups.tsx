@@ -71,6 +71,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Stale } from "@/components/database/kit/read"
 import { Detail, DetailList } from "@/components/detail-list"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Allow for the filename's suffix beside a safety tag and two touch controls. */
 const TABLE_FROM = 44
@@ -740,7 +741,9 @@ function DumpName({ file, bare }: { file: DbBackupFile; bare?: boolean }) {
           {tail && <span className="shrink-0">{tail}</span>}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80 space-y-2 p-3 text-xs">
-          <p className="font-id break-all">{file.file}</p>
+          <p className="font-id wrap-anywhere">
+            <MonoValue value={file.file} />
+          </p>
           <DetailList>
             <Detail label="Taken">
               {timestamp(file.takenAt)}

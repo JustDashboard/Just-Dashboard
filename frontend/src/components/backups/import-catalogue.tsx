@@ -19,6 +19,7 @@ import {
   type CatalogueArchive,
   type ImportSelection,
 } from "@/components/backups/import-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The catalogue: who took the archives, which job, and each archive with where it stands. */
 export function CatalogueView({
@@ -41,7 +42,9 @@ export function CatalogueView({
   return (
     <div className="space-y-5" data-testid="backup-catalogue">
       <div className="space-y-1">
-        <p className="font-id text-body break-all">{catalogue.destination}</p>
+        <p className="font-id text-body wrap-anywhere">
+          <MonoValue value={catalogue.destination} />
+        </p>
         <p className="numeric text-hint text-muted-foreground">
           {catalogue.archives === 0
             ? "No archives another server wrote"

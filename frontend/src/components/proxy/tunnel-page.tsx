@@ -51,6 +51,7 @@ import {
   tunnelHealth,
   tunnelNameProblem,
 } from "@/components/proxy/tunnel-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Cloudflare Tunnel as this host's ingress (`backend/internal/cftunnel`).
@@ -344,7 +345,7 @@ function Connected({
               Add each as a public hostname of the tunnel, with a proxied CNAME to{" "}
               <span className="font-id text-foreground">{cnameTarget(tunnelId)}</span>.
             </p>
-            <Well className="py-2 break-all whitespace-pre-wrap">
+            <Well className="py-2 wrap-anywhere whitespace-pre-wrap">
               {status.routes
                 .map((rule) => `${rule.hostname ?? "(anything else)"}  →  ${rule.service}`)
                 .join("\n")}
@@ -518,7 +519,7 @@ function Setup({
         <p className="text-body text-muted-foreground">
           Cloudflare terminates HTTPS and forwards requests to{" "}
           {status.origin ? (
-            <span className="font-id wrap-anywhere text-foreground">{status.origin.service}</span>
+            <MonoValue value={status.origin.service} className="text-foreground" />
           ) : (
             "this server’s proxy"
           )}{" "}

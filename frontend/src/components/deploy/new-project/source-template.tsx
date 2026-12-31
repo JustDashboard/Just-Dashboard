@@ -39,6 +39,7 @@ import { useSourceInspection } from "./use-source-inspection"
 import { BlueprintField, useSuggestedDomain } from "./blueprint-field"
 import { templateDraftSource, templateInputErrors } from "./template-inputs"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a template is *for*, which is how somebody looking for one thinks.
@@ -833,9 +834,10 @@ function StackServices({ services }: { services: BlueprintService[] }) {
                 <span className="block text-hint leading-relaxed text-muted-foreground">
                   {service.purpose}
                 </span>
-                <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-                  {service.image.reference}
-                </span>
+                <MonoValue
+                  value={service.image.reference}
+                  className="block text-hint text-muted-foreground"
+                />
               </span>
             </li>
           )
@@ -1062,7 +1064,7 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
             ).map(([label, values]) => (
               <div key={label} className="contents">
                 <dt className="text-muted-foreground">{label}</dt>
-                <dd className="min-w-0 break-all">
+                <dd className="min-w-0 wrap-anywhere">
                   {values.length === 0 ? "None found" : values.join(", ")}
                 </dd>
               </div>
@@ -1073,7 +1075,7 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
               <p className="text-muted-foreground">How it was identified</p>
               <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
                 {preview.evidence.map((item) => (
-                  <li key={item.path + item.reason} className="break-all">
+                  <li key={item.path + item.reason} className="wrap-anywhere">
                     <span className="font-id">{item.path}</span> — {item.reason}
                   </li>
                 ))}

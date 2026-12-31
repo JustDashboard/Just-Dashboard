@@ -17,6 +17,7 @@ import { pinStyle, Tick } from "./grid-row"
 import type { OrderedColumn } from "./layout"
 import { sortState } from "./sort"
 import type { GridColumn, GridSort } from "./types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The header row: what each column is called, what it holds, and how the grid
@@ -73,7 +74,9 @@ function ColumnFacts({ column }: { column: GridColumn }) {
           {facts.map(([label, value]) => (
             <div key={label} className="contents">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 font-id break-words">{value}</dd>
+              <dd className="min-w-0 font-id break-words">
+                <MonoValue value={value} />
+              </dd>
             </div>
           ))}
         </dl>

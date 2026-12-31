@@ -512,7 +512,7 @@ function CommandBlock({
       }
     >
       {row.cmdline && (
-        <Well className="max-h-40 text-xs leading-relaxed break-all whitespace-pre-wrap">
+        <Well className="max-h-40 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
           <ShellWords command={row.cmdline} />
         </Well>
       )}
@@ -522,13 +522,13 @@ function CommandBlock({
             {plural(argv.length - 1, "argument")} after the program
           </Detail>
         )}
-        <Detail label="Executable" className="font-id break-all">
+        <Detail label="Executable" mono className="wrap-anywhere">
           {row.exe || inspect?.exe || "Not readable"}
           {inspect?.exeDeleted && (
             <span className="ml-2 font-sans text-warning">replaced on disk since it started</span>
           )}
         </Detail>
-        <Detail label="Working directory" className="font-id break-all">
+        <Detail label="Working directory" mono className="wrap-anywhere">
           {row.cwd ? (
             <Link href={`/files?path=${encodeURIComponent(row.cwd)}`} className="hover:underline">
               {row.cwd}
@@ -538,7 +538,7 @@ function CommandBlock({
           )}
         </Detail>
         {root && root !== "/" && (
-          <Detail label="Root directory" className="font-id break-all">
+          <Detail label="Root directory" mono className="wrap-anywhere">
             {root}{" "}
             <span className="font-sans text-muted-foreground">· a chroot or a container</span>
           </Detail>
@@ -628,7 +628,7 @@ function WhoItRunsAs({
           </Detail>
         )}
         {inspect?.cgroup.path && (
-          <Detail label="Control group" className="font-id break-all">
+          <Detail label="Control group" mono>
             {inspect.cgroup.path}
           </Detail>
         )}

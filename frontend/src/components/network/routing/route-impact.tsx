@@ -6,6 +6,7 @@ import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Warning } from "@/components/icons"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const KIND_WORD: Record<string, string> = {
   client: "your connection",
@@ -71,7 +72,7 @@ function ImpactRow({ item, unknown }: { item: NetworkImpactItem; unknown: boolea
           <Tag tone={item.kind === "client" ? "danger" : "default"}>
             {KIND_WORD[item.kind] ?? item.kind}
           </Tag>
-          <span className="font-id text-body wrap-anywhere">{item.address}</span>
+          <MonoValue value={item.address} className="text-body" />
         </span>
         <span className="mt-0.5 block text-hint text-muted-foreground">{item.name}</span>
       </div>

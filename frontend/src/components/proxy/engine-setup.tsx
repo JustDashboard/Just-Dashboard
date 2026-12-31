@@ -115,7 +115,7 @@ export function EngineSetup({
               : "Install nginx"}
         </Button>
         {manager && (
-          <code className="min-w-0 font-mono text-hint break-all text-muted-foreground">
+          <code className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
             {manager} install {packages.join(" ")}
           </code>
         )}

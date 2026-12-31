@@ -17,6 +17,7 @@ import { runTarget, runTool } from "@/lib/network/runs-view"
 import { cn } from "@/lib/utils"
 import { PathReport } from "./path-report"
 import { ProbeEvidence } from "./tools/probe-evidence"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A saved run's views, for its page (`run-page.tsx`). It was one inspector
@@ -162,7 +163,7 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
           <DetailList aria-label="Run facts">
             <Detail label="Diagnostic">{runTool(run)}</Detail>
             <Detail label="Target">
-              <span className="font-id wrap-anywhere">{runTarget(run)}</span>
+              <MonoValue value={runTarget(run)} />
             </Detail>
             <Detail label="Vantage">
               {run.scope.vantage === "dashboard_host" ? "This server" : run.scope.vantage}
@@ -207,7 +208,7 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
               </Detail>
             )}
             <Detail label="Run">
-              <span className="font-id wrap-anywhere">{run.id}</span>
+              <MonoValue value={run.id} />
             </Detail>
             {run.rerunOf && (
               <Detail label="Rerun of">
@@ -215,7 +216,7 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
                   href={`/network/runs/${encodeURIComponent(run.rerunOf)}`}
                   className="font-id wrap-anywhere underline-offset-4 hover:underline"
                 >
-                  {run.rerunOf}
+                  <MonoValue value={run.rerunOf} />
                 </Link>
               </Detail>
             )}

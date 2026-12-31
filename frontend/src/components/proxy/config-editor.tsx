@@ -117,6 +117,18 @@ function useReviewSaveKey(shown: boolean, save: () => void) {
   }, [shown])
 }
 
+/** The file being edited, with its copy. A long path scrolls rather than push the editor down. */
+function FilePath({ path }: { path: string }) {
+  return (
+    <CopyValue
+      className="max-h-[15dvh] overflow-y-auto text-muted-foreground [&_code]:text-hint"
+      wrap="anywhere"
+      value={path}
+      label="Copy file path"
+    />
+  )
+}
+
 /**
  * Saving is two steps. Save only and Save and reload show what the save
  * changes, as a diff against the file as it was read, and the same command
@@ -494,11 +506,7 @@ function ConfigEditorBody({
         actions={
           open && (
             <>
-              <CopyValue
-                className="max-h-[15dvh] overflow-y-auto text-muted-foreground [&_code]:font-id"
-                value={path}
-                label="Copy file path"
-              />
+              <FilePath path={path} />
               {actions?.(busy !== undefined)}
             </>
           )

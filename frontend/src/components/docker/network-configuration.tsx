@@ -30,6 +30,7 @@ import {
   readNetworkSettings,
   type NetworkFact,
 } from "@/components/docker/network-settings"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The compose network's lines as Settings shows them: cut, and masked unless revealed. */
 type ComposeBlock = { path: string; start: number; lines: string[] }
@@ -246,7 +247,7 @@ function NetworkSettings({
           <ConfigurationGroup className="py-4">
             <ul aria-label="Labels" className="flex flex-col gap-1 font-id text-xs leading-relaxed">
               {read.labels.map(([name, value]) => (
-                <li key={name} className="break-all">
+                <li key={name} className="wrap-anywhere">
                   <span className={CODE.key}>{name}</span>
                   <span className={CODE.punct}>=</span>
                   <span className={CODE.string}>{value}</span>
@@ -285,13 +286,7 @@ function Facts({
             <Detail
               key={fact.label}
               label={
-                fact.rawLabel ? (
-                  <span className="font-id break-all" title={fact.label}>
-                    {fact.label}
-                  </span>
-                ) : (
-                  fact.label
-                )
+                fact.rawLabel ? <MonoValue title={fact.label} value={fact.label} /> : fact.label
               }
               mono={fact.mono}
               className="group wrap-anywhere"

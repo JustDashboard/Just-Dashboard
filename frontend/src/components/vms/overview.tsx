@@ -30,8 +30,6 @@ type Details = { machine: VMMachine; controls: VMControls }
 // cannot fit beside it, the whole value moves to the next line.
 const VALUE_ROW =
   "flex-wrap gap-y-1.5 [&>span:first-child]:flex-auto [&>span:last-child]:max-w-full [&>span:last-child]:text-body"
-// A name or an address, in the size and face of the plain values round it.
-const VALUE = "[&_code]:font-id [&_code]:text-body"
 
 export function MachineOverview({ machine, controls }: Details) {
   const [editing, setEditing] = useState(false)
@@ -128,7 +126,7 @@ export function MachineOverview({ machine, controls }: Details) {
                 className={VALUE_ROW}
                 title="Project"
                 trailing={
-                  <CopyValue value={machine.project} label="Copy project name" className={VALUE} />
+                  <CopyValue value={machine.project} label="Copy project name" wrap="anywhere" />
                 }
               />
             )}
@@ -136,7 +134,7 @@ export function MachineOverview({ machine, controls }: Details) {
               <Row
                 className={VALUE_ROW}
                 title="Machine ID"
-                trailing={<CopyValue value={machineID} label="Copy machine ID" className={VALUE} />}
+                trailing={<CopyValue value={machineID} label="Copy machine ID" wrap="anywhere" />}
               />
             )}
             <BootPolicy machine={machine} controls={controls} />
@@ -176,7 +174,7 @@ export function MachineOverview({ machine, controls }: Details) {
                       <CopyValue
                         value={network.mac}
                         label={`Copy MAC address of ${network.name}`}
-                        className={VALUE}
+                        wrap="anywhere"
                       />
                     )
                   }
@@ -192,7 +190,7 @@ export function MachineOverview({ machine, controls }: Details) {
                     subtitle={network?.name}
                     mono
                     trailing={
-                      <CopyValue value={address} label={`Copy ${address}`} className={VALUE} />
+                      <CopyValue value={address} label={`Copy ${address}`} wrap="anywhere" />
                     }
                   />
                 )

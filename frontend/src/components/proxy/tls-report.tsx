@@ -103,6 +103,7 @@ import { DeepScanSection } from "@/components/proxy/tls-ciphers"
 import { ScanHistoryPanel, useScanHistory } from "@/components/proxy/tls-history"
 import { Ago } from "@/components/ago"
 import { saveText } from "@/lib/download"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a visitor actually gets, graded.
@@ -446,7 +447,7 @@ function TLSReport() {
                 aria-invalid={fieldError ? true : undefined}
                 autoComplete="off"
                 inputMode="numeric"
-                className="w-18 flex-none pl-1.5 font-id sm:text-xs @max-3xs/scan:w-full"
+                className="w-18 flex-none pl-1.5 font-id @max-3xs/scan:w-full"
               />
             </InputGroup>
             <Button
@@ -1311,9 +1312,7 @@ function RevocationFact({ scan }: { scan: TLSScan }) {
         {via && `, by ${via}`}
       </span>
       {revocation.source && (
-        <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-          {revocation.source}
-        </span>
+        <MonoValue value={revocation.source} className="block text-hint text-muted-foreground" />
       )}
       {revocation.nextUpdate && (
         <span className="block text-muted-foreground">
@@ -1347,7 +1346,7 @@ function CopyDetail({
       label={label}
       className={cn(
         "group flex items-start gap-1",
-        code && "font-mono text-hint break-all",
+        code && "font-mono text-hint wrap-anywhere",
         className,
       )}
     >
@@ -1585,7 +1584,7 @@ function AdvancedScan({
             spellCheck={false}
             autoCapitalize="none"
             autoCorrect="off"
-            className="font-id sm:text-xs"
+            className="font-id"
           />
         </Field>
         {/* One address is asked for, or all of them: both at once would
@@ -1633,7 +1632,7 @@ function AdvancedScan({
               spellCheck={false}
               autoCapitalize="none"
               autoCorrect="off"
-              className="font-id sm:text-xs"
+              className="font-id"
             />
           </Field>
           <Field label="Host header" htmlFor="tls-host">
@@ -1648,7 +1647,7 @@ function AdvancedScan({
               spellCheck={false}
               autoCapitalize="none"
               autoCorrect="off"
-              className="font-id sm:text-xs"
+              className="font-id"
             />
           </Field>
         </FieldRow>

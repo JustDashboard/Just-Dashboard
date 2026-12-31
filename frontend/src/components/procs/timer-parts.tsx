@@ -40,6 +40,7 @@ import {
   ScheduleInstant,
   WhenItRuns,
 } from "@/components/procs/schedule-sheet"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const DAY = 24 * 3600_000
 
@@ -255,7 +256,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
           }
         >
           {command ? (
-            <Well className="max-h-48 text-xs leading-relaxed break-all whitespace-pre-wrap">
+            <Well className="max-h-48 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
               <ShellWords command={command} />
             </Well>
           ) : service.data ? (
@@ -295,9 +296,9 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
             <Detail label="Unit file">
               <Link
                 href={`/files?path=${encodeURIComponent(props.FragmentPath)}`}
-                className="font-id break-all hover:underline"
+                className="font-id wrap-anywhere hover:underline"
               >
-                {props.FragmentPath}
+                <MonoValue value={props.FragmentPath} />
               </Link>
             </Detail>
           )}

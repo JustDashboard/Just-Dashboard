@@ -85,7 +85,7 @@ export function errorFinding(
     advice: group.advice,
     // A column at a desk. On a phone the sentence above has just said it.
     meta: !context.phone && <span className="numeric">{group.count.toLocaleString()}</span>,
-    extra: <Well className="break-all whitespace-pre-wrap">{group.sample}</Well>,
+    extra: <Well className="wrap-anywhere whitespace-pre-wrap">{group.sample}</Well>,
     action,
   }
 }

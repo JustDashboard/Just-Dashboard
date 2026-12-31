@@ -17,6 +17,7 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { trustSentence } from "@/components/proxy/private-cert-dialog"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The local CA: a root of this server's own for names no public authority
@@ -213,7 +214,7 @@ function LeafRow({ leaf, renewBefore }: { leaf: LocalCALeaf; renewBefore: number
         )}
       </div>
       <p className="font-id text-hint wrap-anywhere text-muted-foreground">
-        {leaf.domains.join(", ")}
+        <MonoValue value={leaf.domains.join(", ")} />
       </p>
       <p className="text-hint wrap-anywhere text-muted-foreground">
         Used by {leaf.usedBy.join(", ") || "no site"}

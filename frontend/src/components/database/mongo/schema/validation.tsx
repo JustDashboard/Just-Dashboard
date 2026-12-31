@@ -471,7 +471,7 @@ function CheckResult({
               {root ? (
                 <BsonTree root={root} expand={0} />
               ) : (
-                <pre className="font-mono text-hint break-all whitespace-pre-wrap">
+                <pre className="font-mono text-hint wrap-anywhere whitespace-pre-wrap">
                   {doc.canonical}
                 </pre>
               )}

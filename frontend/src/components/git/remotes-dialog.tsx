@@ -15,6 +15,7 @@ import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { IconAction } from "@/components/icon-action"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The remotes this repository pushes to and fetches from. Usually one, called
@@ -80,9 +81,8 @@ export function RemotesDialog({
       description: (
         <p>
           <span className="font-id">{r.name}</span> and its remote-tracking branches are removed
-          from this checkout. The repository at{" "}
-          <span className="font-id break-all">{r.fetchUrl}</span> is untouched, and adding the
-          remote back is the whole of the undo.
+          from this checkout. The repository at <MonoValue value={r.fetchUrl} /> is untouched, and
+          adding the remote back is the whole of the undo.
         </p>
       ),
       action: async () => {

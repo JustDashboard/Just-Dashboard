@@ -26,6 +26,7 @@ import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Segments } from "@/components/segments"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What stands between the stream directory and a forwarded port, and the two
@@ -329,15 +330,20 @@ function SetupSteps({
             {missing ? (
               <p>
                 nginx.conf has no stream block including{" "}
-                <code className="font-id wrap-anywhere">{status.dir}</code>. Once the module is in,
-                the dashboard can add one; before it, a stream block would stop nginx reloading.
+                <code className="font-id wrap-anywhere">
+                  <MonoValue value={status.dir} />
+                </code>
+                . Once the module is in, the dashboard can add one; before it, a stream block would
+                stop nginx reloading.
               </p>
             ) : status.includeError ? (
               <>
                 <p>
                   nginx.conf could not be read to tell whether it includes{" "}
-                  <code className="font-id wrap-anywhere">{status.dir}</code>: {status.includeError}
-                  .
+                  <code className="font-id wrap-anywhere">
+                    <MonoValue value={status.dir} />
+                  </code>
+                  : {status.includeError}.
                 </p>
                 <ManualInclude status={status} />
               </>
@@ -345,8 +351,10 @@ function SetupSteps({
               <>
                 <p>
                   nginx.conf has no stream block including{" "}
-                  <code className="font-id wrap-anywhere">{status.dir}</code>, so what is saved here
-                  is written and ignored.
+                  <code className="font-id wrap-anywhere">
+                    <MonoValue value={status.dir} />
+                  </code>
+                  , so what is saved here is written and ignored.
                 </p>
                 {onConnect ? (
                   <>
@@ -407,8 +415,10 @@ function ManualInclude({ status }: { status: StreamStatus }) {
           {status.streamBlock ? (
             <>
               Inside the stream block in{" "}
-              <code className="font-id wrap-anywhere">{status.streamBlock}</code> — nginx refuses a
-              second one:
+              <code className="font-id wrap-anywhere">
+                <MonoValue value={status.streamBlock} />
+              </code>{" "}
+              — nginx refuses a second one:
             </>
           ) : (
             <>
