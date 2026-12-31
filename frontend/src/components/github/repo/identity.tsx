@@ -29,7 +29,9 @@ import { cn } from "@/lib/utils"
  * About.
  *
  * The command is getting the code onto this server (**Clone**), or opening
- * it in Local Git once it is there; until Local Git has said which, its
+ * it in Local Git once it is there. It is grey over a view whose pane has a
+ * command of its own (Merge, Run, Save), so one thing is blue at a time.
+ * Until Local Git has said which of the two it is, its
  * place is held rather than offering Clone for a repository that may well be
  * here already. Every other verb is behind `⋯`, Delete
  * last in the destructive ink. A verb the repository's abilities hold back
@@ -39,10 +41,13 @@ import { cn } from "@/lib/utils"
 export function RepoIdentity({
   checkouts,
   checkoutsLoading = false,
+  quiet = false,
   onClone,
 }: {
   /** This repository's checkouts on this server, matched by remote. */
   checkouts: GitRepo[]
+  /** The view under it has the page's command. */
+  quiet?: boolean
   /** Local Git's list is still being read, so neither Open nor Clone is known yet. */
   checkoutsLoading?: boolean
   onClone: () => void
@@ -52,6 +57,7 @@ export function RepoIdentity({
   const pushed = repo.pushedAt ?? repo.updatedAt
   const now = useNow(60_000)
   const local = checkouts[0]
+  const face = quiet ? "outline" : "default"
   return (
     <IdentityHeader
       label={`About ${repo.fullName}`}
@@ -83,14 +89,14 @@ export function RepoIdentity({
         checkoutsLoading ? (
           <CommandWaiting />
         ) : local ? (
-          <Button asChild size="sm" aria-label="Open in Local Git">
+          <Button asChild size="sm" variant={face} aria-label="Open in Local Git">
             <Link href={localGitHref(local.path)}>
               <FolderOpen className="size-3.5" />
               Open
             </Link>
           </Button>
         ) : controlReason ? undefined : (
-          <Button size="sm" aria-label="Clone to server" onClick={onClone}>
+          <Button size="sm" variant={face} aria-label="Clone to server" onClick={onClone}>
             <Download className="size-3.5" />
             Clone
           </Button>

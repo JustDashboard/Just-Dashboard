@@ -389,7 +389,7 @@ export default function LoginPage() {
                             spellCheck={false}
                             placeholder="xxxx-xxxx"
                             maxLength={32}
-                            className="h-14 text-center font-id text-base sm:h-14 sm:text-base pointer-coarse:h-14"
+                            className="h-14 text-center font-id text-title sm:h-14 sm:text-title pointer-coarse:h-14"
                             value={code}
                             onChange={(e) => setCode(e.target.value)}
                             required

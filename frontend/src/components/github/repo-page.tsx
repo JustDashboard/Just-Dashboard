@@ -59,6 +59,9 @@ import { useViewState } from "@/lib/view-state"
 /** Where the view last shown is kept, which a bare address opens on when the reader arrives. */
 const REMEMBERED_VIEW = "github.repo.tab"
 
+/** The views whose pane has the page's command: merge, run, save. */
+const OWN_COMMAND: ReadonlySet<RepoTab> = new Set(["pulls", "actions", "settings"])
+
 // The history and the lists end above any unsaved settings or live sessions.
 // They are one group from a tablet up, as the Logs workbench is. On a phone the
 // one pane shown runs to both sides of the screen.
@@ -346,6 +349,7 @@ function RepoLoaded({
         <RepoIdentity
           checkouts={checkouts}
           checkoutsLoading={checkoutsLoading}
+          quiet={OWN_COMMAND.has(tab)}
           onClone={() => setCloning(true)}
         />,
       )}

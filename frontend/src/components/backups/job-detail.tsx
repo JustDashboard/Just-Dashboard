@@ -789,7 +789,7 @@ function ArchiveBrowser({
               </Button>
             )}
             {canRestore && chosen.length > 0 && (
-              <Button size="xs" onClick={() => onRestorePaths(chosen)}>
+              <Button size="xs" variant="outline" onClick={() => onRestorePaths(chosen)}>
                 <CloudDownload />
                 Restore {chosen.length} selected…
               </Button>

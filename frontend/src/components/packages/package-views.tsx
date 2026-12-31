@@ -370,7 +370,7 @@ function NotInstalled({ what, onInstall }: { what: string; onInstall?: () => voi
       reason="not-installed"
       step={
         onInstall && (
-          <Button size="sm" onClick={onInstall}>
+          <Button size="sm" variant="outline" onClick={onInstall}>
             <Download className="size-4" />
             Install
           </Button>

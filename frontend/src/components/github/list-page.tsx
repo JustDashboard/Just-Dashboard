@@ -997,7 +997,7 @@ function RepositoryList({
         description={`Nothing the App can reach for @${connection.login}. Create one, or install the App on more repositories.`}
         action={
           control && (
-            <Button size="sm" onClick={onNew}>
+            <Button size="sm" variant="outline" onClick={onNew}>
               <Plus className="size-4" />
               New
             </Button>
