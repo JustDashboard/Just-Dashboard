@@ -92,7 +92,7 @@ export function ContributionCalendar({
           drawn, unseen, before there are any, and take a line of their own
           on a phone, so nothing under them moves when the year lands (§11). */}
       <div className="flex min-w-0 flex-col gap-1 sm:h-6 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-        <h2 className="flex h-6 min-w-0 items-baseline gap-1.5 text-title leading-tight font-semibold tracking-tight">
+        <h2 className="flex h-6 min-w-0 items-baseline gap-1.5 text-title font-semibold">
           {contributions ? (
             <>
               <NumberTicker value={contributions.total} />

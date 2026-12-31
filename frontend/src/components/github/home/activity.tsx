@@ -157,7 +157,7 @@ export function ActivityFeed({
         const mono = event.kind === "push" || event.kind === "create" || event.kind === "delete"
         return (
           <li key={event.id} className={LINE} data-kind={event.kind}>
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-sunken @max-3xs/activity:size-4">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-fill @max-3xs/activity:size-4">
               <Mark
                 aria-hidden
                 className={cn("size-3.5", !colour && "text-muted-foreground")}

@@ -734,12 +734,7 @@ function overviewIdentity(account?: GitHubConnection, profile?: GitHubProfile) {
         title={link}
         className="hit-area shrink-0 rounded-full focus-ring max-sm:pointer-coarse:after:-inset-2"
       >
-        <ForgeFace
-          login={account.login}
-          provider="github"
-          account
-          className="size-10 border border-hairline"
-        />
+        <ForgeFace login={account.login} provider="github" account className="size-10" />
       </a>
     ),
     title:

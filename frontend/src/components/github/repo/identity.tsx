@@ -5,6 +5,7 @@ import { Archive, ArrowUpRight, Copy, Download, Eye, FolderOpen, Trash } from "@
 import { Fact } from "@/components/fact-line"
 import { ForgeFace } from "@/components/git/marks"
 import { IdentityHeader } from "@/components/identity-header"
+import { TILE } from "@/components/tile"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
@@ -157,7 +158,7 @@ function RepoMenu({
 }
 
 function OwnerFace({ login }: { login: string }) {
-  return <ForgeFace login={login} provider="github" className="size-10 rounded-lg max-sm:size-8" />
+  return <ForgeFace login={login} provider="github" className={cn(TILE.md, "max-sm:size-8")} />
 }
 
 function RepoName({ owner, name }: { owner: string; name: string }) {
@@ -186,7 +187,7 @@ function CommandWaiting() {
   return (
     <Skeleton
       data-waiting="command"
-      className="h-(--control-compact) w-[4.5rem] rounded-md max-sm:size-8"
+      className="h-(--control-compact) w-[4.5rem] rounded-full max-sm:size-8"
     />
   )
 }
@@ -208,7 +209,7 @@ export function RepoIdentityWaiting({ fullName }: { fullName: string }) {
         </>
       }
       command={<CommandWaiting />}
-      menu={<Skeleton className="size-(--control-compact) rounded-md max-sm:size-8" />}
+      menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
     />
   )
 }

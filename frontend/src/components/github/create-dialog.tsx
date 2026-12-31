@@ -142,7 +142,7 @@ function CreateBody({
           <Button onClick={() => onOpenChange(false)}>Close</Button>
         ) : (
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={() => void create()} disabled={!ready} pending={busy}>
