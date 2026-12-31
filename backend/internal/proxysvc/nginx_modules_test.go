@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // hostNginxV is `nginx -V` on the Ubuntu 25.04 host this was written on:
@@ -280,5 +283,85 @@ func TestStreamsReportTheModule(t *testing.T) {
 	}
 	if status.Module.State != ModuleNotInstalled || status.Module.Usable {
 		t.Fatalf("module = %+v", status.Module)
+	}
+}
+
+// What nginx was built with is kept, for a minute or for good: it is never
+// what another read was told before a package put another nginx there.
+func TestNginxsBuildIsNotKeptFromAnEarlierRead(t *testing.T) {
+	hostexec.ForgetReads()
+	t.Cleanup(hostexec.ForgetReads)
+	page := hostexec.WithSharedReads(t.Context())
+	older := strings.Replace(hostNginxV, "nginx/1.26.3", "nginx/1.18.0", 1)
+	older = strings.Replace(older, "--prefix=", "--prefix=/old", 1)
+	moduleNginx(t, older, "", "")
+	if out, err := nginxVersion(page); err != nil || !strings.Contains(out, "1.18.0") {
+		t.Fatalf("%q, %v", out, err)
+	}
+	moduleNginx(t, hostNginxV, "# configuration file /etc/nginx/nginx.conf:\nevents {}\n", "")
+	svc := New(t.TempDir(), "/nonexistent/Caddyfile")
+	if build, err := svc.nginxBuildInfo(page); err != nil || !strings.Contains(build.version, "1.26.3") {
+		t.Errorf("the streams' build: %+v, %v", build, err)
+	}
+	if build := new(pendingTracker).nginxBuild(page); strings.HasPrefix(build.prefix, "/old") {
+		t.Errorf("the pending changes' build: %+v", build)
+	}
+	for _, fresh := range []bool{false, true} {
+		if report, err := svc.NginxModules(page, fresh); err != nil || !strings.Contains(report.Version, "1.26.3") {
+			t.Errorf("the modules, fresh %t: %+v, %v", fresh, report, err)
+		}
+	}
+}
+
+// The page asks for a fresh report once a module is installed. One begun
+// before that, and slower, is not kept over it.
+func TestAModuleReportOvertakenByAnotherIsNotKept(t *testing.T) {
+	dir := t.TempDir()
+	at := func(name string) string { return filepath.Join(dir, name) }
+	put := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(at(name), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("nginx", `#!/bin/sh
+version=$(cat '`+at("version")+`')
+if [ -e '`+at("slow")+`' ]; then
+	touch '`+at("reading")+`'
+	while [ -e '`+at("slow")+`' ]; do sleep 0.01; done
+fi
+echo "nginx version: nginx/$version" >&2
+`)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	put("version", "1.18.0")
+	put("slow", "")
+	svc := New(t.TempDir(), "/nonexistent/Caddyfile")
+	slow := make(chan error)
+	go func() {
+		_, err := svc.NginxModules(t.Context(), false)
+		slow <- err
+	}()
+	for {
+		if _, err := os.Stat(at("reading")); err == nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	// A new file, as a package puts it there: the running script reads its own.
+	if err := os.Remove(at("nginx")); err != nil {
+		t.Fatal(err)
+	}
+	put("nginx", "#!/bin/sh\necho 'nginx version: nginx/1.26.3' >&2\n")
+	if report, err := svc.NginxModules(t.Context(), true); err != nil || !strings.Contains(report.Version, "1.26.3") {
+		t.Fatalf("%+v, %v", report, err)
+	}
+	if err := os.Remove(at("slow")); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-slow; err != nil {
+		t.Fatal(err)
+	}
+	if report, err := svc.NginxModules(t.Context(), false); err != nil || !strings.Contains(report.Version, "1.26.3") {
+		t.Fatalf("the older report was kept: %+v, %v", report, err)
 	}
 }

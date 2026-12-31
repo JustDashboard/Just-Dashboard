@@ -369,11 +369,10 @@ func (s *Service) NginxModules(ctx context.Context, fresh bool) (*NginxModules, 
 	if ok && !fresh && time.Since(kept.at) < moduleReportTTL {
 		return kept.report, nil
 	}
-	if fresh {
-		// Nor from what another read of the page was told a moment ago.
-		hostexec.ForgetReads()
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	// Never from what another read was told a moment ago: the report is kept for
+	// longer, and one asked for fresh follows an install.
+	began := time.Now()
+	ctx, cancel := context.WithTimeout(hostexec.WithoutSharedReads(ctx), 30*time.Second)
 	defer cancel()
 	if !hostexec.Available("nginx") {
 		return nil, ErrNoNginx
@@ -404,7 +403,10 @@ func (s *Service) NginxModules(ctx context.Context, fresh bool) (*NginxModules, 
 		report.Modules = append(report.Modules, module)
 	}
 	moduleReports.Lock()
-	moduleReports.by[s] = moduleReport{at: time.Now(), report: report}
+	// One begun before an install may end after the one that shows it.
+	if !moduleReports.by[s].at.After(began) {
+		moduleReports.by[s] = moduleReport{at: began, report: report}
+	}
 	moduleReports.Unlock()
 	return report, nil
 }

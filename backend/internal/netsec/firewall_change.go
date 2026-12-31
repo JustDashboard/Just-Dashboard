@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // ErrRuleChanged is an edit naming a rule identity the firewall no longer
@@ -606,13 +608,21 @@ func (s *Service) ProfileMap(ctx context.Context) map[string][]string {
 		return s.profiles
 	}
 	out := map[string][]string{}
-	if profiles, err := s.AppProfiles(ctx); err == nil {
-		for _, p := range profiles {
-			if len(p.Ports) > 0 {
-				out[p.Name] = p.Ports
-			}
+	b := s.backend(ctx)
+	if b == nil {
+		return out
+	}
+	// Kept for longer than a run other pages share may be old.
+	began := time.Now()
+	profiles, err := b.Profiles(hostexec.WithoutSharedReads(ctx))
+	if err != nil {
+		return out
+	}
+	for _, p := range profiles {
+		if len(p.Ports) > 0 {
+			out[p.Name] = p.Ports
 		}
 	}
-	s.profiles, s.profilesAt = out, time.Now()
+	s.profiles, s.profilesAt = out, began
 	return out
 }

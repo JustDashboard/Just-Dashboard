@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netx"
 )
@@ -348,9 +349,13 @@ func (s *Server) cachedDNSSummary(ctx context.Context) *netx.DNSSummary {
 	if dnsSummaryCache.sum != nil && time.Since(dnsSummaryCache.at) < time.Minute {
 		return dnsSummaryCache.sum
 	}
-	sum := s.modules.network.DNSSummary(ctx, s.dnsContainers(ctx))
-	dnsSummaryCache.sum, dnsSummaryCache.at = &sum, time.Now()
-	return dnsSummaryCache.sum
+	// Kept for longer than a run other pages share may be old.
+	began := time.Now()
+	sum := s.modules.network.DNSSummary(hostexec.WithoutSharedReads(ctx), s.dnsContainers(ctx))
+	if ctx.Err() == nil {
+		dnsSummaryCache.sum, dnsSummaryCache.at = &sum, began
+	}
+	return &sum
 }
 
 // overviewGateway reads the gateway's and the protections' counters; each

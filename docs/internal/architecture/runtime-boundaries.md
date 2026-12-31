@@ -310,14 +310,17 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   handler, before its answer and after it, and so does any other command run outside a read. Work that no
   request is around says so itself with `ForgetReads`: a job before it is said to have ended (`jobs`,
   `hublink`), a command of the account or the hub link, and a firewall change or network rollback
-  (`netsec.firewallChanged`, `netx.runOnHostStdin`). A read asked
-  for anew (`?fresh=1`) calls `ForgetReads` first, and so does a test's server, whose tools stand in through
-  `PATH`. Each request still passes its own capability check and is answered by its own handler: what is
-  shared is a tool's output, never an answer. **A reader that keeps something it worked out from a command for
-  longer than those three seconds runs that command with `WithoutSharedReads(ctx)`.** A shared run may have begun
-  before the state, the moment or the change the answer is filed under, and the reader would go on believing it for as
-  long as it keeps it. One that must keep nothing where a change asks looks at `SharesReads(ctx)` first (ufw's
-  listings do both, `netsec/ufw_listing.go`).
+  (`netsec.firewallChanged`, `netx.runOnHostStdin`). A test's server calls it too, whose tools stand in
+  through `PATH`. Each request still passes its own capability check and is answered by its own handler:
+  what is shared is a tool's output, never an answer.
+- **A reader that keeps what it worked out from a command for longer than those three seconds runs that
+  command with `WithoutSharedReads(ctx)`**, and so does one asked for anew (`?fresh=1`). A shared run may
+  have begun before the state, the moment or the change the answer is filed under, and the reader would go
+  on believing it for as long as it keeps it: a firewall listing filed under a state it predates named the
+  wrong rule by its number for five minutes. Note the time and the state before the command, not after it,
+  and where the dashboard itself can change the thing, count the changes and keep nothing a change overtook.
+  ufw's listings (`netsec/ufw_listing.go`), its application profiles, nginx's build and modules and the DNS
+  summary are read this way. One that must keep nothing where a change asks looks at `SharesReads(ctx)`.
 - **A read that asks several questions begins them at once** (`Ahead`). A network page's reading is a chain
   of a dozen `ip`, `ss`, `nft` and `wg` calls that do not need each other's answers. `hostexec.Ahead(ctx,
   questions…)` starts the ones the reading is sure to ask as shared runs and returns; the code that asks

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,8 @@ type ufwServer struct {
 	t           *testing.T
 	rules, down string
 	runs, slow  string
+	// port is what its one application profile opens.
+	port string
 }
 
 func newUFWServer(t *testing.T, rules ...string) *ufwServer {
@@ -29,11 +32,14 @@ func newUFWServer(t *testing.T, rules ...string) *ufwServer {
 		t.Fatal(err)
 	}
 	u := &ufwServer{t: t, rules: filepath.Join(root, "etc/ufw/user.rules"),
-		down: filepath.Join(bin, "down"), runs: filepath.Join(bin, "runs"), slow: filepath.Join(bin, "slow")}
+		down: filepath.Join(bin, "down"), runs: filepath.Join(bin, "runs"), slow: filepath.Join(bin, "slow"),
+		port: filepath.Join(bin, "port")}
 	u.write(rules...)
 	for name, script := range map[string]string{
 		"ufw": `#!/bin/sh
 case "$1 $2" in
+"app list") printf 'Available applications:\n  Web\n' ;;
+"app info") printf 'Profile: Web\nTitle: Web\nDescription: Web\n\nPorts:\n  %s\n' "$(cat '` + u.port + `')" ;;
 "status "*)
 	echo "$2" >> '` + u.runs + `'
 	if [ -e '` + u.down + `' ]; then echo 'Status: inactive'; exit 0; fi
@@ -57,7 +63,10 @@ esac
 		files := ufwFilesState(func(path string) string { return filepath.Join(root, path) })
 		chains, ok := ufwChains(ctx, run)
 		if !ok {
-			t.Error("the chains could not be read")
+			if ctx.Err() == nil {
+				t.Error("the chains could not be read")
+			}
+			return ""
 		}
 		return files + chains
 	}}
@@ -268,5 +277,45 @@ func TestAFirewallChangeForgetsEveryListing(t *testing.T) {
 	defer listings.mu.Unlock()
 	if len(listings.kept) != 1 || len(listings.runs) != 0 {
 		t.Fatalf("kept %d, still out %d", len(listings.kept), len(listings.runs))
+	}
+}
+
+// A profile's ports are kept for a minute, and the check for a lockout reads
+// them: they are never those another page was told before they changed.
+func TestApplicationProfilesAreNotKeptFromAnEarlierRead(t *testing.T) {
+	u := newUFWServer(t, ufwSSH)
+	installed := availableOnHost
+	availableOnHost = func(name string) bool { return name == "ufw" }
+	t.Cleanup(func() { availableOnHost = installed })
+	port := func(value string) {
+		t.Helper()
+		if err := os.WriteFile(u.port, []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := hostexec.WithSharedReads(t.Context())
+	port("80,81/tcp")
+	if _, err := (ufwBackend{}).Profiles(page); err != nil {
+		t.Fatal(err)
+	}
+	port("443,444/tcp")
+	s := New()
+	if got := s.ProfileMap(page)["Web"]; !slices.Equal(got, []string{"443,444/tcp"}) {
+		t.Fatalf("kept %v", got)
+	}
+	port("8443,8444/tcp")
+	if got := s.ProfileMap(page)["Web"]; !slices.Equal(got, []string{"443,444/tcp"}) {
+		t.Fatalf("within the minute %v", got)
+	}
+
+	// A reading that failed says nothing and is not kept.
+	s = New()
+	gone, leave := context.WithCancel(page)
+	leave()
+	if got := s.ProfileMap(gone); len(got) != 0 {
+		t.Fatalf("of a page that has gone: %v", got)
+	}
+	if got := s.ProfileMap(page)["Web"]; !slices.Equal(got, []string{"8443,8444/tcp"}) {
+		t.Fatalf("after a failed one %v", got)
 	}
 }
