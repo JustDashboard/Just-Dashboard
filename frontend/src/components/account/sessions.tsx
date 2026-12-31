@@ -109,9 +109,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                     </FactLine>
                   }
                   trailing={
-                    wide && (
-                      <span className="flex w-28 justify-end whitespace-nowrap">{seen}</span>
-                    )
+                    wide && <span className="flex w-28 justify-end whitespace-nowrap">{seen}</span>
                   }
                 >
                   <DimActions className="@max-3xs/sessions:order-last @max-3xs/sessions:basis-full @max-3xs/sessions:justify-end">
