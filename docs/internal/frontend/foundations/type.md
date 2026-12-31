@@ -9,6 +9,7 @@ its own.
 | Role | Utility | Desk, size/line | Phone, size/line | Weight | For |
 | --- | --- | --- | --- | --- | --- |
 | page name | `text-page` | 26/32 | 28/34 | 700 | the page's name, a flow's question |
+| long name | `text-name` | none | 22/28 | 700 | a page's name that does not fit a phone at 28 |
 | title | `text-title` | 17/22 | 20/25 | 600 | a section's head, a dialog's name |
 | sm | `text-sm` | 15/20 | 16/21 | 500 | the title of an option or a card you pick |
 | body | `text-body` | 14/20 | 15/20 | 400, a name 500 | a row's title, a field, a menu's row, a button |
@@ -16,7 +17,8 @@ its own.
 | micro | `text-micro` | 12/14 | 12/16 | 500 | a tag, an axis, a chip's count |
 
 The phone's sizes are in the tokens. A call site writes `text-body` once and never
-`max-sm:text-…`. A page's name that does not fit on one line of a phone steps down in size and wraps.
+`max-sm:text-…`. A page's name that does not fit on one line of a phone steps down to 22px and wraps:
+still larger than the 20px of the section heads under it.
 It is never cut.
 
 ```tsx

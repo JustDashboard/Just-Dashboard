@@ -352,9 +352,9 @@ function ProjectLine({
           ref={titleRef}
           data-long={long || undefined}
           className={cn(
-            "flex max-w-full min-w-0 text-page font-bold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible",
+            "tracking-tight flex max-w-full min-w-0 text-page font-bold max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible",
             long &&
-              "max-sm:text-title max-sm:wrap-break-word max-sm:text-clip max-sm:whitespace-normal max-sm:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:text-sm @max-3xs/identity:wrap-anywhere max-sm:[&_.truncate]:whitespace-normal",
+              "max-sm:text-name max-sm:wrap-break-word max-sm:text-clip max-sm:whitespace-normal max-sm:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:text-sm @max-3xs/identity:wrap-anywhere max-sm:[&_.truncate]:whitespace-normal",
           )}
         >
           {title}
@@ -473,7 +473,7 @@ function usePhoneName(
       (room, side) => room - PHONE_GAP - (side?.getBoundingClientRect().width ?? 0),
       line,
     )
-    const own = naturalWidth(words, "min-content", "var(--text-title)") > beside + 0.5
+    const own = naturalWidth(words, "min-content", "var(--text-name)") > beside + 0.5
     const room = (own ? line : beside) + 0.5
     const name = naturalWidth(words)
     const state = stateRef.current?.getBoundingClientRect().width ?? 0
