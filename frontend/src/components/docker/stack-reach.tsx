@@ -4,7 +4,7 @@ import Link from "next/link"
 import { Box, Route, Warning } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { cn } from "@/lib/utils"
-import { Panel, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/docker/group-section"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { RowLink } from "@/components/row-link"
 import { Status } from "@/components/status-dot"
@@ -141,12 +141,11 @@ function StackPortsTable({
   const skippable = routes.some((route) => route?.reach === "external" && route.vhost)
   return (
     <div className="@container/ports flex min-w-0 flex-col gap-3">
-      <Panel
-        // Framed: a table that is a block on a reading page (D7), as a container's Ports is.
-        framed
-        aria-label="Ports"
+      <GroupSection
+        label="Ports"
+        title={<Definition name="port">Ports</Definition>}
+        count={ports.length}
       >
-        <PanelHeader title={<Definition name="port">Ports</Definition>} count={ports.length} />
         {/* Below 32rem the address and destination share the first line.
             Exposure and firewall need the full row, even for a short host name. */}
         <Table className="@max-lg/ports:block">
@@ -261,7 +260,7 @@ function StackPortsTable({
             })}
           </TableBody>
         </Table>
-      </Panel>
+      </GroupSection>
       {/* The two facts that change what an operator does, one line each with
           the reasoning on hover, as a container's Ports says them. */}
       {bypassed && (
@@ -301,16 +300,12 @@ function StackNetworksTable({
   onOpen: (service: string) => void
 }) {
   return (
-    <Panel
-      // Framed: a table that is a block on a reading page (D7).
-      framed
-      aria-label="Networks"
+    <GroupSection
+      label="Networks"
       className="@container/networks"
+      title={<Definition name="network">Networks</Definition>}
+      count={networks.length}
     >
-      <PanelHeader
-        title={<Definition name="network">Networks</Definition>}
-        count={networks.length}
-      />
       <Table className="@max-md/networks:block">
         <TableHeader className="@max-md/networks:sr-only">
           <TableRow>
@@ -353,6 +348,6 @@ function StackNetworksTable({
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </GroupSection>
   )
 }

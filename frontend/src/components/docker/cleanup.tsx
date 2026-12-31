@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import type { CleanupCategory, CleanupPreview, PruneReport } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
 import { Explain } from "@/components/explain"
 import { ErrorState } from "@/components/state"
@@ -143,7 +144,7 @@ export function CleanupPanel({
         ) : error && !data ? (
           <ErrorState error={error} onRetry={refresh} retryable className="my-3" />
         ) : (
-          <ul className="divide-y divide-hairline">
+          <ul className={BLED_LINES}>
             {(data?.categories ?? []).map((category) => (
               <CategoryRow
                 key={category.key}
@@ -322,7 +323,7 @@ export function CategoryRow({
         <span className="numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left">
           {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
         </span>
-        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-20 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-24 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
           {category.destroys ? (
             <>
               <span aria-hidden className="text-destructive sm:hidden">

@@ -415,20 +415,18 @@ export default function DockerOverviewPage() {
             />
             <PanelBody flush>
               {!stacks.data && stacks.error ? (
-                <ErrorState error={stacks.error} onRetry={stacks.refresh} className="mt-3" />
+                <ErrorState error={stacks.error} onRetry={stacks.refresh} />
               ) : !stacks.data ? (
                 // The cards' own shape and as many as last time, so the list
                 // lands where it waited.
-                <ChoiceListSkeleton rows={projectsWaiting} lines={2} className="pt-3" />
+                <ChoiceListSkeleton rows={projectsWaiting} lines={2} />
               ) : detected.length === 0 ? (
-                <div className="pt-3">
-                  {/* One card's box, which is what it waits as next time. */}
-                  <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
-                    No compose projects on this server.
-                  </EmptyNote>
-                </div>
+                // One card's box, which is what it waits as next time.
+                <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
+                  No compose projects on this server.
+                </EmptyNote>
               ) : (
-                <ChoiceList aria-label="Compose projects" className="animate-rise pt-3">
+                <ChoiceList aria-label="Compose projects" className="animate-rise">
                   {lines.map((line) => (
                     <StackChoiceRow key={line.stack.name} line={line} />
                   ))}
@@ -556,7 +554,7 @@ function Route({
 }) {
   return (
     <Row
-      leading={<Icon className="size-3.5 text-brand" />}
+      leading={<Icon className="size-4 text-muted-foreground" />}
       title={title}
       subtitle={detail}
       className="py-2.5"

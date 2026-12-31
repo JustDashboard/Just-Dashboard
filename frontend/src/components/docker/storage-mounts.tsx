@@ -4,6 +4,7 @@ import { Cpu, Database, File, FolderClosed, Warning, type Icon } from "@/compone
 import { ApiError, get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import type { FileEntry } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -125,12 +126,11 @@ export function MountList({
         })}
       </ul>
       {notKept !== 0 && (
-        <ul className="mt-2 border-t border-hairline pt-2">
+        <ul className="mt-3">
           <PlaceRow
             glyph={Warning}
             tone="warning"
             name="Not kept"
-            mono={false}
             where={
               notKept === undefined
                 ? "Unknown"
@@ -150,7 +150,6 @@ function PlaceRow({
   glyph: Glyph,
   tone,
   name,
-  mono = true,
   where,
   readOnly,
   active,
@@ -160,8 +159,6 @@ function PlaceRow({
   glyph: Icon
   tone?: "warning" | "danger"
   name: string
-  /** A path is set in the code face; a word is not. */
-  mono?: boolean
   where: string
   readOnly?: boolean
   active: boolean
@@ -176,12 +173,8 @@ function PlaceRow({
       aria-disabled={onPick ? undefined : true}
       onClick={onPick}
       className={cn(
-        "flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left focus-ring-inset transition-colors",
-        active
-          ? "bg-accent text-accent-foreground"
-          : onPick
-            ? "hover:bg-row-hover"
-            : "cursor-default",
+        "flex h-11 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left focus-ring-inset transition-colors",
+        active ? rowChosen : onPick ? "hover:bg-row-hover" : "cursor-default",
       )}
     >
       <Glyph
@@ -201,7 +194,6 @@ function PlaceRow({
         <span
           className={cn(
             "block truncate text-body",
-            mono && "font-id",
             active && "font-medium",
             !onPick && "text-muted-foreground",
           )}

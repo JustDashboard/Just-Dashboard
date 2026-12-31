@@ -21,6 +21,7 @@ import {
   type Icon,
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import { copyText } from "@/lib/clipboard"
 import { plural } from "@/lib/format"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
@@ -221,7 +222,7 @@ function InspectPanel({
 
   return (
     <Panel framed data-slot="docker-inspect" className="@container/inspect">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-hairline bg-background px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         <Select
           phoneTitle="Inspect section"
           value={current.key}
@@ -284,7 +285,7 @@ function InspectPanel({
       <div className="flex h-[26rem] min-h-0 sm:h-[32rem]">
         <nav
           aria-label="Sections of the inspect document"
-          className="flex h-full w-44 shrink-0 flex-col gap-1 overflow-y-auto border-r border-hairline bg-background p-2 @max-2xl/inspect:hidden phone-screen:hidden!"
+          className="flex h-full w-44 shrink-0 flex-col gap-1 overflow-y-auto border-r border-hairline p-2 pt-0 @max-2xl/inspect:hidden phone-screen:hidden!"
         >
           {sections.map((section) => (
             <SectionButton
@@ -298,8 +299,8 @@ function InspectPanel({
           ))}
         </nav>
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-ground">
-          <div className="hidden min-h-9 shrink-0 items-center gap-2 border-b border-hairline bg-background px-4 py-1.5 @2xl/inspect:flex">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="hidden min-h-9 shrink-0 items-center gap-2 px-4 pb-1.5 @2xl/inspect:flex">
             <span className="truncate text-body font-medium">{current.label}</span>
             {current.hint && (
               <span className="min-w-0 truncate text-hint text-muted-foreground">
@@ -307,7 +308,7 @@ function InspectPanel({
               </span>
             )}
           </div>
-          <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-id text-xs leading-relaxed">
+          <div className="min-h-0 flex-1 overflow-auto px-4 pb-3 font-mono text-xs leading-relaxed">
             {narrowed === undefined ? (
               <EmptyNote className="font-sans">
                 Nothing in {current.label} matches &ldquo;{query.trim()}&rdquo;.
@@ -352,13 +353,13 @@ function SectionButton({
       onClick={onSelect}
       title={section.hint}
       className={cn(
-        "flex h-8 w-full min-w-0 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left focus-ring-inset transition-colors",
-        selected ? "bg-accent" : "hover:bg-row-hover",
+        "flex h-8 w-full min-w-0 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left focus-ring-inset transition-colors",
+        selected ? rowChosen : "hover:bg-row-hover",
       )}
     >
       <Glyph
         aria-hidden
-        className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
+        className={cn("size-4 shrink-0", selected ? "text-foreground" : "text-muted-foreground")}
       />
       {/* A section the filter emptied steps back to the faint ink, never by opacity. */}
       <span

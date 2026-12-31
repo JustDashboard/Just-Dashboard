@@ -110,14 +110,14 @@ export function ContainerActivity({
           <RowsSkeleton rows={rows} className={ACTIVITY_ROWS} />
         ) : changes.length === 0 ? (
           <div className="pt-1">
-            {/* A `Row`'s box: py-3 round a 20px title over a 16px line. At
-                least, so a sentence a narrow screen wraps grows the box
+            {/* A `Row`'s box: py-3 round a 20px title over a 16px line, 18px
+                on a phone. At least, so a sentence a narrow screen wraps grows the box
                 rather than running out of it; the two with an action are set
                 dense, which leaves a touch screen's 32px button its room. */}
             <EmptyNote
               as="div"
               dense={failed || !listening}
-              className="flex min-h-15 flex-col items-center justify-center py-0"
+              className="flex min-h-15 flex-col items-center justify-center py-0 phone-screen:min-h-15.5"
               action={failed && onRetry ? { label: "Try again", onClick: onRetry } : undefined}
             >
               {failed ? (
@@ -153,9 +153,10 @@ export function ContainerActivity({
                 title={<span title={change.name}>{change.name}</span>}
                 subtitle={change.image}
                 mono
-                // Cap the event only while it shares the name's line.
+                // Cap the event only while it shares the name's line. Its two
+                // lines stand as tall as the name over its image.
                 trailing={
-                  <span className="flex max-w-44 min-w-0 flex-col items-end gap-1 @max-3xs:w-full @max-3xs:max-w-none @max-3xs:flex-row @max-3xs:flex-wrap @max-3xs:items-baseline @max-3xs:justify-between">
+                  <span className="flex max-w-44 min-w-0 flex-col items-end gap-1 @max-3xs:w-full @max-3xs:max-w-none @max-3xs:flex-row @max-3xs:flex-wrap @max-3xs:items-baseline @max-3xs:justify-between phone-screen:gap-0.5">
                     <Status
                       tone={change.tone}
                       label={
