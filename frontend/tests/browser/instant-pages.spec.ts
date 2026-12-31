@@ -3,6 +3,7 @@ import { PAGES } from "../../scripts/page-loads-pages"
 import { FRESH_MS } from "../../src/lib/answers"
 import { readsOf } from "../../src/lib/read-ahead"
 import { READS } from "../../src/lib/read-ahead-pages"
+import { WAIT_AT_MOST_MS } from "../../src/lib/remembered"
 import { GRACE_MS } from "../../src/lib/waiting-since"
 import { mockVolumes, VOLUMES } from "./docker-volumes-fixture"
 
@@ -271,6 +272,38 @@ test("nothing is removed on a picture from before, until the server has said it 
     () => (window as unknown as { delete: { drawn: number; free: number } }).delete,
   )
   expect(free - drawn).toBeGreaterThan(500)
+})
+
+test("a server that does not answer is said to, and nothing is removed until it has", async ({
+  page,
+}) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+
+  await page.clock.setFixedTime(Date.now() + 10 * 60_000)
+  list.status = 502
+  await link(page, "Volumes").click()
+  // The rows stay: they are the last there was. That they are old, and why, is said at once.
+  await slowly(page.getByText("Not updating", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(/Some of this page was read 10m( \d+s)? ago/)).toBeVisible()
+  await expect(row(page, VOLUMES[0].name)).toBeVisible()
+  await page
+    .locator('[data-slot=volume-list] [data-workspace-item="scratch"]')
+    .getByRole("button", { name: "Remove", exact: true })
+    .click()
+  const dialog = page.getByRole("dialog", { name: "Delete volume" })
+  const remove = dialog.getByRole("button", { name: "Delete" })
+  await expect(remove).toBeVisible()
+  // Longer than a confirmation waits for a server that is only slow.
+  await page.waitForTimeout(WAIT_AT_MOST_MS + 1000)
+  await expect(remove).toBeDisabled()
+  await expect(dialog).toContainText("The server has not answered since this page was opened")
+
+  list.status = 200
+  await slowly(remove).toBeEnabled()
+  await expect(page.getByText("Not updating", { exact: true })).toHaveCount(0)
 })
 
 test("a page's data is on its way before its link has been pressed", async ({ page }) => {

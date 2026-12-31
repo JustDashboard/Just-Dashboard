@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { pollLoop, type PollHandle } from "@/hooks/poll-loop"
+import { afterFailure, type Reading } from "@/hooks/poll-reading"
 import {
   NO_SHARED_ANSWER,
   sharedPoll,
@@ -9,7 +10,6 @@ import {
   type SharedSnapshot,
 } from "@/hooks/poll-share"
 import { answers } from "@/lib/answers"
-import { isTransient } from "@/lib/backoff"
 import { nameOf, recall, rememberMade, type Asked, type Recollection } from "@/lib/recall"
 import { useAwaited } from "@/lib/remembered"
 import { newRound, nextStep, readerSignal } from "@/lib/shared-reads"
@@ -19,6 +19,9 @@ import { newRound, nextStep, readerSignal } from "@/lib/shared-reads"
  * tab (`lib/recall.ts`), drawn while the new answer is on its way; `lastSuccess` is when that
  * was. `loading` alone means nothing is known yet. So a skeleton is for `loading && !data`, and
  * anything that must not act on an old reading waits for `!loading`.
+ *
+ * With an `error` as well, the server failed to answer and is asked again. The old answer may stay
+ * on screen, and `loading` stays true: a failure is no answer.
  */
 export type PollState<T> = {
   data: T | undefined
@@ -26,6 +29,7 @@ export type PollState<T> = {
   loading: boolean
   lastSuccess?: number
   refresh: () => void
+
 }
 
 type PollOptions<T> = {
@@ -94,18 +98,15 @@ export function usePoll<T>(
   // A different resource must never borrow the previous resource's rows or
   // permissions while it loads. Refreshes of the same resource retain data.
   // Callers supply a fixed-length list of resource identity dependencies.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- deps is the caller's fixed-length identity list
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo -- deps is the caller's fixed-length identity list
   const resource = useMemo(() => ({ step: nextStep() }), deps)
   // The one it was mounted with. An identity that changes under a component is a
   // reason to ask again (a counter bumped by an event is spelled that way too), so
   // it is never served by a request from before the change.
   const [first] = useState(resource)
-  const [result, setResult] = useState<{
-    resource: object
-    data?: T
-    error?: Error
-    lastSuccess?: number
-  }>()
+  const [result, setResult] = useState<Result<T>>()
+  // The same, for the loop: what a failure leaves of it says whether to ask again.
+  const latest = useRef<Result<T> | undefined>(undefined)
   const [tick, setTick] = useState({ step: 0 })
   // The fetcher is closed over by the interval, so it is kept in a ref that
   // is synced after render rather than assigned during it — writing a ref
@@ -119,6 +120,16 @@ export function usePoll<T>(
 
   // Whether the caller has ever looked at `lastSuccess`.
   const dated = useRef(false)
+
+  // What this read said the last time, for the first draw. Looked up once per
+  // resource, by running the fetcher against memory: nothing is sent, and on the
+  // server, which has no memory, nothing is run.
+  const remembered = useMemo<Recollection<T>>(
+    () =>
+      enabled && remember && answers.held().count > 0 ? recall(fetcher, [key, ...deps]) : NOTHING,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the resource is the deps, and the fetcher is its own
+    [resource, enabled, remember, key],
+  )
 
   const rememberedRef = useRef<Recollection<T>>(NOTHING)
   const identity = useRef<readonly unknown[]>([])
@@ -142,6 +153,7 @@ export function usePoll<T>(
     interval: () => intervalRef.current,
     fetch: (signal) => fetcherRef.current(signal),
     steady: () => steadyRef.current,
+    remembers: () => rememberedRef.current.at !== undefined,
   })
   useEffect(() => {
     if (!shared || !enabled) return
@@ -153,16 +165,6 @@ export function usePoll<T>(
     else setTick({ step: nextStep() })
   }, [shared])
 
-  // What this read said the last time, for the first draw. Looked up once per
-  // resource, by running the fetcher against memory: nothing is sent, and on the
-  // server, which has no memory, nothing is run.
-  const remembered = useMemo<Recollection<T>>(
-    () =>
-      enabled && remember && answers.held().count > 0 ? recall(fetcher, [key, ...deps]) : NOTHING,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the resource is the deps, and the fetcher is its own
-    [resource, enabled, key],
-  )
-
   useEffect(() => {
     if (!enabled || shared) return
     let cancelled = false
@@ -170,6 +172,14 @@ export function usePoll<T>(
     const asked = Math.max(tick.step, resource === first ? 0 : resource.step)
     const reader = readerSignal(controller.signal, { since: asked || undefined, size: 0 })
     let making: Asked | null | undefined
+    const settle = (next: Result<T>) => {
+      latest.current = next
+      setResult(next)
+    }
+    const known = (): Reading<T> => {
+      if (latest.current?.resource === resource) return latest.current
+      return fromMemory(rememberedRef.current)
+    }
 
     const stop = pollLoop(
       async () => {
@@ -182,29 +192,18 @@ export function usePoll<T>(
           reader.since ??= nextStep()
           if (making === undefined) making = nameOf(fetcherRef.current, identity.current) ?? null
           if (making) rememberMade(making, next, reader, mark)
-          setResult((last) => {
-            const lastSuccess = reader.at ?? Date.now()
-            // The same answer again is nothing to draw, unless somebody draws when it came.
-            if (last?.resource === resource && last.data === next && !last.error && !dated.current)
-              return Object.assign(last, { lastSuccess })
-            return { resource, data: next, lastSuccess }
-          })
+          const last = latest.current
+          const lastSuccess = reader.at ?? Date.now()
+          // The same answer again is nothing to draw, unless somebody draws when it came.
+          if (last?.resource === resource && last.data === next && !last.error && !dated.current)
+            Object.assign(last, { lastSuccess })
+          else settle({ resource, data: next, lastSuccess, answered: true })
         } catch (err) {
           if (cancelled || controller.signal.aborted) return
           if (err instanceof DOMException && err.name === "AbortError") return
-          // What was remembered outlives a read that failed on the way, with the
-          // failure beside it, and not one the server refused.
-          const before = isTransient(err) ? rememberedRef.current : NOTHING
-          setResult((previous) => {
-            const same = previous?.resource === resource
-            return {
-              resource,
-              data: same ? previous.data : before.data,
-              error: err instanceof Error ? err : new Error(String(err)),
-              lastSuccess: same ? previous.lastSuccess : before.at,
-            }
-          })
-          return { failed: err }
+          const next = afterFailure(known(), err)
+          settle({ resource, ...next })
+          return { failed: err, owed: !next.answered }
         }
       },
       () => intervalRef.current,
@@ -228,15 +227,15 @@ export function usePoll<T>(
 
   // A disabled poll is not loading: nothing is in flight, and reporting
   // otherwise would leave a caller showing a skeleton forever.
-  const known: Known<T> = shared
+  const known: Reading<T> = shared
     ? // The kept answer of a key nobody was reading is drawn like a remembered
       // one: there at once, and loading until this arrival's read has landed.
       sharedReading<T>(answer, remembered)
     : result?.resource === resource
-      ? { ...result, answered: true }
-      : { data: remembered.data, lastSuccess: remembered.at }
+      ? result
+      : fromMemory(remembered)
   const loading = enabled && !known.answered
-  useAwaited(loading ? known.lastSuccess : undefined)
+  useAwaited(loading ? known.lastSuccess : undefined, loading ? known.error : undefined)
   return {
     data: known.answered || known.lastSuccess !== undefined ? known.data : seed,
     error: known.error,
@@ -250,11 +249,19 @@ export function usePoll<T>(
   }
 }
 
-type Known<T> = { data?: T; error?: Error; lastSuccess?: number; answered?: boolean }
+/** What one resource has said, or failed to say. */
+type Result<T> = Reading<T> & { resource: object }
 
-function sharedReading<T>(answer: SharedSnapshot, remembered: Recollection<T>): Known<T> {
-  const own = answer as Known<T>
+const fromMemory = <T>({ data, at }: Recollection<T>): Reading<T> => ({
+  data,
+  lastSuccess: at,
+  answered: false,
+})
+
+/** A key with no answer yet, and a reader that remembers one. */
+export function sharedReading<T>(answer: SharedSnapshot, remembered: Recollection<T>): Reading<T> {
+  const own = answer as Reading<T>
   if (own.lastSuccess !== undefined || remembered.at === undefined) return own
-  if (own.error && !isTransient(own.error)) return own
-  return { ...own, data: remembered.data, lastSuccess: remembered.at }
+  const before = fromMemory(remembered)
+  return own.error ? afterFailure(before, own.error) : before
 }

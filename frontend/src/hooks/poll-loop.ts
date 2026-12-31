@@ -12,8 +12,12 @@ export type PollPage = Pick<
   "visibilityState" | "addEventListener" | "removeEventListener"
 >
 
-/** What a fetch hands its schedule when it failed: the error, so the wait can fit it. */
-export type PollFailure = { failed: unknown }
+/**
+ * What a fetch hands its schedule when it failed: the error, so the wait can fit it. `owed` is set
+ * while what is on screen is an answer from before this loop: a read made once is then asked again
+ * until it has one of its own.
+ */
+export type PollFailure = { failed: unknown; owed?: boolean }
 
 type LoopOptions = {
   /**
@@ -64,7 +68,8 @@ export type PollHandle = (() => void) & {
  * `retime`; starting the loop again instead would fetch at once what had just
  * been read, and abort whatever was in flight.
  *
- * An interval of 0 fetches once: it has no schedule to catch up on.
+ * An interval of 0 fetches once: it has no schedule to catch up on. Only while its failure is
+ * `owed` an answer is it asked again, by the rules every failed read waits by.
  * `fetchOnce` must not reject; it resolves with a `PollFailure` to say it
  * failed. Returns what stops it.
  */
@@ -79,6 +84,7 @@ export function pollLoop(
   let fetching = false
   let listening = false
   let failures = 0
+  let owed = false
   // When the last fetch settled, which is what a changed cadence counts from.
   let settledAt = now()
   // While a failure's wait runs, the moment it ends.
@@ -96,10 +102,14 @@ export function pollLoop(
   const schedule = (failed?: PollFailure) => {
     heldUntil = 0
     settledAt = now()
+    if (stopped) return
     const every = interval()
-    if (stopped || every <= 0) return
-    if (!failed || !isTransient(failed.failed)) {
-      failures = 0
+    const passing = failed !== undefined && isTransient(failed.failed)
+    owed = passing && failed.owed === true
+    listen()
+    if (!passing) failures = 0
+    if (every <= 0 && !owed) return
+    if (!passing) {
       arm(every)
       return
     }
@@ -107,7 +117,7 @@ export function pollLoop(
     // A read that watches the dashboard through its own restart keeps its
     // pace against a 502, and still waits when the limiter says how long.
     const wait =
-      steady() && askedToWait(failed.failed) === undefined
+      steady() && every > 0 && askedToWait(failed.failed) === undefined
         ? every
         : waitAfterFailure(failed.failed, failures, every, random())
     heldUntil = settledAt + wait
@@ -129,9 +139,9 @@ export function pollLoop(
     else void run()
   }
 
-  // Only a loop with a schedule has anything to catch up on when the tab returns.
+  // Only a loop with something still to ask has anything to catch up on when the tab returns.
   const listen = () => {
-    const wanted = !stopped && interval() > 0
+    const wanted = !stopped && (interval() > 0 || owed)
     if (wanted === listening) return
     listening = wanted
     if (wanted) page.addEventListener("visibilitychange", onVisibility)
@@ -151,8 +161,9 @@ export function pollLoop(
     if (fetching) return
     clearTimeout(timer)
     const every = interval()
-    if (every <= 0) return
-    arm(Math.max(0, Math.max(settledAt + every, heldUntil) - now()))
+    if (every <= 0 && !owed) return
+    const due = every > 0 ? settledAt + every : 0
+    arm(Math.max(0, Math.max(due, heldUntil) - now()))
   }
 
   stop.poke = () => {

@@ -164,13 +164,16 @@ export default function ContainersPage() {
     300_000,
   )
 
-  // `received`, for the socket's handlers, which outlive the render they were made in.
+  // `received`, for the socket's handlers, which outlive the render they were made in. A list
+  // this tab remembered is drawn, and is no list the server has given this page.
   const hasList = useRef(false)
+  const [read, setRead] = useState(false)
   // A list read over HTTP: by Refresh, or once when the socket fails first.
   const readList = useCallback(() => {
     void get<Container[]>("/docker/containers/")
       .then((list) => {
         hasList.current = true
+        setRead(true)
         setContainers(list)
         setReceived(true)
         setSocketError(undefined)
@@ -207,14 +210,14 @@ export default function ContainersPage() {
   // The frame before this one, which the network rates are a difference from.
   const lastFrame = useRef<Record<string, ContainerStats>>({})
   const onMessage = useCallback(
-    (envelope: Envelope) => {
+    (envelope: Envelope, { remembered }: { remembered: boolean }) => {
       if (envelope.type === "containers") {
-        hasList.current = true
+        hasList.current ||= !remembered
         setContainers(envelope.data as Container[])
         setReceived(true)
         setSocketError(undefined)
         setListError(undefined)
-        frameArrived()
+        if (!remembered) frameArrived()
       } else if (envelope.type === "stats") {
         const rows = envelope.data as ContainerStats[]
         const frame = Object.fromEntries(rows.map((r) => [r.id, r]))
@@ -233,6 +236,7 @@ export default function ContainersPage() {
     onMessage,
     onOpen: feedOpened,
     onClose,
+    answered: read,
   })
 
   // The socket sends the buffered past on connect and then each event as it

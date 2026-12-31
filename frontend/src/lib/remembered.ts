@@ -18,34 +18,69 @@ export const SAY_AFTER_MS = 3000
 /** An answer this recent is as good as a poll's own last one, and nothing to remark on. */
 const RECENT_MS = 60_000
 
-/** How long a confirmation waits for the page behind it: a read that hangs must not lock it. */
+/**
+ * How long a confirmation waits for the page behind it: a read that hangs must not lock it. One
+ * that was asked and failed is no such read. The server has said nothing of what is on screen, and
+ * a confirmation waits until it has.
+ */
 export const WAIT_AT_MOST_MS = 4000
 
-const awaited = new Map<object, number>()
+export type Awaited = {
+  /** When the oldest reading that is waiting was given, in epoch milliseconds. */
+  at: number
+  /** Why the last request for one of them has no answer, when it failed. It is asked again. */
+  failure?: unknown
+}
+
+const awaited = new Map<object, Awaited>()
 const listeners = new Set<() => void>()
-let oldest: number | undefined
+let standing: Awaited | undefined
+
+/**
+ * After the turn, not at each change: a reading that failed once more is taken off and put on
+ * again, and nobody is to be told that all was answered in between.
+ */
+let settling = false
+const changed = () => {
+  if (settling) return
+  settling = true
+  queueMicrotask(settle)
+}
 
 const settle = () => {
-  const next = awaited.size > 0 ? Math.min(...awaited.values()) : undefined
-  if (next === oldest) return
-  oldest = next
+  settling = false
+  const all = [...awaited.values()]
+  const next: Awaited | undefined =
+    all.length === 0
+      ? undefined
+      : {
+          at: Math.min(...all.map(({ at }) => at)),
+          failure: all.find(({ failure }) => failure !== undefined)?.failure,
+        }
+  // The same failure again is another error with the same words.
+  if (standing?.at === next?.at && String(standing?.failure) === String(next?.failure)) return
+  standing = next
   for (const listener of [...listeners]) listener()
 }
 
-/** Something draws an answer given at `at` while the next is on its way. Returns what ends that. */
-export function awaitAfter(at: number): () => void {
-  if (Date.now() - at < RECENT_MS) return () => {}
+/**
+ * Something draws an answer given at `at` while the next is on its way, or has failed to come.
+ * Returns what ends that.
+ */
+export function awaitAfter(at: number, failure?: unknown): () => void {
+  // However recent, what the server failed to repeat is worth saying.
+  if (failure === undefined && Date.now() - at < RECENT_MS) return () => {}
   const mine = {}
-  awaited.set(mine, at)
-  settle()
+  awaited.set(mine, { at, failure })
+  changed()
   return () => {
-    if (awaited.delete(mine)) settle()
+    if (awaited.delete(mine)) changed()
   }
 }
 
 /** The same for a component, for as long as it is given a time. */
-export function useAwaited(at: number | undefined) {
-  useEffect(() => (at === undefined ? undefined : awaitAfter(at)), [at])
+export function useAwaited(at: number | undefined, failure?: unknown) {
+  useEffect(() => (at === undefined ? undefined : awaitAfter(at, failure)), [at, failure])
 }
 
 const subscribe = (listener: () => void) => {
@@ -55,22 +90,28 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-/** When the oldest reading still waiting for its new answer was given, if there is one. */
-export const useOldestAwaited = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => oldest,
-    () => undefined,
-  )
+/** What of the readings on screen still waits for its new answer, if anything does. */
+export const readAwaited = () => standing
 
-/** Whether what is on screen has been answered again, or has been waited for long enough. */
+export const useAwaitedReadings = () =>
+  useSyncExternalStore(subscribe, readAwaited, () => undefined)
+
+/** Whether something may be carried out that was decided on what is on screen. */
+export const isSettled = (now: Awaited | undefined, waited: boolean) =>
+  now === undefined || (waited && now.failure === undefined)
+
+/**
+ * Whether what is on screen has been answered again, or has been waited for long enough. A read
+ * that failed has not been answered, however long ago that was.
+ */
 export function usePictureSettled(): boolean {
-  const awaiting = useOldestAwaited() !== undefined
+  const now = useAwaitedReadings()
+  const awaiting = now !== undefined
   const [waited, setWaited] = useState(false)
   useEffect(() => {
     if (!awaiting) return
     const timer = setTimeout(() => setWaited(true), WAIT_AT_MOST_MS)
     return () => clearTimeout(timer)
   }, [awaiting])
-  return waited || !awaiting
+  return isSettled(now, waited)
 }

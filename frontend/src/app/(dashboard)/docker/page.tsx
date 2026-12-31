@@ -121,6 +121,8 @@ export default function DockerOverviewPage() {
     0,
   )
   const [streamed, setStreamed] = useState<Container[]>()
+  // The socket's frame from the last time, which any answer of now is better than.
+  const [before, setBefore] = useState<Container[]>()
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [socketError, setSocketError] = useState<string>()
   // Whether the figures are arriving: the dots breathe only once a frame has
@@ -133,8 +135,10 @@ export default function DockerOverviewPage() {
   const figures = useDropped({ paced: true })
   const { alive: figuresArrived } = figures
   const onContainers = useCallback(
-    (envelope: Envelope) => {
-      if (envelope.type === "containers") {
+    (envelope: Envelope, { remembered }: { remembered: boolean }) => {
+      if (remembered) {
+        setBefore(envelope.data as Container[])
+      } else if (envelope.type === "containers") {
         setStreamed(envelope.data as Container[])
         setSocketError(undefined)
         figuresArrived()
@@ -152,6 +156,7 @@ export default function DockerOverviewPage() {
     onMessage: onContainers,
     onOpen: figures.opened,
     onClose: figures.closed,
+    answered: !list.loading,
   })
 
   const [live, setLive] = useState<DockerEvent[]>([])
@@ -194,8 +199,9 @@ export default function DockerOverviewPage() {
     300_000,
   )
 
-  const read = streamed !== undefined || list.data !== undefined
-  const containers = useMemo(() => streamed ?? list.data ?? [], [streamed, list.data])
+  const known = streamed ?? list.data ?? before
+  const read = known !== undefined
+  const containers = useMemo(() => known ?? [], [known])
   const detected = useMemo(() => stacks.data ?? [], [stacks.data])
   // The projects wait as many as they drew last time; none is the note, one card.
   const [projectsWaiting, rememberProjects] = useViewState("docker.overview.projects.rows", 3)

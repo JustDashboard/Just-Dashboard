@@ -13,8 +13,11 @@ export type Envelope<T = unknown> = {
 }
 
 type SocketOptions = {
-  /** Called for every decoded frame. Kept in a ref so a changing handler does not reconnect. */
-  onMessage?: (envelope: Envelope) => void
+  /**
+   * Called for every decoded frame. Kept in a ref so a changing handler does not reconnect.
+   * `remembered` is set for the one frame this tab had kept from the last time (`SNAPSHOTS`).
+   */
+  onMessage?: (envelope: Envelope, frame: { remembered: boolean }) => void
   onOpen?: () => void
   /**
    * Called whenever the socket closes. `byUs` is true when this hook closed
@@ -23,6 +26,8 @@ type SocketOptions = {
    */
   onClose?: (close: { byUs: boolean }) => void
   enabled?: boolean
+  /** The page has read the same another way since it opened, and stands on no remembered frame. */
+  answered?: boolean
   /**
    * Query parameters appended to the endpoint. A factory is evaluated for
    * each reconnect, which lets resumable streams send their latest sequence
@@ -63,13 +68,35 @@ export function retryDelay(attempt: number, random = Math.random()) {
   return step / 2 + (step / 2) * random
 }
 
+const CLOSED = new Error("The live connection closed before it said anything")
+
+/**
+ * The page stands on a frame from `at`. A socket that closes without a new one has not answered,
+ * and is dialled again: until a frame comes, nothing is decided on the old one.
+ */
+export function standOn(at: number) {
+  let release = awaitAfter(at)
+  let over = false
+  return {
+    failed() {
+      if (over) return
+      release()
+      release = awaitAfter(at, CLOSED)
+    },
+    answered() {
+      over = true
+      release()
+    },
+  }
+}
+
 /**
  * Subscribes to one of the dashboard's push endpoints. Reconnects with
  * backoff, because these sockets ride a VPN tunnel that drops routinely and a
  * dead metrics graph is worse than a brief gap.
  */
 export function useSocket(path: string, options: SocketOptions = {}) {
-  const { enabled = true } = options
+  const { enabled = true, answered = false } = options
   const [liveState, setState] = useState<SocketState>("closed")
   // A disabled socket is closed by definition; reporting that from the
   // parameter rather than from state avoids a render just to say so.
@@ -82,6 +109,8 @@ export function useSocket(path: string, options: SocketOptions = {}) {
     handlers.current = options
   })
   const socketRef = useRef<WebSocket | null>(null)
+  // Whether the page stands on the frame it was handed on opening.
+  const standing = useRef<ReturnType<typeof standOn> | undefined>(undefined)
 
   const queryKey =
     typeof options.query === "function" ? "query-factory" : JSON.stringify(options.query ?? {})
@@ -93,12 +122,10 @@ export function useSocket(path: string, options: SocketOptions = {}) {
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     const snapshot = queryKey === "{}" ? SNAPSHOTS[path] : undefined
     let mark = answers.mark()
-    // Set while the page stands on the frame it was handed on opening.
-    let answered: (() => void) | undefined
 
     /** Keeps a snapshot, unless something was changed since the one before it: it may be older. */
     const keep = (text: string) => {
-      answered?.()
+      standing.current?.answered()
       const kept = { text, size: text.length, reads: [snapshot!.reads] }
       answers.keep(`socket ${path}`, kept, mark)
       mark = answers.mark()
@@ -121,7 +148,7 @@ export function useSocket(path: string, options: SocketOptions = {}) {
         try {
           const envelope = JSON.parse(event.data) as Envelope
           if (envelope.type === snapshot?.type) keep(event.data)
-          handlers.current.onMessage?.(envelope)
+          handlers.current.onMessage?.(envelope, { remembered: false })
         } catch {
           // A frame we cannot parse is not worth tearing the socket down for.
         }
@@ -129,6 +156,7 @@ export function useSocket(path: string, options: SocketOptions = {}) {
       ws.onerror = () => setState("error")
       ws.onclose = () => {
         socketRef.current = null
+        standing.current?.failed()
         handlers.current.onClose?.({ byUs: false })
         setState("closed")
         if (openedAt > 0 && Date.now() - openedAt >= STABLE_OPEN_MS) attempt = 0
@@ -140,12 +168,12 @@ export function useSocket(path: string, options: SocketOptions = {}) {
 
     const last = snapshot && answers.recall(`socket ${path}`)
     if (last?.text) {
-      answered = awaitAfter(last.at)
-      handlers.current.onMessage?.(JSON.parse(last.text) as Envelope)
+      standing.current = standOn(last.at)
+      handlers.current.onMessage?.(JSON.parse(last.text) as Envelope, { remembered: true })
     }
     connect()
     return () => {
-      answered?.()
+      standing.current?.answered()
       if (retryTimer) clearTimeout(retryTimer)
       const ws = socketRef.current
       if (!ws) return
@@ -159,6 +187,9 @@ export function useSocket(path: string, options: SocketOptions = {}) {
       handlers.current.onClose?.({ byUs: true })
     }
   }, [path, enabled, queryKey])
+  useEffect(() => {
+    if (answered) standing.current?.answered()
+  }, [answered])
 
   const send = (payload: unknown) => {
     const ws = socketRef.current

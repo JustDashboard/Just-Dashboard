@@ -38,7 +38,15 @@ now kept under the hooks, by address (`lib/answers.ts`), and no page has to ask 
 | An answer that did not change | `lib/shared-reads.ts` (`sameAsBefore`), `lib/api.ts` | a poll whose answer says letter for letter what it said a round ago hands out the same object, and draws nothing unless the component reads `lastSuccess`. An answer the server names (`ETag`) is asked for again by that name, and a 304 is that answer |
 | Asking ahead | `lib/read-ahead.ts` | what a page asks for first (`lib/read-ahead-pages.ts`, only what it asks with `usePoll`) is asked when the hand rests on its link or presses it: at most 24 reads in ten seconds, and none when the account's rate limit is nearly used up |
 | Asking with the document | `lib/early-reads.ts` | a page that is loaded has the same reads sent by a script in `<head>`, beside the session's, instead of after it. They wait ten seconds for a page whose code is slow to start, and once drawn they are as old as any other answer |
-| Saying so | `lib/remembered.ts`, `components/shell/remembered-notice.tsx` | a page that has stood for three seconds on something over a minute old says "Waiting for the server" and how old it is |
+| Saying so | `lib/remembered.ts`, `components/shell/remembered-notice.tsx` | a page that has stood for three seconds on something over a minute old says "Waiting for the server" and how old it is. One whose request failed says "Not updating" at once, with the reason and the age |
+
+**A failed read is no answer.** `loading` ends when the server has said something of what is on screen.
+A request that failed on the way (a 502, a lost connection) has not: the remembered answer stays drawn
+with the `error` beside it, `loading` stays true, the read is asked again until it is answered, also one
+that is made only once, and nothing is confirmed meanwhile (`hooks/poll-reading.ts`; `sharedPoll` and the
+sockets of `SNAPSHOTS` do the same). A refusal is an answer, and takes the remembered one away. A poll
+that has had an answer of its own since the page opened keeps it over a failure, as always
+([`live-data.md`](live-data.md#when-a-read-stops)).
 
 **What is never drawn from memory.** The rule for all of it is that a remembered answer may be old by
 the time a request takes, and never wrong about what this person just did or may see:
@@ -75,9 +83,10 @@ written to Web Storage or IndexedDB, and a reload starts with none.
    asked what it would say.
 3. `Date.now()` belongs in an `async` fetcher or in `lastSuccess`, never in a `.then` after `get`: that
    runs again on the remembered answer and would date it to now.
-4. `ConfirmDialog` waits for the page behind it (at most four seconds) while anything on it is a
-   remembered reading over a minute old, so nothing is deleted on a picture the server has not
-   confirmed.
+5. `ConfirmDialog` waits for the page behind it while anything on it is a remembered reading over a
+   minute old, so nothing is deleted on a picture the server has not confirmed: four seconds at most
+   for a server that is slow, and until it answers for one whose request failed. That is about the
+   picture; what the action sends is point 1.
 
 `bun scripts/page-loads.ts` counts what each main page costs to open (reads, reads that wait for
 another, time as a skeleton) on a load, a first visit, a second and Back, against the browser specs'

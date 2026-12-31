@@ -1,4 +1,5 @@
 import { pollLoop, type PollFailure, type PollHandle, type PollPage } from "@/hooks/poll-loop"
+import { afterFailure, type Reading } from "@/hooks/poll-reading"
 import { answers } from "@/lib/answers"
 import { newRound, nextStep, readerSignal, type Reader } from "@/lib/shared-reads"
 
@@ -39,19 +40,18 @@ export const FRESH_MS = 2000
 /** How long an answer nobody is reading is kept for whoever opens the page again. */
 export const KEEP_MS = 5 * 60_000
 
-export type SharedSnapshot = {
-  data?: unknown
-  error?: Error
-  lastSuccess?: number
-  /** Something has answered, or failed, since readers last arrived at an idle key. */
-  answered: boolean
-}
+/** `answered`: the server has spoken since readers last arrived at an idle key. */
+export type SharedSnapshot = Reading<unknown>
 
-/** What one reader brings: its cadence, its fetcher and whether it must not back off. */
+/**
+ * What one reader brings: its cadence, its fetcher, whether it must not back off, and whether it
+ * draws an answer it remembers by itself (`lib/recall.ts`) until this key has one.
+ */
 export type SharedReader = {
   interval: () => number
   fetch: (signal: AbortSignal) => Promise<unknown>
   steady?: () => boolean
+  remembers?: () => boolean
 }
 
 const EMPTY: SharedSnapshot = { answered: false }
@@ -234,13 +234,13 @@ class SharedPoll {
     } catch (err) {
       if (controller.signal.aborted) return
       if (err instanceof DOMException && err.name === "AbortError") return
-      this.set({
-        data: this.snapshot.data,
-        lastSuccess: this.snapshot.lastSuccess,
-        error: err instanceof Error ? err : new Error(String(err)),
-        answered: true,
-      })
-      return { failed: err }
+      const next = afterFailure(this.snapshot, err)
+      this.set(next)
+      const remembered = () => [...this.readers].some((reader) => reader.remembers?.())
+      return {
+        failed: err,
+        owed: !next.answered || (next.lastSuccess === undefined && remembered()),
+      }
     }
   }
 

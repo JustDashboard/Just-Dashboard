@@ -172,12 +172,12 @@ export function StacksTab() {
   const feed = useFeedDropped({ paced: true })
   const { alive: frameArrived, opened: feedOpened, closed: feedClosed } = feed
   const onMessage = useCallback(
-    (envelope: Envelope) => {
+    (envelope: Envelope, { remembered }: { remembered: boolean }) => {
       if (envelope.type === "containers") {
         const next = envelope.data as Container[]
         setContainers(next)
         setFramed(true)
-        frameArrived()
+        if (!remembered) frameArrived()
         // A stack's own state is the list's to say; read it again the moment
         // a container's changes rather than up to fifteen seconds later.
         const changed = next.map((c) => `${c.id}:${c.state}:${c.health ?? ""}`).join(",")

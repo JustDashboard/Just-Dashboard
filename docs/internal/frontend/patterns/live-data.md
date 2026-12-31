@@ -13,7 +13,8 @@ What is live says so, what arrived rises once, and a poll never claims to be a s
 **A page opened again** starts from its last readings, whichever of the three they are, while it asks
 for new ones ([Remembered answers](data-flow.md#remembered-answers)). They are drawn as what they are,
 a reading with its own time: `Ago` counts from when it was read, nothing says Live before the socket
-has spoken, and once it has lasted three seconds the shell says "Waiting for the server".
+has spoken, and once it has lasted three seconds the shell says "Waiting for the server". When the
+request failed it says "Not updating" at once: a failure is not the server confirming the old reading.
 
 The rule the three exist for: **only a block fed by an open socket says Live.** A poll every five
 seconds is not live, and a dot that breathes over it is a claim the page cannot keep. While a

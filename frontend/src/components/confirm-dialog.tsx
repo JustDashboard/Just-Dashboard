@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react"
 import { Check } from "@/components/icons"
-import { usePictureSettled } from "@/lib/remembered"
+import { useAwaitedReadings, usePictureSettled } from "@/lib/remembered"
 import { notify } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
@@ -115,6 +115,7 @@ function ConfirmBody({
   // Not on what the page remembered from the last time it was open: whether
   // the thing is still there, and still the reader's to remove, is on its way.
   const settled = usePictureSettled()
+  const unanswered = useAwaitedReadings()?.failure !== undefined
 
   const run = async () => {
     if (!matches || !settled || busy) return
@@ -181,6 +182,12 @@ function ConfirmBody({
         {request.subject && <DialogSubject {...request.subject} />}
 
         <ModalDescription>{request.description}</ModalDescription>
+
+        {unanswered && !busy && (
+          <p role="status" className="text-hint text-warning">
+            The server has not answered since this page was opened. You can confirm once it does.
+          </p>
+        )}
 
         {request.phrase && (
           // A field like every other in the product (§7), where it had been the

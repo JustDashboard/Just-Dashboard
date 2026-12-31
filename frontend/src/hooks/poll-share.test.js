@@ -212,6 +212,51 @@ test("a failure keeps the last answer beside the error, for every reader", async
   expect(other.read().error).toBeUndefined()
 })
 
+test("a page opened again on a server that does not answer goes on waiting for it", async () => {
+  const { share, endpoint, answer, fail, advance, reader } = world()
+  const poll = share.of("/jobs")
+  const leave = poll.join(reader(0))
+  await answer(["job"])
+  leave()
+  advance(FRESH_MS)
+  poll.join(reader(0))
+  await fail({ status: 502, message: "bad gateway" })
+  expect(poll.read()).toMatchObject({ data: ["job"], answered: false })
+  // Read once, and still asked again: it has had no answer.
+  advance(2000)
+  expect(endpoint.asked).toBe(3)
+  await answer(["new"])
+  expect(poll.read()).toMatchObject({ data: ["new"], answered: true })
+  expect(poll.read().error).toBeUndefined()
+  advance(60_000)
+  expect(endpoint.asked).toBe(3)
+})
+
+test("a key with no answer is asked again for a reader that remembers one", async () => {
+  const { share, endpoint, fail, advance, reader } = world()
+  share.of("/a").join(reader(0))
+  await fail({ status: 502 })
+  advance(60_000)
+  expect(endpoint.asked).toBe(1)
+  share.of("/b").join(reader(0, { remembers: () => true }))
+  await fail({ status: 502 })
+  advance(60_000)
+  expect(endpoint.asked).toBe(3)
+})
+
+test("a refusal takes the answer of a page opened again with it", async () => {
+  const { share, answer, fail, advance, reader } = world()
+  const poll = share.of("/jobs")
+  const leave = poll.join(reader(5000))
+  await answer(["job"])
+  leave()
+  advance(FRESH_MS)
+  poll.join(reader(5000))
+  await fail(Object.assign(new Error("Not allowed"), { status: 403 }))
+  expect(poll.read().data).toBeUndefined()
+  expect(poll.read().answered).toBe(true)
+})
+
 test("a refused request is not asked again by a reader that arrives during the wait", async () => {
   const { share, endpoint, fail, advance, reader } = world()
   const poll = share.of("/jobs")
