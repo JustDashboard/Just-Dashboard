@@ -72,7 +72,9 @@ function markOf(event: GitHubEvent): { glyph: Glyph; colour?: string } {
 
 // The event and repository sit side by side on a desk. Once stacked,
 // each needs its own press box. Keep the rhythm for an event with no link.
-// Truncation clips a pseudo-element, so give the links the space directly.
+// Truncation clips a pseudo-element, so give the links the space directly:
+// the first stands at the foot of its box and the second at the head of its
+// own, so the two lines read as one entry and the room falls between entries.
 const LINE =
   "flex min-h-12 min-w-0 items-center gap-3 sm:min-h-10 pointer-coarse:min-h-22 sm:pointer-coarse:min-h-11 @max-3xs/activity:items-start @max-3xs/activity:gap-0.5 @max-3xs/activity:py-2 [&_a]:min-h-6 [&_a]:min-w-6 [&_a]:content-center pointer-coarse:[&_a]:min-h-11 pointer-coarse:[&_a]:min-w-11"
 
@@ -89,7 +91,7 @@ function RepositoryLink({
   className?: string
 }) {
   const look = cn(
-    "min-w-0 shrink truncate rounded-sm font-id text-xs text-foreground focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
+    "min-w-0 shrink truncate rounded-sm font-id text-xs text-foreground focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal max-sm:pointer-coarse:content-start!",
     className,
   )
   return here ? (
@@ -176,7 +178,7 @@ export function ActivityFeed({
                       target="_blank"
                       rel="noopener noreferrer"
                       className={cn(
-                        "min-w-0 truncate rounded-sm font-medium focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
+                        "min-w-0 truncate rounded-sm font-medium focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal max-sm:pointer-coarse:content-end!",
                         mono && "font-id text-xs",
                       )}
                     >

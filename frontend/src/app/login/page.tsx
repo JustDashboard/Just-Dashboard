@@ -286,7 +286,7 @@ export default function LoginPage() {
     <div ref={fitSignIn} className="flex min-h-svh flex-col pt-safe pb-safe glass-ground">
       <main className="@container/signin mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-[16px] py-6 sm:px-6 sm:py-10 [@media(max-height:32rem)]:py-3">
         <FlowPanel className="animate-rise lg:grid lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-          <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9 @max-3xs/signin:gap-4 @max-3xs/signin:p-[16px] [@media(max-height:32rem)]:gap-4 pointer-coarse:[@media(max-height:32rem)]:py-4">
+          <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9 @max-3xs/signin:gap-4 @max-3xs/signin:p-[16px] [@media(max-height:32rem)]:gap-4 pointer-coarse:[@media(max-height:32rem)]:py-3">
             <Logo size="md" />
             {/* Make room for Continue when the keyboard shortens the viewport. */}
             <ProductOrbit
@@ -475,7 +475,7 @@ export default function LoginPage() {
               )}
             </div>
 
-            <p className="flex items-start gap-2 text-hint leading-relaxed text-pretty text-muted-foreground">
+            <p className="flex items-start gap-1.5 text-hint text-muted-foreground">
               <ShieldCheck aria-hidden className="mt-px size-3.5 shrink-0" />
               Only addresses on this server&apos;s allowlist reach this page, and every sign-in
               attempt is recorded.

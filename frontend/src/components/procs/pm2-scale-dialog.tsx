@@ -76,7 +76,7 @@ export function PM2ScaleDialog({
       size="sm"
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">
+          <span className="mr-auto text-hint text-muted-foreground max-sm:basis-full">
             {!valid
               ? "A whole number from 1 to 128 is required."
               : change === 0

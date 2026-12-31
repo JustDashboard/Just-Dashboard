@@ -189,7 +189,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
                 activation="manual"
                 label="Starting point"
                 fill="auto"
-                className="sm:w-fit"
+                className="sm:w-48"
                 value={setup === "Full" ? "full" : setup === "Essentials" ? "essentials" : ""}
                 options={[
                   { value: "essentials", label: "Essentials" },
@@ -229,7 +229,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
               />
             ))}
           </SwitchRows>
-          <p className="text-hint text-muted-foreground">
+          <p className="text-hint text-pretty text-muted-foreground">
             Hiding a feature keeps its data and scheduled work, and search and direct links still
             open it. Showing one installs no software.
           </p>
@@ -265,7 +265,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
                 <Link
                   key={tool}
                   className={cn(
-                    "inline-flex min-h-6 min-w-6 items-center justify-center text-body pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]",
+                    "inline-flex min-h-6 min-w-6 items-center text-body pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]",
                     INLINE_LINK,
                   )}
                   href={`/packages?q=${tool}`}

@@ -542,7 +542,7 @@ export function LiveProcesses() {
                 onChange={(event) => setQuery(event.target.value)}
                 aria-label="Search processes"
                 placeholder="Name, command, PID, user, owner"
-                containerClassName="sm:w-64"
+                containerClassName="sm:w-80"
               />
               {!phone && ownerChips}
               {!phone && userChips}
@@ -674,7 +674,11 @@ function hostFacts(
     <>
       <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
       <Fact product={cpuProduct(host.cpuModel, host.kernelArch)} className="numeric">
-        <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+        {/* One box: beside the processor's mark the fact is a row, whose gap
+            stood between the figure, its sign and its word. */}
+        <span>
+          <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+        </span>
       </Fact>
       <Fact className="numeric">
         load <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />

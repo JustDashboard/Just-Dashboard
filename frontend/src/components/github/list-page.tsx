@@ -570,7 +570,7 @@ export function GitHubListPage() {
             </span>
             {control && (
               <Button
-                size="xs"
+                size="sm"
                 className="mt-2"
                 onClick={() => void connect()}
                 pending={connecting}

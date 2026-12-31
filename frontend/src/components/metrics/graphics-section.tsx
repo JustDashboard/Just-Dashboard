@@ -18,7 +18,7 @@ import {
   type GPURow,
   type GPUSeriesMeta,
 } from "@/lib/metrics/gpu"
-import { Section } from "@/components/section"
+import { Chapter } from "@/components/metrics/chapter"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ChartPanel } from "@/components/chart-panel"
 import { HeadReading } from "@/components/metrics/chart-reading"
@@ -178,7 +178,7 @@ export function GraphicsSection({
     })
 
   return (
-    <Section title="Graphics" count={cards.length > 1 ? `${cards.length} GPUs` : undefined}>
+    <Chapter title="Graphics" count={cards.length > 1 ? `${cards.length} GPUs` : undefined}>
       <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0" data-testid="graphics">
         {measures.utilization && (
           <ChartPanel
@@ -253,7 +253,7 @@ export function GraphicsSection({
           <GraphicsProcesses graphics={graphics} />
         </div>
       </div>
-    </Section>
+    </Chapter>
   )
 }
 
@@ -274,7 +274,7 @@ function GraphicsCards({
   const meta = new Map(series.map((s) => [s.id, s]))
   return (
     <Panel>
-      <PanelHeader title="Cards" />
+      <PanelHeader title="Cards" level={3} />
       <PanelBody>
         <RankList
           items={cards.map((g) => ({
@@ -310,7 +310,7 @@ function GraphicsProcesses({ graphics }: { graphics: Graphics }) {
   if (ranked.length === 0) return null
   return (
     <Panel>
-      <PanelHeader title="On the GPU" />
+      <PanelHeader title="On the GPU" level={3} />
       <PanelBody>
         <RankList
           items={ranked.map((p) => ({

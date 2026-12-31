@@ -410,7 +410,7 @@ export function LensBar({
         <ChipStrip
           bleed={false}
           oneLine
-          className="scroll-affordance flex-1 px-2 py-1.5 [--strip-edge:0.5rem]"
+          className="scroll-affordance flex-1 px-3 py-1.5 [--strip-edge:0.75rem]"
         >
           {chips}
         </ChipStrip>

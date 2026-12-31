@@ -183,7 +183,9 @@ export function PM2StartDialog({
       size="lg"
       footer={
         <>
-          <FormNote className="mr-auto">Not in the startup list until it is saved.</FormNote>
+          <FormNote className="mr-auto max-sm:basis-full">
+            Not in the startup list until it is saved.
+          </FormNote>
           <Button variant="outline" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

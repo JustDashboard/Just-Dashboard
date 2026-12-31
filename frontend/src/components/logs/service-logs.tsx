@@ -21,6 +21,7 @@ import {
 } from "@/components/logs/lens-readings"
 import { LogWorkspace } from "@/components/logs/log-workspace"
 import { askOf, emptiedFile, withAsk, type LogAsk } from "@/components/logs/logs-model"
+import { paneHeadInset } from "@/components/logs/pane-head"
 import { SourceFacts } from "@/components/logs/source-facts"
 import { Pane } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
@@ -684,7 +685,9 @@ export function ServiceLogs(props: ServiceLogsProps) {
     return (
       <div className={column}>
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center px-2">{picker}</div>
+          <div className={cn("flex min-h-10 shrink-0 items-center", paneHeadInset(true))}>
+            {picker}
+          </div>
           <div className="flex flex-1 items-center justify-center p-6">
             <EmptyState
               icon={Logs}
@@ -704,7 +707,12 @@ export function ServiceLogs(props: ServiceLogsProps) {
     return (
       <div className={column}>
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center gap-2 px-2">
+          <div
+            className={cn(
+              "flex min-h-10 shrink-0 items-center gap-2",
+              paneHeadInset(Boolean(picker)),
+            )}
+          >
             {!picker && product && <ProductGlyph id={product} />}
             {name}
           </div>
@@ -761,7 +769,14 @@ export function ServiceLogs(props: ServiceLogsProps) {
       )}
       {!ready ? (
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center gap-2 px-2">{name}</div>
+          <div
+            className={cn(
+              "flex min-h-10 shrink-0 items-center gap-2",
+              paneHeadInset(Boolean(picker)),
+            )}
+          >
+            {name}
+          </div>
           <LoadingRows rows={6} className="p-3" />
         </Pane>
       ) : (

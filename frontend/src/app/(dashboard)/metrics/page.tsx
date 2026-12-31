@@ -49,6 +49,7 @@ import { getCrosshair, unpinCrosshair } from "@/lib/metrics/crosshair"
 import { NotableMoments } from "@/components/metrics/notable-moments"
 import { TopProcesses } from "@/components/metrics/top-processes"
 import { CapacityForecastSection } from "@/components/metrics/capacity-forecast"
+import { Chapter } from "@/components/metrics/chapter"
 import {
   GraphicsSection,
   GraphicsReading,
@@ -458,7 +459,7 @@ export default function MetricsPage() {
           the cores, temperatures, disks and interfaces sat as a third, so the
           memory chart and how that memory is held were a screen apart.
         */}
-        <Section title="Processor">
+        <Chapter title="Processor">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <ProcessorPanel
               rows={rows}
@@ -473,9 +474,9 @@ export default function MetricsPage() {
               <SensorsPanel sensors={sensors} />
             </div>
           </div>
-        </Section>
+        </Chapter>
 
-        <Section title="Memory">
+        <Chapter title="Memory">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <MemoryPanel
               memory={snapshot.memory}
@@ -497,7 +498,7 @@ export default function MetricsPage() {
               height={190}
             />
           </div>
-        </Section>
+        </Chapter>
 
         <GraphicsSection
           graphics={graphics}
@@ -507,7 +508,7 @@ export default function MetricsPage() {
           note={note}
         />
 
-        <Section title="Network">
+        <Chapter title="Network">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <ChartPanel
               title="Throughput"
@@ -571,9 +572,9 @@ export default function MetricsPage() {
             />
           </div>
           <InterfacesPanel snapshot={snapshot} colors={{ in: HUE.net, out: OUT }} />
-        </Section>
+        </Chapter>
 
-        <Section title="Storage">
+        <Chapter title="Storage">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <MountsPanel snapshot={snapshot} />
             {/* Its own chart rather than a second axis on throughput. A
@@ -638,7 +639,7 @@ export default function MetricsPage() {
               }
             />
           </div>
-        </Section>
+        </Chapter>
 
         {/* Where the record's lines meet the ceiling: each disk's date, and
             the deployments whose volumes are growing fastest. */}
@@ -652,7 +653,7 @@ export default function MetricsPage() {
           head reads what it is now: the three stalls, and the processes the
           load average counts.
         */}
-        <Section title="Saturation">
+        <Chapter title="Saturation">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <ChartPanel
               title="Pressure"
@@ -690,7 +691,7 @@ export default function MetricsPage() {
               }
             />
           </div>
-        </Section>
+        </Chapter>
       </Page>
     </Workspace>
   )

@@ -19,7 +19,7 @@ import {
 } from "@/lib/capacity"
 import { Meter, utilisationTone } from "@/components/meter"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Section } from "@/components/section"
+import { Chapter } from "@/components/metrics/chapter"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
@@ -40,13 +40,13 @@ export function CapacityForecastSection() {
   const forecast = state.data
   if (!forecast || forecast.status !== "available") return null
   return (
-    <Section
+    <Chapter
       title="Capacity forecast"
       actions={<Explain label="How the forecast is worked out">{FORECAST_RULE}</Explain>}
     >
       <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
         <Panel>
-          <PanelHeader title="Days until full" />
+          <PanelHeader title="Days until full" level={3} />
           <PanelBody>
             {forecast.mounts.length === 0 ? (
               <EmptyNote className="px-0 py-2 text-left">
@@ -62,13 +62,13 @@ export function CapacityForecastSection() {
           </PanelBody>
         </Panel>
         <Panel>
-          <PanelHeader title="Fastest-growing apps" />
+          <PanelHeader title="Fastest-growing apps" level={3} />
           <PanelBody>
             <AppList apps={forecast.apps} intervalSeconds={forecast.volumeIntervalSeconds} />
           </PanelBody>
         </Panel>
       </div>
-    </Section>
+    </Chapter>
   )
 }
 
