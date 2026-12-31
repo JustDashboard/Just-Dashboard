@@ -195,7 +195,7 @@ export function ActivityPicture({
             // than lose its second half, which is the part that warns.
             <span
               data-slot="network-covers"
-              className="min-w-0 text-hint text-muted-foreground max-sm:order-last sm:truncate"
+              className="min-w-0 text-hint text-pretty text-muted-foreground max-sm:order-last sm:flex-[1_1_16rem] sm:leading-tight"
               title={coverage?.reason ?? NETWORK_COVERS}
             >
               {NETWORK_COVERS}
