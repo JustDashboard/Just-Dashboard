@@ -355,7 +355,7 @@ export function ReloadHookOption({
               : `certbot reloads nginx itself only for certificates issued through nginx.${others}`
 
   return (
-    <div className="pb-3">
+    <div className="pt-3 pb-3">
       <OptionList>
         <OptionRow
           title="Reload nginx after every renewal"

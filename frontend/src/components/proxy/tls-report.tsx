@@ -1218,19 +1218,21 @@ function ChainLinkRow({
     <Disclosure
       quiet
       summary={
-        <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="wrap-anywhere">{link.subject}</span>
-          {link.isCa && <Tag>CA</Tag>}
-          {link.selfIssued && <Tag>self-issued</Tag>}
-          {outOfOrder && <Tag tone="warning">next is not its issuer</Tag>}
-          {/^SHA1-|-SHA1$/.test(link.signatureAlgorithm) && !link.selfIssued && (
-            <Tag tone="danger">SHA-1</Tag>
-          )}
-        </span>
-      }
-      facts={
-        <span className="wrap-anywhere">
-          Issued by {link.issuer} · expires {relativeTime(link.notAfter)}
+        // The issuer and the end stand under the name: at the summary's far end
+        // the column cut both.
+        <span className="block min-w-0">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="wrap-anywhere">{link.subject}</span>
+            {link.isCa && <Tag>CA</Tag>}
+            {link.selfIssued && <Tag>self-issued</Tag>}
+            {outOfOrder && <Tag tone="warning">next is not its issuer</Tag>}
+            {/^SHA1-|-SHA1$/.test(link.signatureAlgorithm) && !link.selfIssued && (
+              <Tag tone="danger">SHA-1</Tag>
+            )}
+          </span>{" "}
+          <span className="block text-hint font-normal wrap-anywhere text-muted-foreground">
+            Issued by {link.issuer} · expires {relativeTime(link.notAfter)}
+          </span>
         </span>
       }
     >
