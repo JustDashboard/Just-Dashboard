@@ -81,15 +81,15 @@ describe("StatusDot", () => {
   test("the plain dot is one hidden element in its tone", () => {
     const html = draw(StatusDot, { state: "dead" })
     expect(html).toBe(
-      '<span data-slot="status-dot" aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-destructive"></span>',
+      '<span data-slot="status-dot" aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-destructive forced-colors:bg-[CanvasText]"></span>',
     )
   })
 
   test("corner places it on the mark's bottom-right, in a ring of the ground", () => {
     const html = draw(StatusDot, { tone: "running", corner: true })
     expect(html).toContain("absolute -right-0.5 -bottom-0.5")
-    expect(html).toContain("rounded-full bg-background size-2.5")
-    expect(html).toContain("rounded-full bg-success size-1.5")
+    expect(html).toContain("rounded-full bg-[var(--panel-ground,var(--background))] size-2.5")
+    expect(html).toContain("rounded-full bg-success forced-colors:bg-[CanvasText] size-1.5")
     expect(html).toMatch(/^<span data-slot="status-dot" aria-hidden="true"/)
     expect(html).not.toContain("sr-only")
   })

@@ -126,9 +126,9 @@ export function FlowSteps({
                 aria-hidden
                 className={cn(
                   "block h-0.5 w-full rounded-sm transition-colors",
-                  done && "bg-flow-lit",
-                  here && "bg-brand",
-                  !done && !here && "bg-meter-track",
+                  done && "bg-flow-lit forced-colors:bg-[CanvasText]",
+                  here && "bg-brand forced-colors:bg-[Highlight]",
+                  !done && !here && "bg-meter-track forced-colors:bg-[GrayText]",
                 )}
               />
               <span
