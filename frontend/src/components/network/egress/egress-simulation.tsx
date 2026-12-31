@@ -41,7 +41,7 @@ export function EgressSimulationPanel({
     reading.tone === "success" ? "running" : reading.tone === "default" ? "stopped" : reading.tone
   return (
     <section aria-label={`Simulation of ${group.name}`} className="flex min-w-0 flex-col gap-4">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         {running ? (
           <Status
             tone="warning"
@@ -57,7 +57,7 @@ export function EgressSimulationPanel({
       </div>
       <div className="space-y-4">
         {!sim ? (
-          <p className="text-hint text-muted-foreground">
+          <p className="max-w-prose text-hint text-muted-foreground">
             No simulation of this group yet. A run builds disposable network namespaces standing for
             this host, each member and the internet, injects latency, failure, flapping and an
             outage with netem, and records what these rules decide. Automation stays off until a run

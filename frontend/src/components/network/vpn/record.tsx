@@ -155,7 +155,7 @@ export function PeerTraffic({
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-title font-medium">Traffic</p>
+          <h2 className="text-title font-semibold">Traffic</h2>
           <WindowToggle value={span} onChange={onSpan} />
         </div>
         {history.error && !history.data ? (
@@ -197,7 +197,7 @@ export function PeerTraffic({
         </DetailList>
       )}
       <div className="flex min-w-0 flex-col gap-2">
-        <p className="text-title font-medium">Seen from</p>
+        <h2 className="text-title font-semibold">Seen from</h2>
         {endpoints.length === 0 ? (
           <p className="text-hint text-muted-foreground">
             No endpoint recorded yet: one appears once the peer dials in.
@@ -297,7 +297,7 @@ function PeerBudget({
   const reset = q && quotaReset(q)
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <p className="text-title font-medium">Budget</p>
+      <h2 className="text-title font-semibold">Budget</h2>
       {q && (
         <div className="space-y-1.5" aria-label={`${peer.name} budget`}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-body">

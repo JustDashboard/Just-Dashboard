@@ -183,7 +183,7 @@ export function DriftTable({
                   key={row.id}
                   className={cn(arrived.has(`${row.id}:${row.status}`) && "animate-rise")}
                 >
-                  <TableCell className="py-2.5 align-top">
+                  <TableCell className="py-2.5">
                     <Status {...driftReading(row.status)} />
                   </TableCell>
                   <TableCell className="py-2.5">
@@ -213,7 +213,7 @@ export function DriftTable({
                   <Compared row={row} />
                   <Status
                     {...driftReading(row.status)}
-                    className="shrink-0 @max-sm/comparison:whitespace-normal"
+                    className="shrink-0 @max-sm/comparison:pl-11 @max-sm/comparison:whitespace-normal @max-3xs/comparison:pl-0"
                   />
                 </div>
                 <div className="space-y-1 pl-11 @max-3xs/comparison:pl-0">

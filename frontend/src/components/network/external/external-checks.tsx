@@ -1,7 +1,7 @@
 "use client"
 
 import { ArrowRight, Cross } from "@/components/icons"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { GroupSection } from "@/components/network/group-section"
 import { rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
@@ -93,7 +93,7 @@ export function ExternalChecks({
           No checks kept. Each check is kept for seven days.
         </EmptyNote>
       ) : (
-        <>
+        <PanelBody flush>
           {/* Capped, so the chosen check's reading under it stays near the row
               that was pressed however many checks seven days hold. */}
           <Table
@@ -108,7 +108,7 @@ export function ExternalChecks({
                 <TableHead className="w-28">DNS</TableHead>
                 <TableHead className="w-28">TCP</TableHead>
                 <TableHead className="w-28">TLS</TableHead>
-                <TableHead className="w-24">When</TableHead>
+                <TableHead className="w-28">When</TableHead>
                 <TableHead className="w-14">
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -262,7 +262,7 @@ export function ExternalChecks({
               )
             })}
           </ul>
-        </>
+        </PanelBody>
       )}
     </Panel>
   )

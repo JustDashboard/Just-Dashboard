@@ -64,25 +64,26 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
         </div>
         <Panel framed>
           <PanelBody flush>
-            <div className="@max-3xl/members:hidden">
-              <Table aria-label={`Members of ${group.name}`}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Member</TableHead>
-                    <TableHead>State</TableHead>
-                    <TableHead>Last probe</TableHead>
-                    <TableHead className="text-right">Round trip</TableHead>
-                    <TableHead className="text-right">Loss</TableHead>
-                    <TableHead>Last {samples} samples</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {group.members.map((m) => (
-                    <MemberRow key={m.id} group={group} member={m} samples={samples} />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <Table
+              aria-label={`Members of ${group.name}`}
+              containerClassName="@max-3xl/members:hidden"
+            >
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Member</TableHead>
+                  <TableHead>State</TableHead>
+                  <TableHead>Last probe</TableHead>
+                  <TableHead className="text-right">Round trip</TableHead>
+                  <TableHead className="text-right">Loss</TableHead>
+                  <TableHead>Last {samples} samples</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {group.members.map((m) => (
+                  <MemberRow key={m.id} group={group} member={m} samples={samples} />
+                ))}
+              </TableBody>
+            </Table>
             <ul
               aria-label={`Members of ${group.name}`}
               className="divide-y divide-hairline @3xl/members:hidden"
@@ -241,9 +242,17 @@ function Bindings({ group }: { group: EgressGroup }) {
           >
             <span className="w-32 shrink-0 truncate text-body font-medium">{m.name}</span>
             <span className="min-w-0 font-id text-hint break-words text-muted-foreground">
-              {egressHop(m)} · tier {m.priority}
-              {m.weight > 1 ? ` · weight ${m.weight}` : ""} · mark {m.mark} · table {m.table}
-              {m.probeSource ? ` · from ${m.probeSource}` : ""}
+              {/* The dot stays with the word before it, so no line starts with one. */}
+              {[
+                egressHop(m),
+                `tier ${m.priority}`,
+                m.weight > 1 && `weight ${m.weight}`,
+                `mark ${m.mark}`,
+                `table ${m.table}`,
+                m.probeSource && `from ${m.probeSource}`,
+              ]
+                .filter(Boolean)
+                .join("\u00a0· ")}
             </span>
           </li>
         ))}

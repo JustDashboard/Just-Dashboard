@@ -362,7 +362,7 @@ export function FirewallRules({
                 <TableRow className="hover:bg-transparent">
                   <TableCell className="relative py-4">
                     <div className="space-y-1.5">
-                      <Tag hue={actionHue(inbound)}>{inbound}</Tag>
+                      <Tag hue={actionHue(inbound)}>{actionWord(inbound)}</Tag>
                       <span className="block font-id text-hint text-muted-foreground">
                         default · IN
                       </span>

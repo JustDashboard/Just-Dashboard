@@ -1,6 +1,6 @@
 "use client"
 
-import { Panel } from "@/components/panel"
+import { Panel, PanelBody } from "@/components/panel"
 import { INLINE_LINK } from "@/components/inline-link"
 import { FormFact, FormFacts } from "@/components/form"
 import Link from "next/link"
@@ -118,47 +118,49 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
           <section key={table.id} aria-label={table.title} className="min-w-0 space-y-2">
             <h3 className="eyebrow">{table.title}</h3>
             <Panel framed>
-              <Table containerClassName="max-h-80">
-                <TableHeader>
-                  <TableRow>
-                    {table.columns.map((column) => (
-                      <TableHead key={column}>{column}</TableHead>
-                    ))}
-                    {table.rowLinks?.some(Boolean) && (
-                      <TableHead>
-                        <span className="sr-only">Open</span>
-                      </TableHead>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {table.rows.map((row, index) => (
-                    <TableRow key={index}>
-                      {row.map((cell, column) => (
-                        <TableCell
-                          key={column}
-                          className="max-w-[24rem] font-id wrap-anywhere whitespace-normal"
-                        >
-                          {cell}
-                        </TableCell>
+              <PanelBody flush>
+                <Table containerClassName="max-h-80">
+                  <TableHeader>
+                    <TableRow>
+                      {table.columns.map((column) => (
+                        <TableHead key={column}>{column}</TableHead>
                       ))}
                       {table.rowLinks?.some(Boolean) && (
-                        <TableCell>
-                          {table.rowLinks[index] && (
-                            <Link
-                              href={table.rowLinks[index]}
-                              className={INLINE_LINK}
-                              aria-label={`Open ${row[0]} ${row[1] ?? ""}`.trim()}
-                            >
-                              Open
-                            </Link>
-                          )}
-                        </TableCell>
+                        <TableHead>
+                          <span className="sr-only">Open</span>
+                        </TableHead>
                       )}
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {table.rows.map((row, index) => (
+                      <TableRow key={index}>
+                        {row.map((cell, column) => (
+                          <TableCell
+                            key={column}
+                            className="max-w-[24rem] font-id wrap-anywhere whitespace-normal"
+                          >
+                            {cell}
+                          </TableCell>
+                        ))}
+                        {table.rowLinks?.some(Boolean) && (
+                          <TableCell>
+                            {table.rowLinks[index] && (
+                              <Link
+                                href={table.rowLinks[index]}
+                                className={INLINE_LINK}
+                                aria-label={`Open ${row[0]} ${row[1] ?? ""}`.trim()}
+                              >
+                                Open
+                              </Link>
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
             </Panel>
             {table.note && <p className="text-hint text-muted-foreground">{table.note}</p>}
           </section>

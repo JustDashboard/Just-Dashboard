@@ -272,37 +272,39 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
           <section aria-label="Policy by family" className="space-y-2">
             <p className="text-body font-medium">Policy by family</p>
             <Panel framed>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Family</TableHead>
-                    <TableHead>Filtered</TableHead>
-                    <TableHead>Inbound</TableHead>
-                    <TableHead>Outbound</TableHead>
-                    <TableHead>Routed</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {families.map((f) => (
-                    <TableRow key={f.family}>
-                      <TableCell className="text-xs">
-                        {f.family === "ipv6" ? "IPv6" : "IPv4"}
-                      </TableCell>
-                      <TableCell className="text-xs whitespace-normal">
-                        {f.filtered ? "yes" : "no"}
-                        {f.reason && (
-                          <span className="mt-1 block text-hint text-muted-foreground">
-                            {f.reason}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-xs">{f.incoming ?? "—"}</TableCell>
-                      <TableCell className="text-xs">{f.outgoing ?? "—"}</TableCell>
-                      <TableCell className="text-xs">{f.routed ?? "—"}</TableCell>
+              <PanelBody flush>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Family</TableHead>
+                      <TableHead>Filtered</TableHead>
+                      <TableHead>Inbound</TableHead>
+                      <TableHead>Outbound</TableHead>
+                      <TableHead>Routed</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {families.map((f) => (
+                      <TableRow key={f.family}>
+                        <TableCell className="text-xs">
+                          {f.family === "ipv6" ? "IPv6" : "IPv4"}
+                        </TableCell>
+                        <TableCell className="text-xs whitespace-normal">
+                          {f.filtered ? "yes" : "no"}
+                          {f.reason && (
+                            <span className="mt-1 block text-hint text-muted-foreground">
+                              {f.reason}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs">{f.incoming ?? "—"}</TableCell>
+                        <TableCell className="text-xs">{f.outgoing ?? "—"}</TableCell>
+                        <TableCell className="text-xs">{f.routed ?? "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
             </Panel>
           </section>
         )}
@@ -335,32 +337,36 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
           <section aria-label="Active zones" className="space-y-2">
             <p className="text-body font-medium">Active zones</p>
             <Panel framed>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Zone</TableHead>
-                    <TableHead>Target</TableHead>
-                    <TableHead>Bound</TableHead>
-                    <TableHead className="text-right">Rules</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {zones.map((z) => (
-                    <TableRow key={z.name}>
-                      <TableCell className="text-xs">
-                        <span className="font-id">{z.name}</span>
-                        {z.default && <Tag className="ml-2">default</Tag>}
-                      </TableCell>
-                      <TableCell className="font-id text-xs">{z.target}</TableCell>
-                      <TableCell className="font-id text-xs whitespace-normal">
-                        {[...z.interfaces, ...z.sources].join(", ") ||
-                          (z.default ? "every unbound interface" : "—")}
-                      </TableCell>
-                      <TableCell className="numeric text-right text-xs">{z.rules.length}</TableCell>
+              <PanelBody flush>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Zone</TableHead>
+                      <TableHead>Target</TableHead>
+                      <TableHead>Bound</TableHead>
+                      <TableHead className="text-right">Rules</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {zones.map((z) => (
+                      <TableRow key={z.name}>
+                        <TableCell className="text-xs">
+                          <span className="font-id">{z.name}</span>
+                          {z.default && <Tag className="ml-2">default</Tag>}
+                        </TableCell>
+                        <TableCell className="font-id text-xs">{z.target}</TableCell>
+                        <TableCell className="font-id text-xs whitespace-normal">
+                          {[...z.interfaces, ...z.sources].join(", ") ||
+                            (z.default ? "every unbound interface" : "—")}
+                        </TableCell>
+                        <TableCell className="numeric text-right text-xs">
+                          {z.rules.length}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
             </Panel>
           </section>
         )}
