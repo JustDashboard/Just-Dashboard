@@ -58,7 +58,7 @@ export function TypeComposition({
           label: kindLabel(share.type),
           figure: share.figure,
           note: `${percent(share)}${share.detail ? ` · ${share.detail}` : ""}`,
-          pickLabel: `Show only ${kindLabel(share.type).toLowerCase()} keys: ${share.figure}`,
+          pickLabel: `show only ${kindLabel(share.type).toLowerCase()} keys`,
         }))}
       />
     </div>

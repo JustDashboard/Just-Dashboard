@@ -1726,14 +1726,16 @@ test.describe("keys", () => {
     await expect(made.getByRole("img", { name: /String 3, Hash 2/ })).toBeVisible()
     expect(redis.asked("/keys/tree").filter((call) => !call.query.has("prefix")).length).toBe(1)
 
-    // A type narrows the rail to that type; pressed again, it clears.
-    await made.getByRole("button", { name: /^Show only hash keys/ }).click()
+    // A type narrows the rail to that type; pressed again, it clears. It is
+    // named by the words it shows, and says what a press does after them.
+    const hashes = made.getByRole("button", { name: /^Hash 2 .*show only hash keys$/ })
+    await hashes.click()
     await expect(page).toHaveURL(/type=hash/)
     await expect(rail(page).getByRole("button", { name: /^Hash/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     )
-    await made.getByRole("button", { name: /^Show only hash keys/ }).click()
+    await hashes.click()
     await expect.poll(() => where(page)).not.toContain("type=")
 
     // A namespace lists its keys.
@@ -2722,7 +2724,7 @@ test.describe("touch key list", () => {
       await scroller.evaluate((el) => {
         el.scrollTop = el.scrollHeight
       })
-      await expectPressBox(list.getByRole("button", { name: "Open key-159", exact: true }))
+      await expectPressBox(list.getByRole("button", { name: /^Open key-159\b/ }))
     }
   })
 })
@@ -2767,7 +2769,9 @@ for (const width of [390, 1280]) {
       await expect(lines).toContainText("redisjson-draft-tag")
 
       if (width === 390) await showPane(page, "Keys")
-      await rail(page).getByRole("button", { name: "Open other", exact: true }).click()
+      await rail(page)
+        .getByRole("button", { name: /^Open other\b/ })
+        .click()
       await expect(key.locator("[data-slot=redis-json-tree]")).toContainText("separate")
       await expect(dirty).toHaveCount(0)
       await key.getByRole("button", { name: "Text", exact: true }).click()
@@ -2836,7 +2840,9 @@ test("RedisJSON Text waits for a pending save on Back and keeps the later edit",
     await key.getByRole("button", { name: "Save", exact: true }).click()
     await writing
     await writeJsonText(page, '"later"')
-    await rail(page).getByRole("button", { name: "Open other", exact: true }).click()
+    await rail(page)
+      .getByRole("button", { name: /^Open other\b/ })
+      .click()
     await expect(key.locator("[data-slot=redis-json-tree]")).toContainText("separate")
     await page.goBack()
     await expect(key.getByRole("textbox", { name: "Path", exact: true })).toBeVisible()
@@ -3324,7 +3330,7 @@ test.describe("narrow Redis controls", () => {
         .getByRole("radiogroup", { name: "Arrangement" })
         .getByRole("radio", { name: mode })
         .tap()
-      const row = rail(page).getByRole("button", { name: `Open ${name}`, exact: true })
+      const row = rail(page).getByRole("button", { name: `Open ${name} 1`, exact: true })
       await expect(row).toHaveAttribute("aria-current", "true")
       await expect(row).toHaveAccessibleDescription("Set")
       const params = new URL(page.url()).searchParams
