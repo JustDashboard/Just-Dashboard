@@ -3773,33 +3773,39 @@ test("an account that may only read sees no control it cannot use on the three p
   await expect(page.getByRole("menuitem")).toHaveText(["Open in Schema"])
 })
 
-test("the loaded session title has room after text grows without another poll", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 320, height: 770 })
-  const activity = held<null>()
-  await mockOps(page, { answers: { "GET 1/activity": () => activity.until.then(() => ACTIVITY) } })
-  await visit(page, "/databases/1/performance/sessions/52")
-  await expect(page.getByText("Reading the sessions…")).toBeVisible()
-  activity.release(null)
-  const session = about(page, "About session 52")
-  await expect(session).toContainText("Active")
-  const title = session.locator("p").first()
-  await expect(title).toHaveText("Session 52")
-  const style = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
-  await expect(
-    session.locator("[data-slot=identity-facts] [data-slot=identity-state]"),
-  ).toBeVisible()
-  await expect(title).toBeVisible()
-  expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await style.evaluate((el) => {
-    el.parentNode?.removeChild(el)
+for (const [width, beside] of [
+  [390, true],
+  // Under the name at every text size: 28px words leave the narrowest phone no room beside them.
+  [320, false],
+] as const) {
+  test(`the loaded session title has room after text grows without another poll at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 770 })
+    const activity = held<null>()
+    await mockOps(page, {
+      answers: { "GET 1/activity": () => activity.until.then(() => ACTIVITY) },
+    })
+    await visit(page, "/databases/1/performance/sessions/52")
+    await expect(page.getByText("Reading the sessions…")).toBeVisible()
+    activity.release(null)
+    const session = about(page, "About session 52")
+    await expect(session).toContainText("Active")
+    const title = session.locator("p").first()
+    await expect(title).toHaveText("Session 52")
+    const under = session.locator("[data-slot=identity-facts] [data-slot=identity-state]")
+    await expect(under).toHaveCount(beside ? 0 : 1)
+    const style = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await expect(under).toBeVisible()
+    await expect(title).toBeVisible()
+    expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await style.evaluate((el) => {
+      el.parentNode?.removeChild(el)
+    })
+    await expect(under).toHaveCount(beside ? 0 : 1)
+    await expect(title).toBeVisible()
   })
-  await expect(
-    session.locator("[data-slot=identity-facts] [data-slot=identity-state]"),
-  ).toHaveCount(0)
-  await expect(title).toBeVisible()
-})
+}
 
 for (const width of [1280, 390]) {
   test(`a session's menu asks separately before stopping its statement or the session at ${width}`, async ({

@@ -5,10 +5,12 @@ import { useNow } from "@/hooks/use-now"
 import { StopCircle, Wrench } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { duration } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { FormFact, FormFacts, FormNote, Statement } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { Modal } from "@/components/modal"
 import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
@@ -18,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { Verb } from "@/components/verbs"
 import { EngineMark } from "@/components/database/kit"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { readMaintenance, runMaintenance } from "@/components/database/ops/performance-api"
 import { useAsk, useReturnFocus } from "@/components/database/ops/performance-parts"
 import {
@@ -231,11 +234,11 @@ export function MaintenanceList({
   on: string
 }) {
   return (
-    <ul className="divide-y divide-hairline border-y border-hairline">
+    <CompactList>
       {byAction(verbs).map((group) => (
         <MaintenanceRow key={group[0].action.id} verbs={group} maintenance={maintenance} on={on} />
       ))}
-    </ul>
+    </CompactList>
   )
 }
 
@@ -261,8 +264,13 @@ function MaintenanceRow({
   const verb = verbs.find((entry) => entry.key === chosen) ?? verbs[0]
   const action = verb.action
   return (
-    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 py-2.5">
-      <div className="min-w-0 flex-1 basis-64 space-y-0.5">
+    <li
+      className={cn(
+        COMPACT_ROW,
+        "@container/action flex flex-wrap items-start gap-x-3 gap-y-2 py-2.5",
+      )}
+    >
+      <div className="min-w-0 flex-1 space-y-0.5">
         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-body font-medium">
           {action.label}
           {locksThroughout(verb) && <Tag tone="warning">locks while it runs</Tag>}
@@ -273,9 +281,12 @@ function MaintenanceRow({
           {action.description}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {verbs.length > 1 && (
+      {/* In a narrow list the choice takes the line under the words, so that Run is at the
+          same end of every row. */}
+      {verbs.length > 1 && (
+        <div className="max-w-full min-w-0 @max-lg/action:order-last @max-lg/action:basis-full">
           <Segments
+            scrollable
             label={`How to run ${action.label.toLowerCase()}`}
             value={verb.key}
             options={verbs.map((entry) => ({
@@ -284,16 +295,17 @@ function MaintenanceRow({
             }))}
             onChange={setChosen}
           />
-        )}
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`${verb.label}: ${on}`}
-          onClick={() => maintenance.start(verb)}
-        >
-          Run
-        </Button>
-      </div>
+        </div>
+      )}
+      <Button
+        size="sm"
+        variant="outline"
+        className="shrink-0"
+        aria-label={`${verb.label}: ${on}`}
+        onClick={() => maintenance.start(verb)}
+      >
+        Run
+      </Button>
     </li>
   )
 }
@@ -327,13 +339,13 @@ function MaintenanceRun({
             <FormNote className="mr-auto">
               One request, held until the command ends. Stop closes it.
             </FormNote>
-            <Button variant="outline" onClick={onStop}>
+            <Button variant="outline" className={DIALOG_ACTION} onClick={onStop}>
               <StopCircle />
               Stop
             </Button>
           </>
         ) : (
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" className={DIALOG_ACTION} onClick={onClose}>
             Close
           </Button>
         )

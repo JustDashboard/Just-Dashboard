@@ -17,7 +17,7 @@ export function ConnectionRefusal({ title, reason }: { title: string; reason: st
       live="alert"
       tone="danger"
       title={title}
-      className="rounded-md focus-ring"
+      className="focus-ring"
     >
       <span className="whitespace-pre-wrap">{reason}</span>
     </Notice>

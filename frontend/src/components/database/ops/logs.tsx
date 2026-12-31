@@ -83,11 +83,8 @@ export function Logs() {
 
   return (
     // Below `lg` the log is the screen under the header, edge to edge, with
-    // its views on a bar at the foot, as a project's Logs is: in the page's
-    // gutter it was a framed box with its views as a strip across its top.
-    // From `lg` the framed pane keeps the page's gutter at its foot as at its
-    // sides; 12px over the sheet's foot, its bottom edge was a second line
-    // along the sheet's own.
+    // its views on the switcher over it, as a project's Logs is. From `lg`
+    // the framed pane keeps the page's gutter at its foot as at its sides.
     <SectionFrame section="logs" className="max-lg:gap-0 max-lg:p-0 lg:pb-8">
       {found.error && !latest ? (
         // Where the server's log is could not be found out: said, with the
@@ -255,7 +252,8 @@ function QueriesAlone({
 }) {
   const why = reason ?? (refused?.length ? `${refused[0].path} is ${refused[0].reason}.` : "")
   return (
-    <Pane className={cn("min-h-[24rem] flex-1", EDGE)}>
+    // No switcher stands over it on a phone, so it keeps its own step from the header.
+    <Pane className={cn("min-h-[24rem] flex-1 max-lg:mt-3", EDGE)}>
       <DatabaseQueries conn={conn} engine={engine} onQuery={onQuery} heading={{ why }} />
     </Pane>
   )

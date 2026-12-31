@@ -3,7 +3,13 @@
 import { useRef, useState } from "react"
 import { Minus, Plus } from "@/components/icons"
 import { ApiError, errorMessage } from "@/lib/api"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { Field, FieldRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
@@ -379,6 +385,7 @@ function KeyType({
               <span className="flex items-center gap-1.5">
                 <KindMark type={REDIS_KINDS[kind].wire} />
                 <ChoiceCardTitle>{REDIS_KINDS[kind].label}</ChoiceCardTitle>
+                {selected === kind && <ChoiceMark className="ml-auto" />}
               </span>
               <ChoiceCardHint>{HINT[kind]}</ChoiceCardHint>
             </ChoiceCard>

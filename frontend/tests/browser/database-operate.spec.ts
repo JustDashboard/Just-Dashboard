@@ -803,7 +803,9 @@ for (const width of [1280, 390]) {
       .evaluateAll((rows) =>
         rows.map((row) => {
           const box = row.getBoundingClientRect()
-          return { top: box.top, height: box.height }
+          // Inside its hairline, which the last row of the group does not have.
+          const line = parseFloat(getComputedStyle(row).borderBottomWidth)
+          return { top: box.top, height: box.height - line }
         }),
       )
     expect(boxes).toHaveLength(4)
@@ -3692,8 +3694,10 @@ test("memberships list the roles an account is in, and another is added from a m
   const review = page.getByRole("dialog", { name: "Change what reporting holds" })
   await expect(review).toContainText('GRANT "app" TO "reporting"')
   await expect(review).toContainText('REVOKE "readers" FROM "reporting"')
-  // A role's name is drawn as it is written, beside the label's small capitals.
-  await expect(review.locator("p.eyebrow span.normal-case")).toHaveText(["readers", "app"])
+  // Each statement is headed by the role it is about, its name drawn as it is written.
+  const heads = review.locator("p.eyebrow")
+  await expect(heads).toHaveText([/readers$/, /app$/])
+  for (const head of await heads.all()) await expect(head).toHaveCSS("text-transform", "none")
   await review.getByRole("button", { name: "Apply" }).click()
   await expect(review).toHaveCount(0)
   expect(server.sent.filter((one) => one.query === "").map((one) => one.body)).toEqual([

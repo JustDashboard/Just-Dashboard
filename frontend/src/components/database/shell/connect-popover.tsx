@@ -41,7 +41,7 @@ export function ConnectPopover({ className }: { className?: string }) {
       <PopoverContent
         align="end"
         data-slot="connect-popover"
-        className="flex w-[30rem] max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-lg p-3"
+        className="flex w-[30rem] max-w-[calc(100vw-1.5rem)] flex-col gap-3 p-4"
       >
         {/* Drop the revealed string as soon as dismissal starts. Radix keeps
             the surface itself mounted while the exit animation plays. */}

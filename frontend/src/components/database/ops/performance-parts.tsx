@@ -114,7 +114,7 @@ export function StatementLine({ text, className }: { text: string; className?: s
   const line = oneLine(text)
   const verb = statementVerb(line)
   return (
-    <span className={cn("block min-w-0 truncate font-id", className)} title={line}>
+    <span className={cn("block min-w-0 truncate font-mono", className)} title={line}>
       {verb ? (
         <>
           <span style={{ color: verb.color }}>{verb.word}</span>
@@ -150,6 +150,9 @@ export function SessionState({ status, late }: { status: DbSessionStatus; late?:
         : STATE_TONE[status]
   return <Status tone={tone} label={label} />
 }
+
+/** A head whose filter takes a phone's whole row, as a list's search does there. */
+export const FILTER_HEAD = "max-sm:[&>div:last-child]:w-full"
 
 /** A dash where a row has no figure: the engine does not count it. */
 export function NoFigure() {

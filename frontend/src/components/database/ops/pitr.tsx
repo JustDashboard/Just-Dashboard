@@ -54,6 +54,7 @@ import {
   Warning,
 } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { cn } from "@/lib/utils"
 import {
   ScheduleBuilder,
   scheduleExpression,
@@ -82,6 +83,7 @@ import { describeCron } from "@/lib/cron"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { BackupJob, Job } from "@/lib/types"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Stale } from "@/components/database/kit/read"
 import { Detail, DetailList } from "@/components/detail-list"
 import { FIT_COLUMN } from "@/components/database/ops/performance-parts"
@@ -435,11 +437,11 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
               summary={`Earlier archives (${data.earlier.length})`}
               facts="Kept until deleted: the moments before a switch, or before archiving was turned off."
             >
-              <ul className="divide-y divide-hairline border-y border-hairline">
+              <CompactList>
                 {data.earlier.map((earlier) => (
                   <li
                     key={earlier.id}
-                    className="group flex min-w-0 items-center gap-3 py-2 text-body"
+                    className={cn(COMPACT_ROW, "group flex items-center gap-3 py-2 text-body")}
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-id text-xs" title={locationWords(earlier)}>
@@ -487,7 +489,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
                     />
                   </li>
                 ))}
-              </ul>
+              </CompactList>
             </Disclosure>
           )}
         </div>
@@ -687,9 +689,9 @@ function ArchiveReading({
           </Table>
         </PanelBody>
       ) : (
-        <ul aria-label="Base backups" className="divide-y divide-hairline border-y border-hairline">
+        <CompactList aria-label="Base backups">
           {backups.map((one) => (
-            <li key={one.name} className="py-2 text-xs">
+            <li key={one.name} className={cn(COMPACT_ROW, "py-2 text-xs")}>
               <p className="truncate font-id">{one.name}</p>
               <p className="numeric flex flex-wrap gap-x-2.5 text-hint text-muted-foreground">
                 <span title={timestamp(one.finishedAt)}>{relativeTime(one.finishedAt)}</span>
@@ -698,7 +700,7 @@ function ArchiveReading({
               </p>
             </li>
           ))}
-        </ul>
+        </CompactList>
       )}
 
       {pitr.restorePoints.length > 0 && <RestorePoints points={pitr.restorePoints} />}
@@ -746,9 +748,12 @@ function RestoredCopies({
   return (
     <div role="group" aria-label="Recovered copies" className="space-y-1.5">
       <p className="eyebrow">recovered copies</p>
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <CompactList>
         {restores.map((copy) => (
-          <li key={copy.id} className="group flex min-w-0 items-center gap-3 py-2 text-body">
+          <li
+            key={copy.id}
+            className={cn(COMPACT_ROW, "group flex items-center gap-3 py-2 text-body")}
+          >
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-id text-xs" title={copy.container}>
@@ -793,7 +798,7 @@ function RestoredCopies({
             )}
           </li>
         ))}
-      </ul>
+      </CompactList>
     </div>
   )
 }

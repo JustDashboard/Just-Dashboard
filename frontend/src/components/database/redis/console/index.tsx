@@ -175,7 +175,7 @@ export function RedisConsole() {
               ) : (
                 <EmptyState
                   mark={<EngineMark engine={engine} />}
-                  className="min-h-0 flex-1 border-0"
+                  className="min-h-0 flex-1"
                   title="Your role cannot run commands"
                   description="Running a command, even one that only reads, needs the service control capability. The command reference is still here to read."
                 />

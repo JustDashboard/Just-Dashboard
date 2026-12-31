@@ -286,7 +286,7 @@ export function TakeDump({
                 </div>
                 <ul
                   aria-label={`The ${nouns.objects} of ${conn.database || conn.name}`}
-                  className="max-h-48 overflow-y-auto rounded-lg border border-hairline"
+                  className="max-h-48 overflow-y-auto rounded-lg bg-surface-sunken py-1"
                 >
                   {shown.length === 0 ? (
                     <li className="px-3 py-2 text-body text-muted-foreground">
