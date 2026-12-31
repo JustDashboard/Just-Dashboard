@@ -143,7 +143,11 @@ export function SuricataSetup({
           {host.map((i) => (
             <SelectItem key={i.name} value={i.name} disabled={!i.up}>
               <span className="font-id">{i.name}</span>
-              <span className="text-muted-foreground"> {interfaceWords(i)}</span>
+              {/* A phone's closed field has room for the name alone. */}
+              <span className="text-muted-foreground max-sm:in-data-[slot=select-value]:hidden">
+                {" "}
+                {interfaceWords(i)}
+              </span>
             </SelectItem>
           ))}
         </Select>
