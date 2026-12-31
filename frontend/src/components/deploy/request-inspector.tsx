@@ -70,6 +70,10 @@ function mono(value: string) {
   return <span className="font-id">{value}</span>
 }
 
+/** One question to press in the pane's list: the whole row, with its glyph under the facts' edge. */
+const FOLLOW_ROW =
+  "h-auto min-h-9 w-full justify-start gap-2.5 rounded-none px-4 py-2 text-left font-normal whitespace-normal focus-visible:-outline-offset-2 has-[>svg]:px-4 motion-safe:pointer-coarse:active:scale-100 pointer-coarse:min-h-11 [&_svg]:text-muted-foreground"
+
 const SENDER: Record<Sender, { label: string; tone: "default" | "warning" | "success" }> = {
   person: { label: "Person", tone: "success" },
   crawler: { label: "Crawler", tone: "default" },
@@ -404,16 +408,15 @@ export function RequestInspector({
         <AddressSection entry={entry} url={url} />
 
         <PaneSection title="Follow it">
-          <div className="flex flex-col gap-1.5 [&_button]:h-auto [&_button]:min-h-8 [&_button]:py-1.5 [&_button]:text-left [&_button]:whitespace-normal pointer-coarse:[&_button]:min-h-[44px]">
-            {/* The questions a request raises, each one press, all on this
-                page: what the container printed then, what happened to it
-                then, and everything else to the same path or from the same
-                address. */}
+          {/* The questions a request raises, each one press, all on this
+              page: what the container printed then, what happened to it
+              then, and everything else to the same path or from the same
+              address. One list from edge to edge of the pane. */}
+          <div className="-mx-4 flex flex-col divide-y divide-hairline">
             {onOutput && (
               <Button
-                size="sm"
-                variant="outline"
-                className="justify-start"
+                variant="ghost"
+                className={FOLLOW_ROW}
                 data-inspection-action="output"
                 onClick={() => {
                   controls.remember("output")
@@ -426,9 +429,8 @@ export function RequestInspector({
             )}
             {onEventsAround && (
               <Button
-                size="sm"
-                variant="outline"
-                className="justify-start"
+                variant="ghost"
+                className={FOLLOW_ROW}
                 data-inspection-action="events"
                 onClick={() => {
                   controls.remember("events")
@@ -441,9 +443,8 @@ export function RequestInspector({
             )}
             {onFilterPath && (
               <Button
-                size="sm"
-                variant="outline"
-                className="justify-start"
+                variant="ghost"
+                className={FOLLOW_ROW}
                 onClick={() => onFilterPath(entry.path)}
               >
                 <Filter className="size-3.5" />
@@ -451,12 +452,7 @@ export function RequestInspector({
               </Button>
             )}
             {ip && onFilterClient && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="justify-start"
-                onClick={() => onFilterClient(ip)}
-              >
+              <Button variant="ghost" className={FOLLOW_ROW} onClick={() => onFilterClient(ip)}>
                 <Filter className="size-3.5" />
                 Show every request from this client
               </Button>
@@ -467,9 +463,8 @@ export function RequestInspector({
               label="More actions for this request"
               trigger={
                 <Button
-                  size="sm"
                   variant="ghost"
-                  className="justify-start text-muted-foreground"
+                  className={FOLLOW_ROW}
                   aria-label="More actions for this request"
                 >
                   <MoreHorizontal className="size-3.5" />

@@ -132,7 +132,7 @@ test("deployment fleet stays useful across the responsive contract", async ({ pa
   for (const width of [375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/deploy")
-    await expect(page.getByRole("heading", { name: "Deployments", exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible()
     await expect(page.getByRole("heading", { name: "In progress" })).toBeVisible()
     await expect(page.getByText("api-production", { exact: true }).first()).toBeVisible()
     expect(
@@ -260,7 +260,7 @@ test("New project is hidden for a read-only role", async ({ page }) => {
     json(route, { ...user, capabilities: ["read"] }),
   )
   await page.goto("/deploy")
-  await expect(page.getByRole("heading", { name: "Deployments", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "New project", exact: true })).toHaveCount(0)
 })
 
@@ -273,7 +273,7 @@ test("the toolbar leaves Notifications and Credentials to the sidebar, and Archi
     await json(route, [])
   })
   await page.goto("/deploy")
-  await expect(page.getByRole("heading", { name: "Deployments", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible()
   await page.screenshot({ path: "test-results/deploy-list-context-1280.png", fullPage: true })
   // The sidebar's Deployments group carries them beside the page (PGD-02).
   const main = page.getByRole("main")
@@ -291,7 +291,7 @@ test("Credentials is hidden for a read-only role, unlike Notifications", async (
     json(route, { ...user, capabilities: ["read"] }),
   )
   await page.goto("/deploy")
-  await expect(page.getByRole("heading", { name: "Deployments", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible()
   // The rail seals it, from the same capability the backend does.
   const rail = page.getByRole("navigation", { name: "Sidebar" })
   await expect(rail.getByRole("link", { name: "Notifications", exact: true })).toBeVisible()
@@ -805,7 +805,7 @@ test("Discord channel creation, pause, test delivery, history and removal", asyn
   await expect(row).not.toContainText("secret-token-value")
   await expect(row).toContainText("Started, Succeeded, Failed")
   // The card says how the last message went, not "Enabled": nothing yet.
-  await expect(row.getByText("never sent", { exact: true })).toBeVisible()
+  await expect(row.getByText("Never sent", { exact: true })).toBeVisible()
   await expect(page.getByText("one-time-notification-secret")).toHaveCount(0)
 
   await row.getByRole("button", { name: "Send test", exact: true }).click()
