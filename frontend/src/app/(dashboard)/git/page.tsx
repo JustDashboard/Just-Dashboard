@@ -4,12 +4,14 @@ import { useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useSessionState } from "@/lib/view-state"
-import { CloudDownload, GitHubMark, Plus, RefreshClockwise } from "@/components/icons"
+import { GitHubMark, Plus, RefreshClockwise, SourceBranch } from "@/components/icons"
 import { get } from "@/lib/api"
+import { plural } from "@/lib/format"
 import {
   assignPulls,
   byUrgency,
   forgeRepository,
+  repositoryFolders,
   shelve,
   splitWorktrees,
   type RepoShelf,
@@ -21,6 +23,9 @@ import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { closeRepo, openRepoPull, useQuerySelection } from "@/hooks/use-query-selection"
 import { Page, PageContext, WORKBENCH_WAITING } from "@/components/page"
+import { IdentityHeader } from "@/components/identity-header"
+import { Fact } from "@/components/fact-line"
+import { Status } from "@/components/status-dot"
 import { SearchInput } from "@/components/search-input"
 import { ListToolbar } from "@/components/toolbar"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -73,8 +78,28 @@ function ShelfMark({ shelf }: { shelf: RepoShelf }) {
   return product ? <ProductGlyph id={product} /> : null
 }
 
+/** What the checkouts wait for, worst first, as the page's one state. */
+function Standing({ repos }: { repos: GitRepo[] }) {
+  const having = (what: (repo: GitRepo) => boolean) => repos.filter(what).length
+  const conflicts = having((repo) => repo.conflicts > 0)
+  if (conflicts > 0) return <Status tone="danger" label={`${conflicts} with conflicts`} />
+  const dirty = having((repo) => repo.dirty)
+  const behind = having((repo) => repo.behind > 0)
+  if (dirty > 0 || behind > 0) {
+    const waiting = [dirty > 0 && `${dirty} uncommitted`, behind > 0 && `${behind} behind`]
+    return <Status tone="warning" label={waiting.filter(Boolean).join(", ")} />
+  }
+  const ahead = having((repo) => repo.ahead > 0)
+  if (ahead > 0) return <Status tone="notice" label={`${ahead} unpushed`} />
+  return <Status tone="running" label="clean" />
+}
+
 /**
  * The repositories on this server, and which of them need something.
+ *
+ * The page opens on its name line: what the checkouts wait for, how many there
+ * are and where they are kept, then the one command, which adds another. The
+ * line stands while they are read and when git itself is missing.
  *
  * The filter chips show the repository, uncommitted, behind and unpushed
  * counts that once occupied four tiles (§15 pass 2). Press a chip to see
@@ -233,25 +258,15 @@ export default function GitPage() {
   const narrowed = filter.trim().length > 0 || state !== "all"
   const canClone = can("service.control")
 
-  const empty = repos.data?.available === true && list.length === 0
-  const add = canClone && repos.data?.available && (
-    <Button size="sm" variant="outline" onClick={() => setCloning(true)}>
-      <CloudDownload className="size-4" />
+  const reading = !repos.data && !repos.error
+  const missing = repos.data?.available === false
+  const add = canClone && (
+    <Button size="sm" onClick={() => setCloning(true)}>
+      <Plus className="size-4" />
       Add repository
     </Button>
   )
-  // A phone has these beside the page's name instead.
-  const controls = (
-    <>
-      {/* The connected identity matters before a repository is chosen too. */}
-      <GitHubAccountControl status={github} />
-      {add}
-      <Button variant="outline" size="sm" onClick={() => repos.refresh()}>
-        <RefreshClockwise className="size-4" />
-        Rescan
-      </Button>
-    </>
-  )
+  const folders = repositoryFolders(cards)
 
   return (
     <Workspace
@@ -268,33 +283,64 @@ export default function GitPage() {
       }}
     >
       <Page rise>
-        <div className="contents phone-screen:flex phone-screen:min-h-10 phone-screen:flex-wrap phone-screen:items-center phone-screen:justify-between phone-screen:gap-x-3 phone-screen:gap-y-2">
-          <PageContext title="Local Git" />
-          {phone && (
-            // The size, the rim and the space of an identity line's verbs on a phone.
-            <div className="ml-auto flex items-center gap-3.5 [--control-rim:inset_0_0.5px_0_var(--line-strong),inset_0_0_0_0.5px_var(--line-strong)] pointer-coarse:[&_[data-size]]:[--control-h:2rem]">
-              {/* First, so that nothing moves when the list says it may be drawn.
-                  With no repository the empty page's own command is the one. */}
-              {canClone && repos.data?.available && !empty && (
-                <IconAction
-                  variant="outline"
-                  label="Add repository"
-                  onClick={() => setCloning(true)}
-                >
-                  <Plus className="size-4" />
-                </IconAction>
-              )}
+        <PageContext title="Local Git" />
+        <IdentityHeader
+          label="About Local Git"
+          mark="git"
+          fallback={SourceBranch}
+          title="Local Git"
+          loading={reading}
+          state={
+            reading ? (
+              true
+            ) : repos.error && !repos.data ? (
+              <Status tone="warning" label="Not read" />
+            ) : list.length > 0 ? (
+              <Standing repos={list} />
+            ) : undefined
+          }
+          facts={
+            repos.data &&
+            !missing && (
+              <>
+                <Fact>
+                  {list.length > 0
+                    ? plural(cards.length, "repository", "repositories")
+                    : "no repositories"}
+                </Fact>
+                {folders.length > 0 && (
+                  <Fact>
+                    under{" "}
+                    <span className="font-id">
+                      {folders.length > 2
+                        ? `${folders.slice(0, 2).join(", ")} +${folders.length - 2}`
+                        : folders.join(" and ")}
+                    </span>
+                  </Fact>
+                )}
+              </>
+            )
+          }
+          // The connected identity matters before a repository is chosen too.
+          aside={
+            !missing && (
+              <GitHubAccountControl
+                status={github}
+                compact={phone && github.data?.available !== false ? "avatar" : undefined}
+              />
+            )
+          }
+          // With no repository the empty page's own command is the one.
+          command={reading ? canClone : list.length > 0 && add}
+          menu={
+            <>
               <IconAction variant="outline" label="Rescan" onClick={() => repos.refresh()}>
                 <RefreshClockwise className="size-4" />
               </IconAction>
-              <GitHubAccountControl
-                status={github}
-                compact={github.data?.available === false ? undefined : "avatar"}
-              />
               <WorkspaceHelp />
-            </div>
-          )}
-        </div>
+            </>
+          }
+        />
 
         {selected && repos.data && !active && (
           <ErrorState
@@ -306,9 +352,8 @@ export default function GitPage() {
           />
         )}
         {repos.error && <ErrorState error={repos.error} onRetry={repos.refresh} />}
-        {repos.loading && !repos.data && <LoadingPanel />}
 
-        {repos.data && !repos.data.available && (
+        {missing && (
           <InstallHandoff
             pkg="git"
             products={["git"]}
@@ -320,21 +365,13 @@ export default function GitPage() {
           />
         )}
 
-        {repos.data?.available &&
-          (list.length === 0 ? (
+        {(reading || repos.data?.available) &&
+          (repos.data && list.length === 0 ? (
             <EmptyState
               icon={GitHubMark}
               title="No repositories found"
               description="Nothing under the configured git roots. Clone one here, or set JD_GIT_ROOTS to point at where your projects live."
-              action={
-                phone ? (
-                  add
-                ) : (
-                  <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
-                    {controls}
-                  </div>
-                )
-              }
+              action={add}
             />
           ) : (
             <div className="flex min-w-0 flex-col gap-5">
@@ -352,17 +389,6 @@ export default function GitPage() {
                     containerClassName="sm:w-88"
                     className="text-ellipsis"
                   />
-                }
-                // The shortcuts' `?` closes the page's one line of controls, as
-                // it closes an identity line (16 Nov): a row of its own above
-                // the toolbar pushed the shelves down.
-                actions={
-                  !phone && (
-                    <>
-                      {controls}
-                      <WorkspaceHelp />
-                    </>
-                  )
                 }
                 chips={
                   <ChipStrip aria-label="Repository filters">
@@ -398,6 +424,8 @@ export default function GitPage() {
                                   <span aria-hidden>{waitingForPulls ? "…" : "–"}</span>
                                 )}
                               </span>
+                            ) : reading ? (
+                              <span aria-hidden>…</span>
                             ) : (
                               counts[key]
                             )}
@@ -409,7 +437,7 @@ export default function GitPage() {
                 }
               />
 
-              {state === "pulls" && waitingForPulls ? (
+              {reading || (state === "pulls" && waitingForPulls) ? (
                 <LoadingPanel />
               ) : state === "pulls" && summary.error && !summary.data ? (
                 <ErrorState error={summary.error} onRetry={summary.refresh} />

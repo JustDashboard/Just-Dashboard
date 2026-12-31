@@ -213,6 +213,14 @@ test("the list answers what is waiting before the rows are read", async ({ page 
   await page.goto("/git")
   await expect(page.getByRole("heading", { name: "Git" })).toBeVisible()
 
+  // The page opens on its name line: what waits, how many and where, one command.
+  const line = page.getByRole("region", { name: "About Local Git" })
+  await expect(line.locator("[data-slot=identity-state]")).toHaveText("1 uncommitted, 1 behind")
+  await expect(line.locator("[data-slot=identity-facts]")).toContainText("2 repositories")
+  await expect(line.locator("[data-slot=identity-facts]")).toContainText("under /srv")
+  await expect(line.getByRole("button", { name: "Add repository", exact: true })).toBeVisible()
+  await expect(line.getByRole("button", { name: "Rescan", exact: true })).toBeVisible()
+
   // The readings are on the chips, which is where the four stat tiles went:
   // each one names a state and carries its count, and pressing it is how the
   // answer is acted on. A state nothing is in gets no chip at all.
