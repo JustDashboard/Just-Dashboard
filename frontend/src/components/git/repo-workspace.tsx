@@ -95,9 +95,21 @@ const DRAFT_HEADER =
   "pointer-coarse:[&_[data-slot=workbench-name]]:grid pointer-coarse:[&_[data-slot=workbench-name]]:grid-cols-main-end pointer-coarse:[&_[data-slot=workbench-name]]:gap-x-2 pointer-coarse:[&_[data-slot=workbench-name]>:first-child]:contents pointer-coarse:[&_[data-slot=workbench-state]]:row-span-2"
 
 const SYNC_BUTTON = cn(JOINED_PART, "px-2.5 @max-3xs:grow")
+const PUSH_FACE = cn(SYNC_BUTTON, "[--count-ink:currentColor]")
 
 // What opens with a command of its own: merge it, resolve it, save it.
 const OWN_COMMAND: ReadonlySet<GitPreview["kind"]> = new Set(["pull", "conflict", "file"])
+
+/**
+ * The one command drawn in blue, which is the next step: what the open pane is
+ * for, then the operation to continue, then the commit while there are changes,
+ * then the push.
+ */
+function nextStep(preview: GitPreview | null, operation: string | undefined, changes: boolean) {
+  if (preview && OWN_COMMAND.has(preview.kind)) return "pane"
+  if (operation && operation !== "bisect") return "continue"
+  return changes ? "commit" : "push"
+}
 
 /**
  * One repository, as a place to work rather than a report to read.
@@ -449,15 +461,7 @@ export function RepoWorkspace({
   })
 
   const operation = status.data?.operation
-  // One thing is blue at a time, the next step: what the open pane is for or the
-  // operation to continue, then the commit while there are changes, then the push.
-  const paneCommand = !!preview && OWN_COMMAND.has(preview.kind)
-  const next =
-    paneCommand || (operation && operation !== "bisect")
-      ? "other"
-      : tab === "changes" && changeCount > 0
-        ? "commit"
-        : "push"
+  const next = nextStep(preview, operation, tab === "changes" && changeCount > 0)
   // On a phone the one pane shown: a page opened from a list covers the rest.
   const reading = Boolean(preview)
 
@@ -504,7 +508,7 @@ export function RepoWorkspace({
                 {operation !== "bisect" && canControl && (
                   <Button
                     size="xs"
-                    variant={paneCommand ? "outline" : "default"}
+                    variant={next === "continue" ? "default" : "outline"}
                     disabled={
                       !!busy ||
                       (status.data?.files.some((file) => file.label === "conflicted") ?? true)
@@ -782,10 +786,7 @@ export function RepoWorkspace({
                             <Button
                               size="sm"
                               variant={next === "push" ? "default" : "ghost"}
-                              className={cn(
-                                SYNC_BUTTON,
-                                next === "push" && "[--count-ink:currentColor]",
-                              )}
+                              className={next === "push" ? PUSH_FACE : SYNC_BUTTON}
                               disabled={!!busy}
                               pending={busy === "Pushed"}
                               onClick={() =>
