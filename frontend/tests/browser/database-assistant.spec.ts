@@ -472,7 +472,7 @@ test("a statement from an answer is written at the cursor once the answer is in"
   await expect(statements(page)).toHaveCount(0)
   slow.release()
   await expect(statements(page).getByRole("button", { name: "Insert" })).toBeVisible()
-  await expect(statements(page).getByRole("button", { name: "Copy the statement" })).toBeVisible()
+  await expect(statements(page).getByRole("button", { name: "Copy statement" })).toBeVisible()
   await statements(page).getByRole("button", { name: "Insert" }).click()
   await expect.poll(() => editorText(page)).toContain("-- counts")
   expect(await editorText(page)).toContain("SELECT c.email, count(o.id) AS orders")
