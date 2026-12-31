@@ -362,6 +362,7 @@ The product's own steps, each with its line height. A phone retunes body, title 
 | `--text-body` | `0.875rem` / `1.25rem`; phone `0.9375rem` | `text-body` | 14px, 15 on a phone: the product's default |
 | `--text-sm` | `0.9375rem` / `1.25rem`; phone `1rem` / `1.3125rem` | `text-sm` | 15px, 16 on a phone: an option's title |
 | `--text-title` | `1.0625rem` / `1.375rem`; phone `1.25rem` / `1.5625rem` | `text-title` | 17px, 20 on a phone: a section's head, a dialog's |
+| `--text-name` | `1.375rem` / `1.75rem` | `text-name` | 22px: a page's name too long for a phone at 28 |
 | `--text-page` | `1.625rem` / `2rem`; phone `1.75rem` / `2.125rem` | `text-page` | 26px, 28 on a phone: the page's name |
 
 ### Fonts
@@ -386,7 +387,7 @@ Letter spacing. `--track-*` is what each size brings with it, nothing on an Appl
 | `--track-body` | `-0.006em`; phone `-0.009em` | `text-body--letter-spacing` |  |
 | `--track-sm` | `-0.009em`; phone `-0.011em` | `text-sm--letter-spacing` |  |
 | `--track-title` | `-0.013em`; phone `-0.015em` | `text-title--letter-spacing` |  |
-| `--track-page` | `-0.016em` | `text-page--letter-spacing` |  |
+| `--track-page` | `-0.016em` | `text-name--letter-spacing`, `text-page--letter-spacing` |  |
 | `--tracking-normal` | `var(--track-body)` | `tracking-normal` |  |
 | `--tracking-tight` | `initial` | `tracking-tight` |  |
 | `--tracking-tighter` | `initial` | `tracking-tighter` |  |
