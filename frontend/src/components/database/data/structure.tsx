@@ -20,6 +20,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
 import { KindGlyph, rowObjectKind } from "@/components/database/data/kinds"
 import type { DbTableDetail } from "@/components/database/data/types"
 import { FactsLine } from "@/components/database/workbench/facts-line"
+import { TABLE_EDGE } from "@/components/database/workbench/table-edge"
 import { tableFacts } from "@/components/database/workbench/table-facts"
 
 /**
@@ -54,7 +55,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
           {detail.indexes.length === 0 ? (
             <EmptyNote className="py-3 text-left">This {wordOf(detail)} has no index.</EmptyNote>
           ) : (
-            <Table>
+            <Table className={TABLE_EDGE}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="h-8">Name</TableHead>
@@ -100,7 +101,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
             title="Keys and constraints"
             count={detail.foreignKeys.length + detail.constraints.length}
           >
-            <Table>
+            <Table className={TABLE_EDGE}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="h-8">Name</TableHead>

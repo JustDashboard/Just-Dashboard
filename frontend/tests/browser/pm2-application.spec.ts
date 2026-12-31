@@ -563,13 +563,22 @@ for (const width of [1280, 390]) {
       const hold = new Promise<void>((resolve) => (release = resolve))
       await mockPM2(page, { hold })
       await page.goto("/processes/pm2/queue")
-      // It has its own name from the address, and nothing the list tells.
+      // It has its own name from the address, and nothing the list tells: its
+      // facts and views are bones on screen, and the page says that it reads.
       await expect(identity(page)).toContainText("queue")
       await expect(identity(page)).not.toContainText("fork")
+      await expect(identity(page)).toHaveAttribute("aria-busy", "true")
+      await expect(identity(page).locator("[data-slot=skeleton]").first()).toBeVisible()
+      await expect(
+        page.locator("[data-slot=loading-rows] [data-slot=skeleton]").first(),
+      ).toBeVisible()
+      const status = page.getByRole("status").filter({ hasText: "Reading queue" })
+      await expect(status).toBeAttached()
       await risen(page)
       const loading = await box(identity(page))
       release()
       await expect(identity(page)).toContainText("fork")
+      await expect(status).toHaveCount(0)
       await risen(page)
       const loaded = await box(identity(page))
       expect(Math.round(loaded.y)).toBe(Math.round(loading.y))

@@ -43,7 +43,11 @@ export function ResourceReadings({ snapshot }: { snapshot: Snapshot }) {
         {shown.length <= 1 && (
           <Filesystems
             mounts={shown}
-            className={cn("flex flex-col justify-center px-3", readingLineHeight)}
+            inLine
+            className={cn(
+              "flex flex-col justify-center px-3 @max-3xs/readings:min-h-36",
+              readingLineHeight,
+            )}
           />
         )}
       </ReadingLines>
@@ -67,10 +71,13 @@ export function ResourceReadings({ snapshot }: { snapshot: Snapshot }) {
 
 function Filesystems({
   mounts,
+  inLine,
   className,
   list,
 }: {
   mounts: MountStats[]
+  /** One disk among the reading lines, at their height. */
+  inLine?: boolean
   className?: string
   /** The list's own grid, where there is more than one bar. */
   list?: string
@@ -82,7 +89,7 @@ function Filesystems({
       ) : (
         <ul aria-label="Filesystems" className={cn("grid min-w-0", list)}>
           {mounts.map((mount) => (
-            <Filesystem key={mount.mountpoint} mount={mount} />
+            <Filesystem key={mount.mountpoint} mount={mount} inLine={inLine} />
           ))}
         </ul>
       )}

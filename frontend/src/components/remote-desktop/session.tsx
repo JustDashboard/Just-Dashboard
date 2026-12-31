@@ -630,8 +630,9 @@ export function RemoteSession({
   // The session's own bar: over its screen beside the other columns, and over the
   // switcher where one pane is the whole page, so the name comes first on every pane.
   // Only enlarged type in a narrow pane moves the commands under the name.
+  // A phone's strip is at most 44px: its commands and 4px between them and the edge.
   const strip = (
-    <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5 max-sm:pt-1.5 @max-2xs/remote:compact-toolbar @max-2xs/remote:flex-wrap">
+    <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5 max-sm:pt-1 max-sm:pb-0 @max-2xs/remote:compact-toolbar @max-2xs/remote:flex-wrap">
       {!immersive && railFits && (
         <IconAction
           label={rail ? "Hide the computers" : "Show the computers"}
@@ -679,30 +680,12 @@ export function RemoteSession({
               stats={streamStats}
               path={path}
             />
-          ) : phase.kind === "connected" ? (
-            <>
-              <Status
-                tone="running"
-                live
-                label={latency(computer?.reach.latencyMs) ?? "connected"}
-                className="px-2"
-              />
-              <SessionFigures
-                fps={
-                  controlStats && controlStats.clientFps > 0 ? controlStats.clientFps : undefined
-                }
-                path={path}
-              />
-            </>
-          ) : phase.kind === "connecting" ? (
-            <TextShimmer className="px-2 text-xs font-medium">connecting…</TextShimmer>
-          ) : phase.kind === "sign-in" ? (
-            <Status tone="notice" label="waiting for a sign-in" className="px-2" />
           ) : (
-            <Status
-              tone={phase.kind === "failed" ? "warning" : "stopped"}
-              label={phase.kind === "failed" ? "not connected" : "ended"}
-              className="px-2"
+            <ControlState
+              phase={phase}
+              latencyMs={computer?.reach.latencyMs}
+              fps={controlStats?.clientFps}
+              path={path}
             />
           )}
         </span>
@@ -1021,6 +1004,38 @@ function SessionFigures({ fps, path }: { fps: number | undefined; path: string |
     >
       {parts.join(" · ")}
     </span>
+  )
+}
+
+/** How a controlled session stands, in the strip beside the computer's name. */
+function ControlState({
+  phase,
+  latencyMs,
+  fps,
+  path,
+}: {
+  phase: Phase
+  latencyMs: number | undefined
+  fps: number | undefined
+  path: string | undefined
+}) {
+  if (phase.kind === "connected")
+    return (
+      <>
+        <Status tone="running" live label={latency(latencyMs) ?? "connected"} className="px-2" />
+        <SessionFigures fps={fps && fps > 0 ? fps : undefined} path={path} />
+      </>
+    )
+  if (phase.kind === "connecting")
+    return <TextShimmer className="px-2 text-xs font-medium">connecting…</TextShimmer>
+  if (phase.kind === "sign-in")
+    return <Status tone="notice" label="waiting for a sign-in" className="px-2" />
+  return (
+    <Status
+      tone={phase.kind === "failed" ? "warning" : "stopped"}
+      label={phase.kind === "failed" ? "not connected" : "ended"}
+      className="px-2"
+    />
   )
 }
 

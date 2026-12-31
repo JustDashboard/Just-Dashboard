@@ -142,6 +142,8 @@ export type SignalEffect = {
   tone: "default" | "success" | "warning" | "danger" | "muted"
   /** One sentence for this process, in its own name. */
   sentence: string
+  /** The masks could not be read: what it does is the kernel's default, not this process's answer. */
+  assumed?: boolean
 }
 
 const DEFAULT_WORDS: Record<Disposition, { word: string; sentence: string }> = {
@@ -188,6 +190,7 @@ export function signalEffect(
     return {
       word: `${fallback.word} unless handled`,
       tone: "muted",
+      assumed: true,
       sentence: `Which signals ${name} handles is not readable as this account. Unless it handles ${spec.signal}, the kernel's default applies: ${fallback.word}.`,
     }
   }

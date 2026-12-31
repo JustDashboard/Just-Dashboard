@@ -59,6 +59,7 @@ import type {
   DbTableStat,
   DbTableStats,
 } from "@/components/database/schema/types"
+import { TABLE_EDGE } from "@/components/database/workbench/table-edge"
 
 /** How many tables are asked for: the server's ceiling, so the one wanted is among them. */
 const MOST = 1000
@@ -270,8 +271,8 @@ function IndexUse({
     )
   }
   return (
-    <div className="-mx-4">
-      <Table>
+    <div className="-mx-3">
+      <Table className={TABLE_EDGE}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="h-8">Index</TableHead>

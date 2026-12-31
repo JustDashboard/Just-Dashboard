@@ -64,12 +64,13 @@ switches the target of F5.
   the same space.
 - Use `READING` inside each reading panel and `WORKBENCH_PANE` on each tool panel, or
   `WORKBENCH_GROUP` where the tool stands on the page in a fill of its own. Both start
-  at the same left edge. Centre narrow forms inside that panel, up to 48rem (D8).
+  at the same left edge. A group ends 24px above the page's foot, and loses its margin and
+  corner in Focus. Centre narrow forms inside that panel, up to 48rem (D8).
 - Use `READING_SCROLL` on a scrolling tab that contains plain rows, including VM, container
   and stack details. It reserves the row margins. Check the tab panel's own scroll width
   in landscape and at 200% text as well as the page width.
 - On Docker details use `DOCKER_TOOL` from `components/docker/detail-views.ts`: `WORKBENCH_GROUP`
-  with one edge for everything in it, and no margin or corner in Focus. Use `TOOL_HEADER` for the
+  with one edge for everything in it. Use `TOOL_HEADER` for the
   first band of image layers, network members and a standalone container's specification editor.
   Stack Compose shares `CONFIGURATION_SCROLL` and `CONFIGURATION_COLUMN` with Docker Configuration
   and places actions on section headings.

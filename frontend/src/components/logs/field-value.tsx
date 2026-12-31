@@ -183,7 +183,8 @@ export function FieldValue({
       return (
         <span title={value} className={cn("flex min-w-0 items-center gap-1.5", className)}>
           <ProductGlyph id={product} />
-          <span className="truncate">{value}</span>
+          {/* The name gives the line its baseline, as an address does. */}
+          <span className="self-baseline truncate">{value}</span>
         </span>
       )
     }
@@ -225,4 +226,14 @@ export function FieldMark({ name, value }: { name: string; value: string }) {
   }
   const product = field.kind === "product" && field.product && PRODUCT[field.product](value)
   return product ? <ProductGlyph id={product} /> : null
+}
+
+/**
+ * Whether a value has a mark. A list whose values have none (the ports a
+ * firewall refused) keeps no empty column before them.
+ */
+export function hasFieldMark(name: string, value: string) {
+  const field = fieldOf(name)
+  if (field.kind === "address") return true
+  return field.kind === "product" && !!field.product && !!PRODUCT[field.product](value)
 }

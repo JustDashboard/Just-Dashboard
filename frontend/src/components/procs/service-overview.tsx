@@ -229,7 +229,7 @@ function ServiceReadings({
           ? "warning"
           : "default"
   return (
-    <ReadingLines data-testid="service-readings" className="xl:grid-cols-1 2xl:grid-cols-2">
+    <ReadingLines reflow data-testid="service-readings" className="xl:grid-cols-1 2xl:grid-cols-2">
       <ReadingLine
         mark={
           <ReadingMark
@@ -324,18 +324,20 @@ function LastRun({
         ) : undefined
       }
     >
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
-        {unit.changedAt ? (
-          <Counter label="Ended">
-            {timestamp(new Date(unit.changedAt * 1000).toISOString())}
-          </Counter>
-        ) : null}
-        <Counter label="Exit">{exit ?? "—"}</Counter>
-        <Counter label="Result">{unit.result || "—"}</Counter>
-        <Counter label="CPU used">{cpu ? duration(cpu / 1e9) : "—"}</Counter>
-        <Counter label="Peak memory">{peak ? bytes(peak) : "—"}</Counter>
-        <Counter label="Automatic restarts">{unit.restarts ?? 0}</Counter>
-      </dl>
+      <div className="@container/run">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 @lg/run:grid-cols-2 @3xl/run:grid-cols-3">
+          {unit.changedAt ? (
+            <Counter label="Ended">
+              {timestamp(new Date(unit.changedAt * 1000).toISOString())}
+            </Counter>
+          ) : null}
+          <Counter label="Exit">{exit ?? "—"}</Counter>
+          <Counter label="Result">{unit.result || "—"}</Counter>
+          <Counter label="CPU used">{cpu ? duration(cpu / 1e9) : "—"}</Counter>
+          <Counter label="Peak memory">{peak ? bytes(peak) : "—"}</Counter>
+          <Counter label="Automatic restarts">{unit.restarts ?? 0}</Counter>
+        </dl>
+      </div>
     </Section>
   )
 }
@@ -836,32 +838,36 @@ function WhatItUsed({
   const swap = counter(p.MemorySwapCurrent)
   return (
     <Section title="Since it started">
-      <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-        <Counter label="Started">
-          {unit.activeSince ? (
-            <span title={timestamp(new Date(unit.activeSince * 1000).toISOString())}>
-              {STARTED.format(new Date(unit.activeSince * 1000))}
-            </span>
-          ) : (
-            "—"
-          )}
-        </Counter>
-        <Counter label="Processor time">{cpu !== undefined ? duration(cpu / 1e9) : "—"}</Counter>
-        <Counter label="Peak memory">{peak ? bytes(peak) : "—"}</Counter>
-        <Counter label="Swapped out">{swap ? bytes(swap) : "nothing"}</Counter>
-        <Counter label="Read from disk">
-          {readBytes !== undefined ? bytes(readBytes) : "not counted"}
-        </Counter>
-        <Counter label="Written to disk">
-          {writeBytes !== undefined ? bytes(writeBytes) : "not counted"}
-        </Counter>
-        <Counter label="Received">{ingress !== undefined ? bytes(ingress) : "not counted"}</Counter>
-        <Counter label="Sent">{egress !== undefined ? bytes(egress) : "not counted"}</Counter>
-        <Counter label="Automatic restarts">{unit.restarts ?? 0}</Counter>
-        <Counter label="Invocation">
-          <span title={p.InvocationID}>{p.InvocationID ? p.InvocationID.slice(0, 12) : "—"}</span>
-        </Counter>
-      </dl>
+      <div className="@container/run">
+        <dl className="grid grid-cols-1 gap-x-6 @sm/run:grid-cols-2">
+          <Counter label="Started">
+            {unit.activeSince ? (
+              <span title={timestamp(new Date(unit.activeSince * 1000).toISOString())}>
+                {STARTED.format(new Date(unit.activeSince * 1000))}
+              </span>
+            ) : (
+              "—"
+            )}
+          </Counter>
+          <Counter label="Processor time">{cpu !== undefined ? duration(cpu / 1e9) : "—"}</Counter>
+          <Counter label="Peak memory">{peak ? bytes(peak) : "—"}</Counter>
+          <Counter label="Swapped out">{swap ? bytes(swap) : "nothing"}</Counter>
+          <Counter label="Read from disk">
+            {readBytes !== undefined ? bytes(readBytes) : "not counted"}
+          </Counter>
+          <Counter label="Written to disk">
+            {writeBytes !== undefined ? bytes(writeBytes) : "not counted"}
+          </Counter>
+          <Counter label="Received">
+            {ingress !== undefined ? bytes(ingress) : "not counted"}
+          </Counter>
+          <Counter label="Sent">{egress !== undefined ? bytes(egress) : "not counted"}</Counter>
+          <Counter label="Automatic restarts">{unit.restarts ?? 0}</Counter>
+          <Counter label="Invocation">
+            <span title={p.InvocationID}>{p.InvocationID ? p.InvocationID.slice(0, 12) : "—"}</span>
+          </Counter>
+        </dl>
+      </div>
       {(readBytes === undefined || ingress === undefined) && (
         <p className="mt-2 text-hint text-muted-foreground">
           {readBytes === undefined && ingress === undefined

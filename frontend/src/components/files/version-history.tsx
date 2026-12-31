@@ -119,7 +119,12 @@ export function VersionHistory({
   const previous = picked ? previousVersion(history, picked) : undefined
 
   return (
-    <div data-version-history className="flex min-h-0 min-w-0 flex-1">
+    // With neither of its panes on a phone's screen it takes no room there, or
+    // the file tree beside it is left half the width.
+    <div
+      data-version-history
+      className={cn("flex min-h-0 min-w-0 flex-1", paneShown(pane !== null, "editor"))}
+    >
       <Pane
         flush
         aria-label="Versions"

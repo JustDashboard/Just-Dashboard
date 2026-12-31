@@ -803,27 +803,7 @@ export function ImageEditor({
           </div>
         </div>
       </div>
-      {conflict && (
-        <div className={edge}>
-          <Notice title="Image changed on the server" tone="warning" live="alert" className="my-2">
-            <p>Your edits are kept. Save as a new file to keep both.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" asChild>
-                <a
-                  href={rawUrl(path, new Date().toISOString())}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Review current image
-                </a>
-              </Button>
-              <Button size="sm" variant="outline" onClick={reload}>
-                Reload current image
-              </Button>
-            </div>
-          </Notice>
-        </div>
-      )}
+      {conflict && <ImageConflict path={path} edge={edge} onReload={reload} />}
       <PaneFooter className={cn("flex-wrap gap-2 py-2 max-lg:pointer-coarse:flex-nowrap", edge)}>
         {touch && <div className="flex min-w-0 flex-1 flex-col truncate">{facts}</div>}
         <ImageExport
@@ -873,6 +853,39 @@ function ImageTools({ edge, children }: { edge: string; children: React.ReactNod
     >
       {children}
     </PaneHeader>
+  )
+}
+
+/** Someone else saved the picture meanwhile: what is on the server, beside the edits held here. */
+function ImageConflict({
+  path,
+  edge,
+  onReload,
+}: {
+  path: string
+  edge: string
+  onReload: () => void
+}) {
+  return (
+    <div className={edge}>
+      <Notice title="Image changed on the server" tone="warning" live="alert" className="my-2">
+        <p>Your edits are kept. Save as a new file to keep both.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <a
+              href={rawUrl(path, new Date().toISOString())}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Review current image
+            </a>
+          </Button>
+          <Button size="sm" variant="outline" onClick={onReload}>
+            Reload current image
+          </Button>
+        </div>
+      </Notice>
+    </div>
   )
 }
 
