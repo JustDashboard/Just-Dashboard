@@ -126,7 +126,7 @@ function FindAndColumns({
     <IconAction
       label={open ? "Hide find and columns" : "Find in these rows, or choose columns"}
       aria-pressed={open}
-      className={cn("size-7 shrink-0 max-sm:size-8", find && !open && "bg-accent")}
+      className={cn("size-7 shrink-0 max-sm:size-8", find && !open && "bg-chosen")}
       onClick={() => onOpenChange(!open)}
     >
       <MagnifyingGlass />

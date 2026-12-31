@@ -128,7 +128,7 @@ function TableNodeComponent({ data, selected }: NodeProps & { data: TableNodeDat
               e.detail === 0 ? { x: box.left, y: box.bottom } : { x: e.clientX, y: e.clientY },
             )
           }}
-          className="nodrag nopan flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-foreground"
+          className="nodrag nopan flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring-inset transition-colors hover:bg-control-hover hover:text-foreground"
         >
           <MoreHorizontal className="size-3.5" />
         </button>
