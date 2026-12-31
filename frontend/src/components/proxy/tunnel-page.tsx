@@ -317,7 +317,7 @@ function Connected({
               title="No deployment is served through the tunnel yet"
               action={
                 <Button asChild size="sm" variant="outline">
-                  <Link href="/deploy">Deployments</Link>
+                  <Link href="/deploy">Projects</Link>
                 </Button>
               }
             >

@@ -26,7 +26,7 @@ test("Back keeps the flow header's line and a mouse target on a desk", async ({ 
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockNewProject(page)
   await page.goto("/deploy/new")
-  const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Deployments" })
+  const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Projects" })
   await expectPressBox(back, 24)
   expect((await back.boundingBox())!.height).toBe(20)
 })
@@ -164,7 +164,7 @@ test.describe("under a finger", () => {
   test("Back in a setup takes a full press without moving the question", async ({ page }) => {
     await mockNewProject(page)
     await page.goto("/deploy/new")
-    const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Deployments" })
+    const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Projects" })
     await expect(back).toHaveAttribute("href", "/deploy")
     await expectPressBox(back)
     expect((await back.boundingBox())!.height).toBe(20)

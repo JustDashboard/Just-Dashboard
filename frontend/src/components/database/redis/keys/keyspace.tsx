@@ -136,7 +136,7 @@ export function Keyspace({
         {head}
         {elsewhere ? (
           <div className="min-h-0 flex-1 overflow-auto">
-            <div className="animate-rise space-y-6 px-5 py-5">
+            <div className="animate-rise space-y-6 px-3 py-5">
               <p className="max-w-prose text-body text-muted-foreground">
                 db{db ?? ""} holds no keys. The server&apos;s keys are in the databases below; each
                 opens here.
@@ -160,7 +160,7 @@ export function Keyspace({
     <div data-slot="redis-keyspace" className="flex min-h-0 min-w-0 flex-1 flex-col">
       {head}
       <div className="@container min-h-0 flex-1 overflow-auto">
-        <div className="animate-rise space-y-7 px-5 pt-1 pb-6">
+        <div className="animate-rise space-y-7 px-3 pt-3 pb-6">
           {walk.error && !level ? (
             <ErrorState retryable error={walk.error} onRetry={walk.reload} />
           ) : !level ? (

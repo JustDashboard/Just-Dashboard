@@ -151,7 +151,8 @@ export function FloatingBar({
       style={{ bottom, paddingBottom }}
       className={cn(
         "@container/floating pointer-events-none z-float flex justify-center",
-        sticky ? "sticky" : "absolute inset-x-0 px-3",
+        // On a phone it stands on the tab bar's own edges.
+        sticky ? "sticky" : "absolute inset-x-0 px-3 max-sm:px-[min(1.25rem,20px)]",
         !sticky && !lift && "md:[--bar-gap:1.5rem]",
       )}
     >

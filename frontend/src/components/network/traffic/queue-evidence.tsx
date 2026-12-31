@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import { bytes } from "@/lib/format"
 import type { QdiscStat, ShapeDevice } from "@/lib/types"
 import { delayLabel, type CakeTin } from "@/lib/network/traffic"
@@ -18,6 +19,19 @@ import {
 } from "@/components/ui/table"
 
 const num = (value: number) => value.toLocaleString()
+
+/** Facts on one line, broken only between two of them: a figure keeps its unit in a narrow sheet. */
+function Facts({ of }: { of: (string | false)[] }) {
+  const facts = of.filter((fact) => fact !== false)
+  return facts.map((fact, i) => (
+    <Fragment key={fact}>
+      <span className="inline-block">
+        {fact}
+        {i < facts.length - 1 && " ·"}
+      </span>{" "}
+    </Fragment>
+  ))
+}
 
 /** What the next change does with a device's queues, in one sentence. */
 export function ownershipSentence(device: ShapeDevice): string | undefined {
@@ -62,7 +76,7 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
   return (
     <div
       aria-label={`${device.name} queue evidence`}
-      className="flex min-w-0 flex-col gap-1.5 text-hint text-muted-foreground"
+      className="flex min-w-0 flex-col gap-1.5 text-hint text-pretty text-muted-foreground"
     >
       {stat && (
         <p className="numeric text-foreground">
@@ -81,12 +95,22 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
       )}
       {device.upload && (
         <p>
-          Upload CAKE · {device.upload.diffserv} · {device.upload.flowMode}
-          {device.upload.overhead !== 0 && ` · overhead ${device.upload.overhead}`}
-          {device.upload.linkLayer !== "noatm" && ` · ${device.upload.linkLayer}`}
+          <Facts
+            of={[
+              "Upload CAKE",
+              device.upload.diffserv,
+              device.upload.flowMode,
+              device.upload.overhead !== 0 && `overhead ${device.upload.overhead}`,
+              device.upload.linkLayer !== "noatm" && device.upload.linkLayer,
+            ]}
+          />
         </p>
       )}
-      {upload && <p>Upload {upload}</p>}
+      {upload && (
+        <p>
+          <Facts of={`Upload ${upload}`.split(" · ")} />
+        </p>
+      )}
       {device.sqm && (
         <div className="flex flex-col gap-1.5">
           <p>
@@ -99,7 +123,11 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
               {bytes(device.sqm.queue.backlog)} held
             </p>
           )}
-          {download && <p>Download {download}</p>}
+          {download && (
+            <p>
+              <Facts of={`Download ${download}`.split(" · ")} />
+            </p>
+          )}
           <OffloadLine device={device} />
           <p>
             Host helper {device.sqm.helper.status} · loaded boot command {device.sqm.boot.status}

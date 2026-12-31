@@ -257,7 +257,7 @@ export function MemberTable<R>({
         </div>
       </div>
       {paged.state !== undefined && (
-        <PaneFooter className="gap-2 text-hint text-muted-foreground pointer-coarse:min-h-11">
+        <PaneFooter className="gap-2 px-3 text-hint text-muted-foreground pointer-coarse:min-h-11">
           <span data-slot="redis-member-count" className="numeric min-w-0 flex-1 truncate">
             {paged.error
               ? `${paged.error.message}`
