@@ -27,6 +27,8 @@ page about one thing opens on (D1).
   something on it. Beside the sidebar the `h1` is for a screen reader only, because the sidebar already
   shows where the reader is. On a phone there is no sidebar, so the name is drawn at `text-page`, bold, as
   the first thing on the screen. A page that opens on an identity line shows its name there instead.
+  The back line is drawn above the name and follows it in the markup: the skip link leaves the focus on
+  the heading, so the way back is the next stop.
 - **`IdentityHeader`** is the line a page about one thing opens on: a product logo,
   a picture or a section symbol, then the name and state. Facts sit below the name and actions
   at the far end. It stands on the window's ground with no box and no line under it.

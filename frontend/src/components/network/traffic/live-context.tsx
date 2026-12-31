@@ -52,7 +52,7 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
           wrap
           mark={
             tcp.warning ? (
-              <WireMark size="md" tone="warning">
+              <WireMark size="md" tone="warning" shape="round">
                 <Monitoring />
               </WireMark>
             ) : (

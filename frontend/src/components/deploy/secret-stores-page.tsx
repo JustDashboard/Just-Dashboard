@@ -25,7 +25,13 @@ import { EmptyNote, ErrorState } from "@/components/state"
 import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Disclosure,
@@ -730,7 +736,7 @@ function StoreForm({
                   }}
                 >
                   <StoreLogo kind={option.kind} />
-                  <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <ChoiceCardTitle className="leading-tight wrap-anywhere">
                       {option.title}
                     </ChoiceCardTitle>
@@ -738,6 +744,7 @@ function StoreForm({
                       {option.short}
                     </ChoiceCardHint>
                   </span>
+                  {selected && <ChoiceMark />}
                 </ChoiceCard>
               )
             })}

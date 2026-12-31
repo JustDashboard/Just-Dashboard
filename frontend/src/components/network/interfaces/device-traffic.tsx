@@ -89,7 +89,11 @@ export function DeviceTraffic({
             </ReadingLine>
             <ReadingLine
               mark={
-                <WireMark size="sm" tone={errors + dropped > 0 ? "warning" : "neutral"}>
+                <WireMark
+                  size="sm"
+                  shape="round"
+                  tone={errors + dropped > 0 ? "warning" : "neutral"}
+                >
                   <Warning aria-hidden />
                 </WireMark>
               }
