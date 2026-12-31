@@ -204,13 +204,17 @@ export function ListEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
       width: "4.5rem",
       align: "right",
       cell: (row) => (
-        <span className="numeric text-muted-foreground">{row.index?.toLocaleString()}</span>
+        <span className="numeric min-w-5 text-right text-muted-foreground">
+          {row.index?.toLocaleString()}
+        </span>
       ),
     },
     {
       id: "value",
       label: "Element",
       width: "minmax(8rem,1fr)",
+      // A position is a figure or two: the element fits beside it on a phone.
+      lead: true,
       cell: (row) =>
         canWrite && editableInline(row.value, row.truncated) ? (
           <InlineEdit

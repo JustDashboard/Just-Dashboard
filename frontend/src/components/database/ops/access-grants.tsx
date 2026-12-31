@@ -83,17 +83,15 @@ type Entry = {
 
 // A 36px chip needs 8px between wrapped lines for its 44px touch target.
 // The invisible ALL spacer takes the same width as the buttons below it.
+// ALL and four words stand on one line of a 390px phone.
 const CHIP_HEIGHT = "h-6 pointer-coarse:h-9"
-const PRIVILEGE_CHIP = cn(
-  CHIP_HEIGHT,
-  "px-2.5 font-id text-micro max-sm:h-9 sm:px-2 pointer-coarse:min-w-11",
-)
+const PRIVILEGE_CHIP = cn(CHIP_HEIGHT, "px-2 font-id text-micro max-sm:h-9 pointer-coarse:min-w-11")
 const PRIVILEGE_ROW = cn(
   COMPACT_ROW,
   "flex flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3",
 )
 const PRIVILEGE_SET =
-  "flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-2 sm:gap-x-1 sm:pointer-fine:gap-y-1"
+  "flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1.5 pointer-coarse:gap-y-2 sm:pointer-fine:gap-y-1"
 
 /**
  * What one account holds, object by object, and the way to change it.

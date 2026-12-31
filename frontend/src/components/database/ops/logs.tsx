@@ -252,7 +252,8 @@ function QueriesAlone({
 }) {
   const why = reason ?? (refused?.length ? `${refused[0].path} is ${refused[0].reason}.` : "")
   return (
-    <Pane className={cn("min-h-[24rem] flex-1", EDGE)}>
+    // No switcher stands over it on a phone, so it keeps its own step from the header.
+    <Pane className={cn("min-h-[24rem] flex-1 max-lg:mt-3", EDGE)}>
       <DatabaseQueries conn={conn} engine={engine} onQuery={onQuery} heading={{ why }} />
     </Pane>
   )

@@ -253,7 +253,7 @@ export function TablesView() {
                   // it does not grow from row to row.
                   <p
                     data-slot="tables-split"
-                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground max-sm:w-full sm:ml-auto sm:justify-end"
+                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground max-sm:w-full max-sm:pt-2 sm:ml-auto sm:justify-end"
                   >
                     <span className="w-28 shrink-0 max-sm:w-full">
                       <SplitBar

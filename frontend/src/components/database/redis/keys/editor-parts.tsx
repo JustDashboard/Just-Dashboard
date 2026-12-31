@@ -11,7 +11,7 @@ export function EditorStrip({ className, ...props }: React.ComponentProps<"div">
     <div
       data-slot="redis-editor-strip"
       className={cn(
-        "flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-3 py-1.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:rounded-full",
+        "flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-3 py-1.5 pointer-coarse:[&_[data-slot=button]]:rounded-full pointer-coarse:[&>button]:min-h-11",
         className,
       )}
       {...props}
