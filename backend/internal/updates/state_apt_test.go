@@ -152,3 +152,59 @@ func TestAptStateFollowsALinkAsTheHostDoes(t *testing.T) {
 		last = now
 	}
 }
+
+// unmovedApt is apt on a server whose package files stay as they are.
+type unmovedApt struct{ aptManager }
+
+func (unmovedApt) State() string { return "one" }
+
+// A list that lacks something is shown, and does not stand on the word of
+// files that have nothing to do with what it lacks.
+func TestAnIncompletePackageListDoesNotStandOnTheFilesWord(t *testing.T) {
+	bin := t.TempDir()
+	tool := func(name, script string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const nginx = `printf 'ii \tnginx\t1.26\tamd64\t10\tno\tweb\tA server\n'` + "\n"
+	const curl = `printf 'ii \tcurl\t8.5\tamd64\t10\tno\tweb\tA client\n'` + "\n"
+
+	s := New()
+	read := func(age time.Duration) (packages, byHand int) {
+		t.Helper()
+		s.mu.Lock()
+		s.installedIndex.indexedAt = time.Now().Add(-age)
+		s.mu.Unlock()
+		list, err := s.installed(t.Context(), unmovedApt{}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range list {
+			if p.Explicit {
+				byHand++
+			}
+		}
+		return len(list), byHand
+	}
+	want := func(what string, age time.Duration, packages, byHand int) {
+		t.Helper()
+		if p, h := read(age); p != packages || h != byHand {
+			t.Fatalf("%s: %d packages, %d installed by hand; want %d and %d", what, p, h, packages, byHand)
+		}
+	}
+	tool("dpkg-query", nginx+curl)
+	tool("apt-mark", "exit 1\n")
+	want("without apt-mark", 0, 2, 0)
+	tool("apt-mark", "echo nginx\n")
+	want("a moment later", installedTTL/2, 2, 0)
+	want("once a list may be asked for again", installedTTL+time.Second, 2, 1)
+	tool("dpkg-query", nginx+"exit 2\n")
+	want("a whole list stands", installedTTL+time.Second, 2, 1)
+
+	want("dpkg broke off", statedLongest+time.Second, 1, 1)
+	tool("dpkg-query", nginx+curl)
+	want("and answers again", installedTTL+time.Second, 2, 1)
+}

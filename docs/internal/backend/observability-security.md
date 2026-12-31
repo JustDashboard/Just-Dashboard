@@ -1531,8 +1531,9 @@ details were each confirmed by running the tool in a container of its distributi
   Packages alike. `aptManager.State` hashes the package database, the fetched indexes, the sources, the pins
   and apt's configuration by inode, size and time; while it is the same the listing already had is given,
   ten minutes at most, and an install, `apt-get update`, a hold or an edited source is seen by the next
-  read. dnf, zypper, pacman and apk have no such state and keep their short time to live. An upgrade plan
-  always asks the manager itself.
+  read. A list that lacks something, because `dpkg-query` broke off or `apt-mark` did not answer
+  (`errIncomplete`), is shown and stands for its short time to live only. dnf, zypper, pacman and apk have
+  no such state and keep theirs. An upgrade plan always asks the manager itself.
 
 **Package commands survive the dashboard and repair what an earlier run left.** Install, upgrade and
 removal (and certbot's install) go through `api.runPackageCommand`, which runs them with

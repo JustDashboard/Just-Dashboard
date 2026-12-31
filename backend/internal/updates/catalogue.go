@@ -154,6 +154,11 @@ type catalogue interface {
 // ErrUnknownPackage is a name no repository and no local database knows.
 var ErrUnknownPackage = errors.New("no package by that name")
 
+// errIncomplete comes with a list that lacks something: the manager broke off,
+// or one of the tools it is made of did not answer. It is shown for what it is
+// worth, and asked for again as soon as a list may be.
+var errIncomplete = errors.New("the package list is incomplete")
+
 // maxSearchResults bounds what one query can return.
 //
 // `apt-cache search e` matches most of Debian; a list of nine thousand rows is
@@ -191,7 +196,10 @@ type listCache[T any] struct {
 	// indexedState is what the manager's files said before the index was
 	// read (stateful), "" where it has none to ask.
 	indexedState string
-	flight       *listRead[T]
+	// indexedPart says the index lacks something (errIncomplete). The files
+	// say nothing about that, so it stands no longer than without them.
+	indexedPart bool
+	flight      *listRead[T]
 }
 
 type listRead[T any] struct {
@@ -202,6 +210,7 @@ type listRead[T any] struct {
 	started    time.Time
 	state      string
 	list       []T
+	part       bool
 	err        error
 }
 
@@ -303,7 +312,7 @@ func (s *Service) pending(ctx context.Context, m manager) ([]Package, time.Time,
 //
 // Where the manager can name what its lists are worked out from, a list stands
 // for as long as that is unchanged and is as fresh as the look that said so;
-// elsewhere it stands for ttl.
+// elsewhere, and where the list lacks something, it stands for ttl.
 func (c *listCache[T]) read(ctx context.Context, s *Service, m manager, ttl time.Duration, load func(context.Context) ([]T, error)) ([]T, time.Time, error) {
 	name := m.Name()
 	for ctx.Err() == nil {
@@ -313,14 +322,14 @@ func (c *listCache[T]) read(ctx context.Context, s *Service, m manager, ttl time
 		}
 		s.mu.Lock()
 		if c.indexedWith == name && c.index != nil {
-			index, at, age := c.index, c.indexedAt, time.Since(c.indexedAt)
-			switch {
-			case state == "" && c.indexedState == "" && age < ttl:
+			index, at, stands := c.index, c.indexedAt, ttl
+			age := time.Since(at)
+			if state != "" && !c.indexedPart {
+				at, stands = looked, statedLongest
+			}
+			if state == c.indexedState && age < stands {
 				s.mu.Unlock()
 				return append([]T{}, index...), at, nil
-			case state != "" && state == c.indexedState && age < statedLongest:
-				s.mu.Unlock()
-				return append([]T{}, index...), looked, nil
 			}
 		}
 		f := c.flight
@@ -351,6 +360,10 @@ func (c *listCache[T]) fill(ctx context.Context, s *Service, f *listRead[T], loa
 	f.err = safego.Try(nil, "package inventory", func() error {
 		var err error
 		f.list, err = load(ctx)
+		if errors.Is(err, errIncomplete) {
+			f.part = true
+			return nil
+		}
 		return err
 	})
 	s.mu.Lock()
@@ -360,7 +373,7 @@ func (c *listCache[T]) fill(ctx context.Context, s *Service, f *listRead[T], loa
 		if f.generation == s.generation && s.mutations == 0 && f.err == nil && ctx.Err() == nil {
 			// Never hand out the cache's slice. The inventory decorates its own copy.
 			c.index = append([]T{}, f.list...)
-			c.indexedAt, c.indexedWith, c.indexedState = f.started, f.manager, f.state
+			c.indexedAt, c.indexedWith, c.indexedState, c.indexedPart = f.started, f.manager, f.state, f.part
 		}
 	}
 	close(f.done)
