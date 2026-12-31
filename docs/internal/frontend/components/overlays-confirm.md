@@ -162,7 +162,12 @@ specific choice, such as leaving a drawing.
 
 `useDiscardGuard` gives a dialog or sheet one `dismiss` handler for its close button, outside
 press, Escape and supported Back gestures. While a request is busy, it stays open. For an
-unsaved draft, `dirty` puts Keep editing and Discard below the question. For a one-time
+unsaved draft, `dirty` puts Keep editing and Discard below the question. `useMoved(...values)`
+is that `dirty` for a form mounted when its dialog opens: true once a value differs from the one it
+opened with, so a form nobody touched closes at once and a value put back does not ask. Keep a
+submit handler from running while `asking`, since Return still reaches the form behind the question.
+Protection's four editors (limit, blocklist, exception, kept address) and an SSH key's two forms use
+it. **Cancel** closes without asking: it says what it does. For a one-time
 result, pass only its kind as `oneTime` and keep its value in the owning component. Database
 passwords, webhook signing secrets, generated SSH private keys and one-time API keys share this
 guard.
@@ -175,7 +180,7 @@ replaced its confirmation, give the keyboard to its launcher or use `focusHeadin
 section heading. The temporary tab stop leaves on blur.
 
 The password, SSH and webhook paths run in `database-operate.spec.ts`, `system-users.spec.ts`
-and `deploy-settings-b.spec.ts`.
+and `deploy-settings-b.spec.ts`, and Protection's drafts in `network-protection.spec.ts`.
 
 ```tsx
 <Modal open={open} onOpenChange={setOpen} title="Rename volume" size="sm" footer={footer}>

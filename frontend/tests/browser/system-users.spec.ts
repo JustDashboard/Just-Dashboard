@@ -488,6 +488,47 @@ test.describe("an account", () => {
     })
   }
 
+  test("a key's label and restrictions say whose key it is and are not lost to Escape", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/user/deploy")
+    const more = keyRows(page).getByRole("button", { name: "More for github-actions" })
+    const show = async () => {
+      await more.click()
+      await page.getByRole("menuitem", { name: "Label and restrictions" }).click()
+    }
+    await show()
+    const dialog = page.getByRole("dialog", { name: "Label and restrictions" })
+    // One key can open several accounts, so its label alone does not say which this is.
+    await expect(dialog.getByText("github-actions · deploy", { exact: true })).toBeVisible()
+    await expect(
+      dialog.getByText("SHA256:Hg5TyU7iO9pL1kJ3hG5fD7sA9qW1eR3tY5uI7oP9aS1", { exact: true }),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+
+    await show()
+    const label = dialog.getByLabel("Label", { exact: true })
+    await label.fill("release pipeline")
+    await page.keyboard.press("Escape")
+    await expect(dialog.getByText("Close and lose what you entered?")).toBeVisible()
+    await dialog.getByRole("button", { name: "Keep editing" }).click()
+    await expect(label).toHaveValue("release pipeline")
+    await page.keyboard.press("Escape")
+    await dialog.getByRole("button", { name: "Discard" }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(more).toBeFocused()
+
+    // A key pasted for a new entry is asked about in the same words.
+    await page.getByRole("button", { name: "Add key" }).click()
+    const adding = page.getByRole("dialog", { name: "Add a key to deploy" })
+    await adding.getByRole("textbox", { name: "Label" }).fill("laptop")
+    await page.keyboard.press("Escape")
+    await expect(adding.getByText("Close and lose what you entered?")).toBeVisible()
+    await adding.getByRole("button", { name: "Discard" }).click()
+    await expect(adding).toHaveCount(0)
+  })
+
   test("giving a key names its fingerprint and retries only the refused accounts", async ({
     page,
   }) => {

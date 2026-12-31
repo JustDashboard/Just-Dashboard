@@ -17,6 +17,7 @@ import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/compo
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormNote } from "@/components/form"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
@@ -364,6 +365,12 @@ export function BlocklistModal({
   const [previewing, setPreviewing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  // Not the kind: looking at another kind of list enters nothing yet.
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(name, countries, preset, url, entries, refresh, signatureUrl, publicKey),
+    busy,
+    onClose: () => onOpenChange(false),
+  })
 
   const suggestion =
     kind === "country"
@@ -457,7 +464,7 @@ export function BlocklistModal({
     <>
       <Modal
         open
-        onOpenChange={(next) => !busy && onOpenChange(next)}
+        onOpenChange={dismiss}
         size="lg"
         title={list ? list.name : "New blocklist"}
         description="Networks this server refuses before anything answers"
@@ -471,7 +478,8 @@ export function BlocklistModal({
           )
         }
         footer={
-          writable ? (
+          footer ??
+          (writable ? (
             <>
               {kind !== "manual" && (
                 <FormNote className="mr-auto @max-md/overlay:basis-full">
@@ -489,7 +497,7 @@ export function BlocklistModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-          )
+          ))
         }
       >
         <form
@@ -497,7 +505,7 @@ export function BlocklistModal({
           className="flex min-w-0 flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault()
-            if (writable && ready && !busy) void submit()
+            if (writable && ready && !busy && !asking) void submit()
           }}
         >
           {list ? (
