@@ -11,6 +11,7 @@ import { usePhoneScreen } from "@/hooks/use-mobile"
 import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import {
   menuDangerClasses,
+  menuFrameClasses,
   menuIndicatorClasses,
   menuItemClasses,
   menuLabelClasses,
@@ -108,7 +109,9 @@ function DropdownMenuTrigger({
   )
 }
 
-type MenuContentProps = React.ComponentProps<typeof DropdownMenuPrimitive.Content>
+type MenuContentProps = React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
+  "data-phone-screen"?: "destinations"
+}
 
 type Level = { key: string; title: string; top: number }
 
@@ -228,10 +231,7 @@ function Destinations({ title, children, ...props }: MenuContentProps & { title:
       }}
       ref={phone ? surface : props.ref}
       data-phone-screen={phone ? "destinations" : undefined}
-      className={cn(
-        props.className,
-        phone && "fixed flex min-w-0 flex-col overflow-hidden bg-background",
-      )}
+      className={cn(props.className, phone && "fixed flex min-w-0 flex-col overflow-hidden")}
     >
       {phone ? (
         <>
@@ -275,8 +275,9 @@ function MenuContent({
         sideOffset={sideOffset}
         collisionPadding={useCollisionPadding(collisionPadding)}
         className={cn(
-          menuSurfaceClasses,
-          "max-h-[min(var(--radix-dropdown-menu-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
+          // As a phone's page it is opaque, like every other page there.
+          props["data-phone-screen"] ? `${menuFrameClasses} bg-ground` : menuSurfaceClasses,
+          "max-h-[min(var(--radix-dropdown-menu-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-dropdown-menu-content-available-width)",
           className,
         )}
         {...props}
@@ -429,11 +430,7 @@ function DropdownMenuSubTrigger({
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
-      className={cn(
-        menuItemClasses,
-        "data-[inset]:pl-8 data-[state=open]:bg-menu-hover data-[state=open]:text-foreground",
-        className,
-      )}
+      className={cn(menuItemClasses, "data-[inset]:pl-8", className)}
       {...props}
     >
       {children}
@@ -447,17 +444,21 @@ function DropdownMenuSubContent({
   collisionPadding = 8,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+  // Out of its parent's glass: a blurred element holds its fixed children, so
+  // the submenu would be placed against the menu and clipped by it.
   return (
-    <DropdownMenuPrimitive.SubContent
-      data-slot="dropdown-menu-sub-content"
-      collisionPadding={useCollisionPadding(collisionPadding)}
-      className={cn(
-        menuSurfaceClasses,
-        "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
-        className,
-      )}
-      {...props}
-    />
+    <DropdownMenuPortal>
+      <DropdownMenuPrimitive.SubContent
+        data-slot="dropdown-menu-sub-content"
+        collisionPadding={useCollisionPadding(collisionPadding)}
+        className={cn(
+          menuSurfaceClasses,
+          "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width)",
+          className,
+        )}
+        {...props}
+      />
+    </DropdownMenuPortal>
   )
 }
 
