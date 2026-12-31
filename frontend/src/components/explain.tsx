@@ -269,13 +269,20 @@ export function Explain(props: ExplainProps) {
   const pinnedText = opened === "press" && !entry && face !== "wrap"
   const focusOverflow = React.useCallback((body: HTMLDivElement | null) => {
     if (!body) return
-    const observer = new ResizeObserver(() => {
+    const frame = body.parentElement
+    const take = () => {
       const active = document.activeElement
-      if (active !== mark.current && active !== body.parentElement) return
+      if (active !== mark.current && active !== frame) return
       if (body.scrollHeight > body.clientHeight) body.focus({ preventScroll: true })
-    })
+    }
+    // The height can be known before Radix focuses the frame, or after.
+    const observer = new ResizeObserver(take)
     observer.observe(body)
-    return () => observer.disconnect()
+    frame?.addEventListener("focus", take)
+    return () => {
+      observer.disconnect()
+      frame?.removeEventListener("focus", take)
+    }
   }, [])
 
   return (
