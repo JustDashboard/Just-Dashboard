@@ -287,7 +287,7 @@ export function SecretStoresPage() {
             className={heldBack.length > 0 ? "border-transparent pb-0" : "pb-6"}
             title="Secret stores"
             fallback={LockClosed}
-            loading={stores.loading}
+            loading={stores.loading && !stores.data}
             oneLine
             facts={
               list ? (

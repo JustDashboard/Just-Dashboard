@@ -304,7 +304,7 @@ export function LogDrainsPage() {
           label="About log drains"
           title="Log drains"
           fallback={Logs}
-          loading={drains.loading}
+          loading={drains.loading && !drains.data}
           oneLine
           facts={
             list ? (

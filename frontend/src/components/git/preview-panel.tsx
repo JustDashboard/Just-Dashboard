@@ -755,7 +755,7 @@ function ComparePreview({
             {file !== null && (
               <div className="border-y border-hairline">
                 {diff.error && <ErrorState error={diff.error} className="m-3" />}
-                {diff.loading && <LoadingRows className="p-3" rows={4} />}
+                {diff.loading && !diff.data && <LoadingRows className="p-3" rows={4} />}
                 {diff.data && <DiffView lineNumbers body={diff.data.diff} singleFile={!!file} />}
               </div>
             )}

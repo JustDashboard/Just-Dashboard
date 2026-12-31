@@ -299,7 +299,7 @@ export function RunPage() {
           back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
           title={initial.loading ? `Deployment #${route.run}` : "Deployment unavailable"}
         />
-        {initial.loading ? (
+        {initial.loading && !initial.data ? (
           <LoadingPanel rows={7} plain />
         ) : (
           <>

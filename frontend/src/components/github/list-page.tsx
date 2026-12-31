@@ -155,7 +155,7 @@ export function GitHubListPage() {
     (signal) => get<GitHubConnection[]>("/github/connections", undefined, signal),
     0,
     [],
-    { enabled: configured },
+    { enabled: configured || !setup.data }, // Beside the setup: with no App there are none.
   )
   const current = pickConnection(connections.data, params.get("account"))
   const active = current?.status === "active"

@@ -198,6 +198,10 @@ type Busy = { verb: string; answered?: ListRead; unloaded?: Unloaded }
  */
 type OpenFile = { vhost: VHost; served?: boolean; override?: boolean }
 
+/** Whether one of them has nothing to say yet, not even what it said the last time. */
+const unread = (...reads: { loading: boolean; data?: unknown }[]) =>
+  reads.some((read) => read.loading && read.data === undefined)
+
 /**
  * The host's sites, each one line: what it fronts over the engine serving
  * it, its name over where its requests go, then in aligned columns its last
@@ -918,7 +922,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   // The cards wait for systemd's reading too, and for what nginx has not
   // loaded: drawn before either, a stopped nginx's sites — or an edit nginx
   // never read — read "serving" until it arrived.
-  if ((loading && !data) || statusLoading || unitPoll.loading || pendingPoll.loading) {
+  if (unread({ loading, data }, { loading: statusLoading, data: status }, unitPoll, pendingPoll)) {
     return (
       <Page>
         {header}

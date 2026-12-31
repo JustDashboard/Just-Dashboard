@@ -91,16 +91,16 @@ export function SSHPanel() {
     [],
     { enabled: admin },
   )
-  // Who is signed in is asked once sshd is there to sign in through, and the
-  // Overview's tables wait for its first answer: a session landing after
-  // they were drawn put a table beside the ways in, which narrowed them, and
-  // pushed Authorized keys down under the reader. Settings and the Log need
-  // no sessions and do not wait for them.
+  // Who is signed in is asked beside the settings, unless there turns out to
+  // be no sshd to sign in through, and the Overview's tables wait for its
+  // first answer: a session landing after they were drawn put a table beside
+  // the ways in, which narrowed them, and pushed Authorized keys down under
+  // the reader. Settings and the Log need no sessions and do not wait for them.
   const sessions = usePoll<LoginSession[]>(
     (signal) => get("/ssh-sessions", undefined, signal),
     30_000,
     [],
-    { enabled: admin && data?.available === true },
+    { enabled: admin && data?.available !== false },
   )
   const [sessionsRead, setSessionsRead] = useState(false)
   if (!sessionsRead && (sessions.data !== undefined || sessions.error !== undefined))

@@ -91,7 +91,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
       />
       <div className="min-h-0 flex-1 overflow-auto">
         {account.error && <ErrorState error={account.error} className="m-3" />}
-        {account.loading && <LoadingRows className="p-3" rows={3} />}
+        {account.loading && !account.data && <LoadingRows className="p-3" rows={3} />}
         <div className="flex flex-wrap gap-2 p-3 pointer-coarse:gap-y-4">
           {ctx.canAdmin && (
             <Button size="xs" variant="outline" onClick={() => setSetup(true)}>
@@ -157,7 +157,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
                 ))}
               </div>
               {list.error && <ErrorState error={list.error} className="m-3" />}
-              {list.loading && <LoadingRows className="p-3" rows={3} />}
+              {list.loading && !list.data && <LoadingRows className="p-3" rows={3} />}
               <ul className="divide-y divide-hairline">
                 {list.data?.requests.map((r) => (
                   <li key={r.number}>
@@ -499,7 +499,7 @@ function ForgeRequest({
         )}
       </div>
       {request.error && <ErrorState error={request.error} className="m-3" />}
-      {request.loading && <LoadingRows className="p-3" rows={3} />}
+      {request.loading && !request.data && <LoadingRows className="p-3" rows={3} />}
       {r && (
         <>
           <div className="space-y-2 px-3 pb-3 wrap-anywhere">
@@ -530,7 +530,7 @@ function ForgeRequest({
               {tab === "files" ? (
                 <>
                   {files.error && <ErrorState error={files.error} className="m-3" />}
-                  {files.loading && <LoadingRows className="p-3" rows={3} />}
+                  {files.loading && !files.data && <LoadingRows className="p-3" rows={3} />}
                   {files.data &&
                     !files.loading &&
                     !files.error &&
@@ -578,7 +578,9 @@ function ForgeRequest({
               ) : (
                 <>
                   {conversation.error && <ErrorState error={conversation.error} className="m-3" />}
-                  {conversation.loading && <LoadingRows className="p-3" rows={3} />}
+                  {conversation.loading && !conversation.data && (
+                    <LoadingRows className="p-3" rows={3} />
+                  )}
                   {conversation.data &&
                     !conversation.error &&
                     !conversation.loading &&
