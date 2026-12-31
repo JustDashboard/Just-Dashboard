@@ -786,7 +786,13 @@ function UnitState({
     <span title={`${unit.activeState} (${unit.subState})`}>
       <Status
         tone={tone}
-        label={bucket === "changing" ? <TextShimmer>{word}</TextShimmer> : word}
+        label={
+          bucket === "changing" ? (
+            <TextShimmer className="first-letter:uppercase">{word}</TextShimmer>
+          ) : (
+            word
+          )
+        }
       />
     </span>
   )

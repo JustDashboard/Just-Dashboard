@@ -393,8 +393,7 @@ export function RowInspector({
                 <Button
                   type="button"
                   size="xs"
-                  variant="ghost"
-                  className="text-destructive"
+                  variant="danger"
                   onClick={() => changeSet.deleteRows([{ rowId: row.id, origin: row.origin }])}
                 >
                   <Trash />

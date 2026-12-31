@@ -182,7 +182,13 @@ export default function BackupsPage() {
                   key={state.key}
                   tone={state.tone}
                   live={state.live}
-                  label={state.live ? <TextShimmer>{state.label}</TextShimmer> : state.label}
+                  label={
+                    state.live ? (
+                      <TextShimmer className="first-letter:uppercase">{state.label}</TextShimmer>
+                    ) : (
+                      state.label
+                    )
+                  }
                 />
               ))
             )

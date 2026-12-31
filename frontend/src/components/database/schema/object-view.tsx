@@ -199,7 +199,7 @@ export function ObjectView({
             </Button>
           )}
           {mayAuthor && data && (
-            <Button size="sm" variant="outline" onClick={drop}>
+            <Button size="sm" variant="danger" onClick={drop}>
               <Trash />
               Drop
             </Button>

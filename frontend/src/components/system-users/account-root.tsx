@@ -250,7 +250,7 @@ function RootRouteRow({
         ) : (
           kind === "sudo" &&
           rule && (
-            <Button size="xs" variant="outline" onClick={() => onRemove(rule)}>
+            <Button size="xs" variant="danger" onClick={() => onRemove(rule)}>
               <Trash className="size-3" />
               Remove
             </Button>

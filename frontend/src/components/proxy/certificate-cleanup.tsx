@@ -142,7 +142,7 @@ export function UnusedCleanup({
         data-slot="unused-cleanup"
         title={plural(candidates.length, "unused certificate")}
         action={
-          <Button size="xs" variant="outline" onClick={start}>
+          <Button size="xs" variant="danger" onClick={start}>
             <Trash className="size-3.5" />
             Delete unused
           </Button>

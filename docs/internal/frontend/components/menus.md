@@ -161,10 +161,11 @@ separator. Use the flat list with `group` for named sections.
 ## Danger
 
 A danger verb in a menu is the destructive item, last and under a faint line from the rest. A danger verb drawn
-as a control of its own is in the muted ink at rest at every width and turns destructive only under
+as an icon of its own is in the muted ink at rest at every width and turns destructive only under
 the pointer or the keyboard (`DANGER_AT_REST`): a phone has no hover to keep a row's reveal grey,
 and a list of dumps showed a red bin on every card. The red is for the moment of pressing and for
-the confirmation that follows ([`overlays-confirm.md`](overlays-confirm.md)).
+the confirmation that follows ([`overlays-confirm.md`](overlays-confirm.md)). One drawn with its word, as
+`VerbBar` draws its inline verbs, is the `danger` button: red words on grey ([`forms.md`](forms.md)).
 
 ## The phone
 

@@ -588,7 +588,11 @@ test.describe("under a finger at 390", () => {
       const command = changes.getByRole("button", { name, exact: true })
       // A Button (the tooltip's trigger takes over its data-slot).
       await expect(command).toHaveAttribute("data-size", "xs")
-      await expect(command).toHaveAttribute("data-variant", "ghost")
+      // The one that destroys is red words on grey, as every such command is.
+      await expect(command).toHaveAttribute(
+        "data-variant",
+        name === "Discard all" ? "danger" : "ghost",
+      )
     }
     await expectTargets(changes, "changes panel")
   })

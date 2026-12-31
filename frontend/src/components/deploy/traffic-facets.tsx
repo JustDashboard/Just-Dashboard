@@ -628,8 +628,7 @@ function Scanners({
                     {!isPrivate(scanner.value) && (
                       <Button
                         size="xs"
-                        variant="outline"
-                        className="text-destructive hover:text-destructive"
+                        variant="danger"
                         disabled={Boolean(blockUnavailable) || state === "blocking"}
                         title={blockUnavailable || undefined}
                         onClick={() => onBlock(scanner.value)}

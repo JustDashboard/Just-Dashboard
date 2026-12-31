@@ -101,7 +101,7 @@ export function SlowlogView({ redis }: { redis: Redis }) {
                 <Link href={href("settings")}>Change the threshold</Link>
               </Button>
               {canDestroy && engine.can("queryLogReset") && data.length > 0 && (
-                <Button size="sm" variant="outline" onClick={reset}>
+                <Button size="sm" variant="danger" onClick={reset}>
                   <Trash />
                   Empty the log
                 </Button>

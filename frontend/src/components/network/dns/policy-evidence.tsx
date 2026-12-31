@@ -190,7 +190,7 @@ export function DNSPolicyEvidence({
               {can("destructive") && (
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="danger"
                   disabled={busy || selected.status === "running"}
                   onClick={() => remove(selected)}
                 >

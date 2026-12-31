@@ -224,10 +224,9 @@ export function useVolumeChoice({
           <Button
             data-verb="delete"
             size="sm"
-            variant="outline"
+            variant="danger"
             disabled={chosen.size === 0 || busy !== undefined}
             aria-label={`Delete ${plural(chosen.size, "volume")}`}
-            className="text-destructive"
             onClick={run}
           >
             Delete

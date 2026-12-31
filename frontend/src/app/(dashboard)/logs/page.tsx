@@ -66,6 +66,9 @@ import { localInputValue } from "@/lib/format"
 
 const RAIL = { min: 208, max: 420, base: 272 }
 
+/** The rail's toggle: its glyph stands on the edge of the lines under it, so its box starts that much sooner. */
+const RAIL_TOGGLE = "mr-1 -ml-1.5 size-7 shrink-0 pointer-coarse:-ml-3 pointer-coarse:size-11"
+
 /** The readings every source offers; a page view's id — events, runs, queries — joins them where the source has it. */
 const MODES = ["live", "search", "insights"]
 
@@ -573,7 +576,7 @@ function LogsScreen() {
       label={showRail ? "Hide the sources" : "Show the sources"}
       aria-pressed={showRail}
       // A phone has the switcher over the panes for this.
-      className={cn("size-7 shrink-0 pointer-coarse:size-11", short ? "hidden" : "max-md:hidden")}
+      className={cn(RAIL_TOGGLE, short ? "hidden" : "max-md:hidden")}
       onClick={() => setShowRail((value) => !value)}
     >
       {showRail ? <SidebarLeftClose /> : <SidebarLeftOpen />}
@@ -846,7 +849,7 @@ function Blank({
     <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-card", className)}>
       {/* The strip holds the rail's toggle and nothing else, and a phone has
           no toggle to hold. */}
-      <div className="flex min-h-10 shrink-0 items-center px-2 max-md:hidden">{leading}</div>
+      <div className="flex min-h-10 shrink-0 items-center px-3 max-md:hidden">{leading}</div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
         {children}
       </div>

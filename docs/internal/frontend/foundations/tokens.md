@@ -106,13 +106,14 @@ A reading's state, never decoration. Rules: [`colour.md`](colour.md).
 
 ### Danger face
 
-The danger button at rest and pressed, and its label. Rules: [`colour.md`](colour.md).
+The danger button at rest and pressed, and its label; and the red words of a grey button. Rules: [`colour.md`](colour.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
 | `--destructive-foreground` | `oklch(1 0 0)` | `text-destructive-foreground` |  |
 | `--destructive-face` | `oklch(0.561 0.1964 28.08)` | `bg-destructive-face` | #cf3029 |
 | `--destructive-active` | `oklch(0.4793 0.1691 28.21)` | `bg-destructive-active` | #a8241e |
+| `--destructive-on-fill` | `oklch(0.74 0.15 25)` | `text-destructive-on-fill` | #fb817a |
 
 ### Tints
 

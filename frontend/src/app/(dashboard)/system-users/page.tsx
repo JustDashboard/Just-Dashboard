@@ -386,13 +386,7 @@ function SystemUsers() {
                 <Button size="xs" variant="outline" disabled={acting} onClick={bulkEnd}>
                   End sessions
                 </Button>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="text-destructive"
-                  disabled={acting}
-                  onClick={bulkDelete}
-                >
+                <Button size="xs" variant="danger" disabled={acting} onClick={bulkDelete}>
                   <Trash className="size-3" />
                   Delete
                 </Button>

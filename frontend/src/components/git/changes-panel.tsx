@@ -314,12 +314,7 @@ export function ChangesPanel({
                     {canDestruct && (
                       <VerbMenu
                         trigger={
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            disabled={!!busy}
-                            className="font-normal text-destructive hover:bg-wash-danger hover:text-destructive"
-                          >
+                          <Button size="xs" variant="danger" disabled={!!busy}>
                             Discard all
                           </Button>
                         }
