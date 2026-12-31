@@ -2,7 +2,7 @@
 
 import { StaleNotice } from "@/components/stale"
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { Linked } from "@/components/icons"

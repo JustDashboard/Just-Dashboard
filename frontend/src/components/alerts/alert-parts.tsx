@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Bell, Envelope, PaperAirplane } from "@/components/icons"
 import { Notice } from "@/components/state"
 import { plural, relativeTime } from "@/lib/format"

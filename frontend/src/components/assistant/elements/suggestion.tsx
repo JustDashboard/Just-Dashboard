@@ -1,6 +1,6 @@
 "use client"
 
-import { motion } from "motion/react"
+import { motion } from "@/lib/motion-library"
 import { cn } from "@/lib/utils"
 import type { Icon } from "@/components/icons"
 import { ProductGlyph } from "@/components/product-logo"

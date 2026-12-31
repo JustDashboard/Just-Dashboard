@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import {
   Box,
   ChevronDown,

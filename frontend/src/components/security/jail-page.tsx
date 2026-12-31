@@ -1,7 +1,7 @@
 "use client"
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { LockOpen, SettingsSliders, Shield, Slash } from "@/components/icons"
 import { get, post } from "@/lib/api"

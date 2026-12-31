@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ChartActivity, Copy, Terminal } from "@/components/icons"
 import { ApiError } from "@/lib/api"
 import { asSentence } from "@/lib/format"

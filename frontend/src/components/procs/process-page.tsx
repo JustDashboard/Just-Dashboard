@@ -3,7 +3,7 @@
 import { PageViewsWaiting } from "@/components/page-views"
 import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { ArrowUpRight, Cpu, Logs } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"

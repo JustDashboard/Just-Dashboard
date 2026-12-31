@@ -2,7 +2,7 @@
 
 import { Explain } from "@/components/explain"
 import { useCallback, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Fact, FactLine } from "@/components/fact-line"
 import {
   ChevronDown,

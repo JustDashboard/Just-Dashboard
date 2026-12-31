@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useChoicePress } from "@/components/choice-row"
 import { PickSurface } from "@/components/pick-surface"
 import { BlurFade } from "@/components/ui/blur-fade"

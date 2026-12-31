@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { ArrowLeft } from "@/components/icons"
 import { get } from "@/lib/api"

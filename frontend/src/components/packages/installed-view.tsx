@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react"
 import { useComparisonTable } from "@/hooks/use-comparison-table"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { bytes, plural } from "@/lib/format"

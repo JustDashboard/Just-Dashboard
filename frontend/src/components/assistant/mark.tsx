@@ -1,6 +1,6 @@
 "use client"
 
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion } from "@/lib/motion-library"
 import { Sparkles } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
 import { BorderBeam } from "@/components/ui/border-beam"

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { TextLink } from "@/components/inline-link"
 import { Copy, Eye, External, Key, Warning } from "@/components/icons"
 import { get } from "@/lib/api"

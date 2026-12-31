@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Check, ChevronDown, SettingsGear, Sparkles } from "@/components/icons"
 import { errorMessage, post } from "@/lib/api"
 import { notify } from "@/lib/toast"

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { ArrowCircleUp, Download, Puzzle, Trash } from "@/components/icons"

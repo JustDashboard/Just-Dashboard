@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useState } from "react"
 import { Fact } from "@/components/fact-line"
 import { Hash, Plus, RefreshClockwise } from "@/components/icons"

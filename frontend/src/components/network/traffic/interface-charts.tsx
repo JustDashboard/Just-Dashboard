@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Children, useEffect, useMemo, useState } from "react"
 import { PanelHeader } from "@/components/panel"
 import { get } from "@/lib/api"

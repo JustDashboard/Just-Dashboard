@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { cn } from "@/lib/utils"
 import { Disclosure } from "@/components/form"
 import { Tag } from "@/components/tag"

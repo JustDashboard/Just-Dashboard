@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ChevronRight, Terminal } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { clock, minuteAt, relativeTime, timestamp, weekdayAt } from "@/lib/format"

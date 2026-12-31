@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Cross } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"

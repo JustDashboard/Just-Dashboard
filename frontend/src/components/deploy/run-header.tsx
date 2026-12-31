@@ -1,7 +1,7 @@
 "use client"
 
 import { usualRunSeconds } from "@/components/deploy/build-timing"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Stopwatch } from "@/components/icons"
 import { duration, shortDigest, plural, relativeTime, timestamp } from "@/lib/format"
 import { promotionOrigin } from "@/lib/pull-requests"

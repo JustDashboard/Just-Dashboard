@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Servers } from "@/components/icons"
 import { networkOf } from "@/lib/clients"
 import { relativeTime } from "@/lib/format"

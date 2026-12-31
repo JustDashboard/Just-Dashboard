@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Linked, MagnifyingGlass, Play, type Icon } from "@/components/icons"
 import { FlowHeader, FlowSteps } from "@/components/flow"
 import { Page } from "@/components/page"

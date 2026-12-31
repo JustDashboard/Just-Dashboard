@@ -2,7 +2,7 @@
 
 import { Explain } from "@/components/explain"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Copy, Download, Logs, Trash } from "@/components/icons"
 import { post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"

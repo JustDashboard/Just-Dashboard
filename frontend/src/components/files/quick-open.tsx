@@ -1,7 +1,7 @@
 "use client"
 
 import { forwardRef, useEffect, useId, useRef, useState } from "react"
-import { AnimatePresence, motion, useIsPresent } from "motion/react"
+import { AnimatePresence, motion, useIsPresent } from "@/lib/motion-library"
 import { useReducedMotion } from "@/components/shell/motion-pause"
 import { IconAction } from "@/components/icon-action"
 import { CornerDownLeft, Cross, FolderOpen, MagnifyingGlass } from "@/components/icons"

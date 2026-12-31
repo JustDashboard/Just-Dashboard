@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Clock, Copy, RefreshClockwise } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { describeCron, nextCronRun, supportsCronTimeZone } from "@/lib/cron"

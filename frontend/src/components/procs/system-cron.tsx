@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { nextNativeCronRun as nextCronRun } from "@/lib/cron"
 import { plural } from "@/lib/format"
 import { deferredToSystemd, isExampleLine, timerFor } from "@/lib/schedule"

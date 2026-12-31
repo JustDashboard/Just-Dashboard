@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { calendarDate, plural, relativeTime } from "@/lib/format"
 import { parseAgent } from "@/lib/clients"
 import { useAuth } from "@/hooks/use-auth"

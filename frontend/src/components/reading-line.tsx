@@ -1,7 +1,7 @@
 "use client"
 
 import { useId } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 import type { Icon } from "@/components/icons"

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowRight, Globe } from "@/components/icons"
 import type { Certificate, Listener, SiteTrafficReading, UpstreamReport, VHost } from "@/lib/types"
 import { cn } from "@/lib/utils"

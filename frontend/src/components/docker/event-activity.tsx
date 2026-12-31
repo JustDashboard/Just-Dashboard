@@ -1,7 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { cn } from "@/lib/utils"
 import { surfacePress } from "@/lib/choice-press"
 import { duration, plural, relativeTime, timestamp } from "@/lib/format"

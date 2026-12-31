@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Fingerprint, Key, Linked } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useColumnRoom } from "@/hooks/use-column-width"

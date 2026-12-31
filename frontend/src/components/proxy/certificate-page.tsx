@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { PageViewsWaiting } from "@/components/page-views"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Key, ShieldCheck, ShieldOff, Warning } from "@/components/icons"
 import {

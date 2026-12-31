@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowRight, ArrowUpRight, CrossCircle, Warning } from "@/components/icons"
 import { duration, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"

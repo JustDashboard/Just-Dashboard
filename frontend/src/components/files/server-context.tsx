@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useSyncExternalStore } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { get } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import {

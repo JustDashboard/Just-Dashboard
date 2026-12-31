@@ -2,7 +2,7 @@
 
 import { INLINE_LINK } from "@/components/inline-link"
 import { FormFact, FormFacts } from "@/components/form"
-import Link from "next/link"
+import Link from "@/components/link"
 import { FindingList } from "@/components/finding-list"
 import { findingNavigation } from "@/lib/finding-destinations"
 import { Detail, DetailList } from "@/components/detail-list"

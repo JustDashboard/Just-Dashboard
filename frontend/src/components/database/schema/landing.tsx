@@ -15,7 +15,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
 import { bytes, compactCount, grouped } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useEffect, useMemo, useRef } from "react"
 
 /** How many labels of an enum are printed before the rest are counted. */

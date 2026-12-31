@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Bone } from "@/components/bone"
 import { PickSurface } from "@/components/pick-surface"

@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Archive, Check, Heart, Key, Route, type Icon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { FormNote, FormSection } from "@/components/form"

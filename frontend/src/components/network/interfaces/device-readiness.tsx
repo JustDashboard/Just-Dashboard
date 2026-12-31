@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { get } from "@/lib/api"
 import type { NetworkLink, NetworkLinkReadiness } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"

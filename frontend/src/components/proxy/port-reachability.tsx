@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Globe, Route } from "@/components/icons"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post } from "@/lib/api"

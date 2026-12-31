@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { CheckCircle, ChevronDown } from "@/components/icons"
 import { Row, RowList } from "@/components/row-list"
 import { Button } from "@/components/ui/button"

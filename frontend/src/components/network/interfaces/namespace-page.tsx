@@ -2,7 +2,7 @@
 
 import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { Box, Layers, Trash } from "@/components/icons"
 import { del, errorMessage, get } from "@/lib/api"

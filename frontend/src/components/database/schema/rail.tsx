@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { MoreHorizontal, Plus, RefreshClockwise } from "@/components/icons"
 import type { DbCatalogGroup } from "@/lib/types"
 import { cn } from "@/lib/utils"

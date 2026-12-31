@@ -3,7 +3,7 @@
 import { StaleNotice } from "@/components/stale"
 import { Explain } from "@/components/explain"
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { Crosshair, Download, StopCircle } from "@/components/icons"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"

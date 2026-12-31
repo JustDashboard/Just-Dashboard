@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ChevronDown, Eye, EyeOff } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { useBreakpoint } from "@/lib/breakpoints"

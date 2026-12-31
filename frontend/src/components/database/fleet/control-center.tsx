@@ -62,7 +62,7 @@ import { get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { BackupJob, DbConnection, DbFleetEntry } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 const GROUPINGS: { value: FleetGrouping; label: string }[] = [

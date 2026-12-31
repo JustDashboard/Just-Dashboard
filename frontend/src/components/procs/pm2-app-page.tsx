@@ -3,7 +3,7 @@
 import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { ChartActivity } from "@/components/icons"
 import { get } from "@/lib/api"

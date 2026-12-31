@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { TextLink } from "@/components/inline-link"
 import { Globe, LockClosed, Logs, SettingsSliders } from "@/components/icons"
 import { duration, relativeTime } from "@/lib/format"

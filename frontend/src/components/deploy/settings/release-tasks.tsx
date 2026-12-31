@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowDown, ArrowUp, Key, Plus, Terminal, Trash } from "@/components/icons"
 import { get } from "@/lib/api"
 import { cn } from "@/lib/utils"

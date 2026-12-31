@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
-import Link from "next/link"
+import Link from "@/components/link"
 import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Code, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"

@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, useId, useLayoutEffect, useRef } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Check, type Icon } from "@/components/icons"
 import { useChoicePress } from "@/components/choice-row"
 import { useGrouped } from "@/components/panel"

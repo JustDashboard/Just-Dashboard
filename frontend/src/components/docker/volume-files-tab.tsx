@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Box, Database } from "@/components/icons"
 import { bytes } from "@/lib/format"
 import type { VolumeDetail, VolumeUser } from "@/lib/types"

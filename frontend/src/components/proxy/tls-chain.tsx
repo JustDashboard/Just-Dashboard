@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Connection, Globe, LockClosed, LockOpen, ShieldCheck, type Icon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { ChainKind, ChainNode, ChainTone } from "@/lib/tls/chain"

@@ -3,7 +3,7 @@
 import { PageViewsWaiting } from "@/components/page-views"
 import { holdNavigation } from "@/lib/link-guard"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Box, FileText, ListOrdered, Play, RefreshClockwise } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"

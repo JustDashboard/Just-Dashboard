@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Fact, FactLine } from "@/components/fact-line"

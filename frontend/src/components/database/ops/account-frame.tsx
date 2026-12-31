@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Users } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"

@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Check, ChevronDown } from "@/components/icons"
 import { openable, orderFleet, serverAddress, serverReading } from "@/lib/hub-link"
 import { cn } from "@/lib/utils"

@@ -1,7 +1,7 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useState } from "react"
 import { Route as RouteGlyph } from "@/components/icons"
 import { get } from "@/lib/api"

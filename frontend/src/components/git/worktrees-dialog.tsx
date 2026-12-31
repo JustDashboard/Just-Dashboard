@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { GitRepo, GitWorktree } from "@/lib/types"

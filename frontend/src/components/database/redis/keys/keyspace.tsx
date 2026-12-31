@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { grouped } from "@/lib/format"
 import { LANES, hueFor } from "@/lib/hue"
-import Link from "next/link"
+import Link from "@/components/link"
 
 /** How many namespaces are ranked: the rest are in the tree. */
 const RANKED = 12

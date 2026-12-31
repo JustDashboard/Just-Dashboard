@@ -2,7 +2,7 @@
 
 import { ErrorState } from "@/components/state"
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Copy, Fullscreen, SettingsGear, SidebarRightClose, Sparkles } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import type { PollState } from "@/hooks/use-poll"

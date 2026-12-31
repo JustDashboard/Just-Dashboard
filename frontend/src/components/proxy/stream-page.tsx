@@ -3,7 +3,7 @@
 import { TextLink } from "@/components/inline-link"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Connection, Warning } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"

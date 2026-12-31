@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 import { usePathname } from "next/navigation"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion } from "@/lib/motion-library"
 import { useReducedMotion } from "@/components/shell/motion-pause"
 import { Dock, DockRow } from "@/components/dock"
 import { Sparkles } from "@/components/icons"

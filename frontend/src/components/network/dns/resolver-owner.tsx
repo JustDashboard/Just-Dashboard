@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import type { ResolverOwner } from "@/lib/types"
 import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Detail, DetailList } from "@/components/detail-list"

@@ -1,7 +1,7 @@
 "use client"
 
 import { InOut } from "@/components/in-out"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Box } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"

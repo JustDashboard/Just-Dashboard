@@ -1,7 +1,7 @@
 "use client"
 
 import { PageViewsWaiting } from "@/components/page-views"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { useState } from "react"
 import { Trash, Users } from "@/components/icons"

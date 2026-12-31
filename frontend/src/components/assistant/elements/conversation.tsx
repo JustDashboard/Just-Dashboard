@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext } from "react"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion } from "@/lib/motion-library"
 import { useReducedMotion } from "@/components/shell/motion-pause"
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom"
 import { ArrowDown } from "@/components/icons"

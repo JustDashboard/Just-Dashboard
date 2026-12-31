@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { Clock, Copy, Stopwatch } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"

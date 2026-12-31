@@ -3,7 +3,7 @@
 import { Explain } from "@/components/explain"
 import { useEffect, useMemo, useState } from "react"
 import { useLocationHash } from "@/hooks/use-location-hash"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   CheckCircle,

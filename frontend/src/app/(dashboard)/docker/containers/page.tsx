@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { Workspace } from "@/components/workspace/workspace"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Box, Warning } from "@/components/icons"
 import { get } from "@/lib/api"

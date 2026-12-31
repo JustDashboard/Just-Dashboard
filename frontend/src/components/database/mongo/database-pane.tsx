@@ -14,7 +14,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { bytes, grouped } from "@/lib/format"
-import Link from "next/link"
+import Link from "@/components/link"
 
 /** How many collections the ranked list draws; the rail has all of them. */
 const RANKED = 12

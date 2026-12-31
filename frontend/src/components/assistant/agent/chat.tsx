@@ -1,8 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
-import { AnimatePresence, MotionConfig, motion, useIsPresent } from "motion/react"
+import Link from "@/components/link"
+import { AnimatePresence, MotionConfig, motion, useIsPresent } from "@/lib/motion-library"
 import { useReducedMotion } from "@/components/shell/motion-pause"
 import { ChevronRight, CornerUpLeft, Plus, Sparkles } from "@/components/icons"
 import {

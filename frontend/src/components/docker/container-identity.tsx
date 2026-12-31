@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Box } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { ContainerDetail } from "@/lib/types"

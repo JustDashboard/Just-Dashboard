@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { Warning } from "@/components/icons"
 import { SourcePull } from "@/components/git/glyphs"

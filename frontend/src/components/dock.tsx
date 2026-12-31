@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { usePathname } from "next/navigation"
 import { createPortal } from "react-dom"
 import { useBelow, useShortTouch } from "@/lib/breakpoints"
@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Cross } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
 import { useEffect, useId, useState, useSyncExternalStore } from "react"
-import { AnimatePresence, MotionConfig, motion } from "motion/react"
+import { AnimatePresence, MotionConfig, motion } from "@/lib/motion-library"
 import { cn } from "@/lib/utils"
 import { watchOccupant } from "@/lib/stack-occupant"
 
