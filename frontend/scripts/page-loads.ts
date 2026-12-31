@@ -12,6 +12,7 @@ import { PAGES, type Measured } from "./page-loads-pages"
  *     bun run build && bun run start --hostname 127.0.0.1 --port 43117 &
  *     bun scripts/page-loads.ts --out after.json                 # every page, once
  *     bun scripts/page-loads.ts --only docker,deploy --runs 9    # medians
+ *     bun scripts/page-loads.ts --part 1/4                       # every fourth page, to take turns
  *     bun scripts/page-loads.ts --compare before.json after.json # the two side by side
  *
  * The API is the browser specs' own fixtures, so no server is measured and none is needed.
@@ -83,6 +84,7 @@ const wire = Number(option("wire") ?? 0)
 const runs = Number(option("runs") ?? 1)
 const workers = Number(option("workers") ?? 2)
 const only = option("only")?.split(",")
+const [part, parts] = (option("part") ?? "1/1").split("/").map(Number)
 
 /** The longest a page may take to come to rest, over what its answers are held for. */
 const SETTLE_MS = 25_000
@@ -416,8 +418,8 @@ if (args.includes("--compare")) {
   console.log(compare(await reportOf(before), await reportOf(after)))
 } else {
   const wanted = PAGES.filter(
-    ({ path }) => !only || only.some((part) => (part === "/" ? path === "/" : path.includes(part))),
-  )
+    ({ path }) => !only || only.some((one) => (one === "/" ? path === "/" : path.includes(one))),
+  ).filter((_, i) => i % parts === part - 1)
   const browser = await chromium.launch()
   const taken = new Map<string, Result[]>()
   const queue = Array.from({ length: runs }, () => wanted).flat()

@@ -129,12 +129,17 @@ const tell = (page: Page, change?: Change) =>
 async function open(browser: Browser, { mock }: Measured) {
   const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
+  // A page that is slow to load on a busy machine is not one that kept something.
+  page.setDefaultNavigationTimeout(120_000)
   await page.addInitScript(rewrite)
   await mock(page)
   await page.goto(ELSEWHERE)
   await rest(page, ELSEWHERE)
   return page
 }
+
+const failed = (error: unknown) =>
+  `  not compared: ${error instanceof Error ? error.message.split("\n")[0] : error}`
 
 async function check(browser: Browser, one: Measured) {
   const found: string[] = []
@@ -188,7 +193,7 @@ async function check(browser: Browser, one: Measured) {
         )
     }
   } catch (error) {
-    found.push(`  not compared: ${error instanceof Error ? error.message.split("\n")[0] : error}`)
+    found.push(failed(error))
   } finally {
     await again.context().close()
     await fresh.context().close()
@@ -202,7 +207,7 @@ let different = 0
 await Promise.all(
   Array.from({ length: workers }, async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const found = await check(browser, next)
+      const found = await check(browser, next).catch((error) => [failed(error)])
       if (found.length > 0) different++
       console.log([`${found.length > 0 ? "✗" : "✓"} ${next.path}`, ...found].join("\n"))
     }
