@@ -49,11 +49,12 @@ A grid of single-choice cards without `mode="single"` is a row of toggle buttons
 Use joined options for account templates, roles and key kinds. Each option is one radio button.
 The name stays paired with its mark and the hint is its accessible description. The whole row
 selects it, including the hint. Keep links, extra actions and further settings outside this group.
-When enlarged type leaves less than 16rem for the whole group, keep the name and radio together
+When enlarged type leaves less than 16rem for the whole group, keep the name and tick together
 and use the width beneath them for the hint. Measure the group so a five-column desktop grid
 keeps its normal layout.
-The chosen row has a check at the end and a distinct ground. Wide template grids keep the
-check beside the blue edge. In forced colours it uses the system highlight colours.
+The chosen row has a check at the end and a distinct ground; the others show nothing there, as in a
+system list of one choice, and keep the room for it. Wide template grids keep the check beside the
+blue edge. In forced colours it uses the system highlight colours.
 A disabled group keeps the selected option legible and quiets the others.
 
 ## States
@@ -62,7 +63,7 @@ A disabled group keeps the selected option legible and quiets the others.
   after the name. A compact card puts it where its contents leave room. Joined choices use the check and
   the ground without the edge. With `join="narrow"`, they separate into cards from `xl`. A disabled
   selection stays legible.
-- **Disabled** choices use faint ink unless selected. Joined choices keep a disabled radio.
+- **Disabled** choices use faint ink unless selected. Joined choices keep the tick of a disabled selection.
   A disabled sentence card omits its button.
 - **Working** (`ProductCard working`): a light round the edge while the thing picked is made.
 

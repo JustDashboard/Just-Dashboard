@@ -1354,7 +1354,7 @@ function WindowNotes({
   return (
     <span
       className={cn(
-        "ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground",
+        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground sm:ml-auto",
         className,
       )}
     >

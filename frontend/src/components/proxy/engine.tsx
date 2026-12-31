@@ -513,7 +513,6 @@ export function useEngineCommands({
     service.push({
       key: "restart",
       label: `Restart ${engine}`,
-      danger: true,
       disabled: lifecycle,
       run: () => control.ask("restart"),
     })
@@ -529,7 +528,6 @@ export function useEngineCommands({
     service.push({
       key: "restart-container",
       label: "Restart container",
-      danger: true,
       disabled: busy !== "",
       run: restartContainer,
     })

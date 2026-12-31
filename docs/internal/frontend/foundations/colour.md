@@ -67,8 +67,8 @@ for a mark that has to be found at once.
   paths, hosts and identifiers take the ink of the words around them.
 - **No blue glow and no blue edge** except the focus ring. The one other edge is on a row or card the
   reader has picked, beside its own mark.
-- **A control that is on is blue**, because the system draws it so: a switch, a ticked checkbox, a
-  chosen radio button. It says *on* and nothing about the page.
+- **A control that is on is blue**, because the system draws it so: a switch, a ticked checkbox, the
+  tick of a chosen option. It says *on* and nothing about the page.
 - `--selection` is the ground of selected text. White reads on it at 7:1.
 
 ```tsx

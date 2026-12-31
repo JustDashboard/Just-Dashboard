@@ -788,7 +788,8 @@ test("a finding's sentence opens whole inside the screen, on a phone and at a de
       await expect(pop).toContainText(title)
     }
     await expect(pop).toContainText("admits every address on the internet before sign-in")
-    await page.evaluate(() => document.fonts.ready)
+    // At rest: a popover grows into place, and a box read on the way there is a hair off.
+    await stillFrame(page)
     const box = await pop.evaluate((el) => {
       const r = el.getBoundingClientRect()
       const cut = [...el.querySelectorAll("p")].some((p) => p.scrollWidth > p.clientWidth + 1)

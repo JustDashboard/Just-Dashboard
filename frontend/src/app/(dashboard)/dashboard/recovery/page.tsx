@@ -75,8 +75,14 @@ function Checks({ rows }: { rows: Check[] }) {
             trailing={!stacked && status}
             className={wide ? "gap-6 py-2" : "gap-0.5 py-2"}
           >
-            {stacked && status}
-            {!wide && evidence}
+            {/* One value: two empty ones are still something under the line, and a
+                row with something under its line does not centre it. */}
+            {!wide && (
+              <>
+                {stacked && status}
+                {evidence}
+              </>
+            )}
           </ChoiceRow>
         )
       })}

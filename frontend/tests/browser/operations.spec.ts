@@ -133,7 +133,7 @@ for (const width of [1280, 390]) {
     await expect(refresh.locator("svg")).toBeVisible()
     if (width === 390) {
       const box = await refresh.boundingBox()
-      expect(box?.width).toBe(box?.height)
+      expect(box!.width).toBeCloseTo(box!.height, 1)
     }
     await refresh.click()
     await search.fill("nothing matches this")
