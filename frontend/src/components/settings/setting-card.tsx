@@ -8,14 +8,11 @@ import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save
 /**
  * The shape every deployment settings page is drawn in.
  *
- * A settings page used to be a stack of framed cards — a title strip, the
- * form, a footer holding Save — on the argument that a stack of things you
- * fill in one at a time reads best as bordered boxes. It was the last place
- * in the product where the whole page was containers, and it was the wrong
- * shape for a page that *is* a form: §7 sets such a page as one column of
- * sections divided by hairlines, each head over its fields carrying what the
- * section currently is as data, and Configuration and the account's Security
- * page read the same way.
+ * One centred column of groups, one to a section, each with its head at the
+ * top carrying what the section currently is as data. Configuration and the
+ * account's Security page read the same way. No group has a Save of its own:
+ * the page has one, so a section is what belongs together and never a card
+ * to be finished on its own.
  *
  * The pieces, outermost first:
  *
@@ -96,15 +93,15 @@ export function SettingForm({
         event.preventDefault()
         void saveAll?.()
       }}
-      className="min-w-0 py-8 first:pt-0 last:pb-0"
+      className="min-w-0"
     >
       <FormSections>{children}</FormSections>
       {error && (
-        <FormNote tone="danger" role="alert" className="settings-column mt-6 animate-rise">
+        <FormNote tone="danger" role="alert" className="mt-3 animate-rise px-5">
           {error}
         </FormNote>
       )}
-      {note && <FormNote className="settings-column mt-6">{note}</FormNote>}
+      {note && <FormNote className="mt-3 px-5">{note}</FormNote>}
     </form>
   )
 }

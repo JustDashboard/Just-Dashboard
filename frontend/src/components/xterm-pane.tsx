@@ -67,7 +67,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ShortcutsDialog } from "@/components/terminal/shortcuts-dialog"
 import { TerminalActionsMenu, type TerminalMenuActions } from "@/components/terminal/actions-menu"
 import { Modal } from "@/components/modal"
-import { Pane } from "@/components/panel"
+import { Pane, PANE_SUNKEN } from "@/components/panel"
 import { overlayOpen } from "@/components/workspace/keys"
 import { copyText, copyTextQuietly, pasteText } from "@/lib/clipboard"
 
@@ -1510,11 +1510,11 @@ export function XtermPane({
     <Pane
       ref={frameRef}
       inert={!visible}
-      // In fullscreen the pane is the whole screen, so the corners and border
-      // would draw a frame around nothing.
+      // In fullscreen the pane is the whole screen: corners would cut the terminal.
       flush={flush || fullscreen}
       className={cn(
-        "relative bg-surface-sunken",
+        PANE_SUNKEN,
+        "relative",
         copyMode && "terminal-tmux",
         className,
         !visible && "hidden",
@@ -1522,7 +1522,7 @@ export function XtermPane({
     >
       {/* Keep the account and its switch clear of the touch toolbar as it wraps. */}
       {(!hideToolbar || headerContent || searching) && (
-        <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 border-b border-hairline bg-surface-header px-2 py-0.5">
+        <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 px-2 py-0.5">
           {headerContent ? (
             <div className="flex min-w-0 flex-1 items-center gap-1 pointer-coarse:basis-36">
               {headerContent}
@@ -1645,7 +1645,7 @@ export function XtermPane({
         />
       )}
       {error && (
-        <p className="min-w-0 shrink-0 border-b border-hairline px-3 py-1.5 text-hint wrap-anywhere text-foreground">
+        <p className="min-w-0 shrink-0 bg-wash-danger px-3 py-1.5 text-hint wrap-anywhere text-foreground">
           <MessageMark tone="danger" />
           {error}
         </p>
@@ -1781,8 +1781,7 @@ export function XtermPane({
  * The control keys, as buttons. Ctrl+C is unremarkable on a keyboard and
  * impossible on a phone, and this panel is reached from a phone more often
  * than its author would like. Words on a strip, not a row of framed keycaps:
- * seven bordered boxes under the emulator were the loudest line on the pane,
- * and the monospace label already says what each one is.
+ * the label already says what each one is.
  */
 function ControlKeys({
   onSend,
@@ -1804,7 +1803,7 @@ function ControlKeys({
       onScroll={onScroll}
       onFocus={onFocus}
       className={cn(
-        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
+        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-2 py-1 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
         edge,
       )}
     >
@@ -2052,7 +2051,7 @@ function PasteConfirmation({
         </>
       }
     >
-      <pre className="max-h-56 overflow-auto rounded-md border bg-surface-sunken p-2 font-mono text-hint whitespace-pre-wrap">
+      <pre className="max-h-56 overflow-auto rounded-lg bg-surface-sunken p-3 font-mono text-hint whitespace-pre-wrap">
         {paste?.text}
       </pre>
     </Modal>
@@ -2244,7 +2243,7 @@ function ClosedConnection({
   onRetry: () => void
 }) {
   return (
-    <div className="flex items-center gap-2 border-b border-hairline bg-muted/40 px-3 py-1.5 text-xs">
+    <div className="flex items-center gap-2 bg-wash-warning px-3 py-1.5 text-xs">
       <span className="flex-1 text-muted-foreground">
         {persistent
           ? "Connection lost. The session is still running on the server — reconnecting."

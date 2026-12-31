@@ -251,7 +251,7 @@ export function RecentJobs({
           onClick={() => onOpen(job.id)}
           title={`${job.title} · ${job.status}${job.startedBy ? ` · started by ${job.startedBy}` : ""}`}
           className={cn(
-            "flex max-w-56 items-center gap-1.5 rounded-md border border-hairline bg-control px-2 py-1 text-hint transition-colors hover:bg-control-hover",
+            "flex max-w-56 items-center gap-1.5 rounded-full border border-transparent bg-control px-2.5 py-1 text-hint transition-colors hover:bg-control-hover",
             job.status === "failed" ? "text-destructive" : "text-muted-foreground",
           )}
         >

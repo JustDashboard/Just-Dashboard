@@ -81,15 +81,15 @@ describe("StatusDot", () => {
   test("the plain dot is one hidden element in its tone", () => {
     const html = draw(StatusDot, { state: "dead" })
     expect(html).toBe(
-      '<span data-slot="status-dot" aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-destructive"></span>',
+      '<span data-slot="status-dot" aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-destructive forced-colors:bg-[CanvasText]"></span>',
     )
   })
 
   test("corner places it on the mark's bottom-right, in a ring of the ground", () => {
     const html = draw(StatusDot, { tone: "running", corner: true })
     expect(html).toContain("absolute -right-0.5 -bottom-0.5")
-    expect(html).toContain("rounded-full bg-background size-2.5")
-    expect(html).toContain("rounded-full bg-success size-1.5")
+    expect(html).toContain("rounded-full bg-[var(--panel-ground,var(--background))] size-2.5")
+    expect(html).toContain("rounded-full bg-success forced-colors:bg-[CanvasText] size-1.5")
     expect(html).toMatch(/^<span data-slot="status-dot" aria-hidden="true"/)
     expect(html).not.toContain("sr-only")
   })
@@ -174,11 +174,16 @@ describe("StateMark", () => {
 })
 
 describe("Tag", () => {
-  test("the default face is the caps class in the faint ink, not a faded one", () => {
+  test("the default face is the faint ink, not a faded one, on a quiet fill without an edge", () => {
     const html = renderToStaticMarkup(createElement(Tag, null, "ed25519"))
-    expect(html).toContain("caps")
     expect(html).toContain("text-faint")
     expect(html).not.toContain("/80")
+    // Opaque, so the word keeps its contrast on a hovered or a chosen row.
+    expect(html).toContain("rounded-sm bg-surface-sunken")
+    expect(html).not.toContain("border")
+    const failed = renderToStaticMarkup(createElement(Tag, { tone: "danger" }, "revoked"))
+    expect(failed).toContain("bg-surface-sunken")
+    expect(failed).toContain("text-destructive")
   })
 
   test("hue colours the word, without a style object at the call site", () => {

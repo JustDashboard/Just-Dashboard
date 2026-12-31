@@ -30,8 +30,16 @@ export function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className={cn("flex min-w-0 flex-col gap-4", className)}>
-      <PanelHeader plain level={level} title={title} count={count} link={link} actions={actions} />
+    <section className={cn("flex min-w-0 flex-col gap-3", className)}>
+      <PanelHeader
+        plain
+        level={level}
+        title={title}
+        count={count}
+        link={link}
+        actions={actions}
+        className="pb-0"
+      />
       {children}
     </section>
   )

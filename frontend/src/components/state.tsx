@@ -5,6 +5,7 @@ import { Clock, Inbox, LockClosed, Question } from "@/components/icons"
 import { ApiError } from "@/lib/api"
 import { asSentence, plural, sentenceCase } from "@/lib/format"
 import { MessageMark } from "@/components/message-mark"
+import { useGrouped } from "@/components/panel"
 import { ServerEvidence } from "@/components/server-evidence"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -21,10 +22,8 @@ type Glyph = React.ComponentType<{ className?: string }>
  * "Nothing here" for a region that is already inside something — a rail's list
  * of tables, a panel body under a filter, the saved-queries column.
  *
- * `EmptyState` would draw a dashed frame and an icon plot inside a box that
- * already has a frame, so those places had each written their own sentence
- * instead: eleven of them, at four different sizes and five different paddings.
- * One sentence, centred in the space it was given.
+ * One sentence, centred in the space it was given, where `EmptyState` with its
+ * glyph, title and verb would be more than the region is about.
  *
  * - `dense` is the size inside a rail or a picker, where the regular note's
  *   48px of air above and below is most of what the rail shows: the hint
@@ -74,9 +73,9 @@ export function EmptyNote({
  * A list, a page or a section with nothing in it yet: the glyph, a title, a
  * sentence and the verb that fills it.
  *
- * The glyph is drawn bare, at the height of the title's line: §14 took the
- * 40px plate it stood on off every other surface, and here it was the last
- * one, a box drawn inside the dashed box (PRM-21).
+ * Text in the place the list would take, with no box around it: a dashed edge
+ * is what a drop zone has, and there is nothing to drop here. The glyph is
+ * drawn bare, at the height of the title's line (§14).
  */
 export function EmptyState({
   title,
@@ -103,10 +102,7 @@ export function EmptyState({
     <div
       data-slot="empty-state"
       className={cn(
-        "flex min-w-0 flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center",
-        // A flow screen's focused surface is already the frame around it, and
-        // a dashed one inside it is a frame in a frame.
-        "in-data-[slot=flow-panel]:border-0",
+        "flex min-w-0 flex-col items-center justify-center gap-3 px-6 py-12 text-center",
         className,
       )}
       {...props}
@@ -342,10 +338,21 @@ export function ErrorState({
   )
 }
 
+/** A message's ground: a wash of its tone, and for a neutral one the ground of a group. */
+const NOTICE_GROUND: Record<Tone, string> = {
+  default: "bg-card",
+  success: "bg-wash-success",
+  warning: "bg-wash-warning",
+  danger: "bg-wash-danger",
+}
+
 /**
  * One message, in the flow of the page. Its mark shares the title's first
  * line. A short action fits beside it and longer actions follow the reason.
- * Leave the frame to the surrounding page, panel or dialog.
+ *
+ * It is a small group of its own, tinted in what it says and without an edge.
+ * Inside a group it is a part of that group: a tighter corner, and a neutral
+ * message steps up from the ground it is on.
  *
  * Use `live` only for news. A warning that is already on the page when
  * someone opens it should not interrupt whatever a screen reader is reading.
@@ -367,13 +374,19 @@ export function Notice({
   tone?: Tone
   live?: "status" | "alert"
 }) {
+  const grouped = useGrouped()
   return (
     <div
       role={live}
       data-slot="notice"
       data-tone={tone}
       {...props}
-      className={cn("min-w-0 space-y-1 py-1 wrap-anywhere", className)}
+      className={cn(
+        "min-w-0 space-y-1 border border-transparent wrap-anywhere",
+        grouped ? "rounded-lg px-3.5 py-2.5" : "rounded-group px-5 py-3.5",
+        grouped && tone === "default" ? "bg-row-hover" : NOTICE_GROUND[tone],
+        className,
+      )}
     >
       <div
         className={cn(

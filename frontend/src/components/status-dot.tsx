@@ -68,7 +68,8 @@ export function StatusDot({
   /** The state in words, for a screen reader, where the row does not say it. */
   label?: string
 }) {
-  const fill = DOT_TONE[tone ?? toneFor(state)]
+  // Forced colours paint no ground of ours, so there the dot takes the ink.
+  const fill = cn(DOT_TONE[tone ?? toneFor(state)], "forced-colors:bg-[CanvasText]")
   const size = corner ? CORNER[corner === true ? "sm" : corner] : undefined
   const words = label ? <span className="sr-only">{label}</span> : null
   // The dot alone is one element: most callers place it in a flex line that
@@ -100,7 +101,7 @@ export function StatusDot({
           data-slot="status-dot"
           aria-hidden
           className={cn(
-            "absolute -right-0.5 -bottom-0.5 flex items-center justify-center rounded-full bg-background",
+            "absolute -right-0.5 -bottom-0.5 flex items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]",
             size.ring,
             className,
           )}

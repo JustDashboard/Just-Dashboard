@@ -197,7 +197,7 @@ const BANNED = [
     id: "radius-scale",
     re: /\brounded-(?:2xl|3xl|4xl)\b/,
     message:
-      "Off the radius ladder. Use rounded-xs (swatch), rounded-sm (small control, chip), rounded-md (tight row), rounded-lg (field, well, row), rounded-group or rounded-xl (group), rounded-full (what you press) or rounded-tile-md/lg (logo tile).",
+      "Off the radius ladder. Use rounded-xs (swatch), rounded-sm (small control, chip), rounded-md (tight row), rounded-lg (field, well, row), rounded-choice (row or card you pick), rounded-group or rounded-xl (group), rounded-full (what you press) or rounded-tile-md/lg (logo tile).",
   },
   {
     // A typed radius is how 53 of them filled the gaps the ladder had. The
@@ -206,7 +206,7 @@ const BANNED = [
     id: "radius-arbitrary",
     find: (text) => classes(text).some((c) => RADIUS_ARBITRARY.test(c.utility)),
     message:
-      "A radius typed by hand. Use the ladder: rounded-xs (2px, swatch), rounded-check (6px), rounded-sm (8px, small control, chip), rounded-md (10px, tight row), rounded-lg (12px, field, well, row), rounded-group (20px, a group; 26px on a phone), rounded-full (what you press), rounded-tile-md (12px) or rounded-tile-lg (14px) for a logo tile. Inside a rounded surface use concentric-* and rounded-concentric (foundations/surfaces.md).",
+      "A radius typed by hand. Use the ladder: rounded-xs (2px, swatch), rounded-check (6px), rounded-sm (8px, small control, chip), rounded-md (10px, tight row), rounded-lg (12px, field, well, row), rounded-choice (16px, a row or card you pick), rounded-group (20px, a group; 26px on a phone), rounded-full (what you press), rounded-tile-md (12px) or rounded-tile-lg (14px) for a logo tile. Inside a rounded surface use concentric-* and rounded-concentric (foundations/surfaces.md).",
   },
   {
     // The ring was opt-in and typed three ways. It is the base layer's now

@@ -2,8 +2,25 @@
 
 import Link from "next/link"
 import { Bone } from "@/components/bone"
+import { TILE } from "@/components/tile"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+
+/**
+ * The row that is open, picked or where the reader is, in a list, a rail or a
+ * tree: one rounded fill, inset from the group's sides. Every chosen row takes
+ * this one, so the answer to "which one?" looks the same on every page. Forced
+ * colours paint no fill, so there the row is outlined.
+ */
+export const rowChosen =
+  "rounded-md bg-accent hover:bg-accent forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
+
+/**
+ * The hairlines of a list in a group, drawn as an image so that they start and
+ * stop at the rows' text while the rows keep the height the border gives them.
+ */
+const INSET_LINES =
+  "group-data-[framed]/panel:*:[border-image:linear-gradient(to_right,transparent_1.25rem,var(--hairline)_1.25rem,var(--hairline)_calc(100%_-_1.25rem),transparent_calc(100%_-_1.25rem))_1]"
 
 /**
  * A list of rows, separated by hairlines.
@@ -25,26 +42,32 @@ export function RowList({
   return (
     <ul
       data-slot="row-list"
-      className={cn("min-w-0 divide-y divide-hairline", reflow && "@container/rows", className)}
+      className={cn(
+        "min-w-0 divide-y divide-hairline group-data-[framed]/panel:py-2",
+        INSET_LINES,
+        reflow && "@container/rows",
+        className,
+      )}
       {...props}
     />
   )
 }
 
 /**
- * The bleed a row takes inside a plain panel.
+ * How far a row's wash reaches past its words.
  *
  * A plain panel's title sits on the page's own edge, so a row's text has to
  * start there too — but its hover wash still wants to extend a step past the
  * words on both sides, or it reads as a bar that begins exactly where the
- * text does. `Row` applies this itself; a row laid out by hand (a disk line,
- * an event) takes the same three classes so it lines up with the rows it sits
- * between. At large text sizes the row cannot reach past the page's capped
- * inset. The Containers list is in no panel, so it takes the bleed always
- * (`docker/container-list.tsx`).
+ * text does. In a group the text starts at the group's padding, and the wash
+ * stops a step short of the group's sides. `Row` applies this itself; a row
+ * laid out by hand (a disk line, an event) takes the same classes so it lines
+ * up with the rows it sits between. At large text sizes the row cannot reach
+ * past the page's capped inset. The Containers list is in no panel, so it
+ * takes the bleed always (`docker/container-list.tsx`).
  */
 export const ROW_BLEED =
-  "group-data-[plain]/panel:[--row-bleed:min(--spacing(3),var(--page-inset,0.75rem))] group-data-[plain]/panel:-mx-(--row-bleed) group-data-[plain]/panel:rounded-md group-data-[plain]/panel:px-(--row-bleed)"
+  "group-data-[framed]/panel:mx-2 group-data-[framed]/panel:rounded-md group-data-[framed]/panel:px-3 group-data-[plain]/panel:[--row-bleed:min(--spacing(3),var(--page-inset,0.75rem))] group-data-[plain]/panel:-mx-(--row-bleed) group-data-[plain]/panel:rounded-md group-data-[plain]/panel:px-(--row-bleed)"
 
 /**
  * The bleed a table takes inside a plain panel: the cells' own gutter (`px-4`)
@@ -62,13 +85,13 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
  * A row with an `href` is a link and the whole row is the target. A row
  * with `onClick` is a button. A row with neither is inert and takes no hover.
  *
- * Inside a plain `Panel` the row's wash extends a step past the text on both
- * sides, so the hover reads as a highlight behind the words rather than a bar
- * that starts exactly where they do.
+ * The row's wash extends a step past the text on both sides, so the hover
+ * reads as a highlight behind the words rather than a bar that starts exactly
+ * where they do.
  *
  * `current` is the one row of the list that is open beside it — a revision in
- * the editor, the evidence a link pointed at: `aria-current` and the
- * selection ground (`bg-accent`, §3), not a class string each caller types.
+ * the editor, the evidence a link pointed at: `aria-current` and
+ * `rowChosen`, not a class string each caller types.
  * Anything else — an `id` to link to, a `data-` attribute, an `aria-label` —
  * goes on the row's `<li>`.
  *
@@ -92,7 +115,7 @@ export function Row({
 }: Omit<React.ComponentProps<"li">, "title" | "onClick" | "children"> & {
   href?: string
   onClick?: () => void
-  /** This row is the one open beside the list: `aria-current` and the selection ground. */
+  /** This row is the one open beside the list: `aria-current` and `rowChosen`. */
   current?: boolean
   leading?: React.ReactNode
   title: React.ReactNode
@@ -143,7 +166,7 @@ export function Row({
     "flex min-w-0 items-center gap-3 px-5 py-3 text-left @max-3xs/rows:flex-wrap @max-3xs/rows:gap-y-1.5",
     ROW_BLEED,
     pressable && "group focus-ring-inset transition-colors hover:bg-row-hover",
-    current && "bg-accent hover:bg-accent",
+    current && rowChosen,
     className,
   )
   const mark = current ? (href ? ("page" as const) : true) : undefined
@@ -156,13 +179,16 @@ export function Row({
         </Link>
       ) : onClick ? (
         // A button's auto width is shrink-to-fit even as a flex container, so
-        // unlike the link it has to be told to span the row — and, under the
-        // plain bleed, to span both negative margins as well.
+        // unlike the link it has to be told to span the row — less its margins
+        // in a group, and both negative ones under the plain bleed.
         <button
           type="button"
           onClick={onClick}
           aria-current={mark}
-          className={cn(face, "w-full group-data-[plain]/panel:w-[calc(100%+1.5rem)]")}
+          className={cn(
+            face,
+            "w-full group-data-[framed]/panel:w-[calc(100%-1rem)] group-data-[plain]/panel:w-[calc(100%+1.5rem)]",
+          )}
         >
           {inner}
         </button>
@@ -179,7 +205,7 @@ const GHOST_WIDTHS = ["w-40", "w-32", "w-48", "w-36"]
 
 /**
  * Rows that have not arrived, at a `Row`'s own pitch: the same face (`px-5
- * py-3`, the plain panel's bleed), a mark's place, a bar on the title's line
+ * py-3`, the same bleed), a mark's place, a bar on the title's line
  * and one on the subtitle's, and a short one where the trailing state stands.
  * Each line is a `Bone`, which keeps the line box its words will have, so a
  * list of five is as tall loading as loaded and nothing under it moves.
@@ -205,7 +231,7 @@ export function RowsSkeleton({
       {Array.from({ length: rows }, (_, index) => (
         <li key={index} className="min-w-0">
           <div className={cn("flex min-w-0 items-center gap-3 px-5 py-3", ROW_BLEED)}>
-            {mark && <Skeleton className="size-8 shrink-0 rounded-lg" />}
+            {mark && <Skeleton className={cn("shrink-0", TILE.sm)} />}
             <span className="min-w-0 flex-1">
               <span className="block text-body">
                 <Bone className={GHOST_WIDTHS[index % GHOST_WIDTHS.length]} />

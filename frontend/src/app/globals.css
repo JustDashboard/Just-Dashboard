@@ -698,8 +698,8 @@
   --color-rule-danger: var(--rule-danger);
 
   /* One radius per level, outer to inner: `panel` the sidebar, `menu` what
-     floats, `xl` a group (a panel, a pane, a card you pick), `lg` a field, a
-     well, a tile or a row, `md` a row in something tight, `sm` a small control
+     floats, `xl` a group (a panel, a pane), `choice` a row or a card you pick,
+     `lg` a field, a well, a tile or a row, `md` a row in something tight, `sm` a small control
      or a chip, `check` a checkbox, `xs` a swatch. An inner corner is the outer
      one less the padding: `concentric-*` and `rounded-concentric`. What you
      press at 32px and up is a capsule, `rounded-full`. */
@@ -709,6 +709,7 @@
   --radius-md: 0.625rem;
   --radius-lg: var(--radius);
   --radius-xl: var(--radius-group);
+  --radius-choice: 1rem;
   --radius-tile-md: 0.75rem;
   --radius-tile-lg: 0.875rem;
   --radius-menu: 1.25rem;

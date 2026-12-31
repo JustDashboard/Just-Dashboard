@@ -1,3 +1,5 @@
+"use client"
+
 import { useId } from "react"
 import Link from "next/link"
 import { nameSays } from "@/lib/label-words"
@@ -6,6 +8,8 @@ import type { Icon } from "@/components/icons"
 import type { Tone } from "@/components/tone"
 import { WireMark } from "@/components/wire/wire"
 import { Meter } from "@/components/meter"
+import { GROUP, InGroup, useGrouped } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 
 /**
  * A reading keeps its unit with its value. Under "Traffic", the reader
@@ -30,16 +34,12 @@ import { Meter } from "@/components/meter"
  */
 /**
  * A reading line's height, for a cell that stands in a run of them without
- * being one — the Overview's one-disk storage band. 10 + 14 + 19.25 + 16.5
- * + 10: the padding, the eyebrow's micro line, the reading and its detail. The
- * band had it as `min-h-17`, the 68 the lines were while the eyebrow sat on a
- * 15px line; when the micro step took its own 14px line the lines became 67
- * and the band did not, so a server's sixth cell grew a pixel when it landed.
- * It happened again when every type step grew a pixel: the reading and its
- * detail are set at a ratio of their size, so the lines became 69.75 and the
- * band, still 67, was three pixels under the bone that stood for it.
+ * being one — the Overview's one-disk storage band: the padding, the eyebrow,
+ * the reading and its detail, from the type scale, so it follows a phone's
+ * larger steps.
  */
-export const readingLineHeight = "min-h-[4.359375rem]"
+export const readingLineHeight =
+  "min-h-[calc(1.25rem+var(--text-xs--line-height)+1.375*(var(--text-body)+var(--text-hint)))]"
 
 /**
  * A line pressed as a button is named by what the press does: the button is
@@ -146,7 +146,7 @@ export function ReadingLine({
     </>
   )
   const shape = cn(
-    "flex min-w-0 items-center gap-3.5 rounded-lg px-2 py-2.5",
+    "flex min-w-0 items-center gap-3.5 rounded-lg px-3 py-2.5",
     readingLineHeight,
     // With enlarged text the mark shares a row with the name. Give the
     // words the full width below it and reserve room for the same wraps
@@ -167,11 +167,7 @@ export function ReadingLine({
         className={cn(
           shape,
           "relative transition-colors",
-          // Forced colours hide the fill. Keep selection inside the row and
-          // the keyboard's focus ring outside it on the button.
-          pressed
-            ? "bg-accent forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
-            : "hover:bg-row-hover",
+          pressed ? [rowChosen, "rounded-lg"] : "hover:bg-row-hover",
           className,
         )}
       >
@@ -249,12 +245,12 @@ export function ReadingMark({
   const drawn = Glyph ? <Glyph aria-hidden /> : children
   if (tone === "warning" || tone === "danger")
     return (
-      <WireMark size="md" tone={tone} className={className}>
+      <WireMark size="md" shape="round" tone={tone} className={className}>
         {drawn}
       </WireMark>
     )
   return (
-    <WireMark size="md" hue={hue} className={className}>
+    <WireMark size="md" shape="round" hue={hue} className={className}>
       {drawn}
     </WireMark>
   )
@@ -266,27 +262,33 @@ export function NoReading({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * A run of reading lines: two columns from `xl`, out by the lines' own inset
- * so their marks stand on the page's edge and only the hover wash passes it.
+ * A run of reading lines: one group, two columns from `xl`. Inside a group it
+ * draws no second one, and stands out by the lines' own inset, so their marks
+ * line up with the words around them and only the hover wash passes them.
  */
 export function ReadingLines({
   className,
   reflow,
+  children,
   ...props
 }: React.ComponentProps<"div"> & {
   /** Let measurements and their action wrap when enlarged text leaves too little room on a phone. */
   reflow?: boolean
 }) {
+  const grouped = useGrouped()
   return (
     <div
       data-slot="reading-lines"
       className={cn(
-        "-mx-2 grid min-w-0 gap-x-6 xl:grid-cols-2",
+        "grid min-w-0 gap-x-6 xl:grid-cols-2",
+        grouped ? "-mx-3" : [GROUP, "p-2"],
         reflow && "max-sm:@container/readings",
         className,
       )}
       {...props}
-    />
+    >
+      <InGroup>{children}</InGroup>
+    </div>
   )
 }
 

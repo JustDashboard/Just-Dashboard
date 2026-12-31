@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Copy, Download } from "@/components/icons"
 import { gutterCh } from "@/components/code"
-import { Pane, PaneFooter, PaneHeader } from "@/components/panel"
+import { Pane, PANE_SUNKEN, PaneFooter, PaneHeader } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { IconAction } from "@/components/icon-action"
@@ -116,7 +116,7 @@ export function RunTranscript({
   const plain = () => lines.map((line) => line.text).join("\n")
 
   return (
-    <Pane className={cn("relative h-[min(70svh,44rem)] min-h-72", className)}>
+    <Pane className={cn(PANE_SUNKEN, "relative h-[min(70svh,44rem)] min-h-72", className)}>
       {live && <BorderBeam size={96} duration={7} />}
       <PaneHeader className="flex-wrap gap-2 py-2">
         <span className="text-xs font-medium">{label}</span>
@@ -188,7 +188,7 @@ export function RunTranscript({
           // still growing yanks them back down every two seconds.
           if (atEnd !== follow) setFollow(atEnd)
         }}
-        className="min-h-0 flex-1 overflow-auto bg-surface-sunken"
+        className="min-h-0 flex-1 overflow-auto"
       >
         {visible.length > 0 ? (
           <ol

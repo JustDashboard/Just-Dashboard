@@ -101,7 +101,7 @@ export function CopyIdentifier({
       className={cn(
         "group relative font-id focus-ring select-text",
         framed
-          ? "w-full rounded-md border border-hairline bg-surface-sunken p-2 text-left text-micro break-all transition-colors hover:border-border-strong pointer-coarse:min-h-[44px]"
+          ? "w-full rounded-md border border-transparent bg-surface-sunken p-2 text-left text-micro break-all transition-colors hover:bg-muted pointer-coarse:min-h-[44px]"
           : // A drag has to start on the text, above the enlarged press box.
             "hit-area isolate inline-flex shrink-0 items-center gap-1 rounded-sm hover:text-foreground [&>span]:z-raised",
         className,
@@ -148,7 +148,7 @@ export function CopyAction({
 /**
  * A literal value in mono with its copy action beside it: a fingerprint, a
  * path, an address. An inline action stays beside its value even on a wide
- * screen. `framed` draws the hairline card box a value stands in
+ * screen. `framed` is the recessed ground a value stands on
  * when it is the block's subject rather than one fact of a list. `wrap` is
  * how a long value breaks: anywhere for a hash with no word in it, `anywhere`
  * (at a break opportunity first) for a path or a URL.
@@ -171,7 +171,7 @@ export function CopyValue({
       className={cn(
         "flex min-w-0 gap-1",
         framed
-          ? "items-start rounded-md border border-hairline bg-card px-3 py-2"
+          ? "items-start rounded-md border border-transparent bg-surface-sunken px-3 py-2"
           : "w-fit max-w-full items-center",
         className,
       )}

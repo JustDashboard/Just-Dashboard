@@ -189,7 +189,7 @@ function BlockView({ block, ...links }: { block: Block } & Links) {
       // The native element, so a closed fold's pictures are not fetched and
       // find-in-page still opens it.
       return (
-        <details open={block.open} className="group/fold rounded-lg border border-hairline">
+        <details open={block.open} className={cn("group/fold", INSET)}>
           <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium focus-ring-inset select-none hover:bg-row-hover [&::-webkit-details-marker]:hidden">
             <ChevronRight
               aria-hidden
@@ -199,7 +199,7 @@ function BlockView({ block, ...links }: { block: Block } & Links) {
               <Runs runs={block.summary} {...links} />
             </span>
           </summary>
-          <div className="space-y-3 border-t border-hairline px-3 py-3">
+          <div className="space-y-3 px-3 pt-1 pb-3">
             <Blocks blocks={block.c} {...links} />
           </div>
         </details>
@@ -223,7 +223,7 @@ function BlockView({ block, ...links }: { block: Block } & Links) {
                   role="img"
                   aria-label={item.done ? "done" : "not done"}
                   className={cn(
-                    "mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-sm border",
+                    "mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-check border",
                     item.done
                       ? "border-pull-merged bg-pull-merged text-background"
                       : "border-border",
@@ -247,9 +247,9 @@ function BlockView({ block, ...links }: { block: Block } & Links) {
     }
     case "table":
       return (
-        <div className="overflow-x-auto rounded-lg border border-hairline">
+        <div className={cn("overflow-x-auto", INSET)}>
           <table className="w-full text-hint">
-            <thead className="bg-surface-header">
+            <thead>
               <tr>
                 {block.head.map((cell, index) => (
                   <th
@@ -282,6 +282,9 @@ function BlockView({ block, ...links }: { block: Block } & Links) {
       )
   }
 }
+
+/** A fold or a table of a document: one quiet step up from whatever ground the text is on. */
+const INSET = "rounded-lg border border-transparent bg-row-hover"
 
 const LINK =
   "text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground"
@@ -335,10 +338,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
         return <br key={index} />
       case "code":
         return (
-          <code
-            key={index}
-            className="rounded-sm border border-hairline bg-surface-sunken px-1 code-inline text-foreground"
-          >
+          <code key={index} className="rounded-sm bg-track px-1 code-inline text-foreground">
             {run.v}
           </code>
         )

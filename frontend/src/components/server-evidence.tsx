@@ -25,7 +25,7 @@ export function ServerEvidence({
         role="group"
         aria-label={summary}
         tabIndex={0}
-        className="mt-1 max-h-[min(16rem,40svh)] overflow-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro wrap-anywhere whitespace-pre-wrap focus-ring-inset"
+        className="mt-1 max-h-[min(16rem,40svh)] overflow-auto rounded-md bg-surface-sunken p-2.5 font-mono text-micro wrap-anywhere whitespace-pre-wrap focus-ring-inset"
       >
         {raw}
       </pre>

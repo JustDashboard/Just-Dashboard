@@ -406,6 +406,7 @@ One radius per level, outer to inner; an inner corner is the outer one less the 
 | `--radius-check` | `0.375rem` | `rounded-check` |  |
 | `--radius-sm` | `0.5rem` | `rounded-sm` |  |
 | `--radius-md` | `0.625rem` | `rounded-md` |  |
+| `--radius-choice` | `1rem` | `rounded-choice` |  |
 | `--radius-tile-md` | `0.75rem` | `rounded-tile-md` |  |
 | `--radius-tile-lg` | `0.875rem` | `rounded-tile-lg` |  |
 | `--radius-menu` | `1.25rem` | `rounded-menu` |  |

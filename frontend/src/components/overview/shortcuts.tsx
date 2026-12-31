@@ -8,10 +8,10 @@ import { post } from "@/lib/api"
 import type { Board } from "@/lib/board/boards"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { PickSurface } from "@/components/pick-surface"
 import { Section } from "@/components/section"
 import { ProductLogo } from "@/components/product-logo"
 import { BorderBeam } from "@/components/ui/border-beam"
-import { SpotlightBorder } from "@/components/ui/spotlight-border"
 import { cn } from "@/lib/utils"
 
 /** One way to start something, and what it would add to. */
@@ -27,10 +27,9 @@ export type Shortcut = {
 } & ({ href: string } | { create: "drawing" })
 
 /**
- * The four things a visit most often starts, as one run of cards, each carrying
- * what is already there. It is the only block on the page made of choices, so
- * it is the only one with the lit edge of a thing you take (§16); every other
- * block reads.
+ * The four things a visit most often starts, as one run of buttons, each
+ * carrying what is already there. It is the only block on the page made of
+ * things you press, so it is the only one of capsules; every other block reads.
  *
  * New drawing makes the thing in place rather than sending the reader to a
  * list to press New there: an empty drawing is what the list's own New makes,
@@ -58,7 +57,7 @@ export function Shortcuts({ shortcuts }: { shortcuts: Shortcut[] }) {
     <Section title="Shortcuts">
       {/* Measured against the content's own width, not the window's: the sidebar
           takes a different share at every breakpoint, and four across is right
-          exactly when each card still holds its label on one line. Enlarged
+          exactly when each one still holds its label on one line. Enlarged
           text can leave less than 16rem for the whole run on a phone. */}
       <div className="@container/shortcuts min-w-0">
         <div
@@ -109,11 +108,11 @@ function ShortcutCard({
         size="sm"
         fallback={shortcut.fallback}
         // The glyphs at the terminal mark's own weight: muted, as a tile's
-        // fallback is, they read as the two cards that had not loaded yet.
-        className="@4xl:size-10 [&>img]:@4xl:size-5.5 [&>svg]:size-4.5 [&>svg]:text-foreground [&>svg]:@4xl:size-5"
+        // fallback is, they read as the two that had not loaded yet.
+        className="rounded-full text-foreground @4xl:size-10 [&>img]:@4xl:size-5.5 [&>svg]:size-4.5 [&>svg]:@4xl:size-5"
       />
       <span className="flex min-w-0 flex-1 flex-col @max-3xs/shortcuts:contents">
-        <span className="text-body font-medium @3xs/shortcuts:truncate @4xl:text-title">
+        <span className="text-body font-medium @3xs/shortcuts:truncate @4xl:text-sm">
           {shortcut.label}
         </span>
         {/* Keep the count's place while it loads. With enlarged text it has
@@ -129,20 +128,20 @@ function ShortcutCard({
         />
       )}
       {working && (
-        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
+        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-[inherit]">
           <BorderBeam size={60} duration={4} />
         </span>
       )}
     </>
   )
   const shape = cn(
-    "group/shortcut flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left focus-ring",
-    "sm:gap-3 sm:px-3 @max-xs/shortcuts:gap-x-1.5 @max-xs/shortcuts:px-1.5",
+    "group/shortcut flex w-full min-w-0 items-center gap-2.5 rounded-[inherit] py-2.5 pr-5 pl-3 text-left focus-ring",
+    "sm:gap-3 @max-xs/shortcuts:gap-x-1.5 @max-xs/shortcuts:px-1.5",
     "@max-3xs/shortcuts:grid @max-3xs/shortcuts:grid-cols-start-main @max-3xs/shortcuts:gap-y-0.5 @max-3xs/shortcuts:wrap-anywhere",
     idle && "pointer-events-none opacity-50",
   )
   return (
-    <SpotlightBorder className="h-full">
+    <PickSurface className="h-full rounded-full @max-3xs/shortcuts:rounded-choice">
       {"create" in shortcut ? (
         <button
           type="button"
@@ -158,7 +157,7 @@ function ShortcutCard({
           {face}
         </Link>
       )}
-    </SpotlightBorder>
+    </PickSurface>
   )
 }
 
