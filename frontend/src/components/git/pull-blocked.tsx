@@ -135,7 +135,7 @@ export function PullBlockedDialog({
             </p>
             <PathList label={plural(unwritable.length, "folder")}>
               {unwritable.map((dir) => (
-                <li key={dir.path} className="flex min-w-0 items-baseline gap-3 px-3 py-1.5">
+                <li key={dir.path} className="flex min-w-0 items-baseline gap-3 py-1.5">
                   <span className="min-w-0 flex-1 truncate font-id">{dir.path}</span>
                   <span className="shrink-0 text-muted-foreground">{dir.owner}</span>
                 </li>

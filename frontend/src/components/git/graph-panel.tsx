@@ -235,14 +235,14 @@ export function GraphPanel({
           onChange={(e) => setSearch(e.target.value)}
           aria-label="Search graph commits"
           placeholder="Search messages…"
-          containerClassName="min-w-0 flex-1 sm:w-auto"
+          containerClassName="min-w-0 flex-1 max-sm:basis-full sm:w-auto"
         />
         <Select
           value={ref}
           onValueChange={setRef}
           size="sm"
           aria-label="Graph branch"
-          className="max-w-48"
+          className="max-w-full sm:max-w-48"
         >
           <SelectItem value="all">All branches and tags</SelectItem>
           {branches.data?.map((branch) => (
