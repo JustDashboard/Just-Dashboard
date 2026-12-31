@@ -184,6 +184,19 @@ It reattaches the alias, repairs missing owned application attachments and recor
 old database with the alias or an unrelated alias owner blocks repair. Attach/detach/network mutations
 are audited without connection strings. Cancellation stops reconciliation with the server.
 
+The five-second tick asks Docker only when something can have changed
+(`deployment_database_network_look.go`, `docker_quiet.go`): the event stream reported anything since the
+last pass, a join or leave included (`dockerx.EventLog.Changes`), what the pass reads of the store
+differs (`bindingState`: bindings, networks, poolers, connections, environment kinds and database
+dependencies), the last pass failed thirty seconds ago or more, five minutes have gone by, or the
+stream is not connected. Otherwise it only writes that the bindings still hold, every fifteen seconds. A
+pass that is due looks first: every binding is checked against one listing of the containers, by the
+functions that repair one, which answer `errOutOfPlace` where they would change something. Only a
+binding the look does not vouch for is repaired, and the repair reads Docker for itself. Before this,
+each binding of each pass listed the containers three times and inspected all of them, which on a server
+of twenty-six containers with nobody signed in was most of what dockerd did: with the containerd image
+store a listing walks every container's image manifests, about half a second of processor time.
+
 `GET /deploy/{project}/environments/{environment}/database-links` reports the connection identity, its
 engine and database, hostname, network and last observation, scoped to that environment. A project's
 Settings → Databases page shows these observations (`components/deploy/settings/databases.tsx`; the
@@ -285,6 +298,9 @@ No hosted-provider account or live provider credentials are required by the loca
 - Component/API tests cover reference parsing, replacement identity, scoped status, stale observations,
   the reported engine and recorded reconciliation reason with its bound, safe removal plans,
   linked-database deletion, early preview credential refusal and generated-file containment.
+- `deployment_database_network_look_test.go` counts what a pass asks of a fake Engine: one listing for a
+  binding in place, nothing at all while Docker is quiet, a repair after the event that calls for one,
+  and a second container under the database's name still refused.
 - `JD_DEPLOY_LIVE=1 go test ./internal/api -run TestLiveDeploymentDatabaseConnection -count=1 -v`
   provisions PostgreSQL, MySQL, MariaDB, Redis and MongoDB, authenticates from a separate client container,
   refuses a preview's production credential/network reference before allocation,

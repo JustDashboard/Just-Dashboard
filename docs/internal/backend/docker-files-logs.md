@@ -333,6 +333,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   without it, where everything kept running; run as a non-root user, `ns/pid` of the Engine cannot be read
   and nothing is signalled. `TestLiveAProxiedEngineHangsUpNothingElse` (`JD_HANGUP_PROXY_LIVE=1`) is the
   proxy case above, and fails on the code before the start check.
+- **A loop asks the event log before it asks Docker.** `EventLog.Changes` (`changes.go`) is a number that
+  moves on every event kept, joins included, and when the stream connects or ends, with whether the
+  stream can be relied on. `api.dockerQuiet` is the gate over it for work on a timer: a pass is due after
+  an event, a change in the loop's own state, a failure, a longest wait, or always while the stream is
+  away. Give a new timer that lists containers one; a listing is the dearest thing there is to ask of an
+  Engine with the containerd image store.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`

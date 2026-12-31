@@ -31,6 +31,9 @@ type deploymentDatabaseNetworks struct {
 	// poolerFaults is why a pooler could not be joined to an environment's
 	// network, by environment and connection, while it cannot.
 	poolerFaults map[[2]int64]string
+	// confirmed is when the loop last wrote that the bindings were looked at.
+	// Only the loop reads or writes it.
+	confirmed time.Time
 }
 
 type deploymentDatabaseNetwork struct {
@@ -150,6 +153,9 @@ func (o *deploymentDatabaseNetworks) network(ctx context.Context, environmentID 
 	n := deploymentDatabaseNetwork{EnvironmentID: environmentID}
 	err := o.server.Store.DB.QueryRowContext(ctx, `SELECT network_name,owner_key FROM deploy_database_networks WHERE environment_id=?`, environmentID).Scan(&n.Name, &n.OwnerKey)
 	if errors.Is(err, sql.ErrNoRows) && create {
+		if lookOf(ctx) != nil {
+			return n, errOutOfPlace
+		}
 		var present int
 		if err := o.server.Store.DB.QueryRowContext(ctx, `SELECT 1 FROM deploy_environments WHERE id=?`, environmentID).Scan(&present); err != nil {
 			return n, deploy.ErrEnvironmentNotFound
@@ -166,6 +172,9 @@ func (o *deploymentDatabaseNetworks) network(ctx context.Context, environmentID 
 	}
 	observed, err := o.server.modules.docker.InspectNetwork(ctx, n.Name)
 	if cerrdefs.IsNotFound(err) && create {
+		if lookOf(ctx) != nil {
+			return n, errOutOfPlace
+		}
 		_, err = o.server.modules.docker.CreateNetwork(ctx, dockerx.NetworkSpec{Name: n.Name, Driver: "bridge", Labels: map[string]string{
 			"io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": strconv.FormatInt(environmentID, 10), "io.just-dashboard.database-network": n.OwnerKey,
 		}})
@@ -180,7 +189,7 @@ func (o *deploymentDatabaseNetworks) network(ctx context.Context, environmentID 
 	if observed.Name != n.Name || observed.Driver != "bridge" || observed.Internal || observed.Labels["io.just-dashboard.database-network"] != n.OwnerKey || observed.Labels["io.just-dashboard.environment-id"] != strconv.FormatInt(environmentID, 10) || observed.Labels["io.just-dashboard.managed"] != "true" {
 		return n, errors.New("database network ownership does not match")
 	}
-	_, err = o.server.Store.DB.ExecContext(ctx, `UPDATE deploy_database_networks SET network_id=? WHERE environment_id=?`, observed.ID, environmentID)
+	_, err = o.server.Store.DB.ExecContext(ctx, `UPDATE deploy_database_networks SET network_id=? WHERE environment_id=? AND network_id<>?`, observed.ID, environmentID, observed.ID)
 	return n, err
 }
 
@@ -223,6 +232,9 @@ func (o *deploymentDatabaseNetworks) bind(ctx context.Context, network deploymen
 	err = s.Store.DB.QueryRowContext(ctx, `SELECT connection_id,container_name,compose_project,compose_service,container_id FROM deploy_database_bindings WHERE environment_id=? AND connection_id=?`, network.EnvironmentID, connectionID).
 		Scan(&binding.ConnectionID, &binding.Name, &binding.ComposeProject, &binding.ComposeService, &binding.ContainerID)
 	if errors.Is(err, sql.ErrNoRows) {
+		if lookOf(ctx) != nil {
+			return errOutOfPlace
+		}
 		binding = deploymentDatabaseBinding{ConnectionID: connectionID, Name: strings.TrimPrefix(detail.Name, "/"), ComposeProject: detail.ComposeStack, ComposeService: detail.ComposeSvc}
 		_, err = s.Store.DB.ExecContext(ctx, `INSERT INTO deploy_database_bindings(environment_id,connection_id,container_name,compose_project,compose_service) VALUES(?,?,?,?,?)`, network.EnvironmentID, connectionID, binding.Name, binding.ComposeProject, binding.ComposeService)
 	}
@@ -233,12 +245,19 @@ func (o *deploymentDatabaseNetworks) bind(ctx context.Context, network deploymen
 		return errors.New("the saved database port belongs to a different container; reconnect the database explicitly")
 	}
 	if err := o.attachDatabase(ctx, network, binding, detail); err != nil {
+		if lookOf(ctx) != nil {
+			return err
+		}
 		o.markUnavailable(ctx, network.EnvironmentID, connectionID, err)
 		return err
 	}
 	// The pooler is the database's extra, not its binding: one that cannot be
 	// joined is recorded on its own, and ${{database.N}} keeps working.
-	o.notePooler(ctx, network.EnvironmentID, connectionID, o.attachPooler(ctx, network, connectionID))
+	poolerErr := o.attachPooler(ctx, network, connectionID)
+	if poolerErr != nil && lookOf(ctx) != nil {
+		return poolerErr
+	}
+	o.notePooler(ctx, network.EnvironmentID, connectionID, poolerErr)
 	_, err = s.Store.DB.ExecContext(ctx, `UPDATE deploy_database_bindings SET container_id=?,container_name=?,status='connected',detail='',checked_at=? WHERE environment_id=? AND connection_id=?`, detail.ID, strings.TrimPrefix(detail.Name, "/"), time.Now().UTC().Unix(), network.EnvironmentID, connectionID)
 	return err
 }
@@ -255,16 +274,17 @@ func databaseBindingMatches(binding deploymentDatabaseBinding, detail *dockerx.C
 
 func (o *deploymentDatabaseNetworks) attachDatabase(ctx context.Context, network deploymentDatabaseNetwork, binding deploymentDatabaseBinding, detail *dockerx.ContainerDetail) error {
 	alias := databaseDNSName(binding.ConnectionID)
-	netDetail, err := o.server.modules.docker.NetworkDetail(ctx, network.Name)
+	taken, err := o.aliasTaken(ctx, network, alias, detail.ID, binding.ContainerID)
 	if err != nil {
 		return err
 	}
-	for _, member := range netDetail.Members {
-		if member.ID != detail.ID && member.ID != binding.ContainerID && slices.Contains(member.Aliases, alias) {
-			return errors.New("the database alias is already used by another container")
-		}
+	if taken {
+		return errors.New("the database alias is already used by another container")
 	}
 	if binding.ContainerID != "" && binding.ContainerID != detail.ID {
+		if lookOf(ctx) != nil {
+			return errOutOfPlace
+		}
 		old, err := o.server.modules.docker.Inspect(ctx, binding.ContainerID)
 		if err != nil && !cerrdefs.IsNotFound(err) {
 			return err
@@ -290,6 +310,9 @@ func (o *deploymentDatabaseNetworks) attachDatabase(ctx context.Context, network
 			if slices.Contains(endpoint.Aliases, alias) {
 				return nil
 			}
+			if lookOf(ctx) != nil {
+				return errOutOfPlace
+			}
 			aliases = append(aliases, endpoint.Aliases...)
 			// Docker recreate preserves the network but may omit its aliases.
 			// Only this environment-owned endpoint is replaced.
@@ -299,6 +322,9 @@ func (o *deploymentDatabaseNetworks) attachDatabase(ctx context.Context, network
 				return err
 			}
 		}
+	}
+	if lookOf(ctx) != nil {
+		return errOutOfPlace
 	}
 	err = o.server.modules.docker.ConnectNetwork(ctx, network.Name, detail.ID, aliases)
 	o.record(ctx, "deploy.database.attach", network.EnvironmentID, binding.ConnectionID, detail.ID, err)
@@ -426,19 +452,23 @@ func (o *deploymentDatabaseNetworks) attachPooler(ctx context.Context, network d
 		if slices.Contains(endpoint.Aliases, alias) {
 			return nil
 		}
+		if lookOf(ctx) != nil {
+			return errOutOfPlace
+		}
 		aliases = append(aliases, endpoint.Aliases...)
 		if err := docker.DisconnectNetwork(ctx, network.Name, detail.ID, false); err != nil {
 			return err
 		}
 	}
-	netDetail, err := docker.NetworkDetail(ctx, network.Name)
+	if lookOf(ctx) != nil {
+		return errOutOfPlace
+	}
+	taken, err := o.aliasTaken(ctx, network, alias, detail.ID)
 	if err != nil {
 		return err
 	}
-	for _, member := range netDetail.Members {
-		if member.ID != detail.ID && slices.Contains(member.Aliases, alias) {
-			return errors.New("the pooler alias is already used by another container")
-		}
+	if taken {
+		return errors.New("the pooler alias is already used by another container")
 	}
 	if err := docker.ConnectNetwork(ctx, network.Name, detail.ID, aliases); err != nil {
 		return err
@@ -539,10 +569,19 @@ func (o *deploymentDatabaseNetworks) Reconcile(ctx context.Context) error {
 		return readErr
 	}
 	var errs []error
+	looking := o.look(ctx)
+	defer func() { looking.end() }()
 	for _, v := range items {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if o.inPlace(looking.ctx, v.environmentID, v.connectionID) {
+			continue
+		}
+		// What was read for the look is from before the repair, so the
+		// bindings after it are looked at anew.
+		looking.end()
+		looking = o.look(ctx)
 		opCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		n, err := o.network(opCtx, v.environmentID, true)
 		if err == nil {
@@ -561,17 +600,21 @@ func (o *deploymentDatabaseNetworks) Reconcile(ctx context.Context) error {
 }
 
 func (o *deploymentDatabaseNetworks) attachApplications(ctx context.Context, network deploymentDatabaseNetwork) error {
-	containers, err := o.server.modules.docker.ListContainersWithLabels(ctx, map[string]string{"io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": strconv.FormatInt(network.EnvironmentID, 10)})
+	containers, err := databaseNetworkContainers(ctx, o.server.modules.docker)
 	if err != nil {
 		return err
 	}
+	environment := strconv.FormatInt(network.EnvironmentID, 10)
 	for _, container := range containers {
+		if container.Labels["io.just-dashboard.managed"] != "true" || container.Labels["io.just-dashboard.environment-id"] != environment {
+			continue
+		}
 		// A rehearsal's copy and its task are on a network of their own with
 		// no way out, and joining them to this one would put production's
 		// database beside the copy under the same name; a data copy joined
 		// this network when it was made, under a name of its own. Neither is
 		// an application of the environment's.
-		if container.Labels[rehearsalLabel] != "" {
+		if container.Labels[rehearsalLabel] != "" || slices.Contains(container.Networks, network.Name) {
 			continue
 		}
 		detail, err := o.server.modules.docker.Inspect(ctx, container.ID)
@@ -589,6 +632,9 @@ func (o *deploymentDatabaseNetworks) attachApplications(ctx context.Context, net
 		}
 		if detail.NetworkMode == "host" || detail.NetworkMode == "none" || strings.HasPrefix(detail.NetworkMode, "container:") {
 			continue
+		}
+		if lookOf(ctx) != nil {
+			return errOutOfPlace
 		}
 		err = o.server.modules.docker.ConnectNetwork(ctx, network.Name, detail.ID, nil)
 		o.record(ctx, "deploy.database.application.attach", network.EnvironmentID, 0, detail.ID, err)
@@ -612,8 +658,9 @@ func (o *deploymentDatabaseNetworks) Start(ctx context.Context) {
 		passes := safego.NewPasses(o.server.Log, "database network reconciler")
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
+		quiet := o.server.dockerQuiet(5*time.Minute, 30*time.Second)
 		for {
-			passes.Report(ctx, o.Reconcile(ctx))
+			o.pass(ctx, quiet, passes)
 			select {
 			case <-ctx.Done():
 				return
