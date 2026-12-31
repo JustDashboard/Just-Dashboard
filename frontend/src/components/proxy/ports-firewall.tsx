@@ -5,6 +5,7 @@ import { del, get } from "@/lib/api"
 import type { FirewallStatus, ListenerFirewall, PortsFirewall } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { IconAction } from "@/components/icon-action"
+import { rulePath } from "@/components/network/firewall-reading"
 import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
 import { Status, type Verdict } from "@/components/status-dot"
 import type { Verb } from "@/components/verbs"
@@ -224,7 +225,8 @@ export function OrphanRules({
 }) {
   const { confirm, dialog } = useConfirm()
   const rules = firewall?.orphanRules ?? []
-  if (rules.length === 0) return null
+  // A refused delete leaves its dialog open, over a list that may have emptied.
+  if (rules.length === 0) return dialog
   const writable = admin && firewall?.editable
   return (
     <Panel plain>
@@ -263,9 +265,11 @@ export function OrphanRules({
                       confirmLabel: "Delete",
                       description: <p className="font-mono text-xs">{rule.raw}</p>,
                       action: async (c) => {
-                        // ufw deletes by number and renumbers after every
-                        // delete, so the number is checked against the rule
-                        // it names now, not the one listed a poll ago.
+                        // ufw renumbers after every delete, so a number is
+                        // checked against the rule it names now, not the one
+                        // listed a poll ago, and the delete names the rule by
+                        // its identity: the server finds it again as it
+                        // deletes, and refuses when it is gone.
                         const now = await get<FirewallStatus>("/firewall/")
                         const same = now.rules.find((r) => r.number === rule.number)
                         if (same?.raw !== rule.raw) {
@@ -274,8 +278,11 @@ export function OrphanRules({
                             `Rule ${rule.number} has changed since this list was read. The list has been refreshed.`,
                           )
                         }
-                        await del(`/firewall/rules/${rule.number}`, { confirm: c })
-                        onChange()
+                        try {
+                          await del(rulePath(rule), { confirm: c })
+                        } finally {
+                          onChange()
+                        }
                       },
                     })
                   }

@@ -61,10 +61,11 @@
   `GET /ports/firewall` answers `{backend, available, enabled, editable, incoming, orphanRules}`:
   `netsec.OrphanRules` lists the inbound allows on single ports or lists that no socket and no Docker
   publication answers (ranges, every-port, profile and interface rules and ufw's IPv6 twins are left out).
-  It reads the firewall afresh each call, uncached, because the page deletes an orphan by number through
-  the existing destructive `DELETE /firewall/rules/{n}` and ufw renumbers on every delete; the page also
-  re-reads `/firewall/` and refuses when the number now names another rule. Any signed-in account may
-  read it, as it may read `/firewall/`.
+  It reads the firewall on each call rather than through `RecentStatus`, because the page deletes an orphan
+  and ufw renumbers on every delete. The page re-reads `/firewall/` and refuses when the number now names
+  another rule, then sends the existing destructive `DELETE /firewall/rules/{n}?id=…` with the rule's
+  identity (`rulePath`), so a list renumbered in between is `409 rule_changed` and never a neighbour's
+  delete. Any signed-in account may read it, as it may read `/firewall/`.
   `GET /ports` also says what the proxy does with each socket (`proxysvc.AttachProxy` in
   `ports_routes.go`): `routes` are the enabled sites whose upstream reaches the TCP socket
   (`SitesForUpstreamPort`, shared with the container routes view: `localhost`, a loopback, `0.0.0.0` or one
