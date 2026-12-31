@@ -26,6 +26,18 @@ describe("the value axis", () => {
       expect(valueScale(["auto", "auto"], [low, high]).ticks).toEqual(ticks)
   })
 
+  test("tells the ticks of a very large figure apart", () => {
+    const ticks = (low, high) => valueScale(["auto", "auto"], [low, high]).ticks
+    // A disk of a terabyte that is not being written to.
+    const still = 1234567890123
+    expect(ticks(still, still)).toEqual([still - 2, still - 1, still, still + 1, still + 2])
+    for (const figure of [1e12, 98765432109876, 4e15, 9.1e18, 1e12 + 0.5]) {
+      expect(new Set(ticks(figure, figure)).size).toBe(5)
+      expect(ticks(figure, figure)).toEqual(ticks(figure, figure).toSorted((a, b) => a - b))
+    }
+    expect(new Set(ticks(1e12, 1e12 + 1)).size).toBe(5)
+  })
+
   test("runs from zero to a round figure above the data", () => {
     expect(valueScale([0, "auto"], [12, 37.4])).toEqual({
       from: 0,
