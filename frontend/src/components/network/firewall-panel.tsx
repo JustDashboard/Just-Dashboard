@@ -116,12 +116,14 @@ export function FirewallPanel(props: PanelProps) {
   const [staged, setStaged] = useState<StagedChange[]>([])
   const tab = useSearchParams().get("tab")
   const pane = PANES.find((stop) => stop.key === tab)?.key ?? "rules"
+  const scroll = useRef<HTMLDivElement>(null)
   const show = (next: FirewallPane) => {
     if (!phone) return
     const url = new URL(window.location.href)
     if (next === "rules") url.searchParams.delete("tab")
     else url.searchParams.set("tab", next)
     window.history.replaceState(null, "", url)
+    scroll.current?.scrollTo(0, 0)
   }
   return (
     <SaveBarProvider
@@ -132,6 +134,7 @@ export function FirewallPanel(props: PanelProps) {
         {...props}
         pane={phone ? pane : undefined}
         show={show}
+        scroll={scroll}
         staged={staged}
         setStaged={setStaged}
       />
@@ -147,33 +150,34 @@ export function FirewallPanel(props: PanelProps) {
 function FirewallPanes({
   pane = "rules",
   show,
+  scroll,
   children,
 }: {
   pane?: FirewallPane
-  show: (next: FirewallPane) => void
+  /** Left out where there is one thing to say and no panes to pick from. */
+  show?: (next: FirewallPane) => void
+  scroll: React.Ref<HTMLDivElement>
   children?: React.ReactNode
 }) {
-  const scroll = useRef<HTMLDivElement>(null)
   return (
     <>
       <div
         ref={scroll}
         data-slot="firewall-panes"
-        className="flex min-h-0 flex-1 flex-col gap-6 max-md:-mx-(--page-inset) max-md:scroll-pb-(--stack-clearance) max-md:overflow-y-auto max-md:px-(--page-inset) max-md:pt-3 max-md:pb-[max(1.5rem,var(--stack-clearance))] md:contents max-md:[&>*]:shrink-0"
+        className="flex min-h-0 flex-1 flex-col gap-6 max-md:-mx-(--page-inset) max-md:scroll-pb-(--stack-clearance) max-md:overflow-y-auto max-md:px-(--page-inset) max-md:pt-1 max-md:pb-[max(1.5rem,var(--stack-clearance))] md:contents max-md:[&>*]:shrink-0"
       >
         {children}
       </div>
-      <PaneBar
-        className="-mx-(--page-inset) max-md:mt-3"
-        label="Firewall"
-        until="md"
-        active={pane}
-        stops={PANES}
-        onPick={(next) => {
-          show(next)
-          scroll.current?.scrollTo(0, 0)
-        }}
-      />
+      {show && (
+        <PaneBar
+          className="-mx-(--page-inset)"
+          label="Firewall"
+          until="md"
+          active={pane}
+          stops={PANES}
+          onPick={show}
+        />
+      )}
     </>
   )
 }
@@ -214,11 +218,13 @@ function FirewallWorkspace({
   handoff,
   pane,
   show,
+  scroll,
   staged,
   setStaged,
 }: PanelProps & {
   pane?: FirewallPane
   show: (next: FirewallPane) => void
+  scroll: React.Ref<HTMLDivElement>
   staged: StagedChange[]
   setStaged: (next: StagedChange[]) => void
 }) {
@@ -335,7 +341,7 @@ function FirewallWorkspace({
             </>
           }
         />
-        <FirewallPanes pane={pane} show={show}>
+        <FirewallPanes pane={pane} show={show} scroll={scroll}>
           {failed && error && <ErrorState error={error} onRetry={refresh} />}
         </FirewallPanes>
       </>
@@ -351,7 +357,9 @@ function FirewallWorkspace({
           lastSuccess={lastSuccess}
           reading="firewall state"
         />
-        <FirewallMissing reason={status.error} onInstalled={refresh} />
+        <FirewallPanes scroll={scroll}>
+          <FirewallMissing reason={status.error} onInstalled={refresh} />
+        </FirewallPanes>
       </>
     )
   }
@@ -524,7 +532,7 @@ function FirewallWorkspace({
         }
       />
 
-      <FirewallPanes pane={pane} show={show}>
+      <FirewallPanes pane={pane} show={show} scroll={scroll}>
         {/* What the rules did, before the rules themselves: absent while the
           firewall is not logging, when every figure would be a zero. */}
         {showActivity && counts && <FirewallLogReadings status={status} counts={counts} />}
