@@ -53,6 +53,9 @@ export function Saved({
   )
 }
 
+const HOLD =
+  "pointer-events-auto glass-bar flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:h-11"
+
 /**
  * What the canvas is held to, said where it is and undone by pressing it:
  * the table it is focused on, and a layout that is locked.
@@ -75,26 +78,28 @@ export function CanvasHolds({
 }) {
   if (!focus && !locked && !relation) return null
   return (
-    <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1.5 pointer-coarse:max-w-[calc(100%-8rem)] pointer-coarse:[&>button]:h-11">
+    <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1.5 pointer-coarse:max-w-[calc(100%-8rem)]">
       {!focus && relation && (
-        <Button
-          size="xs"
-          variant="outline"
-          className="pointer-events-auto max-w-full min-w-0 font-id"
-          aria-label={`Inspect relation from ${relation.from} to ${relation.to}`}
-          title={relation.description}
-          onClick={relation.open}
-        >
-          <span className="min-w-0 truncate">{relation.from}</span>
-          <span aria-hidden>→</span>
-          <span className="min-w-0 truncate">{relation.to}</span>
-        </Button>
-      )}
-      {focus && (
-        <div className="pointer-events-auto flex max-w-full min-w-0 gap-1 pointer-coarse:[&>button]:h-11">
+        <div className={HOLD}>
           <Button
             size="xs"
-            variant="outline"
+            variant="ghost"
+            className="max-w-full min-w-0 font-id"
+            aria-label={`Inspect relation from ${relation.from} to ${relation.to}`}
+            title={relation.description}
+            onClick={relation.open}
+          >
+            <span className="min-w-0 truncate">{relation.from}</span>
+            <span aria-hidden>→</span>
+            <span className="min-w-0 truncate">{relation.to}</span>
+          </Button>
+        </div>
+      )}
+      {focus && (
+        <div className={HOLD}>
+          <Button
+            size="xs"
+            variant="ghost"
             className="max-w-64 min-w-0 shrink"
             title={focus}
             onClick={onClear}
@@ -104,9 +109,8 @@ export function CanvasHolds({
             <span className="text-muted-foreground">· clear</span>
           </Button>
           <IconAction
-            variant="outline"
             size="icon-xs"
-            className="size-11 shrink-0"
+            className="shrink-0 pointer-coarse:w-11"
             label={`Actions for selected ${focus}`}
             onClick={(event) => onMenu(event.currentTarget)}
           >
@@ -115,15 +119,12 @@ export function CanvasHolds({
         </div>
       )}
       {locked && (
-        <Button
-          size="xs"
-          variant="outline"
-          className="pointer-events-auto text-muted-foreground"
-          onClick={onUnlock}
-        >
-          <LockClosed className="size-3" />
-          Locked · unlock
-        </Button>
+        <div className={HOLD}>
+          <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={onUnlock}>
+            <LockClosed className="size-3" />
+            Locked · unlock
+          </Button>
+        </div>
       )}
     </div>
   )
@@ -138,7 +139,7 @@ export function KeyLegend() {
   return (
     <div
       data-slot="diagram-keys"
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline px-3 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
     >
       <KeyHint keys="F">Fit</KeyHint>
       <KeyHint keys="/">Find</KeyHint>
@@ -164,7 +165,7 @@ const SCHEMAS_NAMED = 4
  */
 export function Legend({ schemas }: { schemas?: readonly string[] }) {
   return (
-    <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-17rem)] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-md border border-hairline bg-popover px-2.5 py-1.5 text-micro text-muted-foreground max-md:hidden">
+    <div className="glass-bar pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-17rem)] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-full px-3.5 py-1.5 text-micro text-muted-foreground max-md:hidden">
       <span className="flex items-center gap-1">
         <Key className="size-3 text-chart-2" /> primary key
       </span>

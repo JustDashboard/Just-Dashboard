@@ -147,7 +147,7 @@ export function Inspector({
               <Button
                 size="xs"
                 variant="outline"
-                className="h-auto max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
+                className="h-auto min-h-6 max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
                 onClick={() => onFocus(focused.id)}
               >
                 Locate {focused.name} on diagram
@@ -328,7 +328,7 @@ export function Inspector({
                   key={index}
                   size="xs"
                   variant="outline"
-                  className="h-auto max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
+                  className="h-auto min-h-6 max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
                   onClick={() => onFocus(id)}
                 >
                   Locate{" "}
@@ -369,6 +369,7 @@ export function Inspector({
               </div>
               <SearchInput
                 dense
+                className="sm:h-7"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Find a table"
@@ -397,7 +398,7 @@ export function Inspector({
                         disabled={!visible}
                         aria-label={visible ? `Focus ${name}` : `${name} is hidden`}
                         className={cn(
-                          "block min-w-0 flex-1 truncate rounded-sm px-0 text-left font-id text-xs font-normal focus-ring-inset hover:underline pointer-coarse:h-11",
+                          "block min-w-0 flex-1 truncate px-0 text-left font-id text-xs font-normal focus-ring-inset hover:underline pointer-coarse:h-11",
                           !visible && "text-muted-foreground",
                         )}
                       >
@@ -431,7 +432,7 @@ export function Inspector({
         <MoveBar
           name={qualified && focused.schema ? `${focused.schema}.${focused.name}` : focused.name}
           onMove={onMove}
-          className="border-t border-hairline px-3 py-2"
+          className="px-3 py-2"
         />
       )}
       <KeyLegend />
@@ -461,12 +462,12 @@ function RelationList({
   onFocus: (id: string) => void
 }) {
   const row =
-    "flex h-auto w-full items-center gap-2 rounded-md px-0 py-1 text-left text-hint font-normal focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
+    "flex h-auto w-full items-center gap-2 px-0 py-1 text-left text-hint font-normal focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
   return (
     <div className="space-y-1.5">
       <p className="eyebrow">
         {title}
-        {edges.length > 0 && <span className="numeric ml-1.5 normal-case">{edges.length}</span>}
+        {edges.length > 0 && <span className="numeric ml-1.5">{edges.length}</span>}
       </p>
       {edges.length === 0 ? (
         <p className="text-hint text-muted-foreground">{empty}</p>

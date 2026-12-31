@@ -52,11 +52,11 @@ export const NODE_MENU = "data-node-menu"
  * lower levels of detail the rows thin out to the keys, or to nothing, and the
  * edges land on the header instead.
  *
- * It does not lift: a node is a step of ground with a border, like every other
- * surface, and the one thing that marks it is its border — the brand blue
- * for the table being read, because that is what the hue is for. A colour the
- * operator chose is a bar down the left edge, in the same eight fixed hues the
- * terminal's tags use, so "the red ones are billing" is a label that stays put.
+ * It does not lift: a node is a group on the canvas, and the one thing that
+ * marks it is its edge, the brand blue for the table being read, because that
+ * is what the hue is for. A colour the operator chose tints its head, in the
+ * same eight fixed hues the terminal's tags use, so "the red ones are billing"
+ * is a label that stays put.
  */
 function TableNodeComponent({ data, selected }: NodeProps & { data: TableNodeData }) {
   const { table, dimmed, focused, detail, color, note, matches, locked, qualified } = data
@@ -68,19 +68,21 @@ function TableNodeComponent({ data, selected }: NodeProps & { data: TableNodeDat
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-lg border bg-card transition-[opacity,border-color] duration-200",
+        "overflow-hidden rounded-xl border bg-card transition-[opacity,border-color] duration-200",
         dimmed && "opacity-30",
-        focused ? "border-brand" : selected ? "border-border-strong" : "border-border",
+        focused ? "border-brand" : selected ? "border-border-strong" : "border-transparent",
         locked ? "cursor-default" : "cursor-grab active:cursor-grabbing",
       )}
-      style={{
-        width: NODE_WIDTH,
-        boxShadow: color ? `inset 3px 0 0 0 var(--tag-${color})` : undefined,
-      }}
+      style={{ width: NODE_WIDTH }}
     >
       <div
-        className="flex items-center gap-1.5 border-b border-hairline bg-surface-header pr-1 pl-2.5"
-        style={{ height: HEADER_HEIGHT }}
+        className="flex items-center gap-1.5 border-b border-hairline pr-1 pl-2.5"
+        style={{
+          height: HEADER_HEIGHT,
+          background: color
+            ? `color-mix(in oklab, var(--tag-${color}) 20%, transparent)`
+            : undefined,
+        }}
       >
         {/* The header carries the handles a names-only diagram lands on. */}
         <NodeHandles table={table.id} column="" />
