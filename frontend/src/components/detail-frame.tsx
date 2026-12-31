@@ -1,13 +1,13 @@
 "use client"
 
 import { useShortTouch } from "@/lib/breakpoints"
-import { Page, PAGE_FOOT, PageContext, type Back } from "@/components/page"
+import { FRAME_FOOT, Page, PAGE_FOOT, PageContext, type Back } from "@/components/page"
 import { WorkspaceHelp } from "@/components/workspace/workspace"
 import { cn } from "@/lib/utils"
 
 /**
  * A resource with both reading views and full-height tools. Keep the header
- * and all views in one frame. Focus gives the tool the whole sheet while the
+ * and all views in one frame. Focus gives the tool the whole window while the
  * header, picker and reading views keep the page inset.
  */
 export function DetailFrame({ children }: { children: React.ReactNode }) {
@@ -15,6 +15,7 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
   return (
     <Page
       fill="workspace"
+      under
       className={cn(
         "max-w-[1640px] gap-6 px-(--page-inset) pt-6 page-inset",
         "[--focus-inset:0px] has-[[data-page-views=focus][data-focused=true]]:[--focus-inset:var(--page-inset)]",
@@ -79,4 +80,5 @@ export const DETAIL_SCROLL =
 // Leave room for a plain panel's ROW_BLEED without creating a horizontal scrollbar.
 export const READING_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:min(0.75rem,var(--page-inset))]`
 export const READING = `@container/reading w-full min-w-0 px-(--focus-inset) ${PAGE_FOOT}`
-export const WORKBENCH_PANE = "@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card"
+// A tool does not scroll as a whole, so it ends above a phone's tabs.
+export const WORKBENCH_PANE = `@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card ${FRAME_FOOT}`

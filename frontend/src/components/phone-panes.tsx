@@ -1,10 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { IconAction } from "@/components/icon-action"
 import { ArrowLeft } from "@/components/icons"
-import { useStackOccupant } from "@/components/dock"
-import { useShortTouch } from "@/lib/breakpoints"
+import { StatusDot } from "@/components/status-dot"
+import { trackClasses, useChosenFace } from "@/components/ui/chosen-face"
+import { scrollBehavior } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 /**
@@ -14,20 +16,20 @@ import { cn } from "@/lib/utils"
  * workspace was short scrolling boxes inside a scrolling page, none tall
  * enough to use — the Logs page gave its sources a 173px box and started the
  * console four fifths of the way down the screen. So a page with several
- * panels shows one, the whole height of the screen, and a bar along the foot
- * picks which, the way a phone app's does. What a row opens is a page of its
- * own, with the bar out of its way and a back arrow in its head.
+ * panels shows one, the whole height that is left, and a switcher under the
+ * page's head picks which: the foot of a phone belongs to the product's tabs,
+ * and two bars there would be two answers to "where am I". What a row opens is
+ * a page of its own, with the switcher out of its way and a back arrow in its
+ * head.
  *
- * The Git workspace drew this first and the assistant copied it; both are on
- * these parts now, and so are Logs and the network tools. A page keeps its
- * own state for which pane is shown — Git's is its tabs, the assistant's is
- * three words — and hands the parts three things:
+ * A page keeps its own state for which pane is shown — Git's is its tabs, the
+ * assistant's is three words — and hands the parts three things:
  *
  * - `paneShown(shown, until)` on each pane: out of the way below the break
  *   while it is not the one picked, untouched from the break up, where the
  *   panes sit side by side as they always did.
- * - `PaneBar` at the foot of the frame, hidden from the break up and left
- *   out while a detail page is open.
+ * - `PaneBar` beside the panes, hidden from the break up and left out while a
+ *   detail page is open.
  * - `PaneBack` in the head of a detail page.
  *
  * The frame that holds them is held to the window below the break (`<Page
@@ -60,32 +62,59 @@ export function paneShown(shown: boolean, until: PaneBreak = "lg"): string | und
 export type PaneStop<K extends string> = {
   key: K
   label: string
-  /** The glyph over the word, drawn at 20px. */
+  /** The glyph before the word, where the switcher has the room. */
   icon: React.ReactNode
-  /** How many are waiting there, on the glyph's shoulder; nothing at zero. */
+  /** How many are waiting there, after the word; nothing at zero. */
   count?: number
-  /** The count's ground, in the colour of what it counts. */
+  /** The ground of the dot before the count, in the colour of what it counts. */
   countClassName?: string
 }
 
 /**
- * Each stop is normally 56px tall. On a short touch screen, let the
- * glyph sit beside the word from 512px. The breakpoint follows the
- * screen, so enlarged text cannot turn the bar into two 56px rows.
- * It keeps clear of the home indicator and hides from the break up.
+ * A place in the page above the panes, for a switcher a page names after them.
+ * The panes are the first child of the same column that takes the height left
+ * over, so what stands before them is the page's head. A host of no box of its
+ * own keeps the switcher in that place for the eye, the Tab key and a screen
+ * reader alike, where `order` would move it for the eye alone.
+ */
+function useSeatAbovePanes() {
+  const mark = useRef<HTMLSpanElement>(null)
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const column = mark.current?.parentElement
+    if (!column) return
+    const seat = document.createElement("div")
+    seat.style.display = "contents"
+    const place = () => {
+      const panes = Array.from(column.children).find(
+        (child) => child !== seat && Number(getComputedStyle(child).flexGrow) > 0,
+      )
+      const before = panes ?? column.firstElementChild
+      if (before !== seat && seat.nextElementSibling !== before) column.insertBefore(seat, before)
+    }
+    place()
+    setHost(seat)
+    // A notice that arrives, or a pane drawn afresh, can land on the wrong side.
+    const children = new MutationObserver(place)
+    children.observe(column, { childList: true })
+    return () => {
+      children.disconnect()
+      seat.remove()
+    }
+  }, [])
+  return { mark, host }
+}
+
+/**
+ * The switcher: one capsule track the width of the page, and the pane on screen
+ * as the lighter part of it. Words, with the glyph beside them once every stop
+ * has the room; stops that do not fit scroll inside the track, and the one
+ * picked is brought into it.
  *
  * It is a `nav` of buttons, and the stop on screen is `aria-current="page"`:
- * on a phone each pane is a page of its own, the way an app's bottom bar
- * moves between them. It used to claim to be a tab list without behaving as
- * one — no arrow keys, no panels it named — so a screen reader announced a
- * widget that did not answer the keys it promised. Each stop is a Tab stop,
- * as a bar of buttons is.
- *
- * It is a bar in the bottom stack (`components/dock.tsx`), measured as it
- * draws: a dock — the held remote sessions, the assistant's conversations —
- * rises above the stops at either height, and so do toasts and
- * the shell's scroll padding. From the break up it is not drawn, measures
- * nothing, and the stack is as it was.
+ * on a phone each pane is a page of its own. Each stop is a Tab stop, as a bar
+ * of buttons is; nothing here claims to be a tab list, whose arrow keys and
+ * named panels it does not have.
  */
 export function PaneBar<K extends string>({
   label,
@@ -105,76 +134,79 @@ export function PaneBar<K extends string>({
   until?: PaneBreak | "measured"
   className?: string
 }) {
-  const [element, setElement] = useState<HTMLElement | null>(null)
-  const short = useShortTouch()
-  useStackOccupant(element, "bar")
+  const { mark, host } = useSeatAbovePanes()
   return (
-    <nav
-      ref={setElement}
-      aria-label={label}
-      data-slot="pane-bar"
-      className={cn(
-        "@container/panes shrink-0 border-t border-hairline bg-surface-header pb-[env(safe-area-inset-bottom)]",
-        until !== "measured" && FROM[until],
-        className,
-      )}
-    >
-      <div
-        className={cn(
-          "grid @max-2xs/panes:compact-toolbar",
-          short && "@pane-row/panes:compact-toolbar",
+    <>
+      <span ref={mark} hidden />
+      {host &&
+        createPortal(
+          <nav
+            aria-label={label}
+            data-slot="pane-bar"
+            className={cn(
+              "@container/panes shrink-0 px-[var(--page-inset,min(1.25rem,20px))] py-1.5",
+              until !== "measured" && FROM[until],
+              className,
+            )}
+          >
+            <PaneTrack stops={stops} active={active} onPick={onPick} />
+          </nav>,
+          host,
         )}
-        style={{ gridTemplateColumns: `repeat(${stops.length}, minmax(0, 1fr))` }}
-      >
-        {stops.map((stop) => {
-          const selected = stop.key === active
-          const count = stop.count ?? 0
-          return (
-            <button
-              key={stop.key}
-              type="button"
-              aria-current={selected ? "page" : undefined}
-              // The count is beside the name, not in it: a stop is found by
-              // its word whether or not anything is waiting there.
-              aria-description={count > 0 ? `${count}` : undefined}
-              onClick={() => onPick(stop.key)}
-              className={cn(
-                "flex h-14 min-w-0 flex-col items-center justify-center gap-1 focus-ring-inset transition-colors active:bg-menu-hover active:duration-0 @max-2xs/panes:h-auto @max-2xs/panes:min-h-14 @max-2xs/panes:py-1.5",
-                short &&
-                  "@pane-row/panes:h-[max(44px,1.5rem)]! @pane-row/panes:min-h-[44px]! @pane-row/panes:flex-row @pane-row/panes:py-0!",
-                selected ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "relative flex shrink-0 [&_svg]:size-5",
-                  short && count > 0 && "@pane-row/panes:mr-2",
-                  selected && "text-brand",
-                )}
-              >
-                {stop.icon}
-                {count > 0 && (
-                  <span
-                    className={cn(
-                      "numeric absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-sm px-1 text-micro font-semibold text-background",
-                      short &&
-                        "@pane-row/panes:h-auto @pane-row/panes:min-h-4 @pane-row/panes:leading-none",
-                      stop.countClassName,
-                    )}
-                  >
-                    {count > 99 ? "99+" : count}
-                  </span>
-                )}
+    </>
+  )
+}
+
+function centre(stop: HTMLElement) {
+  const track = stop.parentElement
+  const left = stop.offsetLeft - ((track?.clientWidth ?? 0) - stop.offsetWidth) / 2
+  track?.scrollTo({ left, behavior: scrollBehavior() })
+}
+
+function PaneTrack<K extends string>({
+  stops,
+  active,
+  onPick,
+}: {
+  stops: PaneStop<K>[]
+  active: K | undefined
+  onPick: (key: K) => void
+}) {
+  const track = useRef<HTMLDivElement>(null)
+  const face = useChosenFace(track, "[aria-current]", { onMeasure: centre })
+  return (
+    <div
+      ref={track}
+      className={cn(trackClasses, "flex h-11 [scrollbar-width:none] overflow-x-auto p-0.5")}
+    >
+      {face}
+      {stops.map((stop) => {
+        const count = stop.count ?? 0
+        return (
+          <button
+            key={stop.key}
+            type="button"
+            aria-current={stop.key === active ? "page" : undefined}
+            // The count is beside the name, not in it: a stop is found by
+            // its word whether or not anything is waiting there.
+            aria-description={count > 0 ? `${count}` : undefined}
+            onClick={() => onPick(stop.key)}
+            className="relative flex min-w-max flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-body font-medium text-muted-foreground focus-ring-inset transition-colors after:absolute after:inset-x-0 after:-inset-y-0.5 active:opacity-60 aria-[current]:text-foreground forced-colors:aria-[current]:text-[HighlightText] forced-colors:aria-[current]:forced-color-adjust-none"
+          >
+            <span aria-hidden className="hidden @lg/panes:flex [&_svg]:size-4">
+              {stop.icon}
+            </span>
+            {stop.label}
+            {count > 0 && (
+              <span aria-hidden className="numeric flex items-center gap-1 text-hint">
+                <StatusDot className={stop.countClassName ?? "bg-current"} />
+                {count > 99 ? "99+" : count}
               </span>
-              <span className="max-w-full truncate px-1 text-hint font-medium @max-2xs/panes:px-0.5">
-                {stop.label}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-    </nav>
+            )}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
