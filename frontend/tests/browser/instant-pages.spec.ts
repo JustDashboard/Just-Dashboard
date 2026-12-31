@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { PAGES } from "../../scripts/page-loads-pages"
+import { FRESH_MS } from "../../src/lib/answers"
 import { readsOf } from "../../src/lib/read-ahead"
 import { READS } from "../../src/lib/read-ahead-pages"
 import { GRACE_MS } from "../../src/lib/waiting-since"
@@ -82,6 +83,41 @@ test("a page opened again draws what it last said at once, and then the new answ
   answer()
   await expect(row(page, "made_elsewhere")).toBeVisible()
   await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+})
+
+test("an answer that has not changed is asked for by its name, and stands", async ({ page }) => {
+  await mockVolumes(page)
+  let volumes: Volumes = VOLUMES
+  const held: (string | undefined)[] = []
+  await page.route(LIST, async (route) => {
+    const tag = `W/"${volumes[0].name}"`
+    const known = route.request().headers()["if-none-match"]
+    held.push(known)
+    await route.fulfill(
+      known === tag
+        ? { status: 304, headers: { ETag: tag } }
+        : { json: volumes, headers: { ETag: tag } },
+    )
+  })
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  // Later than an answer that has only just landed would do for a new one.
+  await page.waitForTimeout(FRESH_MS)
+
+  const unchanged = page.waitForResponse((answer) => answer.status() === 304)
+  await link(page, "Volumes").click()
+  await unchanged
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  await expect(bones(page)).toHaveCount(0)
+
+  volumes = [{ ...VOLUMES[0], name: "made_elsewhere" }, ...VOLUMES.slice(1)]
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  await page.waitForTimeout(FRESH_MS)
+  await link(page, "Volumes").click()
+  await slowly(row(page, "made_elsewhere")).toBeVisible()
+  expect(held[0]).toBeUndefined()
 })
 
 test("what a change can have touched is not drawn as it was before it", async ({ page }) => {
