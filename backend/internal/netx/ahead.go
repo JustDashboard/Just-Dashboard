@@ -24,9 +24,10 @@ func ahead(ctx context.Context, commands ...[]string) {
 	hostexec.Ahead(ctx, questions...)
 }
 
-// aheadOfPath begins what clientPath asks for any client.
+// aheadOfPath begins what clientPath asks for any client, but for WireGuard's
+// dump: it prints private keys, so its answer is not there for who comes later.
 func aheadOfPath(ctx context.Context) {
-	commands := [][]string{{"tailscale", "status", "--json"}, {"wg", "show", "all", "dump"}}
+	commands := [][]string{{"tailscale", "status", "--json"}}
 	for _, a := range anchorTargets {
 		commands = append(commands, append([]string{"ip"}, a.args...))
 	}

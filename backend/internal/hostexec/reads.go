@@ -103,9 +103,9 @@ type readFlight struct {
 
 type readShare struct {
 	mu sync.Mutex
-	// flights holds the runs under way and the ones answered in the last
-	// readsKept. A change empties it, so nothing begun before a change is
-	// found by who asks after it.
+	// flights holds the runs under way and the ones begun in the last
+	// readsKept that have answered. A change empties it, so nothing begun
+	// before a change is found by who asks after it.
 	flights map[string]*readFlight
 	run     func(ctx context.Context, r Read) (stdout, stderr string, err error)
 	now     func() time.Time
@@ -183,11 +183,6 @@ func (s *readShare) flight(r Read) *readFlight {
 	now := s.now()
 	flight := s.flights[key]
 	if flight == nil || now.Sub(flight.started) >= readsKept {
-		for k, old := range s.flights {
-			if now.Sub(old.started) >= readsKept {
-				delete(s.flights, k)
-			}
-		}
 		flight = &readFlight{started: now, done: make(chan struct{})}
 		s.flights[key] = flight
 		go s.fly(key, flight, r)
@@ -208,12 +203,21 @@ func (s *readShare) fly(key string, flight *readFlight, r Read) {
 	// again.
 	var no *exec.ExitError
 	answered := flight.err == nil || errors.As(flight.err, &no) && no.Exited() && ctx.Err() == nil
-	if !answered || len(flight.out)+len(flight.errOut) > readLargest {
-		s.mu.Lock()
-		if s.flights[key] == flight {
-			delete(s.flights, key)
-		}
-		s.mu.Unlock()
+	if !answered || printsKeys(r.Name, r.Args) || len(flight.out)+len(flight.errOut) > readLargest {
+		s.drop(key, flight)
+		return
+	}
+	// The answer goes by itself, asked for again or not: a page that is closed
+	// leaves nothing of what the server's tools said in memory.
+	time.AfterFunc(readsKept-s.now().Sub(flight.started), func() { s.drop(key, flight) })
+}
+
+// drop takes a run off the share, if it is still the one there.
+func (s *readShare) drop(key string, flight *readFlight) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.flights[key] == flight {
+		delete(s.flights, key)
 	}
 }
 
@@ -241,6 +245,18 @@ func runRead(ctx context.Context, r Read) (string, string, error) {
 // whose every run is wanted for itself.
 func onlyMeasures(name string) bool {
 	return slices.Contains([]string{"ss", "journalctl", "last", "lastb", "wtmpdb", "ping", "bridge", "modinfo", "bpftool"}, filepath.Base(name))
+}
+
+// printsKeys reports whether a command that is shared prints private keys.
+// Requests that ask while it runs still wait for the one run; nothing of it is
+// kept once it is over.
+func printsKeys(name string, args []string) bool {
+	if i := slices.Index(args, "--"); i > 0 && filepath.Base(name) == "nsenter" && len(args) > i+1 {
+		return printsKeys(args[i+1], args[i+2:])
+	}
+	return filepath.Base(name) == "wg" && slices.ContainsFunc(args, func(a string) bool {
+		return a == "dump" || a == "private-key" || a == "preshared-keys"
+	})
 }
 
 // sharedRead reports whether a command only asks how the server is set up. It

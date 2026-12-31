@@ -66,6 +66,55 @@ func TestReadRequestsShareARun(t *testing.T) {
 	})
 }
 
+// What a tool said is not left in memory for a page nobody opens again, and
+// WireGuard's private keys are not left there at all.
+func TestAnAnswerGoesByItselfAndKeysAreNeverKept(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		share, ran := recorded(func(_ context.Context, line string) (string, error) {
+			time.Sleep(time.Second)
+			if line == "nginx -T" {
+				time.Sleep(readsKept)
+			}
+			return "wg0\tkey", nil
+		})
+		ctx := WithSharedReads(t.Context())
+		held := func() int {
+			synctest.Wait()
+			share.mu.Lock()
+			defer share.mu.Unlock()
+			return len(share.flights)
+		}
+		_, _ = share.combined(ctx, "ip", []string{"-j", "addr", "show"})
+		time.Sleep(readsKept - time.Second - time.Millisecond)
+		if n := held(); n != 1 {
+			t.Fatalf("%d answers held within their time", n)
+		}
+		time.Sleep(time.Millisecond)
+		if n := held(); n != 0 {
+			t.Fatalf("%d answers left with nobody asking", n)
+		}
+		_, _ = share.combined(ctx, "nginx", []string{"-T"})
+		if n := held(); n != 0 {
+			t.Fatalf("%d answers held that were too old when they came", n)
+		}
+
+		for _, dump := range [][]string{{"wg", "show", "all", "dump"}, {"nsenter", "--target", "7", "--net", "--", "wg", "show", "wg0", "private-key"}} {
+			var wg sync.WaitGroup
+			for range 3 {
+				wg.Go(func() {
+					if out, err := share.combined(ctx, dump[0], dump[1:]); out != "wg0\tkey" || err != nil {
+						t.Errorf("%q, %v", out, err)
+					}
+				})
+			}
+			wg.Wait()
+			if n, runs := held(), ran(strings.Join(dump, " ")); n != 0 || runs != 1 {
+				t.Fatalf("%v: %d answers held after %d runs", dump, n, runs)
+			}
+		}
+	})
+}
+
 // Whoever changes something, and every loop, asks the server itself.
 func TestOnlyReadRequestsShare(t *testing.T) {
 	share, ran := recorded(func(context.Context, string) (string, error) { return "", nil })

@@ -300,7 +300,8 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   server's own tools a question. A page asks many of its questions at once and they need the same
   commands (`ufw status`, `ip route`, `systemctl show`, `nginx -V`), so requests of one moment are answered
   from one run: it is joined while it is out and kept for three seconds from its start, shorter than any
-  page's poll. Who takes part is decided by the context, not by the caller: `shareHostReads` in
+  page's poll; then it goes by itself, asked for again or not. A command that prints private keys
+  (`printsKeys`: `wg show … dump`) is joined while it is out and never kept. Who takes part is decided by the context, not by the caller: `shareHostReads` in
   `internal/api` marks a GET (not a stream) with `WithSharedReads`, and a handler that changes something, a
   loop and a job never get a shared answer. What is shared is decided by `sharedRead`, a list of commands
   known to be plain questions; a command that measures (`ss -i`, `ip -s`, `iptables -v`) is never on it,
