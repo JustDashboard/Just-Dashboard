@@ -207,7 +207,13 @@ export function RoleTester({
         />
       </Field>
       <div className="flex items-center gap-3">
-        <Button onClick={() => void run()} disabled={!body} pending={outcome?.status === "running"}>
+        {/* Grey: the view's command is Add policy, in the strip above. */}
+        <Button
+          variant="outline"
+          onClick={() => void run()}
+          disabled={!body}
+          pending={outcome?.status === "running"}
+        >
           Run{role ? ` as ${role}` : ""}
         </Button>
         {!role && (

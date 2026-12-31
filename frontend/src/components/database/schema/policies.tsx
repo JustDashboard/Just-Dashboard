@@ -192,14 +192,10 @@ export function Policies({
           </Button>
         )}
         {security.exempt.length > 0 && (
-          <p className="flex basis-full flex-wrap items-center gap-1.5 text-hint text-muted-foreground">
-            No policy filters
-            {security.exempt.map((name) => (
-              <Tag key={name} mono>
-                {name}
-              </Tag>
-            ))}
-            : an administrator or a role that bypasses row-level security.
+          <p className="basis-full text-hint wrap-anywhere text-muted-foreground">
+            No policy filters{" "}
+            <span className="font-id text-foreground">{security.exempt.join(", ")}</span>: an
+            administrator or a role that bypasses row-level security.
           </p>
         )}
       </section>

@@ -447,7 +447,7 @@ export function TableView({
         identityClassName={
           isTable
             ? undefined
-            : "flex-wrap @max-lg/object:basis-full @max-lg/object:[&_h2]:flex-wrap @max-lg/object:[&_h2>span]:max-w-full @max-lg/object:[&_h2>span]:whitespace-normal @max-lg/object:[&_h2>span]:wrap-anywhere"
+            : "flex-wrap @max-lg/object:[&_h2]:flex-wrap @max-lg/object:[&_h2>span]:max-w-full @max-lg/object:[&_h2>span]:whitespace-normal @max-lg/object:[&_h2>span]:wrap-anywhere"
         }
         kind={
           data?.type && data.type !== "table" ? (
