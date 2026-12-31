@@ -351,7 +351,9 @@ function SessionItem({
             <From session={session} />
           </span>
           <span className="shrink-0 font-id">{session.tty}</span>
-          <span className="shrink-0">{howWords(session)}</span>
+          {/* A session with no address is named by its way in already ("this
+              dashboard"), and the way in again took the row a third line. */}
+          {session.from.trim() && <span className="shrink-0">{howWords(session)}</span>}
           <span className="numeric shrink-0">{idleWords(session)}</span>
         </span>
         {session.running && (
