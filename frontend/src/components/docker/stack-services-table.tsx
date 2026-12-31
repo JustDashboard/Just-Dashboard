@@ -353,6 +353,8 @@ function ServiceNarrowRow({
   const cpu = stat && stat.cpuReady !== false ? `${percent(stat.cpuPercent)} CPU` : undefined
   const memory = stat && bytes(stat.memUsage)
   const ports = published(reading)
+  // Down, with no figure to show: the reason has their line, whole.
+  const down = reading.state !== "running" && !cpu && !memory && ports.length === 0
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the button a keyboard opens it by
     <li
@@ -378,27 +380,35 @@ function ServiceNarrowRow({
       {/* At large type the mark and verbs share the top line. The name
           and readings then have the whole row, including on a narrow phone. */}
       <div className="col-span-2 col-start-2 mt-1.5 min-w-0 @max-3xs/services:col-span-full @max-3xs/services:mt-0 @max-3xs/services:[&>div]:flex-wrap @max-3xs/services:[&>div]:gap-y-0">
-        <ServiceState reading={reading} acting={acting} inline />
+        <ServiceState reading={reading} acting={acting} inline bare={down} />
       </div>
       {/* In the compact row every port is also in the Ports table. At
           large type wrap between readings so the units stay with their numbers. */}
-      <p
-        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-id text-hint text-muted-foreground @max-3xs/services:col-span-full @max-3xs/services:flex @max-3xs/services:flex-wrap @max-3xs/services:gap-x-2 @max-3xs/services:whitespace-normal [&>span+span]:ml-2.5 @max-3xs/services:[&>span+span]:ml-0"
-        title={
-          [cpu, memory, ...ports.map((port) => port.label)].filter(Boolean).join(" · ") || undefined
-        }
-      >
-        {cpu && <span>{cpu}</span>}
-        {memory && (
-          <span className={cn(near && "text-warning")}>
-            <span>{memory}</span>
-            {near && <span> / {bytes(limit, 0)}</span>}
-          </span>
-        )}
-        {ports.map(({ key, label }) => (
-          <span key={key}>{label}</span>
-        ))}
-      </p>
+      {down ? (
+        <StateDetail
+          reading={reading}
+          className="col-span-2 col-start-2 mt-0.5 min-h-[1lh] @max-3xs/services:col-span-full @max-3xs/services:whitespace-normal"
+        />
+      ) : (
+        <p
+          className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-id text-hint text-muted-foreground @max-3xs/services:col-span-full @max-3xs/services:flex @max-3xs/services:flex-wrap @max-3xs/services:gap-x-2 @max-3xs/services:whitespace-normal [&>span+span]:ml-2.5 @max-3xs/services:[&>span+span]:ml-0"
+          title={
+            [cpu, memory, ...ports.map((port) => port.label)].filter(Boolean).join(" · ") ||
+            undefined
+          }
+        >
+          {cpu && <span>{cpu}</span>}
+          {memory && (
+            <span className={cn(near && "text-warning")}>
+              <span>{memory}</span>
+              {near && <span> / {bytes(limit, 0)}</span>}
+            </span>
+          )}
+          {ports.map(({ key, label }) => (
+            <span key={key}>{label}</span>
+          ))}
+        </p>
+      )}
     </li>
   )
 }
@@ -413,13 +423,14 @@ function ServiceState({
   reading,
   acting,
   inline,
+  bare,
 }: {
   reading: ServiceReading
   acting?: string
   inline?: boolean
+  /** The word alone: the row says the rest on a line of its own. */
+  bare?: boolean
 }) {
-  const now = useNow(1000, reading.state === "running")
-  const detail = stateDetail(reading, now)
   const tone = bucketTone(reading.bucket)
   const changing = reading.bucket === "starting" || reading.state === "restarting"
   const status = acting ? (
@@ -442,21 +453,31 @@ function ServiceState({
       )}
     >
       {status}
-      {/* A non-breaking space keeps a row with no second line as tall as its neighbours. */}
-      <p
-        title={detail?.text}
-        className={cn(
-          "numeric max-w-full truncate text-hint",
-          detail?.tone === "danger"
-            ? "text-destructive"
-            : detail?.tone === "warning"
-              ? "text-warning"
-              : "text-muted-foreground",
-        )}
-      >
-        {detail?.text || " "}
-      </p>
+      {!bare && <StateDetail reading={reading} />}
     </div>
+  )
+}
+
+/** How long a service has been in its state, or how it went down. */
+function StateDetail({ reading, className }: { reading: ServiceReading; className?: string }) {
+  const now = useNow(1000, reading.state === "running")
+  const detail = stateDetail(reading, now)
+  return (
+    <p
+      title={detail?.text}
+      className={cn(
+        "numeric max-w-full truncate text-hint",
+        detail?.tone === "danger"
+          ? "text-destructive"
+          : detail?.tone === "warning"
+            ? "text-warning"
+            : "text-muted-foreground",
+        className,
+      )}
+    >
+      {/* A non-breaking space keeps a row with no second line as tall as its neighbours. */}
+      {detail?.text || "\u00a0"}
+    </p>
   )
 }
 
