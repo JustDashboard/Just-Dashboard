@@ -16,14 +16,11 @@ import { mockGitHubRepo } from "../tests/browser/github-repo-fixture"
 import { mockHost } from "../tests/browser/host-fixture"
 import { overrides as dnsReadings } from "../tests/browser/network-dns-fixture"
 import { mockNetwork } from "../tests/browser/network-fixture"
+import { openTraffic } from "../tests/browser/network-traffic-page-fixture"
 import { mockOverview } from "../tests/browser/overview-fixture"
 import { mockHost as mockPackages } from "../tests/browser/packages-fixture"
 import { mockPM2 } from "../tests/browser/pm2-fixture"
-import {
-  mockOverview as mockProxyOverview,
-  mockProxy,
-  mockShowcase,
-} from "../tests/browser/proxy-fixtures"
+import { mockOverview as mockProxyOverview, mockProxy } from "../tests/browser/proxy-fixtures"
 import { mockRemoteDesktop } from "../tests/browser/remote-desktop-fixture"
 import { mockIntrusion } from "../tests/browser/security-intrusion-fixture"
 import { mockLogins } from "../tests/browser/security-logins-fixture"
@@ -70,6 +67,16 @@ const proxy = (page: Page) => mockProxy(page, { included: true })
 const database = async (page: Page) => {
   await mockDatabases(page)
   await answered(page, {
+    "/databases/1/backups": { dir: "/var/backups/databases", files: [], options: {} },
+    "/databases/1/consumers": { nodes: [], edges: [], checkedAt: "2026-08-01T00:00:00Z" },
+    "/databases/1/statements": {
+      statements: [],
+      supported: true,
+      totalMs: 0,
+      sort: "total",
+      resettable: false,
+    },
+    "/databases/1/tablestats": { supported: true, schema: "", tables: [], truncated: false },
     "/databases/1/activity": {
       supported: true,
       sessions: [
@@ -82,16 +89,31 @@ const database = async (page: Page) => {
 // Without its own readings the page is handed an empty list, and draws its error page.
 const dns = (page: Page) => mockNetwork(page, [], { overrides: dnsReadings })
 const scheduled = async (page: Page) => {
-  await mockServices(page)
+  await mockHost(page)
   await answered(page, { "/systemd/timers": { available: true, timers: [] } })
 }
+
+/** The page the counts leave to and come back from, which most fixtures do not know. */
+const SESSIONS = [
+  {
+    id: "1",
+    userId: 1,
+    twoFactorPassed: true,
+    current: true,
+    ip: "198.51.100.7",
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36",
+    createdAt: "2026-08-01T00:00:00Z",
+    lastSeenAt: "2026-08-01T00:00:00Z",
+    expiresAt: "2026-09-01T00:00:00Z",
+  },
+]
 
 /** The pages `page-loads.ts` measures: every section's own, and the item pages opened most. */
 export const PAGES: Measured[] = (
   [
     ["/", mockOverview],
     ["/metrics", mockHost],
-    ["/processes", mockServices],
+    ["/processes", mockHost],
     ["/processes/services", mockServices],
     ["/processes/pm2", mockPM2],
     ["/processes/scheduled", scheduled],
@@ -135,13 +157,13 @@ export const PAGES: Measured[] = (
     ["/network/firewall", mockNetwork],
     ["/network/vpn", mockNetwork],
     ["/network/dns", dns],
-    ["/network/traffic", mockNetwork],
+    ["/network/traffic", openTraffic],
     ["/network/connections", mockNetwork],
     ["/proxy", mockProxyOverview],
     ["/proxy/sites", proxy],
     ["/proxy/certificates", proxy],
     ["/proxy/ports", proxy],
-    ["/proxy/traffic", mockShowcase],
+    ["/proxy/traffic", mockProxyOverview],
     ["/security", mockLogins],
     ["/security/ssh", mockIntrusion],
     ["/security/intrusion", mockIntrusion],
@@ -151,4 +173,10 @@ export const PAGES: Measured[] = (
     ["/system-users", mockSystemUsers],
     ["/audit", mockAudit],
   ] as [string, (page: Page) => Promise<unknown>][]
-).map(([path, mock]) => ({ path, mock: (page) => mock(page) }))
+).map(([path, mock]) => ({
+  path,
+  mock: async (page) => {
+    await mock(page)
+    await answered(page, { "/account/sessions": SESSIONS })
+  },
+}))
