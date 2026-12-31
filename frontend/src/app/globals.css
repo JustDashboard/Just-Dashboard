@@ -62,8 +62,13 @@
      that cannot. `glass.css` puts the shape on the radius utilities. */
   --corner-k: 1;
   --corner-bend: round;
-  /* How far the sidebar stands off the window. Zero runs it to the edges. */
+  /* How far the sidebar, and a panel that slides in from a side, stands off the
+     window: zero for a reader who switched "Floating sidebar" off. There the panel
+     is square, and one pixel further out, so the light edges against the window are
+     past it and only the one beside the page is left. */
   --shell-inset: 0.625rem;
+  --panel-inset: min(var(--shell-inset), calc(var(--shell-inset) * 99 - 1px));
+  --panel-corner: min(var(--radius-panel), calc(var(--shell-inset) * 99));
 
   /* Radix positions portalled menus in pixels, beyond the body's own padding. */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -539,6 +544,11 @@
     --track-sm: -0.011em;
     --track-title: -0.015em;
   }
+}
+
+/* "Floating sidebar" switched off (`components/shell/flush-sidebar.ts`). */
+:root[data-shell="flush"] {
+  --shell-inset: 0px;
 }
 
 /* `lib/themes.ts` marks an Apple device before the first paint. */
