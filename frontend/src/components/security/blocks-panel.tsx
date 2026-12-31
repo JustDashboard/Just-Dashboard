@@ -413,7 +413,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
     <TableRow className={HOLD_ROW} data-slot="blocked-row" data-value={entry.value}>
       {/* The reader's own mark leads the second line on a phone. From
           `@3xl` it stands beside the address where they fit together. */}
-      <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[28%] @5xl/blocks:w-[22%]">
+      <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[22%]">
         <span className="flex min-h-[1lh] min-w-0 flex-wrap items-center gap-x-2">
           <AddressLine value={entry.value} />
           {mine && (
@@ -427,7 +427,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           {until.text === "—" ? why : `${until.text} · ${why}`}
         </span>
       </TableCell>
-      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[20%] @5xl/blocks:w-[22%]">
+      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[30%] @5xl/blocks:w-[26%]">
         <Explain
           face="term"
           label={`Block sources for ${entry.value}`}

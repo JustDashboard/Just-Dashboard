@@ -138,17 +138,13 @@ export function LoginList({
   children: React.ReactNode
 }) {
   return (
-    <ul
-      aria-label={label}
-      data-slot="login-list"
-      className={cn("-mx-3 min-w-0 border-t border-hairline", className)}
-    >
+    <ul aria-label={label} data-slot="login-list" className={cn("min-w-0", className)}>
       {children}
     </ul>
   )
 }
 
-export const LIST_ROW = "flex min-w-0 items-center gap-3 border-b border-hairline px-3"
+export const LIST_ROW = "flex min-w-0 items-center gap-3 border-b border-hairline last:border-b-0"
 
 /** The narrow list's rows while the read is out. */
 export function WaitingItems({ rows, height }: { rows: number; height: string }) {

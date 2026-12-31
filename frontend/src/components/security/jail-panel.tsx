@@ -209,7 +209,7 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
   const watches = (
     <span
       className={cn(
-        "block truncate font-mono text-hint",
+        "block truncate font-id text-hint",
         blind || jail.error ? "text-warning" : "text-muted-foreground",
       )}
       title={watch.text}
@@ -229,7 +229,7 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
         <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden">
           <JailMark
             name={jail.name}
-            className="size-5 rounded-sm [&_img]:size-3.5 [&>svg]:size-3"
+            className="size-5 rounded-check [&_img]:size-3.5 [&>svg]:size-3"
           />
           <Link
             href={jailHref(jail.name)}
@@ -521,7 +521,7 @@ export function JailTuning({
               fallback={jail === "sshd" ? SecureConnection : Slash}
             />
             <div className="min-w-0 wrap-anywhere">
-              <span className="text-title font-medium">{jail}</span>
+              <span className="text-title font-semibold">{jail}</span>
               <p className="text-hint text-muted-foreground">fail2ban jail</p>
             </div>
           </div>
@@ -620,8 +620,8 @@ export function JailTuning({
 
           <Notice title="Applied now, and kept">
             The change goes to the running fail2ban at once and is written to a drop-in under{" "}
-            <code className="font-mono">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so
-            it survives a restart and the distribution&rsquo;s own jail.conf is left alone.
+            <code className="font-id">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so it
+            survives a restart and the distribution&rsquo;s own jail.conf is left alone.
           </Notice>
         </div>
       )}

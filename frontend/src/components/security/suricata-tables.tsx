@@ -6,7 +6,7 @@ import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { SuricataRule, SuricataSignature, SuricataView } from "@/lib/types"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Panel, PanelHeader, Well } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { Explain } from "@/components/explain"
 import { EmptyNote } from "@/components/state"
@@ -292,7 +292,7 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
           <span className="text-hint wrap-anywhere">Current rule · {rule.message}</span>
         )}
         <span className="text-hint text-muted-foreground">
-          <span className="font-mono">
+          <span className="font-id">
             sid {rule.signatureId}
             {rule.rev ? ` rev ${rule.rev}` : ""}
           </span>
@@ -300,9 +300,9 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
           {!rule.enabled && <> · disabled in its file</>}
         </span>
       </div>
-      <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-hint break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
+      <Well className="max-h-48 break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
         {rule.text}
-      </pre>
+      </Well>
       <span className="font-id text-hint wrap-anywhere text-muted-foreground select-text">
         {rule.file}:{rule.line}
       </span>

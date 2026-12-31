@@ -398,7 +398,7 @@ function RuleForm({
           {/* Long source ranges must wrap without pushing the submit button out of the dialog. */}
           <code
             className={cn(
-              "mr-auto min-w-0 rounded-md border border-hairline px-2 py-1 font-mono text-hint leading-relaxed wrap-anywhere text-muted-foreground @max-lg/overlay:basis-full",
+              "mr-auto min-w-0 rounded-lg bg-surface-sunken px-3 py-1.5 font-mono text-hint wrap-anywhere text-muted-foreground @max-lg/overlay:basis-full",
               !ready && "opacity-0",
             )}
           >

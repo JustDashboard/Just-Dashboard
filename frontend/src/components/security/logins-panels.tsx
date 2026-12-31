@@ -151,7 +151,7 @@ export function LoginsPanels() {
                 admin && compact && tab !== "failed" ? (
                   <button
                     type="button"
-                    className="ml-auto min-h-11 min-w-0 flex-1 rounded-md text-right text-hint wrap-anywhere text-muted-foreground focus-ring hover:underline"
+                    className="ml-auto min-h-11 min-w-0 flex-1 rounded-md text-right text-hint text-balance wrap-anywhere text-muted-foreground focus-ring hover:underline"
                     onClick={() => setTab("failed")}
                   >
                     <FailedSummary summary={summary} />
