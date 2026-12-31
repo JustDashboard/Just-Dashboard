@@ -107,7 +107,7 @@ export function AddressSummary({
         <ReadingLine
           href={listener?.href}
           label={listener && `${listener.label} on this server`}
-          mark={<WireHost size="sm" />}
+          mark={<WireHost size="md" />}
           name="This server"
           hint={
             peer && (

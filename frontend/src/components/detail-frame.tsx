@@ -82,3 +82,10 @@ export const READING_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:min(0.75rem,var(--pa
 export const READING = `@container/reading w-full min-w-0 px-(--focus-inset) ${PAGE_FOOT}`
 // A tool does not scroll as a whole, so it ends above a phone's tabs.
 export const WORKBENCH_PANE = `@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card ${FRAME_FOOT}`
+
+/**
+ * A tool that stands on the page in a fill of its own: one group from a tablet
+ * up, as the Logs workbench is. On a phone the one pane shown runs to both
+ * sides of the screen.
+ */
+export const WORKBENCH_GROUP = `${WORKBENCH_PANE} max-md:-mx-(--page-inset) md:mb-6 md:overflow-hidden md:rounded-group`

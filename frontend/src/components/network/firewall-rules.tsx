@@ -483,7 +483,7 @@ function PhoneRule({
               }}
               onBack={previous}
               title={historyOpen ? "Rule history" : heading}
-              bodyClassName="space-y-3 p-4"
+              bodyClassName="scroll-fade space-y-3 p-4"
               footer={
                 previous && screen ? undefined : (
                   <Button

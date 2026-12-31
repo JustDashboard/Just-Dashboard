@@ -27,14 +27,16 @@ test("enlarged text keeps the container mark separate and the selected view read
   await expect(name).toBeVisible()
   expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   const identity = page.locator("[data-slot=host-identity]")
-  // The product mark may sit inside a separate live-state wrapper.
+  // The product mark may sit inside a separate live-state wrapper. The name
+  // stands beside it, or on a line of its own under it when it is this large.
   expect(
     await identity.evaluate((el) => {
       const mark = el.firstElementChild!
       const title = mark.nextElementSibling!.getBoundingClientRect()
-      return [...mark.querySelectorAll("*")].every(
-        (node) => node.getBoundingClientRect().right <= title.left,
-      )
+      return [...mark.querySelectorAll("*")].every((node) => {
+        const box = node.getBoundingClientRect()
+        return box.right <= title.left || box.bottom <= title.top
+      })
     }),
   ).toBe(true)
   const focus = page.getByRole("button", { name: "Focus", exact: true })

@@ -1375,7 +1375,7 @@ function TestCredentialDialog({
       title={<span className="min-w-0 wrap-anywhere">Test {credential?.name ?? "credential"}</span>}
       description="Send a live check using this credential right now."
       size="sm"
-      bodyClassName="relative p-4"
+      bodyClassName="scroll-fade relative p-4"
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={busy}>
