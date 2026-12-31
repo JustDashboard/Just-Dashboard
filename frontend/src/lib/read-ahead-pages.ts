@@ -17,7 +17,10 @@ const PROXY: Read[] = ["/proxy/vhosts", "/certificates/", "/proxy/streams/", "/p
  *
  * A read may stand here only if it is cheap for the host, answered from the host itself, and not
  * one the server writes down: no audit log, no search, no scan, nothing of GitHub's, no registry
- * and no update check. A word that starts with a colon is taken from the link; `:id` is a number.
+ * and no update check. It is one the page asks with `usePoll`: a page that asks by itself (the
+ * map's arrangement, which is edited in place) does not look at what is already on its way, and
+ * the request would be sent twice. `scripts/page-loads.ts` counts those.
+ * A word that starts with a colon is taken from the link; `:id` is a number.
  * `tests/browser/instant-pages.spec.ts` opens every page listed and holds each to asking for
  * exactly these, so a line that goes out of date fails there instead of costing a request each
  * time a hand passes over a link.
@@ -26,7 +29,7 @@ export const READS: [page: string, reads: Read[]][] = [
   ["/processes/services", ["/systemd/"]],
   ["/processes/pm2", ["/pm2/"]],
   ["/processes/scheduled", ["/cron/users", "/cron/system", "/systemd/timers"]],
-  ["/map", ["/map/", "/map/layout"]],
+  ["/map", ["/map/"]],
   ["/deploy", ["/deploy/?view=fleet", "/deploy/traffic"]],
   ["/deploy/:id", PROJECT],
   ["/deploy/:id/deployments", PROJECT],

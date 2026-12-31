@@ -36,7 +36,7 @@ now kept under the hooks, by address (`lib/answers.ts`), and no page has to ask 
 | One request for one question | `lib/shared-reads.ts` | two polls that ask one address at the same moment are one request, and an answer under two seconds old serves a page that has just opened |
 | A list that comes over a socket | `hooks/use-socket.ts` (`SNAPSHOTS`) | a stream that opens by sending the whole of what it watches (the containers') has its last whole frame drawn while it opens. Never a stream of samples: a chart would take an old one for new |
 | An answer that did not change | `lib/shared-reads.ts` (`sameAsBefore`), `lib/api.ts` | a poll whose answer says letter for letter what it said a round ago hands out the same object, and draws nothing unless the component reads `lastSuccess`. An answer the server names (`ETag`) is asked for again by that name, and a 304 is that answer |
-| Asking ahead | `lib/read-ahead.ts` | what a page asks for first (`lib/read-ahead-pages.ts`) is asked when the hand rests on its link or presses it: at most 24 reads in ten seconds, and none when the account's rate limit is nearly used up |
+| Asking ahead | `lib/read-ahead.ts` | what a page asks for first (`lib/read-ahead-pages.ts`, only what it asks with `usePoll`) is asked when the hand rests on its link or presses it: at most 24 reads in ten seconds, and none when the account's rate limit is nearly used up |
 | Asking with the document | `lib/early-reads.ts` | a page that is loaded has the same reads sent by a script in `<head>`, beside the session's, instead of after it |
 | Saying so | `lib/remembered.ts`, `components/shell/remembered-notice.tsx` | a page that has stood for three seconds on something over a minute old says "Waiting for the server" and how old it is |
 
@@ -80,7 +80,9 @@ written to Web Storage or IndexedDB, and a reload starts with none.
 another, time as a skeleton) on a load, a first visit, a second and Back, against the browser specs'
 own fixtures. `bun scripts/reopened-pages.ts` opens each page twice with every answer changed in
 between and names whatever kept the old one. `bun scripts/page-draws.ts` counts what React draws
-again while a page is only looked at. All three need a built frontend (`bun run start`).
+again while a page is only looked at. All three need a built frontend (`bun run start`), and are only
+as good as the answers in `scripts/page-loads-pages.ts`: a read whose fixture fails, or answers in a
+shape its page refuses, is never remembered, and its page waits again on every visit.
 
 ## The detail, by subject
 
