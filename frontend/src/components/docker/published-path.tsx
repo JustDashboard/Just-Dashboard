@@ -200,7 +200,7 @@ function PortTrace({ id, binding }: { id: string; binding: PublishedBinding }) {
         <IdentityHeader
           label={`About port ${port}`}
           slot="published-path-identity"
-          loading={loading}
+          loading={loading && !data}
           oneLine
           mark={data?.image ? imageProduct(data.image) : undefined}
           fallback={Route}

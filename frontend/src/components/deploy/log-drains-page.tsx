@@ -309,7 +309,7 @@ export function LogDrainsPage() {
           fallback={Logs}
           loading={drains.loading && !drains.data}
           oneLine
-          state={state ? <Status tone={state.tone} label={state.label} /> : drains.loading}
+          state={state ? <Status tone={state.tone} label={state.label} /> : drains.loading && !list}
           facts={
             list ? (
               <>
