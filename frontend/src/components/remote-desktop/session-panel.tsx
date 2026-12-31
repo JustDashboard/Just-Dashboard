@@ -2,7 +2,13 @@
 
 import { useRef, useState } from "react"
 import { Clipboard, CloudUpload, Copy, Fullscreen } from "@/components/icons"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { Detail, DetailList } from "@/components/detail-list"
 import { IconAction } from "@/components/icon-action"
 import { Explain } from "@/components/explain"
@@ -99,12 +105,18 @@ export function SessionPanel({
           className="grid-cols-2 gap-2 px-4 pt-1 pb-3.5"
         >
           <ChoiceCard selected={mode === "control"} onClick={() => onMode("control")}>
-            <ProductGlyph id={osProduct(computer.os)} className="size-5" />
+            <span className="flex w-full items-center justify-between gap-2">
+              <ProductGlyph id={osProduct(computer.os)} className="size-5" />
+              {mode === "control" && <ChoiceMark />}
+            </span>
             <ChoiceCardTitle>{protocolLabel(computer.protocol, computer.os)}</ChoiceCardTitle>
             <ChoiceCardHint>No extra app</ChoiceCardHint>
           </ChoiceCard>
           <ChoiceCard selected={mode === "stream"} onClick={() => onMode("stream")}>
-            <ProductGlyph id="sunshine" className="size-5" />
+            <span className="flex w-full items-center justify-between gap-2">
+              <ProductGlyph id="sunshine" className="size-5" />
+              {mode === "stream" && <ChoiceMark />}
+            </span>
             <ChoiceCardTitle>Stream</ChoiceCardTitle>
             <ChoiceCardHint>Sunshine</ChoiceCardHint>
           </ChoiceCard>
@@ -326,7 +338,10 @@ export function StreamSections({
               onClick={() => onQuality(preset.key)}
               className="gap-0.5"
             >
-              <ChoiceCardTitle>{preset.label}</ChoiceCardTitle>
+              <span className="flex w-full items-center justify-between gap-2">
+                <ChoiceCardTitle className="min-w-0">{preset.label}</ChoiceCardTitle>
+                {preset.key === quality && <ChoiceMark />}
+              </span>
               <ChoiceCardHint className="numeric">
                 {preset.size} · {preset.fps} fps
               </ChoiceCardHint>
