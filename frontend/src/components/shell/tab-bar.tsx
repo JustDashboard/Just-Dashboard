@@ -67,61 +67,64 @@ function TabBar({ aside }: { aside: boolean }) {
           className="scroll-edge-bottom-[calc(var(--bottom-nav,0px)+0.75rem)] pointer-events-none fixed inset-x-0 bottom-0 z-pane animate-none"
         />
       )}
+      {/* The room under the bar is part of the measured box: a bar that only
+          moved with the home indicator would not say that it had. */}
       <div
         ref={setBar}
-        data-slot="tab-bar"
         className={cn(
-          "fixed inset-x-0 z-float mx-auto flex max-w-[30rem] gap-2.5 pr-[max(var(--gap),var(--safe-right))] pl-[max(var(--gap),var(--safe-left))] [--gap:min(1.25rem,20px)]",
-          short
-            ? "bottom-[max(8px,var(--safe-bottom))] h-[52px]"
-            : "bottom-[max(var(--gap),var(--safe-bottom))] h-[62px]",
-          aside && "not-focus-within:translate-y-[200%]",
+          "pointer-events-none fixed inset-x-0 bottom-0 z-float mx-auto max-w-[30rem] pr-[max(var(--gap),var(--safe-right))] pl-[max(var(--gap),var(--safe-left))] [--gap:min(1.25rem,20px)] *:pointer-events-auto",
+          short ? "pb-[max(8px,var(--safe-bottom))]" : "pb-[max(var(--gap),var(--safe-bottom))]",
+          aside && "not-focus-within:translate-y-full",
         )}
       >
-        <nav aria-label="Main" className="@container glass-bar min-w-0 flex-1 rounded-full">
-          <div
-            ref={track}
-            className="relative grid h-full [scrollbar-width:none] auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto rounded-full p-[4px] *:data-[slot=chosen-face]:glass-chosen"
-          >
-            {face}
-            {tabs.map((tab) => (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                aria-current={tab !== current ? undefined : tab.href === pathname ? "page" : "true"}
+        <div data-slot="tab-bar" className={cn("flex gap-[10px]", short ? "h-[52px]" : "h-[62px]")}>
+          <nav aria-label="Main" className="@container glass-bar min-w-0 flex-1 rounded-full">
+            <div
+              ref={track}
+              className="relative grid h-full [scrollbar-width:none] auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto rounded-full p-[4px] *:data-[slot=chosen-face]:glass-chosen"
+            >
+              {face}
+              {tabs.map((tab) => (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  aria-current={
+                    tab !== current ? undefined : tab.href === pathname ? "page" : "true"
+                  }
+                  className={stop}
+                >
+                  <tab.icon />
+                  {word(tab.label)}
+                </Link>
+              ))}
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={openMobile}
+                aria-current={current ? undefined : "true"}
+                onClick={(event) => {
+                  // The screen gives the keyboard back to what opened it, and a
+                  // tap does not focus a button in every browser.
+                  event.currentTarget.focus({ preventScroll: true })
+                  setOpenMobile(true)
+                }}
                 className={stop}
               >
-                <tab.icon />
-                {word(tab.label)}
-              </Link>
-            ))}
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={openMobile}
-              aria-current={current ? undefined : "true"}
-              onClick={(event) => {
-                // The screen gives the keyboard back to what opened it, and a
-                // tap does not focus a button in every browser.
-                event.currentTarget.focus({ preventScroll: true })
-                setOpenMobile(true)
-              }}
-              className={stop}
-            >
-              <MoreHorizontal />
-              {word("More")}
-            </button>
-          </div>
-        </nav>
-        <button
-          type="button"
-          aria-label="Search"
-          aria-haspopup="dialog"
-          onClick={(event) => palette.open(event.currentTarget)}
-          className="glass-bar flex aspect-square h-full shrink-0 items-center justify-center rounded-full focus-ring [&>svg]:size-[22px] active:[&>svg]:opacity-60"
-        >
-          <MagnifyingGlass />
-        </button>
+                <MoreHorizontal />
+                {word("More")}
+              </button>
+            </div>
+          </nav>
+          <button
+            type="button"
+            aria-label="Search"
+            aria-haspopup="dialog"
+            onClick={(event) => palette.open(event.currentTarget)}
+            className="glass-bar flex aspect-square h-full shrink-0 items-center justify-center rounded-full focus-ring [&>svg]:size-[22px] active:[&>svg]:opacity-60"
+          >
+            <MagnifyingGlass />
+          </button>
+        </div>
       </div>
     </>
   )
@@ -165,7 +168,8 @@ export function PhoneHead() {
         <ArrowLeft />
       </Link>
       <span aria-hidden className="truncate text-sm font-semibold">
-        {pageTitle(pathname)}
+        {/* A database's assistant has no row of its own to be named by. */}
+        {pageTitle(pathname.endsWith("/assistant") ? "/assistant" : pathname)}
       </span>
       <div className="flex justify-end">
         <SessionActions />
