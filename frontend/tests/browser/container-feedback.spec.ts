@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Route } from "@playwright/test"
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { mockContainerPage, N8N, RUNNER } from "./container-page-fixture"
 import { mockContainerStorage, VOLUME } from "./container-storage-fixture"
 import { choosePageView } from "./page-views"
@@ -12,15 +12,28 @@ const unavailable = (route: Route) =>
     json: { error: { code: "unavailable", message: "Read unavailable" } },
   })
 
+/**
+ * Fails every read of an address for as long as it says. Not the first request alone: a page's
+ * first reads are asked for by its document, and one of those that failed is asked again by the
+ * page before anybody is told (`lib/early-reads.ts`).
+ */
+async function failing(page: Page, address: string) {
+  const reads = { fail: true }
+  await page.route(address, (route) => (reads.fail ? unavailable(route) : route.fallback()))
+  return reads
+}
+
 test.use({ viewport: { width: 1440, height: 900 } })
 
 test("a failed first read and a failed refresh recover without losing the last identity", async ({
   page,
 }) => {
   await mockContainerPage(page)
-  await page.route(api, unavailable, { times: 1 })
+  const first = await failing(page, api)
   await page.goto(detail)
   const retry = page.getByRole("button", { name: "Try again", exact: true })
+  await expect(retry).toBeVisible()
+  first.fail = false
   await retry.click()
   const identity = page.locator("[data-slot=host-identity]")
   await expect(identity).toContainText("automations-n8n-1")
@@ -56,24 +69,28 @@ test("the event views offer a retry after a failed read and recover independentl
   page,
 }) => {
   await mockContainerPage(page)
-  const failOnce = () => page.route(events, unavailable, { times: 1 })
+  const feed = await failing(page, events)
   const retry = page.getByRole("button", { name: "Try again", exact: true })
-  await failOnce()
+  const recover = async () => {
+    await expect(retry).toBeVisible()
+    feed.fail = false
+    await retry.click()
+  }
   await page.goto(detail)
-  await retry.click()
+  await recover()
   await expect(page.getByRole("list", { name: "Recent events" })).toBeVisible()
-  await failOnce()
-  await choosePageView(page, "Usage")
+  // Each view as the first thing opened: one that is opened from another draws what that read.
+  feed.fail = true
+  await page.goto(`${detail}?tab=usage`)
   await expect(page.getByText("Unavailable", { exact: true })).toBeVisible()
-  await retry.click()
+  await recover()
   await expect(page.getByText("Unavailable", { exact: true })).toHaveCount(0)
   // The tab count reads the same endpoint before the Events pane opens.
-  await page.route(events, unavailable)
-  await choosePageView(page, "Logs")
+  feed.fail = true
+  await page.goto(`${detail}?tab=logs`)
   await page.getByRole("tab", { name: "Events" }).click()
-  await expect(retry).toBeVisible()
-  await page.unroute(events, unavailable)
-  await retry.click()
+  await recover()
+  await expect(retry).toHaveCount(0)
   await expect(page.getByText(/^[0-9]+ events$/).first()).toBeVisible()
 })
 

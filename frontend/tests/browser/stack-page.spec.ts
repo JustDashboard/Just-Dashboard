@@ -181,9 +181,14 @@ test("a failed first read can be retried and a failed refresh keeps the last sta
 }) => {
   await mockStackDetail(page)
   const api = `**/api/v1/docker/stacks/${STACK}`
-  await page.route(api, unavailable, { times: 1 })
+  // Not the first request alone: that one is the document's, and is asked again by the page before
+  // anybody is told that it failed (`lib/early-reads.ts`).
+  let failing = true
+  await page.route(api, (route) => (failing ? unavailable(route) : route.fallback()))
   await page.goto(`/docker/stacks/${STACK}`)
   const retry = page.getByRole("button", { name: "Try again", exact: true })
+  await expect(retry).toBeVisible()
+  failing = false
   await retry.click()
   const identity = page.getByRole("region", { name: `About ${STACK}` })
   await expect(identity).toBeVisible()

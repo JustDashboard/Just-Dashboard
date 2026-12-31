@@ -46,8 +46,13 @@ test("the project header is one compact row that keeps its readings apart across
     await page.goto("/deploy/7")
     const identity = page.getByRole("region", { name: "About api-production" })
     await expect(identity.getByText("acme/api", { exact: true })).toBeVisible()
-    await expect(identity.getByText("Release #2", { exact: true })).toBeVisible()
     await expect(identity.getByText("Ready", { exact: true })).toBeVisible()
+    // Beside a repository, a branch and a framework, a phone's one line has no room left for the
+    // release: a fact goes whole or not at all, and "Live release" says it further down.
+    const release = identity.getByText("Release #2", { exact: true })
+    await expect(release).toHaveCount(1)
+    if (width === 390) await expect(release).toBeHidden()
+    else await expect(release).toBeVisible()
     await expect(identity.getByText("No priority issues found", { exact: true })).toHaveCount(0)
     await expect(identity.locator('a[href="#attention"]')).toHaveCount(0)
     // Auto-deploy on is the expected answer: a phone's one line of facts leaves it to the desktop.
