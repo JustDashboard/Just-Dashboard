@@ -402,8 +402,7 @@ function RemoveStagingRow({
       }
       action={
         <Button
-          variant="outline"
-          className="text-destructive"
+          variant="danger"
           disabled={held}
           onClick={() =>
             confirm({
@@ -558,7 +557,7 @@ function ArchiveRow({ configuration }: { configuration: DeploymentEnvironmentCon
       action={
         // The dialog keeps the facts it opened with, so it waits for all of them.
         <Button
-          variant="destructive"
+          variant="danger"
           disabled={reading}
           onClick={() =>
             confirm(
@@ -814,11 +813,7 @@ function RemovalRow() {
                               </IconAction>
                             )}
                             {plan.data?.archived && (
-                              <Button
-                                size="xs"
-                                variant="destructive"
-                                onClick={() => remove(target)}
-                              >
+                              <Button size="xs" variant="danger" onClick={() => remove(target)}>
                                 <Trash /> Remove
                               </Button>
                             )}
@@ -884,7 +879,7 @@ function PurgeRow({ configuration }: { configuration: DeploymentEnvironmentConfi
       facts={facts}
       action={
         <Button
-          variant="destructive"
+          variant="danger"
           onClick={() =>
             confirm(
               purgeRequest(

@@ -342,8 +342,8 @@ export function HealthChecks({
             {!disabled && open !== undefined && (
               <Button
                 type="button"
-                variant="ghost"
-                className="mr-auto text-destructive"
+                variant="danger"
+                className="mr-auto"
                 onClick={() => remove(open)}
               >
                 <Trash className="size-3.5" />

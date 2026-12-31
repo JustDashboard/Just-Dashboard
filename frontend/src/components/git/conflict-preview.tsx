@@ -222,13 +222,7 @@ function ConflictEditor({
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-3 px-3 py-2">
         {ctx.canDestruct && (
-          <Button
-            size="xs"
-            variant="ghost"
-            className="-ml-2 text-destructive"
-            disabled={!!ctx.busy}
-            onClick={() => choose("delete")}
-          >
+          <Button size="xs" variant="danger" disabled={!!ctx.busy} onClick={() => choose("delete")}>
             Delete file
           </Button>
         )}

@@ -870,12 +870,10 @@ function VerbRow({ verb, pending }: { verb: Verb; pending?: string }) {
       </div>
       <Button
         size="xs"
-        variant="outline"
+        variant={
+          verb.key === "stop" || verb.key === "mask" || verb.key === "freeze" ? "danger" : "outline"
+        }
         disabled={Boolean(pending)}
-        className={cn(
-          (verb.key === "stop" || verb.key === "mask" || verb.key === "freeze") &&
-            "text-destructive",
-        )}
         onClick={verb.run}
       >
         {verb.label.split(" ")[0]}

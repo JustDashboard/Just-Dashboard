@@ -1338,14 +1338,32 @@ test("a row's verb at rest and a tab's count are still text: 4.5:1", async ({ pa
   const verb = page.getByText("Sign out", { exact: true }).first()
   await expect(verb).toBeVisible()
   await risen(page)
-  // At rest, with the pointer nowhere near the row: the red verb drawn at 55%
-  // measured 2.3:1.
+  const colour = (words: Locator) => words.evaluate((node) => getComputedStyle(node).color)
+  // At rest, with the pointer nowhere near the row: red words on a grey button
+  // are not dimmed with the row, which would leave faint words on a filled face.
   await page.mouse.move(0, 0)
-  await expectReadable(verb, "a row's verb at rest")
-  // On the row it is the verb's own colour again.
-  const resting = await verb.evaluate((node) => getComputedStyle(node).color)
+  await expectReadable(verb, "a row's red verb at rest")
+  const red = await colour(verb)
   await verb.hover()
-  await expect.poll(() => verb.evaluate((node) => getComputedStyle(node).color)).not.toBe(resting)
+  await page.waitForTimeout(300)
+  expect(await colour(verb)).toBe(red)
+
+  // A verb with no face of its own is faint until the pointer is on its row,
+  // and faint is still text: drawn at 55%, a red one measured 2.3:1.
+  await page.evaluate(() => {
+    const row = document.createElement("div")
+    row.className = "group"
+    row.innerHTML =
+      '<span class="row-dim"><button id="jd-verb-probe" data-variant="ghost" class="text-foreground">Edit</button></span>'
+    document.querySelector('[data-slot="page"]')!.append(row)
+  })
+  const quiet = page.locator("#jd-verb-probe")
+  await quiet.scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
+  await expectReadable(quiet, "a row's verb at rest")
+  const resting = await colour(quiet)
+  await quiet.hover()
+  await expect.poll(() => colour(quiet)).not.toBe(resting)
 
   // The count in an unselected chip: 60% of the muted ink was 3.4:1 at 10px.
   await page.evaluate(() => {

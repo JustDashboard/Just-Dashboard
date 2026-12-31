@@ -181,7 +181,7 @@ export function CleanupPanel({
           </span>
           <Button
             size="sm"
-            variant={destroys ? "destructive" : "outline"}
+            variant={destroys ? "danger" : "outline"}
             className="ml-auto"
             disabled={busy || chosen.length === 0}
             onClick={run}

@@ -349,7 +349,7 @@ export function LimitModal({
           limit &&
           writable &&
           can("destructive") && (
-            <Button size="sm" variant="outline" onClick={remove} disabled={busy}>
+            <Button size="sm" variant="danger" onClick={remove} disabled={busy}>
               Remove
             </Button>
           )

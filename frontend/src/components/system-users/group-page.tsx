@@ -454,8 +454,7 @@ function GroupViews({
                       <Button
                         type="button"
                         size="sm"
-                        variant="outline"
-                        className="text-destructive"
+                        variant="danger"
                         disabled={!editable}
                         onClick={remove}
                       >
