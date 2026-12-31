@@ -402,7 +402,8 @@ export function FormSection({
         data-slot={slot}
         className={cn(
           "w-full max-w-3xl min-w-0 scroll-mt-6 space-y-4",
-          grouped ? "py-6 first:pt-0 last:pb-0" : [GROUP, "p-5"],
+          // The inset grows with the text, but never past what a narrow phone can spare.
+          grouped ? "py-6 first:pt-0 last:pb-0" : [GROUP, "p-[min(1.25rem,6vw)]"],
           className,
         )}
       >

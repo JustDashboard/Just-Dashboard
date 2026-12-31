@@ -256,6 +256,8 @@ export function StickyFlowFooter({ className, ...props }: React.ComponentPropsWi
         // The glass keeps its light where the bar is even when a caller takes the bar out of its
         // pinned place: containment stands in for the position the light is placed by.
         "max-xl:not-data-inline:sticky max-xl:not-data-inline:bottom-[calc(var(--flow-edge)+0.5rem)] max-xl:not-data-inline:z-sticky max-xl:not-data-inline:m-2 max-xl:not-data-inline:contain-layout",
+        // Even above and below what it holds, and no taller than that: it covers the choices.
+        "max-xl:not-data-inline:[--foot-y:0.625rem]",
         className,
       )}
       {...props}
@@ -337,7 +339,7 @@ export function FlowActions({
     <div
       data-slot="flow-actions"
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 px-5 pt-2 pb-4 in-data-[slot=sticky-flow-footer]:py-3",
+        "flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-2 px-5 pt-[var(--foot-y,0.5rem)] pb-[var(--foot-y,1rem)]",
         className,
       )}
     >

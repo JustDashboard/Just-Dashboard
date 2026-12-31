@@ -300,7 +300,8 @@ test.describe("picking sources on a touch phone", () => {
       .poll(async () => {
         const box = (await panel(page).boundingBox())!
         const actions = (await foot(page).boundingBox())!
-        return Math.abs(box.y + box.height - (actions.y + actions.height))
+        // The bar comes to rest as far from the group's foot as from its sides.
+        return Math.abs(box.y + box.height - (actions.y + actions.height) - (actions.x - box.x))
       })
       .toBeLessThanOrEqual(2)
     await next(page).tap()
