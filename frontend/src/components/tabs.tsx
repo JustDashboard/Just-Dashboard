@@ -117,9 +117,10 @@ const HEIGHT = { md: "h-10", sm: "h-9", lg: "h-11" } as const
 
 // A horizontal scroller would clip a hit-area outside the button. Let these
 // strips grow, while standalone controls still fit their own toolbars.
-// Honour a pane with a fixed height rather than scroll its tabs vertically.
+// Honour a pane with a fixed height rather than scroll its tabs vertically;
+// the choices may fill the track's 2px of padding on both sides as well.
 const STRIP_TARGET =
-  "-my-0.5 first-of-type:-ml-0.5 last-of-type:-mr-0.5 pointer-coarse:h-11 pointer-coarse:max-h-full pointer-coarse:min-w-11"
+  "-my-0.5 first-of-type:-ml-0.5 last-of-type:-mr-0.5 pointer-coarse:h-11 pointer-coarse:max-h-[calc(100%+0.25rem)] pointer-coarse:min-w-11"
 
 // A strip fills the bar it stands in, so its track is painted 2px short of it
 // and never touches the bar's lines. The choices reach back over that gap, and
