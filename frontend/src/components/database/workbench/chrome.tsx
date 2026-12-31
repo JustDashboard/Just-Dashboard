@@ -234,7 +234,8 @@ function FrameHead({
             engine={engine}
             size="sm"
             className={cn(
-              "@max-2xs:row-start-2 @max-2xs:justify-self-center",
+              // On the narrowest phones the name needs this room more.
+              "@max-2xs:row-start-2 @max-2xs:justify-self-center @2xs:@max-sm:hidden",
               compact && "@max-md/short-db:hidden @md:@max-3xl:hidden",
             )}
           />

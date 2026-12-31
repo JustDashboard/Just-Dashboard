@@ -694,7 +694,7 @@ export function TableWorkbench({
       prefix={schema || undefined}
       name={table}
       kind={kind !== "table" ? <Tag>{word}</Tag> : undefined}
-      identityClassName="@max-stack/object:max-w-[calc(100%-13.5rem)] @max-xl/short-db:py-0"
+      identityClassName="@max-stack/object:max-w-max @max-stack/object:flex-[1_1_7rem] @max-xl/short-db:py-0"
       views={
         !missing && (
           <ViewTabList
