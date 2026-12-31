@@ -32,7 +32,6 @@ The window, a group on it, a well in a group, a field, and what floats where it 
 | `--track` | `oklch(1 0 0 / 0.08)` | `bg-track` |  |
 | `--field` | `oklch(0.2452 0.0075 285.83)`; phone `oklch(0.2939 0.0036 286.18)` | `bg-field` | #202024 |
 | `--control` | `oklch(0.283 0.0091 285.81)` | `bg-control` | #29292e |
-| `--panel-ground` | `var(--background)` |  |  |
 
 ### Inks
 
@@ -363,6 +362,7 @@ The product's own steps, each with its line height. A phone retunes body, title 
 | `--text-body` | `0.875rem` / `1.25rem`; phone `0.9375rem` | `text-body` | 14px, 15 on a phone: the product's default |
 | `--text-sm` | `0.9375rem` / `1.25rem`; phone `1rem` / `1.3125rem` | `text-sm` | 15px, 16 on a phone: an option's title |
 | `--text-title` | `1.0625rem` / `1.375rem`; phone `1.25rem` / `1.5625rem` | `text-title` | 17px, 20 on a phone: a section's head, a dialog's |
+| `--text-name` | `1.375rem` / `1.75rem` | `text-name` | 22px: a page's name too long for a phone at 28 |
 | `--text-page` | `1.625rem` / `2rem`; phone `1.75rem` / `2.125rem` | `text-page` | 26px, 28 on a phone: the page's name |
 
 ### Fonts
@@ -378,13 +378,19 @@ The interface face; `id`, the same face for a name a machine gave; `mono` for co
 
 ### Tracking
 
-Letter spacing, every step relative to the normal one. Rules: [`type.md`](type.md).
+Letter spacing. `--track-*` is what each size brings with it, nothing on an Apple device; a step below is relative to the body's. Rules: [`type.md`](type.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
-| `--tracking-normal` | `-0.006em` | `tracking-normal` |  |
-| `--tracking-tighter` | `calc(var(--tracking-normal) - 0.05em)` | `tracking-tighter` |  |
-| `--tracking-tight` | `calc(var(--tracking-normal) - 0.025em)` | `tracking-tight` |  |
+| `--track-micro` | `0em` | `text-micro--letter-spacing` |  |
+| `--track-hint` | `-0.003em`; phone `-0.003em` | `text-hint--letter-spacing`, `text-xs--letter-spacing` |  |
+| `--track-body` | `-0.006em`; phone `-0.009em` | `text-body--letter-spacing` |  |
+| `--track-sm` | `-0.009em`; phone `-0.011em` | `text-sm--letter-spacing` |  |
+| `--track-title` | `-0.013em`; phone `-0.015em` | `text-title--letter-spacing` |  |
+| `--track-page` | `-0.016em` | `text-name--letter-spacing`, `text-page--letter-spacing` |  |
+| `--tracking-normal` | `var(--track-body)` | `tracking-normal` |  |
+| `--tracking-tight` | `initial` | `tracking-tight` |  |
+| `--tracking-tighter` | `initial` | `tracking-tighter` |  |
 | `--tracking-wide` | `calc(var(--tracking-normal) + 0.025em)` | `tracking-wide` |  |
 | `--tracking-wider` | `calc(var(--tracking-normal) + 0.05em)` | `tracking-wider` |  |
 | `--tracking-widest` | `calc(var(--tracking-normal) + 0.1em)` | `tracking-widest` |  |
@@ -396,15 +402,19 @@ One radius per level, outer to inner; an inner corner is the outer one less the 
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
-| `--radius` | `0.75rem` | `rounded-lg` |  |
-| `--radius-group` | `1.25rem`; phone `1.625rem` | `rounded-xl` |  |
+| `--radius` | `0.75rem` |  |  |
+| `--radius-group` | `1.25rem`; phone `1.625rem` |  |  |
+| `--corner-k` | `1` |  |  |
+| `--corner-bend` | `round` |  |  |
 | `--radius-xs` | `2px` | `rounded-xs` |  |
 | `--radius-check` | `0.375rem` | `rounded-check` |  |
 | `--radius-sm` | `0.5rem` | `rounded-sm` |  |
 | `--radius-md` | `0.625rem` | `rounded-md` |  |
-| `--radius-choice` | `1rem` | `rounded-choice` |  |
-| `--radius-tile-md` | `0.75rem` | `rounded-tile-md` |  |
-| `--radius-tile-lg` | `0.875rem` | `rounded-tile-lg` |  |
+| `--radius-lg` | `calc(var(--radius) * var(--corner-k))` | `rounded-lg` |  |
+| `--radius-xl` | `calc(var(--radius-group) * var(--corner-k))` | `rounded-xl` |  |
+| `--radius-choice` | `calc(1rem * var(--corner-k))` | `rounded-choice` |  |
+| `--radius-tile-md` | `calc(0.75rem * var(--corner-k))` | `rounded-tile-md` |  |
+| `--radius-tile-lg` | `calc(0.875rem * var(--corner-k))` | `rounded-tile-lg` |  |
 | `--radius-menu` | `1.25rem` | `rounded-menu` |  |
 | `--radius-panel` | `1.375rem` | `rounded-panel` |  |
 
@@ -502,7 +512,7 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 
 ## Classes
 
-The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `checkerboard`, `glass-ground`, `glass-panel`, `glass-bar`, `glass-menu`, `glass-sheet`, `glass-chosen`, `glass-hover`, `command-face`, `scroll-edge-top-*`, `scroll-edge-bottom-*`, `concentric-*`, `rounded-concentric`, `rounded-group`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
+The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `row-line`, `checkerboard`, `glass-ground`, `glass-panel`, `glass-bar`, `glass-menu`, `glass-sheet`, `glass-chosen`, `glass-hover`, `command-face`, `scroll-edge-top-*`, `scroll-edge-bottom-*`, `concentric-*`, `rounded-concentric`, `rounded-lg`, `rounded-xl`, `rounded-group`, `rounded-choice`, `rounded-tile-md`, `rounded-tile-lg`, `rounded-t-lg`, `rounded-r-lg`, `rounded-b-lg`, `rounded-l-lg`, `rounded-t-xl`, `rounded-r-xl`, `rounded-b-xl`, `rounded-l-xl`, `rounded-full`, `rounded-md`, `rounded-sm`, `rounded-inherit`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
 Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.map-swatch`, `.agent-streaming`, `.agent-attention`.

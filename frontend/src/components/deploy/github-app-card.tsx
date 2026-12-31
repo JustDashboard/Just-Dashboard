@@ -171,7 +171,7 @@ export function AccountFace({ account, className }: { account: string; className
         login={account}
         provider="github"
         size="sm"
-        className="size-full rounded-[inherit]"
+        className="size-full rounded-inherit"
       />
     </span>
   )
