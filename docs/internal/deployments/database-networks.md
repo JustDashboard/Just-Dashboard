@@ -188,7 +188,7 @@ The five-second tick asks Docker only when something can have changed
 (`deployment_database_network_look.go`, `docker_quiet.go`): the event stream reported anything since the
 last pass, a join or leave included (`dockerx.EventLog.Changes`), what the pass reads of the store
 differs (`bindingState`: bindings, networks, poolers, connections, environment kinds and database
-dependencies), the last pass failed thirty seconds ago or more, five minutes have gone by, or the
+dependencies), the last pass failed, five minutes have gone by, or the
 stream is not connected. Otherwise it only writes that the bindings still hold, every fifteen seconds. A
 pass that is due looks first: every binding is checked against one listing of the containers, by the
 functions that repair one, which answer `errOutOfPlace` where they would change something. Only a

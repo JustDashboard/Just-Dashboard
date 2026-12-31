@@ -245,3 +245,35 @@ func TestTheDatabaseNetworkLoopLeavesAQuietDockerAlone(t *testing.T) {
 		t.Fatalf("a changed connection was looked at with %d listings, want 1", lists)
 	}
 }
+
+// What made a pass fail need not be an event of Docker's when it is over: a
+// name that is free again, a daemon that answers again.
+func TestAFailedDatabaseNetworkPassIsMadeAgainAtTheNextTick(t *testing.T) {
+	s, daemon, networks := databaseNetworkFixture(t)
+	quiet := networks.quiet()
+	quiet.changes = func() (uint64, bool) { return 1, true }
+	passes := safego.NewPasses(s.Log, "test")
+	status := func() (status string) {
+		t.Helper()
+		if err := s.Store.DB.QueryRow(`SELECT status FROM deploy_database_bindings`).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return status
+	}
+	daemon.squatter = true
+	daemon.joined["squatter"] = []string{"db-1.jd.internal"}
+	networks.pass(t.Context(), quiet, passes)
+	if got := status(); got != "unavailable" {
+		t.Fatalf("status %q", got)
+	}
+	daemon.squatter = false
+	networks.pass(t.Context(), quiet, passes)
+	if got := status(); got != "connected" {
+		t.Fatalf("a tick later: %q", got)
+	}
+	daemon.reset()
+	networks.pass(t.Context(), quiet, passes)
+	if lists, _, _ := daemon.counted(); lists != 0 {
+		t.Fatalf("a pass that worked was made again with %d listings", lists)
+	}
+}

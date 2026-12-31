@@ -645,6 +645,13 @@ func (o *deploymentDatabaseNetworks) attachApplications(ctx context.Context, net
 	return nil
 }
 
+// quiet lets the loop skip a pass nothing calls for. One that failed is made
+// again at the next tick, as it was when every tick made one: an application
+// may be waiting for its database.
+func (o *deploymentDatabaseNetworks) quiet() *dockerQuiet {
+	return o.server.dockerQuiet(5*time.Minute, 0)
+}
+
 func (o *deploymentDatabaseNetworks) Start(ctx context.Context) {
 	if o == nil || o.cancel != nil {
 		return
@@ -658,7 +665,7 @@ func (o *deploymentDatabaseNetworks) Start(ctx context.Context) {
 		passes := safego.NewPasses(o.server.Log, "database network reconciler")
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
-		quiet := o.server.dockerQuiet(5*time.Minute, 30*time.Second)
+		quiet := o.quiet()
 		for {
 			o.pass(ctx, quiet, passes)
 			select {
