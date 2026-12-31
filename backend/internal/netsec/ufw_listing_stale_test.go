@@ -60,7 +60,7 @@ esac
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	old := listings
 	listings = &ufwListings{state: func(ctx context.Context, run commandRunner) string {
-		files := ufwFilesState(func(path string) string { return filepath.Join(root, path) })
+		files := ufwFilesState(root)
 		chains, ok := ufwChains(ctx, run)
 		if !ok {
 			if ctx.Err() == nil {

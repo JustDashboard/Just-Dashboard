@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -184,7 +183,7 @@ var ufwChain = regexp.MustCompile(`(?m)^:(ufw6?-user-(?:input|output|forward)) `
 // ufwState names what a listing is worked out from, or "" where it cannot be
 // told.
 func ufwState(ctx context.Context, run commandRunner) string {
-	files := ufwFilesState(hostexec.HostPath)
+	files := ufwFilesState(hostexec.HostRoot())
 	if files == "" {
 		return ""
 	}
@@ -227,37 +226,34 @@ func ufwChains(ctx context.Context, run commandRunner) (string, bool) {
 	return b.String(), true
 }
 
-// ufwFilesState is the names, numbers, sizes and times of ufw's files. ufw
-// writes a rules file whole and renames it into place, so every rule it takes
-// moves it.
-func ufwFilesState(at func(string) string) string {
+// ufwFilesState is the names, numbers, sizes, times and modes of ufw's files,
+// or "" where they cannot be looked at. ufw writes a rules file whole and
+// renames it into place, so every rule it takes moves it.
+func ufwFilesState(root string) string {
 	var b strings.Builder
 	found := false
-	note := func(path string) os.FileInfo {
-		info, err := os.Stat(at(path))
-		if err != nil {
-			fmt.Fprintf(&b, "%s -\n", path)
-			return nil
-		}
-		var inode uint64
-		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-			inode = stat.Ino
-		}
-		fmt.Fprintf(&b, "%s %d %d %d\n", path, inode, info.Size(), info.ModTime().UnixNano())
-		return info
-	}
 	for _, path := range ufwFiles {
-		info := note(path)
-		if info == nil || !info.IsDir() {
+		mark, err := hostexec.Mark(root, path)
+		if err != nil {
+			return ""
+		}
+		fmt.Fprintf(&b, "%s %s\n", path, mark)
+		if !mark.IsDir() {
 			continue
 		}
-		entries, err := os.ReadDir(at(path))
+		entries, _, err := hostexec.Marks(root, path)
 		if err != nil {
 			return ""
 		}
 		for _, entry := range entries {
 			found = true
-			note(filepath.Join(path, entry.Name()))
+			// Followed: a rules file may be kept elsewhere.
+			if entry.IsLink() {
+				if entry.FileMark, err = hostexec.Mark(root, filepath.Join(path, entry.Name)); err != nil {
+					return ""
+				}
+			}
+			fmt.Fprintf(&b, "%s/%s %s\n", path, entry.Name, entry.FileMark)
 		}
 	}
 	if !found {

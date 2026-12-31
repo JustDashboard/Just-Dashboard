@@ -3,9 +3,7 @@ package procs
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -467,20 +465,17 @@ var cronSpools = []string{"/var/spool/cron/crontabs", "/var/spool/cron/tabs", "/
 // spooled is the names that have a file in a spool, and whether any spool could
 // be read. It only says whom to ask: what a crontab holds is still read
 // through crontab(1).
-func spooled(at func(string) string) (map[string]bool, bool) {
+func spooled(root string) (map[string]bool, bool) {
 	names, known := map[string]bool{}, false
 	for _, dir := range cronSpools {
-		entries, err := os.ReadDir(at(dir))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
+		entries, there, err := hostexec.Marks(root, dir)
 		if err != nil {
 			// One that is closed to this account may hold anybody's.
 			return nil, false
 		}
-		known = true
+		known = known || there
 		for _, e := range entries {
-			names[e.Name()] = true
+			names[e.Name] = true
 		}
 	}
 	return names, known
@@ -497,7 +492,7 @@ func (c *Cron) ListCrontabUsers(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	names, known := spooled(hostexec.HostPath)
+	names, known := spooled(hostexec.HostRoot())
 	return c.crontabUsers(ctx, string(raw), names, known)
 }
 

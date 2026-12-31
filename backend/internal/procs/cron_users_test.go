@@ -21,7 +21,7 @@ func TestOnlyAnAccountWithASpoolFileIsAskedForItsCrontab(t *testing.T) {
 
 	root := t.TempDir()
 	at := func(path string) string { return filepath.Join(root, path) }
-	if _, known := spooled(at); known {
+	if _, known := spooled(root); known {
 		t.Fatal("a server without a spool has one")
 	}
 	if err := os.MkdirAll(at("/var/spool/cron/crontabs"), 0o755); err != nil {
@@ -32,7 +32,7 @@ func TestOnlyAnAccountWithASpoolFileIsAskedForItsCrontab(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	names, known := spooled(at)
+	names, known := spooled(root)
 	users, err := c.crontabUsers(t.Context(), passwd, names, known)
 	if err != nil || !slices.Equal(users, []string{"alex"}) || !slices.Equal(asked, []string{"alex", "sam"}) {
 		t.Fatalf("users %v, asked %v, %v", users, asked, err)
@@ -42,7 +42,7 @@ func TestOnlyAnAccountWithASpoolFileIsAskedForItsCrontab(t *testing.T) {
 	if err := os.WriteFile(at("/var/spool/cron/tabs"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if names, known := spooled(at); known || names != nil {
+	if names, known := spooled(root); known || names != nil {
 		t.Fatalf("a closed spool answered %v", names)
 	}
 
@@ -50,5 +50,26 @@ func TestOnlyAnAccountWithASpoolFileIsAskedForItsCrontab(t *testing.T) {
 	users, err = c.crontabUsers(t.Context(), passwd, nil, false)
 	if err != nil || !slices.Equal(users, []string{"alex"}) || len(asked) != 4 {
 		t.Fatalf("without a spool: users %v, asked %v, %v", users, asked, err)
+	}
+}
+
+// A spool kept on another disk is a link written from the host's root, which
+// leads nowhere from this container. Taken for a missing one, it hid every
+// personal crontab.
+func TestASpoolBehindALinkIsTheHosts(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"/data/cron/crontabs", "/var/spool"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "/data/cron/crontabs/alex"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/data/cron", filepath.Join(root, "/var/spool/cron")); err != nil {
+		t.Fatal(err)
+	}
+	if names, known := spooled(root); !known || !names["alex"] {
+		t.Fatalf("known %t, %v", known, names)
 	}
 }

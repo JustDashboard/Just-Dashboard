@@ -3,10 +3,7 @@ package updates
 import (
 	"fmt"
 	"hash/maphash"
-	"io/fs"
-	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -43,37 +40,34 @@ var aptStatePaths = []string{
 	"/etc/apt/apt.conf", "/etc/apt/apt.conf.d",
 }
 
-func (aptManager) State() string { return aptState(hostexec.HostPath) }
+func (aptManager) State() string { return aptState(hostexec.HostRoot()) }
 
-func aptState(at func(string) string) string {
+func aptState(root string) string {
 	var h maphash.Hash
 	h.SetSeed(stateSeed)
-	note := func(path string, info fs.FileInfo, err error) {
-		if err != nil {
-			fmt.Fprintf(&h, "%s -\n", path)
-			return
-		}
-		var inode uint64
-		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-			inode = stat.Ino
-		}
-		fmt.Fprintf(&h, "%s %d %d %d %v\n", path, inode, info.Size(), info.ModTime().UnixNano(), info.Mode())
-	}
 	for _, path := range aptStatePaths {
-		info, err := os.Stat(at(path))
-		if path == "/var/lib/dpkg/status" && err != nil {
-			// Without the database nothing below says anything.
+		mark, err := hostexec.Mark(root, path)
+		// What cannot be looked at may have changed, and without the database
+		// nothing below says anything.
+		if err != nil || path == "/var/lib/dpkg/status" && !mark.There() {
 			return ""
 		}
-		note(path, info, err)
-		if err != nil || !info.IsDir() {
+		fmt.Fprintf(&h, "%s %s\n", path, mark)
+		if !mark.IsDir() {
 			continue
 		}
-		entries, _ := os.ReadDir(at(path))
+		entries, _, err := hostexec.Marks(root, path)
+		if err != nil {
+			return ""
+		}
 		for _, entry := range entries {
 			// Followed: a sources file may be a link to one kept elsewhere.
-			info, err := os.Stat(at(filepath.Join(path, entry.Name())))
-			note(filepath.Join(path, entry.Name()), info, err)
+			if entry.IsLink() {
+				if entry.FileMark, err = hostexec.Mark(root, filepath.Join(path, entry.Name)); err != nil {
+					return ""
+				}
+			}
+			fmt.Fprintf(&h, "%s %s\n", entry.Name, entry.FileMark)
 		}
 	}
 	return fmt.Sprintf("%016x", h.Sum64())

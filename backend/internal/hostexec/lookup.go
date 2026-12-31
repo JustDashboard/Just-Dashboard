@@ -61,7 +61,7 @@ func lookIn(root, path, name string) (found, known bool) {
 	}
 	defer unix.Close(at)
 	for _, candidate := range candidates {
-		fd, err := openIn(at, candidate)
+		fd, err := openIn(at, candidate, unix.O_PATH)
 		switch err {
 		case nil:
 		case unix.ENOENT, unix.ENOTDIR, unix.ELOOP:
@@ -110,7 +110,7 @@ func existsIn(root, path string) (exists, known bool) {
 		return false, false
 	}
 	defer unix.Close(at)
-	fd, err := openIn(at, path)
+	fd, err := openIn(at, path, unix.O_PATH)
 	switch err {
 	case nil:
 		unix.Close(fd)
@@ -121,8 +121,19 @@ func existsIn(root, path string) (exists, known bool) {
 	return false, false
 }
 
-func openIn(at int, path string) (int, error) {
-	return unix.Openat2(at, strings.TrimPrefix(path, "/"), &unix.OpenHow{
-		Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS,
-	})
+func openIn(at int, path string, flags uint64) (fd int, err error) {
+	path = strings.TrimPrefix(path, "/")
+	if path == "" {
+		path = "."
+	}
+	for range 4 {
+		fd, err = unix.Openat2(at, path, &unix.OpenHow{
+			Flags: flags | unix.O_CLOEXEC, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS,
+		})
+		// The kernel declines to resolve across a rename under way.
+		if err != unix.EAGAIN {
+			break
+		}
+	}
+	return fd, err
 }

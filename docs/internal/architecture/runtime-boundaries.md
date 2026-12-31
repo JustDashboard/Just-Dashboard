@@ -327,6 +327,12 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   stays a plain sequence and finds each run under way. It does nothing outside a read request, for a
   command `sharedRead` does not know, or for a tool the host does not have, so a change still asks one
   thing at a time. `netx/ahead.go` and `aheadOfSSHD` are where to add a question a reading has gained.
+- **An answer kept while the host's files are unchanged looks at them with `Mark` and `Marks`**
+  (`marks.go`, under `HostRoot()`): ufw's listings, apt's, the unit files' states and the accounts with a
+  personal crontab. Opened by `HostPath`, a link that starts at the root (`/var/spool/cron -> /data/cron`)
+  is resolved in this container and reads as a file that is not there, unchanged for ever. These resolve
+  it as the host does, and what cannot be looked at, on a kernel without `openat2` for one, is an error:
+  the reader then knows nothing and asks the tool itself.
 - `ExistsOnHost` and `Available` look on the host through `/proc/1/root` with `openat2`, without starting
   a process.
 - `AsOwner(cmd)` drops to the UID/GID owning `cmd.Dir`, so a `git pull` does not leave root-owned files.

@@ -6,10 +6,7 @@ import (
 	"fmt"
 	"hash/maphash"
 	"maps"
-	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -81,7 +78,7 @@ func (s *Systemd) readUnitFiles(ctx context.Context, out *unitFilesRun, gen uint
 	out.states = map[string]string{}
 	out.err = safego.Try(nil, "unit file states", func() error {
 		folders := s.unitFolders(ctx)
-		state := unitFilesState(folders, hostexec.HostPath)
+		state := unitFilesState(folders, hostexec.HostRoot())
 		s.state.mu.Lock()
 		age := time.Since(s.state.filesAt)
 		stands := s.state.files != nil && state == s.state.filesState &&
@@ -181,30 +178,23 @@ var unitFilesSeed = maphash.MakeSeed()
 // unitFilesState names what is in systemd's folders: every entry with its
 // number, size, time and mode. Enabling a unit adds a link to one of the
 // .wants folders, which moves that folder's own time; masking one makes it a
-// link itself. "" is not known.
-func unitFilesState(folders []string, at func(string) string) string {
+// link itself. "" is not known, which one folder that cannot be read is enough
+// for.
+func unitFilesState(folders []string, root string) string {
 	var h maphash.Hash
 	h.SetSeed(unitFilesSeed)
 	read := 0
 	for _, folder := range folders {
-		entries, err := os.ReadDir(at(folder))
+		entries, there, err := hostexec.Marks(root, folder)
 		if err != nil {
-			fmt.Fprintf(&h, "%s -\n", folder)
-			continue
+			return ""
 		}
-		read++
-		fmt.Fprintf(&h, "%s\n", folder)
+		fmt.Fprintf(&h, "%s %t\n", folder, there)
+		if there {
+			read++
+		}
 		for _, entry := range entries {
-			info, err := os.Lstat(at(filepath.Join(folder, entry.Name())))
-			if err != nil {
-				fmt.Fprintf(&h, "%s -\n", entry.Name())
-				continue
-			}
-			var inode uint64
-			if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-				inode = stat.Ino
-			}
-			fmt.Fprintf(&h, "%s %d %d %d %v\n", entry.Name(), inode, info.Size(), info.ModTime().UnixNano(), info.Mode())
+			fmt.Fprintf(&h, "%s %s\n", entry.Name, entry.FileMark)
 		}
 	}
 	if read == 0 {

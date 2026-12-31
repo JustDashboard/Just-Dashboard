@@ -54,7 +54,7 @@ func TestAPageIsGivenTheListingUntilUFWsStateMoves(t *testing.T) {
 func TestUFWsFilesMoveItsState(t *testing.T) {
 	root := t.TempDir()
 	at := func(path string) string { return filepath.Join(root, path) }
-	if got := ufwFilesState(at); got != "" {
+	if got := ufwFilesState(root); got != "" {
 		t.Fatalf("a server without ufw has state %q", got)
 	}
 	if err := os.MkdirAll(at("/etc/ufw"), 0o755); err != nil {
@@ -67,12 +67,12 @@ func TestUFWsFilesMoveItsState(t *testing.T) {
 		}
 	}
 	write("/etc/ufw/user.rules", "a")
-	before := ufwFilesState(at)
-	if before == "" || ufwFilesState(at) != before {
+	before := ufwFilesState(root)
+	if before == "" || ufwFilesState(root) != before {
 		t.Fatal("unchanged files moved")
 	}
 	write("/etc/ufw/user.rules", "ab")
-	if after := ufwFilesState(at); after == before {
+	if after := ufwFilesState(root); after == before {
 		t.Fatal("a new rule did not move the state")
 	}
 }
@@ -82,5 +82,31 @@ func TestUFWsChainsAreFoundInASave(t *testing.T) {
 	found := ufwChain.FindAllStringSubmatch(saved, -1)
 	if len(found) != 2 || found[0][1] != "ufw-user-input" || found[1][1] != "ufw-user-output" {
 		t.Fatalf("%v", found)
+	}
+}
+
+// Rules kept elsewhere behind a link that is written from the host's root move
+// the state as well: a listing under one that stood still would be wrong.
+func TestUFWsFilesAreFollowedAsTheHostDoes(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"/etc", "/srv/ufw", "/srv/rules"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{"/etc/ufw": "/srv/ufw", "/srv/ufw/user.rules": "/srv/rules/user.rules"} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	states := map[string]bool{}
+	for _, rules := range []string{"a", "ab"} {
+		if err := os.WriteFile(filepath.Join(root, "/srv/rules/user.rules"), []byte(rules), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		states[ufwFilesState(root)] = true
+	}
+	if len(states) != 2 || states[""] {
+		t.Fatalf("%v", states)
 	}
 }

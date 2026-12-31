@@ -77,14 +77,14 @@ func TestAptStateMovesWithWhatDecidesAnUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := aptState(at); got != "" {
+	if got := aptState(root); got != "" {
 		t.Fatalf("a server without dpkg has state %q", got)
 	}
 	write("/var/lib/dpkg/status", "Package: a\n")
 	write("/var/lib/apt/lists/archive_Packages", "one")
 	write("/etc/apt/sources.list.d/archive.sources", "Enabled: yes\n")
-	last := aptState(at)
-	if last == "" || aptState(at) != last {
+	last := aptState(root)
+	if last == "" || aptState(root) != last {
 		t.Fatalf("the state of an unchanged server moved: %q", last)
 	}
 	for _, change := range []struct {
@@ -103,9 +103,51 @@ func TestAptStateMovesWithWhatDecidesAnUpgrade(t *testing.T) {
 		{"a hold by apt-mark auto", func() { write("/var/lib/apt/extended_states", "Auto-Installed: 1\n") }},
 	} {
 		change.do()
-		now := aptState(at)
+		now := aptState(root)
 		if now == last {
 			t.Errorf("%s did not move the state", change.what)
+		}
+		last = now
+	}
+}
+
+// A sources file may be a link to one kept elsewhere, written from the host's
+// root: an edit there decides an upgrade like any other.
+func TestAptStateFollowsALinkAsTheHostDoes(t *testing.T) {
+	root := t.TempDir()
+	write := func(path, content string) {
+		t.Helper()
+		path = filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("/var/lib/dpkg/status", "Package: a\n")
+	write("/etc/apt/apt.conf", "")
+	write("/srv/apt/mirror.sources", "Enabled: yes\n")
+	write("/srv/apt/lists/archive_Packages", "one")
+	for _, dir := range []string{"/etc/apt/sources.list.d", "/var/lib/apt"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{"/etc/apt/sources.list.d/mirror.sources": "/srv/apt/mirror.sources", "/var/lib/apt/lists": "/srv/apt/lists"} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := aptState(root)
+	for what, do := range map[string]func(){
+		"a source edited behind its link": func() { write("/srv/apt/mirror.sources", "Enabled: no\n") },
+		"an index fetched behind a link":  func() { write("/srv/apt/lists/archive_Packages", "one, two") },
+	} {
+		do()
+		now := aptState(root)
+		if now == "" || now == last {
+			t.Errorf("%s: %q after %q", what, now, last)
 		}
 		last = now
 	}

@@ -230,3 +230,30 @@ func TestAReadingOfUnitFilesAChangeOvertookIsNotKept(t *testing.T) {
 		t.Fatalf("asked after it: %v", states)
 	}
 }
+
+// The folders are the host's, a link among them read from its root, and one
+// that cannot be read leaves nothing known: what changed may be in there.
+func TestUnitFoldersAreLookedAtWhereTheHostHasThem(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"/etc/systemd/system", "/srv/units", "/run"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("/srv/units", filepath.Join(root, "/run/units")); err != nil {
+		t.Fatal(err)
+	}
+	folders := []string{"/etc/systemd/system", "/run/units", "/usr/local/lib/systemd/system"}
+	before := unitFilesState(folders, root)
+	if before == "" || unitFilesState(folders, root) != before {
+		t.Fatalf("unchanged: %q", before)
+	}
+	put(t, filepath.Join(root, "/srv/units/a.service"))
+	if after := unitFilesState(folders, root); after == "" || after == before {
+		t.Fatalf("a unit put behind the link: %q", after)
+	}
+	put(t, filepath.Join(root, "/run/closed"))
+	if state := unitFilesState(append(folders, "/run/closed"), root); state != "" {
+		t.Fatalf("with a folder that cannot be read: %q", state)
+	}
+}
