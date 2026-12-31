@@ -7,7 +7,7 @@ import {
   DetailHead,
   READING,
   READING_SCROLL,
-  WORKBENCH_PANE,
+  WORKBENCH_GROUP,
 } from "@/components/detail-frame"
 import { useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
@@ -174,7 +174,7 @@ function MachineDetail({ provider, id }: { provider: string; id: string }) {
                 hidden={tab !== "console"}
                 // The form that opens a session is a reading, on the page's own ground.
                 className={cn(
-                  WORKBENCH_PANE,
+                  WORKBENCH_GROUP,
                   "has-data-[slot=console-setup]:bg-transparent",
                   tab !== "console" && "hidden",
                 )}

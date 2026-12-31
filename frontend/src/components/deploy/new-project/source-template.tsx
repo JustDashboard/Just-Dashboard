@@ -436,7 +436,7 @@ export function SourceTemplate({
           {/* Padded by the cards' own lit edge, which would otherwise run
               under the scrollbar, and pulled back out so the cards still start
               where the search field does. */}
-          <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+          <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:scroll-fade-foot">
             {catalogue.data && showYours && (yoursMatched.length > 0 || !needle) && (
               <section aria-label="Your templates">
                 {yoursMatched.length > 0 ? (

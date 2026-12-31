@@ -160,7 +160,7 @@ export function SidePanel({
             <div className="min-w-0 flex-1">
               <SheetTitle
                 ref={heading}
-                tabIndex={initialFocus === "heading" ? -1 : undefined}
+                tabIndex={-1}
                 className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight outline-none"
               >
                 {title}
@@ -178,7 +178,7 @@ export function SidePanel({
         <div
           ref={body}
           tabIndex={initialFocus === "body" ? -1 : undefined}
-          className={cn(OVERLAY_BODY, bodyClassName ?? "p-4")}
+          className={cn(OVERLAY_BODY, bodyClassName ?? "scroll-fade p-4")}
         >
           <FooterSlot.Provider value={{ node: slot }}>{children}</FooterSlot.Provider>
         </div>
