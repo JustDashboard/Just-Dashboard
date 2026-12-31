@@ -22,7 +22,7 @@ type Refusal struct {
 	// Output is the last of what the login wrote, which is where su, PAM and a
 	// shell say why.
 	Output string    `json:"output,omitempty"`
-	At     time.Time `json:"at"`
+	At     time.Time `json:"at,omitzero"`
 }
 
 const (
