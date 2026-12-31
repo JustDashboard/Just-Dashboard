@@ -495,8 +495,9 @@ function DayChart({
                 // A label wider than its column starts on the column's left:
                 // the last two ran past the chart, on a phone off the screen.
                 i >= columns.length - 2 && "@max-3xl:justify-self-end",
-                // At double text size the last tick needs the room on its left.
-                i > 0 && i < 6 && "@max-3xs:invisible",
+                // At double text size the last tick needs the room on its left,
+                // and six hours are narrower than the two times at their ends.
+                i > 0 && (i < 6 || col.hour % 12 !== 0) && "@max-3xs:invisible",
                 i === 0
                   ? "@max-3xs:justify-self-start"
                   : i >= columns.length - 3
