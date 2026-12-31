@@ -538,7 +538,7 @@ export function Disclosure({
               // section's head it was one, and a chevron at the far end of a
               // wide row is not enough to say "press me". So it is what it
               // is, a wide button.
-              "rounded-lg border border-transparent bg-control px-3 py-2 text-title font-semibold hover:bg-control-hover active:bg-control-active sm:pointer-fine:min-h-10",
+              "rounded-lg border border-transparent bg-control px-3 py-2 text-sm font-semibold hover:bg-control-hover active:bg-control-active sm:pointer-fine:min-h-10",
         )}
       >
         {/* A quiet fold is a peek, not a section, so its marker leads: at the

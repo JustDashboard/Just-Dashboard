@@ -432,6 +432,7 @@ export function Inspector({
         <MoveBar
           name={qualified && focused.schema ? `${focused.schema}.${focused.name}` : focused.name}
           onMove={onMove}
+          docked
           className="px-3 py-2"
         />
       )}
