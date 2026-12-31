@@ -163,7 +163,7 @@ export function NativeProfileEditor({
   }
 
   return (
-    <div className="py-8 first:pt-0 last:pb-0">
+    <div className="min-w-0">
       <SettingSection
         title={
           <span className="inline-flex items-center gap-2">

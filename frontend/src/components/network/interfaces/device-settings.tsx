@@ -149,11 +149,7 @@ export function DeviceSettings({
               onChanged={onChanged}
             />
           )}
-          {link.role !== "loopback" && (
-            <div className="py-8 last:pb-0">
-              <DeviceDriver detail={detail} />
-            </div>
-          )}
+          {link.role !== "loopback" && <DeviceDriver detail={detail} />}
         </FormSections>
       </div>
       {dialog}

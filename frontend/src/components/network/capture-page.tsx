@@ -101,7 +101,7 @@ function CaptureMain({ id }: { id: string }) {
             <IdentityHeader
               loading
               fallback={Crosshair}
-              state={<Bone className="w-24 text-body" />}
+              state={<Bone className="w-24 text-xs" />}
               command
               menu={false}
             />
@@ -200,7 +200,7 @@ function CaptureIdentity({
           />
         }
         title={<span className="truncate">{run.name}</span>}
-        state={<Status {...reading} className="text-body" />}
+        state={<Status {...reading} />}
         facts={
           <>
             <Fact mono className="text-foreground">

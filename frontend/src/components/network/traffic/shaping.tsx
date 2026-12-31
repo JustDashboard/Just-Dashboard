@@ -262,10 +262,10 @@ function QueueCard({
     >
       {/* A phone has no room for the columns beside the name: they are the
           card's second line there, on every card alike. */}
-      <span className="flex min-w-0 items-center gap-4 sm:hidden">
+      <span className="flex min-w-0 items-center gap-3 sm:hidden">
         {upload}
         {download}
-        <Status tone={state.tone} label={state.label} className="ml-auto min-w-0 truncate" />
+        <Status tone={state.tone} label={state.label} truncate className="ml-auto" />
       </span>
     </ChoiceRow>
   )
