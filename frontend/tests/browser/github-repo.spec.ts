@@ -2482,6 +2482,8 @@ test.describe("Pull requests and Issues", () => {
 
     // No ↗ and no new tab: GitHub is a word in the ⋯, in the same tab.
     const pane = page.locator("[data-slot=github-detail-pane]")
+    // One thing is blue: Merge. The page's own Open is grey over a view with a command.
+    await expect(page.locator("main .command-face:visible")).toHaveText(["Merge"])
     await expect(pane.locator("a[target=_blank]")).toHaveCount(0)
     await pane.getByRole("button", { name: "More for #42" }).click()
     const github = page.getByRole("menuitem", { name: "Open on GitHub" })

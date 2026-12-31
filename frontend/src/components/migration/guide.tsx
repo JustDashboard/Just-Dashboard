@@ -334,7 +334,7 @@ function ServiceFacts({ target, discovery }: { target: Target; discovery: Discov
   const web = webBindings(discovery.found)
   return (
     <div className="space-y-2 wrap-anywhere">
-      <h3 className="font-id font-semibold">{target.name}</h3>
+      <h3 className="text-body font-semibold">{target.name}</h3>
       <p className="text-muted-foreground">
         {groups[target.kind]} · {target.detail}
       </p>
