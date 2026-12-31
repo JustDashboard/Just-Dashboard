@@ -173,7 +173,6 @@ export function RepoActionsWorkbench() {
         ]}
         active={shown}
         onPick={setShown}
-        className="px-0"
       />
       {dispatching && (
         <ActionsDispatchDialog

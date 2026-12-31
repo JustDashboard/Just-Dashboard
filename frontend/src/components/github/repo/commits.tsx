@@ -108,7 +108,6 @@ export function RepoCommitsWorkbench({ showPane }: { showPane: (pane: Stop) => v
         ]}
         active={shown}
         onPick={showPane}
-        className="px-0"
       />
     </>
   )

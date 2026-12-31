@@ -87,6 +87,7 @@ import {
 } from "@/components/github/home/model"
 import { AccessList, ProfileDetails } from "@/components/github/home/profile"
 import { REPO_CARD_GRID, RepoCard, RepoCardSkeleton } from "@/components/github/home/repo-card"
+import { cn } from "@/lib/utils"
 
 const STATES: { key: GitHubListState; label: string }[] = [
   { key: "all", label: "All" },
@@ -486,15 +487,13 @@ export function GitHubListPage() {
     />
   )
 
-  const connectHelp = (
+  const connectHelp = (centred?: boolean) => (
     <ConnectHelp
+      centred={centred}
       origin={origin}
       setup={setup.data}
       admin={admin}
-      onCode={() => {
-        setHelpOpen(false)
-        setDeviceOpen(true)
-      }}
+      onCode={() => (setHelpOpen(false), setDeviceOpen(true))}
       onAdded={setup.refresh}
     />
   )
@@ -547,7 +546,7 @@ export function GitHubListPage() {
               Connect GitHub
             </Button>
           ) : (
-            <div className="w-full max-w-lg text-left">{connectHelp}</div>
+            <div className="w-full max-w-lg">{connectHelp(true)}</div>
           )
         }
       />
@@ -691,7 +690,7 @@ export function GitHubListPage() {
           }}
         />
         <Modal open={helpOpen} onOpenChange={setHelpOpen} title="Connect GitHub" size="md">
-          {connectHelp}
+          {connectHelp()}
         </Modal>
         {current && active && (
           <CreateRepositoryDialog
@@ -814,12 +813,15 @@ export function GitHubListSkeleton() {
  * dashboard it was added.
  */
 function ConnectHelp({
+  centred,
   origin,
   setup,
   admin,
   onCode,
   onAdded,
 }: {
+  /** On the page it stands under a centred title; in its dialog it reads from the left. */
+  centred?: boolean
   origin: string
   setup?: GitHubSetup
   admin: boolean
@@ -841,7 +843,7 @@ function ConnectHelp({
     }
   }
   return (
-    <div data-slot="github-connect-help" className="space-y-3">
+    <div data-slot="github-connect-help" className={cn("space-y-3", centred && "text-center")}>
       <p className="text-body">
         GitHub only sends a sign-in back to the addresses registered on the App, and{" "}
         <span className="font-id wrap-anywhere">{origin}</span> is not one of them.
@@ -853,12 +855,17 @@ function ConnectHelp({
         >
           {registeredUrls.map((url) => (
             <li key={url} className="wrap-anywhere">
-              {url}
+              {url} is registered
             </li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4",
+          centred && "justify-center",
+        )}
+      >
         <Button size="sm" onClick={onCode}>
           <GitHubMark className="size-4" />
           Sign in with a code
