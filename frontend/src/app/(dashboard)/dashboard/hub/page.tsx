@@ -157,8 +157,8 @@ export default function HubLinkPage() {
   }
 
   const admin = status.admin
-  const linked = status.state === "linked"
-  const pending = status.state === "pending"
+  const linked = status.enabled && status.state === "linked"
+  const pending = status.enabled && status.state === "pending"
   const link = linked ? admin?.link : undefined
   const request = pending ? admin?.request : undefined
   const url = status.hubUrl ?? request?.hubUrl
@@ -235,11 +235,10 @@ export default function HubLinkPage() {
       <Stale form="strip" error={hub.error} subject="Hub status" onRetry={retry} />
 
       {!status.enabled ? (
-        <Notice icon={Slash} title="Connecting to a hub is turned off">
-          <code className="font-mono">JD_HUB_LINK=false</code> is set in this server&apos;s{" "}
-          <code className="font-mono">.env</code>, so it never contacts a hub, and a link it had
-          stays stored and idle. Remove it, or set it to <code className="font-mono">true</code>,
-          and restart the dashboard to connect this server to Just Hub.
+        <Notice icon={Slash} title="This server won’t contact a hub. Any stored link stays idle.">
+          Remove <code className="font-mono">JD_HUB_LINK=false</code> from{" "}
+          <code className="font-mono">.env</code> or set it to{" "}
+          <code className="font-mono">true</code>, then restart the dashboard.
         </Notice>
       ) : (
         <>

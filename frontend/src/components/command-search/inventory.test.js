@@ -1,5 +1,6 @@
 import { expect, test, spyOn } from "bun:test"
 import { INVENTORY_SOURCES } from "./inventory"
+import { searchItems } from "./model"
 
 test("live search projects explicit metadata and encodes identities without indexing payload secrets", async () => {
   const secret = "must-never-enter-search"
@@ -60,6 +61,22 @@ test("live search projects explicit metadata and encodes identities without inde
         content: secret,
       },
     ],
+    "/vms": {
+      providers: [{ id: "proxmox", name: "Proxmox VE", setupUrl: secret }],
+      machines: [
+        {
+          id: "104",
+          provider: "proxmox",
+          name: "build-node",
+          state: "running",
+          addresses: ["10.31.0.8", `https://example.test/?token=${secret}`],
+          note: secret,
+          ssh: [secret],
+          snapshots: [{ name: secret }],
+          href: `https://example.test/${secret}`,
+        },
+      ],
+    },
     "/git/": {
       available: true,
       repos: [
@@ -118,14 +135,17 @@ test("live search projects explicit metadata and encodes identities without inde
     const results = await Promise.all(
       INVENTORY_SOURCES.map((source) => source.read(new AbortController().signal)),
     )
-    expect(results.flat()).toHaveLength(10)
+    const items = results.flat()
+    expect(items).toHaveLength(11)
     expect(JSON.stringify(results)).not.toContain(secret)
-    expect(results[0][0].detail).toBe("shop.test")
-    expect(results[1][0].href).toBe("/proxy/sites/a%20%26%20b")
-    expect(results[3][0].href).toBe("/docker/containers/a%2Fb")
-    expect(results[5][0].href).toBe("/git?repo=%2Fsrv%2Fa%20%26%20b")
-    expect(results[7][0].href).toBe("/processes/pm2/shop")
-    expect(results[9][0].href).toBe("/excalidraw/6")
+    const byKind = Object.fromEntries(items.map((item) => [item.kind, item]))
+    expect(byKind.project.detail).toBe("shop.test")
+    expect(byKind.site.href).toBe("/proxy/sites/a%20%26%20b")
+    expect(byKind.container.href).toBe("/docker/containers/a%2Fb")
+    expect(byKind.vm.href).toBe("/vms/proxmox/104")
+    expect(byKind.repo.href).toBe("/git?repo=%2Fsrv%2Fa%20%26%20b")
+    expect(byKind.app.href).toBe("/processes/pm2/shop")
+    expect(byKind.board.href).toBe("/excalidraw/6")
     for (const call of calls) {
       expect(call.options.method).toBe("GET")
       expect(call.options.credentials).toBe("include")
@@ -159,6 +179,7 @@ test("resources name what they are wired to by exact values and say the rest as 
       },
     ],
     "/docker/stacks/": [{ name: "shop", workingDir: "/srv/shop", declared: ["db"], summary: "Up" }],
+    "/vms": { providers: [], machines: [] },
     "/git/": { available: true, repos: [{ name: "shop", path: "/srv/shop", branch: "main" }] },
     "/systemd/": { available: false, units: [] },
     "/pm2/": { processes: [] },
@@ -208,6 +229,48 @@ test("resources name what they are wired to by exact values and say the rest as 
       Schedule: "Manual",
       Covers: "/srv/shop/",
     })
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test("only local guests are searchable by name, provider and every IP address", async () => {
+  const guest = { id: "demo", name: "Builder", provider: "incus", state: "running" }
+  const inventory = {
+    providers: [
+      { id: "incus", name: "Incus" },
+      { id: "libvirt", name: "Libvirt / KVM" },
+      { id: "aws", name: "AWS EC2", cloud: true },
+      { id: "standalone", name: "Hypervisor processes", observations: true },
+    ],
+    machines: [
+      { ...guest, project: "tools", addresses: ["10.1.0.7", "fd01::8"] },
+      { ...guest, provider: "libvirt", state: "stopped" },
+      { ...guest, provider: "aws" },
+      { ...guest, id: "cloud", cloud: true },
+      { ...guest, provider: "standalone" },
+      { ...guest, provider: "unknown" },
+      { ...guest, id: ".." },
+      { ...guest, id: "https://example.test" },
+    ],
+  }
+  const fetch = spyOn(globalThis, "fetch").mockResolvedValue(Response.json(inventory))
+  try {
+    const source = INVENTORY_SOURCES.find((s) => s.kind === "vm")
+    const items = await source.read(new AbortController().signal)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0][0]).toBe("/api/v1/vms?local=1")
+    expect(items.map((item) => item.id)).toEqual(["vm:incus/demo", "vm:libvirt/demo"])
+    const matches = (query) => searchItems(items, query).items.map((item) => item.href)
+    expect(matches("vm: builder")).toEqual(["/vms/incus/demo", "/vms/libvirt/demo"])
+    expect(matches("vms: kvm")).toEqual(["/vms/libvirt/demo"])
+    expect(matches("vm: incus 10.1.0.7")).toEqual(["/vms/incus/demo"])
+    expect(matches("fd01::8")[0]).toBe("/vms/incus/demo")
+    expect(items[0].facts).toEqual([
+      { label: "Provider", value: "Incus" },
+      { label: "Project", value: "tools", mono: true },
+      { label: "Addresses", value: "10.1.0.7\nfd01::8", mono: true },
+    ])
   } finally {
     fetch.mockRestore()
   }

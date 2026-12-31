@@ -15,8 +15,8 @@ import {
 
 /**
  * A password the dashboard makes or the reader types: shown or hidden, made
- * again, copied. One box with its controls inside it, so the buttons sit on
- * the line of the value they act on rather than on the label's.
+ * again, copied. The buttons share the input's border. A second row keeps
+ * the whole field available for typing when the three actions barely fit.
  *
  * It lived in the databases' Access page and was borrowed from there by the
  * system users' forms, while the proxy's login dialog and the found-server
@@ -56,7 +56,13 @@ export function SecretField({
 }) {
   const [shown, setShown] = useState(initiallyShown)
   return (
-    <Field label={label} htmlFor={id} hint={hint} error={error}>
+    <Field
+      label={label}
+      htmlFor={id}
+      hint={hint}
+      error={error}
+      className="@container/input-actions"
+    >
       <InputGroup>
         <InputGroupInput
           id={id}

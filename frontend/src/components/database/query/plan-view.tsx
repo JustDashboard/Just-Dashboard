@@ -6,7 +6,7 @@ import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { Segments } from "@/components/segments"
 import { Well } from "@/components/panel"
-import { EmptyState } from "@/components/state"
+import { EmptyState, Notice } from "@/components/state"
 import { Sweep } from "@/components/loading"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -199,22 +199,15 @@ export function PlanView({
   } else if (explained.refused || explained.error) {
     body = (
       <div className="min-h-0 flex-1 overflow-auto p-3">
-        <div
-          role="alert"
-          className={cn(
-            "space-y-1.5 rounded-lg border p-3",
-            explained.refused
-              ? "border-rule-warning bg-wash-warning"
-              : "border-rule-danger bg-wash-danger",
-          )}
+        <Notice
+          live="alert"
+          tone={explained.refused ? "warning" : "danger"}
+          title={explained.refused ? "No plan was asked for" : "The engine would not explain this"}
         >
-          <p className="text-body font-medium">
-            {explained.refused ? "No plan was asked for" : "The engine would not explain this"}
-          </p>
-          <p className="font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
+          <p className="font-mono break-words whitespace-pre-wrap">
             {explained.refused ?? explained.error}
           </p>
-        </div>
+        </Notice>
       </div>
     )
   } else if (plan && form === "tree") {

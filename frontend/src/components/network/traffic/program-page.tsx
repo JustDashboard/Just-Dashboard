@@ -10,6 +10,8 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Code } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
+import { NETWORK_ROW } from "@/components/network/reading-layout"
+import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
@@ -28,7 +30,7 @@ import {
 
 import { programId, trafficHref } from "./address"
 import { spanFromParams } from "./span"
-import { FactGroups, FactRowHeld } from "./facts"
+import { facts } from "@/components/fact-line"
 import { DetailPage } from "@/components/detail-page"
 
 const num = (value: number) => value.toLocaleString()
@@ -37,7 +39,7 @@ const num = (value: number) => value.toLocaleString()
  * One loaded eBPF program, as a place of its own and read-only like the
  * inventory: what bpftool says of it, every place it is attached — devices,
  * cgroups and bpf links — the maps it holds and, where the kernel keeps run
- * statistics, what one run costs on average. The dashboard's own observer is
+ * statistics, how long one run takes on average. The dashboard's own observer is
  * named as such.
  *
  * The program type belongs to the list. Carry it back in the address so
@@ -123,34 +125,26 @@ function ProgramHeader({
           }
           facts={
             d ? (
-              <FactGroups
-                groups={[
-                  [
-                    <span key="type">
-                      <span className="font-mono">{d.type}</span>
-                    </span>,
-                    <span key="id" className="numeric">
-                      ID {d.id}
-                    </span>,
-                  ],
-                  [
-                    <span key="loaded">
-                      {d.loadedAt ? `loaded ${relativeTime(d.loadedAt)}` : "load time unknown"}
-                    </span>,
-                    d.owners && d.owners.length > 0 && (
-                      <span key="owners">held by {d.owners.join(", ")}</span>
-                    ),
-                    d.observer && <Tag key="observer">this dashboard&rsquo;s observer</Tag>,
-                  ],
-                ]}
-              />
+              facts([
+                <span key="type">
+                  <span className="font-mono">{d.type}</span>
+                </span>,
+                <span key="id" className="numeric">
+                  ID {d.id}
+                </span>,
+
+                <span key="loaded">
+                  {d.loadedAt ? `loaded ${relativeTime(d.loadedAt)}` : "load time unknown"}
+                </span>,
+                d.owners && d.owners.length > 0 && (
+                  <span key="owners">held by {d.owners.join(", ")}</span>
+                ),
+                d.observer && <Tag key="observer">this dashboard&rsquo;s observer</Tag>,
+              ])
             ) : missing ? (
               <span>The kernel no longer lists it</span>
             ) : (
-              <>
-                <TextShimmer>Reading the program…</TextShimmer>
-                <FactRowHeld />
-              </>
+              <TextShimmer>Reading the program…</TextShimmer>
             )
           }
         />
@@ -200,19 +194,31 @@ function ProgramBody({
           {d.errors.join("; ")}
         </Notice>
       )}
-      <DetailList aria-label={`Program ${id} in the kernel`} className="max-w-2xl">
+      <DetailList aria-label={`Program ${id} in the kernel`} className="max-w-2xl" stackOnNarrow>
         <Detail label="Code" className="numeric font-mono">
           {num(d.bytesXlated)} B{d.jited ? `, ${num(d.bytesJited)} B native` : ", interpreted"}
           {d.verifiedInsns ? ` · ${num(d.verifiedInsns)} instructions verified` : ""}
         </Detail>
-        <Detail label="Cost a run" className="numeric font-mono">
-          {d.avgRunNs !== undefined ? (
-            `${num(d.avgRunNs)} ns over ${num(d.runCount ?? 0)} runs`
-          ) : (
-            <span className="font-sans text-muted-foreground">
-              not counted: the kernel times programs only with kernel.bpf_stats_enabled, which costs
-              a little on every run
+        <Detail
+          label={
+            <span className="inline-flex items-center gap-1">
+              Time per run
+              <Explain label="How the kernel times eBPF programs">
+                The kernel records run times when <code>kernel.bpf_stats_enabled</code> is on.
+                Timing adds a little overhead to every run. The average needs at least one timed
+                run.
+              </Explain>
             </span>
+          }
+          className="numeric font-mono"
+        >
+          {d.avgRunNs !== undefined &&
+          d.avgRunNs > 0 &&
+          d.runCount !== undefined &&
+          d.runCount > 0 ? (
+            `${num(d.avgRunNs)} ns over ${plural(d.runCount, "run")}`
+          ) : (
+            <span className="font-sans text-muted-foreground">Timing unavailable</span>
           )}
         </Detail>
         <Detail label="Locked memory" className="numeric font-mono">
@@ -245,9 +251,10 @@ function ProgramBody({
           {places === 0 ? (
             <EmptyNote>Loaded and attached nowhere bpftool can see.</EmptyNote>
           ) : (
-            <RowList>
+            <RowList className="@container/rows">
               {d.devices.map((a) => (
                 <Row
+                  className={NETWORK_ROW}
                   key={`dev-${a.device}-${a.kind}`}
                   title={<span className="font-mono">{a.device}</span>}
                   subtitle={a.mode ? `${a.mode} mode` : "network device"}
@@ -256,14 +263,20 @@ function ProgramBody({
               ))}
               {d.cgroups.map((c) => (
                 <Row
+                  className={NETWORK_ROW}
                   key={`cg-${c.cgroup}-${c.attachType}`}
-                  title={<span className="font-mono break-all">{c.cgroup}</span>}
+                  title={
+                    <span className="font-mono break-all @max-3xs/rows:whitespace-normal">
+                      {c.cgroup}
+                    </span>
+                  }
                   subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}
                   trailing={<Tag>{c.attachType}</Tag>}
                 />
               ))}
               {d.links.map((l) => (
                 <Row
+                  className={NETWORK_ROW}
                   key={`link-${l.id}`}
                   title={<span className="font-mono">link {l.id}</span>}
                   subtitle={[

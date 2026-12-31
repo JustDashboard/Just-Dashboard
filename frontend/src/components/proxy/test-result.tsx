@@ -247,7 +247,7 @@ function TestPanel({
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      width="lg"
+      size="lg"
       title={
         <>
           <ProductLogo id={engineProduct(status)} size="sm" />
@@ -286,7 +286,7 @@ function TestPanel({
           <LoadingRows rows={3} />
         </div>
       ) : error ? (
-        <ErrorState error={error} onRetry={onTest} />
+        <ErrorState error={error} />
       ) : (
         result && (
           <TestResult

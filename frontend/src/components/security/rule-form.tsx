@@ -15,15 +15,7 @@ import { Notice } from "@/components/state"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select"
 import {
   Command,
   CommandEmpty,
@@ -435,27 +427,22 @@ function RuleForm({
         <FormSection title="Traffic policy">
           <FieldRow>
             <Field label="Action" htmlFor="rule-action">
-              <Select value={action} onValueChange={setAction}>
-                <SelectTrigger id="rule-action" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="allow">Allow</SelectItem>
-                  <SelectItem value="limit">Allow with rate limit</SelectItem>
-                  <SelectItem value="deny">Deny silently</SelectItem>
-                  <SelectItem value="reject">Reject with a response</SelectItem>
-                </SelectContent>
+              <Select value={action} onValueChange={setAction} id="rule-action" className="w-full">
+                <SelectItem value="allow">Allow</SelectItem>
+                <SelectItem value="limit">Allow with rate limit</SelectItem>
+                <SelectItem value="deny">Deny silently</SelectItem>
+                <SelectItem value="reject">Reject with a response</SelectItem>
               </Select>
             </Field>
             <Field label="Direction" htmlFor="rule-direction">
-              <Select value={direction} onValueChange={setDirection}>
-                <SelectTrigger id="rule-direction" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="in">Inbound</SelectItem>
-                  <SelectItem value="out">Outbound</SelectItem>
-                </SelectContent>
+              <Select
+                value={direction}
+                onValueChange={setDirection}
+                id="rule-direction"
+                className="w-full"
+              >
+                <SelectItem value="in">Inbound</SelectItem>
+                <SelectItem value="out">Outbound</SelectItem>
               </Select>
             </Field>
           </FieldRow>
@@ -476,29 +463,30 @@ function RuleForm({
             </TabsList>
             <TabsContent value="service" className="space-y-4 pt-3">
               <Field label="Service" htmlFor="rule-service" hint={chosen?.detail}>
-                <Select value={preset} onValueChange={applyPreset}>
-                  <SelectTrigger id="rule-service" className="w-full">
-                    <SelectValue placeholder="Choose a service, or enter a port" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[false, true].map((danger) => (
-                      <SelectGroup key={String(danger)}>
-                        <SelectLabel>
-                          {danger ? "Keep off the internet" : "Common services"}
-                        </SelectLabel>
-                        {services.data
-                          ?.filter((service) => Boolean(service.danger) === danger)
-                          .map((service) => (
-                            <SelectItem key={service.key} value={service.key}>
-                              {portProduct(Number(service.port)) && (
-                                <ProductGlyph id={portProduct(Number(service.port))!} />
-                              )}
-                              {service.name} · {service.port}/{service.protocol}
-                            </SelectItem>
-                          ))}
-                      </SelectGroup>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={preset}
+                  onValueChange={applyPreset}
+                  id="rule-service"
+                  className="w-full"
+                  placeholder="Choose a service, or enter a port"
+                >
+                  {[false, true].map((danger) => (
+                    <SelectGroup key={String(danger)}>
+                      <SelectLabel>
+                        {danger ? "Keep off the internet" : "Common services"}
+                      </SelectLabel>
+                      {services.data
+                        ?.filter((service) => Boolean(service.danger) === danger)
+                        .map((service) => (
+                          <SelectItem key={service.key} value={service.key}>
+                            {portProduct(Number(service.port)) && (
+                              <ProductGlyph id={portProduct(Number(service.port))!} />
+                            )}
+                            {service.name} · {service.port}/{service.protocol}
+                          </SelectItem>
+                        ))}
+                    </SelectGroup>
+                  ))}
                 </Select>
               </Field>
               <FieldRow>
@@ -519,14 +507,14 @@ function RuleForm({
                   />
                 </Field>
                 <Field label="Protocol" htmlFor="rule-protocol">
-                  <Select value={protocol} onValueChange={setProtocol}>
-                    <SelectTrigger id="rule-protocol" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="tcp">TCP</SelectItem>
-                      <SelectItem value="udp">UDP</SelectItem>
-                    </SelectContent>
+                  <Select
+                    value={protocol}
+                    onValueChange={setProtocol}
+                    id="rule-protocol"
+                    className="w-full"
+                  >
+                    <SelectItem value="tcp">TCP</SelectItem>
+                    <SelectItem value="udp">UDP</SelectItem>
                   </Select>
                 </Field>
               </FieldRow>

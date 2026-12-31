@@ -1,10 +1,8 @@
 "use client"
 
 import { useEffect } from "react"
-import { RotateClockwise } from "@/components/icons"
 import { Page, PageContext } from "@/components/page"
-import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
-import { Button } from "@/components/ui/button"
+import { RenderFailure } from "@/components/standalone-state"
 
 /**
  * The blast radius of a render error.
@@ -40,29 +38,8 @@ export default function DashboardError({
 
   return (
     <Page>
-      <PageContext eyebrow="Error" title="This page stopped rendering" />
-      <Panel framed>
-        <PanelHeader
-          title="Something in this page threw"
-          actions={
-            <Button size="sm" onClick={reset}>
-              <RotateClockwise className="size-3.5" />
-              Try again
-            </Button>
-          }
-        />
-        <PanelBody className="space-y-3">
-          <p className="text-body leading-relaxed">
-            This is a bug in the dashboard rather than a problem with your server. Trying again is
-            worth one attempt — most of these come from a single bad response that the next request
-            replaces.
-          </p>
-          <Well className="whitespace-pre-wrap">
-            {error.message}
-            {error.digest ? `\n\ndigest: ${error.digest}` : ""}
-          </Well>
-        </PanelBody>
-      </Panel>
+      <PageContext title="Page error" />
+      <RenderFailure inShell error={error} reset={reset} />
     </Page>
   )
 }

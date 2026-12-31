@@ -1,11 +1,11 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * A server's compose stacks, as the Stacks page reads them: the stack list
  * (`GET /docker/stacks/`), every container and its live readings over the
- * containers socket, each container's last hour, the daemon's recent events
- * and the machine's own readings that size the band.
+ * containers socket, the daemon's recent events and the host's memory.
  *
  * Six stacks that each differ in what an operator should do about them: a
  * shop that is fine and busy, monitoring with Alertmanager killed for memory,
@@ -359,24 +359,6 @@ export const STATS = SPECS.filter((s) => (s.state ?? "running") === "running").m
   }
 })
 
-/** Forty buckets of each container's hour: a steady line with some weather in it. */
-export const SPARKLINES = SPECS.filter((s) => (s.state ?? "running") === "running").map(
-  (spec, index) => {
-    const cpu = Array.from({ length: 40 }, (_, i) => {
-      const wave = Math.sin((i + index * 3) / 4) * 0.35 + 1
-      const burst = spec.service === "api" && i > 30 && i < 36 ? 1.8 : 1
-      return Math.round((spec.cpu ?? 0) * wave * burst * 100) / 100
-    })
-    return {
-      name: `${spec.stack}-${spec.service}-1`,
-      cpu,
-      mem: cpu.map(() => spec.memory ?? 0),
-      cpuPeak: Math.max(...cpu),
-      memPeak: spec.memory ?? 0,
-    }
-  },
-)
-
 type Service = {
   name: string
   container: string
@@ -642,7 +624,7 @@ export async function mockStacks(
     const method = route.request().method()
     if (path === "/jobs/") return json(route, [])
     if (path === "/auth/session") return json(route, user)
-    if (path === "/dashboard/update") return json(route, { current: "0.7.1", latest: "0.7.1" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.7.1"))
     if (path === "/system/host") return json(route, HOST)
     if (path === "/system/metrics") return json(route, SNAPSHOT)
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "29.8.0" })
@@ -651,7 +633,6 @@ export async function mockStacks(
     }
     if (path === "/docker/stacks/" && method === "GET") return json(route, options.stacks ?? STACKS)
     if (path === "/docker/containers/") return json(route, options.containers ?? CONTAINERS)
-    if (path === "/docker/containers/stats/history") return json(route, SPARKLINES)
     if (path === "/docker/events") {
       return json(route, {
         listening: true,

@@ -137,11 +137,20 @@ export function ExternalSources({
                     )
                   }
                   trailing={
-                    <span className="flex items-center gap-4 text-hint text-muted-foreground">
+                    <span className="flex items-center gap-4 text-hint text-muted-foreground @max-3xs/choice:max-w-18">
                       {wide && polled}
-                      <Status tone={state.tone} label={state.word} />
+                      <Status
+                        tone={state.tone}
+                        label={state.word}
+                        className="@max-3xs/choice:whitespace-normal"
+                      />
                       {/* Where a card with somewhere to go draws its arrow. */}
-                      {!press && <span aria-hidden className="-ml-2 size-3.5 shrink-0" />}
+                      {!press && (
+                        <span
+                          aria-hidden
+                          className="-ml-2 size-3.5 shrink-0 @max-3xs/choice:hidden"
+                        />
+                      )}
                     </span>
                   }
                   actions={

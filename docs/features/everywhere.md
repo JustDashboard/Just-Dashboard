@@ -6,15 +6,28 @@ The things that work the same on every page.
 
 <p align="center"><sub><b>Ctrl/⌘K</b> — everything one keystroke away</sub></p>
 
+## On a phone
+
+If your browser offers **Add to Home Screen** or **Install**, use it to open Just Dashboard
+in its own window. It starts at the Overview and asks you to sign in when needed. Your server
+must be reachable.
+
+Use the top strip to open the sidebar or search. **Cancel** returns you to the button you used.
+Where your browser supports it, Back closes search before the drawer. Use **View** above a page
+to switch views. In workspaces such as Logs and Git, switch panes with the bottom bar.
+Save and Discard stay above the home indicator.
+
 ## What you get
 
-- **Ctrl/⌘K** searches projects, sites, containers, databases, repos and pages, and on a server connected to a [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub), the hub's other servers
-- Previews each result with what it is connected to
+- **Ctrl/⌘K** searches projects, sites, containers, local virtual machines, databases, repos and pages, and on a server connected to a [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub), the hub's other servers
+- On wide screens, the selected result opens a preview beside the list, with related resources where available.
 - Keyboard shortcuts on every page — press **?** to see them
+- Command search uses the local VM inventory. Search [Virtual machines](vms.md) itself to include your connected cloud instances.
 - An assistant on your own model for the whole server: ask it anything, as you would any assistant, with a screenshot pasted in if that says it better, and it reads and changes what you could — databases, backups, Docker, files, the firewall, deployments and their code, which it can change and push, and the host's own shell, in a terminal window of its own you can open and watch, for what runs long or asks a question — as you, asking before changes unless you give it full access, with known secrets and recognisable credentials masked in tool results before your model sees them. A password a command asks for is yours to type, in a field that sends it to the terminal and never to the model. While it answers you can send the next question, which waits its turn under the answer and goes once it finishes; you can edit or remove it before then. Its chats are saved, so you can come back to one later or from another browser
 - **Ask the assistant about this page** in Ctrl/⌘K, on any page, begins a chat about the page you are on, with the way back to it
 - Every page remembers where you left it
-- A consistent, dark design built around readings rather than tiles
+- Recognise apps and services by their logos and icons in lists and search results
+- In the dark theme, text fields sit on a darker background than the forms around them. Warning and error icons sit beside the message
 
 ---
 

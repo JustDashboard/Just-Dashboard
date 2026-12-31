@@ -3,8 +3,7 @@
 import { INLINE_LINK } from "@/components/inline-link"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { Bell, RefreshClockwise } from "@/components/icons"
+import { RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { ago, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -19,7 +18,7 @@ import { Status } from "@/components/status-dot"
 import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/use-now"
-import type { Verb } from "@/components/verbs"
+import type { MenuVerb } from "@/components/verbs"
 import { useProxy } from "@/components/proxy/proxy-context"
 import {
   EngineExtras,
@@ -108,7 +107,6 @@ export default function ProxyOverviewPage() {
     configTest,
   } = useProxy()
   const { can } = useAuth()
-  const router = useRouter()
   const admin = can("system.admin")
   const engine = useEngineUnit(status)
   // What is firing, for the Alerts link's count: the rules themselves are
@@ -385,8 +383,8 @@ export default function ProxyOverviewPage() {
     )
   // The way to the Alerts page, which is a rule's own page now; what fires
   // is said on the line itself, where it is seen without opening the menu.
-  const alertVerbs: Verb[] = admin
-    ? [{ key: "alerts", label: "Alerts", icon: Bell, run: () => router.push("/proxy/alerts") }]
+  const alertVerbs: MenuVerb[] = admin
+    ? [{ key: "alerts", label: "Alerts", href: "/proxy/alerts", internal: true }]
     : []
   // A route's file name is the dashboard's; the name its visitors type is
   // what a request's row and a failure say.
@@ -416,23 +414,15 @@ export default function ProxyOverviewPage() {
           <>
             {/* What is firing is the most urgent fact the line has. */}
             {firingFact(admin && !alerts.error ? alerts.data : undefined)}
+            {late.length > 0 && (
+              <Fact className="font-medium text-warning" title={late.join(", ")}>
+                {noAnswerLabel(late)}
+              </Fact>
+            )}
             {wanting.map(inventoryFact)}
           </>
         }
-        inventory={
-          <>
-            {counted.map(inventoryFact)}
-            {/* "Updated just now" would spend the line's width on the one
-                reading that is nearly always fine; the menu says it beside
-                Refresh. Hidden as a whole fact, so it takes its dot with it. */}
-            <Fact
-              className={late.length > 0 ? "font-medium text-warning" : "sr-only"}
-              title={late.length > 0 ? late.join(", ") : undefined}
-            >
-              <Freshness at={updatedAt} refreshing={refreshing} late={late} />
-            </Fact>
-          </>
-        }
+        inventory={counted.map(inventoryFact)}
         modules={status.nginx && <ModulesFact admin={admin} installer={installer} />}
         verdict={
           verdict &&
@@ -450,12 +440,26 @@ export default function ProxyOverviewPage() {
         }
         command={commands.command}
         menu={
-          <EngineMenu
-            label={hasEngine ? `More ${control.engine} actions` : "More actions"}
-            lead={[...commands.test, ...alertVerbs]}
-            refresh={{ at: updatedAt, refreshing, run: refreshEverything }}
-            service={commands.service}
-          />
+          <>
+            {/* The phone takes off-line facts out of the accessibility tree.
+                Keep the age beside the menu that shows it at every width. */}
+            {late.length === 0 && (
+              <span className="sr-only">
+                <Freshness at={updatedAt} refreshing={refreshing} />
+              </span>
+            )}
+            <EngineMenu
+              label={hasEngine ? `More ${control.engine} actions` : "More actions"}
+              lead={[...commands.test, ...alertVerbs]}
+              refresh={{
+                at: updatedAt,
+                refreshing,
+                late: late.length > 0 ? noAnswerLabel(late) : undefined,
+                run: refreshEverything,
+              }}
+              service={commands.service}
+            />
+          </>
         }
       />
 
@@ -539,25 +543,13 @@ export default function ProxyOverviewPage() {
 }
 
 /**
- * How old the page is, for a reader who cannot see the menu that says it, and
- * the sources that have not answered a refresh in time, by name. The age is
+ * How old the page is, for a reader who cannot see the menu that says it. The age is
  * the oldest reading's, so a five-minute-old certificate list is not vouched
  * for by a sites list read a moment ago; while a refresh is out it says so
- * instead, until the last source answers. A source still out once the wait
- * runs out is named, and Refresh can be pressed again to ask it afresh.
+ * instead, until the last source answers or a warning takes its place.
  */
-function Freshness({
-  at,
-  refreshing,
-  late,
-}: {
-  at: number | undefined
-  refreshing: boolean
-  /** The sources that have not answered a refresh in time, by name. */
-  late: string[]
-}) {
-  const now = useNow(1000, at !== undefined && !refreshing && late.length === 0)
-  if (late.length > 0) return noAnswerLabel(late)
+function Freshness({ at, refreshing }: { at: number | undefined; refreshing: boolean }) {
+  const now = useNow(1000, at !== undefined && !refreshing)
   return refreshing ? "Refreshing…" : at !== undefined && `Updated ${ago(at, now, { units: 2 })}`
 }
 

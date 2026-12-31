@@ -44,6 +44,7 @@ export const KINDS: Record<SearchKind, { icon: Icon; noun: string }> = {
   database: { icon: Database, noun: "Database" },
   container: { icon: Box, noun: "Container" },
   stack: { icon: Layers, noun: "Compose stack" },
+  vm: { icon: Layers, noun: "Virtual machine" },
   repo: { icon: GitBranch, noun: "Repository" },
   service: { icon: Servers, noun: "systemd service" },
   app: { icon: ChartActivity, noun: "PM2 app" },

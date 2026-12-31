@@ -27,8 +27,8 @@ A folder's colour is a **label**, and §3's tag argument is why it is the operat
 production" is a fact about this server, so it is stored there (`files.colours`) and drawn wherever the
 folder is — the listing, the tiles, the sidebar, the inspector, the strip, the finder, the terminal's and
 a checkout's tree, a volume's or a stack's browser, a deployment's storage. The shell provides the saved
-labels to every page (`SavedFolderColours`, read again on each navigation); Files nests its own provider
-over it so a colour it picks is drawn before the round trip lands.
+labels to every page through `SavedFolderColours`. Files refreshes the shared read when a path,
+bookmark or colour changes. Its own provider shows the new colour before the round trip lands.
 The strip's compact folder button sets one colour for every folder, stores it as `files.defaultColour`,
 and clears old individual labels. A folder can then be labelled on its own in its inspector or menu;
 that label takes precedence until another global choice. Nine names (`--folder-*`, one value each;
@@ -64,12 +64,19 @@ command. Name and content search share a compact keyboard palette with
 file identities, paths and highlighted matching lines. Quick editors keep these same controls when
 opened in the full workspace beside a collapsible tree.
 
-Below `lg` Files and `/files/editor` show one pane at a time with a bar at the foot (`phone-panes.tsx`):
-Places, Folder and Details, and Files and Editor. The strip is then one row and never wraps: Back, the
-path (its crumbs scrolled to the open folder), Find, New, and a `MoreMenu` holding the rest of the wide
-strip as words, drawn by the listing's own `VerbList`. The inspector says what a folder holds as a
+Files shows one pane at a time below 680px of workspace width. On a touch screen under
+30rem tall that extends to 1024px. The bar at the foot (`phone-panes.tsx`) switches between
+Places, Folder and Details. The strip keeps Back, the path (scrolled to the open folder),
+Find, New and an outlined `VerbMenu` in one row. The shared `VerbItems` lists the other commands in
+that menu. The inspector says what a folder holds as a
 sentence ("12 folders, 40 files, 1.2 GB", `files/counts.ts`), the size joining once it is measured,
-instead of two boxed figures. The editor's commands (`editor-toolbar.tsx`; the two Files pages ask for
+instead of two boxed figures.
+
+Below `lg`, the full editor switches between Files and Editor using the same pane bar.
+On touch screens at these widths, Mode and Save as open popovers and the image format
+opens the export settings. Where space permits, Save sits beside the commands to leave
+more of the file visible. The header and pane bar clear while typing with less than 300px
+available. The editor's commands (`editor-toolbar.tsx`; the two Files pages ask for
 it with `grouped`, an editor embedded in another page keeps the row it had) are `StripGroup`s like the
 strip's: find and replace, undo and redo, wrap and minimap, then format, review and discard, with text
 size, indentation and Monaco's palette as words in a menu at the end. Review and Discard are drawn
@@ -154,9 +161,9 @@ four (in use, used this week, never used, expiring soon) are the list's count an
 count and narrow, and wires in `key-map.tsx` (removed), where each key reaches the API through the role it
 carries: called today pulses, never called is dashed, about to stop is amber. The users page's four
 (accounts, administrators, two-factor, signed in this week) are an identity line whose verdict is
-how many accounts a password alone opens — a press narrowing the cards to exactly those — the
-chips over the cards, and each card's own readings: its role, what guards it, when it last signed
-in. A band of three blocks stood between the line and the cards for a while — last sign-ins as dots
+how many administrators lack an authenticator, or the count across all accounts when every
+administrator has one. A press filters to all enabled accounts without one. The remaining
+readings appear in the filters and on each card as the role, sign-in protection and last sign-in. A band of three blocks stood between the line and the cards for a while — last sign-ins as dots
 on an axis ending now, two-factor and roles as share bars — and went at the operator's request ("I
 don't need the metrics"): every figure in it was already on the cards under it. Sessions had no
 tiles, and gained the path each session takes (`session-map.tsx` (removed): browser, network, server). Its
@@ -179,10 +186,11 @@ The reads behind every wire, chip and verdict are `components/account/access.ts`
 
 Every picture on these pages went on 14 Dec 2026 (issue #721), when the operator took the diagrams
 out: `AccessPicture` (removed), `KeyMap` (removed), `SessionMap` (removed) and `SignInPath` (removed).
-The profile lists what is signed in as the account as two short lists, sessions and
-keys, each a way to its page (`account/signed-in.tsx`); Sessions opens on this device over the
-rest; the keys page is its list; Security is its sections in one centred column, the second
-factor's state in its own section's facts.
+The profile puts the editable name and picture first. Its **Signed in** section shows counts,
+direct links to both inventories and an expandable preview of the account's sessions and keys
+(`account/signed-in.tsx`). Sessions opens on this device over the rest. The keys page is its
+list. Security groups the sign-in settings in one centred column with the second factor's
+state and controls together.
 
 ## Connect and Hub (§15 pass 2)
 

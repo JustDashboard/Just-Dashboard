@@ -1,20 +1,10 @@
 "use client"
 
-import { Fragment, useRef, useState } from "react"
-import Link from "next/link"
-import { Check } from "@/components/icons"
+import { useRef, useState } from "react"
+import { VerbItems, type MenuVerb } from "@/components/verbs"
 import { downloadUrl } from "@/lib/api"
 import type { FileEntry } from "@/lib/types"
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu"
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { copyText } from "@/lib/clipboard"
 import { isArchive, mediaKind } from "@/components/files/media"
 import {
@@ -64,50 +54,24 @@ export type FileActions = {
 }
 
 /**
- * One verb, as data.
- *
- * Entry and background actions share one renderer, keeping each capability
- * and verb in the data rather than separate lists of menu controls.
- */
-export type Verb = {
-  id: string
-  label: string
-  onSelect?: () => void
-  /** A link rather than a handler: a download, or another page. */
-  href?: string
-  download?: boolean
-  /** The link is a route in this app and goes through the router. */
-  internal?: boolean
-  danger?: boolean
-  /** The key that does the same thing from the keyboard. */
-  shortcut?: string
-  /**
-   * A drawing in front of the word, which a menu otherwise leaves out (Menus
-   * are words): a colour's own swatch, being what the item is.
-   */
-  mark?: React.ReactNode
-  /** The current one of a set of choices. */
-  checked?: boolean
-  /** Verbs one level down, behind this one. */
-  submenu?: Verb[]
-}
-
-/**
  * A folder's colour, as a verb with the nine labels under it. The swatch in
  * front of each is the folder as it would be drawn, so the choice is made by
  * looking rather than by reading nine colour names.
  */
-export function colourVerb(current: FolderColour, onPick: (colour: FolderColour) => void): Verb {
+export function colourVerb(
+  current: FolderColour,
+  onPick: (colour: FolderColour) => void,
+): MenuVerb {
   return {
-    id: "colour",
+    key: "colour",
     label: "Colour",
     mark: <FolderSwatch colour={current} className="size-3.5" />,
     submenu: FOLDER_COLOURS.map((colour) => ({
-      id: `colour-${colour}`,
+      key: `colour-${colour}`,
       label: FOLDER_COLOUR_NAMES[colour],
       mark: <FolderSwatch colour={colour} className="size-3.5" />,
       checked: colour === current,
-      onSelect: () => onPick(colour),
+      run: () => onPick(colour),
     })),
   }
 }
@@ -126,48 +90,48 @@ export function archiveHref(base: string, paths: string[], format: "zip" | "tar.
  * archive, the image editor on an image, permissions for an admin, a shell
  * and the repository view on a folder.
  */
-export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions): Verb[][] {
+export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions): MenuVerb[][] {
   if (actions.leaves) return leavingVerbs(entry, caps, actions)
   const kind = entry.isDir ? null : mediaKind(entry.name)
-  const groups: Verb[][] = []
+  const groups: MenuVerb[][] = []
 
-  const open: Verb[] = []
+  const open: MenuVerb[] = []
   if (entry.isDir) {
     open.push({
-      id: "open",
+      key: "open",
       label: "Open",
-      onSelect: actions.onOpen,
+      run: actions.onOpen,
       shortcut: "↵",
     })
   } else {
     open.push({
-      id: "view",
+      key: "view",
       label: kind ? "View" : "Quick look",
-      onSelect: actions.onView,
+      run: actions.onView,
       shortcut: "Space",
     })
-    open.push({ id: "edit", label: "Open in editor", onSelect: actions.onEdit })
+    open.push({ key: "edit", label: "Open in editor", run: actions.onEdit })
     if (kind === "image" && caps.write) {
       open.push({
-        id: "image",
+        key: "image",
         label: "Edit image…",
-        onSelect: actions.onEditImage,
+        run: actions.onEditImage,
       })
     }
   }
   groups.push(open)
 
-  const take: Verb[] = []
+  const take: MenuVerb[] = []
   if (entry.isDir) {
     take.push(
       {
-        id: "zip",
+        key: "zip",
         label: "Download as .zip",
         href: archiveHref(entry.path, [entry.path], "zip"),
         download: true,
       },
       {
-        id: "tgz",
+        key: "tgz",
         label: "Download as .tar.gz",
         href: archiveHref(entry.path, [entry.path], "tar.gz"),
         download: true,
@@ -175,16 +139,16 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
     )
   } else {
     take.push({
-      id: "download",
+      key: "download",
       label: "Download",
       href: downloadUrl("/files/download", { path: entry.path }),
       download: true,
     })
   }
   take.push({
-    id: "path",
+    key: "path",
     label: "Copy path",
-    onSelect: () => void copyText(entry.path, "Path copied"),
+    run: () => void copyText(entry.path, "Path copied"),
   })
   groups.push(take)
 
@@ -192,11 +156,11 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
     // The two places an operator goes next from a folder. Both are deep
     // links the other pages already accept; the shell only for a reader the
     // terminal lets in.
-    const go: Verb[] = [
+    const go: MenuVerb[] = [
       ...(caps.terminal
         ? [
             {
-              id: "shell",
+              key: "shell",
               label: "Open a shell here",
               href: `/terminal?cwd=${encodeURIComponent(entry.path)}`,
               internal: true,
@@ -204,7 +168,7 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
           ]
         : []),
       {
-        id: "git",
+        key: "git",
         label: "Open in Git",
         href: `/git?repo=${encodeURIComponent(entry.path)}`,
         internal: true,
@@ -213,9 +177,9 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
     if (caps.write) {
       if (actions.onToggleStar) {
         go.push({
-          id: "star",
+          key: "star",
           label: actions.starred ? "Unstar folder" : "Star folder",
-          onSelect: actions.onToggleStar,
+          run: actions.onToggleStar,
         })
       }
       go.push(colourVerb(actions.colour, actions.onColour))
@@ -224,49 +188,49 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
   }
 
   if (caps.write) {
-    const change: Verb[] = [
-      { id: "rename", label: "Rename", onSelect: actions.onRename, shortcut: "F2" },
-      { id: "duplicate", label: "Duplicate", onSelect: actions.onDuplicate },
-      { id: "copy", label: "Copy", onSelect: actions.onCopy, shortcut: "⌃C" },
-      { id: "cut", label: "Cut", onSelect: actions.onCut, shortcut: "⌃X" },
-    ]
+    const change = entryChanges(actions)
     if (!entry.isDir && isArchive(entry.name)) {
       change.push({
-        id: "extract",
+        key: "extract",
         label: "Extract here",
-        onSelect: actions.onExtract,
+        run: actions.onExtract,
       })
     }
     groups.push(change)
   }
 
   if (caps.admin) {
-    groups.push([{ id: "permissions", label: "Permissions…", onSelect: actions.onPermissions }])
+    groups.push([{ key: "permissions", label: "Permissions…", run: actions.onPermissions }])
   }
 
-  if (caps.destruct) {
-    groups.push([
-      {
-        id: "delete",
-        label: "Delete",
-        onSelect: actions.onDelete,
-        danger: true,
-        shortcut: "Del",
-      },
-      ...(actions.onDeleteForGood
-        ? [
-            {
-              id: "delete-permanently",
-              label: "Delete permanently",
-              onSelect: actions.onDeleteForGood,
-              danger: true,
-              shortcut: "⇧Del",
-            },
-          ]
-        : []),
-    ])
-  }
+  if (caps.destruct) groups.push(entryRemovals(actions))
   return groups
+}
+
+/** These operations act on the directory entry, even for a link leaving a scoped folder. */
+function entryChanges(actions: FileActions): MenuVerb[] {
+  return [
+    { key: "rename", label: "Rename", run: actions.onRename, shortcut: "F2" },
+    { key: "duplicate", label: "Duplicate", run: actions.onDuplicate },
+    { key: "copy", label: "Copy", run: actions.onCopy, shortcut: "⌃C" },
+    { key: "cut", label: "Cut", run: actions.onCut, shortcut: "⌃X" },
+  ]
+}
+
+function entryRemovals(actions: FileActions): MenuVerb[] {
+  const verbs: MenuVerb[] = [
+    { key: "delete", label: "Delete", run: actions.onDelete, danger: true, shortcut: "Del" },
+  ]
+  if (actions.onDeleteForGood) {
+    verbs.push({
+      key: "delete-permanently",
+      label: "Delete permanently",
+      run: actions.onDeleteForGood,
+      danger: true,
+      shortcut: "⇧Del",
+    })
+  }
+  return verbs
 }
 
 /**
@@ -274,151 +238,20 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
  * through it — view, edit, download, extract, a shell or Git there — but what
  * moves, names or removes the link itself, which stays inside.
  */
-function leavingVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions): Verb[][] {
-  const groups: Verb[][] = [
-    [{ id: "open", label: "Open", onSelect: actions.onOpen, shortcut: "↵" }],
+function leavingVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions): MenuVerb[][] {
+  const groups: MenuVerb[][] = [
+    [{ key: "open", label: "Open", run: actions.onOpen, shortcut: "↵" }],
     [
       {
-        id: "path",
+        key: "path",
         label: "Copy path",
-        onSelect: () => void copyText(entry.path, "Path copied"),
+        run: () => void copyText(entry.path, "Path copied"),
       },
     ],
   ]
-  if (caps.write) {
-    groups.push([
-      { id: "rename", label: "Rename", onSelect: actions.onRename, shortcut: "F2" },
-      { id: "duplicate", label: "Duplicate", onSelect: actions.onDuplicate },
-      { id: "copy", label: "Copy", onSelect: actions.onCopy, shortcut: "⌃C" },
-      { id: "cut", label: "Cut", onSelect: actions.onCut, shortcut: "⌃X" },
-    ])
-  }
-  if (caps.destruct) {
-    groups.push([
-      { id: "delete", label: "Delete", onSelect: actions.onDelete, danger: true, shortcut: "Del" },
-      ...(actions.onDeleteForGood
-        ? [
-            {
-              id: "delete-permanently",
-              label: "Delete permanently",
-              onSelect: actions.onDeleteForGood,
-              danger: true,
-              shortcut: "⇧Del",
-            },
-          ]
-        : []),
-    ])
-  }
+  if (caps.write) groups.push(entryChanges(actions))
+  if (caps.destruct) groups.push(entryRemovals(actions))
   return groups
-}
-
-/** The props a menu item primitive has to accept to draw a verb. */
-type MenuItemComponent = React.ComponentType<{
-  onSelect?: (event: Event) => void
-  asChild?: boolean
-  variant?: "default" | "destructive"
-  className?: string
-  children?: React.ReactNode
-}>
-
-/** The three primitives a verb with a submenu needs, from whichever menu is open. */
-type SubmenuComponents = {
-  Sub: React.ComponentType<{ children?: React.ReactNode }>
-  SubTrigger: React.ComponentType<{ className?: string; children?: React.ReactNode }>
-  SubContent: React.ComponentType<{ className?: string; children?: React.ReactNode }>
-}
-
-const CONTEXT_SUBMENU: SubmenuComponents = {
-  Sub: ContextMenuSub,
-  SubTrigger: ContextMenuSubTrigger,
-  SubContent: ContextMenuSubContent,
-}
-
-/** Draws verb groups into whichever menu primitive is open. */
-export function VerbList({
-  groups,
-  Item,
-  Separator,
-  submenu,
-}: {
-  groups: Verb[][]
-  Item: MenuItemComponent
-  Separator: React.ComponentType<{ className?: string }>
-  submenu: SubmenuComponents
-}) {
-  const visible = groups.filter((group) => group.length > 0)
-  return (
-    <>
-      {visible.map((group, i) => (
-        <Fragment key={i}>
-          {i > 0 && <Separator />}
-          {group.map((verb) => (
-            <VerbItem key={verb.id} verb={verb} Item={Item} submenu={submenu} />
-          ))}
-        </Fragment>
-      ))}
-    </>
-  )
-}
-
-function VerbItem({
-  verb,
-  Item,
-  submenu,
-}: {
-  verb: Verb
-  Item: MenuItemComponent
-  submenu: SubmenuComponents
-}) {
-  if (verb.submenu) {
-    const { Sub, SubTrigger, SubContent } = submenu
-    return (
-      <Sub>
-        <SubTrigger className="text-body">
-          {verb.mark}
-          <span className="min-w-0 flex-1 truncate">{verb.label}</span>
-        </SubTrigger>
-        <SubContent className="w-44">
-          {verb.submenu.map((inner) => (
-            <VerbItem key={inner.id} verb={inner} Item={Item} submenu={submenu} />
-          ))}
-        </SubContent>
-      </Sub>
-    )
-  }
-  const body = (
-    <>
-      {verb.mark}
-      <span className="min-w-0 flex-1 truncate">{verb.label}</span>
-      {verb.checked && <Check className="size-3.5" />}
-      {verb.shortcut && (
-        <span className="ml-3 shrink-0 text-micro tracking-wide text-muted-foreground">
-          {verb.shortcut}
-        </span>
-      )}
-    </>
-  )
-  if (verb.href && verb.internal) {
-    return (
-      <Item asChild>
-        <Link href={verb.href}>{body}</Link>
-      </Item>
-    )
-  }
-  if (verb.href) {
-    return (
-      <Item asChild>
-        <a href={verb.href} download={verb.download}>
-          {body}
-        </a>
-      </Item>
-    )
-  }
-  return (
-    <Item variant={verb.danger ? "destructive" : "default"} onSelect={verb.onSelect}>
-      {body}
-    </Item>
-  )
 }
 
 /**
@@ -444,7 +277,7 @@ export function ListingContextMenu({
   resolve: (path: string) => FileEntry | undefined
   actionsFor: (entry: FileEntry) => FileActions
   /** The verbs for the folder itself, when nothing in particular was clicked. */
-  background: Verb[][]
+  background: MenuVerb[][]
   /** The entry the menu opened on, so the page can make it the active row. */
   onTarget?: (entry: FileEntry | null) => void
   className?: string
@@ -508,12 +341,7 @@ export function ListingContextMenu({
           target.focus({ preventScroll: true })
         }}
       >
-        <VerbList
-          groups={groups}
-          Item={ContextMenuItem}
-          Separator={ContextMenuSeparator}
-          submenu={CONTEXT_SUBMENU}
-        />
+        <VerbItems groups={groups} kind="context" />
       </ContextMenuContent>
     </ContextMenu>
   )

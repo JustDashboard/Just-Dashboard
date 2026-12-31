@@ -10,7 +10,8 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 
 - [Offline master key rotation](../guides/administration.md#rotate-the-master-key) with a dry run, a checked recovery copy and preservation of enrolled passkeys
 - Review exposure, SSH, logins and attacks as each check finishes. If the findings take longer, open the count above the checks to see the problems and how to fix them. The count flags critical findings.
-- fail2ban, CrowdSec and Suricata where they run, each saying what is wrong with the button that fixes it
+- On **SSH** or **Intrusion → fail2ban**, select a count under **Last 24 hours** to open the matching log entries. On SSH, select the same count again to clear the filter. A dash means the count is unavailable. A zero means the log recorded no matches.
+- fail2ban, CrowdSec and Suricata where they run, each with findings and actions. In **Intrusion → Blocked now**, select a name under **Held by** to see why each source blocked the address and when its block expires. Release actions stay in the row's menu
 - CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
 - Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and the alerts by signature with each rule's text
 
@@ -37,7 +38,9 @@ records the database snapshots. Keep `pre-update/` excluded so old recovery copi
 new backups after key rotation. The most urgent server problems lead to the affected job or host
 alerts. Unavailable readings are **Unknown**, with any earlier alerts marked as last known.
 
-- A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still
+- **New backup** asks what to back up, where the copies go and when it runs. Pick a volume, stack, deployment or database to include its folders, native dump and any containers to pause. On a phone, the count beside **Continue** includes each resource once, plus any folders and dumps you add separately
+- The job list shows the destination and the next run, or the interval for a paused schedule. Open a job for the full schedule and archive totals. On a phone, **Storage** shows the schedule or import origin alongside the destination, including any folder within a bucket
+- In **Edit**, each changed section shows its **Saved** values alongside your draft. If another save conflicts with yours, **Saved when opened** identifies the original values. Choose **Compare with the saved job** to review the latest version before deciding which to keep
 - Open a backup job to inspect its latest run, even while the dashboard is checking coverage. On a computer, use **Older runs** and **Newer runs** to move through the history in groups of three or five. On a phone, tap a run to see its details and use **Back to runs** to return. A running backup shows elapsed time until its numbered log arrives. The archive can show success while the job finishes an automatic restore check or removes old archives. **Run now** becomes available again when the job finishes.
 - You can filter long logs by text or errors, copy the full log, browse a successful run’s archive or start a restore. In the archive filter, press Escape to clear the text without losing the files you selected.
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
@@ -50,7 +53,7 @@ alerts. Unavailable readings are **Unknown**, with any earlier alerts marked as 
 - A job is checked when it is saved: a folder the dashboard's container does not share with the server, a destination inside what is backed up, an exclusion that would leave nothing out, a schedule that never comes round, half a pair of storage keys and a database connection with no database are all refused with what to do instead
 - After a restart, the dashboard [recovers containers a backup paused](../guides/administration.md#when-a-backup-pauses-containers). A failed resume appears in the run log and is retried automatically. An uncertain pause needs your review
 - The dashboard's own containers are never paused, and forgetting a database connection takes it off the backups that dump it
-- Import one archive or all eligible archives of a job. Review the selection and decide whether to keep local copies before importing. For local backups, choose a different folder for copies to protect the originals
+- To import, choose a **Destination** by path or bucket and job, or enter another destination. In **Archives**, select one archive or all eligible archives of a job. In **Review**, decide whether to keep local copies before importing. For local backups, choose a different folder for copies to protect the originals
 - Single-file and in-place restore, on this server or a fresh one: import what a destination holds and restore it there, its Docker volumes made again
 - Backup partners through a [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub): two of your servers keep each other's backups over the tailnet, each in an SFTP-only account the other cannot leave, always encrypted so the keeper cannot read them; with app moves also on, the hub can move an app to the server keeping its backups, data and all: the backup key goes encrypted over the partner link itself, so the hub never holds it
 

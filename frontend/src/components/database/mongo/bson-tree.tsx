@@ -1,30 +1,19 @@
 "use client"
 
 import { createContext, useCallback, useContext, useId, useMemo, useRef, useState } from "react"
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Cross,
-  Pencil,
-  Plus,
-  RotateCounterClockwise,
-  Route,
-  Trash,
-} from "@/components/icons"
-import { copyText } from "@/lib/clipboard"
+import { Check, Cross, Pencil, Plus, RotateCounterClockwise, Trash } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Select, SelectItem } from "@/components/ui/select"
+import type { Verb } from "@/components/verbs"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+  TreeActions,
+  TreeDisclosure,
+  treeCopyVerbs,
+  useTreeMenu,
+} from "@/components/database/tree-controls"
 import {
   TYPED_INPUTS,
   TYPE_LABEL,
@@ -121,6 +110,7 @@ export function useTreeRun(keys: readonly string[]) {
 }
 
 type Tree = {
+  menu: boolean
   /** Whether this tree holds a tab stop at all: one tree of a run does. */
   tabbable: boolean
   /** The row that holds it, by its path; `""` is the first row. */
@@ -132,6 +122,7 @@ type Tree = {
 }
 
 const TreeContext = createContext<Tree>({
+  menu: false,
   tabbable: true,
   current: "",
   setCurrent: () => {},
@@ -186,6 +177,7 @@ export function BsonTree({
   className?: string
 }) {
   const ground = useRef<HTMLDivElement>(null)
+  const menu = useTreeMenu()
   const [current, setCurrent] = useState("")
   const focusRow = useCallback((path: readonly Segment[]) => {
     // After the render that follows: the row a form stood in is drawn again by then.
@@ -204,8 +196,8 @@ export function BsonTree({
     })
   }, [])
   const tree = useMemo<Tree>(
-    () => ({ tabbable, current, setCurrent, focusRow, leadClassName }),
-    [tabbable, current, focusRow, leadClassName],
+    () => ({ menu, tabbable, current, setCurrent, focusRow, leadClassName }),
+    [menu, tabbable, current, focusRow, leadClassName],
   )
   return (
     <TreeContext.Provider value={tree}>
@@ -255,7 +247,8 @@ type RowProps = {
   leads?: boolean
 }
 
-const indent = (depth: number) => ({ paddingLeft: `${depth * 14 + 2}px` })
+// Keep the field and its menu in reach even inside a deeply nested document.
+const indent = (depth: number) => ({ paddingLeft: `min(${depth * 14 + 2}px, 25%)` })
 
 /** A value's staged state, as the words a reader who cannot see the mark hears. */
 const STATE_WORD = { changed: ", changed", added: ", added", removed: ", to be removed" } as const
@@ -296,7 +289,7 @@ function Row({ name, value, path, depth, expand, root, editing, added, leads }: 
   const label = name === undefined ? "the value" : String(name)
 
   const addressable = dotted(path) !== null
-  const isId = path.length === 1 && path[0] === "_id"
+  const isId = path[0] === "_id"
   const free = Boolean(editing) && !staged.above && addressable && !isId
   const canEdit = free && state !== "removed"
   const canRemove = free && typeof name === "string" && !state
@@ -313,6 +306,7 @@ function Row({ name, value, path, depth, expand, root, editing, added, leads }: 
     return (
       <ValueForm
         depth={depth}
+        className={leads ? tree.leadClassName : undefined}
         name={label}
         initial={shown}
         onCancel={() => {
@@ -370,6 +364,62 @@ function Row({ name, value, path, depth, expand, root, editing, added, leads }: 
     event.preventDefault()
   }
 
+  const verbs: Verb[] = []
+  if (state && editing) {
+    verbs.push({
+      key: "undo",
+      label: `Undo the change to ${label}`,
+      short: "Undo",
+      icon: RotateCounterClockwise,
+      run: () => {
+        editing.onRevert(path)
+        // Undoing an addition removes its row, so the parent takes the keyboard.
+        tree.focusRow(path)
+      },
+    })
+  }
+  if (canEdit) {
+    verbs.push({
+      key: "edit",
+      label: `Edit ${label}`,
+      short: "Edit",
+      icon: Pencil,
+      run: () => setForm(true),
+    })
+  }
+  if (canAddInside) {
+    verbs.push({
+      key: "add",
+      label: `Add a field to ${label}`,
+      short: "Add field",
+      icon: Plus,
+      run: () => {
+        setOpen(true)
+        setAdding(true)
+      },
+    })
+  }
+  verbs.push(
+    ...treeCopyVerbs(
+      label,
+      () => dotted(path) ?? JSON.stringify(path),
+      () => (shown.type === "string" ? shown.text : printShell(shown, true)),
+    ),
+  )
+  if (canRemove && editing) {
+    verbs.push({
+      key: "remove",
+      label: `Remove ${label}`,
+      short: "Remove",
+      icon: Trash,
+      danger: true,
+      run: () => {
+        editing.onEdit({ op: "unset", path })
+        tree.focusRow(path)
+      },
+    })
+  }
+
   return (
     <div role="none">
       <div
@@ -384,7 +434,7 @@ function Row({ name, value, path, depth, expand, root, editing, added, leads }: 
         data-path={key}
         data-state={state}
         className={cn(
-          "group/row relative flex min-h-6 min-w-0 items-center gap-1 rounded-sm pr-1 focus-ring-inset hover:bg-row-hover [@media(hover:none)]:min-h-8",
+          "group/row relative flex min-h-6 min-w-0 items-center gap-1 rounded-sm pr-1 focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11",
           state && STATE_WASH[state],
           state === "removed" && "text-muted-foreground line-through decoration-git-deleted",
           leads && tree.leadClassName,
@@ -400,106 +450,42 @@ function Row({ name, value, path, depth, expand, root, editing, added, leads }: 
         }}
       >
         {container ? (
-          <button
-            type="button"
-            // For the pointer: the keyboard opens and closes a level with the arrows, on the row.
+          <TreeDisclosure
+            // The keyboard opens and closes a level with the arrows on the row.
             tabIndex={-1}
-            aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
+            label={`${open ? "Collapse" : "Expand"} ${label}`}
+            expanded={open}
             onClick={toggle}
-            className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
-          >
-            {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-          </button>
-        ) : (
-          <span className="size-4 shrink-0" />
-        )}
-        {name !== undefined && (
-          <span className="shrink-0 text-muted-foreground">
-            {name}
-            <span className="text-faint">:</span>
-          </span>
-        )}
-        {container ? (
-          <span className="min-w-0 truncate text-faint">
-            {shown.type === "array" ? "[ ]" : "{ }"} {sizeWord(shown)}
-          </span>
-        ) : (
-          <BsonValue
-            node={shown}
-            onDoubleClick={canEdit ? () => setForm(true) : undefined}
-            className="min-w-0 truncate"
           />
+        ) : (
+          <span className="size-6 shrink-0 pointer-coarse:size-11" />
         )}
-        {/* On the row the pointer is over or the keyboard is on — with a
-            finger, the row that was tapped, where they are a finger wide. They
-            take no room on any other row: a value is not cut short to keep a
-            place for controls that are not drawn. */}
-        <div className="ml-auto hidden shrink-0 items-center pl-2 group-focus-within/row:flex [@media(hover:hover)]:group-hover/row:flex">
-          {state && editing && (
-            <TreeAction
-              tabIndex={reach}
-              label={`Undo the change to ${label}`}
-              onClick={() => {
-                editing.onRevert(path)
-                // A field that was only staged goes with its edit: the row above takes the keyboard.
-                tree.focusRow(path)
-              }}
-            >
-              <RotateCounterClockwise className="size-3" />
-            </TreeAction>
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          {name !== undefined && (
+            <span className="max-w-1/2 shrink-0 truncate text-muted-foreground" title={label}>
+              {name}
+              <span className="text-faint">:</span>
+            </span>
           )}
-          {canEdit && (
-            <TreeAction tabIndex={reach} label={`Edit ${label}`} onClick={() => setForm(true)}>
-              <Pencil className="size-3" />
-            </TreeAction>
+          {container ? (
+            <span className="min-w-0 truncate text-faint">
+              {shown.type === "array" ? "[ ]" : "{ }"} {sizeWord(shown)}
+            </span>
+          ) : (
+            <BsonValue
+              node={shown}
+              onDoubleClick={canEdit ? () => setForm(true) : undefined}
+              className="min-w-0 truncate"
+            />
           )}
-          {canAddInside && (
-            <TreeAction
-              tabIndex={reach}
-              label={`Add a field to ${label}`}
-              onClick={() => {
-                setOpen(true)
-                setAdding(true)
-              }}
-            >
-              <Plus className="size-3" />
-            </TreeAction>
-          )}
-          {canRemove && editing && (
-            <TreeAction
-              tabIndex={reach}
-              label={`Remove ${label}`}
-              onClick={() => {
-                editing.onEdit({ op: "unset", path })
-                // The control leaves with the press; the row it was on stays.
-                tree.focusRow(path)
-              }}
-            >
-              <Trash className="size-3" />
-            </TreeAction>
-          )}
-          <TreeAction
-            touchless
-            tabIndex={reach}
-            label={`Copy the path to ${label}`}
-            onClick={() => void copyText(dotted(path) ?? JSON.stringify(path), "Path copied")}
-          >
-            <Route className="size-3" />
-          </TreeAction>
-          <TreeAction
-            touchless
-            tabIndex={reach}
-            label={`Copy the value of ${label}`}
-            onClick={() =>
-              void copyText(
-                shown.type === "string" ? shown.text : printShell(shown, true),
-                "Value copied",
-              )
-            }
-          >
-            <Copy className="size-3" />
-          </TreeAction>
         </div>
+        <TreeActions
+          menu={tree.menu}
+          collapse
+          label={`Actions for ${label}`}
+          tabIndex={reach}
+          verbs={verbs}
+        />
       </div>
       {container && open && (
         <Children
@@ -576,8 +562,8 @@ function Children({
           type="button"
           tabIndex={tree.tabbable ? 0 : -1}
           onClick={() => setShown(shown + PAGE)}
-          className="rounded-sm py-0.5 text-hint text-muted-foreground focus-ring hover:text-foreground"
-          style={{ marginLeft: `${depth * 14 + 22}px` }}
+          className="min-h-6 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11"
+          style={{ marginLeft: `min(${depth * 14 + 30}px, 25%)` }}
         >
           Show {Math.min(PAGE, entries.length - shown).toLocaleString("en-US")} more of{" "}
           {entries.length.toLocaleString("en-US")}
@@ -614,42 +600,6 @@ function Children({
         />
       )}
     </div>
-  )
-}
-
-function TreeAction({
-  label,
-  onClick,
-  touchless,
-  tabIndex,
-  children,
-}: {
-  label: string
-  onClick: () => void
-  /** `0` on the row the keyboard is on, `-1` on every other: a row's controls are that row's stops. */
-  tabIndex: number
-  /**
-   * Left out where there is no pointer to hover with. There the controls
-   * are a finger wide, and five of them leave a phone no room for the value;
-   * the two that copy are the ones a document's own Copy covers.
-   */
-  touchless?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      tabIndex={tabIndex}
-      onClick={onClick}
-      className={cn(
-        "flex size-5 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground [@media(hover:none)]:size-8",
-        touchless && "[@media(hover:none)]:hidden",
-      )}
-    >
-      {children}
-    </button>
   )
 }
 
@@ -717,6 +667,7 @@ const PLACEHOLDER: Partial<Record<InputType, string>> = {
  */
 function ValueForm({
   depth,
+  className,
   name,
   initial,
   taken,
@@ -724,6 +675,7 @@ function ValueForm({
   onCancel,
 }: {
   depth: number
+  className?: string
   /** The field being edited. Absent: a new field, whose name is asked for. */
   name?: string
   initial?: BsonNode
@@ -758,11 +710,24 @@ function ValueForm({
     onCommit(creating ? field : name, read.node)
   }
   const keys = (event: React.KeyboardEvent) => {
+    // A portalled choice owns its keys, and Enter on Cancel must never stage the field.
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    )
+      return
     if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
       onCancel()
-    } else if (event.key === "Enter" && !event.shiftKey && type !== "ejson") {
+    } else if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      event.target instanceof HTMLInputElement &&
+      type !== "ejson"
+    ) {
       event.preventDefault()
       commit()
     }
@@ -771,11 +736,11 @@ function ValueForm({
   return (
     <div
       data-slot="bson-value-form"
-      className="my-0.5 rounded-md bg-surface-sunken py-1.5 pr-1.5"
+      className={cn("my-0.5 rounded-md bg-surface-sunken py-1.5 pr-1.5", className)}
       style={indent(depth)}
       onKeyDown={keys}
     >
-      <div className="flex min-w-0 flex-wrap items-start gap-1.5 pl-5">
+      <div className="flex min-w-0 flex-wrap items-start gap-1.5 pl-7 pointer-coarse:pl-1.5">
         {creating ? (
           <Input
             autoFocus
@@ -784,54 +749,52 @@ function ValueForm({
             autoComplete="off"
             placeholder="field"
             aria-label="Field name"
-            className="h-9 w-36 px-2 font-mono sm:h-7 sm:text-xs"
+            className="w-36 px-2 font-mono sm:text-xs sm:pointer-fine:h-7"
             onChange={(event) => setField(event.target.value)}
           />
         ) : (
-          <span className="flex h-7 shrink-0 items-center text-muted-foreground">{name}:</span>
+          <span
+            className="max-w-full truncate leading-7 text-muted-foreground pointer-coarse:leading-11"
+            title={name}
+          >
+            {name}:
+          </span>
         )}
         <Select
           value={type}
+          autoFocus={!creating && type === "null"}
           onValueChange={(next) => {
             setType(next as InputType)
             // A boolean is one of two words: what was typed for another type is not one.
             if (next === "bool" && text !== "true" && text !== "false") setText("false")
           }}
+          size="sm"
+          aria-label={creating ? "Type of the new field" : `Type of ${name}`}
+          className="max-w-full gap-1.5 px-2 font-sans text-xs pointer-coarse:h-11 pointer-fine:h-7"
         >
-          <SelectTrigger
-            size="sm"
-            aria-label={creating ? "Type of the new field" : `Type of ${name}`}
-            className="h-7 gap-1.5 px-2 font-sans text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper" align="start">
-            {INPUT_TYPES.map((entry) => (
-              <SelectItem key={entry} value={entry} className="text-xs">
-                {INPUT_LABEL[entry]}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {INPUT_TYPES.map((entry) => (
+            <SelectItem key={entry} value={entry} className="text-xs">
+              {INPUT_LABEL[entry]}
+            </SelectItem>
+          ))}
         </Select>
         {type === "null" ? (
           <span className="flex h-7 items-center text-faint">null</span>
         ) : type === "bool" ? (
-          <Select value={text === "true" ? "true" : "false"} onValueChange={setText}>
-            <SelectTrigger
-              size="sm"
-              aria-label={creating ? "Value of the new field" : `Value of ${name}`}
-              className="h-7 gap-1.5 px-2 text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              <SelectItem value="true" className="font-mono text-xs">
-                true
-              </SelectItem>
-              <SelectItem value="false" className="font-mono text-xs">
-                false
-              </SelectItem>
-            </SelectContent>
+          <Select
+            value={text === "true" ? "true" : "false"}
+            autoFocus={!creating}
+            onValueChange={setText}
+            size="sm"
+            aria-label={creating ? "Value of the new field" : `Value of ${name}`}
+            className="max-w-full gap-1.5 px-2 text-xs pointer-coarse:h-11 pointer-fine:h-7"
+          >
+            <SelectItem value="true" className="font-mono text-xs">
+              true
+            </SelectItem>
+            <SelectItem value="false" className="font-mono text-xs">
+              false
+            </SelectItem>
           </Select>
         ) : type === "ejson" ? (
           <CodeField
@@ -841,7 +804,7 @@ function ValueForm({
             invalid={tried && !read.ok}
             aria-label={creating ? "Value of the new field" : `Value of ${name}`}
             placeholder={PLACEHOLDER.ejson}
-            className="min-h-16 min-w-48 flex-1 basis-64 bg-card dark:bg-card"
+            className="min-h-16 min-w-0 flex-1 basis-64"
             onChange={setText}
             onSubmit={commit}
           />
@@ -855,12 +818,12 @@ function ValueForm({
             aria-invalid={(tried && !read.ok) || undefined}
             aria-label={creating ? "Value of the new field" : `Value of ${name}`}
             placeholder={PLACEHOLDER[type]}
-            className="h-9 min-w-32 flex-1 basis-48 px-2 font-mono sm:h-7 sm:text-xs"
+            className="min-w-0 flex-1 basis-48 px-2 font-mono sm:text-xs sm:pointer-fine:h-7"
             onChange={(event) => setText(event.target.value)}
             onFocus={(event) => !creating && event.target.select()}
           />
         )}
-        <Button size="xs" variant="outline" className="h-7" onClick={commit}>
+        <Button size="xs" variant="outline" className="h-7 pointer-coarse:h-11" onClick={commit}>
           <Check />
           {creating ? "Add" : "Set"}
         </Button>
@@ -868,7 +831,7 @@ function ValueForm({
           size="icon-xs"
           variant="ghost"
           label="Cancel"
-          className="size-7 [&_svg:not([class*='size-'])]:size-3"
+          className="size-7 pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-3"
           onClick={onCancel}
         >
           <Cross />

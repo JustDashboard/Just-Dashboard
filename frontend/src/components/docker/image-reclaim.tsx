@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { useMemo, useState } from "react"
+import { TextLink } from "@/components/inline-link"
 import { Trash } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
@@ -153,10 +153,7 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
           {/* The one kind not offered, said, so its disk is not looked for here. */}
           <p className="text-hint text-muted-foreground">
             Volumes hold data, so they are removed one at a time from{" "}
-            <Link href="/docker/volumes" className="underline">
-              Volumes
-            </Link>
-            .
+            <TextLink href="/docker/volumes">Volumes</TextLink>.
           </p>
         </div>
       )}

@@ -377,7 +377,7 @@ type OverviewRead = "commits" | "pulls" | "readme" | "runs" | "languages" | "git
 
 /** Each section head on the Overview and where it stands, read once the page has risen. */
 async function headTops(page: Page): Promise<Record<string, number>> {
-  return page.locator("[data-slot=github-repo-overview] h2").evaluateAll((heads) =>
+  return page.locator("[data-slot=github-repo-overview] h2:visible").evaluateAll((heads) =>
     Object.fromEntries(
       heads.map((head) => [
         // The README's head is its file's name once read: one head all the same.
@@ -601,7 +601,7 @@ test.describe("the views", () => {
     await expect(contributing).toHaveAttribute("rel", "noopener noreferrer")
     await expect(readme.locator("a[target=_blank]")).toHaveCount(0)
 
-    // The side column stands beside the main one on a desk and above it on a phone.
+    // The facts stand beside recent commits on a desk and just below them on a phone.
     const about = page.getByRole("complementary", { name: "About this repository" })
     const aside = (await about.boundingBox())!
     const main = (await recent.boundingBox())!
@@ -611,7 +611,8 @@ test.describe("the views", () => {
     await risen(page)
     const phoneAside = (await about.boundingBox())!
     const phoneMain = (await recent.boundingBox())!
-    expect(phoneAside.y + phoneAside.height).toBeLessThanOrEqual(phoneMain.y)
+    expect(phoneMain.y + phoneMain.height).toBeLessThanOrEqual(phoneAside.y)
+    expect(phoneAside.y + phoneAside.height).toBeLessThanOrEqual((await pulls.boundingBox())!.y)
   })
 
   test("Overview: All commits and a pull request open their views, and Back returns", async ({
@@ -634,21 +635,52 @@ test.describe("the views", () => {
     await expect(page).toHaveURL(/[?&]tab=actions&workflow=701$/)
   })
 
+  test("Overview keeps the language names and percentages apart at 200% text", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockGitHubRepo(page)
+    const release = await holdOverview(page, {})
+    await page.goto(API)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await Promise.all([
+      release.commits(),
+      release.pulls(),
+      release.readme(),
+      release.runs(),
+      release.git(),
+    ])
+    const languages = page.locator("[data-slot=github-languages]")
+    const next = page.locator("[data-slot=github-open-pulls]")
+    await expect(languages.locator("[data-slot=skeleton]").first()).toBeVisible()
+    await expect(next).toBeVisible()
+    await risen(page)
+    const top = (await next.boundingBox())!.y
+    await release.languages()
+    await expect(languages.getByText("+1", { exact: true })).toBeVisible()
+    await risen(page)
+    expect((await next.boundingBox())!.y).toBe(top)
+    const box = (await languages.boundingBox())!
+    let previous = box.y
+    for (const [name, percent] of [
+      ["Go", "87%"],
+      ["TypeScript", "10%"],
+      ["Shell", "2.3%"],
+    ]) {
+      const label = (await languages.getByText(name, { exact: true }).boundingBox())!
+      const value = (await languages.getByText(percent, { exact: true }).boundingBox())!
+      expect(label.y).toBeGreaterThanOrEqual(previous)
+      expect(value.y).toBe(label.y)
+      expect(value.x).toBeGreaterThanOrEqual(label.x + label.width)
+      expect(value.x + value.width).toBeLessThanOrEqual(box.x + box.width + 1)
+      previous = value.y + value.height
+    }
+    expect(previous).toBeLessThanOrEqual(box.y + box.height + 1)
+  })
+
   for (const width of [1440, 390]) {
     test(`Overview holds still while its reads land at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await mockGitHubRepo(page)
-      let release = () => {}
-      const held = new Promise<void>((resolve) => (release = resolve))
-      const hold = async (route: import("@playwright/test").Route) => {
-        await held
-        return route.fallback()
-      }
-      // Registered after the mock, so they answer first.
-      for (const each of ["commits", "pulls", "readme", "languages", "actions/runs"]) {
-        await page.route(`**/api/v1/github/connections/1/repos/northwind/api/${each}*`, hold)
-      }
-      await page.route("**/api/v1/git/", hold)
+      const release = await holdOverview(page, {})
       await page.goto(API)
       const languages = page.getByRole("heading", { name: "Languages" })
       const commitsHead = page.getByRole("heading", { name: "Recent commits" })
@@ -656,17 +688,30 @@ test.describe("the views", () => {
         page.locator("[data-slot=github-recent-commits] [data-slot=skeleton]").first(),
       ).toBeVisible()
       await risen(page)
-      const before = {
-        languages: (await languages.boundingBox())!.y,
-        commits: (await commitsHead.boundingBox())!.y,
-      }
-      release()
+      const commitsTop = (await commitsHead.boundingBox())!.y
+      // In one column the facts first appear when the number of commits is known.
+      if (width === 390) await expect(languages).toBeHidden()
+      else await expect(languages).toBeVisible()
+      const alongside = width === 1440 ? (await languages.boundingBox())!.y : undefined
+      await release.commits()
       await expect(page.locator("[data-slot=github-commit-row]")).toHaveCount(2)
+      await expect(languages).toBeVisible()
+      await risen(page)
+      const languagesTop = (await languages.boundingBox())!.y
+      if (alongside !== undefined) expect(languagesTop).toBe(alongside)
+      expect((await commitsHead.boundingBox())!.y).toBe(commitsTop)
+      await Promise.all([
+        release.pulls(),
+        release.readme(),
+        release.languages(),
+        release.runs(),
+        release.git(),
+      ])
       await expect(page.locator("[data-slot=github-checkouts]")).toBeVisible()
       await expect(page.locator("[data-slot=github-languages]").getByRole("img")).toBeVisible()
       await risen(page)
-      expect((await languages.boundingBox())!.y).toBe(before.languages)
-      expect((await commitsHead.boundingBox())!.y).toBe(before.commits)
+      expect((await languages.boundingBox())!.y).toBe(languagesTop)
+      expect((await commitsHead.boundingBox())!.y).toBe(commitsTop)
     })
   }
 
@@ -753,12 +798,17 @@ test.describe("the views", () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockGitHubRepo(page)
     await page.goto(API)
-    await expect(page.locator("[data-slot=github-commit-row]")).toHaveCount(2)
+    const rows = page.locator("[data-slot=github-commit-row]")
+    await expect(rows).toHaveCount(2)
+    const failed = rows.first().getByRole("link", { name: "Checks: CI running · Deploy failed" })
+    await expect(failed).toHaveText("failed")
+    await expect(rows.first()).toBeInViewport({ ratio: 1 })
+    await expect(failed).toBeInViewport({ ratio: 1 })
     const sideways = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     )
     expect(sideways).toBe(false)
-    await oneHeight(page.locator("[data-slot=github-commit-row]"))
+    await oneHeight(rows)
   })
 
   test("a repository without a README or languages says so in one line", async ({ page }) => {
@@ -2975,6 +3025,15 @@ test.describe("Pull requests and Issues", () => {
     await pane.getByRole("button", { name: "Back to the issues" }).click()
     await expect(page).toHaveURL(/tab=issues$/)
     await expect(issues).toBeVisible()
+
+    // A selection made from the list is also one browser Back away.
+    const issue = issues.getByRole("button", { name: /^Issue [a-z ]+ #51 / })
+    await issue.click()
+    await expect(pane.getByText("for a GBP refund")).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/tab=issues$/)
+    await expect(pane).toBeHidden()
+    await expect(issue).toBeFocused()
   })
 
   test("the back arrow lands on the list after rows were pressed one after another on a desk", async ({

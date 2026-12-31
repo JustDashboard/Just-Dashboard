@@ -4,8 +4,9 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
-import { menuSurfaceClasses } from "@/components/ui/menu-styles"
-import { usePortalContainer } from "@/lib/portal-container"
+import { keepSearchOpen } from "@/lib/keys"
+import { popoverSurfaceClasses } from "@/components/ui/menu-styles"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
 /**
  * Whether a closed popover may hand the focus back to its trigger. Radix does
@@ -21,11 +22,16 @@ export function keepMovedFocus(event: Event) {
   if (active && active !== document.body) event.preventDefault()
 }
 
-/**
- * Whether the popover around this content is open, and how many times it has
- * opened, or null outside one of ours.
- */
-const OpenContext = React.createContext<{ open: boolean; opens: number } | null>(null)
+// Radix keeps closing content mounted for its exit animation. Give each new
+// opening a fresh focus scope and dismissal layer, even during that exit.
+// Count during render so the content gets its key in the render that opens it.
+export function useOverlayOpening(open: boolean) {
+  const [state, setState] = React.useState({ open, opens: open ? 1 : 0 })
+  if (state.open !== open) setState({ open, opens: state.opens + (open ? 1 : 0) })
+  return state
+}
+
+const OpenContext = React.createContext<ReturnType<typeof useOverlayOpening> | null>(null)
 
 /**
  * Radix keeps a closed popover's content mounted while it fades out, with its
@@ -42,11 +48,7 @@ function Popover({
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
   const [own, setOwn] = React.useState(defaultOpen)
   const shown = open ?? own
-  // Counted during render, from the previous render's state, so the content
-  // takes its new key in the same render that opens it.
-  const [seen, setSeen] = React.useState({ shown, opens: shown ? 1 : 0 })
-  if (seen.shown !== shown) setSeen({ shown, opens: seen.opens + (shown ? 1 : 0) })
-  const state = React.useMemo(() => ({ open: shown, opens: seen.opens }), [shown, seen.opens])
+  const state = useOverlayOpening(shown)
   return (
     <OpenContext.Provider value={state}>
       <PopoverPrimitive.Root
@@ -70,7 +72,9 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  collisionPadding = 8,
   onCloseAutoFocus,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   const state = React.useContext(OpenContext)
@@ -85,17 +89,18 @@ function PopoverContent({
         key={state?.opens}
         data-slot="popover-content"
         aria-hidden={state?.open === false ? true : undefined}
+        onEscapeKeyDown={(event) => {
+          onEscapeKeyDown?.(event)
+          keepSearchOpen(event)
+        }}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
           if (!event.defaultPrevented) keepMovedFocus(event)
         }}
         align={align}
         sideOffset={sideOffset}
-        className={cn(
-          menuSurfaceClasses,
-          "w-72 max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) p-4",
-          className,
-        )}
+        collisionPadding={useCollisionPadding(collisionPadding)}
+        className={cn(popoverSurfaceClasses, "w-72", className)}
         {...props}
       />
     </PopoverPrimitive.Portal>

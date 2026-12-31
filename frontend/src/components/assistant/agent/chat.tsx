@@ -328,7 +328,7 @@ export function AgentChat({
               )}
             </Conversation>
           )}
-          <div className={cn("shrink-0", column)}>
+          <div className={cn("@container/composer shrink-0", column)}>
             <AnimatePresence initial={false}>
               {transcript.tools === false && (
                 <Reveal key="tools">
@@ -385,7 +385,7 @@ export function AgentChat({
                       )
                     }
                     aria-label={one.description}
-                    className="h-7 px-2 text-xs data-[state=off]:text-muted-foreground"
+                    className="px-2 text-xs data-[state=off]:text-muted-foreground pointer-fine:h-7"
                   >
                     {one.label.charAt(0).toUpperCase() + one.label.slice(1)}
                   </Toggle>
@@ -432,17 +432,17 @@ export function AgentChat({
                       variant="ghost"
                       aria-label="New chat"
                       onClick={onNew ?? (() => newAgentChat(session.scope))}
-                      className="text-muted-foreground"
+                      className="text-muted-foreground pointer-coarse:min-w-10"
                     >
                       <Plus />
-                      <span className="max-sm:hidden">New</span>
+                      <span className="@max-sm/prompt-tools:hidden">New</span>
                     </Button>
                   )}
                 </>
               }
               onAsk={ask}
               onStop={() => stopAgent(session)}
-              className="pb-2"
+              className="pb-2 @max-sm/composer:px-0"
             />
             <p
               data-slot="agent-sends"

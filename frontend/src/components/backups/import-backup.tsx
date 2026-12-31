@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { CloudDownload, CloudUpload, Servers } from "@/components/icons"
 import { get, post } from "@/lib/api"
@@ -16,6 +16,7 @@ import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { BackupQuestion } from "@/components/backups/backup-question"
 import { destinationProduct } from "@/components/backups/marks"
 import { CatalogueView } from "@/components/backups/import-catalogue"
 import { EnteredDestination } from "@/components/backups/import-destination"
@@ -94,13 +95,7 @@ function ImportFlow() {
       : catalogue
         ? "Which archives should be imported?"
         : "Where are the backups?"
-  const heading = useRef<HTMLSpanElement>(null)
   const current = result ? "done" : STEPS[step].key
-  useEffect(() => {
-    const node = heading.current
-    node?.focus({ preventScroll: true })
-    node?.closest("[data-workspace-shell-scroll]")?.scrollTo({ top: 0 })
-  }, [current])
 
   const request = (from: Source) =>
     from.kind === "job" ? { jobId: from.destination.jobId } : destinationBody(fields)
@@ -161,11 +156,7 @@ function ImportFlow() {
         <FlowHeader
           back={BACK}
           eyebrow="Import from a destination"
-          question={
-            <span ref={heading} tabIndex={-1} className="block wrap-anywhere outline-none">
-              {question}
-            </span>
-          }
+          question={<BackupQuestion>{question}</BackupQuestion>}
           steps={!result && <FlowSteps steps={STEPS} current={step} />}
         />
         <FlowPanel className="xl:max-h-full xl:min-h-0">

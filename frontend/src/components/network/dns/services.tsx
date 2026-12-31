@@ -253,7 +253,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
         onOpenChange={(open) => !open && close()}
         title={title}
         description="Private native DNS inventory and retained reviews."
-        width="xl"
+        size="xl"
         initialFocus="body"
       >
         {screen?.kind === "connect" ? (

@@ -1372,6 +1372,7 @@ JD_FRONTEND_PORT=42002
 
     def test_profiles_seed_fresh_installs_and_survive_rebuilds(self):
         for args, expected in [((), "essentials"), (("--profile", "full"), "full"),
+                               (("--profile", "custom", "--features=vms"), "custom:vms"),
                                (("--profile=custom", "--features", "deploy,proxy"), "custom:deploy,proxy")]:
             with self.subTest(profile=expected):
                 result = self.run_installer(env_file=False, answers=self.FRESH, args=args)
@@ -1395,6 +1396,7 @@ JD_FRONTEND_PORT=42002
     def test_invalid_profiles_stop_before_installing(self):
         for args in [("--profile", "basic"), ("--profile", "custom"),
                      ("--features", "git"), ("--profile", "custom", "--features", "git,git"),
+                     ("--profile", "custom", "--features", "vm"),
                      ("--profile", "custom", "--features", "git\nJD_REQUIRE_2FA=false")]:
             with self.subTest(args=args):
                 result = self.run_installer(env_file=False, args=args)
@@ -1558,7 +1560,7 @@ JD_FRONTEND_PORT=42002
                 self.assertEqual(self.read_calls(), [])
         result = self.run_installer(args=("--help",))
         self.assertEqual(result.returncode, 0)
-        for text in ("--link", "--no-link", "--link-scope", "optional"):
+        for text in ("--link", "--no-link", "--link-scope", "optional", "--features", "vms"):
             self.assertIn(text, result.stdout)
 
 

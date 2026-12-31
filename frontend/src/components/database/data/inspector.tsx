@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import {
-  ArrowRight,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -517,7 +516,6 @@ function References({
                     `${grouped(count)} ${count === 1 ? "row" : "rows"}`
                   )}
                 </span>
-                <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
               </Link>
             </li>
           )

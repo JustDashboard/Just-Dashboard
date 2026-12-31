@@ -28,18 +28,25 @@ tick `useCopy` ([Values](values.md)).
 takes the error itself and unwraps it (`failureReason`), so a toast never reads "ApiError: …" or
 "Could not save" with no reason.
 
-**Anatomy.** The `Toaster` draws on the popover ground like every floating panel, the state carried
-by its icon alone (no flooded green or red card). It stands above the bottom stack
+**Anatomy.** The `Toaster` draws on the popover ground. Say the result in the title.
+`notify` uses `toastTitle` to place one decorative `message-mark` on the first line. Leave the
+Sonner icon slot empty. Wrapped lines, the reason and the action start at the left edge under
+the mark. A long message scrolls with its mark. The toast stands above the bottom stack
 ([overlays-confirm.md](overlays-confirm.md#the-bottom-stack-save-bar-and-docks)): its bottom edge
 is `--bottom-stack` and a 12px gap, never under sonner's own 24px (16px on a phone) counted from
 the top of a phone's home indicator (`safe-area-inset-bottom`), so a failure left standing never
 covers a save bar's Save, a phone's pane bar, a dock or the indicator. When the stack's top
 moves under a toast that is up (the save bar going after *Saved*), the toast slides with it over
-`duration-base`, as the docks do, rather than jumping a bar's height.
+`duration-base`, as the docks do.
+
+**The phone.** Keep the toast inside the safe edges, including in landscape. The first-line mark
+sits beside the title. Title, reason and action use `text-body`. Only the message scrolls.
+Close stays at the top right and an outline action has its own line. Both have a 44px minimum,
+32px under a fine pointer from `sm` up. Sonner keeps the stack, live region and keyboard handling.
 
 **Props.** `notify.success(title, options)`, `info`, `warning`, `error(title, cause, options)`,
-`loading` (with an `id` the later `success` or `error` replaces), `dismiss(id)`; `notify.raw` reaches
-the rest of sonner.
+`loading` and `dismiss(id)`. Pass the id returned by `loading` to the next `loading` call to
+update progress without losing Cancel. Dismiss it before showing the result.
 
 **How long.** A failure stays until it is dismissed; raised again with the same title and reason
 it replaces its copy. Success, info and warning leave on the toaster's own timer (4 seconds). A
@@ -48,8 +55,8 @@ caller that knows better passes `duration`.
 **Accessibility.** Toasts are announced politely; a failure the reader must act on is a `Notice` or
 an `ErrorState` on the page, not only a toast.
 
-**Enforced by** the `no-restricted-imports` rule in `eslint.config.mjs` ("Toasts go through
-lib/toast.ts").
+**Enforced by** `no-restricted-imports` in `eslint.config.mjs` for the one entry point and
+`tests/browser/phone-toasts.spec.ts` for type, safe edges, actions and room above Save.
 
 ## OperationProgress
 
@@ -65,6 +72,8 @@ run that outlives the dialog (a `JobConsole`), nor inside a page body.
 **Purpose.** Where a restart or an upgrade is, as the release path on a deployment draws it: one bar
 per stage, coloured by what happened there, the stage at work sweeping and its name lit. The stages
 are equal, because these runs record their phase and not how long each took.
+Place the phase mark on the first line of its name. A long name can wrap under the mark
+on a phone. Mark the current step with `aria-current="step"` and give each outcome in words.
 `phaseStates(labels, at, outcome)` gives each stage its state: everything before `at` done, `at`
 itself running or where the run failed, everything after waiting.
 
@@ -94,6 +103,14 @@ blocks and the lines of the one growing rather than every line; the steps' runni
 their own clocks, so the page's second does not draw the console again. Find, a selection across
 blocks, Copy, Download and the scroll position see one transcript.
 
+The last block keeps its measured height, even when the reader pauses at the end. Estimating a
+hundred lines for a batch of ten would send the scroll position past the end and back. While
+*Follow* is on, a resize observer watches both the scroll area and its contents so the newest
+line stays in view when output arrives, text wraps again or the reader returns from another pane.
+A queued scroll event can arrive after the next batch. Pause only when the reader has moved at
+least 32px up from the last position the console set and is also that far from the new end.
+Returning to the end resumes *Follow*.
+
 **Accessibility.** The lines are an `ol` of `li`, so a screen reader can count and step through
 them. In the build console the blocks and their lists are `role="none"` and each line says
 `role="listitem"`, so a step's list still holds only its lines.
@@ -116,6 +133,14 @@ a `note` heading, stderr a washed `warning`, the number is the job's `seq`). Com
 the last sequence it saw. Docker's image build still uses `RunConsole` and `streamKind`. A running job carries
 the Tag "Keeps running if you leave"; the recent list beside it is the way back. A new console
 uses `ConsoleView`, not a `Pane` of `<div>`s.
+
+## Log and request controls
+
+Log lines and HTTP request rows use `ToolbarToggle` from `components/logs/toolbar-toggle.tsx`
+for Pause, Colour, Copy and the other controls beside them. The label is always the accessible
+name. The pane's width decides whether the words fit beside the icon. Use `grouped` for a
+setting that stays selected. Its segment and the Time menu share `logSegment`. A command
+keeps its own 44px press target on touch screens.
 
 ## EmbeddedLog
 

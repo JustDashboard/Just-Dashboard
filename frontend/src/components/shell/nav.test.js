@@ -9,6 +9,19 @@ test("a page in the nav names the tab", () => {
   expect(tabTitle("/account/sessions")).toBe("Sessions · Just Dashboard")
 })
 
+test("the Virtual machines link follows Docker and stays visible on a guest's page", () => {
+  const apps = NAV.find((group) => group.label === "Apps & code").items
+  const entry = apps[apps.findIndex((item) => item.href === "/docker") + 1]
+  expect(entry.href).toBe("/vms")
+  const reader = (capability) => capability === "read"
+  const hidden = new Set(["vms"])
+  expect(shownFor(entry, new Set(), "/", reader)).toBe(true)
+  expect(shownFor(entry, hidden, "/", reader)).toBe(false)
+  expect(shownFor(entry, hidden, "/vms/libvirt/demo", reader)).toBe(true)
+  expect(shownFor(entry, hidden, "/vms/libvirt/demo", () => false)).toBe(false)
+  expect(tabTitle("/vms/libvirt/demo")).toBe("Virtual machines · Just Dashboard")
+})
+
 test("two rows that share a word carry their section", () => {
   const pairs = [
     ["/metrics/alerts", "Alerts · Monitoring", "/proxy/alerts", "Alerts · Proxy & TLS"],

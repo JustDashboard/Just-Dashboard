@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { isComposingKey } from "@/lib/keys"
+import { heldForSearch, isComposingKey } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -53,6 +53,8 @@ export function SearchInput({
   ref,
   ...props
 }: React.ComponentProps<typeof Input> & {
+  /** Keep the name available while the operator is typing. */
+  "aria-label": string
   /** The filter box inside a pane's own chrome, where 32px is too tall. */
   dense?: boolean
   /** Controls pinned inside the box — a regex toggle. */
@@ -62,6 +64,8 @@ export function SearchInput({
   debounceMs?: number
   /** A clear button inside the box while it holds text. */
   clearable?: boolean
+  /** Also clear the applied query on the button or Escape, independently of ordinary editing. */
+  onClear?: () => void
   /**
    * Escape empties the box and goes no further, so the sheet or dialog
    * around it stays open. Escape on an empty box still closes it.
@@ -109,8 +113,9 @@ type BoxProps = Omit<React.ComponentProps<typeof Input>, "onApply"> & {
   stopEscape?: boolean
   clearLabel: string
   containerClassName?: string
-  /** Empties the box; left out, the box empties itself through `onChange`. */
   onClear?: () => void
+  /** Empties a deferred draft. A controlled field clears through its own `onChange`. */
+  clearDraft?: () => void
 }
 
 function DeferredSearchInput({
@@ -149,7 +154,7 @@ function DeferredSearchInput({
         if (event.defaultPrevented || event.key !== "Enter") return
         if (!isComposingKey(event.nativeEvent)) search.apply()
       }}
-      onClear={search.clear}
+      clearDraft={search.clear}
     />
   )
 }
@@ -161,6 +166,7 @@ function SearchBox({
   stopEscape,
   clearLabel,
   onClear,
+  clearDraft,
   className,
   containerClassName,
   ref,
@@ -180,11 +186,14 @@ function SearchBox({
   )
   const filled = String(props.value ?? "") !== ""
   const clear = () => {
-    if (onClear) onClear()
+    if (clearDraft) clearDraft()
     else if (own.current) emptyInput(own.current)
+    onClear?.()
     own.current?.focus()
   }
-  const showClear = clearable && filled && !props.disabled && !props.readOnly
+  const editable = !props.disabled && !props.readOnly
+  const showClear = clearable && filled && editable
+  const holdEscape = stopEscape && editable && (clearable || !!clearDraft)
   return (
     <div className={cn("relative flex items-center", BOX, !dense && BOX_PAGE, containerClassName)}>
       <MagnifyingGlass
@@ -197,31 +206,46 @@ function SearchBox({
         ref={attach}
         // A page's own filter, not one inside a pane's chrome, is what `/` focuses.
         data-page-search={dense ? undefined : ""}
+        data-search-escape={holdEscape ? "" : undefined}
         className={cn(
           dense ? `${FIELD_DENSE} pl-7 text-xs pointer-coarse:pl-8` : `${FIELD_PAGE} pl-8`,
-          showClear && "pr-8",
+          showClear && "pr-8 pointer-coarse:pr-11",
+          showClear && !dense && "max-sm:pr-11",
           className,
         )}
         onKeyDown={(event) => {
           onKeyDown?.(event)
-          if (event.defaultPrevented || event.key !== "Escape") return
+          if (event.key !== "Escape") return
+          if (event.defaultPrevented && !heldForSearch(event.nativeEvent)) return
           // Escape while composing dismisses the input method's candidates.
           if (isComposingKey(event.nativeEvent)) return
-          if ((clearable || onClear) && filled) {
-            if (stopEscape) event.stopPropagation()
+          if (editable && (clearable || clearDraft) && filled) {
+            if (stopEscape) {
+              event.preventDefault()
+              event.stopPropagation()
+            }
             clear()
           }
         }}
         {...props}
       />
       {(showClear || trailing) && (
-        <div className="absolute right-1 flex items-center gap-0.5">
+        <div
+          className={cn(
+            "absolute right-1 flex items-center gap-0.5",
+            showClear && "pointer-coarse:right-0",
+            showClear && !dense && "max-sm:right-0",
+          )}
+        >
           {showClear && (
             <button
               type="button"
               aria-label={clearLabel}
               onClick={clear}
-              className="hit-area flex size-6 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground"
+              className={cn(
+                "hit-area flex size-6 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:size-11",
+                !dense && "max-sm:size-11",
+              )}
             >
               <Cross className="size-3" />
             </button>

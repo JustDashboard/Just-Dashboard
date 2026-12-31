@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useAuth } from "@/hooks/use-auth"
 import { useMemo, useRef, useState } from "react"
@@ -18,13 +19,7 @@ import { Switch } from "@/components/ui/switch"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { InterfaceValues } from "@/components/network/protection/interfaces"
 import {
   choiceWord,
@@ -184,7 +179,7 @@ export function KernelSettings({
   return (
     <SaveBarProvider>
       {/* The room at the foot is the save bar's, so it never lies over the last row. */}
-      <div className="settings-column space-y-8 pb-20">
+      <div className="settings-column space-y-8 pb-(--form-foot)">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <ChipStrip aria-label="Which settings to show">
             <FilterChip selected={only === "all" || !dirty} onClick={() => setOnly("all")}>
@@ -199,21 +194,19 @@ export function KernelSettings({
           </ChipStrip>
           {profiles.length > 0 && admin && (
             <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
-              <Select value={profile ?? ""} onValueChange={stageProfile}>
-                <SelectTrigger
-                  size="sm"
-                  aria-label="Stage a workload profile"
-                  className="w-auto min-w-0 flex-1 sm:w-64 sm:flex-none"
-                >
-                  <SelectValue placeholder="Stage a workload profile" />
-                </SelectTrigger>
-                <SelectContent>
-                  {profiles.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={profile ?? ""}
+                onValueChange={stageProfile}
+                size="sm"
+                aria-label="Stage a workload profile"
+                className="w-auto min-w-0 flex-1 sm:w-64 sm:flex-none"
+                placeholder="Stage a workload profile"
+              >
+                {profiles.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
               </Select>
               <Explain label="About workload profiles">
                 {chosen
@@ -388,7 +381,7 @@ function SettingRow({
                     type="button"
                     onClick={onLetGo}
                     aria-label={`Stop keeping ${s.label}`}
-                    className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
+                    className={cn(INLINE_LINK, "hover:text-foreground")}
                   >
                     stop keeping
                   </button>
@@ -408,7 +401,7 @@ function SettingRow({
  */
 export function KernelSkeleton() {
   return (
-    <div className="settings-column space-y-8 pb-20" aria-hidden>
+    <div className="settings-column space-y-8 pb-(--form-foot)" aria-hidden>
       <Skeleton className="h-7 w-24 rounded-md" />
       <div className="divide-y divide-hairline">
         {SETTING_GROUPS.map((group) => (

@@ -119,6 +119,8 @@ function Source({
 }) {
   const tag = primaryTag(detail)
   const reading = sourceReading(detail, state, update)
+  const checkedAt =
+    reading.checkedAt && Date.parse(reading.checkedAt) > 0 ? reading.checkedAt : undefined
   const version = imageVersion(detail)
   return (
     <Section
@@ -147,37 +149,42 @@ function Source({
         <Detail label="Registry">
           <Origin detail={detail} tag={tag} origin={reading.origin} />
         </Detail>
-        {(pulling || checking || reading.answer) && (
+        {(pulling || checking || reading.answer || checkedAt) && (
           <Detail label="Checked">
             {pulling ? (
               <TextShimmer>Pulling…</TextShimmer>
             ) : checking ? (
               <TextShimmer>Asking…</TextShimmer>
             ) : (
-              reading.answer && (
-                <span className="numeric" title={reading.answer.reason}>
+              <span className="numeric text-muted-foreground">
+                {reading.answer && (
                   <span
-                    className={cn(
-                      reading.answer.tone === "warning" && "text-warning",
-                      reading.answer.tone === "success" && "text-success",
-                      !reading.answer.tone && "text-muted-foreground",
-                    )}
+                    className={cn(reading.answer.tone === "success" && "text-success")}
+                    title={reading.answer.reason}
                   >
                     {reading.answer.words}
                   </span>
-                  {reading.checkedAt && Date.parse(reading.checkedAt) > 0 && (
-                    <span className="text-muted-foreground" title={timestamp(reading.checkedAt)}>
-                      {" "}
-                      · {relativeTime(reading.checkedAt)}
-                    </span>
-                  )}
-                </span>
-              )
+                )}
+                {checkedAt && (
+                  <>
+                    {reading.answer && " · "}
+                    <time dateTime={checkedAt} title={timestamp(checkedAt)}>
+                      {relativeTime(checkedAt)}
+                    </time>
+                  </>
+                )}
+              </span>
             )}
           </Detail>
         )}
         {detail.movingTag && tag && (
-          <Detail label={<Definition name="movingTag">Tag</Definition>}>
+          <Detail
+            label={
+              <Definition name="movingTag" className="text-left pointer-coarse:min-w-11">
+                Tag
+              </Definition>
+            }
+          >
             <span className="font-mono">{splitReference(tag).tag ?? "latest"}</span>
             <span className="text-muted-foreground"> moves</span>
           </Detail>
@@ -274,18 +281,22 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
         title="Containers"
         count={`${runningCount(users)} of ${plural(users.length, "container")} running`}
       />
-      <Table className="table-fixed">
-        <TableHeader>
+      {/* The state can take most of the table at large type. Keep both links in reach. */}
+      <Table className="table-fixed @max-3xs/reading:block" containerClassName="@container/reading">
+        <TableHeader className="@max-3xs/reading:sr-only">
           <TableRow>
             <TableHead className="pl-2 sm:pl-5">Container</TableHead>
             <TableHead className="w-[34%] px-1 sm:px-3">Project</TableHead>
             <TableHead className="w-24 px-2 sm:w-28 sm:pr-4">State</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="@max-3xs/reading:block">
           {users.map((user) => (
-            <TableRow key={user.id}>
-              <TableCell className="py-0 pr-2 pl-2 sm:pl-5">
+            <TableRow
+              key={user.id}
+              className="@max-3xs/reading:grid @max-3xs/reading:grid-cols-main-end @max-3xs/reading:items-center @max-3xs/reading:gap-x-2 @max-3xs/reading:px-2 @max-3xs/reading:py-1 @max-3xs/reading:[&>td]:min-w-0 @max-3xs/reading:[&>td]:p-0"
+            >
+              <TableCell className="py-0 pr-2 pl-2 sm:pl-5 @max-3xs/reading:col-span-full">
                 <Link
                   {...ROW_NAME}
                   href={`/docker/containers/${encodeURIComponent(user.id)}`}
@@ -298,11 +309,17 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
               </TableCell>
               <TableCell className="px-1 py-0 sm:px-3">
                 {user.stack ? (
-                  <span className="flex min-w-0 items-baseline gap-1.5 font-mono">
+                  <span className="flex min-w-0 items-baseline gap-1.5 font-mono @max-3xs/reading:flex-col @max-3xs/reading:gap-0">
+                    <span
+                      aria-hidden
+                      className="hidden font-sans text-hint text-muted-foreground @max-3xs/reading:block"
+                    >
+                      Project
+                    </span>
                     <Link
                       href={`/docker/stacks/${encodeURIComponent(user.stack)}`}
                       title={user.stack}
-                      className="truncate rounded-sm leading-10 focus-ring hover:underline pointer-coarse:leading-11"
+                      className="truncate rounded-sm leading-10 focus-ring hover:underline @max-3xs/reading:w-full @max-3xs/reading:leading-6! pointer-coarse:min-w-11 pointer-coarse:leading-11 @max-3xs/reading:pointer-coarse:min-w-0"
                     >
                       {user.stack}
                     </Link>
@@ -349,7 +366,7 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
       }
     >
       <RankList
-        className="mx-0 [&>li]:px-0 pointer-coarse:[&>li]:h-11"
+        className="mx-0 [&>li]:px-0"
         items={largest.map((step) => ({
           key: String(step.step),
           title: `Step ${step.step}: ${[step.verb, step.rest].filter(Boolean).join(" ")}`,

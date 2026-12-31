@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { deploymentRequests, json, mockProject, user } from "./deploy-fixture"
 
@@ -381,8 +382,129 @@ test.describe("the whole list, and the whole request", () => {
   })
 })
 
+test.describe("landscape request controls", () => {
+  test.use({ hasTouch: true, viewport: PHONE })
+
+  test("filters, rows and the inspector stay usable on a rotated phone", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/logs")
+    const pane = page.locator("[data-slot=request-rows]")
+    const stop = page.getByRole("navigation", { name: "Log view" }).getByRole("button").first()
+    const row = pane.getByRole("button").filter({ hasText: "/api/checkout" }).first()
+    await expect(row).toBeVisible()
+    for (const viewport of [
+      { width: 844, height: 390 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(viewport)
+      if (viewport.width === 568) await expect(stop).toHaveCSS("height", "44px")
+      await expect(pane.getByText(/of 1,284 shown/)).toHaveCount(1)
+      await expectPressBox(page.getByRole("button", { name: "Colour", exact: true }))
+      await expectPressBox(page.getByRole("button", { name: "Copy", exact: true }))
+      await page.getByRole("button", { name: /^Filters/ }).tap()
+      const filters = page.getByRole("dialog", { name: "Request filters" })
+      await expect(filters.getByRole("radio", { name: "People" })).toBeVisible()
+      await filters.getByRole("button", { name: "Done" }).tap()
+      await expect(filters).toBeHidden()
+      await expect(row).toBeInViewport({ ratio: 0.99 })
+      await row.tap()
+      const inspector = page.locator("[data-slot=request-inspector]")
+      await inspector.getByRole("button", { name: "Back to the requests" }).tap()
+      await expect(inspector).toHaveCount(0)
+      await pane.evaluate((el) => (el.scrollTop = el.scrollHeight))
+      await page.getByRole("button", { name: "Jump to the newest" }).tap()
+      await expect(row).toBeInViewport({ ratio: 0.99 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
+    }
+    await page.setViewportSize(PHONE)
+    await expect(stop).toHaveCSS("height", "56px")
+    await expect(row).toBeInViewport()
+  })
+})
+
+test.describe("enlarged project logs", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("at 200% text a path, the request and its actions stay within reach", async ({ page }) => {
+    await mockProject(page, { showcase: true })
+    await page.goto("/deploy/7/logs")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const rows = page.locator("[data-slot=request-rows]")
+    const first = rows.getByRole("button").filter({ hasText: "/api/checkout" }).first()
+    await expect(first).toBeVisible()
+    await risen(page)
+    const workbench = page.locator("[data-slot=logs-workbench]")
+    expect(await workbench.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    expect((await rows.boundingBox())!.height).toBeGreaterThan(150)
+    const field = page.getByLabel("Filter requests by path")
+    expect((await field.boundingBox())!.width).toBeGreaterThan(120)
+    await expectPressBox(page.getByRole("button", { name: "Pages only" }))
+    await expect(first.getByText("/api/checkout", { exact: true })).toBeInViewport({ ratio: 0.98 })
+    await first.tap()
+    const inspector = page.locator("[data-slot=request-inspector]")
+    const action = inspector.getByRole("button", { name: "Show every request from this client" })
+    await action.scrollIntoViewIfNeeded()
+    await expect(action).toBeInViewport({ ratio: 0.98 })
+    expect(await action.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await inspector.getByRole("button", { name: "Back to the requests" }).tap()
+    await expect(first).toBeVisible()
+    const bar = page.getByRole("navigation", { name: "Log view" })
+    await bar.getByRole("button", { name: "Output" }).tap()
+    const lines = page.getByLabel("Log lines")
+    await expect(lines).toBeVisible()
+    expect((await lines.boundingBox())!.height).toBeGreaterThan(150)
+    await bar.getByRole("button", { name: "Events" }).tap()
+    const events = page.getByRole("region", { name: "Container events" })
+    await expect(events).toBeVisible()
+    expect(
+      await events.locator("..").evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1)
+    const last = events.getByRole("button", { name: "Last lines", exact: true }).first()
+    await expect(last).toHaveAttribute("aria-expanded", "true")
+    await last.tap()
+    await expect(last).toHaveAttribute("aria-expanded", "false")
+  })
+})
+
 test.describe("on a phone", () => {
   test.use({ viewport: PHONE })
+
+  test("the active method, path, response codes and first request fit above 300 px", async ({
+    page,
+  }) => {
+    await mockProject(page)
+    const urls = await asked(page)
+    await page.goto("/deploy/7/logs")
+    const path = page.getByLabel("Filter requests by path")
+    const filters = page.getByRole("button", { name: /^Filters/ })
+    const row = page.getByRole("button").filter({ hasText: "/api/checkout" }).first()
+    await expect(row).toBeVisible()
+    await expect(page.getByRole("radiogroup", { name: "Who sent them" })).toHaveCount(0)
+    await filters.click()
+    const choices = page.getByRole("dialog", { name: "Request filters" })
+    await choices.getByRole("radio", { name: "People" }).click()
+    await expect.poll(() => urls.at(-1)?.searchParams.get("who")).toBe("people")
+    await choices.getByRole("button", { name: "POST" }).click()
+    await expect.poll(() => urls.at(-1)?.searchParams.get("methods")).toBe("POST")
+    await choices.getByRole("button", { name: "Done" }).click()
+    await expect(choices).toBeHidden()
+    await expect(filters).toContainText("POST · People")
+    await expect(path).toBeInViewport()
+    await expect(page.getByRole("button", { name: /5xx/ })).toBeInViewport()
+    await expect(row).toBeInViewport()
+    await risen(page)
+    expect((await filters.boundingBox())!.y).toBeLessThan(300)
+    expect((await row.boundingBox())!.y).toBeLessThan(300)
+    await filters.click()
+    await expect(choices.getByRole("button", { name: "POST" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await choices.getByRole("button", { name: "POST" }).click()
+    await expect.poll(() => urls.at(-1)?.searchParams.has("methods")).toBe(false)
+    await page.keyboard.press("Escape")
+    await expect(filters).toContainText("People")
+  })
 
   test("the page is one pane the height of the window, with its views on a bar", async ({
     page,

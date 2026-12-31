@@ -20,9 +20,8 @@ import { KIND_TAG, kindIcon } from "@/components/logs/source-rail"
 import { ProductLogo } from "@/components/product-logo"
 
 /**
- * The Logs page opened on one source, narrowed the way the section was asked
- * to narrow it: a reading pressed on the page's grid carries its question
- * along, in the address the Logs page reads a link from.
+ * Carry a reading's filter in the URL so the Logs page opens on
+ * the same source and matching lines.
  */
 export function logsPageHref(sourceId: string, ask?: LogAsk): string {
   const params = new URLSearchParams({ source: sourceId })

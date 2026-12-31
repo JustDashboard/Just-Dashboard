@@ -212,7 +212,7 @@ export function ObjectView({
               onClick={() => data && goto("query", { sql: data.definition })}
             >
               <Code />
-              Open in Query
+              <span data-verb-label="">Open in Query</span>
             </Button>
           )}
         </HeadVerbs>

@@ -12,6 +12,7 @@ import {
   type Mutation,
 } from "./network-fixture"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The Interfaces list and a device's own page, against the mocked API: what
@@ -234,6 +235,27 @@ for (const width of [1280, 390]) {
       expect(landed?.height).toBe(waiting?.height)
     })
 
+    test("current traffic leads the page and the two ends have room for their values", async ({
+      page,
+    }) => {
+      await mockNetwork(page)
+      await page.goto("/network/interfaces/ens3")
+      const chart = device(page).getByRole("heading", { name: "Last 15 minutes", level: 2 })
+      await expect(chart).toBeInViewport({ ratio: 1 })
+      const away = device(page).getByRole("region", { name: "Leads to" })
+      const here = device(page).getByRole("region", { name: "On this server" })
+      expect(await top(chart)).toBeLessThan(await top(away))
+      expect(await top(chart)).toBeLessThan(await top(here))
+      // Splitting each half into two more columns left the endpoint names
+      // in the document but no space to paint them.
+      for (const value of [away.getByText("The internet"), here.getByText(/203\.0\.113\.20\/32/)]) {
+        await expect(value).toBeVisible()
+        expect(
+          await value.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth),
+        ).toBe(true)
+      }
+    })
+
     test("a device's views are in the address, and one it does not have opens on traffic", async ({
       page,
     }) => {
@@ -332,6 +354,30 @@ for (const width of [1280, 390]) {
   })
 }
 
+test.describe("device addresses on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+  test("the first address fits beside the extra count and both rates", async ({ page }) => {
+    await mockNetwork(page)
+    await page.goto("/network/interfaces")
+    await loaded(page)
+    const row = page
+      .locator("[data-slot=choice-row]")
+      .filter({ has: page.getByRole("link", { name: "Open tailscale0", exact: true }) })
+    const address = row.getByText("100.110.34.31", { exact: true })
+    for (const large of [false, true]) {
+      if (large) await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 770 })
+        await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+        await expectTextFits(address)
+        for (const word of [/^↓ /, /^↑ /, /^\+1$/]) await expectTextFits(row.getByText(word))
+      }
+    }
+    await address.tap()
+    await expect(page).toHaveURL(/network\/interfaces\/tailscale0$/)
+  })
+})
+
 test.describe("returning to Interfaces", () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -376,12 +422,163 @@ test.describe("returning to Interfaces", () => {
     await expect(loopback).toBeVisible()
   })
 
+  test("a long primary address leaves room for both rates and counts every extra address", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const address = "2001:0db8:0001:0002:0003:0004:0005:0006"
+    await mockNetwork(page, [], {
+      overrides: {
+        "/network/links": links.map((link) =>
+          link.name === "ens3"
+            ? {
+                ...link,
+                addresses: [
+                  { cidr: address + "/64", family: "inet6", scope: "global" },
+                  { cidr: "192.0.2.1/32", family: "inet", scope: "global" },
+                  { cidr: "fe80::1/64", family: "inet6", scope: "link" },
+                ],
+              }
+            : link,
+        ),
+      },
+    })
+    await page.goto("/network/interfaces")
+    await loaded(page)
+    const row = page
+      .locator('[data-slot="choice-row"]')
+      .filter({ has: page.getByRole("link", { name: "Open ens3", exact: true }) })
+    await expect(row).toContainText(address)
+    await expect(row).not.toContainText("192.0.2.1")
+    await expect(row).not.toContainText("this system's network configuration")
+    for (const word of [/^↓ /, /^↑ /, /^\+2$/]) {
+      await expect(row.getByText(word)).toBeInViewport({ ratio: 1 })
+    }
+    const large = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectTextFits(row.getByText(address))
+    await large.evaluate((el) => el.parentNode?.removeChild(el))
+    await row.getByRole("link", { name: "Open ens3", exact: true }).click()
+    await loaded(page)
+    const header = identity(page, "ens3")
+    await expect(header).toContainText("Guarded")
+    await expect(header).not.toContainText(/\+\d|and \d more/)
+    const here = device(page).getByRole("region", { name: "On this server" })
+    await expect(here.getByText("3 addresses", { exact: true })).toHaveCount(1)
+    await here.getByRole("button", { name: "ens3’s addresses" }).click()
+    await expect(page).toHaveURL(/\/network\/interfaces\/ens3\?tab=addresses$/)
+    const rows = device(page).locator('[data-slot="address-row"]')
+    await expect(rows).toHaveCount(3)
+    await expect(rows.first()).toContainText(address)
+    await expect(rows.last()).toContainText("fe80::1/64")
+    expect(await rows.first().evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
+  })
+
+  test("a phone shows the namespace device and resolver before the empty listeners", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockNetwork(page)
+    await page.goto("/network/interfaces/namespaces/named/lab")
+    const devices = page.getByRole("list", { name: "Devices inside it" })
+    await expect(devices).toContainText("192.168.50.20/24")
+    await expect(devices).toContainText("MTU 1500")
+    const resolver = page.getByText("192.168.50.1", { exact: true })
+    const empty = page.getByText("Nothing listens inside it.", { exact: true })
+    await expect(empty).toBeInViewport()
+    expect(await top(devices)).toBeLessThan(await top(resolver))
+    expect(await top(resolver)).toBeLessThan(await top(empty))
+  })
+
   test("a phone offers the way back without switching devices", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockNetwork(page)
     await page.goto("/network/interfaces/ens3")
     await expect(identity(page, "ens3")).toContainText("Uplink")
     await expectNetworkDetail(page, "device", "Interfaces")
+  })
+})
+
+test.describe("the interface chart legend", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
+
+  test("fits a small phone and keeps its latest reading at larger text", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    const now = Math.floor(Date.now() / 1000)
+    const ens3 = [
+      { t: now - 4, rx: 300 * 1024, tx: 100 * 1024 },
+      { t: now - 2, rx: 900 * 1024, tx: 700 * 1024 },
+      { t: now, rx: 480 * 1024, tx: 340 * 1024 },
+    ]
+    await mockNetwork(page, [], {
+      overrides: { "/network/traffic/live": { now, series: { ens3 } } },
+    })
+    await page.goto("/network/interfaces/ens3")
+    const plot = device(page).locator("[data-slot=metric-chart]")
+    const legend = device(page).locator("[data-slot=series-legend]")
+    const headings = legend.getByRole("columnheader")
+    const incoming = legend.getByRole("row", { name: /^In\b/ }).getByRole("cell")
+    const outgoing = legend.getByRole("row", { name: /^Out\b/ }).getByRole("cell")
+    await expect(headings).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
+    await expect(incoming).toHaveText([
+      "In",
+      "300.0 KB/s",
+      "560.0 KB/s",
+      "900.0 KB/s",
+      "480.0 KB/s",
+    ])
+    await expect(outgoing).toHaveText([
+      "Out",
+      "100.0 KB/s",
+      "380.0 KB/s",
+      "700.0 KB/s",
+      "340.0 KB/s",
+    ])
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    await risen(page)
+
+    const fits = () => legend.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)
+    const latestInView = () =>
+      legend.evaluate((node) => {
+        const frame = node.getBoundingClientRect()
+        return [...node.querySelectorAll("tr > :last-child")].every((cell) => {
+          const box = cell.getBoundingClientRect()
+          return box.right <= frame.right + 1 && box.left >= frame.left - 1
+        })
+      })
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 720 })
+      await expect.poll(fits).toBe(true)
+      await expect(legend).not.toHaveAttribute("tabindex", "0")
+      expect(await latestInView()).toBe(true)
+    }
+
+    const height = (await legend.boundingBox())!.height
+    await plot.press("Home")
+    await expect(headings.last()).toHaveText("At cursor")
+    await expect(incoming.last()).toHaveText("300.0 KB/s")
+    await plot.press("ArrowRight")
+    await expect(incoming.last()).toHaveText("900.0 KB/s")
+    expect(await fits()).toBe(true)
+    expect((await legend.boundingBox())!.height).toBe(height)
+    await plot.press("Escape")
+    await expect(headings.last()).toHaveText("Now")
+    await expect(incoming.last()).toHaveText("480.0 KB/s")
+
+    // With larger text the history can need a sideways scroll. The latest
+    // column must be readable both before and during that scroll.
+    const larger = await page.addStyleTag({ content: "html { font-size: 150% !important }" })
+    await expect(legend).toHaveAttribute("tabindex", "0")
+    expect(await latestInView()).toBe(true)
+    await legend.press("ArrowRight")
+    await expect.poll(() => legend.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0)
+    expect(await latestInView()).toBe(true)
+    await expect(headings.last()).toHaveText("Now")
+    await larger.evaluate((style) => {
+      style.parentNode?.removeChild(style)
+    })
+    await expect.poll(fits).toBe(true)
+    await expect(legend).not.toHaveAttribute("tabindex", "0")
   })
 })
 
@@ -439,7 +636,7 @@ test.describe("a device's page", () => {
     await mockNetwork(page)
     await page.goto("/network/interfaces/ens3")
     await loaded(page)
-    // What the device is wired to is reading lines too, above the chart (#721).
+    // The endpoints above these counters also use reading lines.
     const since = device(page).locator(
       "[data-slot=reading-lines][aria-label='Since it was created']",
     )
@@ -447,7 +644,26 @@ test.describe("a device's page", () => {
     await expect(since).toContainText("Received")
     await expect(since).toContainText("packets")
     await expect(since).toContainText("Faults")
-    await expect(device(page).getByText("Last 15 minutes")).toBeVisible()
+  })
+
+  test("an incomplete Docker join stays above the device's traffic", async ({ page }) => {
+    const name = "veth6e4f828"
+    const reason = "The Docker endpoint could not be matched."
+    await mockNetwork(page, [], {
+      overrides: {
+        "/network/links": links.map((link) =>
+          link.name === name
+            ? { ...link, dockerJoin: "unresolved", dockerJoinReason: reason }
+            : link,
+        ),
+      },
+    })
+    await page.goto(`/network/interfaces/${name}`)
+    const warning = device(page).getByText(reason)
+    await expect(warning).toBeVisible()
+    expect(await top(warning)).toBeLessThan(
+      await top(device(page).getByRole("heading", { name: "Last 15 minutes" })),
+    )
   })
 
   test("sets a device that is down up from its line, and one that is up down from its menu", async ({

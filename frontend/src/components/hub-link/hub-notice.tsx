@@ -71,9 +71,8 @@ function since(at: string): string {
  * notices.
  *
  * It renders **nothing at all** with no hub link, and nothing with a hub that has nothing to say.
- * When it does speak it is a compact card — tinted amber or red only for a notice the hub marked
- * as a warning or critical, whose glyph then says which — holding the newest notice this browser
- * has not dismissed. Its first line is who says it ("Just Hub (hub) says", hub-link-protocol
+ * The card shows the newest notice this browser has not dismissed. The mark on its first line
+ * sits with the attribution ("Just Hub (hub) says", hub-link-protocol
  * §8.10) with when at its end; then the title, the card's one strong line, and the body as plain
  * text (it came from another machine, so it is never markup and never reads as this dashboard's
  * own words); then the hub's own page for it in a new tab, named by its host — never while the
@@ -124,9 +123,12 @@ export function HubNotice({ collapsed }: { collapsed: boolean }) {
       contentKey={notice.id}
       onDismiss={() => dismiss(notice.id)}
       dismissLabel={`Dismiss ${notice.title}`}
-      head={
-        <p className="flex min-w-0 items-baseline gap-2 text-hint text-muted-foreground">
-          <HubSays name={hub.name} />
+      head={(mark) => (
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-hint text-muted-foreground">
+          <span className="min-w-0 flex-1 basis-28">
+            {mark}
+            <HubSays name={hub.name} />
+          </span>
           {when && (
             <time
               dateTime={notice.at}
@@ -137,7 +139,7 @@ export function HubNotice({ collapsed }: { collapsed: boolean }) {
             </time>
           )}
         </p>
-      }
+      )}
     >
       <div className="space-y-1">
         <p className="line-clamp-2 text-body leading-snug font-semibold break-words text-foreground">
@@ -167,7 +169,7 @@ export function HubNotice({ collapsed }: { collapsed: boolean }) {
                   Open in Just Hub
                   <ArrowUpRight aria-hidden />
                 </span>
-                <span className="max-w-full truncate font-normal text-muted-foreground">
+                <span className="max-w-full font-normal wrap-anywhere text-muted-foreground">
                   {hubHost(href)}
                 </span>
               </span>
@@ -186,24 +188,21 @@ export function HubNotice({ collapsed }: { collapsed: boolean }) {
 }
 
 /**
- * "Just Hub (hub) says", kept on one line — what is left of it after the time at its end — with
- * only the hub's name clipped when the rail is too narrow for it: the name is the hub's own and up
- * to 64 characters, and "says" is what marks the words below as the hub's (§8.10), so it is the
- * part that must stay. The name may take the line less the room the words around it need:
- * "Just Hub () says" measures 77px at the hint's 12px, so 6.75em holds it with a few pixels to
- * spare (16ch, 94px, cut a four-letter name for room it did not need). Its whole text is its
- * title. Inline boxes rather than flex, so the line still reads, and copies, as one sentence:
- * flex items are blocks, and the text would come out as three lines.
+ * Reserve 6.75em for "Just Hub () says" and 2em for the inline mark. With
+ * enlarged type, let the sentence wrap before the name disappears.
  */
 function HubSays({ name }: { name: string }) {
-  if (!name) return <span className="min-w-0 flex-1 truncate">{hubSays(name)}</span>
+  if (!name) return hubSays(name)
   return (
-    <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">
+    <>
       Just Hub (
-      <span className="inline-block max-w-[calc(100%-6.75em)] truncate align-bottom" title={name}>
+      <span
+        className="inline-block max-w-[max(3em,calc(100%-8.75em))] truncate align-bottom"
+        title={name}
+      >
         {name}
       </span>
       ) says
-    </span>
+    </>
   )
 }

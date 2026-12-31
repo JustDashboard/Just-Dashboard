@@ -32,7 +32,7 @@ const QUERY = FAMILIES.map((p) => `action_prefix=${encodeURIComponent(p)}`).join
  * that did not go through is the change most worth seeing here. Read by
  * the accounts that may read the audit log, which is system.admin.
  *
- * Five rows, drawn as the certificates beside them are (`Row`): the
+ * Five read-only rows in step with the certificate destinations beside them: the
  * action's mark, what was done over what it was done to and by whom, and
  * when. The rest are the audit log's.
  */
@@ -72,7 +72,7 @@ export function RecentChanges() {
             className="mt-3"
           />
         ) : !entries ? (
-          <RowsSkeleton rows={waiting} className="pt-1" />
+          <RowsSkeleton rows={waiting} className="space-y-1.5 divide-y-0 pt-1" />
         ) : entries.length === 0 ? (
           <div className="pt-1">
             {/* A `Row`'s box, which is what the list waits as next time. */}
@@ -81,7 +81,11 @@ export function RecentChanges() {
             </EmptyNote>
           </div>
         ) : (
-          <RowList aria-label="Recent changes" className="animate-rise pt-1">
+          <RowList
+            reflow
+            aria-label="Recent changes"
+            className="animate-rise space-y-1.5 divide-y-0 pt-1"
+          >
             {entries.map((entry) => (
               <Row
                 key={entry.id}
@@ -89,7 +93,12 @@ export function RecentChanges() {
                 // A block, so the mono face sets the line's height rather than
                 // standing 2px over the sans line it would be inline in; the
                 // rows are then the height of the certificates' beside them.
-                title={<ActionName action={entry.action} className="block" />}
+                title={
+                  <ActionName
+                    action={entry.action}
+                    className="block @max-3xs/rows:whitespace-normal"
+                  />
+                }
                 subtitle={
                   <span title={entry.target ? `${entry.target} · ${actorName(entry)}` : undefined}>
                     {entry.target && (

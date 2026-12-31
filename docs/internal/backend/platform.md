@@ -14,6 +14,9 @@ grep and level filters apply before lines are sent. A container log line is capp
 **`internal/jobs`** runs what takes minutes — certbot, package upgrades, sshd applies — which as ordinary
 handlers held a request open for the length of a certbot run and left a dropped VPN meaning nobody knew
 whether their SSH config had applied. Compose stack and service commands use the same runner.
+[Virtual machine creation](vms.md) also runs here. A cloud job's server-only `OwnerID` scopes its
+exclusive slot and every list, detail, stream and cancel operation to the local administrator who
+started it. The socket checks continued access. A local VM job has no personal owner.
 A browser job's context comes from `context.Background()`. Closing a tab releases its subscription and
 leaves the command running. For a linked Compose restart, `StartExclusiveContext` derives the
 runner's context from the command so it inherits cancellation and the earlier deadline.
@@ -59,6 +62,13 @@ can resume after the last line a watcher received.
 - Bounded: 5000 lines a job, 64 KB a line, 50 jobs. `prune` runs on finish as well as on start, or a burst
   ending after the last `Start` sits over the cap until something else happens, which on an idle dashboard
   is never. A running job is never pruned.
+- Package jobs (`packages.*`, `updates.apply` and `certbot.install`) share an exclusion check
+  under the manager lock, including pending reservations. `StartExclusiveWithAdmission` reserves
+  the slot before the hub spends its budget and persists the corresponding job. The lock is released
+  while the admission callback runs. A VM provider install is a `packages.install` job. Its detached
+  record carries only a recorder name for auditing. Adoption resolves the accepted `vm.install`
+  entry by job ID and provider and uses its actor for a deduplicated terminal result. The transcript
+  and detached record stay available for recovery if that write fails.
 - **Validation stays synchronous** — a bad email, a wildcard over HTTP, an sshd change that would lock the
   operator out — so a refusal answers the click rather than arriving a minute later as a failed job. That
   is why `certbot.go` exposes `IssueArgs`/`RenewArgs`/`RevokeArgs`, `netsec.PlanSSHSettings` is separate

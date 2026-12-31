@@ -21,12 +21,11 @@ import { ContainerOverview } from "@/components/docker/container-overview"
 import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
-import { Page, PageContext } from "@/components/page"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Workspace } from "@/components/workspace/workspace"
 import { ViewTabList } from "@/components/tabs"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { IdentityVerbs } from "@/components/identity-header"
@@ -106,9 +105,9 @@ export function ContainerPage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace" className={DETAIL_FRAME}>
+      <DetailFrame>
         <ContainerBody key={id} containerId={id} onRefresh={onRefresh} />
-      </Page>
+      </DetailFrame>
     </Workspace>
   )
 }
@@ -239,17 +238,10 @@ function ContainerBody({
 
   return (
     <>
-      <div className={DETAIL_HEAD}>
-        {/* The way back and the shortcuts' `?`, as every detail page opens. */}
-        <PageContext
-          back={{ href: "/docker/containers", label: "Containers" }}
-          title={detail?.name ?? "Container"}
-          actions={
-            <span className="flex items-center max-sm:hidden">
-              <WorkspaceHelp />
-            </span>
-          }
-        />
+      <DetailHead
+        back={{ href: "/docker/containers", label: "Containers" }}
+        title={detail?.name ?? "Container"}
+      >
         {detail && verdict ? (
           <ContainerHead
             detail={detail}
@@ -277,7 +269,7 @@ function ContainerBody({
           ) : (
             <ErrorState retryable error={routes.error} onRetry={refreshRoutes} />
           ))}
-      </div>
+      </DetailHead>
 
       {error && !detail && (
         <div className="min-h-0 overflow-y-auto">

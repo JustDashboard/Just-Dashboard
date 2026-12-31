@@ -277,7 +277,7 @@ test("the Templates page lists, imports and removes this dashboard's templates",
   await page.goto("/deploy/templates")
 
   // Drawn as the picker draws them: a card each, and the chosen one's facts
-  // under them, with no picture.
+  // beside them, with no picture.
   const grid = page.getByRole("group", { name: "Your templates" })
   const cards = grid.locator("[data-slot=choice-card]")
   await expect(cards).toHaveCount(2)
@@ -324,6 +324,51 @@ test("the Templates page lists, imports and removes this dashboard's templates",
   await confirmation.getByRole("button", { name: "Remove template" }).click()
   await expect.poll(() => deleted).toEqual(["user-shop-front"])
   await expect(cards).toHaveCount(1)
+})
+
+test.describe("Templates on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("Back restores the card and scroll position after a tap on its surface", async ({
+    page,
+  }) => {
+    await mockProject(page)
+    const shops = Array.from({ length: 10 }, (_, i) => ({
+      ...shopTemplate,
+      id: `user-shop-${i}`,
+      name: `Shop ${i}`,
+    }))
+    await page.route("**/api/v1/deploy/templates", (route) =>
+      json(route, [...shops, stackTemplate]),
+    )
+    await page.goto("/deploy/templates")
+
+    const grid = page.getByRole("group", { name: "Your templates" })
+    const title = grid.getByRole("button", { name: "Show Cached site" })
+    const facts = page.getByTestId("template-facts")
+    const shell = page.locator("[data-workspace-shell-scroll]")
+    const scrollTop = () => shell.evaluate((node) => node.scrollTop)
+    // The description opens the card without giving its title button focus.
+    const surface = grid.getByText("2 services: cache, web")
+    await surface.scrollIntoViewIfNeeded()
+    const before = await scrollTop()
+    expect(before).toBeGreaterThan(0)
+    await surface.tap()
+    await expect(grid).toBeHidden()
+    await expect(facts.getByText("user-cached-site · v1.0.0")).toBeInViewport()
+    const back = facts.getByRole("button", { name: "Back to templates" })
+    await expect(back).toBeFocused()
+    await back.tap()
+    await expect(facts).toBeHidden()
+    await expect.poll(scrollTop).toBe(before)
+    await expect(title).toBeFocused()
+
+    await title.press("Enter")
+    await expect(back).toBeVisible()
+    await page.goBack()
+    await expect(title).toBeFocused()
+    await expect.poll(scrollTop).toBe(before)
+  })
 })
 
 test("an empty Templates page offers the three ways to add one", async ({ page }) => {

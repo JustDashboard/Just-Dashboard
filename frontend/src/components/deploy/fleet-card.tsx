@@ -1,7 +1,6 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { duration, percent, plural, relativeTime, timestamp } from "@/lib/format"
 import { perMinute } from "@/lib/requests"
 import { cn } from "@/lib/utils"
@@ -12,7 +11,7 @@ import type {
   TrafficPulse,
 } from "@/lib/types"
 import type { useConfirm } from "@/components/confirm-dialog"
-import { CONTROL } from "@/components/choice-row"
+import { useChoicePress } from "@/components/choice-row"
 import { BranchChip } from "@/components/git/marks"
 import { ProductGlyph, ProductGlyphs, imageProducts } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -74,9 +73,12 @@ import { FAILING_NOTICE, failingTone } from "@/components/deploy/fleet"
 /**
  * A card's height, which every card keeps whatever it says. The card is drawn
  * at it, and its placeholder, on the fleet and on the Overview, takes the
- * same, so a card lands where its ghost stood (§11).
+ * same, so a card lands where its ghost stood (§11). On touch the name and
+ * the external address each need their own 44px line. Some of that room
+ * comes from the padding and gaps between the other lines. Below 16rem
+ * the failure rate and the run stage each get another line.
  */
-export const PROJECT_CARD_HEIGHT = "h-42"
+export const PROJECT_CARD_HEIGHT = "h-42 pointer-coarse:h-46 @max-3xs/project:min-h-56"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -159,7 +161,7 @@ function InFlight({
         currentStep={work?.currentStep ?? run.currentStep?.key}
         currentStatus={work?.currentStatus ?? run.currentStep?.state}
       />
-      <TextShimmer className="min-w-0 truncate text-hint font-medium">
+      <TextShimmer className="min-w-0 truncate text-hint font-medium @max-3xs/project:order-last @max-3xs/project:w-full">
         {stageOf(run, work)}
       </TextShimmer>
       <span className="numeric shrink-0">{runClock(run, work, now)}</span>
@@ -200,7 +202,7 @@ function Address({ deployment }: { deployment: DeploymentSummary }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="min-w-0 truncate rounded-sm font-mono focus-ring hover:text-foreground"
+        className="min-w-0 truncate rounded-sm font-mono focus-ring hover:text-foreground pointer-coarse:-mb-4 pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pb-4 pointer-fine:-my-1 pointer-fine:min-w-6 pointer-fine:py-1"
       >
         {hostOf(url)}
       </a>
@@ -242,7 +244,10 @@ function LastActivity({ deployment }: { deployment: DeploymentSummary }) {
   if (!last) return <span className="truncate">Updated {relativeTime(deployment.updatedAt)}</span>
   const at = last.endedAt ?? last.requestedAt
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5" title={runTriggerLine(last)}>
+    <span
+      className="inline-flex min-w-0 items-center gap-1.5 @max-3xs/project:flex-1"
+      title={runTriggerLine(last)}
+    >
       <RunActorMark run={last} remote={deployment.sourceRemote} size="xs" />
       <time dateTime={at} title={timestamp(at)} className="truncate">
         {operationLabel(last.operation)} {relativeTime(at)}
@@ -277,7 +282,13 @@ function SourceLine({ deployment: d }: { deployment: DeploymentSummary }) {
           {d.sourceRepository && (
             <span className="min-w-0 truncate font-mono">{d.sourceRepository}</span>
           )}
-          <BranchChip branch={d.sourceRef || "main"} className="max-w-[10rem] shrink-0" />
+          <BranchChip
+            branch={d.sourceRef || "main"}
+            className={cn(
+              "max-w-[10rem] shrink-0 @max-3xs/project:max-w-1/2",
+              services && "@max-3xs/project:shrink",
+            )}
+          />
           {services && <span className="shrink-0">{services}</span>}
           {services && <ProductGlyphs ids={runs} max={3} />}
         </>
@@ -326,7 +337,7 @@ function SourceLine({ deployment: d }: { deployment: DeploymentSummary }) {
   return (
     <p
       data-slot="project-source"
-      className="flex h-4.5 min-w-0 items-center gap-1.5 overflow-hidden text-hint text-muted-foreground"
+      className="flex h-4.5 min-w-0 items-center gap-1.5 overflow-hidden text-hint text-muted-foreground @max-3xs/project:gap-1 @max-3xs/project:[&>span[aria-hidden]]:hidden"
     >
       {line}
     </p>
@@ -356,7 +367,8 @@ function CardTraffic({
   // A flex line lays out no space between its parts, so the spaces between
   // them are there for the words alone: a screen reader and a copy read
   // "0.05 requests a minute", not "0.05requests".
-  const line = "flex h-5 min-w-0 items-baseline gap-1 text-hint leading-5 text-muted-foreground"
+  const line =
+    "flex h-5 min-w-0 items-baseline gap-1 text-hint leading-5 text-muted-foreground @max-3xs/project:h-auto @max-3xs/project:flex-wrap @max-3xs/project:gap-y-0"
   const unit = <span className="shrink-0">requests a minute</span>
   if (pulse?.status !== "available")
     return (
@@ -373,14 +385,18 @@ function CardTraffic({
   return (
     <p data-slot="project-traffic" className={cn(line, "animate-rise")}>
       <Figure>{perMinute(pulse.perMinute)}</Figure> {unit}{" "}
-      {pulse.errorRate >= FAILING_NOTICE && (
-        <>
-          <span aria-hidden>·</span>{" "}
-          <FailingShare rate={pulse.errorRate} className="shrink-0" />{" "}
-        </>
-      )}
-      <span aria-hidden>·</span>{" "}
-      <span className="numeric min-w-0 truncate">{plural(pulse.pages, "view")}</span>
+      <span className="contents @max-3xs/project:flex @max-3xs/project:w-full @max-3xs/project:min-w-0 @max-3xs/project:gap-1">
+        <span aria-hidden className="@max-3xs/project:hidden">
+          ·
+        </span>{" "}
+        {pulse.errorRate >= FAILING_NOTICE && (
+          <>
+            <FailingShare rate={pulse.errorRate} className="shrink-0" />{" "}
+            <span aria-hidden>·</span>{" "}
+          </>
+        )}
+        <span className="numeric min-w-0 truncate">{plural(pulse.pages, "view")}</span>
+      </span>
     </p>
   )
 }
@@ -406,7 +422,7 @@ function Figure({ children, muted }: { children: React.ReactNode; muted?: boolea
  * `ChoiceRow`: a card is taller than a row and lays its readings out in
  * lines, not in a row's trailing measures. The press anywhere on it opens the
  * project, except on a control of its own — the name, the address, the verbs
- * (`CONTROL`, the rule `ChoiceRow` keeps) — and the name is the real link a
+ * (`useChoicePress`, the rule `ChoiceRow` keeps) — and the name is the real link a
  * keyboard reaches. While a run is in flight a light runs round the edge.
  */
 export function ProjectCard({
@@ -417,7 +433,6 @@ export function ProjectCard({
   refresh,
   index,
 }: ProjectProps & { index: number }) {
-  const router = useRouter()
   const { verbs, progressive, gate } = useFleetVerbs(deployment, confirm, refresh)
   // The address under the name is already the way to the site, so a card
   // keeps Visit in its menu, first of the ways into the project, rather than
@@ -433,13 +448,14 @@ export function ProjectCard({
   const active = Boolean(deployment.activeRun)
   const now = useNow(1000, active)
   const base = `/deploy/${deployment.id}`
+  const press = useChoicePress({ href: base })
   const recent = deployment.recentRuns ?? []
 
   return (
-    <li className={cn(PROJECT_CARD_HEIGHT, "min-w-0")} data-slot="project-card">
+    <li className="@container/project min-w-0" data-slot="project-card">
       {/* Each card lands a beat after the one before it, capped so a fleet
           of forty does not take three seconds. */}
-      <BlurFade delay={Math.min(index, 11) * 0.045} className="h-full">
+      <BlurFade delay={Math.min(index, 11) * 0.045} className={PROJECT_CARD_HEIGHT}>
         <SpotlightBorder className="h-full">
           {active && (
             <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
@@ -448,40 +464,40 @@ export function ProjectCard({
           )}
           {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the card's name is the link or button a keyboard opens it by */}
           <div
-            onClick={(event) => {
-              // React carries a press inside the open menu — a group label,
-              // a separator — up through its portal to here, though it
-              // landed nowhere on the card.
-              const target = event.target as HTMLElement
-              if (!event.currentTarget.contains(target) || target.closest(CONTROL)) return
-              router.push(base)
-            }}
+            onClick={press.onClick}
             className="group group/choice flex h-full min-w-0 cursor-pointer flex-col rounded-xl"
           >
             {/* Every part of the card is drawn at a fixed height and every
                 card draws every part, so a row of them is one height with
                 nothing stretched and no gap opened where one project has
                 less to say than its neighbour. */}
-            <div className="flex min-w-0 flex-col gap-3 p-3.5">
+            <div className="flex min-w-0 flex-col gap-3 p-3.5 @max-3xs/project:px-1.5 pointer-coarse:gap-1.5 pointer-coarse:pt-0.5 pointer-coarse:pb-1">
               {/* The state sits under the name rather than beside it: four
                   cards to a row leave a name beside a state and two verbs
                   about a hundred pixels, and the name is what is read. The
                   verbs take the name's line only, so the state and the host
                   run on under them to the card's edge. */}
-              <div className="grid h-10 min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-0.5">
-                <ProjectMark deployment={deployment} size="md" className="row-span-2" />
+              <div className="grid h-10 min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-1 @max-3xs/project:h-auto @max-3xs/project:gap-x-1 pointer-coarse:h-auto pointer-coarse:grid-rows-2 pointer-coarse:gap-y-0.5">
+                <ProjectMark
+                  deployment={deployment}
+                  size="md"
+                  className="row-span-2 @max-3xs/project:row-span-1"
+                />
                 <Link
                   href={base}
-                  className="block max-w-full min-w-0 self-end truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring"
+                  className="block max-w-full min-w-0 self-end truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring pointer-coarse:h-11 pointer-coarse:content-center @3xs/project:pointer-coarse:pt-4 pointer-fine:-mt-1 pointer-fine:pt-1"
                 >
                   {deployment.name}
                 </Link>
                 {/* No arrow at the head (25 Nov 2026, the operator's word, as on
                     the Databases cards): the whole card and its name open it. */}
-                <span className="-my-2 -mr-1.5 flex items-center self-end">
+                <span className="-my-2 -mr-1.5 flex items-center self-end @max-3xs/project:compact-toolbar pointer-coarse:self-center">
                   <VerbActions dim verbs={menu} menuLabel={`Actions for ${deployment.name}`} />
                 </span>
-                <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 self-start text-hint text-muted-foreground">
+                {/* Under a mouse the 20px name takes 4px above. The 16px
+                    address takes the 4px gap and 4px below, keeping it
+                    centred beside the state and clear of the name. */}
+                <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 self-start text-hint text-muted-foreground @max-3xs/project:col-span-full @max-3xs/project:gap-1 pointer-coarse:h-7">
                   <CardState deployment={deployment} progressive={progressive} />
                   <Address deployment={deployment} />
                 </div>
@@ -489,10 +505,9 @@ export function ProjectCard({
               <SourceLine deployment={deployment} />
               <CardTraffic deployment={deployment} pulse={pulse} />
             </div>
-            {/* One line that never wraps: the strip and the clock keep their
-                width and the words give way, so a card with pending changes
-                is as tall as one without. */}
-            <div className="mt-auto flex h-9 min-w-0 items-center gap-3 border-t border-hairline px-3.5 text-hint whitespace-nowrap text-muted-foreground">
+            {/* Reserve a second line for the stage or pending changes when
+                the strip and clock need a line of their own. */}
+            <div className="mt-auto flex h-9 min-w-0 items-center gap-3 border-t border-hairline px-3.5 text-hint whitespace-nowrap text-muted-foreground @max-3xs/project:h-14 @max-3xs/project:flex-wrap @max-3xs/project:gap-1 @max-3xs/project:px-1.5 @max-3xs/project:[&>[role=img]]:max-w-1/2">
               {active ? (
                 <InFlight deployment={deployment} work={work} now={now} />
               ) : (
@@ -502,7 +517,11 @@ export function ProjectCard({
                 </>
               )}
               {deployment.pendingChanges && !active && (
-                <Status tone="warning" label="Changes pending" className="ml-auto shrink-0" />
+                <Status
+                  tone="warning"
+                  label="Changes pending"
+                  className="ml-auto shrink-0 @max-3xs/project:w-full"
+                />
               )}
             </div>
           </div>

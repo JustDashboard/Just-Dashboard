@@ -31,7 +31,7 @@ Storage, Databases and Automation opened on four readings each.
 The rest of the deployment section took the pass as a question of *which* figures. The fleet
 opened on four the chips beneath it cannot say — how many projects are live, requests a minute
 across the fleet, the share of them failing, the build slots in use. The Logs page's readings
-each carried their last hour, as the host Overview's do, until 27 Nov 2026, when the page
+each carried their last hour, as the host Overview's did, until 27 Nov 2026, when the page
 became a workbench and its figures one sentence about the window on screen (`window-headline.tsx`).
 On 28 Nov 2026 the sentence and the chart left the Requests view for Insights, at the operator's
 request: Requests is the rows.
@@ -76,7 +76,8 @@ count, since a bar with nothing beside it compares nothing. The timing was a lis
 set at the far edge of their labels over a trend with no scale, and the reason a single full bar:
 a drawing that cannot be read off is not a reading. The four readings keep their basis and window
 without a separate strip of tiles over the records.
-The project Overview retains its delivery tiles. History's counted status filters use the
+The project Overview uses the same opening sentence above its releases by day and recent runs.
+History's counted status filters use the
 underlined view-strip look as toggle buttons; filtering the same records does not make them ARIA
 tabs. Switching status or environment reserves the results' height for the page visit, so a
 shorter list does not clamp the shell's scroll position. These rows skip the arrival stagger so

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { json, mockProxy, mockShowcase, now, user } from "./proxy-fixtures"
 import { accessDir, accessLists, clientAddress } from "./fixtures/proxy/sites-tools"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /**
  * The Sites page's access lists: named allow and deny lists and a password
@@ -657,6 +658,39 @@ test("backups are one line each, and a press on one is its restore", async ({ pa
     .getByRole("button", { name: "Delete", exact: true })
     .click()
   await expect.poll(() => deleted).toBe("/api/v1/proxy/site-backups/conf.d/notes.txt~")
+})
+
+test.describe("Password entry on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 860 } })
+
+  test("a password stays editable beside all three actions at double text", async ({ page }) => {
+    await mockProxy(page, { included: true })
+    await page.goto("/proxy/sites")
+    const panel = page.getByRole("region", { name: "Password files" })
+    await panel.getByRole("button", { name: "Add login" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Add a login" })
+    const input = dialog.getByLabel("Password", { exact: true })
+    await input.fill("a-long-value-to-reveal")
+    const show = dialog.getByRole("button", { name: "Show the password" })
+    const checkActions = async () => {
+      await show.scrollIntoViewIfNeeded()
+      await expectPressBox(show)
+      await expectPressBox(dialog.getByRole("button", { name: "Generate another password" }))
+      await expectPressBox(dialog.getByRole("button", { name: "Copy the password" }))
+    }
+    await checkActions()
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await input.scrollIntoViewIfNeeded()
+    const room = await input.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    })
+    expect(room).toBeGreaterThanOrEqual(96)
+    await checkActions()
+    await show.tap()
+    await expect(input).toHaveAttribute("type", "text")
+    await expect(input).toHaveValue("a-long-value-to-reveal")
+  })
 })
 
 test("a password file is one line, and its logins are in the sheet it opens", async ({ page }) => {

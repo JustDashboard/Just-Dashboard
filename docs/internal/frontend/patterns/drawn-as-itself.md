@@ -22,7 +22,12 @@ it is named: on an identity line's tile, in a picture's node, before a fact, in 
 - **The artwork is the product's own**, from `public/logos/`, with its source and licence recorded
   in `public/logos/NOTICE`. No GPL artwork. A logo is never tinted, greyed or redrawn.
 - **A thing with no logo keeps a glyph** (`fallback`) and its name. A mark never replaces the word:
-  it stands in front of it.
+  it stands in front of it. In `IdentityHeader`, keep a section symbol distinct from a
+  row's small placeholder. Use the real logo when the product is known. For instance,
+  the proxy's Traffic page uses the detected engine, while Network Traffic uses the
+  incoming and outgoing arrows. Connections uses two links. The terminal prompt inside
+  a lock means SSH and leaves the key for the action that adds one. Assistive technology
+  reads the title once and skips the picture.
 - **A mark is wayfinding, not decoration.** A header, a section, a tile and a dialog carry no
   icon of their own. The marks that stay are the thing itself, the rail's entries, and the ones
   that are the message (a status, a notice, a verb on a button).
@@ -42,7 +47,7 @@ tile `ProjectMark` uses for a deployment's favicon, so a template and the projec
 the same way: every template card, each database as the product that answered — its driver's mark, a
 flavour's own where the server is one (TimescaleDB, CockroachDB, TiDB, FerretDB), and the mark of a
 server the inventory sees and nothing here opens (Kafka, Cassandra, etcd) —, the images on the Images
-tab (by the last segment of the reference, Docker's whale for the rest), and the settings panel's
+tab (a known repository's product or Docker), and the settings panel's
 header. The
 colour lives in the artwork rather than in a token, which is the same argument as the language marks
 — the hue is not this product's to choose — taken one step further: the files are bundled in
@@ -62,8 +67,10 @@ They had no mark at all, on the argument that one glyph down sixty rows says not
 drawn as their products they tell what came with the engine from what somebody added to it.
 
 The same marks carry into Docker and Databases, because they are the same products. A container,
-an image and a stack's service are drawn as the product their image is (`imageProduct` reads the
-last segment of the reference; anything it cannot name is Docker's whale). A container whose reference
+an image and a stack's service use `imageProduct`. It prefers the longest recognised repository
+suffix, including the registry when needed. For example, Oracle's `database/express` on
+`container-registry.oracle.com` identifies Oracle. A bare `express` stays generic. Tags, digests
+and mirror prefixes leave this choice unchanged. A container whose reference
 names nothing — a deployment's is a bare image id — is what its image's OCI title or source label says
 (`containerProduct`), since the publisher wrote those and Docker copies them onto the container; the
 reference wins when it names a product, because labels are inherited from a base. A stack is drawn as its services'
@@ -89,7 +96,8 @@ itself where it writes. S3 is a protocol a dozen providers speak, so the protoco
 company's, but a bucket is the provider its endpoint names — Amazon's when it names none, because
 that is where the SDK sends it, Cloudflare's on `r2.cloudflarestorage.com`, MinIO's on a host
 carrying the word (`destinationProduct` in `backups/marks.tsx`) — and keeps a cloud glyph when the
-host names nothing; a directory on this server is a server glyph. A run's database dump is drawn as
+host names nothing. For rclone only the configured `remoteType` identifies Azure, Backblaze
+or Google Cloud. A directory on this server is a server glyph. A run's database dump is drawn as
 its driver's engine, and an entry in a run's archive as its file (`FileIcon`). The terminal
 draws the program in each window's foreground the same way. A thing none of these can name keeps its
 kind's glyph on the same tile.
@@ -106,15 +114,16 @@ a temperature by the hwmon driver that reads it (`sensorProduct`: `coretemp` is 
 `zenpower` and `amdgpu` AMD's, an NVMe drive or an ACPI zone nobody's). The other three Processes pages read their rows the same way: a systemd unit as
 the product it runs (`unitProduct` — `postgresql@16-main.service` is Postgres, `pm2-deploy.service`
 PM2, `certbot.timer` Let's Encrypt's renewal, by the unit's name with its suffix and instance
-dropped, then by its first word), a PM2 application as its interpreter (`pm2Product`: Node unless
+dropped). Only known package names, accounts or versions qualify for a product mark. A custom
+unit such as `redis-backup.service` keeps its generic icon. Draw a PM2 application as its
+interpreter (`pm2Product`: Node unless
 the ecosystem file says Bun or Python, a glyph for a binary), and a cron line as the program its
 command starts (`programProduct`, the terminal's reader: `docker system prune` is Docker's, a
 script of the operator's own keeps the clock). Each returns nothing for a name it does not know,
 and the tile keeps a glyph: a Tux on an unrecognised distribution, or a guessed logo on `bash` or
-`apt-daily.timer`, would be the drawing lying about the row. A reading that counts products carries
-them after its words (`ProductGlyphs`): the Overview's Docker tile draws the images its running
-containers are, Databases the engines its connections speak, Git the forges its checkouts push to, and the live table's Processes tile what
-the machine is running. The Services page draws each busy service and each recent change as its
+`apt-daily.timer`, would be the drawing lying about the row. From `sm` the Overview's Docker and Git rows
+carry up to four `ProductGlyphs` after the summary, drawn from running containers and checkout
+remotes. Database rows lead with their engine and the live process table marks each named program. The Services page draws each busy service and each recent change as its
 product beside its name, which is where its Active and Failed tiles carried their marks.
 The Live page opens on the machine's identity line — the same one, with the table's cadence and cap
 at its right end where Metrics keeps its range — and PM2 on PM2's own: its mark, the account, the
@@ -176,8 +185,8 @@ mark and the dashboard's reconcilers as the dashboard.
 **A project is drawn as its website, else as what it is.** `ProjectMark` tries three things in
 order, all on `ProductLogo`'s tile so a card does not change shape when an icon arrives: the icon
 the site declares (read through the dashboard's origin), then the product the project is
-(`projectProduct` — the template, the image's product, Compose, the framework detection recognised,
-else the recipe's language, Docker for a Dockerfile, nginx for a static site), then its workload's
+(`projectProduct` picks a known template, an image, Compose or a detected framework. Build
+information can identify the language, Railpack provider, Docker or nginx), then its workload's
 glyph (`WORKLOAD_GLYPH`: a globe for a site, a box for an image or a service, layers for a stack,
 servers for a game). A repository's own site says what it is and not what it runs on, so there the
 favicon carries the framework or language as a badge in the corner, the session list's
@@ -200,9 +209,15 @@ session ended (a 401) is held as none, so the next to show it asks. It is the ta
 tile, `ProjectMarkOf` draws `ProjectMark` over the tile it had before; where the tile belongs to the
 picture — a `WireMark` with its state's tint, a 16px glyph inside a line, the palette's result mark
 — `ProjectFavicon` (or `ProductLogo`'s `favicon`) puts the icon in it, with the product or glyph it
-drew before wherever the project has no icon to serve. A site's application leads the engine's tile
-in its stack (`ProductLogos`' `lead`), and a backup job leads its products with the project it
-covers. A reader without Deploy's read keeps the old marks: the fleet is refused, not guessed.
+drew before wherever the project has no icon to serve. A backup job leads its products
+with the project it covers. Readers without Deploy access keep the local product marks.
+
+**A site names the application that answers its route.** Use the site's favicon, a product
+identified by the upstream or the linked project, then the engine serving the route. An
+exact listener match can name a container or process. A port alone cannot identify a product.
+Use Docker's mark when Docker is the only known host of an application, but leave it out of
+the page's list of named products. If that list is empty, show the web engines. Put a small
+engine mark beside a distinct application mark. Draw the engine only once for an unnamed route.
 
 **Where a project comes from, and what builds it, are products too.** A Git remote, a clone URL, a
 registry host or an image reference is drawn as the forge or registry it names (`hostProduct`:
@@ -218,8 +233,10 @@ GitHub's there. What is pasted into a credential's secret is read for what it sa
 before it is saved, and a key's first line names its format — which is how the public half of a key
 pair, pasted where the private half belongs, is caught. A build is its framework
 (`frameworkProduct` over detection's ids — Next.js, Django, Laravel, Spring Boot), else its
-recipe's language (`recipeProduct`; Bun rather than Node.js when that is what runs it), else what
-its method is (`buildMethodProduct`), and a package manager is itself. A GitHub App that is not
+recipe's language or explicit Railpack provider. Leave a generic icon when the framework is
+ambiguous, as with Warp in Haskell and Rust, and no build information settles it. The dashboard's
+static build uses nginx. Railpack's Staticfile alone identifies no server. A package manager
+uses its own mark. A GitHub App that is not
 connected is GitHub's own tile, and a GitHub CLI that is not signed in the terminal's tile with
 GitHub's mark in its corner, `ClientMark`'s shape.
 
@@ -256,6 +273,11 @@ draws a pull request's or a commit's author, GitHub's picture where the forge ha
 `AuthorMark` everywhere else, and the connected identities and repository owners on `/deploy/new`
 are the same squares. A game's players are initials in the hue their names take in the console's
 replies, and whoever set a variable is drawn beside it the same way.
+
+The additions in 0.10.4 include thirteen Devicon marks (MIT) and Bitwarden from Dashboard Icons
+(Apache-2.0). See `public/logos/NOTICE` for their sources and licence terms. Only use a mark
+that represents a known product, language or provider. Keep the generic glyph when the data
+is ambiguous.
 
 The families above brought 57 files into `public/logos/`, keyed in `product-logo.tsx` and each
 recorded in `NOTICE`: the dashboard-icons set (Apache-2.0) in the variant drawn for a dark ground,

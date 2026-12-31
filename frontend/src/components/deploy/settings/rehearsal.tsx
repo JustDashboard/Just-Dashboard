@@ -14,13 +14,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Segments } from "@/components/segments"
 import {
   DEFAULT_REHEARSAL_POLICY,
@@ -222,17 +216,15 @@ export function RehearsalForm({
                       value={chosen > 0 ? String(chosen) : undefined}
                       onValueChange={(connectionId) => patch({ connectionId })}
                       disabled={!canEdit}
+                      id="rehearsal-database"
+                      className="w-full"
+                      placeholder="Choose a database"
                     >
-                      <SelectTrigger id="rehearsal-database" className="w-full">
-                        <SelectValue placeholder="Choose a database" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {choices.map((id) => (
-                          <SelectItem key={id} value={String(id)}>
-                            {nameOf(id)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
+                      {choices.map((id) => (
+                        <SelectItem key={id} value={String(id)}>
+                          {nameOf(id)}
+                        </SelectItem>
+                      ))}
                     </Select>
                   </Field>
                 </FieldRow>

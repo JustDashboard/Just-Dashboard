@@ -24,13 +24,7 @@ import { Explain } from "@/components/explain"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 /**
  * Attaching a container, read before it is done. What attaching would run
@@ -181,17 +175,15 @@ export function AttachDialog({
             value={picked}
             onValueChange={setPicked}
             disabled={candidates.loading || Boolean(candidates.error)}
+            id="network-attach-container"
+            className="w-full"
+            placeholder="Pick one"
           >
-            <SelectTrigger id="network-attach-container" className="w-full">
-              <SelectValue placeholder="Pick one" />
-            </SelectTrigger>
-            <SelectContent>
-              {available.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            {available.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
           </Select>
           {candidates.data && !candidates.error && available.length === 0 && (
             <FormNote>Every container is already on this network.</FormNote>

@@ -21,6 +21,12 @@ There is no list, and a list kept by hand would be wrong. What is known:
 
 - Most are a column of the store whose name ends in `_enc` or `_sealed` (about twenty distinct names
   over more tables). This includes `docker_compose_jobs.record_enc`, which seals the job and its output.
+- Each dashboard administrator can save one cloud VM connection per provider. Every read and
+  write checks that the owner is still an enabled administrator. The reader opens one sealed JSON
+  document (`vm_connections.credentials_enc`) and checks its purpose, owner, provider and revision
+  before using any credential field. Replacing the connection gives it a fresh random revision so
+  a stale tab cannot replace or remove it. Rotation reseals the document and preserves that
+  revision. Deleting the dashboard account removes its connections.
 - Some are in a column named for something else, whole or as a field of a JSON document: the account
   link's identity and the host heartbeat configuration each fill the `value` of a `settings` row.
   The backup archive key is `Identity` inside

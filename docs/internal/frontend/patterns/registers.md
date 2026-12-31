@@ -37,7 +37,7 @@ A page where the reader is **deciding** has almost none, and spends what it has 
 The 2026-09-20 pass on `/deploy/new` applied §15 and produced a screen on which the 24px step fired
 exactly once — the two-word title — against fourteen times on the Overview; both buttons were
 `variant="outline"`, so the only brand ink on the page was a 14px icon on the active tab; and
-twenty-two repository rows were hand-laid without the arrow `Row` draws through `rowReveal`, so a
+twenty-two repository rows lacked the hover cue that `Row` used at the time, so a
 page of click targets looked like a read-only listing. The complaint that arrived — "no life,
 doesn't look good" — was right.
 
@@ -75,15 +75,17 @@ the reader through it.
 | Page | Register | Why |
 | --- | --- | --- |
 | Host Overview, metrics, Docker, Security, Network, proxy, Processes, System, Backups, Packages, audit, Git, files, terminal | Reading | The reader arrives to find out what is true. |
+| Virtual machines, a provider and a guest | Reading | Find a guest, inspect what is running or review its setup and snapshots. The connected console is a workbench. |
+| New VM (`/vms/new`) | Flow | Choose a provider and source, configure the guest and review what creation will do. |
 | Deployments list, a project's overview, runtime, deployments, requests | Reading | A project that exists is a thing you read. |
 | A project's Logs (`/deploy/[id]/logs`) | Reading, as a workbench | The reader works the record for minutes: narrows it, follows it live, opens one request after another. One surface held to the window on the sheet's edges (`<Page fill="workspace">` from the project shell, which draws no header there), opening on `WorkbenchHeader` with the way back to the Overview and the four views as its tools; Requests is the rows alone, the window's figures are one sentence over Insights' chart, and a request opens in an inspector beside the rows (27 and 28 Nov 2026, at the operator's request: "just focus on the logs", no stat cards). |
-| A stack project's Stack page (`/deploy/[id]/stack`) | Reading | The reader arrives to open the stack's apps and to find out how far its own setup is: the server's sentence and state, the five facts each on its own (installed, healthy, connected, able to fetch, able to play), the one next step when something is left (a media source to add, the apps' addresses to give), every app with what it is for, its address and Open, the one login beside them with Show, Copy and Change password, and the setup as a checklist by stage. Retry is a verb on the lead's title line, and each next step one command that leaves for its own page or confirms in a dialog, not a sequence. |
+| A stack project's Stack page (`/deploy/[id]/stack`) | Reading | The reader arrives to open the stack's apps and see how far setup got. The server's sentence and state lead, with five separate facts (installed, healthy, connected, able to fetch, able to play). *Repair* on the title line runs setup again where available. Failed checks come first among the next steps. Each app has its purpose, address and *Open*, with the shared login beside or below the list. *Show*, *Copy* and *Change password* stay with that login. Setup shows outstanding checks by stage and counts the completed ones. *Details* brings those back into the checklist. |
 | A stack's media sources (`/deploy/[id]/stack/sources`) | Reading | The reader arrives to find out what the stack searches and to add or remove a source: the sources it has, then the catalogue, searched and filtered by Public or Private. A source opens on the page's own address (`?definition=`) as its fields and Add, with the outcome said in words, the catalogue beside it as a rail from `xl` and one pane on a phone. One form and one verb is an edit of a reading, not a sequence with a spine. |
 | `/deploy/new` — the source chooser | **Flow** | Step one of three, and the screen is asking a question. |
 | Databases — the control center, a database's home, Search, Generate, Performance, Access, Backups, Alerts, Settings | Reading | The reader arrives to find out what is true of a server and of everything on it. |
 | `/databases/[id]/import` — bring a database over from another server | **Flow** | A sequence with an outcome: which server it is on now, how it should come over, and — for a replication — when to cut over, ending in a database here. The spine is taken from the import the server keeps, so a reload, or the next day, finds it where it was. |
 | A database's Data, Query, Schema, Diagram and Logs | Reading, as a workbench | The reader works rather than scrolls, so the page is one surface held to the window, on the sheet's edges with no frame of its own (`<Page fill>` through `SectionFrame`, which takes the fact from the engine registry). A workbench is a layout of this register (§2), not a third one: same grounds, same type ladder, no flow panel. |
-| The server map (`/map`), and the databases map (`/databases/map`) on the same canvas with one diagram for each database | Reading, as a workbench | The reader arrives to find out what each thing the server runs is made of and wired to. One surface held to the window (`<Page fill="workspace">`), the rail of systems, a canvas and its inspector side by side on the sheet's edges with hairlines between them, the way a database's Diagram is. Each system is its own diagram in a hairlined frame on a ground a step up from the canvas's, and its boxes are the product's own vocabulary — a `ProductLogo` tile, the name, a `Status` dot and word, the eyebrow voice for the kind — given, at the operator's request in 0.8.2, a workflow editor's wiring and an outline per kind: the deployment is the large card, where traffic arrives is rounded on its left like a trigger, a database is a cylinder, a volume a disk, a web container wears a browser's bar, a proxy is cut to a gateway's point, and what hangs under a box (its checkout, its logs, a certificate) is a round sub-node on a dashed line from a labelled port. No shadow, glow or gradient comes with them: the outline is a border and a step of ground, a state is a `rule-*` edge and the dot, and the chosen box's lines are the brand's blue with the §2 pulse travelling them where both ends are up. *Open* in the inspector is the surface's one command face, as is the button a tap floats on a phone, where the canvas is alone and edge to edge, and *Deploy a project* on a server with nothing to draw. No toolbar or minimap: the inspector's toggle and full screen float on the canvas, beside the panel they work. |
+| The server map (`/map`), and the databases map (`/databases/map`) on the same canvas with one diagram for each database | Reading, as a workbench | The reader arrives to find out what each thing the server runs is made of and wired to. One surface held to the window (`<Page fill="workspace">`), the rail of systems, a canvas and its inspector side by side on the sheet's edges with hairlines between them, the way a database's Diagram is. Each system is its own diagram in a hairlined frame on a ground a step up from the canvas's, and its boxes are the product's own vocabulary — a `ProductLogo` tile, the name, a `Status` dot and word, the eyebrow voice for the kind — given, at the operator's request in 0.8.2, a workflow editor's wiring and an outline per kind: the deployment is the large card, where traffic arrives is rounded on its left like a trigger, a database is a cylinder, a volume a disk, a web container wears a browser's bar, a proxy is cut to a gateway's point, and what hangs under a box (its checkout, its logs, a certificate) is a round sub-node on a dashed line from a labelled port. No shadow, glow or gradient comes with them: the outline is a border and a step of ground, a state is a `rule-*` edge and the dot, and the chosen box's lines are the brand's blue with the §2 pulse travelling them where both ends are up. *Open* is the inspector's command. On a phone the map opens on the canvas. The [bar at the foot](keyboard-and-place.md#phone-panes) switches between the list (Systems or Databases), Map and Inspector. Picking a box with a destination puts *Open* on the canvas. On wider screens the inspector toggle and full screen float on the canvas. There is no toolbar or minimap. A server with nothing to draw offers *Deploy a project*. |
 | `/backups/import` and `/proxy/new` (including a copy) | **Flow** | Choose a destination and copies, or a site address and routing, then review before committing. |
 | `/deploy/[id]/deployments/compare` | Reading | The environment and both releases are already chosen. Read their differences. |
 | `/dashboard/migration` — Server migration | **Flow** | Choose an existing service, plan recovery, manage it in its own tool and verify it on return. |
@@ -110,16 +112,17 @@ Each of these is bought against a specific failure, and each is the smallest thi
   it run?" — and the ask is at the page's own rank. It is *not* a sentence under the page's name:
   that is the caption §5 removed from every page in the product, and putting one back at a rank
   invented for it is how the ladder grew thirteen sizes the first time. The step count lives in the
-  eyebrow or in the spine, never in a new size between 24 and 15.
+  eyebrow or in the spine, using the [type ladder](../foundations/type.md).
 - **A spine.** `FlowSteps` says which step this is, what is behind it and what is left, as segments of
   a rule with their names under them — the way `deploy/run-pipeline.tsx` draws the seven stages of a
   release, so the screen where a project is planned and the screen where it is built agree about how
   "where we are" is drawn. **Never numbered circles**: a filled circle under 32px with a character in
   it is the pill §4 deleted, and `tests/browser/design-system.spec.ts` fails any page that renders
-  one. Credentials was the last to draw them, for the GitHub App's three setup steps; they are
-  three equal segments of the release path's own bar now — green and ticked when done, amber while
-  the App waits to be installed, the brand for the step that is simply next — and the spec checks
-  that page and Notifications with the showcase's App, accounts and channels in them. Where a spine
+  one. Credentials was the last to draw them, for the GitHub App's three setup steps. Create,
+  Install and Import now use three equal segments of the release path's bar — green and ticked
+  when done, amber while the App waits to be installed, the brand for the step that is simply
+  next. The path disappears once an account installs the App. The spec checks Credentials and
+  Notifications with the showcase's App, accounts and channels in them. Where a spine
   is drawn it *is* the head rule, and `--flow-rule` yields to it.
 - **Exactly one surface with depth.** §2 says nothing lifts, and the reason is that forty-nine
   surfaces all claiming the foreground is a page with no foreground. One does not have that problem.
@@ -146,9 +149,8 @@ Each of these is bought against a specific failure, and each is the smallest thi
   grid of twenty-two 13px names is a wall, and a flat row is the listing this register exists to stop
   a decision from looking like. Both keep §12's shape — the title is a real `<button>` carrying the
   verb in its accessible name, the surrounding press is a convenience for the pointer — and add
-  the thing a reading row does not have: an edge that answers the pointer. They drew an arrow at the
-  end too until the operator took it off every card and row (the standard's *No arrow on a card*,
-  14 Dec 2026).
+  an edge that answers the pointer. Even when choosing advances the flow, the card or row draws
+  no arrow. A tick can mark the choice already made (the standard's *No arrow on a card*).
 - **The lit edge.** `ui/spotlight-border.tsx` turns a card's whole one-pixel border from its own
   `--border` to `--flow-lit` while the pointer is on the card, with `transition-colors` and nothing
   else; a selected card keeps its full `--brand` edge. It began as Magic UI's `magic-card` with the
@@ -156,21 +158,20 @@ Each of these is bought against a specific failure, and each is the smallest thi
   wide card and left the rest dark, so the edge that says the *card* is takeable said it about a
   corner. Depth and response; no decoration.
 
-### Three grounds, one ladder
+### Fields, panels and choices
 
-The focused surface began two steps above the card and read as a grey slab laid over the page rather
-than as the page's own foreground — at L 0.226 against a 0.145 ground it was the lightest thing in
-the product. The border and the lit edge do the separating, so the ground only has to be *a* step:
+Keep the biggest surface close to the page. On `/deploy/new` and the backup chooser the
+operator needs to see where to type, which options can be pressed and which one is chosen.
 
-| Token | L | Is |
+| Token | L | Use |
 | --- | --- | --- |
-| `--background` | 0.16 | the page |
-| `--choice-surface` | 0.183 | a card you pick — recessed *into* the surface holding it |
-| `--flow-surface` | 0.2 | the one focused surface on a flow screen |
+| `--field` | 0.1395 | Editable values with a distinct edge |
+| `--background` | 0.1541 | The page |
+| `--flow-surface` | 0.1774 | The panel containing the current step |
+| `--choice-surface` | 0.187 | A selectable card inside that panel |
 
-The order matters and is easy to get backwards: choices sit **below** the panel that holds them, not
-above it. Painting both from one token — which is what shipped first — made every card inside a
-`FlowPanel` invisible against it.
+`--choice-surface` follows `--card`. Use the selection mark and edge to identify the current
+choice. Keep the same fill and border on a field wherever it appears.
 
 ### The lit edge is not register B's property
 
@@ -202,8 +203,8 @@ reading page is revamped:
   and since 0.9.2 the overview names five containers as cards you open (`ChoiceRow`, with the lit
   edge): five are entered rather than read down columns, and the table of every container is
   `/docker/containers`'s;
-- a **figure** is a `ReadingLine` or a sentence (§15 pass 2) in either register; since 14 Dec 2026
-  (#724) the one row of `StatTile`s left is the Security pages' day counts.
+- a **figure** belongs in a `ReadingLine` or a sentence (§15 pass 2) in either register.
+  Security's *Last 24 hours* pairs each `FilterChip` with a `ChipCount`.
 
 A page that is mostly readings with one run of choices in it takes the edge on that one run. That is
 the honest answer to "use it everywhere": everywhere something is picked.
@@ -214,10 +215,12 @@ credential or a channel that opens its sheet, a service that opens its container
 Runtime that opens the proxy site serving it, a webhook, a schedule, an approval or a preview, a
 variable, a linked database — and so is every run of choices inside a sheet or a dialog: a provider,
 a channel's service, an alert's measure, a schedule's action, the commits a version can be deployed
-from, whether a database is created or an existing one used, the saved connections to take. The
-traffic-alert rules on Automation are the counter-example on the same page: a rule is read against
-its threshold, with a `Meter` carrying a tick where the line is, and opens nothing, so its rows stay
-rows you read.
+from, whether a database is created or an existing one used, the saved connections to take.
+Automation's traffic alerts are `ChoiceRow`s too. An administrator can open the rule to edit it.
+Where a rule names its own channels, the count opens the list of enabled recipients even for a
+reader with read-only access. From 640px of available width, a `Meter` marks the threshold beside
+the last reading for error rate and latency. A rule waiting for its first reading and a rule
+watching for silence have no meter.
 
 ### A project's Overview reads in sentences
 
@@ -235,8 +238,8 @@ a new block on this page takes it too:
   words beside it, so nothing is colour alone.
 - **The live readings are lines,** `ReadingLine` in `components/reading-line.tsx`, drawn for this page by
   `deploy/live-readings.tsx`: a measurement's glyph on its own tint (`WireMark hue`, the `HUE` map's
-  colours), a name, the reading as words ("0.1% of one core"), a detail and its last hour at the line's
-  end. Each is one height in every state and opens the page that has the rest. The component is shared
+  colours), a name, a reading in words ("0.1% of one core") and a detail. Each line opens the
+  page with the fuller readings or charts. Its height holds steady while loading. This is shared
   (0.8.7): `ReadingLines` lays a run of them in two columns, `NoReading` holds a reading's place until it
   arrives, and a line without an `href` is a reading that opens nothing. It is what a tile row becomes on
   a page being brought to this one's shape.
@@ -256,9 +259,9 @@ a new block on this page takes it too:
   lines and the sleeping block's strip keep one height and one place whether there is a reading or not
   (`deploy-rollback-watch.spec.ts` and `deploy-sleep.spec.ts` measure both at 1280 and 390).
 
-The Overviews' register of speech became every reading page's on 14 Dec 2026 (#724): the last rows
-of `StatTile`s (Metrics, a container's, a network's, a process's, Runtime, a log's Insights) are
-reading lines too, and only the Security pages' day counts keep tiles.
+On 14 Dec 2026 (#724) Metrics, containers, networks, processes, Runtime and a log's Insights
+took the Overview's lead and replaced their tiles with reading lines. The Security pages kept
+their daily tiles until 0.10.4, when SSH and fail2ban replaced them with four counted filters.
 
 ### What register B does not get
 
@@ -273,7 +276,7 @@ palette, and a reading page must not grow a use for them.
 
 **Arrival's ground is plain, as Just Hub's is.** Sign-in, `/welcome`, the shell's splash between them
 and the standalone not-found and error screens are the only full-bleed screens in the product, and
-they stand on plain Ground (`bg-ground`, #0a0a0a), the same ground the shell's window opens onto, so
+they stand on plain Ground (`bg-ground`, #07080a), the same ground the shell's window opens onto, so
 nothing changes colour between signing in and the first page. The one decorative gradient they keep is
 the sign-in card's picture half (`.auth-art`): the recessed Canvas step with a single soft pool of
 signal (11%) behind the server the orbit leaves from, the same as the Hub's `.arrival-art`. Until
@@ -286,7 +289,7 @@ The update notice above the account card was tried on `.auth-art`'s old light at
 back off at the operator's request: in the shell the washes read as the sign-in screen pasted into a
 dashboard. It uses the account card's edge and ground
 (`border-sidebar-border`, `bg-card`) even after success. A green check carries the result beside
-the installed version. Only a failed update takes the danger wash.
-The hub notice beside it (`hub-link/hub-notice.tsx`) is the same container, tinted with
-`bg-wash-warning` or `bg-wash-danger` only for a notice the hub marked as a warning or critical, and
-has no motion of its own beyond arriving: it reports what another machine said.
+the installed version. A failed update uses the failure mark on that same surface.
+The hub notice beside it (`hub-link/hub-notice.tsx`) uses the same container and carries
+the source above the hub’s own words. A triangle or crossed circle signals a warning
+or critical notice. Only its arrival moves.

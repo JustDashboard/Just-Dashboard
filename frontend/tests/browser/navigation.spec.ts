@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { deployment, mockProject, project } from "./deploy-fixture"
+import { expectPressBoxes } from "./press-box"
 
 /**
  * The sidebar is the navigation, and it is the only navigation.
@@ -76,6 +77,7 @@ test("the account menu supports keyboard navigation and returns focus on Escape"
   const profile = menu.getByRole("menuitem", { name: "Profile", exact: true })
   await expect(profile).toBeFocused()
   await expect(profile).toHaveAttribute("aria-current", "page")
+  await expect(profile).toHaveCSS("height", "32px")
   await expect(menu.getByText("@operator", { exact: true })).toBeVisible()
   await expect(menu.getByRole("menuitem", { name: "Account security 2FA on" })).toBeVisible()
 
@@ -159,6 +161,8 @@ test("desktop navigation stays expanded despite old preferences and sidebar shor
   const sidebar = page.locator('[data-slot="sidebar"][data-state]')
   await expect(sidebar).toHaveAttribute("data-state", "expanded")
   await expect(page.getByRole("button", { name: "Toggle the sidebar", exact: true })).toHaveCount(0)
+  // The old invisible edge button intercepted the first pixels of workspace controls.
+  await expect(page.locator('[data-slot="sidebar-rail"]')).toHaveCount(0)
   for (const key of ["Control+b", "Meta+b"]) {
     await page.keyboard.press(key)
     await expect(sidebar).toHaveAttribute("data-state", "expanded")
@@ -172,6 +176,64 @@ test("desktop navigation stays expanded despite old preferences and sidebar shor
   await expect(drawer).toBeVisible()
   await drawer.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
   await expect(drawer).toHaveCount(0)
+})
+
+test.describe("the narrow dashboard strip", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
+
+  test("the wordmark fits between the controls even with enlarged text", async ({ page }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    const strip = page.getByRole("banner")
+    const open = strip.getByRole("button", { name: "Toggle the sidebar" })
+    const search = strip.getByRole("button", { name: "Search", exact: true })
+    const logo = strip.getByRole("img", { name: "Just Dashboard" })
+    const version = strip.getByText(/^\d+\.\d+\.\d+$/)
+    await expect(logo).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    for (const [width, height, scale] of [
+      [390, 760, 100],
+      [320, 760, 100],
+      [320, 760, 150],
+      [844, 390, 200],
+      [320, 760, 200],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await expectPressBoxes(open.or(search))
+      const left = (await open.boundingBox())!
+      const right = (await search.boundingBox())!
+      const mark = (await logo.boundingBox())!
+      expect(mark.x).toBeGreaterThanOrEqual(left.x + left.width)
+      expect(mark.x + mark.width).toBeLessThanOrEqual(right.x)
+      expect(await strip.ariaSnapshot()).toMatch(/\d+\.\d+\.\d+/)
+      // A compact strip leaves the work in view. Only its text grows, including
+      // the version when the phone is wide enough to display it after rotation.
+      expect((await strip.boundingBox())!.height).toBe(48)
+      expect(mark.height).toBe(28)
+      expect(mark.width).toBeCloseTo((28 * 1131) / 256, 0)
+      if (scale === 100 || width === 844) {
+        await expect(version).toHaveCSS("font-size", `${(12 * scale) / 100}px`)
+        await expect(version).toBeInViewport({ ratio: 1 })
+        const number = (await version.boundingBox())!
+        expect(number.x + number.width).toBeLessThanOrEqual(right.x)
+      } else {
+        // WebKit counts a screen-reader-only box as intersecting the viewport.
+        await expect(version).toHaveCSS("clip-path", "inset(50%)")
+      }
+    }
+
+    await open.tap()
+    const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true })
+    const home = drawer.getByRole("link", { name: /Just Dashboard/ })
+    const close = drawer.getByRole("button", { name: "Toggle the sidebar" })
+    await expect(home).toHaveAccessibleName(/Just Dashboard.*\d+\.\d+\.\d+/)
+    await expectPressBoxes(home.or(close))
+    const mark = (await home.getByRole("img", { name: "Just Dashboard" }).boundingBox())!
+    expect(mark.x + mark.width).toBeLessThanOrEqual((await close.boundingBox())!.x)
+  })
 })
 
 for (const layout of ["expanded", "mobile"] as const) {
@@ -311,6 +373,13 @@ test("the rail is drawn as Just Hub's: one line, a named panel, faint labels, ic
   await sidebar.evaluate(async (el) => {
     await Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished))
   })
+  // The wider touch targets leave the desktop rail at its usual density.
+  await expect(sidebar.getByRole("button", { name: "Search", exact: true })).toHaveCSS(
+    "height",
+    "32px",
+  )
+  await expect(nav.getByRole("button", { name: "Back to All pages" })).toHaveCSS("height", "32px")
+  await expect(nav.getByRole("link", { name: "Traffic", exact: true })).toHaveCSS("height", "32px")
 
   const read = await sidebar.evaluate((root) => {
     const ink = (className: string) => {
@@ -626,9 +695,16 @@ test("the tablet drawer keeps the working area available on both sides of md", a
   await expect(rail(page)).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(rail(page)).toBeHidden()
+  await button.click()
+  await expect(rail(page)).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
   await expect(rail(page)).toBeVisible()
   await expect(button).toBeHidden()
+  // The permanent rail ends the old opening. Shrinking back starts closed.
+  await page.setViewportSize({ width: 1279, height: 900 })
+  await expect(button).toHaveAttribute("aria-expanded", "false")
+  await expect(rail(page)).toBeHidden()
 })
 
 test("folds survive reload and yield to a deep link without losing the preference", async ({
@@ -648,10 +724,45 @@ test("folds survive reload and yield to a deep link without losing the preferenc
   await expect(group).toHaveAttribute("aria-expanded", "false")
 })
 
+test.describe("an icon action on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } })
+
+  test("tapping Pin leaves its tip closed and tabbing back describes the button", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/docker/containers")
+    const pin = page.getByRole("button", { name: "Pin current page", exact: true })
+    // A click closes the tip. Inspect it before that handler runs so a flash
+    // between pointerup and click cannot go unnoticed.
+    await pin.evaluate((button) => {
+      button.addEventListener(
+        "click",
+        () =>
+          button.setAttribute("data-tip-on-click", String(button.hasAttribute("aria-describedby"))),
+        { once: true },
+      )
+    })
+    await pin.tap()
+    const unpin = page.getByRole("button", { name: "Unpin current page", exact: true })
+    await expect(unpin).toHaveAttribute("data-tip-on-click", "false")
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+
+    await unpin.press("Tab")
+    await page.keyboard.press("Shift+Tab")
+    await expect(unpin).toBeFocused()
+    await expect(page.getByRole("tooltip", { name: "Unpin current page" })).toBeVisible()
+  })
+})
+
 test("pin a nested page, follow its shortcut and unpin it from the root", async ({ page }) => {
   await mockShell(page)
   await page.goto("/docker/containers?filter=test")
-  await page.getByRole("button", { name: "Pin current page", exact: true }).click()
+  const pin = page.getByRole("button", { name: "Pin current page", exact: true })
+  await pin.focus()
+  await expect(page.getByRole("tooltip", { name: "Pin current page" })).toBeVisible()
+  await pin.press("Enter")
+  await expect(page.getByRole("button", { name: "Unpin current page" })).toBeVisible()
   await page.goto("/")
   const shortcut = rail(page).getByRole("link", { name: "Containers", exact: true })
   await expect(shortcut).toHaveAttribute("href", "/docker/containers")

@@ -4,8 +4,9 @@ import { Fragment } from "react"
 import Link from "next/link"
 import { Check, MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { DimActions, IconAction, RowActions } from "@/components/icon-action"
+import { DimActions, IconAction, PlainActions, RowActions } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   ContextMenuItem,
@@ -41,26 +42,16 @@ import {
  * needs a sentence to be understood needs a better word, or a confirmation
  * that carries the sentence.
  *
- * `components/docker/container-actions.tsx` is where the pattern was worked
- * out and still carries its own copy, and Files has a second model of a verb
- * (`files/file-actions.tsx`); both move onto this one in their page passes.
- * The process, PM2, unit and cron rows draw theirs through this file so that
- * four kinds of row do not arrive at four menus.
- *
  * A verb that opens something rather than doing it has an `href` and is drawn
  * as a link; a choice among several is `checked`; a verb with more under it
  * has a `submenu`. `VerbItems` draws a list of them into either kind of menu.
  */
-export type VerbSpec = {
+export type MenuVerb = {
   key: string
   /** The word on the button and in the menu. */
   label: string
-  /**
-   * A shorter word for a bar with little room — "Logs" for "Open logs" —
-   * where the verb is drawn as a named button. The menu always says `label`.
-   */
-  short?: string
-  icon: React.ComponentType<{ className?: string }>
+  /** A second line where the choice depends on a literal command or expression. */
+  hint?: React.ReactNode
   /** What pressing it does. A verb with `href` or `submenu` leaves it out. */
   run?: () => void
   /**
@@ -75,10 +66,6 @@ export type VerbSpec = {
   onNavigate?: () => void
   /** The link is a file to save, under this name when one is given. */
   download?: boolean | string
-  /** Drawn inline in a row; the rest go behind the overflow menu. */
-  inline?: boolean
-  /** The present participle a row reports while this is in flight. */
-  progressive?: string
   danger?: boolean
   disabled?: boolean
   /**
@@ -93,8 +80,8 @@ export type VerbSpec = {
    * two short lists. Verbs of one group are declared next to each other.
    */
   group?: string
-  /** The key that does the same from the keyboard, said at the item's end. */
-  shortcut?: string
+  /** The key at the end of the item, or a reading such as the age beside Refresh. */
+  shortcut?: React.ReactNode
   /** The current one of a set of choices — a folder's colour, a sort. */
   checked?: boolean
   /**
@@ -103,14 +90,24 @@ export type VerbSpec = {
    */
   mark?: React.ReactNode
   /** Verbs one level down, behind this one. */
-  submenu?: VerbSpec[]
+  submenu?: MenuVerb[]
+}
+
+/** Only verbs a row or a bar can draw as controls need a glyph. */
+export type VerbSpec = MenuVerb & {
+  icon: React.ComponentType<{ className?: string }>
+  /** A narrow bar can say "Logs" for "Open logs". The menu always says `label`. */
+  short?: string
+  /** Drawn inline in a row. The rest go behind the overflow menu. */
+  inline?: boolean
+  /** The present participle a row reports while this is in flight. */
+  progressive?: string
 }
 
 /**
  * A verb that does something when pressed: the form every row declared
  * before verbs could be links, and the one a caller that presses a verb
- * itself (`verb.run()`) holds. Every component here takes the wider
- * `VerbSpec`, which this is one of.
+ * itself (`verb.run()`) holds.
  */
 export type Verb = VerbSpec & { run: () => void }
 
@@ -198,7 +195,7 @@ export function VerbActions({
  * it is handed the item's role, keys and focus, and a link that dropped them
  * would be a menu item the arrow keys skip.
  */
-function VerbLink({ verb, children, ...props }: { verb: VerbSpec } & React.ComponentProps<"a">) {
+function VerbLink({ verb, children, ...props }: { verb: MenuVerb } & React.ComponentProps<"a">) {
   if (verb.internal && !verb.download)
     return (
       <Link href={verb.href!} onNavigate={verb.onNavigate} {...props}>
@@ -214,10 +211,6 @@ function VerbLink({ verb, children, ...props }: { verb: VerbSpec } & React.Compo
       {children}
     </a>
   )
-}
-
-function PlainActions({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex shrink-0 items-center gap-0.5", className)} {...props} />
 }
 
 /**
@@ -274,26 +267,50 @@ export function VerbBar({
   )
 }
 
+/** Files groups commands with separators alone. Named sections use a flat list and `group`. */
+type MenuEntries = { verbs: (MenuVerb | VerbSpec)[] } | { groups: MenuVerb[][] }
+
+/** An editor also has radio groups, checkboxes and commands that leave the menu open. */
+type MenuControls = {
+  children: React.ReactNode
+  verbs?: never
+  groups?: never
+  onCloseAutoFocus: React.ComponentProps<typeof DropdownMenuContent>["onCloseAutoFocus"]
+}
+
 /** The overflow menu, where a verb is a word rather than a glyph. */
 export function VerbMenu({
-  verbs,
   align,
+  side,
   label = "More actions",
+  modal,
   trigger,
-}: {
-  verbs: VerbSpec[]
+  variant = "ghost",
+  note,
+  contentClassName,
+  ...entries
+}: (MenuEntries | MenuControls) & {
   align?: "start" | "end"
+  /** A short toolbar can leave more room beside its trigger than above or below it. */
+  side?: "top" | "right" | "bottom" | "left"
   label?: string
+  /** Set false when a verb opens an inline field that takes focus during the press. */
+  modal?: boolean
   /** A named trigger instead of the ellipsis, for a menu that stands alone in a header. */
   trigger?: React.ReactNode
+  /** Match a strip of outlined controls. */
+  variant?: "ghost" | "outline"
+  /** One visible reason shared by the disabled commands above it. */
+  note?: string
+  contentClassName?: string
 }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={modal}>
       <DropdownMenuTrigger asChild>
         {trigger ?? (
           <Button
             size="icon-sm"
-            variant="ghost"
+            variant={variant}
             aria-label={label}
             onClick={(event) => event.stopPropagation()}
             className="[&_svg:not([class*='size-'])]:size-3.5"
@@ -302,8 +319,18 @@ export function VerbMenu({
           </Button>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align ?? "end"} className="min-w-44">
-        <VerbItems verbs={verbs} kind="dropdown" />
+      <DropdownMenuContent
+        align={align ?? "end"}
+        side={side}
+        className={cn("[--menu-min:--spacing(44)]", contentClassName)}
+        onCloseAutoFocus={"children" in entries ? entries.onCloseAutoFocus : undefined}
+      >
+        {"children" in entries ? entries.children : <VerbItems {...entries} kind="dropdown" />}
+        {note && (
+          <DropdownMenuLabel className="max-w-64 text-hint leading-snug font-normal whitespace-normal text-muted-foreground">
+            {note}
+          </DropdownMenuLabel>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -348,13 +375,27 @@ export type VerbMenuParts = {
  * a link, a `checked` one carries a tick, and a `submenu` opens one level
  * down.
  */
-export function VerbItems({ verbs, kind }: { verbs: VerbSpec[]; kind: "dropdown" | "context" }) {
-  return <VerbItemList verbs={verbs} parts={PARTS[kind]} />
+export function VerbItems({ kind, ...entries }: MenuEntries & { kind: "dropdown" | "context" }) {
+  return <VerbItemList {...entries} parts={PARTS[kind]} />
 }
 
 /** `VerbItems` drawn with parts of the caller's. */
-export function VerbItemList({ verbs, parts }: { verbs: VerbSpec[]; parts: VerbMenuParts }) {
-  return verbs.map((verb, i) => {
+export function VerbItemList({
+  parts,
+  ...entries
+}: MenuEntries & { parts: VerbMenuParts }): React.ReactNode {
+  if ("groups" in entries) {
+    // Capability checks can leave whole groups empty, including the first.
+    return entries.groups
+      .filter((group) => group.length > 0)
+      .map((group, i) => (
+        <Fragment key={group[0].key}>
+          {i > 0 && <parts.Separator />}
+          <VerbItemList verbs={group} parts={parts} />
+        </Fragment>
+      ))
+  }
+  return entries.verbs.map((verb, i, verbs) => {
     const previous = verbs[i - 1]
     const regroups = i > 0 && verb.group !== previous.group
     return (
@@ -374,19 +415,17 @@ export function VerbItemList({ verbs, parts }: { verbs: VerbSpec[]; parts: VerbM
  * A `mark` is still drawn, being what the item says (a colour's swatch), and
  * so is the tick on the current choice.
  */
-function VerbItem({ verb, parts }: { verb: VerbSpec; parts: VerbMenuParts }) {
+function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
   const { Item, Shortcut, Sub, SubTrigger, SubContent } = parts
   if (verb.submenu) {
     return (
       <Sub>
         <SubTrigger disabled={verb.disabled} className="gap-2 text-body">
           {verb.mark}
-          <span className="min-w-0 flex-1 truncate">{verb.label}</span>
+          <MenuItemText>{verb.label}</MenuItemText>
         </SubTrigger>
-        <SubContent className="min-w-44">
-          {verb.submenu.map((inner) => (
-            <VerbItem key={inner.key} verb={inner} parts={parts} />
-          ))}
+        <SubContent className="[--menu-min:--spacing(44)]">
+          <VerbItemList verbs={verb.submenu} parts={parts} />
         </SubContent>
       </Sub>
     )
@@ -394,7 +433,7 @@ function VerbItem({ verb, parts }: { verb: VerbSpec; parts: VerbMenuParts }) {
   const face = (
     <>
       {verb.mark}
-      <span className="min-w-0 flex-1 truncate">{verb.label}</span>
+      <MenuItemText hint={verb.hint}>{verb.label}</MenuItemText>
       {verb.checked && <Check aria-hidden className="size-3.5" />}
       {verb.shortcut && <Shortcut>{verb.shortcut}</Shortcut>}
     </>
@@ -432,9 +471,21 @@ function VerbItem({ verb, parts }: { verb: VerbSpec; parts: VerbMenuParts }) {
       </Tooltip>
     )
   }
-  // A choice closes the menu. Preventing the item's default, which the
-  // Docker copy of this menu still does, kept every menu drawn through here
-  // open after a choice until 0.6.7.
+  if (verb.disabled && verb.hint) {
+    // The hint explains a refusal. Leave it in the menu's arrow-key order
+    // even when every command is unavailable.
+    return (
+      <Item
+        aria-disabled
+        data-held=""
+        className="text-muted-foreground focus:text-muted-foreground"
+        onSelect={(event: Event) => event.preventDefault()}
+      >
+        {face}
+      </Item>
+    )
+  }
+  // Let the menu close and return focus after a choice.
   return (
     <Item
       {...choice}

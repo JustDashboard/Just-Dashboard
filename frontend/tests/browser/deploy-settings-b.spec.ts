@@ -14,6 +14,7 @@ import {
   steps,
 } from "./deploy-fixture"
 import { stillFrame } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /**
  * Settings part B — Domains, Storage, Databases & backups, Automation, and
@@ -642,6 +643,7 @@ test.describe("Maintenance and error pages", () => {
   test("the switch applies at once, and who is let past and the pages save beside the runtime", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
     const mock = await mockProject(page)
     const configurationPuts: Record<string, unknown>[] = []
     const switchPuts: Record<string, unknown>[] = []
@@ -655,6 +657,10 @@ test.describe("Maintenance and error pages", () => {
     // The switch is its own form, which the bar saves at once.
     const maintenance = page.getByRole("form", { name: "Maintenance", exact: true })
     await expect(maintenance.getByText("Off · visitors reach the application")).toBeVisible()
+    await expect(
+      maintenance.getByText("Switches as soon as you save, without a deployment."),
+    ).toBeVisible()
+    await expect(page.getByText(/^Hard to undo\./)).toBeVisible()
     await maintenance.getByRole("switch", { name: "Answer with the maintenance page" }).click()
     await expect(saveBar(page)).toContainText("Maintenance · Applies immediately")
     await saveSettings(page)
@@ -668,9 +674,16 @@ test.describe("Maintenance and error pages", () => {
     const pages = page.getByRole("form", { name: "Maintenance page and error pages" })
     await expect(pages.getByText("Nobody let past · no Retry-After")).toBeVisible()
     await expect(pages.getByText("The proxy's own pages")).toBeVisible()
-    await pages.getByRole("textbox", { name: "Let these addresses past" }).fill("203.0.113.7")
-    await pages.getByRole("button", { name: "Add to let these addresses past" }).click()
-    const retry = pages.getByRole("textbox", { name: "Retry after" })
+    await expect(pages.getByText(/The app may see a different IP/)).toBeVisible()
+    await expect(pages.getByText("0 or blank omits the header.")).toBeVisible()
+    await expect(pages.getByText(/The default page retries every 5 seconds/)).toBeVisible()
+    await expect(pages.getByText(/Page edits apply on the next matching request/)).toContainText(
+      "Retry-After change on the next deployment",
+    )
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await pages.getByRole("textbox", { name: "Bypass maintenance" }).fill("203.0.113.7")
+    await pages.getByRole("button", { name: "Add to bypass maintenance" }).click()
+    const retry = pages.getByRole("textbox", { name: "Retry after (seconds)" })
     await retry.fill("an hour")
     await expect(pages.getByText("Whole seconds, at most 86400 (a day).")).toBeVisible()
     await retry.fill("120")
@@ -724,6 +737,7 @@ test.describe("Maintenance and error pages", () => {
     await page.goto("/deploy/7/settings/domains")
     const maintenance = page.getByRole("form", { name: "Maintenance", exact: true })
     await expect(maintenance.getByText("Switches at once after the next deployment")).toBeVisible()
+    await expect(maintenance.getByText(/Switches as soon as you save/)).toHaveCount(0)
     await expect(
       maintenance.getByText(/Deploy once, and from then on it switches at once/),
     ).toBeVisible()
@@ -1283,6 +1297,34 @@ test.describe("Databases & backups evidence", () => {
     )
   })
 
+  test("at double text size the preview branch choices fit their own labels", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockLinkedDatabase(page)
+    await page.route("**/api/v1/backups/", (route) => json(route, []))
+    await page.goto("/deploy/7/settings/databases")
+    const masked = page.getByRole("radio", { name: "A masked branch" })
+    const group = page.locator("[data-slot=toggle-group]").filter({ has: masked })
+    await expect(masked).toBeVisible()
+    // Filling the width keeps the same track height as an ordinary small segment group.
+    await expect(group).toHaveCSS("height", "32px")
+    await page.addStyleTag({ content: "html{font-size:200% !important}" })
+    await page.evaluate(() => document.fonts.ready)
+    const choices = group.getByRole("radio")
+    await expect(choices).toHaveCount(3)
+    expect(
+      await choices.evaluateAll((items) =>
+        items.every((item) => item.scrollWidth <= item.clientWidth + 1),
+      ),
+    ).toBe(true)
+    await choices.first().focus()
+    await page.keyboard.press("End")
+    await expect(masked).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(masked).toBeChecked()
+    await expect(masked).toBeInViewport({ ratio: 0.99 })
+    await expect(page.getByRole("textbox", { name: "Columns of orders-db to mask" })).toBeVisible()
+  })
+
   test("what a linked database gives previews is saved apart: a branch, masked by the columns named", async ({
     page,
   }, testInfo) => {
@@ -1356,7 +1398,13 @@ test.describe("Databases & backups evidence", () => {
     // Runtime activation attaches a database by reading the variable, so a
     // removal that left the variable behind reattached it on the next deploy.
     await expect(page.getByText("DATABASE_URL carries this database")).toBeVisible()
-    await page.getByRole("button", { name: "Remove the link and its variables" }).click()
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    const remove = page.getByRole("button", { name: "Remove the link and its variables" })
+    await remove.scrollIntoViewIfNeeded()
+    await expect(remove).toBeInViewport({ ratio: 1 })
+    expect(await remove.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true)
+    await remove.click()
 
     await expect.poll(() => variableDeletes.length).toBe(1)
     expect(variableDeletes[0]).toContain("/variables/DATABASE_URL")
@@ -1372,6 +1420,7 @@ test.describe("Databases & backups evidence", () => {
   test("a job that takes no dump of a linked database says so, and can be given one", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
     await mockLinkedDatabase(page, {
       dependencies: [
         {
@@ -1391,20 +1440,34 @@ test.describe("Databases & backups evidence", () => {
       ],
     })
     let dumps: number[] = []
-    await page.route("**/api/v1/backups/", (route) =>
-      json(route, [backupJob({ id: 4, name: "Nightly snapshot", databaseDumps: dumps })]),
-    )
+    const snapshot = () =>
+      backupJob({
+        id: 4,
+        name: "Nightly snapshot",
+        databaseDumps: dumps,
+        lastRun: { id: 201, status: "success", startedAt: now },
+        nextRun: new Date(Date.now() + 3600_000).toISOString(),
+      })
+    await page.route("**/api/v1/backups/", (route) => json(route, [snapshot()]))
     const dumpAdds: Record<string, unknown>[] = []
     await page.route("**/api/v1/backups/4/database-dumps", async (route) => {
       if (route.request().method() !== "POST") return route.fallback()
       const body = route.request().postDataJSON() as Record<string, unknown>
       dumpAdds.push(body)
       dumps = [...dumps, Number(body.connectionId)]
-      await json(route, backupJob({ id: 4, name: "Nightly snapshot", databaseDumps: dumps }))
+      await json(route, snapshot())
     })
     await page.goto("/deploy/7/settings/databases")
 
     await expect(page.getByText("Nightly snapshot takes no native dump of orders-db")).toBeVisible()
+    const job = page.getByRole("listitem").filter({
+      has: page.getByRole("link", { name: "Open the backup job Nightly snapshot" }),
+    })
+    await expect(job.getByText(/^next /)).toHaveCount(1)
+    await expect(job.getByText(/^backed up /)).toBeVisible()
+    await expect(job.getByText("Observed", { exact: true })).toBeVisible()
+    await expect(page.getByRole("switch", { name: "Require restore evidence" })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
     await page.getByRole("button", { name: "Add the dump to Nightly snapshot" }).click()
     await expect(page.getByText("Nightly snapshot now dumps this database")).toBeVisible()
@@ -1468,6 +1531,24 @@ test.describe("Databases & backups evidence", () => {
     await page.getByRole("button", { name: "Actions for orders-db" }).click()
     await page.getByRole("menuitem", { name: "Remove database" }).click()
     await expect(page.getByText("This page finds no variable referencing orders-db")).toBeVisible()
+  })
+})
+
+test.describe("Preview database choices on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("the masked branch choice keeps its press area after scrolling", async ({ page }) => {
+    await mockLinkedDatabase(page)
+    await page.route("**/api/v1/backups/", (route) => json(route, []))
+    await page.goto("/deploy/7/settings/databases")
+    const masked = page.getByRole("radio", { name: "A masked branch" })
+    const group = page.locator("[data-slot=toggle-group]").filter({ has: masked })
+    await expect(group).toHaveCSS("height", "40px")
+    await masked.scrollIntoViewIfNeeded()
+    await expectPressBox(masked)
+    await masked.tap()
+    await expect(masked).toBeChecked()
+    await expect(page.getByRole("textbox", { name: "Columns of orders-db to mask" })).toBeVisible()
   })
 })
 
@@ -1800,6 +1881,13 @@ test.describe("Automation", () => {
           title: "Add the invoice export",
           author: "octocat",
           revision: "deadbeefcafefeed0000",
+          variablesCopiedRevision: "deadbeefcafefeed0000",
+          address: {
+            kind: "tailnet",
+            url: "https://jd-host.tail1234.ts.net:21000",
+            port: 21000,
+            published: true,
+          },
           updatedAt: now,
         },
         {
@@ -1842,12 +1930,18 @@ test.describe("Automation", () => {
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto("/deploy/7/settings/automation/previews/51")
-    await expect(page.getByRole("region", { name: "About pr-42" })).toBeVisible()
+    await expect(about).toContainText("Pull request #42 · Add the invoice export")
+    await expect(about).toContainText("deadbeefcafe")
+    await expect(about.getByText("tailnet", { exact: true })).toBeVisible()
+    await expect(about.getByText("production variables", { exact: true })).toBeVisible()
     await expect(rail).toBeHidden()
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
     await expect(page.getByRole("button", { name: /^(Previous|Next) preview$/ })).toHaveCount(0)
+
+    await page.locator('a[href="/deploy/7/settings/automation#previews"]').click()
+    await expect(page.getByRole("link", { name: "Open pr-42" })).toBeVisible()
 
     await page.goto("/deploy/7/settings/automation/previews/999")
     await expect(page.getByText("No such preview")).toBeVisible()
@@ -2194,10 +2288,11 @@ test.describe("Danger zone", () => {
     await page.goto("/deploy/7/settings/danger")
 
     await expect(page.getByRole("heading", { name: "Archive this deployment" })).toBeVisible()
-    // Removal and deletion are drawn from the start, in order, each saying
-    // what has to come first rather than offering a button for it.
-    await expect(page.getByRole("heading", { name: "Remove managed resources" })).toBeVisible()
-    await expect(page.getByText("Archive the deployment first")).toHaveCount(2)
+    // Removal and deletion share a prerequisite. Each keeps its own consequence.
+    const held = page.getByRole("group", { name: "Archive the deployment first" })
+    await expect(held.getByRole("heading", { name: "Remove managed resources" })).toBeVisible()
+    await expect(held.getByRole("heading", { name: "Delete permanently" })).toBeVisible()
+    await expect(page.getByText("Archive the deployment first")).toHaveCount(1)
     await expect(page.getByRole("button", { name: "Delete permanently" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0)
 
@@ -2209,6 +2304,7 @@ test.describe("Danger zone", () => {
     expect(archived).toBe(1)
     await expect(page.getByRole("heading", { name: "Archive this deployment" })).toHaveCount(0)
     await expect(page.getByRole("heading", { name: "Restore this deployment" })).toBeVisible()
+    await expect(held).toHaveCount(0)
     await expect(page.getByRole("heading", { name: "Remove managed resources" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible()
   })
@@ -2267,9 +2363,16 @@ test.describe("Danger zone", () => {
     await expect(page.getByText("api-data", { exact: true }).first()).toBeVisible()
     await expect(page.getByText(/type its name to remove/)).toHaveCount(0)
     await expect(page.getByText("holds data", { exact: true })).toBeVisible()
+    await expect(page.getByText("removed by default, unless you choose to keep them")).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByText("Holds data ·", { exact: true })).toBeVisible()
+    await expect(page.getByText("removed by default, unless you choose to keep them")).toBeVisible()
 
     await page.getByRole("button", { name: "Remove", exact: true }).click()
     const removeDialog = page.getByRole("dialog", { name: "Remove api-data" })
+    await expect(
+      removeDialog.getByText("It holds persistent data, which goes with it."),
+    ).toBeVisible()
     await expect(removeDialog.getByPlaceholder("Type the phrase above")).toHaveCount(0)
     await removeDialog.getByRole("button", { name: "Remove managed resource" }).click()
 
@@ -2287,7 +2390,9 @@ test.describe("Danger zone", () => {
     await expect(purgeDialog.getByRole("button", { name: "Delete permanently" })).toBeDisabled()
     await purgeDialog.getByRole("textbox").fill(project.name)
     // Unticked, the routes stay and the request does not ask for them.
-    await purgeDialog.getByRole("checkbox", { name: "Remove its routes too" }).click()
+    const routes = purgeDialog.getByRole("checkbox", { name: "Remove its routes too" })
+    await expect(routes).toBeChecked()
+    await routes.click()
     await purgeDialog.getByRole("button", { name: "Delete permanently" }).click()
     await expect(page).toHaveURL(/\/deploy\?view=archived$/)
     expect(purged).toBe(1)

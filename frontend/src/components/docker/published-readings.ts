@@ -5,7 +5,7 @@ import type { PathEvidence } from "@/lib/network/investigator-types"
  * even a retained measurement only applies to that source at that time.
  * The owner's full wording, including unrecognised states, stays available.
  */
-export function layerReading(item: PathEvidence): string {
+export function layerReading(item: PathEvidence, hostPort: number): string {
   const fact = (label: string) => item.facts.find((row) => row.label === label)?.value
   if (item.state === "skipped") return "Skipped · publication unavailable"
   if (item.state === "unavailable") return "Could not read this layer"
@@ -22,8 +22,14 @@ export function layerReading(item: PathEvidence): string {
         : item.summary
     case "listener/absent":
       return "Binding absent from the socket list"
-    case "dnat/observed":
-      return fact("Translates to") ? `Forwards to ${fact("Translates to")}` : item.summary
+    case "dnat/observed": {
+      const destination = fact("Translates to")
+      if (destination && hostPort) return `${hostPort} → ${destination}`
+      // Some snapshots carry only Docker's sentence. Shorten that exact
+      // finding, preserving any extra qualification or different binding.
+      const match = item.summary?.match(/^Docker's rule translates host port (\d+) to (\S+)\.$/)
+      return match && Number(match[1]) === hostPort ? `${hostPort} → ${match[2]}` : item.summary
+    }
     case "dnat/absent":
       return "No matching translation"
     case "dnat/mismatch":

@@ -1,3 +1,4 @@
+import { expectPressBoxes } from "./press-box"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import {
   CONNECTIONS,
@@ -657,7 +658,7 @@ test("a SQL database's home keeps its identity and actions without metric cards"
   expect(home.asked).not.toContain("GET /databases/fleet")
 })
 
-test("every view of saved activity is a line of words with its window, and the range is kept after reload", async ({
+test("every view of saved activity is a line of words and the range is kept after reload", async ({
   page,
 }) => {
   await holdTime(page)
@@ -671,7 +672,9 @@ test("every view of saved activity is a line of words with its window, and the r
   // and as lines: the charts are Performance's, which the block and every line open.
   await expect(activity.getByRole("tablist")).toHaveCount(0)
   await expect(activity.locator(".recharts-wrapper")).toHaveCount(0)
-  await expect(activity.locator("[data-slot=reading-line]")).toHaveCount(4)
+  const lines = activity.locator("[data-slot=reading-line]")
+  await expect(lines).toHaveCount(4)
+  await expect(lines.locator("svg[role=img]")).toHaveCount(0)
   await expect(activity.locator(".eyebrow")).toHaveText(["Sessions", "Throughput", "Rows", "Cache"])
   await expect(activity.getByRole("link", { name: "Performance", exact: true })).toHaveAttribute(
     "href",
@@ -790,6 +793,93 @@ test("a longer retention offers the longer ranges and says how long activity is 
     "aria-checked",
     "true",
   )
+})
+
+test.describe("Activity range touch targets", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  const track = (page: Page) =>
+    block(page, "Activity").getByRole("radiogroup", { name: "Activity history range" })
+
+  async function revealRange(page: Page) {
+    const viewport = block(page, "Activity").locator("[data-slot=toggle-group-scroll]")
+    await viewport.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expect(viewport).toBeInViewport({ ratio: 1 })
+    expect(await viewport.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    return viewport
+  }
+
+  test("every edge of a 44px press belongs to its own range", async ({ page }) => {
+    await mockHome(page)
+    await visit(page, "/databases/1")
+    const radios = track(page).getByRole("radio")
+    await expect(radios).toHaveCount(4)
+    await risen(page)
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 320, height: 640 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(size)
+      await revealRange(page)
+      await expectPressBoxes(radios)
+    }
+
+    // Press right up to either side of the same divider.
+    for (const hours of [6, 24]) {
+      const choice = track(page).getByRole("radio", { name: `${hours} hours` })
+      const asked = page.waitForRequest((request) =>
+        request.url().includes(`stats/history?hours=${hours}`),
+      )
+      const box = (await choice.boundingBox())!
+      const x = hours === 6 ? box.x + box.width - 2 : box.x + 2
+      await page.touchscreen.tap(x, box.y + box.height / 2)
+      await asked
+      await expect(choice).toHaveAttribute("aria-checked", "true")
+    }
+  })
+
+  test("a long record keeps the selection and keyboard focus clear of the scrolling edge", async ({
+    page,
+  }) => {
+    await mockHome(page, { retentionHours: 2160 })
+    await visit(page, "/databases/1")
+    const range = track(page)
+    const first = range.getByRole("radio", { name: "1 hour" })
+    const last = range.getByRole("radio", { name: "90 days" })
+    await last.tap()
+    await expect(last).toHaveAttribute("aria-checked", "true")
+    await page.setViewportSize({ width: 320, height: 640 })
+    const viewport = await revealRange(page)
+    await expect(viewport).toHaveCSS("mask-image", /linear-gradient/)
+    await expect(last).toBeInViewport({ ratio: 1 })
+    const aligned = () =>
+      expect
+        .poll(() =>
+          range.evaluate((el) => {
+            const selected = el.querySelector('[aria-checked="true"]')?.getBoundingClientRect()
+            const face = el.querySelector("[data-slot=toggle-group-face]")?.getBoundingClientRect()
+            return (
+              selected &&
+              face &&
+              Math.abs(selected.left - face.left) < 1 &&
+              Math.abs(selected.right - face.right) < 1
+            )
+          }),
+        )
+        .toBe(true)
+    await aligned()
+    await last.press("Home")
+    await expect(first).toBeFocused()
+    await expect(first).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press("Space")
+    await expect(first).toHaveAttribute("aria-checked", "true")
+    await aligned()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await revealRange(page)
+    await expect(viewport).toHaveCSS("mask-image", "none")
+    await aligned()
+  })
 })
 
 test("a saved long range falls back to the longest one still kept after retention is shortened", async ({
@@ -1612,6 +1702,30 @@ test("a database that refuses, and a connection that cannot be opened, each say 
       (request) => request.startsWith("GET 4/") && !request.endsWith("/stats/history"),
     ),
   ).toEqual([])
+})
+
+test("Home keeps the newest dump and Back up now before Read by and leaves file details on Backups", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(NOW))
+  await mockHome(page)
+  await visit(page, "/databases/1")
+  const backups = block(page, "Backups")
+  const readers = block(page, "Read by")
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(backups).toContainText("2 dumps · 820.3 KB")
+    const newest = backups.getByText("newest 3h ago · 410.2 KB", { exact: true })
+    const take = backups.getByRole("button", { name: "Back up now" })
+    await expect(newest).toBeVisible()
+    await expect(take).toBeVisible()
+    await expect(backups).not.toContainText(/pg_dump|\/var\/lib\//)
+    await expect(backups.locator('[title*="pg_dump"]')).toHaveCount(0)
+    await expect(readers).toBeVisible()
+    const below = (await readers.boundingBox())!.y
+    expect((await newest.boundingBox())!.y).toBeLessThan(below)
+    expect((await take.boundingBox())!.y).toBeLessThan(below)
+  }
 })
 
 test("Back up now starts a dump, shows it running, and lists it when it ends", async ({ page }) => {

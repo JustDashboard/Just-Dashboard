@@ -105,7 +105,7 @@ export function SchemaChips({
               <ChevronDown className="size-3" />
             </FilterChip>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-72 w-72 overflow-y-auto">
+          <DropdownMenuContent align="start" className="w-72 [--menu-limit:--spacing(72)]">
             {rest.map((schema) =>
               mode === "many" ? (
                 <DropdownMenuCheckboxItem

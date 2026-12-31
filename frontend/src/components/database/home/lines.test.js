@@ -27,9 +27,6 @@ describe("lineReading", () => {
     expect(lineReading(view(SQL_VIEWS, "sessions"), samples)).toEqual({
       words: "12 open of 100",
       rest: "2 active · 0 waiting on a lock",
-      values: [8, 10, 12],
-      // The line is drawn against the same ceiling its words name.
-      max: 100,
     })
   })
 
@@ -42,19 +39,30 @@ describe("lineReading", () => {
     const reading = lineReading(view(SQL_VIEWS, "throughput"), samples)
     expect(reading.words).toBe("10 transactions a second")
     expect(reading.rest).toBeUndefined()
-    expect(reading.values).toEqual([10, 10])
+    const burst = samples.map((sample, i) => ({
+      ...sample,
+      counters: { [TRANSACTIONS]: [0, 600, 900][i] },
+    }))
+    expect(lineReading(view(SQL_VIEWS, "throughput"), burst)).toEqual({
+      words: "10 transactions a second",
+      rest: "peak 20/s",
+    })
   })
 
-  test("a share is a percentage on a scale of a hundred", () => {
-    const samples = [0, 1].map((index) => ({
+  test("a dip in cache hits is worth calling out when the rate has recovered", () => {
+    const samples = [0, 80, 179].map((hits, index) => ({
       at: at(index),
-      counters: { blocksHit: index * 99, blocksRead: index },
+      counters: { blocksHit: hits, blocksRead: index * 100 - hits },
       gauges: {},
     }))
-    expect(lineReading(view(SQL_VIEWS, "cache"), samples)).toMatchObject({
+    const cache = view(SQL_VIEWS, "cache")
+    expect(lineReading(cache, samples.slice(0, 2))).toEqual({
+      words: "80.0% hit rate",
+      rest: undefined,
+    })
+    expect(lineReading(cache, samples)).toEqual({
       words: "99.0% hit rate",
-      values: [99],
-      max: 100,
+      rest: "low 80.0%",
     })
   })
 
@@ -62,8 +70,6 @@ describe("lineReading", () => {
     expect(lineReading(view(SQL_VIEWS, "rows"), [])).toEqual({
       words: undefined,
       rest: undefined,
-      values: [],
-      max: undefined,
     })
     // One sample has gauges and no rate yet.
     const one = [{ at: at(0), counters: { rowsRead: 5 }, gauges: {} }]

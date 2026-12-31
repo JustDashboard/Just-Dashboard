@@ -124,6 +124,7 @@ export function ExternalProof({ socket }: { socket: Socket }) {
                       key={key}
                       size="xs"
                       variant="outline"
+                      className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal pointer-coarse:py-1"
                       disabled={Boolean(starting) || waiting}
                       pending={starting === key}
                       onClick={() => void check(scope.vantageId, scope.scopeId, family)}

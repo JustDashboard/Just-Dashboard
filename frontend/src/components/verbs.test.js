@@ -41,6 +41,15 @@ const classesOf = (html, label) =>
     .split(/\s+/) ?? []
 
 describe("VerbItems", () => {
+  test("a literal stays below its command and a reading follows its label", () => {
+    const html = items([
+      { key: "restart", label: "Restart", hint: h("code", null, "compose up") },
+      { key: "refresh", label: "Refresh", shortcut: h("span", null, "updated just now") },
+    ])
+    expect(html).toMatch(/Restart.*data-slot="menu-item-hint".*<code>compose up<\/code>/)
+    expect(html).toMatch(/Refresh.*data-part="shortcut"><span>updated just now<\/span>/)
+  })
+
   test("a verb with an address is a link, through the router when it is internal", () => {
     const html = items([
       { key: "logs", label: "Logs", icon: Glyph, href: "/docker/logs", internal: true },
@@ -116,6 +125,24 @@ describe("VerbItems", () => {
     expect(html.match(/data-part="label"/g)?.length).toBe(2)
     expect(html.match(/data-part="separator"/g)?.length).toBe(2)
     expect(html).toMatch(/data-variant="destructive"[^>]*>.*Remove/)
+  })
+
+  test("unnamed groups keep one separator between visible groups, even before danger", () => {
+    const groups = [
+      [],
+      [{ key: "open", label: "Open", shortcut: "↵" }],
+      [],
+      [{ key: "zip", label: "Download", href: "/archive", download: true }],
+      [{ key: "delete", label: "Delete", shortcut: "Del", danger: true }],
+      [],
+    ]
+    const html = renderToStaticMarkup(h(VerbItemList, { groups, parts: PARTS }))
+    expect(html).not.toContain('data-part="label"')
+    expect(html.match(/data-part="separator"/g)).toHaveLength(2)
+    expect(html).toMatch(/Open.*data-part="shortcut">↵.*separator.*Download.*separator.*Delete/)
+    expect(html).toMatch(/<a(?=[^>]*href="\/archive")(?=[^>]*download="")[^>]*>/)
+    expect(html).toMatch(/data-variant="destructive".*Delete.*data-part="shortcut">Del/)
+    expect(renderToStaticMarkup(h(VerbItemList, { groups: [[], []], parts: PARTS }))).toBe("")
   })
 })
 

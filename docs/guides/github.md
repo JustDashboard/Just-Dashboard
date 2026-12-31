@@ -2,9 +2,10 @@
 
 [← README](../../README.md) · [Features](../../FEATURES.md) · [Install](install.md) · [Configuration](configuration.md) · [Command line](cli.md) · [Administration](administration.md) · [Linking & usage count](linking-and-usage.md) · [GitHub](github.md) · [Security](../../SECURITY.md)
 
-The **GitHub** page manages repositories on GitHub. It opens on your account the way GitHub's own
-profile does (your contribution calendar, the repositories you pushed to last, your pull requests,
-review requests, assigned issues and public activity), lists every pull request and issue you are
+The **GitHub** page manages repositories on GitHub. Its **Overview** shows the linked account
+at the top and opens on **Recently pushed** repositories and your contribution calendar. Your
+profile and **App access** sit beside them on wide screens and follow them on smaller ones.
+Below are your pull requests, review requests, assigned issues and public activity. The page lists every pull request and issue you are
 part of across your repositories, shows what your GitHub accounts can reach as cards, creates
 repositories, and works with their README, branches, commits, pull requests, issues, Actions,
 collaborators and settings. **Local Git** is the other page, for the checkouts on this server; it

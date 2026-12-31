@@ -70,8 +70,10 @@ function markOf(event: GitHubEvent): { glyph: Glyph; colour?: string } {
   }
 }
 
-/** One event's line, a fixed height whatever it says (§11): two lines on a phone, one on a desk. */
-const LINE = "flex h-12 min-w-0 items-center gap-3 sm:h-10"
+// A line on a desk and two on a phone. At large type the verb can fill
+// the line by itself, so let both links wrap and keep separate touch targets.
+const LINE =
+  "flex h-12 min-w-0 items-center gap-3 sm:h-10 @max-3xs/activity:h-auto @max-3xs/activity:items-start @max-3xs/activity:gap-0.5 @max-3xs/activity:py-2 @max-3xs/activity:[&_a]:min-h-[44px] @max-3xs/activity:[&_a]:min-w-[44px] @max-3xs/activity:[&_a]:content-center"
 
 /** The repository an event happened in: its page here when the page lists it, else GitHub's. */
 function RepositoryLink({
@@ -86,7 +88,7 @@ function RepositoryLink({
   className?: string
 }) {
   const look = cn(
-    "min-w-0 shrink truncate rounded-sm font-mono text-xs text-foreground focus-ring hover:underline",
+    "min-w-0 shrink truncate rounded-sm font-mono text-xs text-foreground focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
     className,
   )
   return here ? (
@@ -142,7 +144,11 @@ export function ActivityFeed({
   }
   if (events.length === 0) return <EmptyNote>Nothing public done lately.</EmptyNote>
   return (
-    <ol aria-label="Recent activity" data-slot="github-activity" className="min-w-0">
+    <ol
+      aria-label="Recent activity"
+      data-slot="github-activity"
+      className="@container/activity min-w-0"
+    >
       {events.slice(0, count).map((event) => {
         const { glyph: Mark, colour } = markOf(event)
         const { verb, object } = eventWords(event)
@@ -150,7 +156,7 @@ export function ActivityFeed({
         const mono = event.kind === "push" || event.kind === "create" || event.kind === "delete"
         return (
           <li key={event.id} className={LINE} data-kind={event.kind}>
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-sunken">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-sunken @max-3xs/activity:size-4">
               <Mark
                 aria-hidden
                 className={cn("size-3.5", !colour && "text-muted-foreground")}
@@ -158,8 +164,10 @@ export function ActivityFeed({
               />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="flex min-w-0 items-baseline gap-1 text-body">
-                <span className="shrink-0 text-muted-foreground">{verb}</span>{" "}
+              <p className="flex min-w-0 items-baseline gap-1 text-body @max-3xs/activity:flex-col @max-3xs/activity:gap-0.5">
+                <span className="shrink-0 text-muted-foreground @max-3xs/activity:max-w-full">
+                  {verb}
+                </span>{" "}
                 {object &&
                   (event.htmlUrl ? (
                     <a
@@ -167,7 +175,7 @@ export function ActivityFeed({
                       target="_blank"
                       rel="noopener noreferrer"
                       className={cn(
-                        "min-w-0 truncate rounded-sm font-medium focus-ring hover:underline",
+                        "min-w-0 truncate rounded-sm font-medium focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
                         mono && "font-mono text-xs",
                       )}
                     >
@@ -175,7 +183,10 @@ export function ActivityFeed({
                     </a>
                   ) : (
                     <span
-                      className={cn("min-w-0 truncate font-medium", mono && "font-mono text-xs")}
+                      className={cn(
+                        "min-w-0 truncate font-medium @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
+                        mono && "font-mono text-xs",
+                      )}
                     >
                       {object}
                     </span>
@@ -192,9 +203,11 @@ export function ActivityFeed({
                   className="max-w-[45%] max-sm:hidden"
                 />
               </p>
-              <p className="flex min-w-0 items-baseline gap-1.5 text-hint text-muted-foreground sm:hidden">
+              <p className="flex min-w-0 items-baseline gap-1.5 text-hint text-muted-foreground sm:hidden @max-3xs/activity:mt-0.5 @max-3xs/activity:flex-wrap @max-3xs/activity:gap-y-0.5">
                 <RepositoryLink repository={event.repository} here={here} connection={connection} />{" "}
-                <span aria-hidden>·</span>{" "}
+                <span aria-hidden className="@max-3xs/activity:hidden">
+                  ·
+                </span>{" "}
                 <time dateTime={event.createdAt} className="numeric shrink-0">
                   {relativeTime(event.createdAt)}
                 </time>

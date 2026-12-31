@@ -4,13 +4,11 @@ import { memo, useMemo } from "react"
 import { ArrowUpDown, Cpu, Layers, Lightning, Table, Users, type Icon } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
-import { TileTrend } from "@/components/sparkline"
 import { WireMark } from "@/components/wire/wire"
 import { HistoryFact, HistoryRange } from "@/components/database/home/activity"
 import { offeredViews, type ChartView } from "@/components/database/home/charts"
 import { lineReading } from "@/components/database/home/lines"
 import type { Sample } from "@/components/database/home/samples"
-import { HISTORY_RANGES } from "@/components/database/home/use-samples"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { Stale } from "@/components/stale"
 import { SectionLink } from "@/components/section-link"
@@ -31,19 +29,8 @@ const GLYPH: Record<string, Icon> = {
 }
 
 /**
- * A database's activity on its home: one line a view — sessions, throughput,
- * rows, the cache — each said in words on a mark in its measurement's hue,
- * with the recorded window at the line's end.
- *
- * They were four full charts, the same four Performance draws from the same
- * component, so the front page was two screens of plots before anything
- * else. A project's Overview reads its traffic and its container as lines and
- * leaves the charts to Runtime; a database's home does the same and leaves
- * them to Performance, which the block's own link and every line open: the
- * axes, the Min/Mean/Max/Now figures and the marks on the time axis are
- * there. The window is still chosen here, on the title's line, and each
- * line's shape is that window, so a week's sessions are still one press away
- * on an engine whose Performance draws only the last hour.
+ * Read the newest figures here. The Performance link and each reading open
+ * the full charts, with axes, summary figures and events on the time axis.
  *
  * Every line is one height whether or not it has a reading, so the page under
  * the block does not move when the recorder's first answer lands. "Now" is
@@ -80,7 +67,6 @@ export const ActivityLines = memo(function ActivityLines({
   if (offered.length === 0) return null
 
   const performance = engine.has("performance") ? href("performance") : undefined
-  const window = HISTORY_RANGES.find((range) => range.hours === hours)?.label ?? "hour"
   const waiting = loading
     ? "Reading the server…"
     : error && samples.length === 0
@@ -102,7 +88,7 @@ export const ActivityLines = memo(function ActivityLines({
         <HistoryFact samples={samples} retentionHours={retentionHours} />
       </PanelHeader>
       <PanelBody>
-        <ReadingLines>
+        <ReadingLines reflow>
           {readings.map(({ view, reading }) => {
             const first = view.series[0]
             const Glyph = GLYPH[view.id] ?? Layers
@@ -118,14 +104,6 @@ export const ActivityLines = memo(function ActivityLines({
                 }
                 name={view.label}
                 hint={reading.words ? reading.rest : waiting}
-                trend={
-                  <TileTrend
-                    values={reading.values}
-                    max={reading.max}
-                    color={first.color}
-                    label={`${view.label} over the last ${window.replace(/^1 /, "")}`}
-                  />
-                }
               >
                 {reading.words ? (
                   <span className="numeric inline-block animate-rise">{reading.words}</span>

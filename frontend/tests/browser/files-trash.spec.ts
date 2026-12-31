@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The Trash, undo and the index-backed Find, against a mocked API.
@@ -102,6 +104,7 @@ async function mockServer(
     trash?: ReturnType<typeof trashItem>[]
     unavailable?: string
     restoreConflict?: boolean
+    partialEmpty?: "denied" | "short"
     findIndex?: { ageSeconds: number; complete: boolean }
   } = {},
 ) {
@@ -191,6 +194,11 @@ async function mockServer(
         keepDays: 30,
       })
     if (path === "/files/trash" && method === "DELETE") {
+      if (options.partialEmpty && trash.length > 1) {
+        trash.shift()
+        if (options.partialEmpty === "short") return json(route, { removed: 1, bytes: 2048 })
+        return json(route, { error: { code: "denied", message: "Read-only filesystem" } }, 403)
+      }
       const removed = trash.length
       trash.length = 0
       return json(route, { removed, bytes: 0 })
@@ -240,6 +248,11 @@ async function mockServer(
 }
 
 const row = (page: Page, name: string) => page.locator(`tr[data-entry-path='${home}/${name}']`)
+const trashList = (page: Page) => page.getByRole("list", { name: "Trash", exact: true })
+const trashRows = (page: Page, width: number) =>
+  width < 1024 ? trashList(page).getByRole("listitem") : page.locator("tr[data-trash-item]")
+const details = (page: Page) => page.getByRole("dialog", { name: "Trash details" })
+const trashMenu = (page: Page) => page.getByRole("button", { name: "Trash actions" })
 
 async function openFiles(page: Page) {
   await page.goto("/files")
@@ -512,7 +525,7 @@ test("the Trash is a place, and lists what was deleted with the way back", async
   expect(calls.some((c) => c.path === "/files/trash" && c.method === "DELETE")).toBe(true)
 })
 
-for (const width of [1280, 390]) {
+for (const width of [1280, 1100, 390]) {
   test(`a trashed row is one height with or without its extras at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 860 })
     await mockServer(page, {
@@ -531,17 +544,26 @@ for (const width of [1280, 390]) {
       ],
     })
     await page.goto("/files/trash")
-    const rows = page.locator("tr[data-trash-item]")
+    const rows = trashRows(page, width)
     await expect(rows).toHaveCount(2)
     const heights = await rows.evaluateAll((all) =>
       all.map((r) => r.getBoundingClientRect().height),
     )
-    // One line each: the long name truncates, the missing facts leave no gap.
-    expect(heights).toEqual([44, 44])
+    // A name and an attribution on a phone, one line at a desk.
+    expect(heights).toEqual(width < 1024 ? [58, 58] : [44, 44])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
-    if (width < 1024) {
+    if (width >= 1024) {
+      const table = page.getByRole("table", { name: "Trash" })
+      expect(await table.locator("..").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      if (width < 1280) {
+        await rows.first().getByRole("button", { name: "a.txt", exact: true }).press("Enter")
+        await expect(details(page).getByText("a.txt", { exact: true })).toBeVisible()
+        await page.keyboard.press("Escape")
+        await expect(details(page)).toBeHidden()
+      }
+    } else {
       // One pane on a phone: the list, with the places and details on the bar.
       const bar = page.getByRole("navigation", { name: "Trash" })
       await bar.getByRole("button", { name: "Places" }).click()
@@ -561,6 +583,198 @@ for (const width of [1280, 390]) {
     }
   })
 }
+
+test.describe("Trash on a phone", () => {
+  test.use({ viewport: { width: 360, height: 760 }, hasTouch: true })
+
+  test("enlarged text keeps both the name and the Trash actions in reach", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockServer(page, { trash: [trashItem("ff", "notes.md")] })
+    await page.goto("/files/trash")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const list = trashList(page)
+    for (const name of ["notes.md", "Restore notes.md", "Details for notes.md"]) {
+      await expect(list.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 })
+    }
+    // The top edge of the name used to be closer to Restore than to the title.
+    const file = list.getByRole("button", { name: "notes.md", exact: true })
+    await expectPressBoxes(file)
+    await file.tap({ position: { x: 120, y: 1 } })
+    await expect(page).toHaveURL(/item=ff/)
+  })
+
+  test("a long Trash name wraps below the actions when text is doubled", async ({ page }) => {
+    const name = "end-of-month-financial-report.pdf"
+    await mockServer(page, { trash: [trashItem("ff", name)] })
+    await page.goto("/files/trash")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const list = trashList(page)
+    await expectTextFits(list.getByText(name, { exact: true }))
+    await list.getByRole("button", { name, exact: true }).tap()
+    await expect(details(page).getByText(name, { exact: true })).toBeVisible()
+  })
+
+  for (const width of [360, 390, 430]) {
+    test(`at ${width}px each file has a visible Restore and Details returns to that file`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 760 })
+      const name = "report-".repeat(16) + "final.pdf"
+      const path = `${home}/${"a".repeat(130)}/${name}`
+      const file = trashItem("ff", name, { originalPath: path })
+      const many = Array.from({ length: 24 }, (_, i) => trashItem(`d${i}b`, `image-${i}.png`))
+      const { calls } = await mockServer(page, { trash: [...many, file] })
+      await page.goto("/files/trash")
+      const list = trashList(page)
+      const summary = page.getByTestId("trash-summary")
+      await expect(summary).toHaveText("25 items, 50.0 KB, each kept 30 days")
+      expect(await summary.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await expect(page.getByRole("table", { name: "Trash" })).toHaveCount(0)
+      await expect(list.getByRole("button", { name: /^Restore / })).toHaveCount(25)
+      await expect(list.getByRole("button", { name: /Delete|Empty/ })).toHaveCount(0)
+      const restore = list.getByRole("button", { name: `Restore ${name}`, exact: true })
+      await restore.scrollIntoViewIfNeeded()
+      await expect(restore).toBeInViewport({ ratio: 1 })
+      const box = (await restore.boundingBox())!
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      const before = await list.evaluate((el) => el.scrollTop)
+      expect(before).toBeGreaterThan(0)
+      await list.getByRole("button", { name, exact: true }).tap()
+      await expect(page).toHaveURL(/item=ff/)
+      const sheet = details(page)
+      await expect(sheet.getByText(name, { exact: true })).toBeVisible()
+      await expect(sheet.getByText(path, { exact: true })).toBeVisible()
+      await expect(sheet).toContainText("Deleted 2 hours ago by operator")
+      for (const label of ["Restore", "Delete permanently", "Done"]) {
+        await expect(sheet.getByRole("button", { name: label, exact: true })).toBeInViewport({
+          ratio: 1,
+        })
+      }
+      await sheet.getByRole("button", { name: "Done" }).tap()
+      await expect(sheet).toBeHidden()
+      await expect(page).not.toHaveURL(/item=/)
+      await expect(restore).toBeInViewport({ ratio: 1 })
+      expect(await list.evaluate((el) => el.scrollTop)).toBe(before)
+
+      // A row shows the full destination before the first write, even for a very long path.
+      await restore.tap()
+      const question = page.getByRole("dialog", { name: "Restore to original location?" })
+      await expect(question.getByText(path, { exact: true })).toBeVisible()
+      await expect(question.getByRole("button", { name: "Restore", exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+      await question.getByRole("button", { name: "Cancel" }).tap()
+      await expect(question).toBeHidden()
+      expect(calls.filter((c) => c.path.startsWith("/files/trash"))).toEqual([])
+    })
+  }
+
+  test("Restore names its destination and a conflict before Keep both writes", async ({ page }) => {
+    const file = trashItem("b2", "report.csv")
+    const { calls } = await mockServer(page, { trash: [file], restoreConflict: true })
+    await page.goto("/files/trash")
+    await trashList(page).getByRole("button", { name: "Restore report.csv" }).tap()
+    const question = page.getByRole("dialog", { name: "Restore to original location?" })
+    await expect(question).toContainText(file.originalPath)
+    const restores = () => calls.filter((c) => c.path === "/files/trash/restore").map((c) => c.body)
+    expect(restores()).toEqual([])
+    await question.getByRole("button", { name: "Restore", exact: true }).tap()
+    const conflict = page.getByRole("dialog", { name: /already exists/ })
+    await expect(conflict.getByText(file.originalPath, { exact: true })).toBeInViewport()
+    await expect(conflict).toContainText("puts what is there in the Trash")
+    expect(restores()).toEqual([{ id: file.id }])
+    await conflict.getByRole("button", { name: "Keep both" }).tap()
+    await expect(page.getByText("The Trash is empty")).toBeVisible()
+    expect(restores()).toEqual([{ id: file.id }, { id: file.id, conflict: "keep" }])
+  })
+
+  test("only Details can permanently delete one item, even with duplicate names", async ({
+    page,
+  }) => {
+    const first = trashItem("a1", "hosts")
+    const second = trashItem("b2", "hosts", { originalPath: "/etc/hosts" })
+    const { calls, trash } = await mockServer(page, { trash: [first, second] })
+    await page.goto("/files/trash")
+    await trashList(page).getByRole("button", { name: "Details for hosts" }).last().tap()
+    const sheet = details(page)
+    await expect(sheet.getByText(second.originalPath, { exact: true })).toBeVisible()
+    await expect(sheet.getByRole("button", { name: "Empty Trash" })).toHaveCount(0)
+    await sheet.getByRole("button", { name: "Delete permanently" }).tap()
+    const question = page.getByRole("dialog", { name: "Delete permanently" })
+    await expect(question.getByText("hosts", { exact: true })).toBeVisible()
+    await expect(question).toContainText(second.originalPath)
+    await expect(question).not.toContainText(first.originalPath)
+    await expect(question).toContainText("cannot be restored")
+    expect(calls.filter((c) => c.method === "DELETE")).toEqual([])
+    await question.getByRole("button", { name: "Delete permanently" }).tap()
+    await expect(sheet).toBeHidden()
+    await expect(trashList(page).getByRole("listitem")).toHaveCount(1)
+    expect(trash).toEqual([first])
+    expect(
+      calls.filter((c) => c.method === "DELETE").map((c) => [c.path, c.query.get("id")]),
+    ).toEqual([["/files/trash/item", second.id]])
+  })
+
+  for (const result of ["denied", "short"] as const) {
+    test(`Empty Trash refreshes remaining items after a ${result} result`, async ({ page }) => {
+      await mockServer(page, {
+        trash: [trashItem("a1", "one.txt"), trashItem("b2", "two.txt")],
+        partialEmpty: result,
+      })
+      await page.goto("/files/trash")
+      await expect(page.getByTestId("trash-summary")).toContainText("2 items")
+      await expect(page.getByRole("button", { name: "Empty Trash" })).toHaveCount(0)
+      await trashMenu(page).tap()
+      await page.getByRole("menuitem", { name: "Empty Trash" }).tap()
+      const question = page.getByRole("dialog", { name: "Empty Trash" })
+      await expect(question).toContainText("2 items")
+      await question.getByRole("button", { name: "Empty Trash" }).tap()
+      await expect(question).toBeHidden()
+      const message =
+        result === "denied" ? "Could not empty the Trash" : "Deleted 1 item permanently"
+      await expect(page.getByText(message, { exact: true })).toBeVisible()
+      await expect(page.getByTestId("trash-summary")).toContainText("1 item")
+      const remaining = trashList(page).getByRole("listitem")
+      await expect(remaining).toHaveCount(1)
+      await expect(remaining.getByRole("button", { name: "two.txt", exact: true })).toBeVisible()
+      await expect(page.getByText("Emptied the Trash")).toHaveCount(0)
+    })
+  }
+
+  for (const capabilities of [["read"], ["read", "file.write"], ["read", "destructive"]]) {
+    test(`a deep link respects the original path and permissions for ${capabilities.join(", ")}`, async ({
+      page,
+    }) => {
+      const lost = trashItem("a1", "unrecorded", { originalPath: "" })
+      const { calls } = await mockServer(page, { trash: [lost, trashItem("b2", "notes.md")] })
+      await page.route("**/api/v1/auth/session", (route) => json(route, { ...user, capabilities }))
+      await page.goto(`/files/trash?item=${lost.id}`)
+      const sheet = details(page)
+      await expect(sheet).toContainText("not recorded")
+      await expect(sheet.getByRole("button", { name: "Restore" })).toHaveCount(0)
+      const destructive = capabilities.includes("destructive")
+      await expect(sheet.getByRole("button", { name: "Delete permanently" })).toHaveCount(
+        destructive ? 1 : 0,
+      )
+      await sheet.getByRole("button", { name: "Done" }).tap()
+      await expect(sheet).toBeHidden()
+      const list = trashList(page)
+      await expect(list.getByRole("button", { name: "Restore unrecorded" })).toHaveCount(0)
+      await expect(list.getByRole("button", { name: "Restore notes.md" })).toHaveCount(
+        capabilities.includes("file.write") ? 1 : 0,
+      )
+      await trashMenu(page).tap()
+      await expect(page.getByRole("menuitem", { name: "Refresh" })).toBeVisible()
+      await expect(page.getByRole("menuitem", { name: "Empty Trash" })).toHaveCount(
+        destructive ? 1 : 0,
+      )
+      expect(calls.filter((c) => c.path.startsWith("/files/trash"))).toEqual([])
+    })
+  }
+})
+
 test("Find says how old the index is that answered it", async ({ page }) => {
   await mockServer(page, { findIndex: { ageSeconds: 2 * 60 * 60, complete: true } })
   await openFiles(page)
@@ -608,17 +822,18 @@ for (const width of [1440, 390]) {
     await stillFrame(page)
     await page.screenshot({ path: `${shots}/undo-notice-${width}.png` })
     await page.goto("/files/trash")
-    await expect(page.locator("tr[data-trash-item]")).toHaveCount(4)
+    await expect(trashRows(page, width)).toHaveCount(4)
     await stillFrame(page)
     await page.screenshot({ path: `${shots}/trash-${width}.png` })
-    await page
-      .locator(`tr[data-trash-item='${"b2".padEnd(32, "0")}']`)
+    await trashRows(page, width)
+      .filter({ hasText: "old-release" })
       .getByRole("button", { name: "old-release", exact: true })
       .click()
     await expect(page.getByText(/Deleted 3 days ago/)).toBeVisible()
     await stillFrame(page)
     await page.screenshot({ path: `${shots}/trash-details-${width}.png` })
     if (width < 1024) {
+      await details(page).getByRole("button", { name: "Done" }).click()
       await page
         .getByRole("navigation", { name: "Trash" })
         .getByRole("button", { name: "Places" })

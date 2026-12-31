@@ -949,7 +949,7 @@ export function Configure({
               step behind it, so the way back out of the sequence is the way
               back to the chooser — one control, not two words for it. */}
           <FlowActions
-            className="max-sm:[&>div]:w-full max-sm:[&>div]:justify-between"
+            className="max-sm:[&_button]:h-auto max-sm:[&_button]:min-h-(--control-h) max-sm:[&_button]:max-w-full max-sm:[&_button]:whitespace-normal max-sm:[&>div]:w-full max-sm:[&>div]:justify-between"
             note={
               last && (
                 <>

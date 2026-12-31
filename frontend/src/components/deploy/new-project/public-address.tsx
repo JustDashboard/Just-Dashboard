@@ -245,10 +245,17 @@ export function PublicAddress({
           <Field
             label="Hostname"
             htmlFor="public-hostname"
+            className="@container/input-actions"
             error={error}
             trailing={
               <span id="public-hostname-status" role="status" className="flex">
-                {certificate && <Status tone={certificate.tone} label={certificate.label} />}
+                {certificate && (
+                  <Status
+                    tone={certificate.tone}
+                    label={certificate.label}
+                    className="whitespace-normal"
+                  />
+                )}
               </span>
             }
             hint={hostnameHint(answer, https, zoneWords(offer))}
@@ -364,6 +371,7 @@ export function PublicAddress({
                   <Field
                     label={`Also answers to ${index + 2}`}
                     htmlFor={`extra-hostname-${index}`}
+                    className="@container/input-actions"
                     trailing={
                       entry.service && (
                         <ServiceRoute
@@ -424,11 +432,12 @@ export function PublicAddress({
             type="button"
             variant="outline"
             size="sm"
+            className="h-auto min-h-(--control-h) max-w-full py-1 whitespace-normal @max-3xs/host:px-1!"
             onClick={() =>
               onChange([...domains, { hostname: "", https, ownership: "managed" as const }])
             }
           >
-            <Plus className="size-3.5" /> Add another hostname
+            <Plus className="size-3.5 @max-3xs/host:hidden" /> Add another hostname
           </Button>
         </div>
       </OptionRow>

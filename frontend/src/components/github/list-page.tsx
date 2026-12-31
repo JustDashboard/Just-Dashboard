@@ -64,13 +64,7 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { CloneToServerDialog } from "@/components/github/clone-dialog"
 import { CreateRepositoryDialog } from "@/components/github/create-dialog"
 import { DeviceSignIn } from "@/components/github/device-dialog"
@@ -91,7 +85,7 @@ import {
   recentRepositories,
   type HomeTab,
 } from "@/components/github/home/model"
-import { AccessList, ProfileColumn } from "@/components/github/home/profile"
+import { AccessList, ProfileDetails } from "@/components/github/home/profile"
 import { REPO_CARD_GRID, RepoCard, RepoCardSkeleton } from "@/components/github/home/repo-card"
 
 const STATES: { key: GitHubListState; label: string }[] = [
@@ -125,9 +119,8 @@ const serverOrigin = () => ""
  * reader already has.
  *
  * Once an account is connected the page has four views in the address
- * (`?tab=`). **Overview** is the account's profile: its face, name and bio
- * and what the App reaches beside its year of contributions (the page's
- * picture, D2), then the repositories it pushed to last as cards, the pull
+ * (`?tab=`). **Overview** opens with the account's recently pushed
+ * repositories. The contribution calendar follows, then the pull
  * requests it opened and is asked to review, the issues assigned to it, and
  * what it did lately. **Repositories** is every repository as a card, with
  * the list's search, filters and order. **Pull requests** and **Issues** are
@@ -440,27 +433,7 @@ export function GitHubListPage() {
   }
 
   const accountPicker = current && many && connections.data && (
-    <VerbMenu
-      align="start"
-      verbs={connections.data.map((connection) => ({
-        key: String(connection.id),
-        label: `@${connection.login}${connection.status === "active" ? "" : ` (${connection.status})`}`,
-        icon: GitHubMark,
-        mark: <ForgeFace login={connection.login} provider="github" size="xs" />,
-        checked: connection.id === current.id,
-        run: () => goToAccount(connection.id),
-      }))}
-      trigger={
-        <button
-          type="button"
-          aria-label={`Account @${current.login}, switch account`}
-          className="inline-flex h-4 items-center gap-1 rounded-sm text-foreground focus-ring hover:underline"
-        >
-          @{current.login}
-          <ChevronDown aria-hidden className="size-3" />
-        </button>
-      }
-    />
+    <AccountPicker current={current} connections={connections.data} onSelect={goToAccount} />
   )
 
   const facts = current ? (
@@ -501,7 +474,7 @@ export function GitHubListPage() {
       loading={loading}
       mark="github"
       fallback={GitHubMark}
-      title="GitHub"
+      {...overviewIdentity(active && tab === "overview" ? current : undefined, profile.data)}
       facts={facts}
       command={command}
       menu={
@@ -745,6 +718,82 @@ export function GitHubListPage() {
   )
 }
 
+/**
+ * The active account belongs in the opening line, above its repositories.
+ * The login remains a fact so switching accounts works in every view.
+ */
+function overviewIdentity(account?: GitHubConnection, profile?: GitHubProfile) {
+  if (!account) return { title: "GitHub" }
+  const name = profile?.name || account.name
+  const link = `@${account.login} on GitHub`
+  return {
+    logo: (
+      <a
+        href={profile?.htmlUrl ?? account.htmlUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={link}
+        title={link}
+        className="hit-area shrink-0 rounded-full focus-ring max-sm:pointer-coarse:after:-inset-2"
+      >
+        <ForgeFace
+          login={account.login}
+          provider="github"
+          account
+          className="size-10 border border-hairline"
+        />
+      </a>
+    ),
+    title:
+      name && name !== account.login ? (
+        <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-top">
+          <span className="shrink-0">GitHub</span>
+          <span className="truncate text-body font-medium text-muted-foreground" title={name}>
+            {name}
+          </span>
+        </span>
+      ) : (
+        "GitHub"
+      ),
+  }
+}
+
+function AccountPicker({
+  current,
+  connections,
+  onSelect,
+}: {
+  current: GitHubConnection
+  connections: GitHubConnection[]
+  onSelect: (id: number) => void
+}) {
+  return (
+    <VerbMenu
+      align="start"
+      verbs={connections.map((connection) => ({
+        key: String(connection.id),
+        label: `@${connection.login}${connection.status === "active" ? "" : ` (${connection.status})`}`,
+        icon: GitHubMark,
+        mark: <ForgeFace login={connection.login} provider="github" size="xs" />,
+        checked: connection.id === current.id,
+        run: () => onSelect(connection.id),
+      }))}
+      trigger={
+        <button
+          type="button"
+          aria-label={`Account @${current.login}, switch account`}
+          // Radix opens on pointer down. Anchor the menu beyond the whole
+          // touch target so releasing a low tap cannot choose its first item.
+          className="inline-flex h-4 items-center gap-1 rounded-sm text-foreground focus-ring hover:underline pointer-coarse:-my-3.5 pointer-coarse:h-11"
+        >
+          @{current.login}
+          <ChevronDown aria-hidden className="size-3" />
+        </button>
+      }
+    />
+  )
+}
+
 /** The page before its first read, in its loaded shape: the route's Suspense fallback. */
 export function GitHubListSkeleton() {
   return (
@@ -977,52 +1026,46 @@ function RepositoryList({
               <Select
                 value={filters.owner || ANY}
                 onValueChange={(value) => set({ owner: value === ANY ? "" : value })}
+                size="sm"
+                className="w-36 max-w-full"
+                aria-label="Owner"
               >
-                <SelectTrigger size="sm" className="w-36" aria-label="Owner">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY}>Every owner</SelectItem>
-                  {owners.map((owner) => (
-                    <SelectItem key={owner.login} value={owner.login} className="font-mono">
-                      {owner.login}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                <SelectItem value={ANY}>Every owner</SelectItem>
+                {owners.map((owner) => (
+                  <SelectItem key={owner.login} value={owner.login} className="font-mono">
+                    {owner.login}
+                  </SelectItem>
+                ))}
               </Select>
             )}
             {languages.length > 1 && (
               <Select
                 value={filters.language || ANY}
                 onValueChange={(value) => set({ language: value === ANY ? "" : value })}
+                size="sm"
+                className="w-36 max-w-full"
+                aria-label="Language"
               >
-                <SelectTrigger size="sm" className="w-36" aria-label="Language">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY}>Every language</SelectItem>
-                  {languages.map((language) => (
-                    <SelectItem key={language.name} value={language.name}>
-                      {language.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                <SelectItem value={ANY}>Every language</SelectItem>
+                {languages.map((language) => (
+                  <SelectItem key={language.name} value={language.name}>
+                    {language.name}
+                  </SelectItem>
+                ))}
               </Select>
             )}
             <Select
               value={filters.sort}
               onValueChange={(value) => set({ sort: value as GitHubListSort })}
+              size="sm"
+              className="w-40 max-w-full"
+              aria-label="Sort repositories"
             >
-              <SelectTrigger size="sm" className="w-40" aria-label="Sort repositories">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(GITHUB_SORT_LABEL) as GitHubListSort[]).map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {GITHUB_SORT_LABEL[key]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {(Object.keys(GITHUB_SORT_LABEL) as GitHubListSort[]).map((key) => (
+                <SelectItem key={key} value={key}>
+                  {GITHUB_SORT_LABEL[key]}
+                </SelectItem>
+              ))}
             </Select>
           </>
         }
@@ -1155,10 +1198,13 @@ function viewHref(connection: number, tab: HomeTab, filter?: GitHubInboxFilter) 
 /**
  * The year needs 767px for 53 weeks. Only put the profile beside it when
  * the view still has that room after the profile (16.5rem) and gap (3rem).
- * Otherwise the profile leads the page and access follows the activity.
+ * Elsewhere the profile and App access follow the calendar, so the first
+ * repository holds its place while the profile is read.
  */
 const HOME_GRID =
-  "grid min-w-0 gap-8 @6xl/github:grid-cols-[16.5rem_minmax(0,1fr)] @6xl/github:grid-rows-[auto_1fr] @6xl/github:gap-x-12"
+  "grid min-w-0 gap-8 @6xl/github:grid-cols-[minmax(0,1fr)_16.5rem] @6xl/github:gap-x-12"
+const ACCOUNT_DETAILS =
+  "grid min-w-0 self-start gap-8 @2xl/github:grid-cols-2 @6xl/github:row-span-2 @6xl/github:grid-cols-1"
 
 function Overview({
   connection,
@@ -1199,27 +1245,7 @@ function Overview({
   const recent = recentRepositories(repos)
   return (
     <div className={HOME_GRID} data-slot="github-overview">
-      <ProfileColumn
-        connection={connection}
-        profile={profile}
-        className="@6xl/github:col-start-1"
-      />
-      <AccessList
-        connection={connection}
-        installUrl={installUrl}
-        refreshing={refreshingAccess}
-        onRefresh={onRefreshAccess}
-        className="order-last self-start @6xl/github:order-none @6xl/github:col-start-1 @6xl/github:row-start-2"
-      />
-      <div
-        data-slot="github-overview-main"
-        className="flex min-w-0 flex-col gap-10 @6xl/github:col-start-2 @6xl/github:row-span-2 @6xl/github:row-start-1"
-      >
-        <ContributionCalendar
-          contributions={profile?.contributions}
-          message={profile?.contributionsMessage}
-          loading={profileLoading}
-        />
+      <div data-slot="github-overview-main" className="flex min-w-0 flex-col gap-10">
         <Section
           title="Recently pushed"
           link={
@@ -1250,6 +1276,22 @@ function Overview({
             </ul>
           )}
         </Section>
+        <ContributionCalendar
+          contributions={profile?.contributions}
+          message={profile?.contributionsMessage}
+          loading={profileLoading}
+        />
+      </div>
+      <div className={ACCOUNT_DETAILS}>
+        <ProfileDetails connection={connection} profile={profile} loading={profileLoading} />
+        <AccessList
+          connection={connection}
+          installUrl={installUrl}
+          refreshing={refreshingAccess}
+          onRefresh={onRefreshAccess}
+        />
+      </div>
+      <div className="flex min-w-0 flex-col gap-10">
         <InboxPreview
           title="Your pull requests"
           kind="pull"
@@ -1291,31 +1333,23 @@ function Overview({
 }
 
 /**
- * The connected page before its reads land, in the Overview's shape: the
- * view controls, the profile column and the calendar's height, so the page
- * does not jump when they arrive (§11).
+ * The shelf and its heading keep the calendar in place while the account
+ * and profile arrive (§11).
  */
 function HomeSkeleton() {
   return (
     <PageViewsWaiting>
       <div aria-hidden className="@container/github">
         <div className={HOME_GRID}>
-          <div className="flex min-w-0 flex-col gap-4 @6xl/github:gap-5">
-            <div className="flex items-center gap-4 @6xl/github:flex-col @6xl/github:items-start">
-              <Skeleton className="size-16 rounded-full sm:size-20 @6xl/github:size-28" />
-              <div className="space-y-2">
-                <Skeleton className="h-6 w-36" />
-                <Skeleton className="h-5 w-24" />
-              </div>
-            </div>
-            <div className="h-17 space-y-2">
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="h-5 w-28" />
-            </div>
-          </div>
           <div className="flex min-w-0 flex-col gap-10">
+            <Section title="Recently pushed">
+              <RepoCardSkeleton count={4} />
+            </Section>
             <ContributionCalendar loading />
-            <RepoCardSkeleton count={4} />
+          </div>
+          <div className={ACCOUNT_DETAILS}>
+            <Skeleton className="h-32" />
+            <Skeleton className="h-36" />
           </div>
         </div>
       </div>

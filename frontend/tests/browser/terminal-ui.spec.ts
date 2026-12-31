@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
+import { expectPressBoxes } from "./press-box"
 
 test.use({
   video: process.env.JD_TERMINAL_EVIDENCE
@@ -282,6 +283,23 @@ async function scrollback(page: Page) {
   return Buffer.concat(chunks).toString("utf8")
 }
 
+test("Clear screen returns the keyboard to the focused terminal", async ({ page }) => {
+  const { connections } = await terminalFixture(page, "dom")
+  const input = page.getByRole("textbox", { name: "Terminal input" })
+  const trigger = page.getByRole("button", { name: "Terminal actions", exact: true })
+  const menu = page.getByRole("menu")
+  await expect(input).toBeFocused()
+  await trigger.press("ArrowDown")
+  await expect(menu.getByRole("menuitem").first()).toBeFocused()
+  await page.keyboard.press("End")
+  await expect(menu.getByRole("menuitem", { name: "Clear screen" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(menu).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await page.keyboard.type("next")
+  await expect.poll(() => connections.get("window-a")?.[0].input.join("")).toContain("next")
+})
+
 for (const renderer of ["dom", "webgl"] as const) {
   test(`preserves busy terminal windows and sessions with ${renderer}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -516,6 +534,15 @@ test("on a phone the page is one pane at a time, and a shell put away keeps its 
   await expect.poll(() => first.sizes.length).toBeGreaterThan(said)
   expect(first.sizes.at(-1)).toEqual(size)
   expect(errors).toEqual([])
+
+  // Keep the suffix that distinguishes the windows next to each Close.
+  await page.setViewportSize({ width: 360, height: 800 })
+  const strip = page.locator("[data-slot=window-strip]")
+  for (const title of ["window-a", "window-b"]) {
+    const label = strip.getByText(title, { exact: true })
+    await expect(label).toBeVisible()
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
 })
 
 test("from lg the three columns stand side by side and no bar is drawn", async ({ page }) => {
@@ -1437,5 +1464,56 @@ test.describe("terminal splits", () => {
     expect(creates[2].agent).toBeUndefined()
     await expect(terminalPane(page, creates[2].id).locator(".xterm-helper-textarea")).toBeFocused()
     expect(errors).toEqual([])
+  })
+})
+
+test.describe("terminal shortcuts on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("record, unbind and reset have separate targets beside the shortcut", async ({ page }) => {
+    const { errors } = await terminalFixture(page, "dom")
+    await page.getByRole("button", { name: "Terminal actions", exact: true }).tap()
+    await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" })
+    const label = dialog.getByText("Previous session", { exact: true })
+    const row = label.locator("..")
+    await expect(row.getByRole("button")).toHaveCount(2)
+    await expectPressBoxes(row.getByRole("button"))
+    await row.getByRole("button", { name: /Ctrl\+Alt\+↑/ }).tap()
+    await page.keyboard.press("KeyY")
+    const warning = dialog.getByRole("alert")
+    await expect(warning).toContainText("A plain key goes to the shell.")
+    await page.keyboard.press("Control+Alt+KeyY")
+    await expect(warning).toHaveCount(0)
+    await expect(row.getByRole("button", { name: /Ctrl\+Alt\+Y/ })).toBeVisible()
+    await expect(row.getByRole("button")).toHaveCount(3)
+    await expectPressBoxes(row.getByRole("button"))
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await row.getByRole("button", { name: "Unbind Previous session" }).tap()
+    await expect(row.getByRole("button", { name: /Unbind/ })).toHaveCount(0)
+    await row.getByRole("button", { name: "Reset Previous session" }).tap()
+    await expect(row.getByRole("button", { name: /Ctrl\+Alt\+↑/ })).toBeVisible()
+    await expect(row.getByRole("button")).toHaveCount(2)
+    await row.getByRole("button", { name: "Unbind Previous session" }).press("Enter")
+    await expect(row.getByRole("button", { name: /unbound/ })).toBeFocused()
+    await row.getByRole("button", { name: "Reset Previous session" }).press("Space")
+    await expect(row.getByRole("button", { name: /Ctrl\+Alt\+↑/ })).toBeFocused()
+    expect(errors).toEqual([])
+  })
+
+  test("Done releases the keyboard while the recorder is listening", async ({ page }) => {
+    const { connections } = await terminalFixture(page, "dom")
+    await page.getByRole("button", { name: "Terminal actions", exact: true }).tap()
+    await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" })
+    await dialog.getByRole("button", { name: /Previous session, Ctrl/ }).tap()
+    await expect(dialog.getByText("press a chord", { exact: true })).toBeVisible()
+    await dialog.getByRole("button", { name: "Done" }).tap()
+    await expect(dialog).toBeHidden()
+    await focusTerminal(page, "window-a")
+    await page.keyboard.type("back-in-shell")
+    await expect
+      .poll(() => connections.get("window-a")![0].input.join(""))
+      .toContain("back-in-shell")
   })
 })

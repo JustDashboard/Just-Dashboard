@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { exposure } from "./network-fixture"
+import { expectPressBox } from "./press-box"
 import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
 import {
@@ -126,12 +127,33 @@ test("the overview has no picture: identity, findings, the protection table and 
     "access-boundary",
   ])
 
-  // The line: the grade, you and this host; the ranges are the table's.
-  const line = main.locator("[data-slot=host-identity]")
-  await expect(line).toContainText("Tailscale only")
+  const line = main.getByRole("region", { name: "About server security" })
+  await expect(line.getByText("Server security", { exact: true })).toBeVisible()
+  await expect(line.locator("[data-slot=identity-state]")).toContainText("Tailscale only")
   await expect(line).toContainText("100.110.34.9")
   await expect(line).toContainText("100.110.34.31")
   await expect(line).not.toContainText("100.64.0.0/10")
+})
+
+test("a Tailscale-only line fits both labelled addresses without repeating the network", async ({
+  page,
+}) => {
+  await mockLogins(page)
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/security")
+    await settledPage(page)
+    const line = page.locator("[data-slot=host-identity] [data-slot=fact-line]")
+    await expect(line).not.toContainText("Tailscale")
+    const facts = line.locator("[data-slot=fact]")
+    await expect(facts.first()).toContainText("you")
+    await expect(facts.last()).toContainText("this host")
+    const addresses = ["100.110.34.9", "100.110.34.31"].map((ip) =>
+      line.getByText(ip, { exact: true }),
+    )
+    await page.evaluate(() => document.fonts.ready)
+    expect(new Set(await tops(addresses)).size, `${width}`).toBe(1)
+  }
 })
 
 test("every layer is a row with its state, its facts and the way to its page", async ({ page }) => {
@@ -238,6 +260,7 @@ test("an unprotected server leads with what to do, each button going to its cont
     await expect(row).toHaveAttribute("data-level", level)
     const button = row.getByRole("link", { name: label, exact: true })
     await expect(button).toHaveAttribute("href", href)
+    await expect(button).toHaveAttribute("data-variant", "outline")
   }
   await expect(layer(page, "firewall").locator("[data-slot=status]")).toContainText("not enforcing")
   await expect(layer(page, "intrusion").locator("[data-slot=status]")).toContainText(
@@ -296,6 +319,32 @@ test("the boundary counts what holds and names the broken part, which is also a 
   await expect(page.locator("[data-finding='logins.failed-day']")).toContainText(
     "failed sign-ins in the last day",
   )
+})
+
+test("long access boundary evidence stays readable on desktop and phone", async ({ page }) => {
+  const boundary = HEALTHY["/security/boundary"]
+  const detail =
+    "Caddy holds port 8443 on " +
+    Array.from({ length: 10 }, (_, index) => `[2001:db8::${index + 1}]:8443`).join(", ")
+  await mockLogins(page, [], {
+    overrides: {
+      ...HEALTHY,
+      "/security/boundary": {
+        ...boundary,
+        checks: boundary.checks.map((check) =>
+          check.id === "ingress" ? { ...check, detail } : check,
+        ),
+      },
+    },
+  })
+  await page.goto("/security")
+  const evidence = page.getByRole("list", { name: "Access boundary" }).getByText(detail)
+  await expect(evidence).toBeVisible()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect.poll(() => evidence.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+  }
 })
 
 test("a read that failed is unreadable on its row with Retry, at the row's height", async ({
@@ -848,17 +897,14 @@ test("a failed exposure read says so on the line, with Retry", async ({ page }) 
   await page.keyboard.press("Enter")
   const grade = line.locator("[data-slot=exposure-grade]")
   await expect(grade).toBeFocused()
-  // Its ring has room round the words, and the cut line lets it show: the
-  // box reaches past the words by 4px, inside what the title clips.
+  // The state leaves room for a complete focus ring around the grade.
   const room = await grade.evaluate((el) => {
     const box = el.getBoundingClientRect()
     const words = el.firstElementChild!.getBoundingClientRect()
-    const title = el.parentElement!
-    const clip = title.getBoundingClientRect()
-    const margin = parseFloat(getComputedStyle(title).overflowClipMargin) || 0
+    const clip = el.parentElement!.getBoundingClientRect()
     return {
       inside: words.left - box.left >= 4 && box.bottom - words.bottom >= 2,
-      shown: box.left >= clip.left - margin && box.top >= clip.top - margin,
+      shown: box.left >= clip.left && box.top >= clip.top,
     }
   })
   expect(room).toEqual({ inside: true, shown: true })
@@ -913,6 +959,21 @@ const STATES: {
   },
   { name: "readonly", session: viewer },
 ]
+
+test.describe("Protection on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test("adjacent layer names keep separate tap targets", async ({ page }) => {
+    await mockLogins(page)
+    await page.goto("/security")
+    await settledPage(page)
+    for (const id of ["firewall", "intrusion", "ssh", "access", "signed-in", "connections"]) {
+      const name = layer(page, id).getByRole("link")
+      await name.evaluate((link) => link.scrollIntoView({ block: "center" }))
+      await expectPressBox(name)
+    }
+  })
+})
 
 test.describe("captures", () => {
   test.skip(!SHOTS, "set JD_OVERVIEW_SHOTS to a folder to take the captures")

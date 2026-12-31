@@ -8,7 +8,7 @@ import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceCard } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
-import { GroupRule } from "@/components/choice-row"
+import { ChoiceListSkeleton, GroupRule } from "@/components/choice-row"
 import { Disclosure, Field, OptionRow } from "@/components/form"
 import { Explain } from "@/components/explain"
 import { LanguageMark } from "@/components/language-icon"
@@ -759,11 +759,12 @@ function GenerateSilhouette() {
         {[6, 2, 3].map((cards, group) => (
           <div key={group} className="space-y-2">
             <Skeleton className="h-2.5 w-24" />
-            <div className="grid grid-cols-2 gap-2">
-              {Array.from({ length: cards }, (_, card) => (
-                <Skeleton key={card} className="h-14 rounded-xl" />
-              ))}
-            </div>
+            <ChoiceListSkeleton
+              rows={cards}
+              lines={2}
+              aside={false}
+              className="grid grid-cols-2 gap-2 space-y-0"
+            />
           </div>
         ))}
       </div>

@@ -12,15 +12,16 @@ import {
 import { useRouter, useSearchParams } from "next/navigation"
 import { useReducedMotion } from "@/components/shell/motion-pause"
 import { useMarquee } from "@/components/files/use-marquee"
-import { rangePaths } from "@/components/files/selection"
+import { entryPress, rangePaths } from "@/components/files/selection"
 import { FolderOpen, Information, Location } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { get, put } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { BREAKPOINTS, useShortTouch } from "@/lib/breakpoints"
 import type { FileBookmark, FileEntry, FileListing, FilePlaces } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
-import { useFilePlaces } from "@/components/files/folder-colour"
+import { useFilePlaces } from "@/components/files/file-places"
 import { fileColumns, PLACES, DETAILS } from "@/lib/workspace-columns"
 import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
 import { SidePanel } from "@/components/side-panel"
@@ -96,13 +97,16 @@ function useFileColumns(prefix: string, path: string | null, customBody: boolean
   const [details, resizeDetails, resetDetails] = usePanelSize(`${prefix}.inspector`, DETAILS.base)
   // A custom body replaces the command strip. Its picker must stay available.
   const showSidebar = customBody || sidebar
-  const { single, drawer, left, right } = fileColumns(
-    width,
-    rail,
-    details,
-    showSidebar,
-    inspector && !customBody,
-  )
+  const {
+    single: narrow,
+    drawer,
+    left,
+    right,
+  } = fileColumns(width, rail, details, showSidebar, inspector && !customBody)
+  // A rotated phone can fit a rail, but the wide strip costs two or three rows.
+  const shortTouch = useShortTouch()
+  const landscape = shortTouch && width >= BREAKPOINTS.sm && width < BREAKPOINTS.lg
+  const single = narrow || landscape
   // Opening a drawer belongs to this folder and leaves the desktop preference alone.
   const [opened, setOpened] = useState<{ path: string | null }>()
   const inDrawer = !single && !customBody && drawer
@@ -110,6 +114,7 @@ function useFileColumns(prefix: string, path: string | null, customBody: boolean
   const setDrawer = (open: boolean) => setOpened(open ? { path } : undefined)
   return {
     single,
+    landscape,
     inDrawer,
     strip: {
       compact: single,
@@ -666,20 +671,17 @@ function ManagerBody({
   const toggleSelected = (entry: FileEntry, checked: boolean) => {
     anchor.current = entry.path
     setActive({ dir: path ?? "/", entry })
-    setSelection((prev) => {
-      const paths = new Set(prev.dir === path ? prev.paths : [])
-      if (checked) paths.add(entry.path)
-      else paths.delete(entry.path)
-      return { dir: path ?? "/", paths }
-    })
+    // Include a selection restored by Back, without bringing vanished entries back with it.
+    const paths = new Set(selected)
+    if (checked) paths.add(entry.path)
+    else paths.delete(entry.path)
+    setSelected(paths)
   }
 
-  /** Once selection begins, the whole entry toggles; double-click and Enter still open. */
-  const selectRow = (
-    entry: FileEntry,
-    event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; detail?: number },
-  ) => {
-    if ((event.detail ?? 1) > 1) return
+  const selectRow = (entry: FileEntry, event: React.MouseEvent) => {
+    const press = entryPress(event, { single, folder: entry.isDir, selecting: selected.size > 0 })
+    if (press === "ignore") return
+    if (press === "open") return openEntry(entry)
     const mod = event.ctrlKey || event.metaKey
     if (event.shiftKey && anchor.current) {
       setSelected(
@@ -693,7 +695,7 @@ function ManagerBody({
         ]),
       )
     } else if (mod || selected.size > 0) {
-      toggleSelected(entry, !selected.has(entry.path))
+      return toggleSelected(entry, !selected.has(entry.path))
     } else {
       anchor.current = entry.path
     }
@@ -753,9 +755,7 @@ function ManagerBody({
   // A link in a rendered file: a folder is entered, a file is shown where it lives.
   const openPath = useLinkedFile({ path, viewable, viewing, navigate, setViewing, setActive })
 
-  // What a double-click means: a folder is entered, media is looked at, and
-  // everything else goes to the editor — which says so if the bytes turn out
-  // not to be text.
+  // A tap, a double-click and Enter all pass through the same scope guard.
   const openEntry = useCallback(
     (entry: FileEntry) =>
       guard.checked(entry, () => {
@@ -1007,7 +1007,7 @@ function ManagerBody({
             "--panel-ground": "var(--card)",
           } as React.CSSProperties
         }
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
+        className="@container/files flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
         {!body && (
           <FileManagerStrip
@@ -1067,7 +1067,6 @@ function ManagerBody({
             />
           </>
         )}
-
         <div className="flex min-h-0 min-w-0 flex-1">
           <PlacesPane columns={columns} pane={pane} pending={scope?.side.pending}>
             {scope ? (
@@ -1103,6 +1102,7 @@ function ManagerBody({
           ) : (
             <FileManagerListing
               shown={!single || pane === "folder"}
+              landscape={columns.landscape}
               reducedMotion={reducedMotion}
               path={path}
               listing={listing}
@@ -1468,7 +1468,22 @@ function useFolderColours(places: PollState<FilePlaces>) {
     return merged
   }, [places.data, colourEdits])
 
-  const setColour = async (target: Pick<FileEntry, "path" | "name">, colour: FolderColour) => {
+  // Arrowing through a radio group can outrun the first write. Keep the
+  // server in pick order and read it back once the last pick has landed.
+  const writes = useRef(Promise.resolve())
+  const save = async (write: () => Promise<unknown>, failure: string) => {
+    const next = writes.current.then(async () => {
+      try {
+        await write()
+      } catch (err) {
+        notify.error(failure, err)
+      }
+    })
+    writes.current = next
+    await next
+    if (writes.current === next) places.refresh()
+  }
+  const setColour = (target: Pick<FileEntry, "path" | "name">, colour: FolderColour) => {
     // A folder's default is no label at all, so choosing it clears the one it
     // had rather than storing the default against a folder that already uses it.
     const value =
@@ -1478,21 +1493,14 @@ function useFolderColours(places: PollState<FilePlaces>) {
       over: places.data,
       edits: { ...(prev.over === places.data ? prev.edits : {}), [target.path]: value },
     }))
-    try {
-      await put("/files/colours", { path: target.path, colour: value })
-    } catch (err) {
-      notify.error("Could not colour that folder", err)
-    }
-    places.refresh()
+    return save(
+      () => put("/files/colours", { path: target.path, colour: value }),
+      "Could not colour that folder",
+    )
   }
-  const setDefaultColour = async (colour: FolderColour) => {
+  const setDefaultColour = (colour: FolderColour) => {
     setColourEdits({ over: places.data, edits: {}, defaultColour: colour, reset: true })
-    try {
-      await put("/files/colours/default", { colour })
-    } catch (err) {
-      notify.error("Could not colour all folders", err)
-    }
-    places.refresh()
+    return save(() => put("/files/colours/default", { colour }), "Could not colour all folders")
   }
   return { colours, defaultColour, setColour, setDefaultColour }
 }

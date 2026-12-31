@@ -70,6 +70,7 @@ import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
+  ALL_CLEAR_HEIGHT,
   AllClear,
   ChannelTests,
   HistoryRow,
@@ -481,8 +482,7 @@ export function HostAlertsPage() {
                 />
                 <PanelBody>
                   {waiting ? (
-                    // The height of the card that says nothing is firing.
-                    <Skeleton className="h-15.5 rounded-xl" />
+                    <Skeleton className={cn(ALL_CLEAR_HEIGHT, "rounded-xl")} />
                   ) : active.length === 0 ? (
                     <AllClear rules={rules.length} cadence={cadence} />
                   ) : (

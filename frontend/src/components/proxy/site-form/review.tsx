@@ -1,6 +1,8 @@
 "use client"
 
 import type { SitePreflightCheck, PreflightLevel, SiteSpec } from "@/lib/types"
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { StatusDot, type DotTone } from "@/components/status-dot"
 import { checkField } from "./validation"
 
@@ -64,7 +66,7 @@ export function SiteChecks({
               {field && repair && (
                 <button
                   type="button"
-                  className="block min-h-11 underline underline-offset-2 focus-ring"
+                  className={cn(INLINE_LINK, "block min-h-11")}
                   aria-label={`Edit field for ${check.title}`}
                   onClick={() => repair(field)}
                 >

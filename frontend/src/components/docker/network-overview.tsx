@@ -23,7 +23,6 @@ import { EmptyNote, ErrorState } from "@/components/state"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
-import { TileTrend } from "@/components/sparkline"
 import { LiveBytes, SeriesKey } from "@/components/live-figure"
 import { Panel } from "@/components/panel"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
@@ -61,7 +60,7 @@ import {
 export const NETWORK_OVERVIEW_WAITING = "flex min-w-0 flex-col gap-10"
 
 /** Of the bridge's two-second readings, the last two minutes. */
-const TREND_POINTS = 60
+const PEAK_POINTS = 60
 
 /**
  * What a network is doing, read top down in the order it is asked about:
@@ -121,9 +120,8 @@ export function NetworkOverview({
 }
 
 /**
- * In and out on the network's bridge now, each a reading line with its last
- * two minutes at its end. They were `StatTile`s, a figure over a unit; a
- * reading page carries no row of tiles (§15 pass 2).
+ * Each direction on the bridge has a live rate and the highest reading
+ * in the last two minutes.
  *
  * The subnet's addresses, where that count is worth reading
  * (`addressReading`), are a count at the head's far end beside Live. They
@@ -141,7 +139,7 @@ function Traffic({
   addresses?: AddressReading
 }) {
   const traffic = useLiveTraffic(active)
-  const points = traffic.series[device]?.slice(-TREND_POINTS)
+  const points = traffic.series[device]?.slice(-PEAK_POINTS)
   const now = useNow(2000, active)
   const newest = points?.at(-1)
   const stale = observationAge(newest?.t, now / 1000, traffic.stepSeconds).stale
@@ -182,18 +180,6 @@ function Traffic({
                       Peak {rate(Math.max(...values))} in the last 2 min
                     </span>
                   ) : undefined
-                }
-                trend={
-                  values &&
-                  values.length > 1 && (
-                    <TileTrend
-                      values={values}
-                      color={incoming ? RX : TX}
-                      label={
-                        incoming ? "In over the last two minutes" : "Out over the last two minutes"
-                      }
-                    />
-                  )
                 }
               >
                 {newest ? (
@@ -260,12 +246,9 @@ function Notes({ network, addresses }: { network: DockerNetwork; addresses?: Add
       {names && <NamesNote />}
       {addresses && (
         <li
-          className={cn(
-            "numeric flex items-center gap-2 text-body",
-            addresses.full ? "text-warning" : "text-foreground",
-          )}
+          className={cn("numeric text-body", addresses.full ? "text-warning" : "text-foreground")}
         >
-          {addresses.full && <Warning aria-hidden className="size-4 shrink-0" />}
+          {addresses.full && <Warning aria-hidden className="message-mark" />}
           {addresses.taken.toLocaleString()} of {addresses.capacity.toLocaleString()} addresses
           taken
         </li>
@@ -278,8 +261,10 @@ function Notes({ network, addresses }: { network: DockerNetwork; addresses?: Add
 function NamesNote() {
   return (
     <li className="flex items-center gap-2 text-body text-warning">
-      <Warning aria-hidden className="size-4 shrink-0" />
-      No names on the default bridge
+      <span>
+        <Warning aria-hidden className="message-mark" />
+        No names on the default bridge
+      </span>
       <Explain label="Why members have no names here">
         Docker&apos;s default bridge gives its containers no names to call each other by, so a
         connection string has to carry an address, which changes when the container is recreated. On
@@ -448,9 +433,9 @@ function MoverName({ mover, containers }: { mover: Mover; containers: Map<string
     <Link
       href={`/docker/containers/${encodeURIComponent(mover.id)}`}
       title={mover.name}
-      className="truncate rounded-sm focus-ring-inset hover:underline"
+      className="hit-area min-w-0 rounded-sm focus-ring-inset hover:underline"
     >
-      {mover.name}
+      <span className="block truncate">{mover.name}</span>
     </Link>
   )
 }

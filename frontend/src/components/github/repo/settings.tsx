@@ -8,13 +8,7 @@ import { SettingForm, SettingSection, settingStatus } from "@/components/setting
 import { SettingsColumn, SwitchRow, SwitchRows } from "@/components/settings/settings-column"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { useRepoActs } from "@/components/github/repo/acts"
 import {
   archivedReason,
@@ -318,17 +312,14 @@ function SettingsForm({
               value={draft.defaultBranch}
               onValueChange={(defaultBranch) => set({ defaultBranch })}
               disabled={!canEdit}
+              id="repo-default-branch"
+              className="w-full font-mono"
             >
-              <SelectTrigger id="repo-default-branch" className="w-full font-mono">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {branchNames.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono">
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {branchNames.map((name) => (
+                <SelectItem key={name} value={name} className="font-mono">
+                  {name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </FieldRow>

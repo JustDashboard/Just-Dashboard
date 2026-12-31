@@ -17,6 +17,12 @@ import { LoaderCircle } from "@/components/icons"
  */
 const hitAreaClasses = "hit-area"
 
+// A pressed command already says so to assistive technology. Use the same
+// state to hold its face down, including IconAction and toolbar buttons, and
+// settle it on press so a click still reads while held.
+const pressed =
+  "aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:active:bg-control-active"
+
 const buttonVariants = cva(
   // The label is the body size, the size of the field and the menu item beside
   // it: a 14px word next to a 13px field read as two type scales in one row.
@@ -58,15 +64,10 @@ const buttonVariants = cva(
         // Control fill, a subtle 9% white hairline (`border-border`) and the
         // lit top inner catch (`shadow-edge`), stepping to `border-border-strong`
         // and `bg-control-hover` under the pointer, as Just Hub draws it.
-        outline:
-          "border border-border bg-control shadow-edge hover:border-border-strong hover:bg-control-hover hover:text-accent-foreground active:bg-control-active",
-        /**
-         * @deprecated one caller (xterm-pane.tsx); use `outline`. Kept on the
-         * control steps until it moves.
-         */
-        secondary:
-          "bg-secondary text-secondary-foreground shadow-edge hover:bg-control-hover active:bg-control-active",
-        ghost: "hover:bg-accent hover:text-accent-foreground active:bg-menu-hover",
+        outline: `border border-border bg-control shadow-edge hover:border-border-strong hover:bg-control-hover hover:text-accent-foreground active:bg-control-active aria-pressed:border-border-strong ${pressed}`,
+        // Unpressed ghost toggles use the softer menu hover so hovering one
+        // stays distinct from its pressed `bg-accent` rest state on desktop.
+        ghost: `hover:bg-accent hover:text-accent-foreground active:bg-menu-hover aria-[pressed=false]:hover:bg-menu-hover ${pressed}`,
         // Press steps the ink down to the muted one rather than fading it:
         // text never takes an opacity.
         link: "text-primary underline-offset-4 hover:underline active:text-muted-foreground",

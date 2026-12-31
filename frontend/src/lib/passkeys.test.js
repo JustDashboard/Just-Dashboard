@@ -31,7 +31,8 @@ describe("passkeyPlace", () => {
     for (const hostname of ["100.64.0.7", "127.0.0.1", "[fd7a:115c::1]", "::1"]) {
       const place = passkeyPlace({ hostname, ...secure })
       expect(place.usable).toBe(false)
-      if (!place.usable) expect(place.reason).toContain("host name")
+      if (!place.usable)
+        expect(place.reason).toBe("Open the dashboard by host name to use a passkey.")
     }
   })
   test("plain http and a browser without passkeys say so", () => {

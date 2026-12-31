@@ -6,7 +6,6 @@ import {
   ClockRewind,
   CodeBracket,
   Copy,
-  Database,
   Filter,
   MoreHorizontal,
   Play,
@@ -39,7 +38,7 @@ import { ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { engineFor, type Engine } from "@/components/database/engine"
-import { EngineGlyph } from "@/components/database/kit"
+import { EngineGlyph, EngineMark } from "@/components/database/kit"
 import { StatementsPanel } from "@/components/database/ops/statements-panel"
 import type { DbSettingChange } from "@/components/database/ops/settings-parameters-model"
 import {
@@ -209,14 +208,14 @@ export function DatabaseQueries({
       : undefined
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="@container/queries flex min-h-0 flex-1 flex-col">
       {heading && (
         // The one sentence the reader came for, beside the name and wrapping
         // rather than cut.
         <div className="flex shrink-0 items-start gap-x-2 border-b border-hairline px-2.5 py-2.5">
           <EngineGlyph engine={engine} className="mt-px" />
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span className="shrink-0 text-body font-medium">
+            <span className="min-w-0 text-body font-medium wrap-anywhere">
               {sqlite ? "Statements run from here" : noun.title}
             </span>
             {heading.why && (
@@ -227,12 +226,13 @@ export function DatabaseQueries({
           </div>
         </div>
       )}
-      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline">
+      {/* Keep both orders visible when three time filters would take the whole row. */}
+      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline @max-sm/queries:flex-col @max-sm/queries:gap-y-2 @max-sm/queries:py-2 @max-sm/queries:pointer-coarse:gap-y-4">
         <ChipStrip
           aria-label="Which statements"
           bleed={false}
           oneLine
-          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem]"
+          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem] @max-sm/queries:flex-none"
         >
           <FilterChip selected={shown === "latest"} onClick={() => setReading("latest")}>
             Latest
@@ -247,10 +247,11 @@ export function DatabaseQueries({
           )}
         </ChipStrip>
         {!sqlite && shown !== "top" && (
-          <div
-            role="group"
+          <ChipStrip
             aria-label="Window"
-            className="flex shrink-0 items-center gap-0.5 border-l border-hairline px-1"
+            bleed={false}
+            oneLine
+            className="shrink-0 border-l border-hairline px-1 [--strip-edge:0.25rem] [--strip-gap:0.125rem] @max-sm/queries:border-l-0 @max-sm/queries:px-2 @max-sm/queries:[--strip-edge:0.5rem]"
           >
             {QUERY_RANGES.map((r) => (
               <FilterChip
@@ -262,7 +263,7 @@ export function DatabaseQueries({
                 {r.label}
               </FilterChip>
             ))}
-          </div>
+          </ChipStrip>
         )}
       </div>
 
@@ -296,6 +297,7 @@ export function DatabaseQueries({
             ) : rows.length === 0 ? (
               <div className="flex items-center justify-center p-6">
                 <QueriesEmpty
+                  engine={engine}
                   log={sqlite ? undefined : data}
                   off={!!enable}
                   noun={noun}
@@ -349,21 +351,24 @@ export function DatabaseQueries({
 
 /** Why the list is empty, in the words of whatever keeps it so. */
 function QueriesEmpty({
+  engine,
   log,
   off,
   noun,
   range,
 }: {
+  engine: Engine
   log?: DbQueryLog
   /** The notice above says what keeps the list empty. */
   off: boolean
   noun: QueryNoun
   range: QueryRange
 }) {
+  const mark = <EngineMark engine={engine} />
   if (!log) {
     return (
       <EmptyState
-        icon={Database}
+        mark={mark}
         title="Nothing run from here yet"
         description="This database is a file, not a server, so nothing records its statements but this dashboard. What is run on the Query page is listed here."
       />
@@ -371,17 +376,13 @@ function QueriesEmpty({
   }
   if (!log.supported) {
     return (
-      <EmptyState
-        icon={Database}
-        title={`No record of ${noun.many} here`}
-        description={log.reason}
-      />
+      <EmptyState mark={mark} title={`No record of ${noun.many} here`} description={log.reason} />
     )
   }
   if (off && log.enable) {
     return (
       <EmptyState
-        icon={Database}
+        mark={mark}
         title={`No ${noun.title.toLowerCase()} recorded`}
         description={`The server writes none until ${log.enable.setting} is changed; the notice above says how.`}
       />
@@ -390,13 +391,13 @@ function QueriesEmpty({
   const window = QUERY_RANGES.find((r) => r.id === range)?.label ?? range
   return (
     <EmptyState
-      icon={Database}
+      mark={mark}
       title={`No ${noun.title.toLowerCase()} in the last ${window}`}
       description={
         log.reason ??
         (log.threshold
-          ? `The list holds ${noun.many} slower than ${log.threshold} from ${sourceWords(log.source)}, and none ran that slowly in this window.`
-          : `Nothing in ${sourceWords(log.source)} for this window. A longer one may have some.`)
+          ? `Only ${noun.many} slower than ${log.threshold} from ${sourceWords(log.source)} are listed.`
+          : undefined)
       }
     />
   )

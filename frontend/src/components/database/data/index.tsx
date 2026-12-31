@@ -7,7 +7,7 @@ import { GridSquare, Plus, SidebarRightOpen, Table } from "@/components/icons"
 import { usePanelSize } from "@/lib/panel-size"
 import { useMemoryState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
-import { useMediaQuery } from "@/hooks/use-mobile"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -32,7 +32,7 @@ import { LeaveGuard, useLinkGuard, useUnloadGuard } from "@/components/database/
 import { ImportDialog } from "@/components/database/data/import-dialog"
 import { SchemaLanding } from "@/components/database/data/landing"
 import { ROW_GROUPS } from "@/components/database/data/kinds"
-import { INSPECTOR, RAIL, arrange } from "@/components/database/data/panes"
+import { INSPECTOR, RAIL, ROWS_BESIDE_RAIL, arrange } from "@/components/database/data/panes"
 import { TableRail, tableKey } from "@/components/database/data/rail"
 import { useTableVerbs } from "@/components/database/data/table-verbs"
 import type { DbCatalogObject } from "@/components/database/data/types"
@@ -43,9 +43,6 @@ import { TableWorkbench, type TableWorkbenchHandle } from "@/components/database
 import { useBreakpoint } from "@/lib/breakpoints"
 
 const NO_STAGED: Record<string, number> = {}
-
-/** The frame's width under which a table's rows are read as cards rather than a grid. */
-const CARDS_UNDER = 480
 
 /** The panes of the table editor where it shows one at a time. */
 type DataPane = "tables" | "rows" | "details"
@@ -122,7 +119,7 @@ export function SqlData() {
   // the window answers.
   const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
   const windowWide = useBreakpoint("lg")
-  const windowPhone = useMediaQuery("(max-width: 479px)")
+  const windowPhone = useIsPhone()
   const [railPinned, setRailPinned] = useViewState("databases.data.rail", true)
   const [railWidth, setRailWidth, resetRailWidth] = usePanelSize(
     "databases.data.rail",
@@ -147,7 +144,7 @@ export function SqlData() {
   const inspecting = panes.inspector === "over" ? inspectingOver : inspectingKept
   const setInspecting = panes.inspector === "over" ? setInspectingOver : setInspectingKept
   // Narrower than a grid can be read at, rows are cards (`row-cards.tsx`).
-  const cards = frameWidth > 0 ? frameWidth < CARDS_UNDER : windowPhone
+  const cards = frameWidth > 0 ? frameWidth < ROWS_BESIDE_RAIL : windowPhone
 
   const catalog = useCatalog(id, selection.schema)
   const exporter = useExport(id)
@@ -385,6 +382,7 @@ export function SqlData() {
         bar={
           !railBeside && (
             <PaneBar<DataPane>
+              until="measured"
               label="Table editor"
               active={pane}
               onPick={pickPane}

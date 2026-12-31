@@ -22,13 +22,7 @@ import type { GitPreview } from "@/components/git/preview-panel"
 import { SourceFork } from "@/components/git/glyphs"
 import { parseRefs, RefTags } from "@/components/git/ref-tags"
 import { SearchInput } from "@/components/search-input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { PaneHeader } from "@/components/panel"
@@ -261,18 +255,19 @@ export function GraphPanel({
           placeholder="Search messages…"
           containerClassName="min-w-0 flex-1 sm:w-auto"
         />
-        <Select value={ref} onValueChange={setRef}>
-          <SelectTrigger size="sm" aria-label="Graph branch" className="max-w-48">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All branches and tags</SelectItem>
-            {branches.data?.map((branch) => (
-              <SelectItem key={branch.name} value={branch.name}>
-                {branch.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={ref}
+          onValueChange={setRef}
+          size="sm"
+          aria-label="Graph branch"
+          className="max-w-48"
+        >
+          <SelectItem value="all">All branches and tags</SelectItem>
+          {branches.data?.map((branch) => (
+            <SelectItem key={branch.name} value={branch.name}>
+              {branch.name}
+            </SelectItem>
+          ))}
         </Select>
       </div>
       {page.error && <ErrorState error={page.error} className="m-3" />}

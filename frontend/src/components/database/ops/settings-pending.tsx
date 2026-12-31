@@ -221,7 +221,7 @@ export function SettingsPending({
           <PendingStrip
             label="Waiting for a restart"
             fold="What is waiting"
-            className="min-w-0 flex-1 border-b-0 pb-0"
+            className="min-w-0 flex-[1_1_10rem] border-b-0 pb-0"
             headline={
               flight ? (
                 <Status

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test"
+import { renderToStaticMarkup } from "react-dom/server"
 import { ApiError } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { confirmFailed } from "./confirm-dialog"
@@ -21,7 +22,7 @@ beforeEach(() => {
 describe("confirmFailed", () => {
   test("says an error the action threw itself by its message, not its class", () => {
     const id = confirmFailed("Restart api", new Error("compose restart exited with status 1"))
-    expect(toast(id).title).toBe("Restart api failed")
+    expect(renderToStaticMarkup(toast(id).title).replace(/<[^>]+>/g, "")).toBe("Restart api failed")
     expect(toast(id).description).toBe("Compose restart exited with status 1")
   })
 

@@ -32,7 +32,8 @@ facts. Connected, the facts are `@login · 9 repositories · 4 private · 1 arch
 from `repositoryCounts`), a warning "Sign-in ended" first when the account's sign-in is over; with
 several connections the login is the account picker (a menu of every connection with its state,
 written to `?account=` with the view the page is on, `viewHref`; the default is the first active
-one, `pickConnection`). The command is
+one, `pickConnection`). Under a finger the picker anchors the menu outside its 44px touch
+target so lifting the finger cannot select the first account. The command is
 **New** (a repository; `service.control`), its icon alone on a phone. `⋯` holds Connect another
 account, Sign in with a code, Refresh, Install on another account, App settings (administrator),
 Disconnect @login (ordinary confirmation) and Remove GitHub setup (administrator, ordinary
@@ -43,7 +44,7 @@ Under the line, the one thing the state needs:
 
 | State | What the page draws |
 | --- | --- |
-| Loading | The identity line's loading form and the Overview's shape (`HomeSkeleton`: the view controls, the profile, the calendar's height, four card ghosts); the route's Suspense fallback is the same (`GitHubListSkeleton`) |
+| Loading | The identity line's loading form and the Overview's shape (`HomeSkeleton` reserves the view controls, **Recently pushed** heading and four cards, calendar and account details); the route's Suspense fallback is the same (`GitHubListSkeleton`) |
 | No App, administrator | `EmptyState` with the mark, one sentence and **Set up** (the setup dialog) |
 | No App, anyone else | The same, saying an administrator sets it up once |
 | No connection | `EmptyState` **Connect GitHub**; where this address is not a registered callback, the connect help in its place (below) |
@@ -56,22 +57,22 @@ The connected page has four views. `useDetailTab(HOME_TABS)` stores the choice i
 and leaves the address bare for Overview. The view list sits beside the content and becomes
 a picker when space is tight. Repositories shows the repository count.
 
-**Overview** (`Overview` in `list-page.tsx`) uses the width left inside the view. From 72rem
-(`@6xl/github`) the 16.5rem profile column sits beside the year. Below that the profile moves
-above the calendar, giving the year the full width of the view.
+**Overview** (`Overview` in `list-page.tsx`) puts the linked account's avatar and name on
+the identity line. **Recently pushed** opens the view, followed by the contribution calendar.
+From 72rem (`@6xl/github`), **Profile** and **App access** share a 16.5rem column beside
+them. At smaller widths these sections follow the calendar, keeping the first repository in
+place while profile data arrives.
 
-- *The profile* (`home/profile.tsx`) shows the account's face, name, login, bio, followers and
-  following. Its face is 112px in the side column, 80px beside the name and 64px on a phone.
-  Company, location and website appear when GitHub has them. The website goes through `blogHref`,
-  which adds a scheme and refuses anything but http and https. Above the calendar, one line of
-  facts and two of bio have a reserved height (`h-17`) to keep the year still when the profile
-  lands. Below 42rem only the followers, following and first fact share that line.
-  **Reaches** follows the profile in the side column and moves to the foot of a single column.
+- *The profile* (`home/profile.tsx`) shows the bio, followers, following and available company,
+  location and website at every width. The website goes through `blogHref`, which adds a scheme
+  and allows HTTP and HTTPS. **App access** lists the installations below the profile.
   Each installation shows the account's face, login, All or Selected (or Suspended), and
   **Change** (that installation's settings on GitHub). The list ends with **Install** and
   **Refresh access** (`POST …/connections/{id}/refresh`, then the list read again past the
   server's cache). Arriving with `?installed=1` refreshes every active connection once and takes
   the flag off the address.
+- *Recently pushed* shows the four most recently pushed repositories, excluding archives
+  (`recentRepositories`). **All repositories** opens the Repositories view.
 - *The year* (`home/contributions.tsx`, the page's picture, D2): the number of contributions
   counting up, the longest and current streaks, and GitHub's calendar as an SVG, a week a column in
   five `--contribution-*` greens. It draws as many of the latest weeks as its width holds
@@ -79,8 +80,6 @@ above the calendar, giving the year the full width of the view.
   height in every state. Under it, the day under the pointer, or the busiest day, and the key.
   Where GitHub did not share the calendar (`contributionsMessage`), its sentence stands in the
   calendar's box.
-- *Recently pushed*: the four repositories pushed to last, archived ones left out
-  (`recentRepositories`), as cards, with **All repositories** to the Repositories view.
 - *Your pull requests*, *Review requests* and *Assigned issues* (`InboxPreview`): each the first
   five open of one filter as rows, its section head counting GitHub's total and leading to the
   view. Nothing open is one quiet line.
@@ -100,15 +99,19 @@ above the calendar, giving the year the full width of the view.
   `useSessionState(GITHUB_LIST_FILTERS_KEY)` and go through `narrowRepositories`, so the way back
   from a repository's page finds the list as it was left.
 - *The cards* (`home/repo-card.tsx`, `RepoCard`), one, two then three to a row
-  (`REPO_CARD_GRID`), each `h-40` whatever it says: the language's logo on the tile (`RepoMark`),
+  (`REPO_CARD_GRID`), ordinarily `h-40`. When enlarged text leaves less than 16rem for
+  the shelf, allow cards to grow and give the name its own line. Recent activity lets
+  the repository and event links wrap too. The card shows the language's logo (`RepoMark`),
   the name (the link, `Open owner/name`) with Private or Internal, the owner's face and login with
   the kind tags (`rowTags`: Archived, Fork, Template, "Shared with you", and a role below
   maintain); the description in two lines, or the topics, or "No description"; and a floor of the
   language by its logo, stars, forks, open issues, the "On this server" mark when a checkout
-  matched, and when it was pushed. No arrow (**No arrow on a card**); the card and its name open
-  the repository's page (`githubRepoHref(fullName, { account })`), and its `⋯` holds Open on
-  GitHub, Clone to server…, Open in Local Git (when a checkout matched) and Copy clone URL, as
-  words. Thirty cards, then **Show more** adds thirty and the cards already drawn hold still.
+  matched, and when it was pushed. The shared `OpenCard` uses the repository's account-specific
+  link (`githubRepoHref(fullName, { account })`) as the primary keyboard target. The title supports
+  native link actions. Pressing the card also opens it, except when selecting text or using its
+  menu. Its `⋯` holds Open on GitHub, Clone to server…, Open in Local Git (when a checkout
+  matched) and Copy clone URL. **Show more** adds thirty cards at a time and leaves the existing
+  ones in place.
 - No repositories: `EmptyState` "No repositories yet" with **New**. Nothing matches: one line and
   **Clear filters**. First read failed: `ErrorState`. Rate limit spent (`github_rate_limited`):
   "GitHub asks to wait", GitHub's sentence and the local time it lifts, from `Retry-After`
@@ -168,9 +171,9 @@ Two of GitHub's own flows, both from the page:
 ## `/github/callback`
 
 Where GitHub returns after creating the App or a web sign-in. It reads `code` and `state`, or
-`error` and `error_description` (Cancel on GitHub), takes them off the address at once, and posts
-`/github/callback` exactly once per page load (`takeGitHubReturn` holds the one promise, so React's
-strict mode and a remount never post twice). `kind: "connection"` goes to
+`error` and `error_description` (Cancel on GitHub), and takes them off the address at once. Only a
+code exchange posts to `/github/callback`, once per page load. `takeGitHubReturn` keeps the
+promise across Strict Mode renders and remounts. `kind: "connection"` goes to
 `/github?account=<id>`, `kind: "app"` to `/github` with a toast. A refusal is an `ErrorState` with
 the server's reason and **Back to GitHub**; a cancel or an empty return is a sentence
 (`deniedWords`) and the same way back. It holds one shape while it works.
@@ -220,14 +223,17 @@ the shared `github-fixture-data.ts`, which also answers the profile with a seede
 (`contributionYear`), the pull requests and issues by filter and state, the events, a README and
 languages): the rail's two pages and `/git` as Local Git, search for both, setup as an administrator
 and as read-only, Connect posting the origin, the code sign-in through to the new account and with
-device flow off, the callback posting once and a cancel explained, the identity line's counts,
+device flow off, the callback clearing its query and posting once on success or nothing on cancel
+at 390 and 1440px, the identity line's counts,
 search, chips, owner, language and sort, Show more holding still, every card one height at 1440 and
 390, the server mark on exactly the two cloned repositories and a menu of words, the expired
 account's Reconnect and the account picker (which keeps the view), the rate limit's time, a
 partial installation, the access list and `?installed=1`, Disconnect; the Overview's profile,
 calendar (53 weeks at 1440 and 1920px, fewer at the same height on a phone, the day under the
-pointer), recent cards, previews and activity. The calendar keeps its position and size as the
-account and profile arrive at 1440 and 390px. The tests also cover the pull requests' and issues' filters,
+pointer), recent cards, previews and activity. The spec checks the two visible cards above the
+calendar on a phone, keyboard and modified link presses, text selection and independent menus.
+The calendar keeps its position and size as the account and profile arrive at 1440 and 390px.
+The tests also cover the pull requests' and issues' filters,
 states, glyphs, where a row opens, and rows of one height, the filter and state kept in the address,
 the list's refresh button and the page's Refresh both reading past the server's minute of memory,
 and a failed first page keeping no other filter's total; the create dialog's rule, refusal and

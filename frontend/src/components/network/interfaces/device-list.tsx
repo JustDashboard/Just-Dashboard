@@ -1,14 +1,20 @@
 "use client"
 
 import { InOut } from "@/components/in-out"
-import type { NetworkLink, NetworkLivePoint } from "@/lib/types"
+import type { NetworkLink } from "@/lib/types"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { AddressLine } from "@/components/address"
+import { Cidr } from "@/components/address"
 import { LinkMark, OWNER_LABEL, kindLabel } from "@/components/network/marks"
-import { describeDevice, deviceHref, deviceState, groupDevices } from "./device-facts"
+import {
+  describeDevice,
+  deviceHref,
+  deviceState,
+  groupDevices,
+  primaryDeviceAddress,
+} from "./device-facts"
 
 export { GROUPS } from "./device-facts"
 
@@ -16,24 +22,22 @@ export { GROUPS } from "./device-facts"
  * A card's second line as a box of the line's own height, set on the top of
  * its line: its height then does not depend on which fonts stand in it.
  */
-export const SECOND_LINE = "inline-flex h-4 max-w-full min-w-0 items-center gap-2 align-top"
+export const SECOND_LINE =
+  "inline-flex h-4 max-w-full min-w-0 items-center gap-2 align-top @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
 
 /**
  * Every device, grouped by what it is for. Each row opens the device's page
  * (its traffic, its addresses, its settings), so each is a lit card (§16):
- * the mark it was made by, its name and kind, its addresses with the prefix
- * in the port hue, who manages it, and its in and out live with the last two
- * minutes under them. A row's edge takes its role's hue, the same hue the
- * topology's lane gives it.
+ * the mark it was made by, its name and kind, a primary address with the
+ * number of others, and its in and out live. A row's edge takes its role's
+ * hue, the same hue the topology's lane gives it.
  */
 export function DeviceList({
   links,
-  series,
   everything,
   query,
 }: {
   links: NetworkLink[]
-  series: Record<string, NetworkLivePoint[]>
   everything: boolean
   query: string
 }) {
@@ -61,7 +65,7 @@ export function DeviceList({
           <PanelBody>
             <ChoiceList>
               {group.members.map((link) => (
-                <DeviceRow key={link.name} link={link} points={series[link.name]} />
+                <DeviceRow key={link.name} link={link} />
               ))}
             </ChoiceList>
           </PanelBody>
@@ -71,15 +75,20 @@ export function DeviceList({
   )
 }
 
-function DeviceRow({ link, points }: { link: NetworkLink; points?: NetworkLivePoint[] }) {
+function DeviceRow({ link }: { link: NetworkLink }) {
   const state = deviceState(link)
+  const address = primaryDeviceAddress(link.addresses)
+  const unjoined = link.dockerJoin === "unresolved" || link.dockerJoin === "unknown"
   return (
     <ChoiceRow
+      className="@max-2xs/choice:gap-x-1.5 @max-2xs/choice:px-2"
       // The role is said by the Tag and the section, not by a tick under the mark.
       leading={<LinkMark link={link} />}
       title={
-        <span className="inline-flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono">{link.name}</span>
+        <span className="inline-flex min-w-0 items-center gap-2 @max-3xs/choice:max-w-full @max-3xs/choice:flex-wrap">
+          <span className="truncate font-mono @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+            {link.name}
+          </span>
           <Tag>{kindLabel(link)}</Tag>
           {link.managed && <Tag>made here</Tag>}
         </span>
@@ -89,14 +98,29 @@ function DeviceRow({ link, points }: { link: NetworkLink; points?: NetworkLivePo
         // One height whether it holds a mono address or "no address": a mono
         // word raised the line a pixel, so a card with an address was taller.
         <span className={SECOND_LINE}>
-          <AddressLine addresses={link.addresses} />
-          <span className="text-faint">·</span>
-          <span className="truncate">{describeDevice(link, OWNER_LABEL)}</span>
+          {address ? (
+            <>
+              <Cidr
+                cidr={address.cidr}
+                className="min-w-0 truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+              />
+              {link.addresses.length > 1 && (
+                <span className="numeric shrink-0">+{link.addresses.length - 1}</span>
+              )}
+            </>
+          ) : !unjoined ? (
+            "no address"
+          ) : null}
+          {unjoined && (
+            <span className="truncate text-warning @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+              {describeDevice(link, OWNER_LABEL)}
+            </span>
+          )}
         </span>
       }
       trailing={
         <span className="flex items-center gap-4">
-          <InOut rx={link.rxRate} tx={link.txRate} unit="rate" layout="stacked" trend={points} />
+          <InOut rx={link.rxRate} tx={link.txRate} unit="rate" layout="stacked" />
           <Status tone={state.tone} label={state.label} className="hidden w-20 md:inline-flex" />
         </span>
       }

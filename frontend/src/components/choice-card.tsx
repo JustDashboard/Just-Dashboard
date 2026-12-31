@@ -1,8 +1,8 @@
 "use client"
 
-import { createContext, useContext, useLayoutEffect, useRef } from "react"
+import { createContext, useContext, useId, useLayoutEffect, useRef } from "react"
 import Link from "next/link"
-import { ArrowRight, Check, type Icon } from "@/components/icons"
+import { Check, type Icon } from "@/components/icons"
 import { useChoicePress } from "@/components/choice-row"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
@@ -76,7 +76,7 @@ export function ChoiceCard({
   onClick?: () => void
   /**
    * The accessible name of the control, for a card carrying more than a name.
-   * Supplying it moves the control onto the title and draws the arrow.
+   * Supplying it moves the control onto the title.
    */
   verb?: string
   title?: React.ReactNode
@@ -101,7 +101,7 @@ export function ChoiceCard({
     : { "aria-pressed": selected }
   const press = useChoicePress({ href, onSelect: onClick, disabled })
   const shape = cn(
-    "group/choice flex min-h-20 min-w-0 flex-col items-start gap-1.5 rounded-xl p-3 text-left transition-colors",
+    "flex min-h-20 min-w-0 flex-col items-start gap-1.5 rounded-xl p-3 text-left transition-colors",
     selected && "bg-accent",
     // The chosen card is never faded, disabled or not: to a reader who may
     // not change it, or on a choice that can no longer be taken again, it is
@@ -110,6 +110,27 @@ export function ChoiceCard({
     className,
   )
   const edge = selected ? "brand" : "border"
+
+  // A group with one selection is one surface on a phone. Keep the hint
+  // attached to the radio, including when the title is its accessible name.
+  if (typeof single === "string") {
+    return (
+      <JoinedChoice
+        {...props}
+        {...choice}
+        aria-label={verb ?? props["aria-label"]}
+        selected={selected}
+        disabled={disabled}
+        onClick={onClick}
+        className={className}
+        split={single === "narrow"}
+        label={title}
+        hint={description}
+        mark={mark}
+        logo={logo}
+      />
+    )
+  }
 
   // The compact shape: the card is the control, and its contents are its name.
   if (!verb) {
@@ -191,16 +212,7 @@ export function ChoiceCard({
                   {title}
                 </button>
               )}
-              {selected ? (
-                <Check aria-hidden className="size-4 shrink-0 text-brand" />
-              ) : (
-                !disabled && (
-                  <ArrowRight
-                    aria-hidden
-                    className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/choice:text-foreground"
-                  />
-                )
-              )}
+              {selected && <Check aria-hidden className="size-4 shrink-0 text-brand" />}
             </span>
             {description && (
               // Clamped beside a logo: a grid of these is compared card against
@@ -218,7 +230,84 @@ export function ChoiceCard({
 }
 
 /** Whether the cards inside are one choice out of the set, read by `ChoiceCard`. */
-const SingleChoice = createContext(false)
+type Join = "always" | "narrow"
+const SingleChoice = createContext<boolean | Join>(false)
+
+function JoinedChoice({
+  selected,
+  label,
+  hint,
+  logo,
+  mark: Mark,
+  split,
+  className,
+  ...props
+}: React.ComponentProps<"button"> & {
+  selected?: boolean
+  label: React.ReactNode
+  hint?: React.ReactNode
+  logo?: React.ReactNode
+  mark?: React.ComponentType<{ className?: string }>
+  split: boolean
+}) {
+  const detail = useId()
+  return (
+    <button
+      type="button"
+      data-slot="choice-card"
+      data-selected={selected || undefined}
+      aria-describedby={hint ? detail : undefined}
+      className={cn(
+        "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:-outline-offset-2",
+        // The whole group measures the available line. Keep the name with
+        // the radio, and let its explanation run beneath both at large type.
+        "@max-3xs/choice-grid:grid @max-3xs/choice-grid:gap-1 @max-3xs/choice-grid:px-1.5",
+        logo || Mark
+          ? "@max-3xs/choice-grid:grid-cols-start-main-end"
+          : "@max-3xs/choice-grid:grid-cols-main-end",
+        logo &&
+          "@max-3xs/choice-grid:[&>:first-child]:size-4 @max-3xs/choice-grid:[&>:first-child>*]:size-2.5",
+        split && "xl:rounded-xl xl:border xl:bg-choice-surface xl:hover:border-flow-lit",
+        selected
+          ? "bg-accent"
+          : "enabled:hover:bg-accent/60 disabled:text-faint disabled:[&_*]:text-faint!",
+        split && selected && "xl:border-brand xl:bg-accent",
+        className,
+      )}
+      {...props}
+    >
+      {logo}
+      {Mark && (
+        <Mark
+          aria-hidden
+          className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
+        />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col wrap-anywhere @max-3xs/choice-grid:contents">
+        <ChoiceCardTitle className="min-w-0">{label}</ChoiceCardTitle>
+        {hint && (
+          <ChoiceCardHint
+            id={detail}
+            className="leading-4 @max-3xs/choice-grid:col-span-full @max-3xs/choice-grid:row-start-2"
+          >
+            {hint}
+          </ChoiceCardHint>
+        )}
+      </span>
+      <span
+        aria-hidden
+        className={cn(
+          "grid size-4 shrink-0 place-items-center rounded-full border",
+          selected ? "border-brand bg-brand text-brand-foreground" : "border-input",
+          "forced-colors:border-[ButtonText]",
+          selected && "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]",
+        )}
+      >
+        {selected && <Check className="size-3" />}
+      </span>
+    </button>
+  )
+}
 
 const NEXT_KEYS: Record<string, 1 | -1 | "first" | "last"> = {
   ArrowRight: 1,
@@ -256,6 +345,7 @@ export function ChoiceGrid({
   className,
   columns = 3,
   mode = "multi",
+  join,
   label,
   onKeyDown,
   ...props
@@ -274,6 +364,8 @@ export function ChoiceGrid({
   columns?: 2 | 3 | "fill" | "compact"
   /** `single`: one choice out of the set, a named radiogroup. */
   mode?: "single" | "multi"
+  /** One surface for related radio options with a title and a hint. Narrow splits back into cards on desktop. */
+  join?: Join
   /** The set's name, which a single-choice grid needs: "Alert kind". */
   label?: string
 }) {
@@ -294,7 +386,7 @@ export function ChoiceGrid({
     if (single) rove()
   })
   return (
-    <SingleChoice.Provider value={single}>
+    <SingleChoice.Provider value={single && (join ?? true)}>
       <div
         ref={grid}
         data-slot="choice-grid"
@@ -320,14 +412,20 @@ export function ChoiceGrid({
           rove()
         }}
         className={cn(
-          "grid min-w-0 gap-3",
-          columns === "fill"
-            ? "auto-rows-fr grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
-            : columns === "compact"
-              ? "grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
-              : columns === 2
-                ? "sm:grid-cols-2"
-                : "sm:grid-cols-2 lg:grid-cols-3",
+          "@container/choice-grid grid min-w-0 grid-cols-1 gap-3",
+          single && join
+            ? cn(
+                "grid-cols-1 gap-0 divide-y divide-hairline overflow-hidden rounded-xl border bg-choice-surface",
+                join === "narrow" &&
+                  "xl:grid-cols-5 xl:gap-3 xl:divide-y-0 xl:overflow-visible xl:rounded-none xl:border-0 xl:bg-transparent",
+              )
+            : columns === "fill"
+              ? "auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))]"
+              : columns === "compact"
+                ? "grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
+                : columns === 2
+                  ? "sm:grid-cols-2"
+                  : "sm:grid-cols-2 lg:grid-cols-3",
           className,
         )}
         {...props}
@@ -397,17 +495,24 @@ export function ProductCard({
       selected={selected}
       disabled={disabled}
       onClick={onClick}
-      className="min-h-0 flex-row items-center gap-3 px-2.5 py-2"
+      className="min-h-0 flex-row items-center gap-3 px-2.5 py-2 @max-3xs/choice-grid:flex-col @max-3xs/choice-grid:items-start @max-3xs/choice-grid:gap-1"
     >
       <ProductLogo id={product} size="sm" fallback={fallback} />
       {/* The rest of the card's width, not its title's: sized to its own
           content, a detail wider than the name ("1.25–1.27" under "Go")
           was clipped mid-glyph rather than given the room beside it. */}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <ChoiceCardTitle className="truncate">{label}</ChoiceCardTitle>
+      <span className="flex max-w-full min-w-0 flex-1 flex-col @max-3xs/choice-grid:wrap-anywhere">
+        <ChoiceCardTitle className="truncate @max-3xs/choice-grid:whitespace-normal">
+          {label}
+        </ChoiceCardTitle>
         {children}
         {detail && (
-          <span className={cn("truncate text-micro text-muted-foreground", mono && "font-mono")}>
+          <span
+            className={cn(
+              "truncate text-micro text-muted-foreground @max-3xs/choice-grid:whitespace-normal",
+              mono && "font-mono",
+            )}
+          >
             {detail}
           </span>
         )}

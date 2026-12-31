@@ -4,11 +4,14 @@ import Link from "next/link"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
-import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
+import { BLEED, ROW, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
+import { pressInventoryRow } from "@/components/docker/shared"
+import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { ImageLogo, ReferenceWords, RegistryState } from "@/components/docker/image-marks"
 import {
   imageHref,
@@ -70,13 +73,17 @@ const COLUMNS = {
     "xl:grid-cols-[minmax(0,1fr)_11rem_9rem_6.5rem_5.5rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_14rem_10rem_7rem_6rem_6.75rem]",
 }
 
-/** 57px, a Containers row's: the name's 24px line, the 16px one under it, the padding and the hairline. */
-const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
-
-/** The step a row's wash reaches past its words on both sides, as on the Containers list. */
-const BLEED = "-mx-3 rounded-md px-3"
-const RUN_BLEED = "-mx-3 border-t border-hairline"
-const RUN_ROW = "rounded-md border-b border-hairline px-3"
+// At large type the dangling tag alone could take the whole link's column.
+// Keep the menu by the mark and give the name and ID the full width below.
+const LIST = cn(RUN_BLEED, "@max-3xs/images:-mx-1.5")
+const CARD = cn(
+  RUN_ROW,
+  "@max-3xs/images:grid-cols-main-end @max-3xs/images:p-1.5 @max-3xs/images:wrap-anywhere",
+)
+const IMAGE_NAME =
+  "@max-3xs/images:col-span-full @max-3xs/images:row-start-2 @max-3xs/images:min-h-11 @max-3xs/images:h-auto! @max-3xs/images:flex-wrap"
+const IMAGE_ID =
+  "@max-3xs/images:row-start-3 @max-3xs/images:min-h-4 @max-3xs/images:h-auto @max-3xs/images:flex-wrap"
 
 /** How many containers a wide row names before it counts the rest. */
 const NAMED = 2
@@ -98,11 +105,15 @@ export function ImageList({
   const wide = useBreakpoint("xl")
   if (!wide) {
     return (
-      <div data-slot="image-list" aria-busy={loading || undefined} className="min-w-0">
+      <div
+        data-slot="image-list"
+        aria-busy={loading || undefined}
+        className="@container/images min-w-0"
+      >
         {loading ? (
           <NarrowGhosts />
         ) : (
-          <ul aria-label="Images" className={RUN_BLEED}>
+          <ul aria-label="Images" className={LIST}>
             {rows.map((image) => (
               <NarrowRow key={image.id} image={image} arrived={arrived.has(image.id)} {...rest} />
             ))}
@@ -134,7 +145,7 @@ export function ImageList({
         <WideGhosts columns={columns} choosing={choosing} />
       ) : (
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: each row's name is the link a keyboard opens it by
-        <div role="rowgroup" onClick={(event) => pressRow(event, rest.onOpen)}>
+        <div role="rowgroup" onClick={(event) => pressInventoryRow(event, rest.onOpen)}>
           {rows.map((image) => (
             <WideRow
               key={image.id}
@@ -175,73 +186,21 @@ function Heading({
     onSort: () => onSort(column),
   })
   const ids = rows.map((image) => image.id)
-  const picked = chosen ? ids.filter((id) => chosen.has(id)).length : 0
   return (
-    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
-      <div
-        role="row"
-        className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
-          columns,
-        )}
-      >
-        {chosen && (
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              aria-label="Choose every image shown"
-              disabled={ids.length === 0}
-              checked={picked === 0 ? false : picked === ids.length ? true : "indeterminate"}
-              onCheckedChange={() => onChoose?.(ids, picked < ids.length)}
-            />
-          </div>
-        )}
-        <SortHeading label="Image" {...by("name")} />
-        <SortHeading label="Containers" {...by("containers")} />
-        <SortHeading label="Registry" {...by("registry")} />
-        <SortHeading label="Created" {...by("created")} />
-        <SortHeading label="Size" {...by("size")} right />
-        <div role="columnheader">
-          <span className="sr-only">Actions</span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function SortHeading({
-  right,
-  ...sort
-}: {
-  label: string
-  active: boolean
-  descending: boolean
-  onSort: () => void
-  right?: boolean
-}) {
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sortState(sort.active, sort.descending)}
-      className={cn("min-w-0", right && "text-right")}
+    <InventoryHeading
+      columns={columns}
+      label="Choose every image shown"
+      ids={ids}
+      chosen={chosen}
+      onChoose={onChoose}
     >
-      <SortButton {...sort} align={right ? "right" : "left"} />
-    </div>
+      <SortHeading label="Image" {...by("name")} />
+      <SortHeading label="Containers" {...by("containers")} />
+      <SortHeading label="Registry" {...by("registry")} />
+      <SortHeading label="Created" {...by("created")} />
+      <SortHeading label="Size" {...by("size")} align="right" />
+    </InventoryHeading>
   )
-}
-
-/**
- * A press on a row's surface opens it, caught once on the rows' group. A
- * press on a control in the row, one that ends a text selection, or one in a
- * menu or a dialog the row opened, is left alone.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (id: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const row = target.closest<HTMLElement>("[data-workspace-item]")
-  const item = row?.dataset.workspaceItem
-  if (item) onOpen(item)
 }
 
 type RowProps = ImageListProps & { image: DockerImage; arrived: boolean }
@@ -262,7 +221,8 @@ function WideRow({ image, columns, arrived, ...rest }: RowProps & { columns: str
         ROW,
         BLEED,
         columns,
-        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        "group cursor-pointer transition-colors",
+        INVENTORY_FOCUS,
         chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
         arrived && "animate-rise",
       )}
@@ -304,7 +264,7 @@ function WideRow({ image, columns, arrived, ...rest }: RowProps & { columns: str
       </div>
       <div role="cell" className="flex justify-end">
         <VerbActions
-          dim
+          mode="dim"
           className="justify-end"
           verbs={rest.verbs(image)}
           menuLabel={`More actions for ${tag ?? shortId(image.id)}`}
@@ -329,23 +289,24 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
       className={cn(
         // The menu stands beside the name only: the readings take the row's
         // whole width under them, and its verbs are words in the menu.
-        "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
-        RUN_ROW,
+        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        CARD,
         arrived && "animate-rise",
       )}
-      onClick={(event) => pressRow(event, rest.onOpen)}
+      onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
-      <div className="col-span-2 min-w-0">
-        <Identity image={image} />
-      </div>
-      <VerbActions
-        className="shrink-0"
-        verbs={rest.verbs(image).map((verb) => ({ ...verb, inline: false }))}
-        menuLabel={`More actions for ${tag ?? shortId(image.id)}`}
-      />
-      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1 text-hint">
+      <Identity image={image} />
+      <VerbMenu verbs={rest.verbs(image)} label={`More actions for ${tag ?? shortId(image.id)}`} />
+      <div
+        data-slot="image-facts"
+        className={cn(
+          RUN_FACTS,
+          "space-y-1",
+          "@max-3xs/images:[&>p]:h-auto @max-3xs/images:[&>p]:flex-wrap @max-3xs/images:[&>p]:gap-y-1",
+        )}
+      >
         {/* Who runs it and what its registry says, on a line that is always
-            there, so an image nobody uses is as tall as one in use. */}
+            there. Large type lets those two facts take a line each. */}
         <p className="flex h-5 min-w-0 items-center gap-2 overflow-hidden">
           {users.length > 0 ? (
             <span
@@ -362,7 +323,7 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
           )}
           {state !== "unused" && state !== "untagged" && (
             <>
-              <span aria-hidden className="text-faint">
+              <span aria-hidden className="text-faint @max-3xs/images:hidden">
                 ·
               </span>
               <RegistryState state={state} pulling={pulling} className="min-w-0" />
@@ -391,16 +352,19 @@ function Identity({ image }: { image: DockerImage }) {
   const tag = primaryTag(image)
   const version = imageVersion(image)
   const others = image.repoTags.filter((t) => t !== tag && t !== "<none>:<none>").length
-  // The name's line is 24px, and the link takes all of it (`leading-6`): a
-  // finger pressing the name presses a box, not a 20px line of text, and
-  // `truncate` clips anything drawn past it.
+  // The link fills its line because truncation clips a larger press box.
   const link =
-    "max-w-full min-w-0 truncate rounded-sm text-left text-body leading-6 font-medium focus-ring hover:underline"
+    "max-w-full min-w-0 truncate rounded-sm text-left text-body leading-6 font-medium focus-ring hover:underline max-xl:pointer-coarse:leading-11 @max-3xs/images:min-h-11 @max-3xs/images:content-center @max-3xs/images:leading-5! @max-3xs/images:whitespace-normal"
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
       <ImageLogo image={image} />
-      <div className="min-w-0 flex-1">
-        <div className="flex h-6 min-w-0 items-center gap-2">
+      <div className="min-w-0 flex-1 max-xl:contents">
+        <div
+          className={cn(
+            "flex h-6 min-w-0 items-center gap-2 max-xl:pointer-coarse:h-11",
+            IMAGE_NAME,
+          )}
+        >
           {tag ? (
             <Link
               {...ROW_NAME}
@@ -426,7 +390,12 @@ function Identity({ image }: { image: DockerImage }) {
             </>
           )}
         </div>
-        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+        <p
+          className={cn(
+            "col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1",
+            IMAGE_ID,
+          )}
+        >
           <span className="shrink-0 font-mono">{shortId(image.id)}</span>
           {version && !tag?.endsWith(`:${version}`) && (
             <>
@@ -612,21 +581,19 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
 function NarrowGhosts() {
   const line = (height: string, width: string) => (
     <span className={cn("flex items-center", height)}>
-      <Skeleton className={cn("h-2.5 rounded-sm", width)} />
+      <Skeleton className={cn("h-2.5 max-w-full rounded-sm", width)} />
     </span>
   )
   return (
-    <ul aria-hidden data-slot="image-ghosts" className={RUN_BLEED}>
+    <ul aria-hidden data-slot="image-ghosts" className={LIST}>
       {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
+        <li key={index} className={CARD}>
           <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <span className="min-w-0 flex-1">
-            {line("h-6", width)}
-            {line("h-4", "w-24")}
-            <span className="mt-1.5 block space-y-1">
-              {line("h-5", "w-36")}
-              {line("h-4", "w-28")}
-            </span>
+          {line(cn("h-6 pointer-coarse:h-11", IMAGE_NAME), width)}
+          {line(cn("col-span-full row-start-2 mt-1 h-4", IMAGE_ID), "w-24")}
+          <span className={cn(RUN_FACTS, "space-y-1")}>
+            {line("h-5", "w-36")}
+            {line("h-4", "w-28")}
           </span>
         </li>
       ))}

@@ -1,22 +1,19 @@
 "use client"
 
-import { memo, useEffect, useMemo, useRef, useState } from "react"
-import { Copy, Download, Logs } from "@/components/icons"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { Copy, Download, Logs, SettingsSliders } from "@/components/icons"
 import { Pane, PaneFooter, PaneHeader } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { IconAction } from "@/components/icon-action"
+import { Sweep } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { TranscriptRow, useTranscriptDrip } from "@/components/transcript-line"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   RUN_LABELS,
   StepMark,
@@ -101,6 +98,7 @@ export const BuildConsole = memo(function BuildConsole({
   onSelectStep,
   focusLine,
   flush,
+  compact,
   deployment,
   className,
 }: {
@@ -133,6 +131,8 @@ export const BuildConsole = memo(function BuildConsole({
   focusLine?: { seq: number; nonce: number }
   /** Inside a pane the page draws — the Logs page's Builds view — with no frame of its own. */
   flush?: boolean
+  /** One control line on a short touch screen, leaving room for the transcript. */
+  compact?: boolean
   /** The project, for the product a waiting step is drawn as (`StepTile`). */
   deployment?: DeploymentSummary
   /** The console's size where the page decides it; the run page's own height otherwise. */
@@ -144,13 +144,14 @@ export const BuildConsole = memo(function BuildConsole({
   const [wrap, setWrap] = useState(true)
   const [time, setTime] = useState(true)
   const body = useRef<HTMLDivElement>(null)
-  // Where following last put the scroll, so a scroll event is read as the
-  // reader's only when it went up from there — lines landing between the
-  // scroll and its event must not read as the reader leaving the end.
+  const content = useRef<HTMLDivElement>(null)
+  // A scroll event may arrive after more lines. Compare it with the end the
+  // reader saw, allowing the same small shift as at the new end.
   const followedTo = useRef(0)
   // On a phone the elapsed column is a sixth of a 326px line, and its chip the
   // one the toolbar's second row has no room for.
   const wide = useBreakpoint("sm")
+  const inlineFilters = useBreakpoint("md")
   const stamped = time && wide
 
   const { rows } = transcript
@@ -202,31 +203,25 @@ export const BuildConsole = memo(function BuildConsole({
   // A line's number past which it rose into place, for the memoised rows.
   const arrivedAfter = arrivedFrom > 0 ? (drawn[arrivedFrom - 1]?.line.number ?? 0) : 0
 
-  useEffect(() => {
-    if (!follow || !body.current) return
-    body.current.scrollTop = body.current.scrollHeight
-    followedTo.current = body.current.scrollTop
-  }, [visible, follow])
-
-  // A hidden console (a phone's pane while another stop is read) has no box,
-  // so the lines that land meanwhile cannot be followed. When it is shown
-  // again, or resized, its box changes size, and a console that was
-  // following goes back to the last line.
-  const following = useRef(follow)
-  useEffect(() => {
-    following.current = follow
-  }, [follow])
-  useEffect(() => {
+  // A batch, a rewrapped line or a pane becoming visible can all move the
+  // end. Follow the size of both boxes and leave them alone while paused.
+  const hasLines = visible.length > 0
+  useLayoutEffect(() => {
     const el = body.current
-    if (!el) return
-    const observer = new ResizeObserver(() => {
-      if (!following.current || el.clientHeight === 0) return
+    if (!el || !follow) return
+    const toEnd = () => {
+      if (el.clientHeight === 0) return
       el.scrollTop = el.scrollHeight
       followedTo.current = el.scrollTop
-    })
+    }
+    // Replacing the stage picker briefly gives the transcript another
+    // toolbar row. Its final size may be unchanged, so pin it here too.
+    toEnd()
+    const observer = new ResizeObserver(toEnd)
     observer.observe(el)
+    if (content.current) observer.observe(content.current)
     return () => observer.disconnect()
-  }, [])
+  }, [follow, hasLines, selectedStep])
 
   // A search or the errors filter could hide the line; following would pull
   // the console away from it again.
@@ -253,84 +248,138 @@ export const BuildConsole = memo(function BuildConsole({
     <Select
       value={selectedStep ? String(selectedStep) : "all"}
       onValueChange={(value) => onSelectStep(value === "all" ? undefined : Number(value))}
+      // Forces a fresh element whenever the selected stage changes, so
+      // `autoFocus` fires again: the console is mounted beside Details, so
+      // picking a stage there never mounts this trigger for the first
+      // time, which is the only moment `autoFocus` normally acts.
+      key={selectedStep ?? "all"}
+      size="sm"
+      aria-label="Build log stage"
+      className={
+        compact
+          ? "order-2 w-32 data-[size=sm]:h-11"
+          : "order-3 w-32 data-[size=sm]:h-8 sm:order-2 sm:w-44 sm:text-xs sm:data-[size=sm]:h-7 @max-2xs/build:order-2 @max-2xs/build:w-56 @max-2xs/build:data-[size=sm]:h-11"
+      }
+      autoFocus={selectedStep !== undefined}
     >
-      <SelectTrigger
-        // Forces a fresh element whenever the selected stage changes, so
-        // `autoFocus` fires again: the console is mounted beside Details, so
-        // picking a stage there never mounts this trigger for the first
-        // time, which is the only moment `autoFocus` normally acts.
-        key={selectedStep ?? "all"}
-        size="sm"
-        aria-label="Build log stage"
-        className="order-3 w-32 data-[size=sm]:h-8 sm:order-2 sm:w-44 sm:text-xs sm:data-[size=sm]:h-7"
-        autoFocus={selectedStep !== undefined}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">All stages</SelectItem>
-        {/* A step the plan skipped or the run has not reached wrote nothing
+      <SelectItem value="all">All stages</SelectItem>
+      {/* A step the plan skipped or the run has not reached wrote nothing
             and has nothing to narrow to, as Details leaves it out of its rows. */}
-        {steps
-          .filter(
-            (step) =>
-              (step.state !== "skipped" && step.state !== "pending") ||
-              perStep.has(step.id) ||
-              step.id === selectedStep,
-          )
-          .map((step) => (
-            <SelectItem key={step.id} value={String(step.id)}>
-              <StepMark state={step.state} />
-              {stepName(step.key, operation)}
-            </SelectItem>
-          ))}
-      </SelectContent>
+      {steps
+        .filter(
+          (step) =>
+            (step.state !== "skipped" && step.state !== "pending") ||
+            perStep.has(step.id) ||
+            step.id === selectedStep,
+        )
+        .map((step) => (
+          <SelectItem key={step.id} value={String(step.id)}>
+            <StepMark state={step.state} />
+            {stepName(step.key, operation)}
+          </SelectItem>
+        ))}
     </Select>
   )
 
+  const filters = (
+    <>
+      <FilterChip
+        selected={errorsOnly}
+        disabled={errors === 0 && !errorsOnly}
+        className="disabled:opacity-50 max-sm:h-8"
+        onClick={() => setErrorsOnly(!errorsOnly)}
+      >
+        Errors <ChipCount>{errors}</ChipCount>
+      </FilterChip>
+      <FilterChip selected={wrap} className="max-sm:h-8" onClick={() => setWrap(!wrap)}>
+        Wrap
+      </FilterChip>
+      <FilterChip selected={time} className="max-sm:hidden" onClick={() => setTime(!time)}>
+        Time
+      </FilterChip>
+      <FilterChip
+        selected={follow}
+        className="max-sm:h-8"
+        onClick={() => {
+          setFollow(!follow)
+          if (!follow && body.current) body.current.scrollTop = body.current.scrollHeight
+        }}
+      >
+        Follow
+      </FilterChip>
+    </>
+  )
+
   return (
-    <Pane flush={flush} className={cn("relative", className ?? "h-[min(70svh,44rem)] min-h-72")}>
+    <Pane
+      flush={flush}
+      className={cn(
+        "@container/build relative max-sm:overflow-y-auto",
+        className ?? "h-[min(70svh,44rem)] min-h-72",
+      )}
+    >
       {/* A flush pane's edges are the screen's (a phone's pane), so a beam
           there would run round the window rather than the console. */}
       {active && !flush && <BorderBeam size={96} duration={7} />}
-      <PaneHeader className="flex-wrap gap-2 py-2">
+      <PaneHeader
+        className={
+          compact
+            ? "gap-2 py-1"
+            : "scroll-affordance flex-wrap gap-2 py-2 @max-2xs/build:compact-toolbar @max-2xs/build:flex-nowrap @max-2xs/build:overflow-x-auto @max-2xs/build:py-1"
+        }
+      >
         <SearchInput
           dense
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search build logs…"
+          placeholder="Search…"
           aria-label="Search build logs"
-          className="max-sm:h-8 max-sm:text-base"
-          containerClassName="order-1 min-w-0 flex-1 max-sm:min-w-32 sm:max-w-64"
+          className={compact ? "h-11" : "max-sm:h-8 max-sm:text-base"}
+          containerClassName={
+            compact
+              ? "order-1 min-w-0 flex-1"
+              : "order-1 min-w-0 flex-1 max-sm:min-w-32 @max-2xs/build:min-w-56 sm:max-w-64"
+          }
         />
         {stagePicker}
-        <ChipStrip bleed={false} className="order-4 flex-1 sm:order-3 sm:flex-none">
-          <FilterChip
-            selected={errorsOnly}
-            disabled={errors === 0 && !errorsOnly}
-            className="disabled:opacity-50 max-sm:h-8"
-            onClick={() => setErrorsOnly(!errorsOnly)}
+        {compact && !inlineFilters ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Build log options"
+                className="order-3"
+              >
+                <SettingsSliders />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              aria-label="Build log options"
+              className="flex w-fit items-center gap-2 p-2 [&_button]:min-h-11"
+            >
+              {filters}
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <ChipStrip
+            bleed={false}
+            oneLine={compact}
+            className={
+              compact
+                ? "order-3 min-h-11"
+                : "order-4 flex-1 sm:order-3 sm:flex-none @max-2xs/build:order-3 @max-2xs/build:flex-none"
+            }
           >
-            Errors <ChipCount>{errors}</ChipCount>
-          </FilterChip>
-          <FilterChip selected={wrap} className="max-sm:h-8" onClick={() => setWrap(!wrap)}>
-            Wrap
-          </FilterChip>
-          <FilterChip selected={time} className="max-sm:hidden" onClick={() => setTime(!time)}>
-            Time
-          </FilterChip>
-          <FilterChip
-            selected={follow}
-            className="max-sm:h-8"
-            onClick={() => {
-              setFollow(!follow)
-              if (!follow && body.current) body.current.scrollTop = body.current.scrollHeight
-            }}
-          >
-            Follow
-          </FilterChip>
-        </ChipStrip>
-        <span className="order-2 ml-auto flex shrink-0 items-center gap-1.5 sm:order-4">
+            {filters}
+          </ChipStrip>
+        )}
+        <span
+          className={cn(
+            "ml-auto flex shrink-0 items-center gap-1.5",
+            compact ? "order-4" : "order-2 sm:order-4 @max-2xs/build:order-4",
+          )}
+        >
           <Status
             // How it ended, in the header's own word for it: a rolled-back
             // run is amber "Rolled back" there, not red "Failed".
@@ -370,12 +419,10 @@ export const BuildConsole = memo(function BuildConsole({
       {waiting && (
         // Working, and it cannot say how far along (§11 *sweep*): the build
         // has a slot and has not written its first line.
-        <div aria-hidden className="relative h-0.5 shrink-0 overflow-hidden bg-plot-brand">
-          <span className="absolute inset-y-0 left-0 w-1/3 animate-sweep bg-brand" />
-        </div>
+        <Sweep track={false} className="h-0.5 shrink-0 bg-plot-brand" />
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 @max-2xs/build:min-h-[min(28svh,8rem)]">
         <div
           ref={body}
           onScroll={(event) => {
@@ -383,22 +430,24 @@ export const BuildConsole = memo(function BuildConsole({
             // Hidden, it has no box: what the browser reports then is not
             // the reader leaving the end.
             if (el.clientHeight === 0) return
-            const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 32
-            // Following stops the moment the reader scrolls up, or a build
-            // still writing yanks them back down with every line; it resumes
-            // when they come back to the end.
+            const tolerance = 32
+            const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < tolerance
             if (atEnd) {
               if (!follow) setFollow(true)
-            } else if (follow && el.scrollTop < followedTo.current) {
+            } else if (follow && followedTo.current - el.scrollTop >= tolerance) {
               setFollow(false)
             }
           }}
-          className="min-h-0 min-w-0 flex-1 overflow-auto bg-surface-sunken"
+          className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-auto bg-surface-sunken",
+            follow && "[overflow-anchor:none]",
+          )}
         >
           {visible.length ? (
             // A group of lists, one per step: the lines are the only list
             // items, and the step rules between them are for the eye.
             <div
+              ref={content}
               role="group"
               aria-label="Deployment transcript"
               className={cn("pb-3 font-mono text-xs leading-6", !wrap && "min-w-max")}
@@ -426,6 +475,7 @@ export const BuildConsole = memo(function BuildConsole({
                       <ConsoleBlock
                         key={block[0].id}
                         rows={block}
+                        last={block.at(-1) === visible.at(-1)}
                         focusSeq={focusSeq}
                         wrap={wrap}
                         needle={needle}
@@ -439,9 +489,19 @@ export const BuildConsole = memo(function BuildConsole({
               ))}
             </div>
           ) : rows.length === 0 && active ? (
-            <Waiting steps={steps} operation={operation} deployment={deployment} />
+            <Waiting
+              steps={steps}
+              operation={operation}
+              deployment={deployment}
+              compact={compact}
+            />
           ) : (
-            <div className="flex h-full min-h-48 items-center justify-center px-6 text-center text-body text-muted-foreground">
+            <div
+              className={cn(
+                "flex h-full items-center justify-center px-6 text-center text-body text-muted-foreground",
+                !compact && "min-h-48",
+              )}
+            >
               {rows.length
                 ? selectedStep && !needle && !errorsOnly
                   ? `${stepName(stepById.get(selectedStep)?.key ?? "this_stage", operation)} wrote nothing to the build log.`
@@ -452,7 +512,12 @@ export const BuildConsole = memo(function BuildConsole({
         </div>
       </div>
 
-      <PaneFooter className="justify-between text-hint text-muted-foreground">
+      <PaneFooter
+        className={cn(
+          "justify-between text-hint text-muted-foreground",
+          compact && "min-h-6 py-0.5",
+        )}
+      >
         <span className="numeric">
           {visible.length === rows.length
             ? plural(rows.length, "line")
@@ -496,6 +561,7 @@ function blocks(rows: ConsoleRow[]) {
 
 type BlockProps = {
   rows: ConsoleRow[]
+  last: boolean
   focusSeq?: string
   wrap: boolean
   needle: string
@@ -505,26 +571,37 @@ type BlockProps = {
 }
 
 /**
- * A hundred lines of a step's list, laid out and painted only while on screen
- * (`content-visibility`), and drawn again only when a line of it changed.
+ * A hundred lines of a step's list. Only the last block and those on
+ * screen need layout, and only a block whose contents or state changed
+ * needs to render again.
  *
  * A browser lays a list out by walking every child, and three thousand lines
  * in one list cost tens of milliseconds a frame even with each line skipped
  * on its own. In blocks it walks thirty, and the lines of the one block that
- * is growing; a block off screen is not styled or laid out at all. The lines
+ * is growing. Older blocks off screen can skip style and layout. The lines
  * stay in the page — the browser's find, a selection across blocks, Copy and
  * the scroll position all see one transcript — and stay the list's only
  * items: the block and its list are presentation, each line says it is one.
  */
 const ConsoleBlock = memo(
-  function ConsoleBlock({ rows, focusSeq, wrap, needle, arrivedAfter, stampCh, zero }: BlockProps) {
+  function ConsoleBlock({
+    rows,
+    last,
+    focusSeq,
+    wrap,
+    needle,
+    arrivedAfter,
+    stampCh,
+    zero,
+  }: BlockProps) {
     return (
       <li
         role="none"
-        // One size for every block, guessed from a full one at a line's
-        // height until it has been drawn once: a size that followed the
-        // growing block's line count restyled the block on every line.
-        style={BLOCK_STYLE}
+        // An unseen block estimates 100 lines. Pinning to that estimate
+        // makes the scroll jump back when the first few lines are measured.
+        // Keep the last block measured even when pausing at the end. A
+        // change of height there would look like scrolling back to the end.
+        style={last ? undefined : BLOCK_STYLE}
       >
         <ol role="none" className="[&>li:first-child]:mt-0 [&>li:first-child]:border-t-0">
           {rows.map((row) => (
@@ -549,6 +626,7 @@ const ConsoleBlock = memo(
     before.rows.length === after.rows.length &&
     before.rows[0] === after.rows[0] &&
     before.rows.at(-1) === after.rows.at(-1) &&
+    before.last === after.last &&
     before.focusSeq === after.focusSeq &&
     before.wrap === after.wrap &&
     before.needle === after.needle &&
@@ -639,10 +717,12 @@ function useStepSeconds(step: DeploymentStep, stoppedAt?: string) {
  * has begun the page says it is waiting for a slot.
  */
 function Waiting({
+  compact,
   steps,
   operation,
   deployment,
 }: {
+  compact?: boolean
   steps: DeploymentStep[]
   operation?: string
   deployment?: DeploymentSummary
@@ -651,7 +731,10 @@ function Waiting({
   return (
     <div
       data-slot="console-waiting"
-      className="flex h-full min-h-48 flex-col items-center justify-center gap-3 px-6 text-center"
+      className={cn(
+        "flex h-full items-center justify-center gap-3 px-6",
+        compact ? "text-left" : "min-h-48 flex-col text-center",
+      )}
     >
       <span data-slot="console-waiting-mark" className="flex">
         {working ? (
@@ -664,11 +747,9 @@ function Waiting({
       </span>
       <div className="space-y-1">
         <TextShimmer className="text-body font-medium">
-          {working ? stepName(working.key, operation) : "Waiting for the first line"}
+          {working ? stepName(working.key, operation) : "Waiting for output"}
         </TextShimmer>
-        <p className="text-hint text-muted-foreground">
-          Nothing written yet. Its lines appear here as they are.
-        </p>
+        {working && <p className="text-hint text-muted-foreground">Waiting for output</p>}
       </div>
     </div>
   )

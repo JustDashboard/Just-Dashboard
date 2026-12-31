@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react"
 import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Inspect, NetworkDevice } from "@/components/icons"
 import { errorMessage, post } from "@/lib/api"
 import { plural, timestamp } from "@/lib/format"
@@ -58,14 +59,17 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
     <div className="space-y-8">
       <Panel plain>
         <PanelHeader title="Where it answers" />
-        <PanelBody className="space-y-3">
-          <DetailList>
+        <PanelBody className="@container/port space-y-3">
+          <DetailList stackOnNarrow>
             <Detail label={socketAddresses(socket).length > 1 ? "Addresses" : "Address"}>
               <span className="font-mono">{socketAddresses(socket).join(", ")}</span>
             </Detail>
             <Detail label="Reach">
               <span className="block">
-                <ReachWord socket={socket} />
+                <ReachWord
+                  socket={socket}
+                  className="@max-3xs/port:max-w-full @max-3xs/port:[&_[data-slot=status]>span:last-child]:whitespace-normal"
+                />
               </span>
               {notes.map((note) => (
                 <span key={note} className="mt-0.5 block text-hint text-muted-foreground">
@@ -410,12 +414,12 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
                 {tls.notAfter && ` · until ${timestamp(tls.notAfter)}`}
               </span>
               {reportName && (
-                <Link
+                <TextLink
                   href={`/proxy/tls?domain=${encodeURIComponent(reportName)}`}
-                  className="block rounded-sm underline underline-offset-2 focus-ring"
+                  className="block"
                 >
                   TLS report for {reportName}
-                </Link>
+                </TextLink>
               )}
             </span>
           ) : (

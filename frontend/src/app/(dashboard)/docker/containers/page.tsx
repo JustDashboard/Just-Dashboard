@@ -9,13 +9,7 @@ import { Box, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { dedupeEvents } from "@/lib/docker-events"
 import { plural } from "@/lib/format"
-import type {
-  Container,
-  ContainerSparkline,
-  ContainerStats,
-  DockerEngineInfo,
-  DockerEvent,
-} from "@/lib/types"
+import type { Container, ContainerStats, DockerEngineInfo, DockerEvent } from "@/lib/types"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useFeedDropped } from "@/hooks/use-feed-dropped"
 import { usePoll } from "@/hooks/use-poll"
@@ -138,27 +132,6 @@ export default function ContainersPage() {
     DEFAULT_CONTAINER_SORT,
   )
 
-  /**
-   * An hour of shape per container, in one request. The live socket shows what
-   * every container is doing this second, which is the wrong question once
-   * something already went wrong: a container that pinned a core for ten
-   * minutes and then settled reads as idle.
-   */
-  const trends = usePoll<ContainerSparkline[]>(
-    (signal) =>
-      get<ContainerSparkline[]>(
-        "/docker/containers/stats/history",
-        { range: "1h", points: 40 },
-        signal,
-      ),
-    120_000,
-    [],
-  )
-  const trendByName = useMemo(() => {
-    const map = new Map<string, ContainerSparkline>()
-    for (const line of trends.data ?? []) map.set(line.name, line)
-    return map
-  }, [trends.data])
   // The engine's name and its storage are facts, not readings: read once a
   // few minutes, and a host that refuses the call still lists its containers.
   const info = usePoll<DockerEngineInfo>(
@@ -256,8 +229,7 @@ export default function ContainersPage() {
   const minute = useNow(60_000)
   const loops = useMemo(() => restartLoops(entries, minute), [entries, minute])
 
-  // `refresh` is stable, so the verbs a row memoises stay stable with it.
-  const { pending, act, actMany } = useContainerControl(trends.refresh)
+  const { pending, act, actMany } = useContainerControl()
 
   // Who each container belongs to: the deployment's project, the compose
   // project, the dashboard, or nobody (`useContainerOwners`).
@@ -388,10 +360,7 @@ export default function ContainersPage() {
   return (
     <Workspace
       name="Docker"
-      refresh={() => {
-        trends.refresh()
-        readList()
-      }}
+      refresh={readList}
       escape={() => {
         // A run under way holds what it was started on, and the search and
         // filters whose change would let go of it: a cleared search is a new
@@ -495,7 +464,7 @@ export default function ContainersPage() {
             onQuery={setQuery}
             counts={counts}
             state={filter}
-            onState={toggleFilter}
+            onState={setFilter}
             owners={projects}
             owner={stackFilter}
             onOwner={chooseOwner}
@@ -546,14 +515,12 @@ export default function ContainersPage() {
               onSort={chooseSort}
               stats={stats}
               rates={rates}
-              trends={trendByName}
               oomKilled={oomKilled}
               loops={loops}
               pending={pending}
               confirm={confirm}
               act={act}
               onOpen={open}
-              onChanged={trends.refresh}
               live={feed.flowing}
               ownerOf={ownerFor}
               onOwner={toggleStack}

@@ -32,6 +32,9 @@ const MORE_GLYPH =
 /** The local names a hand-drawn copy control goes by. */
 const COPY_CONTROL = /^Copy(?:Button|Line|Path|List|Chip)$/
 
+/** The day counts were the last place that still showed a row of figure tiles. */
+const STAT_COMPONENT = /^(?:StatGrid|StatTile|StatButton|TileBand|Sparkline|TileTrend)$/
+
 /**
  * The names #727 retired once their callers had moved: a module that only
  * re-exported another, a name re-exported beside its caller, and a label
@@ -46,6 +49,7 @@ const COPY_CONTROL = /^Copy(?:Button|Line|Path|List|Chip)$/
 const RETIRED_MODULES = {
   // No prototype, so a name such as `toString` is not found in it.
   __proto__: null,
+  "@/components/stat-tile": "Use ReadingLine from components/reading-line or a fact.",
   "@/components/network/rate-pair": "Use InOut, RX and TX from components/in-out.",
   "@/components/network/read-warning": "Use StaleNotice from components/stale.",
   "@/components/files/prompt-dialog": "Use usePrompt from components/prompt-dialog.",
@@ -190,19 +194,9 @@ const RULES = {
       "A status dot typed by hand. Use StatusDot (components/status-dot.tsx): `tone` for the colour, `live` for one that breathes, `corner` with a label for the dot on a mark, so the state is said and not only coloured (components/status-tag.md).",
   },
   "stat-grid": {
-    // The one headline set §15 pass 2 keeps, as stat-tile.tsx's own doc says
-    // (14 Dec 2026, #724): every other row of tiles became reading lines or
-    // sentences, Metrics', a container's, a network's and a log's Insights
-    // among them.
-    homes: [
-      src("components[\\\\/]stat-tile\\.tsx$"),
-      // The auth log's and fail2ban's last day on the SSH page and Intrusion's
-      // fail2ban view: a log lens's counts, as StatButtons that narrow the Log
-      // view. The operator asked for them larger and higher (13 Dec 2026).
-      src("components[\\\\/]security[\\\\/]day-counts\\.tsx$"),
-    ],
+    homes: [],
     message:
-      "A row of tiles. A reading is said in words: a ReadingLine (components/reading-line.tsx), a fact on the identity line or a sentence. StatGrid stays only on the Security pages' day counts, as components/stat-tile.tsx says (components/readings.md).",
+      "Use a ReadingLine, a fact or a filter with a count. Keep history in a separate chart (components/readings.md).",
   },
   "icon-button": {
     homes: [src("components[\\\\/]icon-action\\.tsx$"), UI],
@@ -350,7 +344,7 @@ const rule = {
           if (name === "tabClasses") report("tab-strip", specifier)
           if (name === "GhostRows" || name === "CardRowsSkeleton" || name === "CardsSkeleton")
             report("list-skeleton", specifier)
-          if (name === "StatGrid") report("stat-grid", specifier)
+          if (STAT_COMPONENT.test(name)) report("stat-grid", specifier)
         }
       },
       // A retired module handed on, and a retired name handed on, under its
@@ -412,6 +406,7 @@ const rule = {
         if (name === "GhostRows" || name === "CardRowsSkeleton" || name === "CardsSkeleton")
           report("list-skeleton", node.id)
         if (COPY_CONTROL.test(name)) report("copy-control", node.id)
+        if (STAT_COMPONENT.test(name)) report("stat-grid", node.id)
         if (
           name === "BACK" &&
           node.type === "VariableDeclarator" &&

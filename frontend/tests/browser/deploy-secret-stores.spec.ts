@@ -351,9 +351,9 @@ test("a store whose last read failed says so in its own words, and Test reaches 
   await expect(
     page.locator("[data-slot=panel-header]").filter({ hasText: "Stores" }),
   ).toContainText("2 stores · 1 refused")
-  // Under the list, no picture over it: the project the refusing store holds back.
+  // The header names the project the refusing store holds back.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
-  await expect(page.getByTestId("stores-held-back")).toHaveText(
+  await expect(page.locator("[data-slot=panel-header]").getByTestId("stores-held-back")).toHaveText(
     "Next run cannot read a key: api-production",
   )
 

@@ -146,6 +146,23 @@ func (s *Server) handlePackageUsage(w http.ResponseWriter, r *http.Request) erro
 	return nil
 }
 
+// The package manager is shared with provider installs, Certbot and Just Hub.
+// An overlap must answer the request before its console replaces the first.
+func (s *Server) startPackageJob(w http.ResponseWriter, r *http.Request, spec jobs.Spec, run jobs.Runner) error {
+	spec.StartedBy = httpx.MustPrincipal(r).Username()
+	job, started := s.modules.jobs.StartExclusive("packages.", spec, run)
+	if !started {
+		return packageJobBusy(job)
+	}
+	httpx.JSON(w, http.StatusAccepted, job)
+	return nil
+}
+
+func packageJobBusy(job jobs.Job) error {
+	return httpx.Err(http.StatusConflict, "packages_busy",
+		fmt.Sprintf("The package manager is busy with %q, started by %s. Wait for it to finish, then try again.", job.Title, job.StartedBy))
+}
+
 // handlePackageUpgrade starts the upgrade and hands back the job to watch.
 //
 // This was a request that held the connection open for up to half an hour,
@@ -172,8 +189,7 @@ func (s *Server) handlePackageUpgrade(w http.ResponseWriter, r *http.Request) er
 		"securityOnly": securityOnly, "streamed": true,
 	})
 
-	s.startJob(w, r, packageUpgradeSpec(name, securityOnly), s.packageUpgradeRun(name, args, env))
-	return nil
+	return s.startPackageJob(w, r, packageUpgradeSpec(name, securityOnly), s.packageUpgradeRun(name, args, env))
 }
 
 // packageUpgradeSpec is the job an upgrade runs as, whoever started it: the
@@ -228,7 +244,7 @@ func (s *Server) handlePackageRefresh(w http.ResponseWriter, r *http.Request) er
 	}
 	httpx.SetAudit(r, "system.packages.refresh", name, nil)
 
-	s.startJob(w, r, jobs.Spec{
+	return s.startPackageJob(w, r, jobs.Spec{
 		Capability: auth.CapServiceControl,
 		Kind:       "packages.refresh", Title: "Refreshing the package index with " + name,
 		Target: name, Timeout: 15 * time.Minute,
@@ -244,7 +260,6 @@ func (s *Server) handlePackageRefresh(w http.ResponseWriter, r *http.Request) er
 		}
 		return nil
 	})
-	return nil
 }
 
 type packageRequest struct {
@@ -271,7 +286,7 @@ func (s *Server) handlePackageInstall(w http.ResponseWriter, r *http.Request) er
 	target := strings.Join(body.Packages, ", ")
 	httpx.SetAudit(r, "system.packages.install", target, map[string]any{"manager": name})
 
-	s.startJob(w, r, jobs.Spec{
+	return s.startPackageJob(w, r, jobs.Spec{
 		Capability: auth.CapSystemAdmin,
 		Kind:       "packages.install", Title: "Installing " + target, Target: target,
 		Timeout: 1 * time.Hour,
@@ -294,7 +309,6 @@ func (s *Server) handlePackageInstall(w http.ResponseWriter, r *http.Request) er
 		}
 		return nil
 	})
-	return nil
 }
 
 func plural(n int) string {
@@ -330,7 +344,7 @@ func (s *Server) handlePackageRemove(w http.ResponseWriter, r *http.Request) err
 	if body.Purge {
 		title = "Removing " + target + " and its configuration"
 	}
-	s.startJob(w, r, jobs.Spec{
+	return s.startPackageJob(w, r, jobs.Spec{
 		Capability: auth.CapSystemAdmin,
 		Kind:       "packages.remove", Title: title, Target: target, Timeout: 1 * time.Hour,
 	}, func(ctx context.Context, out jobs.Emitter) error {
@@ -338,7 +352,6 @@ func (s *Server) handlePackageRemove(w http.ResponseWriter, r *http.Request) err
 		defer finish()
 		return s.runPackageCommand(ctx, out, env, name, args)
 	})
-	return nil
 }
 
 // runPackageCommand runs a command that changes the host's packages.

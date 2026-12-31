@@ -159,8 +159,6 @@ export type PM2Reading = {
   connections: number
   /** The fullest worker against the memory PM2 restarts it at, when it has a limit. */
   limitShare?: number
-  /** The workers' recent windows, summed where every one of them has a reading. */
-  history: { cpu: number[]; rss: number[]; io: number[] }
   /** Whether the process table's own readings are in the sums, or only PM2's. */
   measured: boolean
 }
@@ -168,7 +166,7 @@ export type PM2Reading = {
 /**
  * What an application is using: its running workers summed, each from the
  * process table's reading of its PID where there is one — that reading is two
- * seconds old and carries disk rates, sockets and a history — and from PM2's
+ * seconds old and carries disk rates and sockets — and from PM2's
  * own figure where there is not.
  */
 export function pm2Reading(app: PM2App, rows: (ProcessRow | null | undefined)[]): PM2Reading {
@@ -180,11 +178,9 @@ export function pm2Reading(app: PM2App, rows: (ProcessRow | null | undefined)[])
     threads: 0,
     listening: [],
     connections: 0,
-    history: { cpu: [], rss: [], io: [] },
     measured: false,
   }
   const seen = new Set<string>()
-  const histories: NonNullable<ProcessRow["history"]>[] = []
   for (const worker of app.instances) {
     if (worker.status !== "online") continue
     const row = worker.pid > 0 ? byPid.get(worker.pid) : undefined
@@ -209,25 +205,6 @@ export function pm2Reading(app: PM2App, rows: (ProcessRow | null | undefined)[])
       seen.add(key)
       reading.listening.push(port)
     }
-    if (row.history?.length) histories.push(row.history)
-  }
-  // Summed from the newest window back, over the stretch every worker has: a
-  // worker restarted a minute ago would otherwise make the application look
-  // as if it had doubled a minute ago.
-  const length = histories.length > 0 ? Math.min(...histories.map((h) => h.length)) : 0
-  for (let back = length; back > 0; back--) {
-    let cpu = 0
-    let rss = 0
-    let io = 0
-    for (const history of histories) {
-      const point = history[history.length - back]
-      cpu += point.cpu
-      rss += point.rss
-      io += point.read + point.write
-    }
-    reading.history.cpu.push(cpu)
-    reading.history.rss.push(rss)
-    reading.history.io.push(io)
   }
   return reading
 }

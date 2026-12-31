@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Linked, Router } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
@@ -41,7 +41,6 @@ import { CONNECTION_NAME, suggestedName } from "@/components/database/connect/ru
 import type { DbCreateRequest, DbTestResponse } from "@/components/database/fleet/types"
 import { EngineMark } from "@/components/database/kit"
 import { useDatabases } from "@/components/database/shell/databases-context"
-import { EngineSteps } from "@/components/database/connect/engine-steps"
 
 const DRAFT = "databases.new.connect"
 
@@ -85,6 +84,12 @@ export function ConnectExisting({
   const engine = driver ? engineOf(driver, drivers) : undefined
   const fileBased = Boolean(engine?.can("fileBased"))
 
+  // A different engine remounts this form with a new id. Reveal the panel
+  // that actually mounted, even when the chosen card was far down the list.
+  useEffect(() => {
+    if (driver) reveal(`${id}-settings`)
+  }, [driver, id])
+
   const [name, setName] = useMemoryState(`${DRAFT}.${chosen}.name`, "")
   const [shape, setShape] = useMemoryState<"fields" | "url">(`${DRAFT}.${chosen}.shape`, "fields")
   const [fields, setFields] = useMemoryState<ConnectFields>(
@@ -116,7 +121,7 @@ export function ConnectExisting({
     onStep(1)
     setTested(undefined)
     setRefusal(undefined)
-    reveal(`${id}-settings`)
+    if (next === chosen) reveal(`${id}-settings`)
   }
 
   const modes = driver ? tlsModes(driver) : []
@@ -209,7 +214,12 @@ export function ConnectExisting({
 
   return (
     <div className="grid min-w-0 items-start gap-x-6 gap-y-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_26rem] xl:grid-rows-fill xl:items-stretch">
-      <Panel plain id={`${id}-catalogue`} tabIndex={-1} className="min-w-0 scroll-mt-4 xl:min-h-0">
+      <Panel
+        plain
+        id={`${id}-catalogue`}
+        tabIndex={-1}
+        className="min-w-0 scroll-mt-4 max-xl:[overflow-anchor:none] xl:min-h-0 xl:only:col-span-full"
+      >
         <PanelHeader title="Engines" />
         <PanelBody className="flex min-h-0 flex-1 flex-col gap-3">
           {!driversSettled ? (
@@ -222,7 +232,12 @@ export function ConnectExisting({
             </Notice>
           ) : (
             <div className="-mx-3 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
-              <ChoiceGrid columns={2} role="group" aria-label="Engines">
+              <ChoiceGrid
+                columns="fill"
+                className="max-sm:grid-cols-1"
+                role="group"
+                aria-label="Engines"
+              >
                 {drivers.map((one) => {
                   const kind = engineOf(one.id, drivers)
                   return (
@@ -244,7 +259,7 @@ export function ConnectExisting({
         </PanelBody>
       </Panel>
 
-      {driver && engine && info ? (
+      {driver && engine && info && (
         <FlowPanel
           id={`${id}-settings`}
           aria-label={`${info.label} connection`}
@@ -432,6 +447,7 @@ export function ConnectExisting({
                   >
                     <Segments
                       label="Encryption"
+                      scrollable
                       value={modes.includes(fields.tls) ? fields.tls : modes[0]}
                       onChange={(tls) => set({ tls })}
                       options={modes.map((mode) => ({ value: mode, label: TLS_WORD[mode] }))}
@@ -516,8 +532,6 @@ export function ConnectExisting({
             </Button>
           </FlowActions>
         </FlowPanel>
-      ) : (
-        <EngineSteps way="connect" />
       )}
     </div>
   )

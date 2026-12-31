@@ -33,7 +33,11 @@ table where it is read:
   (`firewall-log-readings.tsx`), each still a press that narrows the log.
 - **Connections and an address**: `connections/picture.tsx` (removed) is two panels of reading lines,
   where the callers are and what they reached (`connections/readings.tsx`); an address's live view
-  opens on three lines (`AddressSummary`).
+  opens on three lines (`AddressSummary`). For a single listening port, the whole **This server**
+  line opens the filtered port list. Its link names the port and **this server** so the visible
+  heading can be used with voice controls. With several ports the individual links pick the listener.
+  The listening count beside **Where the callers are** opens the full port list, with its own
+  44px touch target. Ports chosen by the kernel for outbound connections stay plain text.
 - **DNS**: the resolver chain is the programs on this server, then each upstream as a line with its
   address and encryption (`resolver-chain.tsx`).
 - **Drift**: `drift-picture.tsx` (removed); the table's domain chips and the identity line say it.
@@ -43,8 +47,12 @@ table where it is read:
   record's newest entry is not that time: it can be a hold, a verify or a simulation.
 - **External checks**: `external-picture.tsx` (removed); the approved services are reading lines,
   each the last check's outcome (`external-services.tsx`).
-- **Socket history**: `flows-picture.tsx` (removed); what is kept is three reading lines
-  (`flows-kept.tsx`), the collector's start a fact on the line.
+- **Socket history**: The applied day heads the rows. The UTC hour stays visible at every
+  width and each socket has one keyboard stop. Its accessible name includes the hour, source,
+  protocol and endpoints so several rows for the same owner stay distinguishable.
+  Coverage links to the hour strip and recorder
+  facts link to the observer. Storage totals across all days sit with the strip and follow
+  the sample and observer readings on the other views (`flows-kept.tsx`).
 - **Gateway**: `gateway/picture.tsx` (removed); the forwards table says where traffic goes.
 - **An interface**: `device-picture.tsx` (removed) is `device-ends.tsx`, what the device leads to and what is
   on this server as two panels of reading lines.
@@ -132,8 +140,9 @@ reading page, and what makes them alive is the sanctioned five, held hard:
   and a line cut to the node's width says all of itself there too. The column form and the stacked lanes keep every word where it was. A picture waits
   on the lines its nodes will hold in the form it is drawn in (`loadingLines`).
 - **Figures that move.** The live ring (`use-live-traffic.ts`, two-second points topped up with only
-  what the page has not drawn) feeds `LiveBytes` figures, each tile's fifteen minutes as its
-  `TileTrend`, the device rows' two-minute sparklines and every chart's Live window.
+  what the page has not drawn) feeds `LiveBytes` figures and every chart's Live window. The
+  inline plots on the overview and device rows went in 0.10.4. Device rows use the latest
+  rates and each device's own Traffic view keeps the full fifteen-minute chart.
 - **Colour that names a kind.** A device's role is its Tag and its section; `ROLE_HUE` (from the
   palette that cannot be read as a state) keeps the topology's lanes. An address's prefix takes the
   muted ink (`Cidr`, `components/address.tsx`), in and out
@@ -218,7 +227,7 @@ header.
 
 - **The overview** (`app/(dashboard)/network/page.tsx`): whether the uplink is up is the line's
   state, *Run a check* its command (to Tools), and the refresh and an administrator's two other
-  diagnostics its menu. *In* and *Out* are two `ReadingLine`s with their last fifteen minutes; the
+  diagnostics its menu. *In* and *Out* are two `ReadingLine`s with the current rates. The
   VPN and Refused tiles went, the topology's own nodes carrying them, and the connections went onto
   this server's node (`topology.tsx`). *Ways out* (`egress-identity.tsx`) is a line a family, a
   mark and a sentence ("Leaves ens3 via … from …, public") over what it establishes and whether
@@ -292,9 +301,8 @@ pixels each, under a row of six equal buttons and a switch. Where each went
   holds, connections, protected addresses), which only the form showed before. What the rules would
   do now (`advice`) is a notice above the table when they would act.
 
-**The VPN page is one kind of VPN at a time** since 2026-11-14: it opens on its own line (VPN, how
-many tunnels are up and whether the server is on its tailnet, then each kind in a few words under its
-mark), and under it WireGuard, Tailscale, Headscale (where this server runs one) and the log are views
+**The VPN page is one kind of VPN at a time** since 2026-11-14: it opens with a direct **Refresh VPN** action.
+The identity line keeps the summary for the other views. WireGuard, Tailscale, Headscale (where this server runs one) and the log are views
 named in the address (`?tab=`, `vpn/views.ts`), WireGuard first as it always was. Each view still opens
 on its own identity line. The tailnet's view stays in the document once opened, so a draft of its
 offers under the save bar outlives a look at a tunnel. A session opened through Just Hub is refused a
@@ -315,11 +323,10 @@ family facts and a paragraph. Where each went (`components/network/vpn/`):
   sign-in", never `NeedsLogin`) and its facts; while it waits to be signed in, the address it waits
   at is the line's command. A Headscale this server runs opens on a third. The "Moved" and "Exit"
   tiles are a fact on the tunnel's line and the hub of its picture.
-- **The picture is straight under the line, on `WireFlow`** (`tunnel-picture.tsx`, 250 hand-laid
-  lines before): devices, the tunnel with where its clients dial, sites. What the alert box listed is
-  a mark on the peer it is about (an amber corner on its tile and the finding in a few words,
-  `findingWords`), with the sentence on that peer's page. The VPN page draws six peers a side and
-  sends the rest to the tunnel's page, the ones that need a look first (`drawnPeers`).
+- **Peer lists sit below the tunnel identity.** `TunnelPeers` replaces `WireFlow`. The VPN page
+  draws up to six peers on each side with the ones needing attention first. The tunnel page
+  shows all peers. Each row links to the full peer, carrying its finding, handshake status
+  and transfers. A phone puts transfers below status to keep the address legible.
 - **Internet exit is a row per address family** (`tunnel-exit.tsx`): the family's network, where
   its exit leaves, the connections it translated, whether its rules were verified, and the switch
   that turns that family's exit on or off. Two lines in every state. What the readings do not prove
@@ -331,7 +338,7 @@ family facts and a paragraph. Where each went (`components/network/vpn/`):
   that page's command while its file is in the archive.
 - **Machines are cards of one height** (`tailnet-machines.tsx`): the system's mark, the name over
   its address in mono, how it is reached, what it moved and its state in columns that line up; under
-  1180px the readings take a second line on every card alike. The list's count and its All, Online
+  768px of list width the readings take a second line on every card alike. The list's count and its All, Online
   and Offline chips say what the "4 / 6" tile said. Headscale's nodes are the same card.
 - **What this server offers the tailnet is a settings form** (`tailscale-offers.tsx`):
   `SettingSection`s in the fields' column, the exit node as `Segments`, the subnet routes as a list

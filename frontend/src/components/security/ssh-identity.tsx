@@ -15,12 +15,12 @@ import { sshRunning, sshVerdict } from "@/components/security/ssh-model"
 import { HEAD_LINE } from "@/components/security/view-frame"
 
 /**
- * sshd's line, as every Security page opens: its name and the port in the
- * port hue, how a login gets in as its state, and only the facts that are not
- * the expected answer — a socket unit holding the listener, Match blocks,
- * values read from the file because sshd would not print them, a service
- * that does not start at boot. Its one command is Add a key, or Start when
- * sshd is stopped and the reader may start it; the rest is behind `⋯`.
+ * sshd's state says how a login gets in. The facts start with any Match
+ * warning so it survives a narrow phone, then the listening ports and only
+ * the exceptions: a socket holding the listener, values read from the file
+ * because sshd would not print them, a service that does not start at boot.
+ * The command is Add a key, or Start when sshd is stopped and the reader
+ * may start it. The rest is behind `⋯`.
  */
 export function SSHIdentity({
   config,
@@ -50,23 +50,10 @@ export function SSHIdentity({
       slot="ssh-identity"
       className={HEAD_LINE}
       fallback={SecureConnection}
-      title={
-        <span className="flex items-baseline gap-2">
-          sshd
-          <span className="numeric font-mono text-body font-normal text-muted-foreground">
-            {ports.length === 1 ? "port" : "ports"}{" "}
-            <span className="text-tag-pink">{ports.join(", ")}</span>
-          </span>
-        </span>
-      }
+      title="sshd"
       state={<Status tone={verdict.tone} label={verdict.label} />}
       facts={
         <>
-          {config.socket?.unit && (
-            <Fact title="The systemd socket that holds the listener">
-              held by <span className="font-mono text-foreground">{config.socket.unit}</span>
-            </Fact>
-          )}
           {matches > 0 && (
             <Fact>
               <Tag
@@ -76,6 +63,15 @@ export function SSHIdentity({
               >
                 {matches === 1 ? "match block" : `${matches} match blocks`}
               </Tag>
+            </Fact>
+          )}
+          <Fact mono className="numeric">
+            {ports.length === 1 ? "port" : "ports"}{" "}
+            <span className="text-tag-pink">{ports.join(", ")}</span>
+          </Fact>
+          {config.socket?.unit && (
+            <Fact title="The systemd socket that holds the listener">
+              held by <span className="font-mono text-foreground">{config.socket.unit}</span>
             </Fact>
           )}
           {fromFile && (

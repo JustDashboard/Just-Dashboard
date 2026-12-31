@@ -5,13 +5,7 @@ import { describeCron, isValidCron, nextCronRun, nextCronRunsIn, zoneName } from
 import { calendarDate, clock } from "@/lib/format"
 import { Field, FieldRow, FormNote } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 /**
  * A schedule built from the words people use for one — every day, at three —
@@ -184,17 +178,18 @@ export function ScheduleBuilder({
     <div className="space-y-3">
       <FieldRow columns={3}>
         <Field label={label} htmlFor={`${idPrefix}-preset`}>
-          <Select value={fields.preset} onValueChange={(v) => set({ preset: v as SchedulePreset })}>
-            <SelectTrigger id={`${idPrefix}-preset`} size="sm" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SCHEDULE_PRESETS.filter((p) => manual || p.key !== "manual").map((p) => (
-                <SelectItem key={p.key} value={p.key}>
-                  {p.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={fields.preset}
+            onValueChange={(v) => set({ preset: v as SchedulePreset })}
+            id={`${idPrefix}-preset`}
+            size="sm"
+            className="w-full"
+          >
+            {SCHEDULE_PRESETS.filter((p) => manual || p.key !== "manual").map((p) => (
+              <SelectItem key={p.key} value={p.key}>
+                {p.label}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         {(timed || fields.preset === "hourly") && (
@@ -228,17 +223,18 @@ export function ScheduleBuilder({
         )}
         {fields.preset === "weekly" && (
           <Field label="On" htmlFor={`${idPrefix}-weekday`}>
-            <Select value={fields.weekday} onValueChange={(v) => set({ weekday: v })}>
-              <SelectTrigger id={`${idPrefix}-weekday`} size="sm" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {WEEKDAYS.map((d, i) => (
-                  <SelectItem key={d} value={String(i)}>
-                    {d}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={fields.weekday}
+              onValueChange={(v) => set({ weekday: v })}
+              id={`${idPrefix}-weekday`}
+              size="sm"
+              className="w-full"
+            >
+              {WEEKDAYS.map((d, i) => (
+                <SelectItem key={d} value={String(i)}>
+                  {d}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         )}

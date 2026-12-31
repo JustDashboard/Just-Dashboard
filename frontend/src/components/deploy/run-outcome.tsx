@@ -1,9 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { CheckCircle, Globe, LockClosed, Logs, SettingsSliders } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
+import { Globe, LockClosed, Logs, SettingsSliders } from "@/components/icons"
 import { duration, relativeTime } from "@/lib/format"
-import { cn } from "@/lib/utils"
+import { MessageMark } from "@/components/message-mark"
 import type {
   DeploymentEngineRun,
   DeploymentFailureCause,
@@ -36,11 +37,8 @@ const EXCERPT = 6
  * four, which for a Docker build are BuildKit's recap of the Dockerfile, not
  * the program's error.
  *
- * It was a banner of a title, a sentence and one button, and the sentence was
- * the engine's message at the size of a hint. A failure is the one thing on
- * the page that needs a decision, so it keeps the danger wash (§14) — amber
- * for a rollback, which left a release serving — and spends it on the parts
- * that say what happened.
+ * A rollback left a release serving. Its mark is amber so it can be
+ * distinguished from a failed run without tinting the output below it.
  */
 export function RunFailure({
   run,
@@ -91,15 +89,13 @@ export function RunFailure({
   return (
     <section
       aria-label={rolledBack ? "Why this deployment rolled back" : "Why this deployment failed"}
-      className={cn(
-        "min-w-0 animate-rise overflow-hidden rounded-lg border",
-        rolledBack ? "border-rule-warning bg-wash-warning" : "border-rule-danger bg-wash-danger",
-      )}
+      className="min-w-0 animate-rise overflow-hidden rounded-lg border border-hairline"
     >
       <div className="flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="text-title leading-tight font-semibold tracking-tight">
+              <MessageMark tone={rolledBack ? "warning" : "danger"} />
               {headline}
             </span>
             {run.terminalCode && <Tag mono>{run.terminalCode}</Tag>}
@@ -220,68 +216,59 @@ export function RunReady({
       aria-label="Outcome"
       className="flex min-w-0 animate-rise flex-wrap items-center justify-between gap-4"
     >
-      <div className="flex min-w-0 items-center gap-3.5">
-        <span
-          aria-hidden
-          className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-lg border",
-            serving ? "border-rule-success bg-wash-success" : "border-hairline",
+      <div className="min-w-0 space-y-1">
+        <p className="text-title leading-tight font-semibold tracking-tight">
+          {serving ? (
+            <MessageMark tone="success" />
+          ) : (
+            <StatusDot tone="stopped" className="mr-2 inline-block align-middle" />
           )}
-        >
-          {serving ? <CheckCircle className="size-5 text-success" /> : <StatusDot tone="stopped" />}
-        </span>
-        <div className="min-w-0 space-y-1">
-          <p className="text-title leading-tight font-semibold tracking-tight">
-            {!live
-              ? `Superseded — release #${liveRelease?.number ?? "—"} is live now`
-              : !stopped
-                ? "Your release is ready"
-                : startedSince
-                  ? `Started again since — release #${release?.number ?? "—"} is running`
-                  : "Your release is stopped"}
+          {!live
+            ? `Superseded — release #${liveRelease?.number ?? "—"} is live now`
+            : !stopped
+              ? "Your release is ready"
+              : startedSince
+                ? `Started again since — release #${release?.number ?? "—"} is running`
+                : "Your release is stopped"}
+        </p>
+        {live && stopped && !startedSince && (
+          <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {release && <span className="numeric">Release #{release.number}</span>}
+            {stoppedAt && <span>stopped {relativeTime(stoppedAt)}</span>}
+            <span>visitors get an error until it is started</span>
           </p>
-          {live && stopped && !startedSince && (
-            <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              {release && <span className="numeric">Release #{release.number}</span>}
-              {stoppedAt && <span>stopped {relativeTime(stoppedAt)}</span>}
-              <span>visitors get an error until it is started</span>
-            </p>
-          )}
-          {serving && (
-            <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              {url ? (
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-foreground focus-ring hover:text-foreground hover:underline"
-                >
-                  {url.startsWith("https:") ? (
-                    <LockClosed aria-hidden className="size-3.5 shrink-0 text-success" />
-                  ) : (
-                    <Globe aria-hidden className="size-3.5 shrink-0" />
-                  )}
-                  <span className="truncate">{url}</span>
-                </a>
-              ) : (
-                <span className="font-mono">Private service on your server</span>
-              )}
-              {release && <span className="numeric">Release #{release.number}</span>}
-              {release?.activatedAt && <span>live since {relativeTime(release.activatedAt)}</span>}
-            </p>
-          )}
-          {serving && ungated && (
-            <p className="text-xs text-warning">
-              Went live without a readiness check: nothing verified it before the cutover.{" "}
-              <Link
-                href={`/deploy/${projectId}/settings/runtime#health-checks`}
-                className="rounded-sm underline underline-offset-2 focus-ring"
+        )}
+        {serving && (
+          <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {url ? (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-foreground focus-ring hover:text-foreground hover:underline"
               >
-                Add one
-              </Link>
-            </p>
-          )}
-        </div>
+                {url.startsWith("https:") ? (
+                  <LockClosed aria-hidden className="size-3.5 shrink-0 text-success" />
+                ) : (
+                  <Globe aria-hidden className="size-3.5 shrink-0" />
+                )}
+                <span className="truncate">{url}</span>
+              </a>
+            ) : (
+              <span className="font-mono">Private service on your server</span>
+            )}
+            {release && <span className="numeric">Release #{release.number}</span>}
+            {release?.activatedAt && <span>live since {relativeTime(release.activatedAt)}</span>}
+          </p>
+        )}
+        {serving && ungated && (
+          <p className="text-xs text-warning">
+            Went live without a readiness check: nothing verified it before the cutover.{" "}
+            <TextLink href={`/deploy/${projectId}/settings/runtime#health-checks`}>
+              Add one
+            </TextLink>
+          </p>
+        )}
       </div>
       {!live && (
         <Button variant="outline" size="sm" asChild className="max-sm:w-full">

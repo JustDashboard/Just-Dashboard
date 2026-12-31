@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Fact } from "@/components/fact-line"
 import { useConfirm } from "@/components/confirm-dialog"
 import { SaveBarProvider } from "@/components/settings/save-bar"
@@ -339,10 +340,7 @@ function RuleSettings({
           <Notice tone="warning" title="The server said">
             {notice}{" "}
             {user.self && (
-              <Link
-                href={`${href("settings")}#connection`}
-                className="rounded-sm underline focus-ring"
-              >
+              <Link href={`${href("settings")}#connection`} className={INLINE_LINK}>
                 Open Settings
               </Link>
             )}

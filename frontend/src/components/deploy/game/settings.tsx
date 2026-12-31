@@ -19,13 +19,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useProject } from "@/components/deploy/project-context"
 import { EmptyStep, ProjectEmpty } from "@/components/deploy/project-empty"
@@ -341,17 +335,15 @@ function PropertyFields({
               value={value}
               disabled={disabled}
               onValueChange={(next) => onChange(property.key, next)}
+              id={id}
+              className="w-full"
+              placeholder="Choose"
             >
-              <SelectTrigger id={id} className="w-full">
-                <SelectValue placeholder="Choose" />
-              </SelectTrigger>
-              <SelectContent>
-                {choices.map((choice) => (
-                  <SelectItem key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {choices.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  {choice.label}
+                </SelectItem>
+              ))}
             </Select>
           )
         ) : property.kind === "number" &&

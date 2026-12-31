@@ -1,27 +1,14 @@
 import { bytes, compactCount } from "@/lib/format"
-import type { ChartUnit, ChartView } from "@/components/database/home/charts"
+import { CHART_UNITS, type ChartUnit, type ChartView } from "@/components/database/home/charts"
 import { perSecond } from "@/components/database/home/readings"
 import { chartRows, gauge, type Sample } from "@/components/database/home/samples"
 
-/**
- * A view of a database's activity as one line of words: what its first
- * measurement reads now, said as a sentence, the others after it, and the
- * first one's run over the window for the line's end.
- *
- * The home drew every view as a full chart, the same four Performance draws
- * from the same component. A front page reads its measures as a project's
- * Overview does — "12 open of 100", "10 transactions a second" — and leaves
- * the plots to the page that is about them.
- */
+/** The newest reading and one line of context. Performance has the plots. */
 export type LineReading = {
   /** The first measurement's newest reading in words; `undefined` before there is one. */
   words: string | undefined
-  /** The view's other measurements that have a reading, in fewer words. */
+  /** Other measurements take priority over a range summary on the same line. */
   rest: string | undefined
-  /** The first measurement over the window, oldest first. */
-  values: number[]
-  /** The scale the run is drawn on, for a unit that has one. */
-  max: number | undefined
 }
 
 /** A reading in words: the figure in its unit, then what it counts. */
@@ -41,7 +28,7 @@ export function said(unit: ChartUnit, value: number, label: string, whole = true
   }
 }
 
-/** The newest value a line has in the rows, and every value it has, in order. */
+/** Recorded values in order, skipping gaps. */
 function run(rows: readonly Record<string, number>[], key: string) {
   const values: number[] = []
   for (const row of rows) {
@@ -67,13 +54,13 @@ export function lineReading(view: ChartView, samples: readonly Sample[]): LineRe
       return value === undefined ? [] : [said(view.unit, value, line.label, false)]
     })
     .join(" · ")
-  return {
-    words,
-    rest: rest || undefined,
-    values,
-    // The bar's scale is the view's ceiling where it has one — the most
-    // sessions or connections the server takes — as it is a hundred for a
-    // percentage, so a line near its limit reads as near it.
-    max: view.unit === "percent" ? 100 : ceiling && ceiling > 0 ? ceiling : undefined,
-  }
+  if (rest || newest === undefined || values.length < 2) return { words, rest: rest || undefined }
+
+  // A dip in cache hits matters more than a peak. Skip a repeat of the current figure.
+  const dip = view.unit === "percent"
+  const extreme = values.reduce((a, b) => (dip ? Math.min(a, b) : Math.max(a, b)))
+  const format = CHART_UNITS[view.unit].format ?? ((value: number) => `${value.toFixed(1)}%`)
+  const reading = format(extreme)
+  const hint = `${dip ? "low" : "peak"} ${reading}`
+  return { words, rest: reading === format(newest) ? undefined : hint }
 }

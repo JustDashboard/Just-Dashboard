@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { ArrowLeftRight, Gauge, Pause } from "@/components/icons"
 import { ApiError, refusedIndex } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -24,13 +24,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
   DEFAULT_REQUEST_BODY_LIMIT,
@@ -428,6 +422,21 @@ function statuses(...items: React.ReactNode[]) {
   return <span className="flex flex-wrap items-center gap-x-3 gap-y-1">{shown}</span>
 }
 
+function replicaOptions(refused: boolean) {
+  return Array.from({ length: MAX_REPLICAS }, (_, index) => ({
+    value: String(index + 1),
+    label: String(index + 1),
+    mono: true,
+    // One is always on offer: it is the way out of a refusal.
+    disabled: index > 0 && refused,
+  }))
+}
+
+/** A disabled card has no button to announce which strategy is selected. */
+function unavailableStrategy(selected: boolean) {
+  return selected ? "Current strategy, unavailable." : "Unavailable for this plan."
+}
+
 /**
  * The Runtime form: its section heads — the image and command, where it
  * listens, what it may use, how releases replace each other, what a release
@@ -490,6 +499,7 @@ function RuntimeForm({
       ? undefined
       : "a canary shares the public route's requests, and this plan has no domain")
   const failsNext = (blueGreen && Boolean(refusal)) || (canary && Boolean(canaryRefusal))
+  const canaryReady = canary && !failsNext
   const terms = runtime.canary ?? DEFAULT_CANARY_TERMS
   const replicas = effectiveReplicas(runtime)
   const replicasRefused = replicaRefusal(runtime, method)
@@ -807,29 +817,23 @@ function RuntimeForm({
                     value={bind}
                     disabled={!canEdit}
                     onValueChange={(bindAddress) => patch({ bindAddress })}
+                    id="runtime-bind"
+                    className="w-full"
                   >
-                    <SelectTrigger id="runtime-bind" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {BIND_ADDRESSES.map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    {BIND_ADDRESSES.map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               </FieldRow>
               {exposed && (
                 <FormNote tone="warning" className="animate-rise">
                   Open on every interface — reachable without the proxy. Close it at the{" "}
-                  <Link
-                    href="/network/firewall"
-                    className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-                  >
+                  <TextLink href="/network/firewall" className="hover:text-foreground">
                     firewall
-                  </Link>{" "}
+                  </TextLink>{" "}
                   if only the route should answer.
                 </FormNote>
               )}
@@ -900,9 +904,7 @@ function RuntimeForm({
         </FieldRow>
       </SettingSection>
 
-      {/* A state line only for replicas past one, the answer that is not the
-          expected one: it used to say the restart policy back ("restarts
-          unless stopped") over the select that already says it. */}
+      {/* A blocked strategy must not promise a cutover alongside its refusal. */}
       <SettingSection
         id="releases"
         title="Releases"
@@ -912,7 +914,7 @@ function RuntimeForm({
               key="fails"
               tone="warning"
               label="Will fail on the next deployment"
-              className="animate-rise"
+              className="animate-rise whitespace-normal"
             />
           ),
           settingStatus({
@@ -921,13 +923,14 @@ function RuntimeForm({
           }),
         )}
         state={
-          canary || replicas > 1 ? (
+          canaryReady || replicas > 1 ? (
             <span
               key={`${canary}-${terms.percent}-${terms.durationSeconds}-${replicas}`}
               className="numeric block animate-rise"
             >
               {[
-                canary && `Canary on ${terms.percent}% for ${windowWords(terms.durationSeconds)}`,
+                canaryReady &&
+                  `Canary on ${terms.percent}% for ${windowWords(terms.durationSeconds)}`,
                 replicas > 1 && `${replicas} replicas of each release`,
               ]
                 .filter(Boolean)
@@ -943,13 +946,9 @@ function RuntimeForm({
               title="Blue / green"
               mark={ArrowLeftRight}
               description={
-                <>
-                  {/* An option that cannot be taken carries no control, so
-                      nothing else would tell a screen reader it is the one
-                      saved. */}
-                  {failsNext && <span className="sr-only">Current strategy, unavailable. </span>}
-                  Beside the live one until its checks pass — no downtime.
-                </>
+                refusal
+                  ? unavailableStrategy(blueGreen)
+                  : "Beside the live one until its checks pass — no downtime."
               }
               selected={blueGreen}
               disabled={!canEdit || Boolean(refusal)}
@@ -961,12 +960,9 @@ function RuntimeForm({
               mark={Gauge}
               index={1}
               description={
-                <>
-                  {canary && failsNext && (
-                    <span className="sr-only">Current strategy, unavailable. </span>
-                  )}
-                  A share of the requests first, removed if it does worse.
-                </>
+                canaryRefusal
+                  ? unavailableStrategy(canary)
+                  : "A share of the requests first, removed if it does worse."
               }
               selected={canary}
               disabled={!canEdit || Boolean(canaryRefusal)}
@@ -997,11 +993,13 @@ function RuntimeForm({
             </FormNote>
           )}
         </Field>
-        <StrategySentence
-          strategy={canary ? "canary" : blueGreen ? "blue_green" : "stop_first"}
-          share={terms.percent}
-          window={windowWords(terms.durationSeconds)}
-        />
+        {!failsNext && (
+          <StrategySentence
+            strategy={canary ? "canary" : blueGreen ? "blue_green" : "stop_first"}
+            share={terms.percent}
+            window={windowWords(terms.durationSeconds)}
+          />
+        )}
         {canary && (
           <div className="animate-rise space-y-4">
             <FieldRow columns={2}>
@@ -1082,14 +1080,9 @@ function RuntimeForm({
           <Segments
             id="runtime-replicas"
             label="Replicas"
+            scrollable
             value={String(replicas)}
-            options={Array.from({ length: MAX_REPLICAS }, (_, index) => ({
-              value: String(index + 1),
-              label: String(index + 1),
-              mono: true,
-              // One is always on offer: it is the way out of a refusal.
-              disabled: index > 0 && Boolean(replicasRefused),
-            }))}
+            options={replicaOptions(Boolean(replicasRefused))}
             disabled={!canEdit}
             onChange={(value) => draft.set((prev) => withReplicas(prev, Number(value)))}
           />
@@ -1104,7 +1097,7 @@ function RuntimeForm({
               <span className="numeric">
                 {replicas} × {memory} MB = {replicas * memory} MB for the release
               </span>
-              {blueGreen && ", twice that while a cutover runs both releases"}.
+              {blueGreen && !failsNext && ", twice that while a cutover runs both releases"}.
             </FormNote>
           )}
         </Field>
@@ -1118,18 +1111,15 @@ function RuntimeForm({
             value={runtime.restartPolicy ?? "unless-stopped"}
             disabled={!canEdit}
             onValueChange={(restartPolicy: DeploymentRestartPolicy) => patch({ restartPolicy })}
+            id="runtime-restart"
+            className="w-full sm:w-72"
           >
-            <SelectTrigger id="runtime-restart" className="w-full sm:w-72">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unless-stopped" hint="default">
-                Unless stopped
-              </SelectItem>
-              <SelectItem value="always">Always</SelectItem>
-              <SelectItem value="on-failure">On failure</SelectItem>
-              <SelectItem value="no">Never</SelectItem>
-            </SelectContent>
+            <SelectItem value="unless-stopped" hint="default">
+              Unless stopped
+            </SelectItem>
+            <SelectItem value="always">Always</SelectItem>
+            <SelectItem value="on-failure">On failure</SelectItem>
+            <SelectItem value="no">Never</SelectItem>
           </Select>
         </Field>
       </SettingSection>
@@ -1209,6 +1199,7 @@ function RuntimeForm({
           <Segments
             id="runtime-stop-signal"
             label="Stop signal"
+            scrollable
             value={runtime.stopSignal || DEFAULT_STOP_SIGNAL}
             options={STOP_SIGNALS.map((signal) => ({ value: signal, label: signal, mono: true }))}
             disabled={!canEdit}
@@ -1519,6 +1510,7 @@ function RuntimeForm({
             <Segments
               id="runtime-gpus"
               label="GPUs"
+              scrollable
               value={flags.gpuMode}
               options={GPU_MODES}
               disabled={!canEdit}
@@ -1627,12 +1619,9 @@ function ListenLine({
           {domains.length > 1 && <span className="font-sans"> and {domains.length - 1} more</span>}
         </span>
       ) : (
-        <Link
-          href={`/deploy/${projectId}/settings/domains`}
-          className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-        >
+        <TextLink href={`/deploy/${projectId}/settings/domains`} className="hover:text-foreground">
           No domain
-        </Link>
+        </TextLink>
       )}
       {" · "}
       <span key={hostKind} className="inline-block animate-rise">

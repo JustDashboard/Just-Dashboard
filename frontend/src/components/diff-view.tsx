@@ -111,13 +111,15 @@ export function DiffView({
             className={cn(
               "grid w-max min-w-full",
               selection
-                ? "grid-cols-[1.75rem_var(--jd-gutter)_var(--jd-gutter)_1fr]"
+                ? "grid-cols-[var(--jd-selection)_var(--jd-gutter)_var(--jd-gutter)_1fr] [--jd-selection:1.75rem] pointer-coarse:[--jd-selection:var(--control-regular)] pointer-coarse:*:content-center"
                 : "grid-cols-[var(--jd-gutter)_var(--jd-gutter)_1fr]",
             )}
             style={{ background: ROW_TINT[row.kind] }}
           >
             {selection && (
-              <span className="sticky left-0 z-raised flex items-center justify-center bg-card">
+              // Only rows with a checkbox need space for its full press box.
+              // Otherwise the next checkbox takes taps meant for this line.
+              <span className="sticky left-0 z-raised flex items-center justify-center bg-card pointer-coarse:has-[button]:min-h-11">
                 {row.kind === "hunk" && hunkLines(i).length > 0 ? (
                   <Checkbox
                     aria-label={`Select chunk at ${row.text}`}
@@ -225,8 +227,8 @@ function Gutter({
         background: GUTTER_GROUND[kind],
         left: selection
           ? second
-            ? "calc(1.75rem + var(--jd-gutter))"
-            : "1.75rem"
+            ? "calc(var(--jd-selection) + var(--jd-gutter))"
+            : "var(--jd-selection)"
           : second
             ? "var(--jd-gutter)"
             : 0,

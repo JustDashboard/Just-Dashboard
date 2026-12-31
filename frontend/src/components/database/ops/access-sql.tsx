@@ -1,8 +1,9 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useConfirm } from "@/components/confirm-dialog"
 import { read } from "@/components/database/home/read"
-import { ProtectedTag, SectionFrame } from "@/components/database/kit"
+import { EngineMark, ProtectedTag, SectionFrame } from "@/components/database/kit"
 import { dropAccountRequest } from "@/components/database/ops/access-drop"
 import { useAccessFilterFrom } from "@/components/database/ops/access-filter"
 import {
@@ -183,22 +184,28 @@ export function SqlAccess() {
             <>
               <Stale poll={roles} />
               {readOnly && <ProtectedTag />}
-              <SearchInput
-                aria-label="Filter the accounts"
-                placeholder="Filter by name"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                containerClassName="w-40 sm:w-52"
-              />
-              {mayEdit && data?.supported && (
-                <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+              {mayEdit && (roles.loading || data?.supported) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data?.supported}
+                  onClick={() => setCreating(true)}
+                >
                   <UserPlus />
                   New account
                 </Button>
               )}
             </>
           }
-        />
+        >
+          <SearchInput
+            aria-label="Filter the accounts"
+            placeholder="Filter by name"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            containerClassName="max-sm:order-last sm:ml-auto sm:w-52"
+          />
+        </PanelHeader>
         {/* The space is the box's: the strip's own padding is the room its
             chips' press boxes take under a finger (`ChipStrip`). */}
         <div className="py-2">
@@ -235,6 +242,7 @@ export function SqlAccess() {
             </Notice>
           ) : list.length === 0 ? (
             <EmptyState
+              mark={<EngineMark engine={engine} />}
               title="The server lists no account"
               description="An account is what an application signs in with. Make one, and give it the database it needs."
               action={
@@ -251,7 +259,7 @@ export function SqlAccess() {
               No account matches.{" "}
               <button
                 type="button"
-                className="rounded-sm underline focus-ring"
+                className={INLINE_LINK}
                 onClick={() => {
                   setSearch("")
                   select({ show: null })
@@ -311,7 +319,7 @@ export function SqlAccess() {
                     >
                       {!beside && (
                         <TagsUnder>
-                          {words}
+                          {/* Keep sessions visible even when the role has more tags than fit. */}
                           <QuietWord>
                             <span className="numeric">
                               {role.connections > 0
@@ -319,6 +327,7 @@ export function SqlAccess() {
                                 : "no session"}
                             </span>
                           </QuietWord>
+                          {words}
                         </TagsUnder>
                       )}
                     </ChoiceRow>

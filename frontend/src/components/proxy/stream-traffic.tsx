@@ -28,7 +28,6 @@ import { RankList, RankSkeleton, SplitBar, type RankItem } from "@/components/ra
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChartPanel } from "@/components/chart-panel"
 import type { ChartRowLike, Series } from "@/components/metrics/metric-chart"
-import { TileTrend } from "@/components/sparkline"
 import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
@@ -52,9 +51,6 @@ import { lengthWords, sessionsWords, streamHref } from "@/components/proxy/strea
  * hammering it. The busiest addresses carry a Deny (or an Allow, for one
  * the list turns away) that saves the stream with that rule first.
  *
- * It was a sheet over the list with two rows of four tiles and the session
- * lengths headed p50/p90/p99. The figures are reading lines now, each with its
- * window's shape at its end, and the lengths are said in words.
  */
 
 /** Module constant: ChartPanel is memoised on its props. */
@@ -142,7 +138,7 @@ function outcomeHue(code: string) {
 /**
  * The window as lines — sessions, turned away, not forwarded, what crossed,
  * how long sessions lasted in words and who connected — each one height
- * whether its reading has landed or not, with the window's shape at its end;
+ * while waiting for the window to load,
  * then what nginx does with the stream and the file it reads it from.
  */
 export function StreamReadings({
@@ -161,15 +157,10 @@ export function StreamReadings({
 }) {
   const words = WINDOWS.find((w) => w.value === span)?.words ?? ""
   const waiting = <NoReading>{error ? "Could not read the log" : "Reading the log…"}</NoReading>
-  const series = (key: "sessions" | "denied" | "failed") =>
-    traffic?.buckets.map((b) => b[key]) ?? []
   const share = (n: number) =>
     traffic && traffic.sessions > 0 ? `${sharePercent(n / traffic.sessions)} of sessions` : words
   const length = traffic && traffic.sessions > 0 ? lengthWords(traffic.duration) : undefined
   return (
-    // Two columns from `xl`, as every other page's readings, so each line's
-    // mark sits beside its words: one column beside the rail pinned the
-    // sparklines 400px from what they draw.
     <ReadingLines aria-label={`What ${name} carried`}>
       <ReadingLine
         mark={
@@ -179,11 +170,6 @@ export function StreamReadings({
         }
         name="Sessions"
         hint={traffic ? words : undefined}
-        trend={
-          traffic && (
-            <TileTrend values={series("sessions")} label={`Sessions ${words}`} color={HUE.cpu} />
-          )
-        }
       >
         {traffic ? sessionsWords(traffic) : waiting}
       </ReadingLine>
@@ -199,11 +185,6 @@ export function StreamReadings({
         }
         name="Turned away"
         hint={traffic ? `by the access list · ${share(traffic.denied)}` : undefined}
-        trend={
-          traffic && (
-            <TileTrend values={series("denied")} label={`Denied ${words}`} color={HUE.load} />
-          )
-        }
       >
         {traffic
           ? traffic.denied > 0
@@ -223,15 +204,6 @@ export function StreamReadings({
         }
         name="Not forwarded"
         hint={traffic ? (traffic.failed > 0 ? "no server accepted, or a limit" : words) : undefined}
-        trend={
-          traffic && (
-            <TileTrend
-              values={series("failed")}
-              label={`Not forwarded ${words}`}
-              color={HUE.load}
-            />
-          )
-        }
       >
         {traffic
           ? traffic.failed > 0
@@ -250,15 +222,6 @@ export function StreamReadings({
           traffic
             ? `${words} · ${bytes(traffic.bytesIn)} in · ${bytes(traffic.bytesOut)} out`
             : undefined
-        }
-        trend={
-          traffic && (
-            <TileTrend
-              values={traffic.buckets.map((b) => b.bytes)}
-              label={`Bytes ${words}`}
-              color={HUE.net}
-            />
-          )
         }
       >
         {traffic ? bytes(traffic.bytesIn + traffic.bytesOut) : waiting}
@@ -372,7 +335,7 @@ export function StreamTimeline({ traffic }: { traffic: StreamTraffic | undefined
         <PanelHeader title="How sessions ended" />
         <PanelBody flush>
           {!traffic ? (
-            <RankSkeleton rows={3} className="mt-2" />
+            <RankSkeleton rows={3} className="mt-2" pressable={false} />
           ) : statuses.length === 0 ? (
             <EmptyNote className="py-6">No session ended in this window.</EmptyNote>
           ) : (
@@ -477,26 +440,14 @@ export function StreamClients({
   }))
 
   return (
-    <Panel plain>
-      <PanelHeader
-        title="Busiest clients"
-        actions={
-          traffic && (
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(traffic.clients.length, "address", "addresses")}
-            </span>
-          )
-        }
-      />
-      <PanelBody flush className="pt-1">
-        {traffic ? (
-          <RankList items={items} emptyLabel="No client connected in this window." />
-        ) : (
-          <RankSkeleton rows={4} className="mt-2" />
-        )}
-      </PanelBody>
+    <>
+      {traffic ? (
+        <RankList items={items} emptyLabel="No client connected in this window." />
+      ) : (
+        <RankSkeleton rows={4} className="mt-2" pressable={editable} />
+      )}
       {dialog}
-    </Panel>
+    </>
   )
 }
 

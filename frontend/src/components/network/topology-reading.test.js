@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test"
 import {
   ageWords,
-  flowNeighbours,
   identityVerdict,
+  linkRates,
   newestPoint,
-  nodeFlows,
   observationAge,
   windowBreakdown,
 } from "./topology-reading"
@@ -26,17 +25,15 @@ test("the live ring's age turns stale past three intervals", () => {
   expect(ageWords(7300)).toBe("2 h")
 })
 
-test("flow edges light the nodes each one trades with, both ways", () => {
-  const edges = [
-    { from: "docker:web", to: "internet", flows: 3 },
-    { from: "link:tailscale0", to: "host", flows: 2 },
-    { from: "internet", to: "docker:web", flows: 1 },
-  ]
-  const n = flowNeighbours(edges)
-  expect([...n.get("internet")]).toEqual(["docker:web"])
-  expect([...n.get("host")]).toEqual(["link:tailscale0"])
-  expect(nodeFlows(edges, "docker:web")).toBe(4)
-  expect(nodeFlows(edges, "link:wg0")).toBe(0)
+test("topology totals each direction across uplinks and distinguishes idle from missing", () => {
+  expect(linkRates([])).toBeUndefined()
+  expect(linkRates([{ rxRate: 0, txRate: 0 }])).toBe("↓ 0 B/s ↑ 0 B/s")
+  expect(
+    linkRates([
+      { rxRate: 512, txRate: 100 },
+      { rxRate: 512, txRate: 10 },
+    ]),
+  ).toBe("↓ 1.0 KB/s ↑ 110 B/s")
 })
 
 test("a chart window drills into the devices that carried it, busiest first", () => {

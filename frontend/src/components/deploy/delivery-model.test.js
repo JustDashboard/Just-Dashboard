@@ -56,19 +56,13 @@ describe("deliveryFacts", () => {
   const within = (figure) => `19 in 20 inside ${figure}`
   const words = (facts) => facts.map((fact) => `${fact.figure} ${fact.words}`.trim())
 
-  test("a clean window has a rate, a frequency and a time, and no recovery", () => {
+  test("a clean window adds frequency and time without repeating the lead's success count", () => {
     const facts = deliveryFacts(data(), format, within)
-    expect(words(facts)).toEqual([
-      "100% succeeded",
-      "3.3 a week",
-      "131s usually, 19 in 20 inside 181s",
-    ])
-    expect(facts[0].basis).toBe("14 of 14 decided releases")
-    expect(facts[0].tone).toBeUndefined()
-    expect(facts[1].basis).toBe("14 successful over 30 days")
+    expect(words(facts)).toEqual(["3.3 a week", "131s usually, 19 in 20 inside 181s"])
+    expect(facts[0].basis).toBe("14 successful over 30 days")
   })
 
-  test("failures add how recovery went, and a streak colours the rate", () => {
+  test("failures add recovery, with no second success figure", () => {
     const facts = deliveryFacts(
       data({
         succeeded: 9,
@@ -81,8 +75,7 @@ describe("deliveryFacts", () => {
       format,
       within,
     )
-    expect(words(facts).at(0)).toBe("75% succeeded")
-    expect(facts[0].tone).toBe("warning")
+    expect(facts.map((fact) => fact.key)).toEqual(["frequency", "duration", "recovery"])
     expect(words(facts).at(-1)).toBe("5400s to recover")
     expect(facts.at(-1).basis).toBe("Mean over 2 recovered failures")
   })
@@ -94,7 +87,6 @@ describe("deliveryFacts", () => {
       within,
     )
     expect(words(facts)).toEqual([
-      "0% succeeded",
       "no release succeeded in this window",
       "no failure followed by a success yet",
     ])

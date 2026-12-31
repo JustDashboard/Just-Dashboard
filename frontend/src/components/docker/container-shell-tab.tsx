@@ -5,9 +5,9 @@ import { Box } from "@/components/icons"
 import type { ContainerDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ProductGlyph, containerProduct, hasProductLogo } from "@/components/product-logo"
+import { Segments } from "@/components/segments"
 import { XtermPane, type XtermActions } from "@/components/xterm-pane"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { execQuery, runsAsRoot } from "@/components/deploy/console-session"
 
@@ -108,28 +108,17 @@ export function ContainerShellTab({
               {detail.workingDir || "/"}
             </span>
             {!imageRoot && (
-              <ToggleGroup
-                type="single"
-                size="sm"
-                variant="outline"
-                aria-label="Run as"
+              <Segments
+                label="Run as"
+                size="inline"
                 className="mr-1 ml-auto shrink-0"
                 value={asRoot ? "root" : "default"}
-                onValueChange={(value) => value && setAsRoot(value === "root")}
-              >
-                <ToggleGroupItem
-                  value="default"
-                  className="h-5 px-2 font-mono text-hint pointer-coarse:h-5"
-                >
-                  {imageUser.split(":")[0]}
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  value="root"
-                  className="h-5 px-2 font-mono text-hint pointer-coarse:h-5"
-                >
-                  root
-                </ToggleGroupItem>
-              </ToggleGroup>
+                onChange={(value) => setAsRoot(value === "root")}
+                options={[
+                  { value: "default", label: imageUser.split(":")[0], mono: true },
+                  { value: "root", label: "root", mono: true },
+                ]}
+              />
             )}
           </>
         }

@@ -5,13 +5,7 @@ import { createContext, useContext } from "react"
 import type { Container, Listener } from "@/lib/types"
 import { Field as FormField, FormSection } from "@/components/form"
 import { ListField as SharedListField } from "@/components/list-field"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { SettingSection } from "@/components/settings/setting-card"
 import type { UpstreamOption } from "@/components/proxy/upstream-options"
 
@@ -107,15 +101,12 @@ export function OnOffField({
       <Select
         value={value ?? "site"}
         onValueChange={(v) => onChange(v === "on" || v === "off" ? v : undefined)}
+        id={id}
+        className="w-full"
       >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="site">The site&apos;s</SelectItem>
-          <SelectItem value="on">On</SelectItem>
-          <SelectItem value="off">Off</SelectItem>
-        </SelectContent>
+        <SelectItem value="site">The site&apos;s</SelectItem>
+        <SelectItem value="on">On</SelectItem>
+        <SelectItem value="off">Off</SelectItem>
       </Select>
     </Field>
   )

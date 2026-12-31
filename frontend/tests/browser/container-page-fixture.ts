@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 import { mockHost } from "./host-fixture"
 import { PG_LINES } from "./logs-lens-fixture"
@@ -799,7 +800,7 @@ const runs = (state: string) => ["running", "paused", "restarting"].includes(sta
 /**
  * Everything one container's page reads, over the Metrics page's mocked host
  * for the shell. `frames` is how many live frames each socket sends, one a
- * second; a screenshot wants a few so the trends have a shape.
+ * second. The Usage charts need several frames to show a change.
  */
 export async function mockContainerPage(
   page: Page,
@@ -939,25 +940,10 @@ export async function mockContainerPage(
         compose: `services:\n  ${spec.name}:\n    image: ${spec.image}\n    restart: always\n`,
       })
     }
-    if (path === "/dashboard/update") return json(route, { current: "0.7.1", latest: "0.7.1" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.7.1"))
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "28.4.0" })
     if (path === "/docker/health") return json(route, diagnosis)
     if (path === "/docker/containers/") return json(route, inventory)
-    if (path === "/docker/containers/stats/history") {
-      return json(
-        route,
-        inventory.map((one) => {
-          const points = historyOf(one.id, url).points.slice(-40)
-          return {
-            name: one.name,
-            cpu: points.map((p) => p.cpu ?? 0),
-            mem: points.map((p) => p.mem),
-            cpuPeak: Math.max(...points.map((p) => p.cpuPeak ?? 0)),
-            memPeak: Math.max(...points.map((p) => p.memPeak)),
-          }
-        }),
-      )
-    }
     if (path === "/docker/events") {
       const id = url.searchParams.get("container") ?? ""
       return json(route, {

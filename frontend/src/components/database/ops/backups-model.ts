@@ -158,7 +158,7 @@ export function summaryWords(
  * dumps apart — is always drawn, and the start gives way.
  */
 export function nameParts(name: string, keep = 12): { head: string; tail: string } {
-  if (name.length <= keep + 8) return { head: name, tail: "" }
+  if (name.length <= keep) return { head: name, tail: "" }
   return { head: name.slice(0, -keep), tail: name.slice(-keep) }
 }
 

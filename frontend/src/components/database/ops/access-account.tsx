@@ -203,7 +203,8 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
       logo={mark}
       title={title}
       state={
-        <>
+        // The phone keeps one line of facts. A long role list can pan within it.
+        <span className="scroll-affordance flex min-w-0 snap-x snap-mandatory [scrollbar-width:none] items-center gap-[inherit] overflow-x-auto overscroll-x-contain [--panel-ground:var(--background)] *:snap-start sm:contents">
           <Status
             tone={connections > 0 ? "running" : signsIn(data) ? "unknown" : "stopped"}
             live={connections > 0}
@@ -215,7 +216,7 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
             </Tag>
           ))}
           {readOnly && <ProtectedTag />}
-        </>
+        </span>
       }
       facts={
         <AccountFacts>

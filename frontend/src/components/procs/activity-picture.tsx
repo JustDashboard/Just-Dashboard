@@ -2,6 +2,7 @@
 
 import { useMemo } from "react"
 import type { ChartConfig } from "@/components/ui/chart"
+import { ChipStrip } from "@/components/chips"
 import { MetricChart, type Series } from "@/components/metrics/metric-chart"
 import { MomentInspector } from "@/components/metrics/moment-inspector"
 import { RangePicker } from "@/components/metrics/range-picker"
@@ -171,6 +172,7 @@ export function ActivityPicture({
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <Segments
           label="Resource"
+          scrollable
           value={choice}
           onChange={onChoice}
           options={[
@@ -197,7 +199,7 @@ export function ActivityPicture({
             </span>
           )
         )}
-        <span className="ml-auto">
+        <span className="ml-auto max-w-full min-w-0">
           {recording ? (
             <RangePicker controls={rangeControls(range, onRange)} ranges={ACTIVITY_RANGES} />
           ) : (
@@ -207,19 +209,23 @@ export function ActivityPicture({
           )}
         </span>
       </div>
-      <MetricChart
-        rows={stack.rows}
-        series={chartSeries}
-        config={config}
-        height={180}
-        stacked
-        stackStyle="edge"
-        showPeaks={false}
-        format={spec.format}
-        axisFormat={spec.axisFormat}
-        domain={capacity && peak <= capacity.value ? [0, capacity.value] : [0, "auto"]}
-        thresholds={capacity ? [{ value: capacity.value, label: capacity.label }] : undefined}
-      />
+      {/* Reserve the plot before hydration. On a phone the first PID and
+          its filters share the screen with the plot. */}
+      <div className="flex h-28 min-w-0 flex-col sm:h-45">
+        <MetricChart
+          rows={stack.rows}
+          series={chartSeries}
+          config={config}
+          height={0}
+          stacked
+          stackStyle="edge"
+          showPeaks={false}
+          format={spec.format}
+          axisFormat={spec.axisFormat}
+          domain={capacity && peak <= capacity.value ? [0, capacity.value] : [0, "auto"]}
+          thresholds={capacity ? [{ value: capacity.value, label: capacity.label }] : undefined}
+        />
+      </div>
       <WorkloadKey
         layers={stack.layers}
         spec={spec}
@@ -263,8 +269,8 @@ export function ActivityPicture({
 /**
  * The key: each layer by name, its colour as a dot and its mean over the
  * window. A press narrows the table to that workload and a second press lets
- * it go; the rest is not one workload and opens nothing. One line, wrapping
- * on a phone, held while it has nothing to say yet.
+ * it go. On a phone it shares the filters' one scrolling line, so more
+ * workloads never push the process list down.
  */
 function WorkloadKey({
   layers,
@@ -280,10 +286,12 @@ function WorkloadKey({
   note?: React.ReactNode
 }) {
   if (note) {
-    return <p className="flex min-h-6 items-center text-hint text-muted-foreground">{note}</p>
+    return (
+      <p className="flex min-h-7 items-center text-hint text-muted-foreground sm:min-h-6">{note}</p>
+    )
   }
   return (
-    <ul aria-label="Workloads on the chart" className="flex min-h-6 flex-wrap gap-x-1 gap-y-1">
+    <ChipStrip role="list" aria-label="Workloads on the chart" className="min-h-7 sm:min-h-6">
       {layers.map((layer) => {
         const name = layer.other ? layer.name : workloadName(layer)
         const body = (
@@ -301,9 +309,9 @@ function WorkloadKey({
         )
         const pressed = selected === layer.key
         return (
-          <li key={layer.id} className="min-w-0">
+          <div key={layer.id} role="listitem" className="shrink-0">
             {layer.other ? (
-              <span className="flex h-6 items-center gap-1.5 px-2 text-hint text-muted-foreground">
+              <span className="flex h-7 items-center gap-1.5 px-2 text-hint text-muted-foreground sm:h-6">
                 {body}
               </span>
             ) : (
@@ -313,17 +321,17 @@ function WorkloadKey({
                 title={pressed ? "Show every workload" : `Only ${name}'s processes`}
                 onClick={() => onSelect(pressed ? "" : layer.key)}
                 className={cn(
-                  "flex h-6 max-w-56 min-w-0 items-center gap-1.5 rounded-md px-2 text-hint focus-ring transition-colors",
+                  "hit-area flex h-7 max-w-56 min-w-0 items-center gap-1.5 rounded-md px-2 text-hint focus-ring transition-colors sm:h-6",
                   pressed ? "bg-accent text-foreground" : "hover:bg-row-hover",
                 )}
               >
                 {body}
               </button>
             )}
-          </li>
+          </div>
         )
       })}
-    </ul>
+    </ChipStrip>
   )
 }
 

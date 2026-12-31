@@ -6,7 +6,7 @@ import { POSTGRES_RUNS } from "./processes-logs-fixture"
 /**
  * `/logs` with everything the service pages have, in one place: a source's
  * own page views — a container's Events, a unit's Runs, a saved database's
- * Queries, a site's Requests — in the same strip as Live, History and
+ * Queries, a site's Requests — in the same strip as Stream, History and
  * Insights, and the Requests group of deployment and site request records
  * in the rail, read in the workbench's own column. Each view's own rules are
  * the service pages' specs; this checks that `/logs` offers them, asks the
@@ -360,19 +360,19 @@ test("/logs offers a container's Events and, for a saved database's server, its 
   expect(mocks.asked.some((url) => url.pathname.endsWith("/databases/1/querylog"))).toBe(true)
   await expect(page).toHaveURL(/[?&]mode=queries/)
 
-  // A view is a place in the address like Live and History are.
+  // A view is a place in the address like Stream and History are.
   await page.reload()
   await expect(strip(page).getByRole("button", { name: "Queries", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
 
-  // A source with no such view reads as Live rather than as an empty pane.
+  // A source with no such view opens on its stream.
   await page
     .locator('[aria-label="Log sources"]')
     .getByRole("button", { name: /^syslog/ })
     .click()
-  await expect(strip(page).getByRole("button", { name: "Live", exact: true })).toHaveAttribute(
+  await expect(strip(page).getByRole("button", { name: "Stream", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   )

@@ -6,10 +6,13 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { Slot } from "radix-ui"
 
+import { useFocusReturn } from "@/hooks/use-focus-return"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { keepMovedFocus } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
   Sheet,
@@ -71,10 +74,11 @@ function SidebarProvider({
   // away: a link in it changed the address and the sheet stayed open over the
   // page it had just opened. Any navigation counts, whichever control in the
   // drawer started it. A row that only drills into a panel changes no address
-  // and leaves the drawer where it is.
+  // and leaves the drawer where it is. Crossing into the permanent rail
+  // also ends this opening, so narrowing the window cannot bring it back.
   const pathname = usePathname()
   const [seenPath, setSeenPath] = React.useState(pathname)
-  if (pathname !== seenPath) {
+  if (pathname !== seenPath || (!isMobile && openMobile)) {
     setSeenPath(pathname)
     setOpenMobile(false)
   }
@@ -178,6 +182,9 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const drawerOpen = isMobile && openMobile
+  const returnFocus = useFocusReturn(drawerOpen)
+  const surface = usePhoneOverlay(drawerOpen, () => setOpenMobile(false))
 
   if (collapsible === "none") {
     return (
@@ -198,10 +205,25 @@ function Sidebar({
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
         <SheetContent
+          ref={surface}
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+          showCloseButton={false}
+          className={cn(
+            "top-[var(--overlay-top,env(safe-area-inset-top,0px))] h-[var(--overlay-height,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] max-w-[calc(100vw-2rem)] bg-sidebar p-0 text-sidebar-foreground",
+            // The fixed sheet escapes the body's inset. Keep the full rail
+            // beside a cutout, with the same strip of backdrop to tap away.
+            side === "left"
+              ? "w-[calc(var(--sidebar-width)+env(safe-area-inset-left,0px))] pl-safe"
+              : "w-[calc(var(--sidebar-width)+env(safe-area-inset-right,0px))] pr-safe",
+          )}
+          onCloseAutoFocus={(event) => {
+            // The strip's button lives outside the sheet. A destination
+            // that took focus during the slide keeps it.
+            keepMovedFocus(event)
+            returnFocus(event)
+          }}
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
@@ -213,7 +235,12 @@ function Sidebar({
             <SheetTitle>Sidebar</SheetTitle>
             <SheetDescription>Displays the mobile sidebar.</SheetDescription>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          {/* The overlay already excludes the status bar and home indicator.
+              Give a focused item room inside those edges, including when
+              wrapped notice text puts its border on a fractional pixel. */}
+          <div className="flex min-h-0 flex-1 scroll-py-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
+            {children}
+          </div>
         </SheetContent>
       </Sheet>
     )
@@ -278,40 +305,18 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       variant="ghost"
       size="icon"
       aria-label="Toggle the sidebar"
+      aria-expanded={showing}
       className={cn("size-7", className)}
       onClick={(event) => {
         onClick?.(event)
+        // Tapping a button does not give it focus in every browser.
+        if (isMobile && !openMobile) event.currentTarget.focus({ preventScroll: true })
         toggleSidebar()
       }}
       {...props}
     >
       {showing ? <SidebarLeftClose /> : <SidebarLeftOpen />}
     </Button>
-  )
-}
-
-function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
-  const { toggleSidebar } = useSidebar()
-
-  return (
-    <button
-      data-sidebar="rail"
-      data-slot="sidebar-rail"
-      aria-label="Toggle Sidebar"
-      tabIndex={-1}
-      onClick={toggleSidebar}
-      title="Toggle Sidebar"
-      className={cn(
-        "absolute inset-y-0 z-sticky hidden w-4 -translate-x-1/2 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex",
-        "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
-        "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
-        "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
-        "[[data-side=left][data-collapsible=offcanvas]_&]:-right-2",
-        "[[data-side=right][data-collapsible=offcanvas]_&]:-left-2",
-        className,
-      )}
-      {...props}
-    />
   )
 }
 
@@ -383,6 +388,9 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-sidebar="content"
       className={cn(
         "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
+        // In the drawer the list takes its natural height and grows to
+        // anchor the account at the foot when there is room to spare.
+        "max-xl:flex-[1_0_auto] max-xl:overflow-visible",
         className,
       )}
       {...props}
@@ -511,12 +519,11 @@ const sidebarMenuButtonVariants = cva(
         outline:
           "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)]",
       },
-      // Below `md` the rail is the phone's drawer and its rows are the only
-      // way between sections, so a row there is a finger tall, as the account
-      // menu's rows under it are. From `md` it is the 32px row of the column.
+      // A landscape phone can be wider than md and still needs a full
+      // touch target for every row, as the account menu does.
       size: {
-        default: "h-11 md:h-8",
-        sm: "h-11 text-hint md:h-7",
+        default: "h-11 md:pointer-fine:h-8",
+        sm: "h-11 text-hint md:pointer-fine:h-7",
         lg: "h-12 group-data-[collapsible=icon]:p-0!",
       },
     },
@@ -652,7 +659,7 @@ function SidebarMenuSkeleton({
     <div
       data-slot="sidebar-menu-skeleton"
       data-sidebar="menu-skeleton"
-      className={cn("flex h-11 items-center gap-2 rounded-md px-2 md:h-8", className)}
+      className={cn("flex h-11 items-center gap-2 rounded-md px-2 md:pointer-fine:h-8", className)}
       {...props}
     >
       {showIcon && <Skeleton className="size-4 rounded-md" data-sidebar="menu-skeleton-icon" />}
@@ -716,7 +723,7 @@ function SidebarMenuSubButton({
       data-active={isActive}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex h-11 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground focus-ring hover:bg-menu-hover hover:text-sidebar-accent-foreground active:bg-menu-hover active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 md:h-7 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+        "flex h-11 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground focus-ring hover:bg-menu-hover hover:text-sidebar-accent-foreground active:bg-menu-hover active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 md:pointer-fine:h-7 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
         "font-normal data-[active=true]:bg-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground",
         "[&[data-active=true]>svg]:text-sidebar-accent-foreground",
         size === "sm" && "text-xs",
@@ -750,7 +757,6 @@ export {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarProvider,
-  SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,

@@ -11,13 +11,37 @@ import {
   menuItemClasses,
   menuLabelClasses,
   menuSeparatorClasses,
+  menuShortcutClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
-import { keepMovedFocus } from "@/components/ui/popover"
-import { usePortalContainer } from "@/lib/portal-container"
+import { keepMovedFocus, useOverlayOpening } from "@/components/ui/popover"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
-function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+const MenuContext = React.createContext<{ toggle: () => void; opens: number } | null>(null)
+
+function DropdownMenu({
+  open,
+  defaultOpen = false,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  const [localOpen, setLocalOpen] = React.useState(defaultOpen)
+  const shown = open ?? localOpen
+  const { opens } = useOverlayOpening(shown)
+  function change(next: boolean) {
+    if (open === undefined) setLocalOpen(next)
+    onOpenChange?.(next)
+  }
+  return (
+    <MenuContext.Provider value={{ toggle: () => change(!shown), opens }}>
+      <DropdownMenuPrimitive.Root
+        data-slot="dropdown-menu"
+        open={shown}
+        onOpenChange={change}
+        {...props}
+      />
+    </MenuContext.Provider>
+  )
 }
 
 function DropdownMenuPortal({
@@ -33,28 +57,71 @@ function DropdownMenuPortal({
 }
 
 function DropdownMenuTrigger({
+  onPointerDownCapture,
+  onPointerCancel,
+  onClick,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
-  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+  // A menu in a short viewport can cover its trigger. Opening on touch-down
+  // lets the release pick the item under the finger. Wait for a completed
+  // tap instead. A scroll cancels it and mouse/keyboard keep Radix's handling.
+  const menu = React.useContext(MenuContext)
+  const tap = React.useRef(false)
+  return (
+    <DropdownMenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      {...props}
+      onPointerDownCapture={(event) => {
+        onPointerDownCapture?.(event)
+        if (event.pointerType !== "touch") {
+          tap.current = false
+          return
+        }
+        tap.current =
+          event.isPrimary && event.button === 0 && !event.ctrlKey && !event.defaultPrevented
+        // Skip the primitive's press handler, but keep the native click.
+        // WebKit drops it if pointerdown is cancelled.
+        event.stopPropagation()
+      }}
+      onPointerCancel={(event) => {
+        tap.current = false
+        onPointerCancel?.(event)
+      }}
+      onClick={(event) => {
+        const tapped = tap.current
+        tap.current = false
+        onClick?.(event)
+        if (tapped && !event.defaultPrevented && !props.disabled) menu?.toggle()
+      }}
+    />
+  )
 }
 
 function DropdownMenuContent({
   className,
   sideOffset = 4,
   collisionPadding = 8,
+  // An optional handler forwarded as undefined must keep the focus handoff.
+  onCloseAutoFocus = keepMovedFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  const menu = React.useContext(MenuContext)
   return (
     <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
       <DropdownMenuPrimitive.Content
+        // Otherwise the fading menu treats the press that reopened it as an
+        // outside press and immediately dismisses its replacement.
+        key={menu?.opens}
         data-slot="dropdown-menu-content"
-        // The exit animation may outlast the press that opens the next control.
-        onCloseAutoFocus={keepMovedFocus}
+        // Radix names the menu after its trigger, including any hidden label for
+        // another width. An explicit menu name should take precedence.
+        {...(props["aria-label"] ? { "aria-labelledby": undefined } : {})}
+        onCloseAutoFocus={onCloseAutoFocus}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={useCollisionPadding(collisionPadding)}
         className={cn(
           menuSurfaceClasses,
-          "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
+          "max-h-[min(var(--radix-dropdown-menu-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
           className,
         )}
         {...props}
@@ -144,10 +211,9 @@ function DropdownMenuRadioItem({
 }
 
 /**
- * A group's name inside a menu: the eyebrow, which is how this product names a
- * group everywhere else — a stat tile, a panel's section, the sidebar. At 14px
- * medium it was louder than the 13px items it heads, so a menu of two groups
- * read as three rows and a heading that looked like a fourth.
+ * Menu groups use the same eyebrow as panel sections and sidebar
+ * groups. At 14px medium, the heading competed with its 13px items
+ * and looked like another row.
  *
  * A label set in mono is a literal — the table a context menu is about — and
  * small caps would corrupt it (§4 on the mono `Tag`), so it keeps its case.
@@ -186,7 +252,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={cn("numeric ml-auto pl-4 text-hint text-muted-foreground", className)}
+      className={cn(menuShortcutClasses, className)}
       {...props}
     />
   )
@@ -223,11 +289,13 @@ function DropdownMenuSubTrigger({
 
 function DropdownMenuSubContent({
   className,
+  collisionPadding = 8,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   return (
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
+      collisionPadding={useCollisionPadding(collisionPadding)}
       className={cn(
         menuSurfaceClasses,
         "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",

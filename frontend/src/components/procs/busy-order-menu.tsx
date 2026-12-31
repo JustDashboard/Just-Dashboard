@@ -43,7 +43,7 @@ export function BusyOrderMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-48">
+      <DropdownMenuContent align="start" className="[--menu-min:--spacing(48)]">
         <DropdownMenuRadioGroup value={order} onValueChange={(v) => onOrder(v as BusyOrder)}>
           <DropdownMenuRadioItem value="">{usual}</DropdownMenuRadioItem>
           {options.map((o) => (

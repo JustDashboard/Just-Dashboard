@@ -14,7 +14,10 @@ import type {
 import { forgetMemoryState, useMemoryState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import { Fact } from "@/components/fact-line"
 import { FormNote } from "@/components/form"
+import { Archive } from "@/components/icons"
+import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { Page, PageContext } from "@/components/page"
 import { scheduleExpression, scheduleFields, scheduleValid } from "@/components/schedule-builder"
@@ -22,6 +25,7 @@ import { SaveBarProvider } from "@/components/settings/save-bar"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsColumn } from "@/components/settings/settings-column"
 import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
+import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import {
   draftBody,
@@ -39,6 +43,7 @@ import { JobSaveReview } from "@/components/backups/job-save-review"
 import { WhatFields } from "@/components/backups/job-what"
 import { WhenFields } from "@/components/backups/job-when"
 import { WhereFields } from "@/components/backups/job-where"
+import { destinationProduct, JobMark, jobProducts, jobProject } from "@/components/backups/marks"
 import {
   contentsLabel,
   retentionLabel,
@@ -54,10 +59,10 @@ import {
  */
 type Held = { opened: BackupJob; first: JobDraft; draft: JobDraft }
 
-/** The settings that differ between two bodies, counted for the save bar. */
-function differences(a: JobBody, b: JobBody): number {
+/** The same changes drive the save bar's count and the section that owns each edit. */
+function differences(a: JobBody, b: JobBody) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof JobBody>
-  return [...keys].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key])).length
+  return [...keys].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]))
 }
 
 /**
@@ -149,12 +154,18 @@ export function EditBackup() {
     return (
       <Page>
         <PageContext back={{ href: home, label: "Backup" }} title="Edit backup" />
-        <LoadingRows rows={6} />
+        <IdentityHeader loading state oneLine />
+        <SettingsColumn>
+          <LoadingRows rows={6} />
+        </SettingsColumn>
       </Page>
     )
   }
 
   const { opened, draft, first } = held
+  const products = jobProducts(opened, resources, docker.data ?? [])
+  const project = jobProject(opened, resources)
+  const manual = !opened.schedule.trim()
   const change = (patch: Partial<JobDraft>) =>
     setHeld((current) =>
       current ? { ...current, draft: { ...current.draft, ...patch } } : current,
@@ -162,7 +173,13 @@ export function EditBackup() {
   const expression = scheduleExpression(draft.schedule)
   const body = draftBody(draft, expression, opened)
   const changes = differences(body, draftBody(first, scheduleExpression(first.schedule), opened))
-  const dirty = changes > 0
+  const dirty = changes.length > 0
+  const sectionStatus = (...fields: (keyof JobBody)[]) => {
+    const edited = fields.some((field) => changes.includes(field))
+    return settingStatus({ dirty: edited, refused: edited && Boolean(refusal) })
+  }
+  // A conflict means the original values may differ from the server's current ones.
+  const saved = conflict ? "Saved when opened" : "Saved"
   const problems = {
     what: whatProblem(draft),
     where: whereProblem(draft, opened),
@@ -209,7 +226,42 @@ export function EditBackup() {
 
   return (
     <Page rise>
-      <PageContext back={{ href: home, label: opened.name }} title={`Edit ${opened.name}`} />
+      <PageContext back={{ href: home, label: "Backup" }} title={`Edit ${opened.name}`} />
+      {/* Keep the opened job in view while the fields below describe the draft. */}
+      <IdentityHeader
+        label={`About ${opened.name}`}
+        className="wrap-anywhere"
+        oneLine
+        title={opened.name}
+        mark={products[0]}
+        fallback={Archive}
+        logo={
+          project !== undefined || products.length > 1 ? (
+            <JobMark products={products} project={project} size="lg" />
+          ) : undefined
+        }
+        state={
+          conflict ? (
+            <Status tone="warning" label="Changed elsewhere" />
+          ) : manual ? (
+            <Status tone="stopped" label="Manual only" />
+          ) : opened.enabled ? (
+            <Status tone="notice" label="Scheduled" />
+          ) : (
+            <Status tone="stopped" label="Paused" />
+          )
+        }
+        facts={
+          <>
+            {conflict && <Fact>{saved}</Fact>}
+            {!manual && <Fact>{scheduleLabel(opened.schedule)}</Fact>}
+            <Fact product={destinationProduct(opened)} mono={opened.targetKind === "local"}>
+              {targetLabel(opened)}
+            </Fact>
+            {opened.encrypt && <Fact>Encrypted</Fact>}
+          </>
+        }
+      />
       <SaveBarProvider>
         <SettingsColumn
           strip={
@@ -257,7 +309,7 @@ export function EditBackup() {
             name="Backup"
             canEdit
             dirty={dirty}
-            changes={changes}
+            changes={changes.length}
             invalid={invalid}
             // While the job has changed under the draft the bar's Save would
             // only be refused again: the notice's two choices are the way on.
@@ -273,10 +325,17 @@ export function EditBackup() {
           >
             <SettingSection
               title="What it backs up"
-              state={contentsLabel(opened)}
-              status={settingStatus({ dirty, refused: Boolean(refusal) })}
+              state={`${saved} · ${contentsLabel(opened)}`}
+              status={sectionStatus(
+                "sources",
+                "excludes",
+                "sqlitePaths",
+                "databaseDumps",
+                "pauseContainers",
+              )}
             >
               <WhatFields
+                compactFilters
                 draft={draft}
                 onPicks={(picks) =>
                   setHeld((current) =>
@@ -292,7 +351,25 @@ export function EditBackup() {
               />
               {problemNote(problems.what)}
             </SettingSection>
-            <SettingSection title="Where the copies go" state={targetLabel(opened)}>
+            <SettingSection
+              title="Where the copies go"
+              state={
+                <span className="wrap-anywhere">
+                  {saved} ·{" "}
+                  <span className={opened.targetKind === "local" ? "font-mono" : undefined}>
+                    {targetLabel(opened, { includePrefix: true })}
+                  </span>
+                </span>
+              }
+              status={sectionStatus(
+                "targetKind",
+                "target",
+                "destinationFrom",
+                "forgetHostKey",
+                "secrets",
+                "encrypt",
+              )}
+            >
               <WhereFields
                 draft={draft}
                 onChange={change}
@@ -303,7 +380,16 @@ export function EditBackup() {
             </SettingSection>
             <SettingSection
               title="When it runs"
-              state={`${scheduleLabel(opened.schedule)} · ${retentionLabel(opened)}`}
+              state={`${saved} · ${scheduleLabel(opened.schedule)} · ${retentionLabel(opened)}`}
+              status={sectionStatus(
+                "schedule",
+                "retention",
+                "retentionDays",
+                "enabled",
+                "name",
+                "recovery",
+                "expectedRecoveryOutput",
+              )}
             >
               <WhenFields
                 draft={draft}

@@ -15,7 +15,7 @@ import {
   lastLinesSearch,
   outcomeOf,
   ownWords,
-  perSlice,
+  isCleanExit,
   settleAskedExits,
   spanWords,
 } from "./docker-events"
@@ -375,18 +375,12 @@ test("a loop that stopped going is no longer looping, and a removed container si
   expect(rows.map((r) => r.name)).toEqual(["shop-db-1", "shop-migrate-1"])
 })
 
-test("events are counted into equal slices of the window, oldest first", () => {
-  const events = [
-    ev(0, "start"),
-    ev(30, "die", { exitCode: "1" }),
-    ev(59, "start"),
-    ev(120, "start"),
-  ]
-  const from = base
-  const to = base + 60_000
-  expect(perSlice(events, from, to, 2)).toEqual([1, 2])
-  expect(perSlice(events, from, to, 2, (e) => e.action === "die")).toEqual([0, 1])
-  expect(perSlice(events, to, from, 3)).toEqual([0, 0, 0])
+test("an expected container exit is a clean stop", () => {
+  const stopped = { ...ev(0, "die"), level: "notice" }
+  expect(isCleanExit(stopped)).toBe(true)
+  expect(isCleanExit({ ...stopped, level: "error" })).toBe(false)
+  expect(isCleanExit({ ...stopped, action: "start" })).toBe(false)
+  expect(isCleanExit({ ...stopped, type: "network" })).toBe(false)
 })
 
 test("a comeback is a start after an exit, not the first start of a new container", () => {

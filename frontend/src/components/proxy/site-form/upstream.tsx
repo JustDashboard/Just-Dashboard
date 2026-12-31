@@ -8,14 +8,8 @@ import { Group } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Select, SelectItem } from "@/components/ui/select"
+import { Segments } from "@/components/segments"
 import { Field } from "@/components/proxy/site-form/fields"
 
 /** The Host header and how nginx talks to an HTTPS upstream. */
@@ -50,32 +44,17 @@ export function UpstreamAdvanced({
           htmlFor="site-host-header"
           tip="What the application is told it was asked for. Most applications want the visitor's."
         >
-          <ToggleGroup
+          <Segments
             id="site-host-header"
-            type="single"
+            fill
             value={host || "visitor"}
-            onValueChange={(v) => {
-              if (!v) return
-              set("hostHeader", v === "visitor" ? undefined : (v as SiteSpec["hostHeader"]))
-            }}
-            variant="outline"
-            size="sm"
-            className="w-full"
-          >
-            <ToggleGroupItem value="visitor" className="flex-1 text-hint">
-              The visitor&apos;s
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="upstream"
-              disabled={Boolean(spec.pool)}
-              className="flex-1 text-hint"
-            >
-              The upstream&apos;s
-            </ToggleGroupItem>
-            <ToggleGroupItem value="custom" className="flex-1 text-hint">
-              Custom
-            </ToggleGroupItem>
-          </ToggleGroup>
+            options={[
+              { value: "visitor", label: "The visitor's" },
+              { value: "upstream", label: "The upstream's", disabled: Boolean(spec.pool) },
+              { value: "custom", label: "Custom" },
+            ]}
+            onChange={(v) => set("hostHeader", v === "visitor" ? undefined : v)}
+          />
         </Field>
         {host === "custom" && (
           <Field label="Host" htmlFor="site-host-value">
@@ -222,36 +201,27 @@ export function PoolField({
                   : pool.servers.map((server) => ({ ...server, backup: undefined })),
               })
             }}
+            id="site-pool-method"
+            className="w-full"
           >
-            <SelectTrigger id="site-pool-method" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {POOL_METHODS.map((m) => (
-                <SelectItem key={m.value || "round_robin"} value={m.value || "round_robin"}>
-                  {m.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            {POOL_METHODS.map((m) => (
+              <SelectItem key={m.value || "round_robin"} value={m.value || "round_robin"}>
+                {m.label}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <Field label="Spoken to over" htmlFor="site-pool-scheme">
-          <ToggleGroup
+          <Segments
             id="site-pool-scheme"
-            type="single"
+            fill
             value={pool.scheme || "http"}
-            onValueChange={(v) => v && set("scheme", v === "https" ? "https" : undefined)}
-            variant="outline"
-            size="sm"
-            className="w-full"
-          >
-            <ToggleGroupItem value="http" className="flex-1 text-hint">
-              http
-            </ToggleGroupItem>
-            <ToggleGroupItem value="https" className="flex-1 text-hint">
-              https
-            </ToggleGroupItem>
-          </ToggleGroup>
+            options={[
+              { value: "http", label: "http" },
+              { value: "https", label: "https" },
+            ]}
+            onChange={(v) => set("scheme", v === "https" ? "https" : undefined)}
+          />
         </Field>
       </FieldRow>
       {pool.servers.map((server, i) => (

@@ -1,12 +1,6 @@
 import { Field, FieldRow, FormNote } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { EMPTY_DESTINATION, type DestinationFields } from "@/components/backups/import-model"
 
@@ -30,19 +24,17 @@ export function EnteredDestination({
               path: kind === "local" ? EMPTY_DESTINATION.path : "",
             })
           }
+          id="import-kind"
+          size="sm"
+          className="w-full"
         >
-          <SelectTrigger id="import-kind" size="sm" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="s3">Amazon S3 or any S3-compatible bucket</SelectItem>
-            <SelectItem value="b2">Backblaze B2</SelectItem>
-            <SelectItem value="sftp">An SFTP server</SelectItem>
-            <SelectItem value="rclone">
-              Google Drive, OneDrive, Dropbox, WebDAV and more, through rclone
-            </SelectItem>
-            <SelectItem value="local">A directory on this server</SelectItem>
-          </SelectContent>
+          <SelectItem value="s3">Amazon S3 or any S3-compatible bucket</SelectItem>
+          <SelectItem value="b2">Backblaze B2</SelectItem>
+          <SelectItem value="sftp">An SFTP server</SelectItem>
+          <SelectItem value="rclone">
+            Google Drive, OneDrive, Dropbox, WebDAV and more, through rclone
+          </SelectItem>
+          <SelectItem value="local">A directory on this server</SelectItem>
         </Select>
       </Field>
       {fields.kind === "local" ? (

@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 
 /**
  * The fleet-level Credentials page (`/deploy/credentials`): a page of its
  * own rather than a project tab, since one token or key is shared by every
- * project that references it. None of its routes exist in the shared
- * fixture yet, so every test stubs `/deploy/credentials` itself.
+ * project that references it. The showcase fixture supplies an installed
+ * GitHub App. The other cases supply the credentials each test needs.
  */
 
 /** One credential's card. The list groups them under In use / Not in use, so a card is found by its slot. */
@@ -122,6 +123,110 @@ test("lists credentials as one-line cards drawn as their hosts, with no tiles ov
   // On a phone the kind moves under the name rather than off the card.
   await expect(registry.getByText("Registry", { exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("credentials-390.png"), fullPage: true })
+})
+
+for (const touch of [true, false]) {
+  test.describe(`projects on a credential with ${touch ? "touch" : "mouse"}`, () => {
+    test.use({ hasTouch: touch, viewport: { width: 1366, height: 1024 } })
+
+    test("the first three links and the overflow menu have separate targets", async ({ page }) => {
+      await mockProject(page, { showcase: true })
+      await page.route("**/api/v1/deploy/credentials", (route) =>
+        json(route, [{ ...registryLogin, usedBy: 4, usedByProjectIds: [7, 8, 10, 11] }]),
+      )
+      await page.goto("/deploy/credentials")
+      const card = credentialRow(page, "registry-login")
+      const links = card.getByRole("link")
+      const more = card.getByRole("button", { name: "More projects using registry-login" })
+      await expect(links).toHaveCount(3)
+      const size = touch ? 44 : 24
+      await expectPressBoxes(links, size)
+      await expectPressBox(more, size)
+      await page.setViewportSize({ width: 320, height: 640 })
+      await expect(card.getByText("Registry", { exact: true })).toBeVisible()
+      await expectPressBoxes(links, size)
+      await expectPressBox(more, size)
+      expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      if (touch) await more.tap()
+      else await more.click()
+      await expect(page.getByRole("menuitem", { name: "shop-stack" })).toHaveAttribute(
+        "href",
+        "/deploy/11",
+      )
+    })
+  })
+}
+
+test("at 200% text the GitHub App name and repository scope stay readable", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/credentials")
+  const accounts = page.getByRole("list", { name: "GitHub App installations" })
+  await expect(accounts).toBeVisible()
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await page.evaluate(() => document.fonts.ready)
+  for (const value of [
+    page.getByText("Just Dashboard (acme)", { exact: true }),
+    accounts.getByText("organization · selected repositories", { exact: true }),
+  ]) {
+    await expect(value).toBeVisible()
+    expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), String(value)).toBe(
+      true,
+    )
+  }
+})
+
+test("an installed GitHub App keeps its scope and projects without setup on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProject(page)
+  await page.route("**/api/v1/deploy/credentials", (route) =>
+    json(route, [
+      githubToken,
+      {
+        ...registryLogin,
+        name: "github-app",
+        kind: "github_app",
+        target: "github.com",
+        usedBy: 1,
+        usedByProjectIds: [7],
+      },
+    ]),
+  )
+  const webhookUrl = "https://dashboard.example.test/api/v1/deploy/github-app/webhook"
+  await page.route("**/api/v1/deploy/github-app/", (route) =>
+    json(route, {
+      configured: true,
+      webhookUrl,
+      installUrl: "https://github.com/apps/test/installations/new",
+      installations: [
+        {
+          id: 1,
+          account: "operator",
+          accountType: "User",
+          repositorySelection: "selected",
+          credentialId: registryLogin.id,
+          htmlUrl: "https://github.com/settings/installations/1",
+        },
+      ],
+    }),
+  )
+  await page.goto("/deploy/credentials")
+  await expect(credentialRow(page, "github-pat").getByText("never used")).toBeInViewport()
+  const accounts = page.getByRole("list", { name: "GitHub App installations" })
+  await expect(accounts).toContainText("selected repositories")
+  await expect(accounts).toContainText("1 project")
+  await expect(page.getByRole("list", { name: "GitHub App setup" })).toHaveCount(0)
+  await expect(page.getByText(webhookUrl, { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Import a repository" })).toHaveAttribute(
+    "href",
+    "/deploy/new",
+  )
+  const project = credentialRow(page, "github-app").getByRole("link", { name: "api-production" })
+  await expect(project).toHaveAttribute("href", "/deploy/7")
+  await project.click()
+  await expect(page).toHaveURL(/\/deploy\/7$/)
 })
 
 test("a provider token that writes commit statuses is in use, and can still be removed", async ({

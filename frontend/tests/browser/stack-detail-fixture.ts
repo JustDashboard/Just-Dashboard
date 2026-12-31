@@ -1,11 +1,11 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 import type { Job, JobLine } from "@/lib/types"
 
 /**
  * One compose stack as its own page reads it: the stack (`GET
  * /docker/stacks/shop`), every container with its live readings over the
- * containers socket, each container's last hour, the stack's events and the
- * machine's readings that size the band.
+ * containers socket, the stack's events and the machine's readings.
  *
  * `shop` is six services that each say something different: a web server
  * taking traffic on every interface, an API under a memory limit, a worker
@@ -219,22 +219,6 @@ export function statsFrame(seconds: number) {
     }
   })
 }
-
-/** Forty buckets of each container's hour: a steady line with some weather in it. */
-export const SPARKLINES = SPECS.filter(running).map((spec, index) => {
-  const cpu = Array.from({ length: 40 }, (_, i) => {
-    const wave = Math.sin((i + index * 3) / 4) * 0.35 + 1
-    const burst = spec.service === "api" && i > 30 && i < 36 ? 1.8 : 1
-    return Math.round((spec.cpu ?? 0) * wave * burst * 100) / 100
-  })
-  return {
-    name: nameOf(spec),
-    cpu,
-    mem: cpu.map(() => spec.memory ?? 0),
-    cpuPeak: Math.max(...cpu),
-    memPeak: spec.memory ?? 0,
-  }
-})
 
 export const DETAIL = {
   name: STACK,
@@ -886,7 +870,7 @@ export async function mockStackDetail(
       return route.fulfill({ status: 202, json: mocks.job })
     }
     if (path === "/auth/session") return json(route, user)
-    if (path === "/dashboard/update") return json(route, { current: "0.7.1", latest: "0.7.1" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.7.1"))
     if (path === "/system/host") return json(route, HOST)
     if (path === "/system/metrics") return json(route, SNAPSHOT)
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "29.8.0" })
@@ -894,7 +878,6 @@ export async function mockStackDetail(
     if (path === `/docker/stacks/${STACK}/config`)
       return json(route, { path: DETAIL.configPath, content: COMPOSE })
     if (path === "/docker/containers/") return json(route, options.containers ?? CONTAINERS)
-    if (path === "/docker/containers/stats/history") return json(route, SPARKLINES)
     if (path === "/docker/events") {
       return json(route, { listening: true, since: iso(41 * DAY), buffered: 1, events: EVENTS })
     }

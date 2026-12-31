@@ -13,6 +13,7 @@ import {
   Users,
 } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
+import { Explain } from "@/components/explain"
 import { SecretField } from "@/components/secret-field"
 import { generatePassword } from "@/lib/password"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
@@ -24,7 +25,7 @@ import { Address } from "@/components/security/marks"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, type DotTone } from "@/components/status-dot"
-import { useAccount } from "@/components/system-users/account-page"
+import { ACCESS_ROW, useAccount } from "@/components/system-users/account-page"
 import {
   readRestrictions,
   restrictionWords,
@@ -44,6 +45,7 @@ import { copyText } from "@/lib/clipboard"
 import { keyProduct } from "@/lib/clients"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type { SSHKey, SystemUser, SystemUserDetail } from "@/lib/types"
 
 /**
@@ -84,7 +86,7 @@ export function SignInPanel() {
         }
       />
       <PanelBody flush>
-        <RowList className="animate-rise">
+        <RowList className="@container/access animate-rise">
           <PasswordRow onSet={() => setPasswording(true)} />
           {loading && !data && <LoadingRows rows={2} className="py-3" />}
           {error && <ErrorState error={error} />}
@@ -245,6 +247,7 @@ function PasswordRow({ onSet }: { onSet: () => void }) {
   return (
     <>
       <Row
+        className={cn(ACCESS_ROW, "@max-3xs/access:[&_.truncate]:whitespace-normal")}
         leading={<ProductLogo size="sm" fallback={LockClosed} />}
         title={
           <span className="flex flex-wrap items-center gap-x-2.5">
@@ -266,6 +269,8 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
   const [editing, setEditing] = useState(false)
   const [copying, setCopying] = useState(false)
   const restrictions = restrictionWords(sshKey.options)
+  const label = keyLabel(sshKey)
+  const name = label || "No label"
 
   const revoke = () =>
     confirm({
@@ -318,20 +323,29 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
   return (
     <>
       <Row
+        className={ACCESS_ROW}
         leading={<ProductLogo id={keyProduct(sshKey.comment)} size="sm" fallback={Key} />}
         title={
-          <span className="flex min-w-0 items-center gap-x-2">
-            <span className="min-w-0 truncate">
-              {keyLabel(sshKey) || <span className="text-muted-foreground">No label</span>}
-            </span>
+          <span className="flex min-w-0 items-center gap-x-2 @max-3xs/access:flex-wrap">
+            <Explain
+              face="term"
+              label={`SSH key details for ${name}`}
+              className="min-w-6 shrink text-left decoration-muted-foreground pointer-coarse:min-w-11"
+              align="start"
+              entry={{ title: name, body: <KeyDetails sshKey={sshKey} /> }}
+            >
+              <span className="block truncate @max-3xs/access:wrap-anywhere @max-3xs/access:whitespace-normal">
+                {label || <span className="text-muted-foreground">{name}</span>}
+              </span>
+            </Explain>
             {sshKey.weak && <Status tone="warning" label="Weak" className="shrink-0" />}
           </span>
         }
         subtitle={
           // One line, whatever the key carries: a key with three restrictions
           // was a row two lines taller than the one above it. The fingerprint
-          // gives way first (it is whole in the hover title and in the key's
-          // own dialog), because what limits a key is what a row is read for.
+          // gives way first (it is whole behind the key's name), because what
+          // limits a key is what a row is read for.
           <span
             data-slot="key-line"
             title={[sshKey.fingerprint, sshKey.file, ...restrictions, sshKey.weak]
@@ -373,6 +387,27 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
       {copying && <GiveKeyDialog sshKey={sshKey} onClose={() => setCopying(false)} />}
       {dialog}
     </>
+  )
+}
+
+/** Readable even for a package account or a key in a file this page cannot edit. */
+function KeyDetails({ sshKey }: { sshKey: SSHKey }) {
+  const restrictions = restrictionWords(sshKey.options, "full")
+  return (
+    <div className="space-y-2">
+      <p className="font-mono">{sshKey.fingerprint}</p>
+      {sshKey.file && <p className="font-mono">{sshKey.file}</p>}
+      {sshKey.weak && <p className="text-warning">{sshKey.weak}</p>}
+      {restrictions.length > 0 ? (
+        <ul aria-label="Restrictions" className="space-y-1">
+          {restrictions.map((restriction, index) => (
+            <li key={index}>{restriction}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>No restrictions on this key.</p>
+      )}
+    </div>
   )
 }
 

@@ -17,7 +17,7 @@ import type {
 } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Field, OptionList, OptionRow } from "@/components/form"
-import { CopyAction } from "@/components/copy"
+import { CopyValue } from "@/components/copy"
 import { Modal } from "@/components/modal"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
@@ -28,7 +28,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 
 const CHAIN_VERDICT: Record<ChainVerdict, { label: string; verdict: Verdict }> = {
   complete: { label: "Complete", verdict: "ok" },
@@ -39,27 +39,27 @@ const CHAIN_VERDICT: Record<ChainVerdict, { label: string; verdict: Verdict }> =
   invalid: { label: "Invalid", verdict: "critical" },
 }
 
-/**
- * A literal value with its copy action right after it: fingerprints are
- * compared by pasting. The value takes its own width, not the row's, so the
- * icon stands beside the words rather than at the frame's far edge (PGP-13).
- */
-function CopyValue({ value, label }: { value: string; label: string }) {
-  return (
-    <span className="flex min-w-0 items-center gap-1">
-      <span className="min-w-0 font-mono text-hint break-all">{value}</span>
-      <CopyAction text={value} label={`Copy ${label}`} className="-my-1.5 shrink-0" />
-    </span>
-  )
-}
-
 function CopyValues({ values, label }: { values: string[]; label: string }) {
   if (values.length === 0) return <>—</>
   return (
     <div className="flex flex-col gap-1">
       {values.map((value) => (
-        <CopyValue key={value} value={value} label={label} />
+        <CopyValue key={value} value={value} label={`Copy ${label}`} />
       ))}
+    </div>
+  )
+}
+
+/** A fixed label and its gap take 9rem before the value and its copy button. */
+export function CertificateDetails({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="@container/cert">
+      <DetailList
+        labelWidth="fixed"
+        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere @max-3xs/cert:[&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
+      >
+        {children}
+      </DetailList>
     </div>
   )
 }
@@ -67,24 +67,24 @@ function CopyValues({ values, label }: { values: string[]; label: string }) {
 export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
   const names = [...facts.dnsNames, ...facts.ipAddresses, ...facts.emails, ...facts.uris]
   return (
-    <DetailList labelWidth="fixed">
+    <CertificateDetails>
       <Detail label="Subject">
-        <CopyValue value={facts.subject || "—"} label="subject" />
+        <CopyValue value={facts.subject || "—"} label="Copy subject" />
       </Detail>
       <Detail label="Issuer">
-        <CopyValue value={facts.issuer} label="issuer" />
+        <CopyValue value={facts.issuer} label="Copy issuer" />
       </Detail>
       <Detail label="Alternative names">
         <CopyValues values={names} label="name" />
       </Detail>
       <Detail label="Serial">
-        <CopyValue value={facts.serial} label="serial" />
+        <CopyValue value={facts.serial} label="Copy serial" />
       </Detail>
       <Detail label="SHA-256">
-        <CopyValue value={facts.sha256} label="SHA-256 fingerprint" />
+        <CopyValue value={facts.sha256} label="Copy SHA-256 fingerprint" />
       </Detail>
       <Detail label="SHA-1">
-        <CopyValue value={facts.sha1} label="SHA-1 fingerprint" />
+        <CopyValue value={facts.sha1} label="Copy SHA-1 fingerprint" />
       </Detail>
       <Detail label="Valid">
         {calendarDate(facts.notBefore)} to {calendarDate(facts.notAfter)}
@@ -112,7 +112,7 @@ export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
           </span>
         )}
       </Detail>
-    </DetailList>
+    </CertificateDetails>
   )
 }
 
@@ -129,9 +129,9 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
           these sites; chmod 600 it unless something in the group needs it.
         </Notice>
       ) : null}
-      <DetailList labelWidth="fixed">
+      <CertificateDetails>
         <Detail label="Key file">
-          <CopyValue value={keyInfo.path} label="key path" />
+          <CopyValue value={keyInfo.path} label="Copy key path" />
         </Detail>
         <Detail label="Found from">{keyInfo.from}</Detail>
         {keyInfo.mode && (
@@ -153,7 +153,7 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
             />
           )}
         </Detail>
-      </DetailList>
+      </CertificateDetails>
     </div>
   )
 }
@@ -182,7 +182,7 @@ export function ChainView({ chain }: { chain: CertificateChain }) {
             <p className="text-hint break-all text-muted-foreground">
               Issued by {facts.issuer} · until {calendarDate(facts.notAfter)}
             </p>
-            <CopyValue value={facts.sha256} label="SHA-256 fingerprint" />
+            <CopyValue value={facts.sha256} label="Copy SHA-256 fingerprint" />
           </li>
         ))}
       </ol>
@@ -226,7 +226,7 @@ export function CertificateTimeline({ name }: { name: string }) {
                   {event.detail}
                 </p>
               )}
-              {event.sha256 && <CopyValue value={event.sha256} label="SHA-256 fingerprint" />}
+              {event.sha256 && <CopyValue value={event.sha256} label="Copy SHA-256 fingerprint" />}
             </li>
           ))}
         </ol>
@@ -345,21 +345,15 @@ function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => voi
           certificate if one leaks. The export is recorded in the audit log.
         </Notice>
         <Field label="Format">
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Format"
             value={format}
-            onValueChange={(v) => v && setFormat(v as "pfx" | "key")}
-            variant="outline"
-            size="sm"
-            aria-label="Format"
-          >
-            <ToggleGroupItem value="pfx" className="text-hint">
-              PFX (PKCS#12)
-            </ToggleGroupItem>
-            <ToggleGroupItem value="key" className="text-hint">
-              Private key (PEM)
-            </ToggleGroupItem>
-          </ToggleGroup>
+            options={[
+              { value: "pfx", label: "PFX (PKCS#12)" },
+              { value: "key", label: "Private key (PEM)" },
+            ]}
+            onChange={setFormat}
+          />
         </Field>
         {format === "pfx" ? (
           <>
@@ -490,9 +484,9 @@ export function PemDecoder({
         )}
         {result?.requests.map((csr, index) => (
           <Section key={index} title="Signing request">
-            <DetailList labelWidth="fixed">
+            <CertificateDetails>
               <Detail label="Subject">
-                <CopyValue value={csr.subject || "—"} label="subject" />
+                <CopyValue value={csr.subject || "—"} label="Copy subject" />
               </Detail>
               <Detail label="Alternative names">
                 <CopyValues
@@ -512,7 +506,7 @@ export function PemDecoder({
                   <Status verdict="critical" label="does not verify" />
                 )}
               </Detail>
-            </DetailList>
+            </CertificateDetails>
           </Section>
         ))}
       </div>

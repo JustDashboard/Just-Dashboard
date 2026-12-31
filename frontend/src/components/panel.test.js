@@ -105,9 +105,15 @@ describe("Panel", () => {
   })
 
   test("a frame drops its sides on a phone page, except a panel you press", () => {
-    expect(renderToStaticMarkup(h(Panel, null))).toContain("in-data-[slot=page]:max-sm:-mx-5")
-    expect(renderToStaticMarkup(h(Panel, { interactive: true }))).not.toContain("max-sm:-mx-5")
-    expect(renderToStaticMarkup(h(Panel, { plain: true }))).not.toContain("max-sm:-mx-5")
+    expect(renderToStaticMarkup(h(Panel, null))).toContain(
+      "in-data-[slot=page]:max-sm:-mx-[var(--page-inset,1.25rem)]",
+    )
+    expect(renderToStaticMarkup(h(Panel, { interactive: true }))).not.toContain(
+      "max-sm:-mx-[var(--page-inset,1.25rem)]",
+    )
+    expect(renderToStaticMarkup(h(Panel, { plain: true }))).not.toContain(
+      "max-sm:-mx-[var(--page-inset,1.25rem)]",
+    )
   })
 })
 

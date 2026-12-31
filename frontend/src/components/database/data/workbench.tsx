@@ -16,6 +16,7 @@ import {
   Wrench,
 } from "@/components/icons"
 import { ApiError, post } from "@/lib/api"
+import { useShortTouch } from "@/lib/breakpoints"
 import { copyPending } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -25,6 +26,7 @@ import type { PollState } from "@/hooks/use-poll"
 import { Statement } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
+import { MessageMark } from "@/components/message-mark"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import type { Verb } from "@/components/verbs"
@@ -192,6 +194,7 @@ export function TableWorkbench({
   const { id, conn, engine, readOnly, href, goto } = useDatabase()
   const { drivers } = useDatabases()
   const { can } = useAuth()
+  const shortTouch = useShortTouch()
   const info = detail.data
   const kind = rowObjectKind(info?.type)
 
@@ -616,7 +619,7 @@ export function TableWorkbench({
           onClick={() => guard("Importing", () => setImporting(true))}
         >
           <CloudUpload />
-          Import
+          <span data-verb-label="">Import</span>
         </Button>
       )}
       {engine.capabilities.exportFormats.length > 0 && (
@@ -624,7 +627,7 @@ export function TableWorkbench({
           <DropdownMenuTrigger asChild>
             <Button type="button" size="sm" variant="outline" pending={exporting}>
               <Download />
-              Export
+              <span data-verb-label="">Export</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
@@ -777,22 +780,16 @@ export function TableWorkbench({
   } else {
     const viewError = browse.error && (filtered || view.sort.length > 0)
     const toolbar = (
-      // Every condition and every sort key is on screen: the run wraps to
-      // another line rather than scroll what orders the rows out of sight.
-      // On a phone, where three lines of chips would be half the table, it
-      // is one line that scrolls sideways and fades at the edge it runs past.
-      <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap [&::-webkit-scrollbar]:hidden">
-        <FilterBar
-          columns={columns}
-          filters={view.filters}
-          match={view.match}
-          sort={view.sort}
-          operators={operators}
-          onFiltersChange={setFilters}
-          onMatchChange={(match) => changeRows("Filtering the rows", { match, page: 1 })}
-          onSortChange={(next) => changeRows("Sorting the rows", { sort: next, page: 1 })}
-        />
-      </div>
+      <FilterBar
+        columns={columns}
+        filters={view.filters}
+        match={view.match}
+        sort={view.sort}
+        operators={operators}
+        onFiltersChange={setFilters}
+        onMatchChange={(match) => changeRows("Filtering the rows", { match, page: 1 })}
+        onSortChange={(next) => changeRows("Sorting the rows", { sort: next, page: 1 })}
+      />
     )
     const banner = (
       <>
@@ -834,10 +831,11 @@ export function TableWorkbench({
         {shownRefusal && (
           <div
             role="alert"
-            className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-rule-danger bg-wash-danger px-2.5 py-1.5 text-hint"
+            className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-2.5 py-1.5 text-hint text-foreground"
           >
-            <span className="font-medium">Nothing was written.</span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 grow basis-48 wrap-anywhere">
+              <MessageMark tone="danger" />
+              <span className="font-medium">Nothing was written.</span>{" "}
               {shownRefusal.position !== undefined &&
                 `Change ${shownRefusal.position} of ${shownRefusal.total}: `}
               {shownRefusal.message}
@@ -847,13 +845,12 @@ export function TableWorkbench({
                 type="button"
                 size="xs"
                 variant="outline"
+                className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
                 onClick={() => {
                   changeSet.revertRow(shownRefusal.rowId!)
                   setRefused(null)
                   setErrors(NO_ERRORS)
-                  // What the row holds now is what refused the change;
-                  // a keyed page can be read again under the rest of the set.
-                  if (keyed) browse.refresh()
+                  if (keyed) browse.refresh() // Keys keep the other edits on their rows.
                 }}
               >
                 Take that change out
@@ -861,7 +858,7 @@ export function TableWorkbench({
             )}
             <IconAction
               label="Dismiss"
-              className="size-6"
+              className="size-6 pointer-coarse:size-10"
               onClick={() => {
                 setRefused(null)
                 setErrors(NO_ERRORS)
@@ -938,33 +935,37 @@ export function TableWorkbench({
       )
     )
 
+    const presentation = {
+      label: `${table} rows`,
+      compact: shortTouch,
+      readOnlyReason: reason,
+      rowErrors,
+      loading: browse.loading || detail.loading,
+      error: browse.error ?? detail.error ?? null,
+      onRetry: () => {
+        detail.refresh()
+        browse.refresh()
+      },
+      toolbar,
+      banner,
+      empty,
+      footer,
+    }
     body = cards ? (
       <RowCards
-        label={`${table} rows`}
+        {...presentation}
         source={source}
-        offset={page?.offset ?? 0}
+        position={browse.position}
         active={activeRow}
-        readOnlyReason={reason}
-        rowErrors={rowErrors}
-        loading={browse.loading || detail.loading}
-        error={browse.error ?? detail.error ?? null}
-        onRetry={() => {
-          detail.refresh()
-          browse.refresh()
-        }}
         onOpenRow={(index) => {
           setActiveRow(index)
           setInspecting(true)
         }}
-        toolbar={toolbar}
-        banner={banner}
-        empty={empty}
-        footer={footer}
       />
     ) : (
       <DataGrid
+        {...presentation}
         ref={grid}
-        label={`${table} rows`}
         columns={columns}
         rows={page?.rows ?? []}
         rowId={rowId}
@@ -979,22 +980,10 @@ export function TableWorkbench({
         editable={editable}
         canDelete={canDelete}
         defaultOnUpdate={engine.can("updateDefault")}
-        readOnlyReason={reason}
-        rowErrors={rowErrors}
-        loading={browse.loading || detail.loading}
-        error={browse.error ?? detail.error ?? null}
-        onRetry={() => {
-          detail.refresh()
-          browse.refresh()
-        }}
         onOpenRow={onOpenRow}
         onFilter={operators.length > 0 ? onFilter : undefined}
         onFollowForeignKey={onFollow}
         onCopySQL={(data) => void onCopySQL(data)}
-        toolbar={toolbar}
-        banner={banner}
-        empty={empty}
-        footer={footer}
       />
     )
   }

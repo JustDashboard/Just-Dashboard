@@ -21,6 +21,7 @@ export type * from "./types/processes"
 export type * from "./types/security"
 export type * from "./types/system"
 export type * from "./types/terminal"
+export type * from "./types/vms"
 
 /*
  * The proxy pages' types live under lib/proxy/, one file per area of those

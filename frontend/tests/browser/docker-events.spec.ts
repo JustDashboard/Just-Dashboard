@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { CONTAINERS, EVENTS, mockEvents, NOW as fixtureTime } from "./docker-events-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -46,7 +47,8 @@ test("the containers table reads each container's state, failures and who", asyn
 
   await expect(row("shop-db-1").getByText("Restart loop")).toBeVisible()
   await expect(row("worker").getByText("Stopped")).toBeVisible()
-  await expect(row("worker").getByText(/^out of memory · \d+m/)).toBeVisible()
+  await expect(row("worker").getByText("out of memory · exit 137")).toBeVisible()
+  await expect(row("worker").getByText(/^\d+m( \d+s)? ago$/)).toHaveCount(1)
   await expect(row("worker").getByText("oom")).toBeVisible()
   // Gone from Docker's listing, and the record saw it go.
   await expect(row("shop-migrate-1").getByText("Removed")).toBeVisible()
@@ -121,13 +123,26 @@ test("a container's row narrows the feed to its events", async ({ page }) => {
   await mockEvents(page)
   await page.goto("/docker/events")
 
+  const events = page.getByRole("region", { name: "Events", exact: true })
+  const count = events.locator("[data-slot=panel-count]")
+  await expect(events.getByRole("button", { name: /^All\s*\d+$/ })).toBeVisible()
+  await expect(count).toHaveCount(0)
+  await expect(events.locator("[data-slot=panel-footer]")).toContainText("the last day")
   await page.getByRole("table").getByRole("row").filter({ hasText: "redis" }).click()
   const feed = page.getByRole("region", { name: "Event feed" })
   await expect(feed.getByText("redis started")).toBeVisible()
+  await expect(count).toHaveText("1 event")
   await expect(feed.getByText("worker ran out of memory")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Show every container's events" }).click()
+  await expect(count).toHaveCount(0)
   await expect(feed.getByText("worker ran out of memory")).toBeVisible()
+
+  // The loop occupies a single row but contributes all its events.
+  await page.getByRole("button", { name: "shop-db-1 is in a restart loop" }).click()
+  await expect(count).toHaveText(
+    `${EVENTS.filter((event) => event.name === "shop-db-1").length} events`,
+  )
 })
 
 test("the window narrows everything, and an arriving event is drawn", async ({ page }) => {
@@ -204,14 +219,17 @@ test("the page opens on its own name with Docker's line, and the window on the c
   await expect(identity.getByText(/^\d+ events kept$/)).toBeVisible()
 })
 
-test("the feed is a section under a hairline with its rows on hairlines, and scrolls with the page", async ({
-  page,
-}) => {
+test("the feed has dividers between rows and scrolls with the page", async ({ page }) => {
   await mockEvents(page)
   await page.goto("/docker/events")
 
   const events = page.getByRole("region", { name: "Events", exact: true })
   await expect(events).toHaveAttribute("data-plain", "")
+  const pull = page
+    .getByRole("region", { name: "Event feed" })
+    .getByRole("listitem")
+    .filter({ hasText: "pulled grafana/grafana:11.2.0" })
+  await expect(pull.locator('img[src="/logos/grafana.svg"]')).toBeVisible()
   // The containers are a table, and keep the frame a table has.
   await expect(page.getByRole("region", { name: "Containers", exact: true })).not.toHaveAttribute(
     "data-plain",
@@ -295,8 +313,74 @@ test("the line is there while the record is read, and stays where it is when it 
   expect([after!.x, after!.y, after!.height]).toEqual([before!.x, before!.y, before!.height])
 })
 
-test.describe("under a finger at 390", () => {
+test.describe("under a finger", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("at 200% the timeline stays aligned and the whole folded record is reachable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockEvents(page)
+    await page.goto("/docker/events")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const feed = page.getByRole("region", { name: "Event feed" })
+    const show = feed.getByRole("button", { name: "Show the 16 events" })
+    await expect(show).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await risen(page)
+
+    // The shell clips overflow, so a document-width check alone missed the button.
+    const state = page.locator('[data-slot="identity-state"]')
+    await expect(
+      state.getByRole("button", { name: "shop-db-1 is in a restart loop" }),
+    ).toBeVisible()
+    await expect(state.getByText("Live")).toBeVisible()
+    const activity = page.getByRole("region", { name: "Containers", exact: true })
+    const detail = activity.getByText(/^×8 in .+ · exit 1$/).locator("..")
+    for (const box of [page.locator('[data-slot="page"]'), state, detail]) {
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    }
+
+    const axis = activity.getByText("now", { exact: true }).locator("..")
+    const lane = activity.getByRole("img", { name: /^shop-db-1:/ })
+    const { x, width } = (await lane.boundingBox())!
+    expect(await axis.boundingBox()).toMatchObject({ x, width })
+    const labels = await axis
+      .locator("span")
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()))
+    expect(labels.length).toBeGreaterThan(1)
+    for (let i = 1; i < labels.length; i++)
+      expect(labels[i].left).toBeGreaterThanOrEqual(labels[i - 1].right)
+
+    await show.scrollIntoViewIfNeeded()
+    await expectPressBox(show)
+    await show.tap()
+    const folded = page.getByRole("dialog", { name: "The 16 events" })
+    const lines = folded.getByRole("listitem")
+    await expect(lines).toHaveCount(16)
+    await lines.last().scrollIntoViewIfNeeded()
+    await expect(lines.last()).toBeInViewport({ ratio: 0.99 })
+  })
+
+  test("one age accompanies the exit cause, failure count and actor", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockEvents(page)
+    await page.goto("/docker/events")
+    const activity = page.getByRole("region", { name: "Containers", exact: true })
+    const worker = activity.getByRole("listitem").filter({ hasText: "worker" })
+    await expect(worker.getByText("out of memory · exit 137")).toBeVisible()
+    await expect(worker.getByText("1 failure", { exact: true })).toBeVisible()
+    expect((await worker.innerText()).match(/\d+m( \d+s)? ago/g)).toHaveLength(1)
+    const loop = activity.getByRole("listitem").filter({ hasText: "shop-db-1" })
+    await expect(loop.getByText(/^×8 in .+ · exit 1$/)).toBeVisible()
+    await expect(activity.getByText("operator", { exact: true }).first()).toBeVisible()
+    const source = loop.getByRole("button", { name: /where this event came from/ })
+    await expectPressBox(loop.getByRole("link", { name: /shop-db-1/ }))
+    await expectPressBox(source)
+    const box = (await source.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
+    await expect(page.getByRole("dialog", { name: "Where this event came from" })).toBeVisible()
+  })
 
   // The outcome chips wrap on a phone rather than scroll, so they have the
   // room for a finger's 44px press box: each presses 22px above and below its

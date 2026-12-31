@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import { answer, forbidden, json, mockAudit, trail, type Entry } from "./audit-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -116,6 +117,13 @@ for (const width of [1280, 390]) {
     await page.goto("/audit")
     await expect(rows(page)).toHaveCount(12)
     await risen(page)
+    await expect(rows(page).filter({ hasText: "file.write" })).toContainText("key ci-deploy")
+    await expect(rows(page).filter({ hasText: "systemd.unit.restart" })).toContainText(
+      "by the assistant",
+    )
+    await expect(rows(page).filter({ hasText: "terminal.create" })).toContainText(
+      "through Just Hub as dana@hub",
+    )
     // The fixture's rows differ in everything optional: a path, a target, a
     // detail, an address, a key, a status.
     // One height, but for the hairline the last row of a day does not draw.
@@ -448,6 +456,32 @@ test("a server nothing has changed yet says that, with its filters in place", as
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+  test("enlarged text keeps the day's counts and each action readable", async ({ page }) => {
+    await mockAudit(page)
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.goto("/audit")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const under = strip(page).locator("xpath=following-sibling::div[1]")
+    const last = under.locator("dd").last()
+    await expect(last).toBeVisible()
+    await under.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth
+    })
+    // A single-digit count can land a fraction of a CSS pixel past the scroll edge.
+    await expect(last).toBeInViewport({ ratio: 0.95 })
+    const name = "docker.container.restart"
+    const row = rows(page).filter({ hasText: name })
+    const actionName = row.getByTitle(name)
+    await expect(actionName).toBeVisible()
+    expect(await actionName.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+      1,
+    )
+    await row.getByRole("button").tap()
+    const detail = page.getByRole("dialog").getByTitle(name)
+    await expect(detail).toBeVisible()
+    expect(await detail.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  })
+
   test("a row is two lines and a tap opens the entry", async ({ page }) => {
     await mockAudit(page)
     await page.goto("/audit")
@@ -456,14 +490,34 @@ test.describe("on a phone", () => {
     const row = rows(page).filter({ hasText: "file.write" })
     await expect(row).toContainText("mira")
     await expect(row).toContainText("200")
-    await row.getByRole("button").tap()
+    const action = row.getByRole("button")
+    await action.scrollIntoViewIfNeeded()
+    await expectPressBox(action)
+    await action.tap()
     const entry = page.getByRole("dialog")
     await expect(entry).toContainText("PUT /api/v1/files/write")
     await expect(entry).toContainText("key ci-deploy")
+    await expect(entry).toContainText(
+      "/etc/nginx/sites-available/a-rather-long-name-for-a-site-configuration.example.test.conf",
+    )
     const box = await entry.boundingBox()
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(390)
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+  })
+
+  test("an assistant action through the Hub keeps both attributions", async ({ page }) => {
+    const entries = trail().filter((entry) => entry.actor === "assistant")
+    await mockAudit(page, {
+      entries: entries.map((entry) => ({ ...entry, hubUser: "dana@hub", sessionId: "hs_4f2a" })),
+    })
+    await page.goto("/audit")
+    const row = rows(page).filter({ hasText: "systemd.unit.restart" })
+    await expect(row).toContainText("by the assistant, through Just Hub as dana@hub")
+    await row.getByRole("button").tap()
+    await expect(page.getByRole("dialog")).toContainText(
+      "by the assistant, through Just Hub as dana@hub · hub session hs_4f2a",
+    )
   })
 
   test("the day's hours answer a thumb", async ({ page }) => {

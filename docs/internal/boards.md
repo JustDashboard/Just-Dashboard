@@ -160,8 +160,9 @@ logo and a line of facts — drawings, shapes, linked server items, the last edi
 the Overview gives the machine (`IdentityHeader`), where a row of stat tiles would have counted what the
 cards below already show. Each drawing is a lit card (`SpotlightBorder`) whose picture is the drawing:
 `components/boards/drawing-preview.tsx` draws the preview's shapes in the scene's own colours and its
-words in Excalidraw's Virgil (served from the synced fonts as `--font-drawing`), inverted with the
-editor's own dark-theme filter so the thumbnail is the canvas the operator left. On arrival each stroke
+words in Excalidraw's Virgil (`--font-drawing`). The root layout registers the same versioned
+font file as the editor through `EXCALIDRAW_ASSETS`, so previews can load it before the editor.
+The same dark-theme filter inverts the preview and the editor canvas. On arrival each stroke
 sketches itself in once and the fills follow (`motion`'s `pathLength`); reduced motion, or a drawing of
 more than 120 shapes, is simply drawn. Under a card that holds server cards, the things it links are
 drawn as themselves — this server as the dashboard's J, a project as its mark, a database as its engine —

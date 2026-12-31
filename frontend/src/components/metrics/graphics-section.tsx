@@ -13,7 +13,6 @@ import {
   gpuMeta,
   gpuProcessRanking,
   gpuTile,
-  gpuTrend,
   liveGpuRows,
   withGpuColumns,
   type GPURow,
@@ -28,7 +27,6 @@ import { ReadingLevel, ReadingLine, ReadingMark } from "@/components/reading-lin
 import { Monitoring } from "@/components/icons"
 import { utilisationTone } from "@/components/meter"
 import { LiveFigure } from "@/components/live-figure"
-import { TileTrend } from "@/components/sparkline"
 import type { Series } from "@/components/metrics/metric-chart"
 
 /*
@@ -103,11 +101,10 @@ export function metricsCsv(rows: { ts: number }[], graphics: Graphics): string {
   return rowsToCsv(merged.rows, merged.columns)
 }
 
-/** The Resources run's GPU reading: the busiest card, over its line on the window. */
-export function GraphicsReading({ graphics, over }: { graphics: Graphics; over: string }) {
+/** The busiest card and the memory of all the cards that report it. */
+export function GraphicsReading({ graphics }: { graphics: Graphics }) {
   const tile = gpuTile(graphics.cards)
   const color = graphics.series[0]?.color ?? "var(--chart-3)"
-  const trend = gpuTrend(graphics.rows, graphics.series)
   const memShare =
     tile.memoryUsed !== null && tile.memoryTotal ? (tile.memoryUsed / tile.memoryTotal) * 100 : null
   const tone = tile.busy !== null ? utilisationTone(tile.busy) : "default"
@@ -116,12 +113,8 @@ export function GraphicsReading({ graphics, over }: { graphics: Graphics; over: 
       mark={<ReadingMark tone={tone} hue={color} glyph={Monitoring} />}
       name="GPU"
       hint={tile.hint}
-      trend={
-        trend.length >= 2 ? (
-          <TileTrend values={trend} max={100} color={color} label={`GPU over ${over}`} />
-        ) : tile.busy !== null ? (
-          <ReadingLevel value={tile.busy} tone={tone} label="GPU" />
-        ) : undefined
+      meter={
+        tile.busy !== null ? <ReadingLevel value={tile.busy} tone={tone} label="GPU" /> : undefined
       }
     >
       {tile.busy !== null ? (

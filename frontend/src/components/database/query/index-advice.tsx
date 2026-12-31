@@ -348,7 +348,7 @@ function WhatIfResult({ result }: { result: WhatIf }) {
   const change = costChange(result.beforeCost, result.afterCost)
   return (
     <div className="animate-rise space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-3 divide-y divide-hairline">
         <PlanSide
           label="Without the index"
           cost={result.beforeCost}
@@ -386,26 +386,22 @@ function PlanSide({
   lit?: boolean
 }) {
   return (
-    <section
-      aria-label={label}
-      className={cn(
-        "min-w-0 space-y-2 rounded-lg border p-3",
-        lit ? "border-rule-brand bg-wash-brand" : "border-hairline",
-      )}
-    >
-      <p className="eyebrow">{label}</p>
-      <p className="numeric text-2xl leading-tight font-semibold tracking-tight">
-        {costText(cost)}
-        <span className="pl-1.5 text-hint font-normal text-muted-foreground">cost</span>
+    <section aria-label={label} className="min-w-0 space-y-1.5 pb-3 last:pb-0">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-body font-medium">
+        {label}
+        <span className={cn("numeric", lit && "text-brand")}>
+          <span className="text-hint font-normal text-muted-foreground">Cost </span>
+          {costText(cost)}
+        </span>
       </p>
       <ol className="max-h-44 space-y-1 overflow-auto">
         {lines.map((line, i) => (
           <li
             key={i}
             style={{ paddingLeft: `${line.depth * 0.75}rem` }}
-            className="flex min-w-0 items-baseline gap-1.5 text-xs"
+            className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 text-hint"
           >
-            <span className="min-w-0 break-words">{line.text}</span>
+            <span className="min-w-0 wrap-anywhere">{line.text}</span>
             {line.hypothetical && <Tag>hypothetical</Tag>}
           </li>
         ))}

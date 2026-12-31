@@ -14,6 +14,7 @@ import { Fact } from "@/components/fact-line"
 
 import { Page, PageContext } from "@/components/page"
 import { Detail, DetailList } from "@/components/detail-list"
+import { CopyValue } from "@/components/copy"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -274,6 +275,11 @@ function CaptureOverview({ run, links }: { run: CaptureRun; links?: NetworkLink[
         </Notice>
       )}
       <CaptureReadings run={run} links={links} />
+      {(run.request.source || run.request.destination) && (
+        <DetailList aria-label="Filter addresses" className="max-w-3xl items-center gap-y-3">
+          <CaptureAddresses request={run.request} />
+        </DetailList>
+      )}
       {run.request.incidentRunId && <RelatedRun id={run.request.incidentRunId} capture={run} />}
     </div>
   )
@@ -350,6 +356,28 @@ function RelatedRun({ id, capture }: { id: string; capture: CaptureRun }) {
   )
 }
 
+/** A single reading hint cuts off even one IPv6 endpoint on a phone. */
+function CaptureAddresses({ request }: { request: CaptureRun["request"] }) {
+  return (
+    <>
+      <Detail label="From">
+        {request.source ? (
+          <CopyValue value={request.source} label="Copy source address" />
+        ) : (
+          "Any in this family"
+        )}
+      </Detail>
+      <Detail label="To">
+        {request.destination ? (
+          <CopyValue value={request.destination} label="Copy destination address" />
+        ) : (
+          "Any in this family"
+        )}
+      </Detail>
+    </>
+  )
+}
+
 /** Everything the record holds, in the order a reader checks it. */
 function CaptureFacts({ run }: { run: CaptureRun }) {
   const { request, result } = run
@@ -358,7 +386,7 @@ function CaptureFacts({ run }: { run: CaptureRun }) {
     value ? <time dateTime={value}>{timestamp(value)}</time> : none
   return (
     <div className="min-w-0 space-y-8">
-      <DetailList aria-label="Capture facts" className="max-w-3xl">
+      <DetailList aria-label="Capture facts" className="max-w-3xl pointer-coarse:gap-y-3">
         <Detail label="Interface">
           <span className="font-mono">{request.interface}</span>
           {result && (
@@ -367,12 +395,7 @@ function CaptureFacts({ run }: { run: CaptureRun }) {
         </Detail>
         <Detail label="Family">{familyWord(request.family)}</Detail>
         <Detail label="Protocol">{request.protocol}</Detail>
-        <Detail label="Source filter">
-          <span className="font-mono break-all">{request.source || "Any in this family"}</span>
-        </Detail>
-        <Detail label="Destination filter">
-          <span className="font-mono break-all">{request.destination || "Any in this family"}</span>
-        </Detail>
+        <CaptureAddresses request={request} />
         <Detail label="Port filter">{request.port || "Any"}</Detail>
         <Detail label="Limits">
           {request.packets} packets · {request.seconds} s · {request.maxBytes} bytes

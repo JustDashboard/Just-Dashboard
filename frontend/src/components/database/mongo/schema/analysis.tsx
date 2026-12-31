@@ -1,7 +1,7 @@
 "use client"
 
 import { plural } from "@/lib/format"
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { Key } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -152,11 +152,10 @@ export function AnalysisView({ mongo, collection: info }: Pick<Workbench, "mongo
         )}
       </div>
       {busy && worthShowing(seconds) ? (
-        <RunningCommand seconds={seconds} onStop={flight.stop} className="h-8" />
+        <RunningCommand seconds={seconds} onStop={flight.stop} />
       ) : (
         <Button
           size="sm"
-          className="h-8"
           variant={schema ? "outline" : "default"}
           pending={busy}
           disabled={Boolean(filterBad)}
@@ -268,6 +267,7 @@ function FieldRow({
   onAsk: (clause: string) => void
 }) {
   const [all, setAll] = useState(false)
+  const legend = useId()
   const missing = sampled - field.documents
   const element = field.name === "[]"
   // The type whose values are read out: the commonest one that has any to show.
@@ -299,34 +299,46 @@ function FieldRow({
         )}
       </div>
 
-      <div className="min-w-0 space-y-1 self-start @max-2xl:order-3 @max-2xl:col-span-2">
-        <div
-          role="group"
-          aria-label={`Types of ${field.path}`}
-          className="flex h-2 w-full overflow-hidden rounded-full bg-meter-track"
-        >
+      <div
+        role="group"
+        aria-label={`Types of ${field.path}`}
+        className="min-w-0 space-y-1 self-start @max-2xl:order-3 @max-2xl:col-span-2"
+      >
+        {/* A rare type can be only a pixel of the bar. A segment activates
+            its full-sized legend button without adding another tab stop. */}
+        <div aria-hidden className="flex h-2 w-full overflow-hidden rounded-full bg-meter-track">
           {field.types.map((type) => (
-            <button
+            <label
               key={type.type}
-              type="button"
+              htmlFor={`${legend}-${type.type}`}
+              aria-label={typeInfo(type.type).label}
               title={`${typeInfo(type.type).label}: ${shareWords(type.share)} of its values. Find them`}
-              aria-label={`Find the documents where ${field.path} is ${typeInfo(type.type).label}`}
-              onClick={() => onAsk(typeClause(field.path, type.type))}
-              className="h-full min-w-0.5 focus-ring-inset first:rounded-l-full last:rounded-r-full hover:opacity-80"
+              className="h-full min-w-0.5 cursor-pointer first:rounded-l-full last:rounded-r-full hover:opacity-80"
               style={{ width: `${type.share * 100}%`, background: typeInfo(type.type).color }}
             />
           ))}
         </div>
-        <p className="flex min-w-0 flex-wrap gap-x-2 text-hint">
-          {field.types.map((type) => (
-            <span key={type.type} className="flex items-center gap-1 whitespace-nowrap">
-              <TypeTag type={type.type} />
-              {field.types.length > 1 && (
-                <span className="numeric text-muted-foreground">{shareWords(type.share)}</span>
-              )}
-            </span>
-          ))}
-        </p>
+        <div className="flex min-w-0 flex-wrap gap-1">
+          {field.types.map((type) => {
+            const action = `Find the documents where ${field.path} is ${typeInfo(type.type).label}`
+            const share = field.types.length > 1 ? shareWords(type.share) : null
+            return (
+              <Button
+                key={type.type}
+                id={`${legend}-${type.type}`}
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label={share ? `${action}, ${share}` : action}
+                onClick={() => onAsk(typeClause(field.path, type.type))}
+                className="min-w-6 px-1 text-hint pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              >
+                <TypeTag type={type.type} />
+                {share && <span className="numeric text-muted-foreground">{` ${share}`}</span>}
+              </Button>
+            )
+          })}
+        </div>
       </div>
 
       <div className="min-w-0 space-y-1 self-start">
@@ -335,9 +347,9 @@ function FieldRow({
           {missing > 0 && !element && (
             <button
               type="button"
-              aria-label={`Find the ${missing.toLocaleString("en-US")} documents without ${field.path}`}
+              aria-label={`Filter documents to the ${missing.toLocaleString("en-US")} without ${field.path}`}
               onClick={() => onAsk(missingClause(field.path))}
-              className="rounded-sm underline decoration-dotted underline-offset-2 focus-ring hover:text-foreground"
+              className="min-h-6 rounded-sm underline decoration-dotted underline-offset-2 focus-ring hover:text-foreground pointer-coarse:min-h-11"
             >
               {missing.toLocaleString("en-US")} without
             </button>
@@ -358,42 +370,46 @@ function FieldRow({
               <div className="flex min-w-0 flex-wrap gap-1">
                 {(all ? valued.top : valued.top.slice(0, TOP)).map((entry) => {
                   const clause = valueClause(field.path, valued.type, entry.value)
+                  const value = entry.value || '""'
+                  const share = shareWords(entry.count / Math.max(valued.count, 1))
+                  const action = `Find the documents where ${field.path} is ${value}`
                   return (
-                    <button
+                    <Button
                       key={entry.value}
                       type="button"
+                      variant="outline"
+                      size="xs"
                       disabled={clause === null}
                       title={
                         clause === null
                           ? "The value was cut short in the sample, so it cannot be searched for exactly"
-                          : `Find the documents where ${field.path} is ${entry.value}`
+                          : action
                       }
-                      // The press is named for what it does, not for the value alone.
                       aria-label={
                         clause === null
-                          ? `${entry.value}, cut short in the sample`
-                          : `Find the documents where ${field.path} is ${entry.value}`
+                          ? `${value}, ${share}, cut short in the sample`
+                          : `${action}, ${share}`
                       }
                       onClick={() => clause && onAsk(clause)}
-                      className="flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-hairline px-1.5 font-mono focus-ring transition-colors hover:bg-row-hover disabled:opacity-60"
+                      className="max-w-full min-w-0 gap-1.5 px-1.5 font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     >
-                      <span className="min-w-0 truncate text-foreground">
-                        {entry.value === "" ? '""' : entry.value}
+                      <span className="min-w-0 truncate text-foreground">{value}</span>
+                      <span className="numeric shrink-0 font-sans text-micro text-muted-foreground">
+                        {` ${share}`}
                       </span>
-                      <span className="numeric shrink-0 font-sans text-micro opacity-70">
-                        {shareWords(entry.count / Math.max(valued.count, 1))}
-                      </span>
-                    </button>
+                    </Button>
                   )
                 })}
                 {!all && valued.top.length > TOP && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
                     onClick={() => setAll(true)}
-                    className="h-6 rounded-md px-1.5 focus-ring hover:text-foreground"
+                    className="pointer-coarse:min-h-11"
                   >
                     {valued.top.length - TOP} more
-                  </button>
+                  </Button>
                 )}
               </div>
             )}

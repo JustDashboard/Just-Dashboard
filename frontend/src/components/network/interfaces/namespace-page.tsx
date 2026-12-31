@@ -376,7 +376,7 @@ function NamespaceOverview({
           {d.dnsRead.state !== "ok" || !d.dns ? (
             <ReadingWords reading={d.dnsRead} />
           ) : (
-            <DetailList>
+            <DetailList stackOnNarrow>
               <Detail label="Name servers">
                 <span className="font-mono">
                   {d.dns.nameservers.join(", ") || "none — lookups fail"}

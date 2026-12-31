@@ -24,9 +24,17 @@ never retries. The script accepts a local destination with one leading slash and
 One card on plain Ground (`bg-ground`, as Just Hub's sign-in): the form (password, TOTP
 challenge, enrolment where the install requires it, recovery codes, a forced password change that
 signs straight back in, and partial-session states) beside the product orbit from `lg` (on
-`.auth-art`'s one soft pool of signal), a strip of it on a phone; the spine
-names only the steps the account has; *Forgot it?* gives the host's reset command; where the page's
-Permissions-Policy forbids passkeys, the reason in place of the passkey button; a signed-out browser
+`.auth-art`'s one soft pool of signal). On a phone the orbit is a strip. It disappears
+below 16rem of available width or at heights up to 32rem, leaving room for **Continue**.
+On a touch screen up to 32rem tall, Username and Password share a line when the form
+has at least 28rem of space.
+The top and bottom insets stay clear of the phone controls. The spine names only
+the steps the account has. *Forgot it?* gives the host's reset command. It sits beside the
+password label. Below 16rem it moves under the field and the command wraps above **Copy command**.
+*Forgot it?* follows the field and **Show password** in keyboard order. The two actions
+have separate 44px touch targets. At an IP address the page
+asks the operator to open the dashboard by host name to use a passkey. A Permissions-Policy that
+blocks passkeys also gives a reason in place of the button. A signed-out browser
 the shell sent here carries the page it asked for as `?next=` and goes back to it once signed in, so
 a link from an alert still ends on its page the morning after the session expired;
 `returnAfterSignIn` in `lib/sign-in-return.ts` rebuilds that address from checked parts (a plain
@@ -46,8 +54,11 @@ shared logo/state/controls; [shell](../shell.md#signing-in); checked by
 
 The [first-run question](../shell.md#the-first-run-question) accepts the starting profile or any
 selection of permitted extras in one step. It offers three suggestions on a phone and six on
-wider screens. **All features** reveals the rest and counts any hidden custom selections.
+wider screens. **Show more** reveals the rest and counts hidden custom selections. **Show fewer**
+collapses the list without changing the choices. **Select all** switches to Full and becomes
+**Use Essentials**.
 New operators can review **Found on this server** and choose a starting page before saving.
+Below 16rem both steps give the name and detail the full width under the mark and check.
 Viewers and accounts returning through Account → Workspace keep the single question.
 `components/onboarding/welcome-flow.tsx`, `components/onboarding/found-services.tsx` and
 `lib/features.ts` drive the page. `lib/server-discovery.test.js` checks the inventory and
@@ -58,15 +69,17 @@ and the links into sections left out of the sidebar.
 
 Routes: `/excalidraw`, `/excalidraw/[id]`
 
-Workspace Excalidraw drawings (`/boards` redirects here). The list opens on Excalidraw's logo and a
-line of facts over the drawings as lit cards, each drawn from the server's preview of its scene and
-sketched in on arrival, with the server items it links drawn as themselves. The editor is one
-workbench surface held to the window, running to the sheet's edges with no frame of its own, under
-a head bar: back, Excalidraw's mark, the name edited in place and the save state as a dot
-and its words, then Add server item as the one command (Reload in its place while another tab's
+Workspace Excalidraw drawings (`/boards` redirects here). The header shows totals and *Saved on
+this server*. Editors have one **New** command beside the title, a plus labelled *New drawing* on a
+phone, even for an empty list. Each card shows the drawing's name, edit time and a preview of its
+scene with the linked server items. An empty canvas invites editors to *Draw this server*.
+The editor fills the window. On phones, the header hides the Excalidraw mark and keeps
+Back clear of the editable name. The header holds Back, the mark when it fits, the name and
+the save state as a dot and its words, then Add server item as the one command (Reload while another tab's
 change stops saving) and a menu holding Save now, Reload and Delete drawing; a failed save offers
 Try again beside its words. The page names Excalidraw's menu trigger and takes the footer role off
-its zoom strip (`board-menus.tsx`); the library offers no prop for either. While something is
+its zoom strip (`board-menus.tsx`). The library offers no prop for either. When the drawing footer
+is visible on a touch screen, zoom and undo controls reserve 44px. While something is
 selected and the drawing can be edited, four Move buttons in Excalidraw's foot carry it a step a press,
 for a pointer that cannot drag (`MoveBar`, made of Excalidraw's own arrows so bound text and arrows
 follow). A drawing that is not there, or an address that is no drawing's, is an
@@ -80,7 +93,7 @@ downloaded by it; Describe a diagram writes Mermaid through the assistant's prov
 the empty canvas are the dashboard's
 
 **Implementation:** `components/boards/`, `lib/board/boards.ts`, `lib/board/*.ts`,
-`lib/drawing-preview.ts`; [drawing contract](../../boards.md)
+`lib/drawing-preview.ts` and `tests/browser/boards-ui.spec.ts`. See the [drawing contract](../../boards.md).
 
 ## `/remote-desktop`
 
@@ -90,7 +103,8 @@ Workspace remote desktop. The overview opens on the computers' systems as their 
 guacd's version beside the name, the verdict (sessions open, or how many are ready) and a line of
 facts (a tailnet that cannot carry a session first, in warning, then the tailnet and when the last
 session ended), Add a computer as the one command and Check every computer again in
-the menu after it, drawn while the page loads. There is no picture of a session's path: the
+the menu after it. When there are no computers, Add a computer moves to the empty state.
+There is no picture of a session's path: the
 operator asked for the page without it on 11 Dec 2026, and what it drew is the cards' words and
 the line's facts. Then the computers as cards you open (`computer-card.tsx`, `ChoiceRow` with no
 arrow and no Connect button: a press on the card opens the screen in the computer's own mode): the
@@ -98,31 +112,43 @@ system's mark, the name over the ways in ("Remote Desktop", "Stream and Screen S
 is paired) and `account@address:port` in mono with what is not saved in warning, a state dot and
 word over how long the session has run, when it was last used or when the tailnet last saw it, and
 the round trip over its path; the menu holds the other way in (Open in Control, Open in Stream, or
-Set up Stream), Edit and Remove. On a phone the round trip ends the name's line and the state is
-the line under it. The section's head says how many there are (how many are ready is the verdict's), or
+Set up Stream), Edit and Remove. On a phone or in a card narrower than 32rem the round trip ends
+the name’s line and the state sits below. Under 20rem the account warning or last contact gets
+its own line, so it stays clear of the state at large text sizes. The section's head says how
+many there are (how many are ready is the verdict's), or
 *Not updating* once a later read fails. Beside the computers from `2xl`, and under them below it
 (a column beside them any narrower cut a card's line short), the tailnet's desktops not added
-yet as rows with Add, or, on a server off the tailnet or without Tailscale, that block's
-missing-thing screen with its step; with neither, the computers take the width. An account that is
+yet as rows with **Add**. Below 16rem each name and address can wrap above a full-width
+**Add** button. A server off the tailnet or without Tailscale shows the step to take instead.
+With neither block, the computers take the width. An account that is
 not an administrator is told so and asks nothing, here and at a session's or the add flow's address
 (`remote-desktop/needs-admin.tsx`): the session's socket takes only `terminal`, but every read a
-session makes is the administrator's. Edit can forget the saved password (sessions then
-ask for it), and refuses an empty name or address. A server without the engine opens on its install,
+session makes is the administrator's. In Edit, **Forget it** clears the saved password on save
+(sessions then ask for it). **Keep it** cancels that choice before saving. Each has its own
+44px touch target. Edit refuses an empty name or address. A server without the engine opens on its install,
 run as a job.
 An engine that is stopped, removed, shadowed by another container or unread is the missing-thing
 screen as a block with its step (Start, Install, Open Containers, Check again), and Docker not
 answering is Docker's own screen there, never the client's sentence.
-The add flow asks which computer (the tailnet's desktops drawn as their systems, or an address),
-says where Remote Desktop or Screen Sharing is switched on for that system and watches the port
-until it answers, then saves the sign-in. A session is the terminal's workspace around the live
-screen, edge to edge across the shell's content area with no measure, gutter or frame: the computers
-down the left (put away from the top bar), a top bar of only the computer, how it is drawn, its
-round trip, the keys a browser keeps, fullscreen with the keyboard and Disconnect, and the session's
-column — the computer with its round trip coloured by how it will feel, the two ways to draw the
-screen as their own logos (Control through guacd, or Stream, `?mode=stream`), the route the picture
-takes as its three stops, and that mode's controls: the clipboard both ways, files into the Windows
-drive and back as downloads and key combinations for Control; quality, the pointer and pairing for
-Stream; the keyboard for both. Stream installs its bridge as a job, says how Sunshine is turned on
+The add flow offers the tailnet's desktops and **Enter address**. The name follows the address
+until edited. **Back** returns to the list and reopening the address form keeps the draft. Changing
+the address clears the username, domain and password. Picking a different computer starts a fresh
+sign-in. The flow shows where to turn on Remote Desktop or Screen Sharing for that system, watches
+the port until it answers, then saves the sign-in.
+
+A session uses the terminal's workspace with the live screen between the computers and the
+session tools. The top bar toggles the computers and shows the computer, mode and round trip,
+key combinations, fullscreen, keyboard and Disconnect. Below 18rem of screen pane width the
+commands can wrap under the computer name. This keeps Disconnect in reach when a phone uses
+enlarged text. In the session tools, **How the screen
+is drawn** offers Control through guacd (labelled *Remote Desktop*, *Screen Sharing* or *VNC*)
+and **Stream** through Sunshine (`?mode=stream`). The mode, RDP picture density and Stream
+quality use single-choice `ChoiceGrid`s with arrow-key navigation. Each mode describes the
+server's path to the computer in words. Control offers the clipboard both ways and key
+combinations. RDP also offers transfers through the Just Dashboard drive. Stream offers pointer
+controls and pairing. Both have the keyboard.
+
+Stream installs its bridge as a job, says how Sunshine is turned on
 for that system while it watches port 47989, pairs and shows the PIN (held over the Control screen
 while it is typed into Sunshine there), then frames the bridge's stream page in a frame of the
 computer's screen's own shape (read off the black padding Sunshine adds round it in the 16:9 stream
@@ -130,17 +156,21 @@ and remembered per computer), with the padding drawn past the frame's edges rath
 the stream never loaded again for a new shape, with the quality (Light, Smooth, Sharp, Max at
 1440p120 and 80 Mb/s) and unpairing in the tools and the transport on its route (WebRTC on the
 tailnet, else the WebSocket); a paired computer's card names Stream among its ways in. Below `lg` a
-session is one pane at a time over the shared bar (Screen, Tools, Computers), the screen keeping
-its connection and its size while another pane is up; from `lg` to `xl` the computers are a rail
-and the tools a sheet; from `xl` all three stand side by side. Sessions are held
-by the shell, so another page and back finds them still connected, with a dock at the corner listing
-them (each as its computer's mark, how it is drawn and its round trip) while elsewhere, and the
-rail's Remote Desktop leading back into the last one; the stream hides this computer's pointer over
-the picture unless asked, and fullscreen locks the keyboard so Alt+Tab and the Windows key reach the
-computer
+session is one pane at a time over the shared bar (Screen, Tools, Computers). While connecting,
+Screen names the computer and Tools holds the route details. Both Control and Stream show the
+session readings in a single `DetailList` with the values aligned at the end of each row. Long
+values wrap within the pane. The screen keeps its connection and
+size while another pane is up. From `lg` to `xl` the computers are a rail and the tools a sheet.
+From `xl` all three stand side by side. On touch screens the return link and each computer in
+the rail have a 44px target. The shell keeps sessions connected while another page is open.
+The session dock groups the computer's name, connection and round trip into one return link.
+Disconnect has a separate target. Below `xl` on a short touch screen or while a floating bar
+is open, use the session button beside Search to reach those controls. The rail's Remote Desktop opens the last
+session. The stream hides this computer's pointer over the picture unless asked. Fullscreen
+locks the keyboard so Alt+Tab and the Windows key reach the computer.
 
 **Implementation:** `components/remote-desktop/`, `lib/remote-desktop.ts`; [Remote Desktop
-contract](../../backend/remote-desktop.md)
+contract](../../backend/remote-desktop.md) and `tests/browser/remote-desktop.spec.ts`.
 
 ## `/dashboard`
 
@@ -150,8 +180,11 @@ and how far behind it is as the facts, *Check now* and a brand-faced *Update to 
 what the update needs said first as a line each under it (that it wants something done by hand, with
 *Read the notes* going to that release's own note; that the checkout carries uncommitted edits the
 update keeps, with *Show* listing them in a popover), the current or last upgrade, and the release
-history as a searchable timeline. Upgrade progress includes the pre-update database copy path or a
-warning and reason when it failed. A successful upgrade can still carry that warning.
+history as a searchable timeline. A build between releases shows its commit after the version.
+Below 16rem of header width the commit can take its own line and the product name remains
+available to screen readers. On a phone the install directory appears inside *Show* alongside
+the changed paths. Wider screens show it in the notice. Upgrade progress includes the pre-update
+database copy path or the reason the copy failed. A successful upgrade can still carry that warning.
 The building phase covers both pulling verified images and compiling locally. The sidebar and
 Version page describe this as image preparation until the restart.
 The sidebar entry is "Settings" — inside a product called
@@ -159,7 +192,8 @@ Dashboard, an entry called Dashboard said nothing — and this page is its "Vers
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
 what went wrong* all open this page. *Update to …* here and *Update now* on the notice open the same
 dialog, which asks and does not explain: the installed and the latest version in words, *Not now*, and a
-brand-faced *Update*
+brand-faced *Update*. When there is less than 16rem for a release note, the kind goes
+above its text so the change can use the full line.
 
 **Implementation:** `components/update/` (`release-timeline.tsx`, `update-progress.tsx`,
 `update-notice.tsx`, `update-dialog.tsx`, `update-art.tsx`), `lib/release-kinds.ts` (unit-tested),
@@ -175,8 +209,9 @@ Deployment and backup links name the specific run. Maintenance links open Versio
 
 The page reads the existing APIs independently and keeps their retention limits. A failed read marks
 the results partial. A hidden Deployments or Backups section makes no request. Active work comes first.
-Search and the outcome chips narrow the remaining rows, with cancelled and superseded work under
-Finished and rollbacks under Failed. This page does not start or replay operations. Here and on a stack, a fresh
+Search and the outcome chips appear once there are operations to filter. Cancelled and superseded
+work falls under Finished and rollbacks under Failed. A search with no matches offers **Clear
+filters**. This page does not start or replay operations. Here and on a stack, a fresh
 jobs list can finish an open console when the socket is unavailable. The console re-reads the
 job by id for the final transcript. A missing list item alone cannot dismiss it, but a confirmed
 404 frees the selection so a subsequent job can be followed.
@@ -192,7 +227,11 @@ It combines `/backups/resources`, the public status at `/backups/key`, the share
 report, `/dashboard/health` and the host's `/system/alerts`. It orders health recommendations by
 urgency, keeping muted firing subjects visible and ignoring disabled, pending and quiet ones.
 Enabled rules without a reading are Unknown. Any retained firing subjects are labelled as last
-known. Missing sources remain unknown. A failed refresh labels the retained answers.
+known. A failed refresh labels the retained answers. With *Partial results* the header counts
+unknown checklist and health entries, or unavailable sources if no entry is marked Unknown.
+It still counts any Urgent and Review entries. Only a complete read can say none need attention.
+**Recovery checklist** links directly to Backups. Each check keeps its evidence beside the
+title and status in a wide list and under them on a phone. Titles and evidence wrap. Status stays on the far right in both layouts.
 
 Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
 matching restore check. Count distinct current archive runs across all the jobs for each resource.
@@ -210,8 +249,14 @@ visible even when the local key is missing.
 ## `/dashboard/features`
 
 The account can choose Essentials, Full or individual optional sections, show all tabs and
-reach the detailed Workspace editor. A local administrator can set defaults for new accounts,
-control background file indexing and open package searches for optional host tools.
+reach the detailed Workspace editor. The header records the scope, preset and count of
+optional pages. Scope and **Starting point** share a line where space allows. **Compare
+starting points** explains the presets. On narrow phones the shared `Segments` control
+reserves room for each label and wraps the scope choices if needed. One list groups the switches. The help beside the
+section heading explains what hiding a feature keeps available.
+A local administrator can set defaults for new accounts,
+control background file indexing and open package searches for optional host tools. The scope
+picker labels **My workspace** when available. Other accounts see that label as the section title.
 The [installer guide](../../../guides/install.md#choose-a-setup) describes the choices.
 
 ## `/dashboard/migration`
@@ -230,24 +275,29 @@ Complex database keys open Found without a key in the URL. The operator picks th
 `components/migration/plan.ts` joins the filtered inventory to port bindings, Compose availability,
 database actions and saved connection IDs, and site ownership. It checks listener addresses for
 explicit binds and loopback upstreams. An incomplete database scan warns across the inventory but
-blocks only instances that rely on that collector. Recheck and retry mount fresh reads
+blocks only instances that rely on that collector. If an incomplete scan finds no services, one
+notice names the missing sources and offers **Try again**. Only a complete scan can report
+*No existing services found*. Recheck and retry mount fresh reads
 and clear manual confirmation. Verification requires the selected resource, the relevant readings
 and the operator's check. A finished review clears the selection and does not record a server
 migration. Checked by `components/migration/plan.test.js` and `tests/browser/server-migration.spec.ts`.
 
 ## `/dashboard/configuration`
 
-The panel's own settings. An identity line first, laid out as a project's header: the address it
-answers at (scheme, host and port each in their hue) with Running or the restart's phase beside it,
-the checkout with Compose's mark, its compose and `.env` files and the last restart as the facts,
-and Restart and Rebuild behind its `⋯`, each with the `docker compose` command it runs and what it
-costs. Under that full-width line, the Stack, restart record and settings share one centred
-column up to 48rem wide. On a manually configured install, the Stack ends with *Configured by hand*,
-which explains why the dashboard cannot manage the project and how to edit `.env` over SSH.
-The Stack follows the path a request takes, one row each in order — this browser, the tailnet (or
-loopback, or the network), Caddy on its port with the certificate's issuer, and Next.js and Go on
-their loopback ports with a state dot, amber during a restart — and the
-run record under it with its stages and whole transcript, followed across the restart it describes.
+The panel's own settings. The **Configuration** identity line shows the current state, the
+address the dashboard answers at and the installation's details. Its menu offers Restart
+and Rebuild with the Compose command and the impact of each action. The settings use a
+single column up to 48rem wide. A manual installation explains how to change `.env` over SSH.
+Pending work and the latest restart outcome come before the settings. A dated line records a
+successful restart and offers Dismiss. Timing, stages and transcript open together. Caveats
+and a changed address remain in view. A running or failed restart keeps stages and output
+open. **Open current address** leads to the running endpoint while the draft previews the new one.
+On a touch screen the link and the preview keep the same 44px row, clear of the Address field’s help.
+
+**Stack** precedes the danger zone and follows the request through the browser, tailnet,
+loopback or other network, Caddy and the Next.js and Go processes with their ports and states.
+Below 16rem, Stack values move below their labels. The pending configuration warning
+wraps, and the last restart can put Dismiss on a separate line.
 The settings follow the same sections as a project's settings
 (`components/settings/settings-column.tsx` around `SettingSection`): Certificate (three cards with their
 products' logos; picking one carries the address, listening interface and allowlist with it, filled
@@ -255,7 +305,8 @@ from the machine's own tailnet identity), Address, Access, Sessions, Features. E
 what the section currently is and *Edited* while it holds an unapplied change; no sentence stands
 under a field or a switch, the reason is behind the ⓘ beside its name, and a switch is one full-width
 line. What `.env` holds that the running stack does not is the strip at the column's head
-(`PendingStrip`), with the restart that adopts it. The allowlist is a list of networks drawn as
+(`PendingStrip`). A single change shows the old and new values inline before **Restart**. On a
+phone **What differs** opens the list when several changes are pending. The allowlist shows networks as
 Tailscale, this server, local or public, with add and remove (the only loopback entry cannot be
 removed); session durations are read back in words in the section's head and a value that is not a
 duration is flagged. An edit raises the settings pages' floating bar, which names the sections the
@@ -308,7 +359,8 @@ rest truncated, folded after five behind **Show all**; the automatic-update poli
 mirror of what the site set beside this server's key and the pinned site keys. No stat tile anywhere
 (§15 pass 2 dropped as `/git` drops it; the page's doc comment names where each figure went). Unlink
 asks first. A link request that ended without a link is said once, and dismissing it is remembered
-for the tab. With `JD_ACCOUNT_LINK=false` the page says so and offers nothing.
+for the tab. With `JD_ACCOUNT_LINK=false` the site name is plain text, the state reads *Turned off*
+and the notice gives the `.env` change and restart steps. No link controls appear.
 The last section is **just-dashboard.com address** (named after the zone `GET
 /dashboard/link/domain` reports; [app domains](../../backend/app-domains.md)), one state at a time:
 not linked, a sentence on what it is and that the link above comes first; linked but not offered,
@@ -415,8 +467,9 @@ the shell links to the hub's address, which may now answer on a machine this ser
 keep their words and lose their links. A request that ended without a link, or a link the hub
 removed (*Removed in Just Hub*, §8.9), is said once, a failed one with its reason as a sentence
 (*The hub's machine changed: …* when another machine answered at the hub's name before the approval
-was collected); `JD_HUB_LINK=false` explains the switch and offers nothing;
-`JD_HUB_LINK_TEST_ORIGIN` is a warning banner. Without `system.admin` the status has no `admin` part
+was collected). With `JD_HUB_LINK=false` the state reads *Turned off*. One notice explains that
+the server will not contact a hub, any stored link stays idle and changing the switch requires a
+restart. `JD_HUB_LINK_TEST_ORIGIN` is a warning banner. Without `system.admin` the status has no `admin` part
 and the page shows the hub, the scope and the notices without administrative controls. Connected,
 every account finds **Sign in from Just Hub** in **My sign-in** (`?tab=signin`) (§9): off on this server (it names `JD_HUB_SIGNIN=true`), not
 offered by the hub, or the account's own choice — what it costs said in full first (whoever takes
@@ -459,29 +512,35 @@ for sign-in, `tests/browser/hub-signin.spec.ts`
 Routes: `/account`, `/account/security`, `/account/sessions`, `/account/keys`, `/account/workspace`,
 `/account/users`
 
-The signed-in account as six pages under one strip. Workspace: the first-run answer after the fact —
-one line that says where it stands (visible sections and active purposes) with *Ask me again* back to
-`/welcome` at its end, then one centred column: the purpose shortcuts, Route the network marked
-experimental, as a grid of lit cards that throw their sections, over the rail's entries in their
-groups as full-width switch rows on hairlines, one draft saved through the floating Save bar. No page opens on tiles or a
-picture: each figure the old readings rows gave is said by a list, a chip or a verdict (the wired
-pictures these pages drew went on 14 Dec 2026, issue #721). The reads behind every list, chip and
-verdict are `components/account/access.ts` (unit-tested). Profile: the display name in the account's identity
-line (`IdentityHeader` with the picture as its mark — the sign-in name and role, member since, last
-sign-in, the browser and network this session came in through drawn as themselves, for
-`system.admin` the accounts as their faces linking to Users, and the two-factor verdict beside the
-name); everything signed in as the account as two short lists side by side (`signed-in.tsx`):
-*Sessions*, each as its browser or program with what it is doing and where it is from, and *API
-keys*, the account's own usable keys with their role and when each was used, each list showing
-four and counting the rest as the way to its page; then one
-centred column of two sections: the profile (picture cropped and shrunk in the browser before
-upload, display name and sign-in name as a draft on the floating Save bar with *Edited* in the
-section head, whose line of facts is the rail's own account card drawn from the draft, and what each
-field is for behind its ⓘ); and what the role can do as a ladder (`role-ladder.tsx`) — read-only,
-limited, administrator, each rung's bar lit in its hue up to the account's role, each listing the
-powers it adds as a glyph on the rung's tint, a name and the products it reaches (Docker, systemd
-and PM2 for Start and stop), powers past the role dimmed, and the sentence each rung and power had
-as its name's tooltip. Security: an identity line as its siblings open on (a shield, the second
+Open the account pages from the footer menu or command palette. Inside Account, the rail
+lists the same destinations. **Dashboard users** requires `system.admin`.
+
+**Workspace** lets the operator revisit the first-run choices. It starts with
+the number of visible sections and active purposes. *Ask me again* opens `/welcome`.
+Purpose cards toggle groups of sections. **Route the network** is experimental.
+On a phone the sliders open *Ask me again*. Each card keeps its first logo, affected sections
+and selection tick. At large text sizes the words wrap below the logo and tick. A switch
+for each section follows in rail order. One floating Save bar commits the draft.
+The lists, chips and verdicts share the readings in `components/account/access.ts`.
+
+**Profile** identifies the account by picture, @username, role and two-factor status.
+The role moves below the username when they no longer fit together. On narrow lines the
+role uses sentence case so the full label stays visible at larger text sizes.
+`IdentityHeader` also shows when the user joined and last signed in, their browser and
+network, and for administrators a link to Dashboard users. The display name supplies the
+page context and is editable in **Profile**. The section header offers the picture controls.
+When a name changes, a preview below the fields shows how the picture, display name and username
+will appear in the rail and the audit log. The browser crops and shrinks the picture before upload. The two names share a draft, an *Edited* marker
+and the floating save bar. The help beside each explains where it is used.
+
+**Signed in** (`signed-in.tsx`) shows counts and direct links to **All sessions** and **All
+keys**. Expanding the summary previews up to four sessions and four usable keys belonging
+to the account. Sessions identify the client and the network. Keys show the role and last use.
+**What this account can do** (`role-ladder.tsx`) marks the current role and shows what
+each role adds. Each permission keeps its product marks, short name and explanation. A lock marks
+powers the signed-in account lacks.
+
+Security: an identity line as its siblings open on (a shield, the second
 factor as its state, then *required on this install* while it is off and required, the passkeys and
 the sessions as facts), then one centred
 column of four sections (a picture of what a sign-in passes stood over them until 14 Dec 2026;
@@ -493,22 +552,37 @@ with when it was added and last signed in, whether it is synced, and the name it
 that is not the one open; Add a passkey on the title line asks for the password and, with an
 authenticator, its code before the browser's prompt; rename and remove from each row's menu; at an
 IP address, or where the page's Permissions-Policy forbids passkeys, the reason instead of the
-button), then password (three empty fields, the server's rule lit as it is met, `lib/password.ts`;
+button), then password (three empty fields sharing a row where there is room, the server's rule lit as it is met, `lib/password.ts`;
 typing a new one raises the floating bar, whose command is *Change password* and whose line says
 what is still missing; the current password alone does not raise it), then where the account is
 signed in, each session a row drawn as its client with its network and what let it in, with the
 way to Sessions on its title line. Sessions: this device as an identity line; every other session as a row drawn as its
 browser with its system in the tile's corner, the network its address is on (`lib/clients.ts`),
-whether it passed a code and when it was last seen; sign out one or every other. API keys: one
-identity line that counts the usable keys, by role in the role's hue and by how soon the first
-stops, with New key at its end; then the usable keys as cards of one height, as Users
-draws an account (a key opens nothing, so a card carries no arrow and its verbs are behind its `⋯`),
-under chips that count and narrow (All, Used this week, Never used and Expiring soon in amber, each
-while it has a match or is selected) and the revoked or expired ones as the same cards behind a
-folded history, with the owner's face on
-a key an administrator reads that is not theirs and the role in its rung's hue, the request that
-uses a key coloured as a command, and a create dialog whose roles are cards and whose name field
-shows the mark the key will carry. The list has search over name, prefix, role and owner, an
+the sign-in method from `md` and when it was last seen. Below `lg` the address and activity use a full
+line under the session name and action. **Other sessions** shows a count and **Sign out
+other sessions** only when there are others. Each can also be signed out individually.
+With enlarged type, the controls for signing out and replacing recovery codes can move below
+their descriptions.
+
+The profile picture, recovery code and API key help controls reserve their own touch targets
+beside Upload, Turn off and Copy.
+
+The **API keys** header shows expiry before the role counts. **In use** counts usable keys and,
+when filtered, how many match. **New key** is in the header or, for the first key, in the empty
+state. On phones the **In use** and **Accounts** headings hold the same **Filters** menu
+for their respective choices. On **API keys**, administrators can use **Yours** beside
+**Filters** to narrow any selection to their own keys. Search and sort sit below the heading.
+The title uses a key between code brackets. It stays in place when a read fails.
+The header says **Unavailable** until the next read. Usable keys share the account
+card layout. The key's commands live under **⋯**.
+Each filter shows a count and stays visible while selected or while it has matches.
+Revoked and expired keys use the same cards in a collapsed history. The name leads
+and can wrap below `lg`. The prefix stays visible. From `sm`, the creation date follows
+the prefix and deploy keys show which deployments they reach. The next two columns
+pair the owner with last use and the key's scope with expiry. Below `lg` these pairs move
+to full-width lines. Below 16rem of card width the prefix, owner, scope and expiry each have
+their own line so larger type fits. **You** marks the signed-in owner. The example request is formatted as a command.
+The create dialog groups its role options and shows the key's mark beside its name. The list has search over name, prefix, role and owner, an
 administrator's Yours filter, newest/last-used/expiry/name order, and chips for use older than 30
 days or no expiry. The shared verb menu distinguishes Revoke from Delete record (an administrator's
 inactive-only deletion, audited separately); Replace key is offered only for the signed-in owner's
@@ -516,22 +590,32 @@ keys, opens the create form prefilled at an equal or narrower role capped by the
 role (an MCP key, drawn through an *MCP only* door, is replaced with the same databases and the same
 reach over the deployments, its chosen deployments and generated tools included; a deploy key with
 the same deployments), and keeps the previous key working until explicitly revoked after the new
-secret is copied into the tool. An administrator's create dialog also offers the kind as two cards,
+secret is copied into the tool. An administrator's create dialog also offers the kind as two radio options,
 *API key* and *Deploy key*: a deploy key takes every deployment or a checklist of the fleet, says in
 two short lists what it can and can never do, and after minting shows the `jd login` line, the jd
 download and a link to the deployment API's OpenAPI description (`/api/v1/deploy/openapi.json`, for
-generating a client, opened in a new tab so the secret stays on screen); its row says which
-deployments it reaches (`components/account/deploy-keys.ts`, unit-tested). Seven-day expiry joins the existing presets with
-a concrete expiry-date preview; the secret dialog stays mounted through the first-key refresh and
-cannot close while creation is pending. With no keys the empty state says what one is for. Users:
-the accounts as an identity line (their faces overlapping on the tile, how many, enabled accounts,
-the administrators, the last sign-in; the verdict names missing enrollment under required two-factor
-or password-only accounts under optional two-factor — amber for required enrollment or a
-password-only administrator — a press narrowing the cards to exactly those — beside New user), then
-the accounts as cards drawn by their faces that open the editor under chips for each role,
-Enrollment required or Password only according to policy, Never signed in and Disabled, with role
-and sign-in inline, policy-aware factor status and 2FA reset guidance and ordinary confirmation for
-deletion in the card's menu; a new account's role is picked from cards
+generating a client, opened in a new tab so the secret stays on screen).
+`components/account/deploy-keys.ts` describes deployment reach and has unit tests. The API and MCP key
+dialogs share the **Expires** choices through `Segments` and `EXPIRY` in `account/api-keys.tsx`.
+The default is 90 days. A fixed term, starting at seven days, previews its expiry date.
+The secret dialog stays mounted through the first-key refresh and
+cannot close while creation is pending. With no keys the empty state says what one is for.
+
+**Dashboard users** puts **New user** on the title line. The first fact flags missing enrollment
+or password-only access according to policy. The warning highlights administrators if any
+lack an authenticator. Press it to see all enabled accounts without one.
+With enlarged text, the warning keeps the count, role and two-factor status on one line.
+The button's accessible name also states the full warning. Counts and
+the last sign-in follow as space allows. Accounts open in the editor from a card with their face,
+name and menu. Below `xl`, two-factor status and recent sign-in share a line. The role picker and
+labelled sign-in switch have their own row below. When large text leaves less than 16rem for a
+card, put the name below the face and menu and the sign-in switch below the role.
+On a desktop these readings and controls align
+in columns. The chips filter by role,
+Enrollment required or Password only according to policy, Never signed in and Disabled. The menu
+keeps two-factor reset guidance and the deletion confirmation. The account card shows the
+full role name and flags *Must reset password* beside the username. Edit changes the name,
+username or password. An account cannot disable its own sign-in. A new account's role is picked from a radio group with a description for each role.
 
 **Implementation:** `components/account/` (`access.ts` and its test; `role.tsx`, a role's name, mark
 and hue and `RoleTag`, the one way a role is shown — the picker, a key's card, the profile's header
@@ -557,7 +641,11 @@ line under it and the pointed hour in their place, said on the 24-hour clock (`m
 other time is (`components/audit/day-strip.tsx`, the model in the unit-tested `day.ts`). Both are read from their own `since` query, on the hour, so a filter
 does not narrow them, and both stand at their final height while the day is read. Then the
 filtered, paginated trail grouped by day. A table fits when the panel has at least 56rem, with
-a reserved Result column. Below that width the same records use compact rows.
+a reserved Result column. Below that width compact rows reserve room after the actor for the
+same API key, assistant or Just Hub attribution before the target. An assistant action through
+a Hub session keeps both sources. On the narrowest screens, the counts under the day
+strip scroll together. Below 16rem, the action has its own line in the trail and in
+the record. Long labels wrap and the record places each value below its label.
 The table shows the
 time, the actor as a face (a key in the corner for an API key, with the key named — "· key
 ci-deploy", its id in the tooltip — when the row recorded it; "· by the assistant" for the
@@ -589,12 +677,15 @@ unit-tested); checked by `tests/browser/audit-ui.spec.ts` (fixture in `audit-fix
 A chat about the whole server beside every chat the person has had, grouped by what each is about
 (the server, each deployment, each connection). Chat and Settings use the shared view list or
 picker with native links. During a phone chat the pane bar includes Settings. Until a provider
-is configured, or without permission to chat, Settings opens directly. Its centred column
+is configured, or without permission to chat, Settings opens directly. Only the chat takes
+the viewport. Settings scrolls with the page down to the last link. Its centred column
 controls who the assistant asks for every page (`SettingSection`s on hairlines): Model (the provider, the model
 and who set it up as a line of facts, the picker at its end), Providers (a `ChoiceGrid` of cards
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is
-pressed, one write at a time) and Where it works, then Ask about a deployment ([the deployment
-assistant](../../deployments/operator.md#providers)). `?about=`
+pressed, one write at a time) and **Where it works**, a `ChoiceList` of eight `ChoiceRow` links,
+then Ask about a deployment ([the deployment
+assistant](../../deployments/operator.md#providers)). In a provider card narrower than 16rem
+the name stays beside the logo. The model or description and the state each get a full line. `?about=`
 and `?title=`, from the palette's *Ask the assistant about this page* on any page (`agent/about.ts`,
 unit-tested), begin a new chat told which page it came from, with a chip back to it;
 `tests/browser/assistant.spec.ts`, `tests/browser/assistant-settings.spec.ts` and
@@ -616,14 +707,36 @@ Files reserves 480px for the folder when columns sit side by side. With Places a
 folder, **Show the details** opens a drawer. With the dashboard sidebar open at 1280px, the
 drawer shows the selected entry's server context and a link to its version history when available.
 Escape returns focus to the button. When the row widens, the saved Details preference applies
-again. Below 680px, the bar at the foot
-(`phone-panes.tsx`) switches between Places, Folder and Details. The strip keeps Back, the path,
-Find and New in one row and puts the other commands in `more-menu.tsx`.
+again. Below 680px the bar at the foot switches between Places, Folder and Details.
+A touch screen under 30rem tall keeps this one-pane layout up to 1024px of workspace width
+so rotating a phone leaves room for the listing. The strip keeps Back, the path,
+Find and New in one row and puts the other commands in an outlined `VerbMenu`. At enlarged
+text sizes the controls can take two rows, file sizes move below names and **More** still
+offers sorting by size. In this single pane, tap a folder once to open it in either list or grid view. Start a selection with a checkbox and
+subsequent taps toggle entries, including folders. Back restores the folder's place and selection.
+`entryPress` in `selection.ts` prevents a second tap from opening a folder just unchecked.
+The More menu uses the same groups as the listing's context menu. View, sort and folder
+colour choices expose their checked state. A submenu may cover part of **More** when the
+remaining width would cut off a choice. The path and navigation controls keep their touch
+targets when the phone rotates. Folder names and the menus between them each have 24px
+to press with a mouse and 44px on touch screens, including short names such as `/` in Details.
+The path shares the tabs' edge fade where more folders
+can be scrolled into view. An empty folder offers **Upload files** to writers.
+Quick Open keeps **Cancel** in the search header and results above the keyboard.
+Below 16rem, **Clear** and **Cancel** move under the input. In Details, the folder colour
+swatches share one tab stop and the arrow keys move the choice. Each swatch keeps a 44px
+touch target as the group wraps.
 
-The selection and clipboard actions float above the folder. While visible they join the
+The selection and clipboard actions float above the folder. The destination follows the browser
+address as soon as a folder opens, including a paste immediately after Enter. On touch the footer shows
+the selection count and size, leaving one row for the actions. With a mouse, the count
+and size sit beside the actions and the footer keeps the folder totals. While visible they join the
 [bottom stack](../components/overlays-confirm.md#the-bottom-stack-save-bar-and-docks) so the copy notice clears
 **Clear the selection**, **Paste here** and **Forget the clipboard**, even with a pane switcher
-under the listing. Closing the last action bar releases its space (`files-ui.spec.ts`).
+under the listing. The actions clear the measured height of the footer and transfer strip.
+On short touch screens with 640–1023px available, transfers sit beside the folder instead.
+Closing the last action bar releases its space (`files-ui.spec.ts`). With enlarged text,
+selection actions use a single row of icons with accessible names so the next folder stays in reach.
 
 The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
 the rows that changed laid over the listing so selection, scroll and dialogs stay put.
@@ -649,8 +762,10 @@ A text file reads as what it is in the details pane and the viewer: Markdown ren
 back to the source, a CSV or TSV as a table, one-line JSON indented (`rendered-text.tsx`). Pictures
 list as the server's small copies (`/files/thumbnail`); the viewer walks a folder as a gallery with
 a strip, swipe and a slideshow; audio plays as a queue whose player is one line in the listing's
-foot and keeps playing across folders (`audio-queue.tsx`); a video the browser cannot play says so
-and offers Download (`playable-video.tsx`). Checked by `tests/browser/files-viewing.spec.ts`
+foot and keeps playing across folders (`audio-queue.tsx`). Playback controls stay in the footer
+after rotation. Each playback and transfer control has its own 44px touch target. A video the
+browser cannot play offers Download (`playable-video.tsx`). Checked by
+`tests/browser/files-viewing.spec.ts` and `tests/browser/files-transfer.spec.ts`.
 
 **Implementation:** the route renders `FileManager` (`components/files/file-manager.tsx`, with
 `file-manager-strip.tsx`, `file-manager-listing.tsx`, `file-manager-verbs.ts`,
@@ -688,12 +803,19 @@ the folder on screen as `here` and says the index's age beside the count when th
 
 ## `/files/trash`
 
-The Trash (`trash-view.tsx`) in the Files workbench's frame: the places sidebar with Trash as its last
-row (`trash-place.tsx`, also the places menu's last item), a table of what was deleted (name, the
-folder it came from, how long ago and by whom, how long it is still kept, its size; one 44px line
-each) and the chosen item's details (`?item=` in the address). Restore asks through the conflict
-dialog when the place is taken; Delete permanently and Empty Trash confirm and need the destructive
-capability. Below `lg` it is one pane at a time (Places, Trash, Details) with the bar at the foot
+The Trash (`trash-view.tsx`) is the last entry in Places (`trash-place.tsx`) and its menu. From
+`lg` a table lists each item's name, original folder, deletion time and user, retention and size as
+space allows. Below `lg` the bar offers Places, Trash and Details. Each `ChoiceRow` in Trash opens
+its details (`?item=`). Below `xl` these open in a sheet. **Done** returns to the same place in
+the list and **Details** can reopen the last item. Names occupy one line above the deletion time.
+In a card under 16rem, a long name wraps below the actions. Wider screens keep details beside the table.
+
+**Restore** needs `file.write` and a recorded original path. The phone list's **Restore** button
+shows that path for confirmation first. If the destination is taken, the conflict dialog offers
+**Keep both** or replacement. On a phone, **Delete permanently** is in the item's details and
+**Empty Trash** is in the *Trash actions* menu. From `lg`, Refresh and Empty Trash appear directly
+in the header. Permanent deletion and emptying require `destructive` and confirmation. Emptying
+refreshes the list even after a partial failure so the next confirmation counts what remains.
 
 **Implementation:** `app/(dashboard)/files/trash/page.tsx` and `components/files/trash*.ts*`; checked
 by `tests/browser/files-trash.spec.ts` and `trash.test.js`
@@ -701,10 +823,32 @@ by `tests/browser/files-trash.spec.ts` and `trash.test.js`
 ## `/files/editor`
 
 A file opened as a page: a folder tree (`file-tree.tsx`) beside the text editor (`file-editor.tsx`)
-or the image editor (`image-editor.tsx`), with name and content search. The editor's commands are
-grouped (`editor-toolbar.tsx`), with text size, indentation and the command palette in a menu. Below
-`lg` the tree and the editor are one pane at a time with a bar at the foot, both kept mounted so an
-unsaved draft outlives a look at the tree
+or the image editor (`image-editor.tsx`), with name and content search. The header shows the name
+and parent folder. Press the name to read or copy the full path. Focus starts on the path dialog,
+Tab reaches Copy and Escape returns to the name. The text editor keeps the caret
+position, selection, byte count and save state above the code at every width. Its commands are
+grouped (`editor-toolbar.tsx`), with text size, indentation and the command palette in a menu.
+Below `lg` a bar at the foot switches between the tree and editor. Both stay mounted. The header
+shows *Unsaved changes* while a draft is hidden by the tree or version history. Following a link
+or picking a dashboard Search result that leaves the file asks before discarding the draft.
+On touch screens the tree gives each entry and each adjacent action a separate 44px target.
+The editor and Terminal use the same tree, including its folder controls.
+
+On touch screens below `lg`, **Mode** and **Save as** open their fields in popovers.
+When space is tight the popover fields take a full line. The editor keeps the file name,
+commands and **Save** within reach as text grows.
+**Open full editor** carries the edited image and its original revision from the sheet.
+The sheet stops accepting edits and saves while the page opens. If the original has changed
+on the server, a save keeps the edits and offers a copy or a confirmed reload.
+The image preview, **Apply** and both save commands use the same brightness, contrast and
+saturation settings. Where the browser lacks canvas filters, the editor adjusts the pixels
+in strips and preserves transparency.
+In the image editor the format button opens the export options and **Save as**. The canvas
+fits the space left by the commands. In landscape **Save** sits beside the commands when
+the pane is wide enough. The full editor and Terminal use `lib/workspace-viewport.ts` to
+track how much of the workbench is visible above a touch keyboard, including after a pan.
+While typing with less than 300px left, the editor hides the header and pane switcher
+until there is room again. Pinch zoom keeps the existing layout.
 
 **History** in the strip opens the file's versions as a view of the same page
 (`?view=history&version=e12&against=previous`, `version-history.tsx`): the earlier contents as 48px
@@ -718,7 +862,8 @@ stops become Files, Versions and Compare. The details pane's **Versions** line (
 says how many there are and when the file last changed, or why none are kept, and links here
 
 **Implementation:** files/editor page and shared `components/files/` editors; checked by
-`tests/browser/files-ui.spec.ts` and `tests/browser/files-versions.spec.ts`; the words and addresses by
+`tests/browser/files-ui.spec.ts`, `tests/browser/files-editing.spec.ts` and
+`tests/browser/files-versions.spec.ts`. The words and addresses are checked by
 `components/files/versions.test.js`
 
 ## `/git`
@@ -737,6 +882,23 @@ stays open. Below 660px a bar at the foot picks a list or Files, and opening an 
 preview the whole row. The work list defaults to 424px so Changes, History, Branches and GitHub
 fit with their counts. The branch graph opens from the header or its menu. Alt+↑ and Alt+↓ walk
 the changed files.
+
+The remote address, branch and each sync action have separate 44px touch targets.
+The two-row header uses its padding for those targets so the file list keeps its space.
+Fetch, Pull and Push keep their accessible names even when only the icons fit.
+With less than 16rem, the sync actions can take a separate line from the branch and
+the Changes headings scroll with the files.
+
+In Changes, **Stage** and **Unstage** each have a separate 44px touch target. With `destructive`,
+the menu named for an unstaged, unconflicted file offers **Discard** for a tracked file or
+**Delete** for an untracked one. Each confirmation names the path and explains the loss.
+Discarding one file restores its staged version, or its last commit if nothing is staged.
+
+When Changes has at most 24rem of height, the files and commit form share one scroller.
+In a narrow column, the author and Amend move above the commit buttons. In a partial diff,
+`DiffView` gives each selectable line or chunk a 44px touch row and a matching sticky gutter.
+`git-landscape.spec.ts` checks Stage, Unstage, author and commit in three short windows.
+`git-features.spec.ts` checks the selected line number sent after a tap near its lower edge.
 
 Branches opens on a search box that narrows its local branches,
 remote branches and tags by name (case aside, every word typed in any order: `lib/git-refs.ts`),
@@ -759,20 +921,49 @@ in [`../backend/git-backups-users.md`](../../backend/git-backups-users.md#git-wo
 
 ## `/logs`
 
-Every log source in one place: a source rail (`source-rail.tsx`) beside one pane with Live, History
-and Insights (`log-workspace.tsx`), the same readings and views a service's own page reads through
-`service-logs.tsx`. The stack and container Logs workbenches open straight on the lines, with
-Events alongside. On a phone stack output wraps by default and History's Timeline opens on
-request. An explicit Wrap choice still applies across panes. A database and a scheduled job
-put readings on the lens row's chips. In
-Insights a breakdown of one or two values is a ranked line each, not a framed table. The whole journal's identity line carries the systemd logo, how many units
-write to it, its size on disk and its oldest line (`GET /logs/source?source=journal:`, asked once
+The source rail (`source-rail.tsx`) sits beside **Stream**, **History**, **Insights** and any
+views specific to that source (`log-workspace.tsx`). Service pages use the same workspace through
+`service-logs.tsx` and call the first view **Live**. The stack and container Logs workbenches open
+on the lines with Events alongside. With enlarged text the control strip can scroll
+horizontally. It leaves space for the stream and keeps the filter and pane controls reachable.
+
+**Latest lines** names the time window. The console announces *Connecting* until the open socket
+receives metadata or lines from the source. Only a running, unpaused stream shows *Live* and the
+activity pulse. **Pause** holds incoming lines separately. On `eof`, `tailBuffer` appends any held
+lines once, even if the last batch and end arrive together. The console keeps the output, shows
+*Stopped* and replaces Pause or Resume with **Reconnect**. A dropped connection retries automatically.
+Reconnecting to the same query skips lines already shown in the replay.
+Changing a filter replaces the stream. The old connection can finish closing without taking
+Pause away from the new one. Resizing the pane keeps the latest line visible while following.
+If you scrolled back to read an earlier line, **Jump to the end** resumes following.
+
+Below `md`, **Log** and **Sources** share the bar at the foot. Press the source name for its
+details. Export, mode, time window and search stay in the pane. **Filters** counts active choices
+and opens a sheet for levels, lens shortcuts, fields, units and search options. **View** holds
+time and display choices, **Copy all lines** and **Clear lines**. On phones, both this workbench
+and stack logs wrap lines by default and fold History's **Timeline**. An explicit **Wrap** choice
+applies across panes.
+On short landscape touch screens below `lg` the same two panes share a bar. From 32rem
+wide, the bar fits the labels beside their icons in 44px.
+The source name and Export stay above a single row for mode, time window, search and
+filters. Counts and Jump sit beside the stream or search state. History's **Timeline**
+opens on demand. From `md` the search options stay inline.
+On a touch screen the regular expression and case controls each have 44px of space beside
+the search field, including when the full toolbar is visible on a tablet.
+The source rail toggle also has its own 44px beside the first view.
+
+A database and a scheduled job put readings on the lens row's chips. Insights keeps the
+histogram separate from the readings. Errors and Warnings still filter the lines. A breakdown
+of one or two values is a ranked line each. The whole journal's identity line carries the systemd
+logo, how many units write to it, its size on disk and its oldest line
+(`GET /logs/source?source=journal:`, asked once
 the journal is the source on screen; the two facts keep their room while they are asked). A kind
 of source that is absent is one line in the rail with the thing's mark and the page that says
 more (`MissingLine`, worded by `logKindMissing`): "Docker is not running" to `/docker`, "PM2 is
 not installed" to `/processes/pm2`, "No systemd on this server" to `/processes/services`
 
-**Implementation:** logs page, `components/logs/`, `lib/log/filter.ts`, `lib/log/lenses.ts`,
+**Implementation:** logs page, `components/logs/` (including the buffer and level counts tested in
+`logs-model.test.js`), `lib/log/filter.ts`, `lib/log/lenses.ts`,
 `lib/log/sources.ts`; checked by `tests/browser/logs-ui.spec.ts`, `logs-lens.spec.ts`,
 `logs-views.spec.ts`, `logs-handoff.spec.ts`, `logs-buffer.spec.ts` and `missing-states.spec.ts`;
 backend contract in
@@ -784,7 +975,8 @@ Direct PTY sessions held on the host so they outlive the dashboard (opened and c
 — no folders, renaming or pinning), windows with retained screens and connections while switching,
 directional nested splits with pointer/keyboard divider resizing and focused input, Codex/Claude run
 in the focused shell (a sibling window only when that terminal is holding a program), a window strip
-that scrolls without a scrollbar behind edge fades and chevrons, tabs and rows named after what the
+that scrolls without a scrollbar behind edge fades and chevrons, compact controls that leave
+room for a whole window tab below 18rem, tabs and rows named after what the
 shell is doing (without the agent's own title glyph) with a working mark and the running program's
 own logo (a terminal's where it has none), a Files and Git companion column (full-width tabs; files
 open with a floating Save that appears only once edited; the Git tab is the repository's changes
@@ -805,6 +997,10 @@ Configuration for an administrator
 `components/terminal/` is the session rail and window strip; `components/xterm-pane.tsx` is the emulator. The
 split matters — the pane is reused by the compose runner and knows nothing about sessions.
 
+- **Initial focus.** Opening a terminal gives the prompt the keyboard if focus is still on
+  the opening link or tab, or no control holds it. A late connection leaves focus in a search
+  field, menu or settings popover. A reconnect has no opening control to take focus from.
+  The selected window still reports itself to the server.
 - **It can be read.** Screen reader mode (xterm's `screenReaderMode`) is a switch in the settings
   and a button that is the stop before each terminal, drawn only under the keyboard. It is off by
   default because the mirror costs a busy terminal time, and a browser cannot tell that a screen
@@ -814,17 +1010,28 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   frame). The rail, the emulator and the Files/Git column are `Pane flush`
   inside it, separated by a hairline each (drawn on the rail's right
   edge and the tools column's left edge). Three framed panes with a gutter between them read as three
-  boxes floating on the page; the screen is one working surface. The three columns' top strips are all
-  40px (the rail's and the tools column's `PaneHeader` are pinned to `h-10`, the emulator's strip is
-  `min-h-10`), so their hairlines meet as one rule across the frame. Immersive mode drops the wrapper's
-  frame along with the page.
+  boxes floating on the page. The three columns' top strips align at 40px on a desk or 48px
+  for a single line on touch. The command group can wrap on a narrow pane so a window tab
+  stays readable. Immersive mode drops the page frame and clears the safe edges itself.
+  `TerminalFrame` fits the working area to the visible viewport with
+  `lib/workspace-viewport.ts` when a touch keyboard opens or pans. It leaves pinch zoom
+  to the browser. The toolbar and Find controls have 44px touch targets.
+  The control keys keep focus in the emulator
+  on pointer presses so the keyboard stays up and WebKit delivers the tap. Tab still reaches
+  each button. A file's Save and Discard strip reports its
+  actual reach to the bottom stack and reserves room below the editor on touch. It releases
+  that room when the file is hidden or clean.
 - At 824px of workspace width the row can hold Sessions (208px minimum), the emulator (360px)
   and Files/Git (256px). At 616–823px the emulator's toggles and shortcuts switch
   between the two side columns. Sessions gets the space first if both were enabled. Widening the
   row restores the saved columns. See `terminalColumns` and `tests/browser/terminal-diff.spec.ts`.
-- Below 616px the page opens on the emulator and shows **one pane at a time**. The shared bar
+- Below 616px and on landscape touch screens below `lg` the page opens on the emulator and
+  shows **one pane at a time**. The shared bar
   (`phone-panes.tsx`) carries Sessions, Terminal, Files and Git, with the count of changed files on
   Git. The shortcuts switch panes and the bar replaces the column toggles and the tools strip.
+  In landscape at 616px or wider, when less than 240px remains above the keyboard, the
+  emulator uses the two toggles in its header to make room for the prompt. Opening a side
+  pane or dismissing the keyboard brings back the bar.
   Both layouts remember the selected tool in `terminal.tools.tab`. A hidden emulator receives
   `visible={false}` and keeps its socket and grid. The grid ignores zero measurements so a phone
   keyboard opening over the session filter cannot resize the shell. Picking or opening a session
@@ -887,6 +1094,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   lives in the shared terminal title bar above the pane canvas; there is no separate workspace bar or
   working-directory/shell title.
   A tab reads as a rail row does: the program mark, the label, then the activity mark beside the close.
+  Below 24rem of terminal width the space between marks shrinks before the label gives up
+  its last letters. The close target keeps its size.
   Close appears under the pointer (`rowReveal`), the way a browser's does; the active tab keeps it
   visible. There is no rename (double-click only selects) or colour action. Each standalone window or
   split group has one tab, owned by the group's original window; split children do not add tabs.
@@ -903,6 +1112,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   the fade alone read as a gap rather than as more tabs. A vertical mouse wheel scrolls the strip sideways,
   the active tab scrolls itself into view, and **New window** sits outside the scroller, right after
   the last visible tab, so it never scrolls away with the tabs it adds to.
+  The chevrons, New window and Close have 44px touch targets. `touch-targets-pages.spec.ts`
+  and `terminal-diff.spec.ts` cover narrow strips, keyboard movement and the file actions.
 - **Directional splits** use `lib/terminal/layout.ts`'s binary layout trees, grouped per session in
   `terminal.layouts`. Each new split adds a direct-PTY window above/below/left/right of the focused
   leaf; a new window or agent launch creates an independent tab. Closed leaves collapse their parent,
@@ -951,6 +1162,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   brings up a floating bar at the foot of the text — *Unsaved changes*, **Discard**, **Save**, on the
   popover surface and shadow the settings save bar uses (`design-system.md` §2) — and it leaves once
   the file on disk matches again. Ctrl/⌘+S in the editor is the same Save.
+  **Open in Files** in the Git and Terminal trees is a link, so a reader can open the folder in a
+  new tab. In the full editor, the same action checks for unsaved changes before leaving.
   The second tab is **Git** (`git-tools.tsx`): the repository the shell is in. A strip names the
   branch (with the git mark, and ahead/behind) as a button that opens the branch list, and links
   **Open in Git** to `/git?repo=<path>`; under it three chips choose the view (`terminal.tools.git`):
@@ -989,9 +1202,14 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   terminal** (two panes in a window, `terminal/split-glyph.tsx`, with a tooltip: the bar's `+`
   stays New window and New session), Terminal actions and fullscreen.
   Search, snippets and terminal behaviour buttons are absent from the terminal page; search remains
-  available through its shortcut. Terminal actions apply to the focused pane (copy, export, working
-  folder, shortcuts and clear). Docker consoles keep their own emulator controls; deployment console
-  toolbars show only Terminal actions and fullscreen, with search available through its shortcut.
+  available through its shortcut. The workspace and standalone panes use one `TerminalActionsMenu`
+  (`terminal/actions-menu.tsx`, a `VerbMenu`). Copy selection, Save scrollback, Keyboard shortcuts and
+  Clear screen act on the focused pane in the workspace or the console's own pane. On a short
+  touch screen the menu opens beside its button to leave room for every command. Clear returns
+  keyboard focus to the terminal. Escape returns focus to the menu button. **Open working
+  folder** links to the focused directory in Files when known. A standalone pane offers it only when
+  given a directory and a handler. Docker consoles keep their own emulator controls. Deployment
+  console toolbars show only Terminal actions and fullscreen, with search available through its shortcut.
   Codex/Claude **run in the focused terminal**: the exact `codex --yolo` or
   `claude --dangerously-skip-permissions` line is typed into that pane's shell with Enter
   (`XtermActions.run`), as if you had typed it, so it starts in whatever directory the shell is in
@@ -1039,6 +1257,10 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   and editor, because a read-only list is opened once and a hidden settings page never. Split creation
   defaults to Ctrl+Alt+Shift plus a direction arrow; pane focus defaults to Ctrl+Alt+H/L/I/K
   (left/right/up/down), and Ctrl+Alt+P cycles visible panes. These appear in that same editable dialog.
+  Each action names its shortcut, **Unbind** and, for a custom binding, **Reset**. The controls wrap
+  together when the row runs out of room. Keyboard focus returns to the shortcut when the
+  action disappears. Closing the dialog with **Done** also stops recording so the next keystroke
+  reaches the terminal. `terminal-ui.spec.ts` checks both paths and restores a default at 320px.
   Ctrl/Cmd+K remains the shell's global command search: the window capture listener opens it before
   xterm receives the keystroke, so opening search does not also alter the shell's current line.
 
@@ -1151,6 +1373,8 @@ It also checks all four split directions, mixed nested splits, pointer/keyboard 
 focused-only input, pane shortcuts, reconnect focus, saved layouts, fullscreen and narrow viewport
 containment. It also checks pane detachment, one-tab groups, actual tab drags in all four directions,
 live overlay movement/cancellation, nested drops and menu placement with unchanged socket attachments.
+`tests/browser/terminal-diff.spec.ts` checks the working folder link, menu keyboard focus and the
+standalone shell's shorter menu on touch screens in both orientations.
 `lib/terminal/layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
 constraints alongside tree reconciliation, geometry and directional focus
 without a browser.

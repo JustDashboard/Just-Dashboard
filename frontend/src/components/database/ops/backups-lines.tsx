@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Clock, FolderOpen } from "@/components/icons"
 import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type { BackupJob } from "@/lib/types"
@@ -27,8 +27,8 @@ export function scheduleWords(schedule: BackupJob | undefined): string {
  * the directory with what it holds and how recent the newest dump is. The
  * list's rows say each dump; these say what no row does.
  *
- * Each line is one height whatever it says, so the list under them does not
- * move when the dumps or the schedule are read.
+ * At ordinary text sizes each line holds its height while the dumps and
+ * schedule load. Enlarged text can wrap below the name.
  */
 export function DumpsLines({
   data,
@@ -54,7 +54,7 @@ export function DumpsLines({
   const kept = files.reduce((sum, file) => sum + file.size, 0)
 
   return (
-    <ReadingLines data-slot="dumps-lines">
+    <ReadingLines reflow data-slot="dumps-lines">
       <ReadingLine
         mark={<ReadingMark glyph={Clock} />}
         name="Schedule"
@@ -62,12 +62,9 @@ export function DumpsLines({
         // the jobs are read, or when they could not be, nobody knows.
         hint={scheduleRead && !schedule ? "Dumps are taken by hand" : undefined}
         action={
-          <Link
-            href={`/backups/new?database=${id}`}
-            className="rounded-sm text-hint underline underline-offset-2 focus-ring"
-          >
+          <TextLink href={`/backups/new?database=${id}`} face="onward">
             Manage backup schedule
-          </Link>
+          </TextLink>
         }
       >
         {scheduleRead ? (

@@ -73,9 +73,8 @@ export function usePM2Control(onChanged?: () => void) {
 }
 
 /**
- * Every verb this operator may use on this application, in the order they
- * are wanted: the one that changes whether it is serving, the two ways of
- * looking at it, the housekeeping, and the one that removes it.
+ * One worker, even for a cluster. A PM2 id is unique within its daemon,
+ * so the confirmation names both before a worker stops serving.
  */
 export function usePM2Verbs({
   process,
@@ -84,15 +83,18 @@ export function usePM2Verbs({
   onOpenTab,
   onScale,
   onChanged,
+  controlBar,
 }: {
   process: PM2Process
   confirm: ConfirmFn
   act: (process: PM2Process, action: string, progressive: string, confirm?: string) => Promise<void>
-  /** Opens the detail sheet at a named tab; absent inside the sheet. */
+  /** Opens the application's page at a named view. */
   onOpenTab?: (tab: string) => void
   /** Opens the scale dialog. */
   onScale?: () => void
   onChanged?: () => void
+  /** The process's Control view has room to spell out the supervisor's verbs. */
+  controlBar?: boolean
 }): Verb[] {
   const { can } = useAuth()
   const router = useRouter()
@@ -124,48 +126,6 @@ export function usePM2Verbs({
       }
     }
 
-    if (can("destructive")) {
-      verbs.push({
-        key: "restart",
-        progressive: "Restarting",
-        label: "Restart",
-        icon: RefreshClockwise,
-        inline: true,
-        run: () =>
-          confirm({
-            title: "Restart application",
-            confirmLabel: "Restart",
-            description: (
-              <p>
-                <b>{process.name}</b> stops and starts again, and briefly stops serving. A reload
-                does the same without the gap.
-              </p>
-            ),
-            action: (phrase) => act(process, "restart", "Restarting", phrase),
-          }),
-      })
-      if (online) {
-        verbs.push({
-          key: "stop",
-          progressive: "Stopping",
-          label: "Stop",
-          icon: StopCircle,
-          inline: true,
-          run: () =>
-            confirm({
-              title: "Stop application",
-              confirmLabel: "Stop",
-              description: (
-                <p>
-                  <b>{process.name}</b> stops serving until it is started again. Nothing is removed.
-                </p>
-              ),
-              action: (phrase) => act(process, "stop", "Stopping", phrase),
-            }),
-        })
-      }
-    }
-
     if (onOpenTab) {
       verbs.push({
         key: "logs",
@@ -193,26 +153,6 @@ export function usePM2Verbs({
       })
     }
 
-    if (can("destructive") && process.logsAvailable !== false) {
-      verbs.push({
-        key: "flush",
-        label: "Flush logs",
-        icon: Trash,
-        run: () =>
-          confirm({
-            title: "Flush logs",
-            confirmLabel: "Flush",
-            description: (
-              <p>
-                The log files of <b>{process.name}</b> are truncated to nothing. Rotated copies are
-                untouched.
-              </p>
-            ),
-            action: (phrase) => act(process, "flush", "Flushing", phrase),
-          }),
-      })
-    }
-
     if (process.cwd) {
       verbs.push({
         key: "cwd",
@@ -231,6 +171,70 @@ export function usePM2Verbs({
     }
 
     if (can("destructive")) {
+      const target = (
+        <b className="wrap-anywhere">
+          {process.name} #{process.id} ({process.daemonId})
+        </b>
+      )
+      verbs.push({
+        key: "restart",
+        progressive: "Restarting",
+        label: "Restart",
+        icon: RefreshClockwise,
+        inline: controlBar,
+        danger: true,
+        run: () =>
+          confirm({
+            title: "Restart worker",
+            confirmLabel: "Restart",
+            description: (
+              <p>
+                {target} stops and starts again. It cannot serve requests while it restarts.
+                {online && cluster && " Reload can replace a worker while the others keep serving."}
+              </p>
+            ),
+            action: (phrase) => act(process, "restart", "Restarting", phrase),
+          }),
+      })
+      if (online) {
+        verbs.push({
+          key: "stop",
+          progressive: "Stopping",
+          label: "Stop",
+          icon: StopCircle,
+          inline: controlBar,
+          danger: true,
+          run: () =>
+            confirm({
+              title: "Stop worker",
+              confirmLabel: "Stop",
+              description: (
+                <p>{target} stops serving until it is started again. Nothing is removed.</p>
+              ),
+              action: (phrase) => act(process, "stop", "Stopping", phrase),
+            }),
+        })
+      }
+      if (process.logsAvailable !== false) {
+        verbs.push({
+          key: "flush",
+          label: "Flush logs",
+          icon: Trash,
+          danger: true,
+          run: () =>
+            confirm({
+              title: "Flush logs",
+              confirmLabel: "Flush",
+              description: (
+                <p>
+                  The log files of <b>{process.name}</b> are truncated to nothing. Rotated copies
+                  are untouched.
+                </p>
+              ),
+              action: (phrase) => act(process, "flush", "Flushing", phrase),
+            }),
+        })
+      }
       verbs.push({
         key: "delete",
         label: "Delete from PM2",
@@ -242,9 +246,9 @@ export function usePM2Verbs({
             confirmLabel: "Delete",
             description: (
               <p>
-                Removes <b>{process.name}</b> from PM2 entirely. Files on disk are untouched, but
-                the process definition is gone — and so is it from the saved startup list once that
-                is saved again.
+                Removes {target} from PM2 entirely. Files on disk are untouched, but the process
+                definition is gone — and so is it from the saved startup list once that is saved
+                again.
               </p>
             ),
             action: async (phrase) => {
@@ -260,7 +264,7 @@ export function usePM2Verbs({
     }
 
     return verbs
-  }, [process, can, confirm, act, onOpenTab, onScale, onChanged, router])
+  }, [process, can, confirm, act, onOpenTab, onScale, onChanged, controlBar, router])
 }
 
 /**

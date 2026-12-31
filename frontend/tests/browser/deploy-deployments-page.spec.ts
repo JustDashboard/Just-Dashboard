@@ -51,7 +51,7 @@ const section = (page: Page, name: string) =>
   page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) })
 
 for (const width of [1280, 390]) {
-  test(`delivery leads with a sentence and the list is where it will be, at ${width}`, async ({
+  test(`the history opens before Delivery and stays in place as the charts load at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -67,6 +67,9 @@ for (const width of [1280, 390]) {
     const delivery = section(page, "Delivery")
     const list = section(page, "Deployments")
     await expect(list.getByRole("listitem")).toHaveCount(8)
+    await expect(list.getByRole("link", { name: "Open #8 Deploy", exact: true })).toBeInViewport()
+    const history = (await list.boundingBox())!
+    expect((await delivery.boundingBox())!.y).toBeGreaterThanOrEqual(history.y + history.height)
     await expect(delivery.locator('[data-slot="delivery-facts"]')).toHaveCount(0)
     await risen(page)
     const waiting = Math.round(
@@ -80,12 +83,10 @@ for (const width of [1280, 390]) {
     // The sentence stands on the source's own mark, as on the Overview.
     await expect(delivery.locator('img[src="/logos/github.svg"]')).toBeVisible()
     const facts = delivery.locator('[data-slot="delivery-facts"]')
-    await expect(facts).toContainText("75% succeeded")
+    await expect(facts).not.toContainText("% succeeded")
     await expect(facts).toContainText("2.1 a week")
     await expect(facts).toContainText("1.5h to recover")
-    await expect(facts.getByTitle("9 of 12 decided releases").locator("span")).toHaveClass(
-      /text-warning/,
-    )
+    await expect(facts.getByText("1 failed in a row")).toHaveClass(/text-destructive/)
     // No figure over a caption, no tile, and both charts under the lead.
     await expect(delivery.locator("dl")).toHaveCount(0)
     await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
@@ -140,6 +141,18 @@ for (const width of [1280, 390]) {
     expect(new Set(heights).size).toBe(1)
   })
 }
+
+test("a phone opens the active run directly from the top of history", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProject(page)
+  await page.goto("/deploy/7/deployments")
+  const active = page
+    .getByRole("list", { name: "In progress" })
+    .getByRole("link", { name: /^Open #/ })
+  await expect(active).toBeInViewport()
+  await active.click()
+  await expect(page).toHaveURL(/\/deploy\/7\/runs\/84$/)
+})
 
 test("a read-only account reads the history and is offered no verb it cannot use", async ({
   page,
@@ -214,7 +227,8 @@ test("in a window with no failure the deployments do not move when the figures l
   ).toBeVisible()
   // Nothing failed, so nothing is said about recovering.
   const facts = delivery.locator('[data-slot="delivery-facts"]')
-  await expect(facts).toContainText("100% succeeded")
+  await expect(facts).not.toContainText("% succeeded")
+  await expect(facts).toContainText("3.3 a week")
   await expect(facts).toContainText("2m 11s usually, 19 in 20 inside 3m 1s")
   await expect(facts).not.toContainText("recover")
   await risen(page)

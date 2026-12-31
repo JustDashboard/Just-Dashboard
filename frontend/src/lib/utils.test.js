@@ -188,8 +188,17 @@ const MAP_GROUNDS = [
 describe("contrast, from the tokens", () => {
   // The selection ground and the control face are in the list: a selected rail
   // row or ChoiceCard is where the faint ink and the red of a failure fell to
-  // 4.0 and 3.9 (A11Y-01), and fields and buttons sit on `--control`.
-  const grounds = ["background", "card", "popover", "muted", "accent", "control"]
+  // 4.0 and 3.9 (A11Y-01), so keep both in the check alongside fields and panels.
+  const grounds = [
+    "background",
+    "card",
+    "flow-surface",
+    "field",
+    "popover",
+    "muted",
+    "accent",
+    "control",
+  ]
 
   test("the faint ink, the red and the muted ink keep 4.5:1 on every text ground", () => {
     const low = []
@@ -208,15 +217,20 @@ describe("contrast, from the tokens", () => {
     expect(contrast("destructive", "background")).toBeGreaterThanOrEqual(4.5)
   })
 
+  test("the edge of a text field is visible against both the field and its surroundings", () => {
+    for (const ground of grounds) expect(contrast("field-edge", ground)).toBeGreaterThanOrEqual(3)
+  })
+
   test("the selection ground is still a step off the card it selects on", () => {
     expect(contrast("accent", "card")).toBeGreaterThan(1.05)
   })
 
   test("higher contrast keeps control edges visible at rest and on hover", () => {
     const rule = css.match(/@media \(prefers-contrast: more\)\s*{([^}]+)/)?.[1] ?? ""
+    expect(rule).toContain(".bg-field")
     expect(rule).toContain(".bg-control")
     expect(rule).toContain('[data-slot="switch"]')
-    for (const edge of ["border", "border-strong"]) {
+    for (const edge of ["border", "border-strong", "field-edge", "field-edge-hover"]) {
       const ink = rule.match(new RegExp(`--${edge}: var\\(--([a-z-]+)\\)`))?.[1]
       expect(ink).toBeDefined()
       for (const ground of ["background", "card", "popover", "control", "control-hover"]) {
@@ -232,7 +246,9 @@ describe("contrast, from the tokens", () => {
     expect(tokens["control-edge"]).toBeUndefined()
     const L = (name) => oklab(`var(--${name})`)[0]
     expect(L("ground")).toBeLessThan(L("background"))
-    expect(L("background")).toBeLessThan(L("card"))
+    expect(L("field")).toBeLessThan(L("background"))
+    expect(L("background")).toBeLessThan(L("flow-surface"))
+    expect(L("flow-surface")).toBeLessThan(L("card"))
     expect(L("card")).toBeLessThan(L("popover"))
     expect(L("popover")).toBeLessThan(L("control"))
     expect(L("control")).toBeLessThan(L("control-hover"))

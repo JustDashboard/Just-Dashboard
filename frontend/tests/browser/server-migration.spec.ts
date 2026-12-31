@@ -100,6 +100,44 @@ async function inventory(page: Page, needsOnboarding = false) {
   return state
 }
 
+for (const width of [1280, 390]) {
+  test(`an incomplete empty scan names its sources and has one retry at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const state = await inventory(page)
+    state.portsFailed = true
+    state.missing = true
+    await page.route("**/api/v1/docker/stacks/", (route) => route.fulfill({ json: [] }))
+    await page.route("**/api/v1/proxy/vhosts", (route) => route.fulfill({ json: [] }))
+    await page.route("**/api/v1/databases/inventory", (route) =>
+      state.portsFailed
+        ? route.fulfill({
+            json: { instances: [], scans: [{ source: "docker", ok: false }], ignored: [] },
+          })
+        : route.fallback(),
+    )
+    await page.goto(migration + "?step=review")
+    const panel = page.locator("[data-slot=flow-panel]")
+    const notice = panel.locator("[data-slot=notice]")
+    await expect(notice).toContainText("No services available to review")
+    await expect(notice).toContainText("Incomplete results for databases, ports.")
+    await expect(panel.locator("[data-slot=empty-state]")).toHaveCount(0)
+    await expect(page.locator('[aria-current="step"]')).toHaveText("Select")
+    const retry = panel.getByRole("button", { name: "Try again", exact: true })
+    await expect(retry).toHaveCount(1)
+    state.portsFailed = false
+    await retry.click()
+    const database = panel.getByRole("button", { name: "pg, Databases" })
+    await expect(database).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    await expect(page.locator('[aria-current="step"]')).toHaveText("Select")
+    await database.click()
+    await expect(page.locator('[aria-current="step"]')).toHaveText("Review")
+    expect(state.writes).toEqual([])
+  })
+}
+
 async function prepare(page: Page) {
   const next = page.getByRole("button", { name: "Continue", exact: true })
   await expect(next).toBeDisabled()

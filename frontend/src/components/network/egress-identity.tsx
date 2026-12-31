@@ -34,7 +34,7 @@ export function WaysOut({ identity }: { identity: NetworkEgressIdentity[] }) {
     <Panel plain>
       <PanelHeader title="Ways out" />
       <PanelBody>
-        <ul aria-label="Ways out" className="min-w-0">
+        <ul aria-label="Ways out" className="@container/ways min-w-0">
           {identity.map((id) => (
             <WayOut key={id.family} id={id} />
           ))}
@@ -88,7 +88,7 @@ function WayOut({ id }: { id: NetworkEgressIdentity }) {
           <Status
             tone={VERDICT_TONE[id.public]}
             label={identityVerdict(id)}
-            className="text-hint"
+            className="text-hint @max-3xs/ways:whitespace-normal"
           />
           <span aria-hidden className="text-faint">
             ·

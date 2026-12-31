@@ -2,7 +2,9 @@ import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { legacySpec, sitePreview, siteSpec } from "./fixtures/proxy/siteform"
 import { json, mockProxy, user, vhosts } from "./proxy-fixtures"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -45,6 +47,47 @@ async function inStep(page: Page, read: Record<string, unknown> = {}) {
   await page.route("**/api/v1/proxy/sites/preview", (route) =>
     json(route, sitePreview(route.request().postDataJSON().spec, { digest: "d1", ...read })),
   )
+}
+
+test("at 200% text the site route shows the full upstream including its port", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockProxy(page, { included: true })
+  await inStep(page)
+  await page.goto("/proxy/sites/app.example.com")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const route = page.getByRole("region", { name: "How a request reaches the site" })
+  const upstream = route.getByText("http://127.0.0.1:3000", { exact: true })
+  await upstream.scrollIntoViewIfNeeded()
+  await expectTextFits(upstream)
+})
+
+for (const width of [390, 1024, 1440]) {
+  test(`proxy features at ${width} keep transport protections visible and every label readable`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProxy(page, { included: true })
+    await inStep(page)
+    await page.goto("/proxy/sites/app.example.com")
+    const route = page.getByRole("region", { name: "How a request reaches the site" })
+    await expect(route.getByText("HTTPS only", { exact: true })).toBeVisible()
+    await expect(route.getByText("HSTS", { exact: true })).toBeVisible()
+    const more = route.getByRole("button", { name: "+4 more proxy features" })
+    if (width < 1280) {
+      await expect(route.getByText("exploit filter")).toHaveCount(0)
+      await more.click()
+    } else {
+      await expect(more).toHaveCount(0)
+    }
+    const details = width < 1280 ? page.getByRole("dialog", { name: "More proxy features" }) : route
+    for (const label of ["HTTP/2", "WebSockets", "gzip", "exploit filter"]) {
+      await expect(details.getByText(label, { exact: true })).toBeVisible()
+    }
+    if (width < 1280) {
+      await page.keyboard.press("Escape")
+      await expect(more).toBeFocused()
+    }
+  })
 }
 
 test("a site opens on its Overview, and each view has an address", async ({ page }) => {
@@ -298,6 +341,56 @@ test("a site's Settings are one column of sections, split across parts", async (
   await expect(page.getByText("/etc/nginx/sites-available/app.example.com")).toBeVisible()
 })
 
+test("a pooled site keeps a single protocol and disables the upstream Host choice", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await inStep(page)
+  await page.goto("/proxy/sites/app.example.com?tab=settings")
+  const servers = page.getByRole("radiogroup", { name: "How many servers" })
+  await servers.getByRole("radio", { name: "Several servers" }).click()
+  const protocol = page.getByRole("radiogroup", { name: "Spoken to over" })
+  const https = protocol.getByRole("radio", { name: "https", exact: true })
+  await https.click()
+  await https.click()
+  await expect(https).toBeChecked()
+  await page.getByRole("button", { name: /Advanced upstream/ }).click()
+  const host = page.getByRole("radiogroup", { name: "Host header" })
+  await expect(host.getByRole("radio", { name: "The visitor's" })).toBeChecked()
+  await expect(host.getByRole("radio", { name: "The upstream's" })).toBeDisabled()
+})
+
+test.describe("touch site settings", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 780 } })
+
+  test("access choices keep their own targets and retain the certificate warning", async ({
+    page,
+  }) => {
+    await mockProxy(page, { included: true })
+    await inStep(page, {
+      spec: siteSpec({
+        clientCert: { caPath: "/etc/nginx/ca.pem" },
+        realIp: { source: "proxies", trusted: ["10.0.0.2"], header: "X-Real-IP" },
+      }),
+    })
+    await page.goto("/proxy/sites/app.example.com?tab=settings&view=access")
+    for (const name of ["Which proxy", "Without a certificate"]) {
+      const group = page.getByRole("radiogroup", { name })
+      await group.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(group.getByRole("radio").first())
+      await expectPressBox(group.getByRole("radio").last())
+    }
+    await page.getByRole("radio", { name: "Let the application decide" }).tap()
+    await expect(
+      page.getByText(/A request without a valid certificate still reaches/),
+    ).toBeVisible()
+    await expect(page.getByRole("switch", { name: "Tell the application" })).toBeDisabled()
+    // Reselecting the current proxy must not reset its trusted header.
+    await page.getByRole("radio", { name: "My own proxies" }).tap()
+    await expect(page.getByRole("combobox", { name: "Address header" })).toContainText("X-Real-IP")
+  })
+})
+
 test("an edit is named where it is, counted on the bar, and saved from any part", async ({
   page,
 }) => {
@@ -336,6 +429,46 @@ test("an edit is named where it is, counted on the bar, and saved from any part"
   })
   // Saved, the page stays on the part it was on.
   await expect(page).toHaveURL(/tab=settings&view=access$/)
+})
+
+test("leaving a site's Settings through the command palette asks before discarding unsaved changes", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await inStep(page)
+  await page.goto("/proxy/sites/app.example.com?tab=settings")
+  const upstream = page.getByLabel("Send it to")
+  await upstream.fill("http://127.0.0.1:4000")
+  await expect(bar(page)).toContainText("1 unsaved change")
+
+  const openDestination = async (query: string, label: string) => {
+    await page.keyboard.press("Control+k")
+    const palette = page.getByRole("dialog", { name: "Command palette" })
+    const search = palette.getByRole("combobox", { name: "Search dashboard" })
+    await expect(search).toBeFocused()
+    await search.fill(query)
+    await expect(
+      palette.getByRole("listbox").getByRole("option", { selected: true }),
+    ).toContainText(label)
+    await search.press("Enter")
+    await expect(palette).toHaveCount(0)
+  }
+
+  const ask = page.getByRole("dialog", { name: "Discard changes?" })
+  await openDestination("page: certificates", "Certificates")
+  await expect(ask).toContainText("What you changed in app.example.com is not saved.")
+  await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com\?tab=settings$/)
+
+  await ask.getByRole("button", { name: "Keep editing" }).click()
+  await expect(ask).toBeHidden()
+  await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com\?tab=settings$/)
+  await expect(upstream).toHaveValue("http://127.0.0.1:4000")
+  await expect(bar(page)).toContainText("1 unsaved change")
+
+  await openDestination("page: certificates", "Certificates")
+  await expect(ask).toBeVisible()
+  await ask.getByRole("button", { name: "Discard" }).click()
+  await expect(page).toHaveURL(/\/proxy\/certificates$/)
 })
 
 test("a failed check holds the save, and the bar leads to where it is allowed", async ({
@@ -507,11 +640,36 @@ test("a site's Settings and its save bar fit a phone", async ({ page }) => {
   await mockProxy(page, { included: true })
   await inStep(page)
   await page.goto("/proxy/sites/app.example.com?tab=settings")
+  const frame = page.locator("[data-slot=page]")
+  const column = frame.locator("[data-slot=site-settings]")
+  await expect(frame).toHaveCSS("padding-bottom", "24px")
+  await expect(column).toHaveCSS("padding-bottom", "96px")
   await page.getByLabel("Send it to").fill("http://127.0.0.1:4000")
   await expect(bar(page).getByRole("button", { name: "Save and reload" })).toBeInViewport({
     ratio: 1,
   })
   await expect(bar(page).getByRole("button", { name: "Discard" })).toBeInViewport({ ratio: 1 })
+  await expect(bar(page).getByRole("button", { name: "Save and reload" })).toBeEnabled()
+  await risen(page)
+  const top = (await bar(page).boundingBox())!.y
+  expect(844 - top).toBeGreaterThan(96)
+  // On a phone the page and the form scroll together. Keep the page inset
+  // and reserve the wrapped bar once across both layers.
+  await expect
+    .poll(() =>
+      column.evaluate((el) => {
+        const bottom = (node: Element) => Number.parseFloat(getComputedStyle(node).paddingBottom)
+        return bottom(el) + bottom(el.closest("[data-slot=page]")!)
+      }),
+    )
+    .toBeCloseTo(24 + 844 - top + 8, 0)
+  await page.locator("[data-workspace-shell-scroll]").evaluate((shell) => {
+    shell.scrollTop = shell.scrollHeight
+  })
+  const last = await column
+    .locator(":scope > fieldset")
+    .evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(last).toBeLessThanOrEqual(top - 8)
   for (const name of ["HTTPS", "Access", "Hardening", "Headers & pages", "Paths", "File"]) {
     await parts(page)
       .getByRole("link", { name: new RegExp(`^${name}`) })
@@ -524,6 +682,10 @@ test("a site's Settings and its save bar fit a phone", async ({ page }) => {
       }),
     ).toBe(true)
   }
+  await bar(page).getByRole("button", { name: "Discard" }).click()
+  await expect(bar(page)).toBeHidden()
+  await expect(frame).toHaveCSS("padding-bottom", "24px")
+  await expect(column).toHaveCSS("padding-bottom", "96px")
 })
 
 /** A route on the Docker Caddy ingress, which has no file on the host. */

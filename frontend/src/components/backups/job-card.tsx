@@ -2,15 +2,16 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { get } from "@/lib/api"
-import { bytes, plural, relativeTime } from "@/lib/format"
+import { bytes, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { BackupJob, BackupRun } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceRow } from "@/components/choice-row"
+import { Fact, FactLine } from "@/components/fact-line"
 import { RunStrip } from "@/components/outcome-strip"
-import { ProductGlyph } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
+import { jobTiming } from "@/components/backups/readings"
 import { contentsLabel, scheduleLabel, targetLabel } from "@/components/backups/shared"
 import { JobMark, destinationProduct } from "@/components/backups/marks"
 
@@ -24,19 +25,10 @@ const RECENT_RUNS = "/backups/runs/recent"
  * that has been failing every other night reads as that before its name is
  * read.
  *
- * A card rather than a table row because every one of these opens the job's
- * own page — a list of destinations (§12, §16) — and because the four
- * readings the page used to open on (jobs, last backup, next backup, stored)
- * are this job's and belong on it.
- *
- * One line where the card has room, so the verbs stand on its middle: what it
- * captures, when it next runs, where it writes and what it holds are one line
- * under the name, and the last run and the strip are its other end. They were
- * a band under the name, which made every job three lines tall with the verbs
- * level with its name over an empty corner. The strip keeps fourteen runs'
- * width however few it holds, so down a list the strips are one column and
- * the last runs end on one edge. How long archives are kept is the job's own
- * page's to say. A card without the room keeps a line under the name.
+ * The job page carries the full cadence and storage totals. Repeating them
+ * here cut off destinations and left sizes without units on smaller laptops.
+ * A narrow card gives the next run its own line and the destination the
+ * whole width. A deployment's extra reading shares that layout.
  */
 export function JobCard({
   job,
@@ -79,10 +71,9 @@ export function JobCard({
   )
   const runs = recent.data?.[job.id] ?? []
   const [mark, width] = useCardWidth()
-  // The last run and the strip take some 280px of the card's end and the
-  // verbs 60 more; a reading the surface adds, up to another 200. Short of
-  // that the name would be left the width of a word, so they go under it.
-  const wide = width >= (note ? 760 : 600)
+  // Leave room for the outcome, fourteen attempts and the row's controls
+  // before putting both the destination and the next run under the name.
+  const wide = width >= 896 && !note
   // One folder can name several products. Reserve two overlapping tiles
   // (32 + 20px), or three for a wide card with many sources. The job
   // already tells us that much before coverage or Docker answers.
@@ -90,36 +81,34 @@ export function JobCard({
   const room = wide && sources > 2 ? 3 : 2
 
   const contents = contentsLabel(job)
-  const product = destinationProduct(job)
-  const target = (
-    <>
-      {product && (
-        <>
-          <ProductGlyph id={product} className="inline-block align-[-2px]" />{" "}
-        </>
-      )}
-      <span className={cn(job.targetKind === "local" && "font-mono")}>{targetLabel(job)}</span>
-      {job.encrypt && " · encrypted"}
-    </>
+  const timing = jobTiming(job)
+  const facts = (
+    <FactLine className="wrap-anywhere whitespace-normal">
+      {contents && <Fact>{contents}</Fact>}
+      {wide && <Fact>{timing}</Fact>}
+      <Fact product={destinationProduct(job)} mono={job.targetKind === "local"}>
+        {targetLabel(job)}
+      </Fact>
+      {job.encrypt && <Fact>encrypted</Fact>}
+    </FactLine>
   )
-  const next = <span>{nextLabel(job)}</span>
-  const stored = (
-    <span className="numeric">
-      {job.stored.runs > 0
-        ? `${bytes(job.stored.bytes)} in ${plural(job.stored.runs, "archive")}`
-        : "nothing stored yet"}
+  const outcome = (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+      {!job.imported && <LastRun job={job} />}
+      {/* Reserve the strip before the shared history arrives. */}
+      <span className="flex min-h-3 w-27.5 justify-end">
+        <RunStrip
+          items={runs.map((run) => ({
+            key: String(run.id),
+            tone:
+              run.status === "success" ? "success" : run.status === "failed" ? "danger" : "running",
+            title: `${run.status} · ${relativeTime(run.startedAt)}${run.sizeBytes ? ` · ${bytes(run.sizeBytes)}` : ""}`,
+          }))}
+        />
+      </span>
     </span>
   )
-  const last = <LastRun job={job} />
-  const strip = (
-    <RunStrip
-      items={runs.map((run) => ({
-        key: String(run.id),
-        tone: run.status === "success" ? "success" : run.status === "failed" ? "danger" : "running",
-        title: `${run.status} · ${relativeTime(run.startedAt)}${run.sizeBytes ? ` · ${bytes(run.sizeBytes)}` : ""}`,
-      }))}
-    />
-  )
+  const menuLabel = `More actions for ${job.name}`
 
   return (
     <ChoiceRow
@@ -128,55 +117,35 @@ export function JobCard({
       href={`/backups/${job.id}`}
       busy={working}
       index={index}
-      className={cn(((!job.enabled && job.schedule) || job.imported) && "opacity-80")}
       leading={
         <span ref={mark} className={cn("flex justify-center", room === 3 ? "w-18" : "w-13")}>
           <JobMark products={products} project={project} room={room} ring="ring-choice-surface" />
         </span>
       }
       title={job.name}
-      description={
-        // When it next runs before where it writes: an overdue job says so in
-        // its colour, and the end of the line is what an ellipsis takes.
-        wide ? (
-          <>
-            {contents && `${contents} · `}
-            {next} · {target} · {stored}
-          </>
+      description={wide ? facts : <span className="wrap-anywhere whitespace-normal">{timing}</span>}
+      trailing={wide && outcome}
+      actions={
+        verbs.length > 0 &&
+        (width < 448 && verbs.length > 1 ? (
+          <VerbMenu verbs={verbs} label={menuLabel} />
         ) : (
-          <>
-            {contents && `${contents} · `}
-            {target}
-          </>
-        )
+          <VerbActions
+            mode="dim"
+            verbs={verbs}
+            menuLabel={menuLabel}
+            className="pointer-coarse:gap-1"
+          />
+        ))
       }
-      trailing={
-        wide && (
-          <span className="flex items-center gap-4">
-            {note}
-            {last}
-            <span className="flex min-h-3 w-27.5 justify-end">{strip}</span>
-          </span>
-        )
-      }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`More actions for ${job.name}`} />}
     >
       {!wide && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground sm:pl-16">
-          {/* A line of their own, so the outcome is never read as one more
-              word of the schedule after it. */}
-          <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-1">
-            {last}
+        <div className="min-w-0 space-y-2 text-hint text-muted-foreground sm:pl-16">
+          {facts}
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            {outcome}
             {note}
           </div>
-          {/* The strip's place, at the height and width of its fourteen squares, from the
-              first paint of a job that has run: the runs are a read of the
-              card's own, and a strip that took its place when they landed
-              pushed the schedule onto a line of its own and every card under
-              this one down. */}
-          {job.lastRun || runs.length ? <span className="flex min-h-3 w-27.5">{strip}</span> : null}
-          <span className="whitespace-nowrap">{next}</span>
-          <span className="whitespace-nowrap">{stored}</span>
         </div>
       )}
     </ChoiceRow>
@@ -237,37 +206,31 @@ function contentWidth(card: Element) {
  */
 export function LastRun({ job }: { job: BackupJob }) {
   if (job.imported) return <Status state="stopped" label="imported" />
-  if (!job.enabled && job.schedule) return <Status state="stopped" label="paused" />
+  const paused = !job.enabled && job.schedule && <Status state="stopped" label="paused" />
+  if (paused && (!job.lastRun || job.lastRun.status === "success")) return paused
   if (!job.lastRun) return <span className="text-xs text-muted-foreground">never run</span>
   const { status, startedAt } = job.lastRun
   return (
-    <Status
-      // A backup that did not land is a failure, not a caution: red, as its
-      // square in the strip beside it and its line in the picture are.
-      state={status}
-      tone={status === "failed" ? "danger" : undefined}
-      live={status === "running"}
-      label={
-        status === "running"
-          ? "running now"
-          : `${status === "success" ? "backed up" : "failed"} ${relativeTime(startedAt)}`
-      }
-    />
+    <>
+      <Status
+        state={status}
+        tone={status === "failed" ? "danger" : undefined}
+        live={status === "running"}
+        label={
+          status === "running"
+            ? "running now"
+            : `${status === "success" ? "backed up" : "failed"} ${relativeTime(startedAt)}`
+        }
+      />
+      {/* A paused schedule can still have a failed or active manual run. */}
+      {paused}
+    </>
   )
 }
 
+/** The host Overview keeps its schedule summary in place of a destination. */
 export function nextLabel(job: BackupJob): string {
-  if (job.imported) return importedFrom(job)
-  if (!job.schedule) return "runs by hand"
-  if (!job.enabled) return `paused · ${scheduleLabel(job.schedule).toLowerCase()}`
-  const next = job.nextRun ? `next ${relativeTime(job.nextRun)}` : "not scheduled"
+  const next = jobTiming(job)
+  if (job.imported || !job.schedule || !job.enabled) return next
   return `${next} · ${scheduleLabel(job.schedule).toLowerCase()}`
-}
-
-/** Where an imported job came from, in the place a job's schedule is said. */
-export function importedFrom(job: BackupJob): string {
-  const origin = job.origin
-  if (!origin) return "imported"
-  if (origin.thisServer) return `imported back · job ${origin.jobName}`
-  return `imported from ${origin.host || "another server"} · job ${origin.jobName}`
 }

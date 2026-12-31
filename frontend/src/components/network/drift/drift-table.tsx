@@ -3,12 +3,11 @@
 import { useArrivals } from "@/hooks/use-arrivals"
 import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
-import { ProductGlyph } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { Cross } from "@/components/icons"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -41,28 +40,11 @@ const IN_SCOPE: Record<DriftScope, (row: DriftRow) => boolean> = {
   matching: (row) => row.status === "matching",
 }
 
-const DOMAIN_SHORT: Record<DriftDomain, string> = {
-  saved: "Saved",
-  files: "Files",
-  kernel: "Kernel",
-  boot: "Boot",
-  blocklists: "Blocklists",
-}
-
-// The product a domain's chip is drawn with: the one most of its rows are.
-const DOMAIN_GLYPH: Partial<Record<DriftDomain, string>> = {
-  files: "netfilter",
-  kernel: "linux",
-  boot: "systemd",
-}
-
 /**
  * Every comparison the inspection made, worst first, framed because it is a
- * table (§2). The four grey tiles that stood over the page are its chips
- * now: what differs (amber, red while another owner holds something), what
- * could not be compared and what matches, each counting and narrowing; and
- * the domains beside them, each drawn as the product most of it is. A row
- * whose state changes is a new row, so it rises (§11 *arrived*).
+ * table (§2). State chips count what differs, what could not be compared
+ * and what matches. One picker keeps all scopes in reach on a phone. A
+ * row whose state changes is a new row, so it rises (§11 *arrived*).
  *
  * A comparison is named the way a reader knows it — a route by where it
  * goes, an address by its prefix and device — and its evidence is read in
@@ -88,6 +70,12 @@ export function DriftTable({
 }) {
   const wide = useBreakpoint("xl")
   const counts = driftCounts(rows)
+  // A fresh inspection can lose a scope while it is selected. Keep its
+  // name in the picker until the reader clears it.
+  const domains = DRIFT_DOMAINS.map((item) => ({
+    ...item,
+    count: rows.filter((row) => row.domain === item.domain).length,
+  })).filter((item) => item.count || item.domain === domain)
   const sorted = driftSorted(rows)
   const inDomain = domain ? sorted.filter((row) => row.domain === domain) : sorted
   const needle = query.trim().toLowerCase()
@@ -107,7 +95,10 @@ export function DriftTable({
   })
   return (
     <Panel framed aria-label="Comparisons">
-      <PanelHeader title="Comparisons" count={rows.length}>
+      <PanelHeader
+        title="Comparisons"
+        count={visible.length < rows.length && `${visible.length} of ${rows.length}`}
+      >
         {/* On a phone the chips take a row of their own, so the count stays
             at the end of the title's row. */}
         <ChipStrip aria-label="State" className="mr-auto max-sm:order-last max-sm:basis-full">
@@ -116,13 +107,7 @@ export function DriftTable({
           </FilterChip>
           {(counts.differences > 0 || scope === "differ") && (
             <FilterChip {...chip("differ")}>
-              <span
-                aria-hidden
-                className={cn(
-                  "size-1.5 rounded-full",
-                  counts.conflicts ? "bg-destructive" : "bg-warning",
-                )}
-              />
+              <StatusDot tone={counts.conflicts ? "danger" : "warning"} />
               Differ
               <ChipCount
                 className={cn(
@@ -148,40 +133,27 @@ export function DriftTable({
       </PanelHeader>
       <PanelToolbar>
         <SearchInput
+          aria-label="Search comparisons"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           placeholder="File, device, address or setting"
-          containerClassName="sm:w-72"
+          clearable
         />
-        <ChipStrip aria-label="Domain">
-          {DRIFT_DOMAINS.filter((d) => rows.some((row) => row.domain === d.domain)).map((d) => (
-            <FilterChip
-              key={d.domain}
-              selected={domain === d.domain}
-              title={d.label}
-              onClick={() => onDomain(domain === d.domain ? undefined : d.domain)}
-            >
-              {DOMAIN_GLYPH[d.domain] && (
-                <ProductGlyph id={DOMAIN_GLYPH[d.domain]!} className="size-3.5" />
-              )}
-              {DOMAIN_SHORT[d.domain]}
-              <ChipCount>{rows.filter((row) => row.domain === d.domain).length}</ChipCount>
-            </FilterChip>
+        <Select
+          aria-label="Comparison scope"
+          className="w-full sm:w-56"
+          value={domain ?? "all"}
+          onValueChange={(value) => onDomain(domains.find((item) => item.domain === value)?.domain)}
+        >
+          <SelectItem value="all">All scopes</SelectItem>
+          {domains.map((item) => (
+            <SelectItem key={item.domain} value={item.domain}>
+              {item.label} <span className="numeric text-muted-foreground">{item.count}</span>
+            </SelectItem>
           ))}
-        </ChipStrip>
-        {domain && (
-          <FilterChip
-            selected
-            className="sm:ml-auto"
-            aria-label="Show every domain"
-            onClick={() => onDomain(undefined)}
-          >
-            {DRIFT_DOMAINS.find((d) => d.domain === domain)?.label}
-            <Cross aria-hidden className="size-3" />
-          </FilterChip>
-        )}
+        </Select>
       </PanelToolbar>
-      <PanelBody flush>
+      <PanelBody flush className="@container/comparison">
         {visible.length === 0 ? (
           <EmptyNote
             action={{
@@ -237,11 +209,14 @@ export function DriftTable({
                   arrived.has(`${row.id}:${row.status}`) && "animate-rise",
                 )}
               >
-                <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start justify-between gap-3 @max-3xs/comparison:flex-col @max-3xs/comparison:gap-1">
                   <Compared row={row} />
-                  <Status {...driftReading(row.status)} className="shrink-0" />
+                  <Status
+                    {...driftReading(row.status)}
+                    className="shrink-0 @max-3xs/comparison:whitespace-normal"
+                  />
                 </div>
-                <div className="space-y-1 pl-11">
+                <div className="space-y-1 pl-11 @max-3xs/comparison:pl-0">
                   <KindWord kind={row.kind} />
                   <Evidence row={row} />
                 </div>
@@ -305,9 +280,12 @@ function Evidence({ row }: { row: DriftRow }) {
             const expected = row.expected?.[key]
             const observed = row.observed?.[key]
             return (
-              <div key={key} className="flex min-w-0 items-center gap-1.5">
+              <div
+                key={key}
+                className="flex min-w-0 items-center gap-1.5 @max-3xs/comparison:flex-wrap @max-3xs/comparison:gap-y-0.5"
+              >
                 <dt className="text-muted-foreground">{key === "sha256" ? "sha256" : key}</dt>
-                <dd className="flex min-w-0 items-center gap-1">
+                <dd className="flex min-w-0 items-center gap-1 @max-3xs/comparison:flex-wrap">
                   {/* A fact only the host reported — the tool that answered — has no expected side. */}
                   <ShortDigest value={expected ?? observed} />
                   {expected !== undefined && observed !== undefined && observed !== expected && (

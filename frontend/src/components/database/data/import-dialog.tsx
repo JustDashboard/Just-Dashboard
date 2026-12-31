@@ -25,13 +25,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -520,18 +514,16 @@ export function ImportDialog({
                               format: next === "auto" ? "" : (next as DbImportFormat),
                             }))
                           }
+                          size="sm"
+                          className="w-full"
+                          aria-label="Format"
                         >
-                          <SelectTrigger size="sm" className="w-full" aria-label="Format">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="auto">By the file&rsquo;s name</SelectItem>
-                            {formats.map((format) => (
-                              <SelectItem key={format} value={format}>
-                                {FORMAT_LABEL[format]}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
+                          <SelectItem value="auto">By the file&rsquo;s name</SelectItem>
+                          {formats.map((format) => (
+                            <SelectItem key={format} value={format}>
+                              {FORMAT_LABEL[format]}
+                            </SelectItem>
+                          ))}
                         </Select>
                       </Field>
                       <Field label="Encoding">
@@ -614,23 +606,17 @@ export function ImportDialog({
                                 onValueChange={(next) =>
                                   setSettings((held) => ({ ...held, key: Number(next) }))
                                 }
+                                size="sm"
+                                aria-label="What rows are matched by"
+                                className="w-full max-w-sm"
                               >
-                                <SelectTrigger
-                                  size="sm"
-                                  aria-label="What rows are matched by"
-                                  className="w-full max-w-sm"
-                                >
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {keys.map((key, at) => (
-                                    <SelectItem key={key.label} value={String(at)} hint={key.label}>
-                                      <span className="font-mono text-xs">
-                                        {key.columns.join(", ")}
-                                      </span>
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
+                                {keys.map((key, at) => (
+                                  <SelectItem key={key.label} value={String(at)} hint={key.label}>
+                                    <span className="font-mono text-xs">
+                                      {key.columns.join(", ")}
+                                    </span>
+                                  </SelectItem>
+                                ))}
                               </Select>
                             </Field>
                           )}
@@ -707,28 +693,22 @@ export function ImportDialog({
                                         <Select
                                           value={goes || SKIP}
                                           onValueChange={(next) => pick(column.source, next)}
+                                          size="sm"
+                                          aria-label={`Where ${column.source} goes`}
+                                          className="h-7 w-48 font-mono text-xs sm:data-[size=sm]:h-7"
                                         >
-                                          <SelectTrigger
-                                            size="sm"
-                                            aria-label={`Where ${column.source} goes`}
-                                            className="h-7 w-48 font-mono text-xs sm:data-[size=sm]:h-7"
-                                          >
-                                            <SelectValue />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            <SelectItem value={SKIP} className="text-xs italic">
-                                              Not imported
+                                          <SelectItem value={SKIP} className="text-xs italic">
+                                            Not imported
+                                          </SelectItem>
+                                          {targets.map((entry) => (
+                                            <SelectItem
+                                              key={entry.name}
+                                              value={entry.name}
+                                              className="font-mono text-xs"
+                                            >
+                                              {entry.name}
                                             </SelectItem>
-                                            {targets.map((entry) => (
-                                              <SelectItem
-                                                key={entry.name}
-                                                value={entry.name}
-                                                className="font-mono text-xs"
-                                              >
-                                                {entry.name}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
+                                          ))}
                                         </Select>
                                       ) : (
                                         <Input

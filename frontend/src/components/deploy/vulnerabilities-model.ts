@@ -94,6 +94,36 @@ export function originOf(finding: VulnerabilityFinding): VulnerabilityOrigin {
 /** The report's sections, in the order a reader owns them. */
 export const ORIGINS: VulnerabilityOrigin[] = ["app", "start", "development", "base"]
 
+/** Lead with listed packages. Counts include lower severities and findings beyond the list limit. */
+export function reportSections(scan: ImageScan) {
+  const listed = [...scan.summary.fixable, ...scan.summary.unfixed]
+  return ORIGINS.map((origin) => {
+    const findings = listed.filter((finding) => originOf(finding) === origin)
+    const counts = scan.origins?.[origin]
+    const atFloor = counts && countAtLeast(counts, scan.floor)
+    const severity = scan.floor === "HIGH" ? "high or critical" : floorWords(scan.floor)
+    const scope = {
+      app: "app",
+      start: "start tool",
+      development: "development tool",
+      base: "base image",
+    }[origin]
+    return {
+      origin,
+      findings,
+      counts,
+      empty: atFloor
+        ? "The scan counted these findings but did not list them."
+        : `No ${severity} ${scope} findings`,
+    }
+  })
+    .filter(
+      ({ findings, counts }) =>
+        findings.length || Object.values(counts ?? {}).some((count) => count > 0),
+    )
+    .sort((a, b) => Number(!a.findings.length) - Number(!b.findings.length))
+}
+
 /** The fixable findings at or above the floor that an upgrade or a rebuild fixes. */
 export function actionableFindings(scan: ImageScan) {
   return scan.summary.fixable.filter(

@@ -59,7 +59,7 @@ export function PendingStrip({
   const wide = useBreakpoint("sm")
   const shown = items.slice(0, SHOWN)
   const list = (
-    <ul className="flex w-full min-w-0 flex-row flex-wrap items-center gap-x-4 gap-y-1 sm:w-auto">
+    <ul className="flex w-full min-w-0 flex-row flex-wrap items-center gap-x-4 gap-y-1 max-sm:@container/pending sm:w-auto">
       {shown.map((item, index) => (
         <li key={index} className="min-w-0">
           <PendingLine item={item} />
@@ -98,7 +98,14 @@ function PendingLine({ item }: { item: PendingItem }) {
   const body = (
     <>
       {item.mark}
-      <span className={cn("min-w-0 truncate", item.mono && "font-mono")}>{item.name}</span>
+      <span
+        className={cn(
+          "min-w-0 truncate @max-3xs/pending:wrap-anywhere @max-3xs/pending:whitespace-normal",
+          item.mono && "font-mono",
+        )}
+      >
+        {item.name}
+      </span>
       {Object.hasOwn(CHANGE_TONE, item.state) ? (
         <ChangeTag change={item.state as keyof typeof CHANGE_TONE} />
       ) : (
@@ -106,7 +113,8 @@ function PendingLine({ item }: { item: PendingItem }) {
       )}
     </>
   )
-  const className = "flex min-h-9 min-w-0 items-center gap-1.5 text-body sm:min-h-0"
+  const className =
+    "flex min-h-9 min-w-0 items-center gap-1.5 text-body sm:min-h-0 @max-3xs/pending:flex-wrap @max-3xs/pending:gap-y-0"
   if (item.current || !item.href)
     return (
       <span aria-current={item.current ? "page" : undefined} className={className}>
@@ -114,7 +122,10 @@ function PendingLine({ item }: { item: PendingItem }) {
       </span>
     )
   return (
-    <Link href={item.href} className={cn(className, "rounded-sm focus-ring hover:underline")}>
+    <Link
+      href={item.href}
+      className={cn(className, "rounded-sm focus-ring hover:underline pointer-coarse:min-h-11")}
+    >
       {body}
     </Link>
   )

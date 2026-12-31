@@ -29,7 +29,7 @@ import { CodeEditor, type EditorCommands } from "@/components/code-editor"
 import { DiffView } from "@/components/diff-view"
 import { unifiedDiff } from "@/lib/diff"
 import { isImage, rawUrl } from "@/components/files/media"
-import { EditorSurface } from "./editor-surface"
+import { EditorSurface, useCompactEditor } from "./editor-surface"
 import { EditorToolbar } from "./editor-toolbar"
 import { ContentConflict } from "./content-conflict"
 import { useEditorFollow } from "./editor-follow"
@@ -43,13 +43,8 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectItem } from "@/components/ui/select"
 
 /**
  * The languages the editor will highlight as, for the file whose extension
@@ -364,7 +359,7 @@ function FileEditorPanel({
       destination={destination}
       open={path !== null}
       onOpenChange={requestClose}
-      width="xl"
+      size="xl"
       // The whole window, for the file that is the afternoon's work: a
       // sheet that leaves a strip of the listing showing is right for a
       // glance at a config and wrong for editing one.
@@ -387,17 +382,19 @@ function FileEditorPanel({
         toolbar ??
         (file && !file.binary && (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger size="sm" aria-label="File language" className="h-8 w-32 text-body">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-72">
-                {LANGUAGES.map((lang) => (
-                  <SelectItem key={lang} value={lang} className="text-xs">
-                    {lang}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={language}
+              onValueChange={setLanguage}
+              size="sm"
+              aria-label="File language"
+              className="w-32 text-body"
+              contentClassName="[--menu-limit:--spacing(72)]"
+            >
+              {LANGUAGES.map((lang) => (
+                <SelectItem key={lang} value={lang} className="text-xs">
+                  {lang}
+                </SelectItem>
+              ))}
             </Select>
             <Button
               size="sm"
@@ -470,17 +467,18 @@ function FileEditorPanel({
                 )}
               </Toggle>
             )}
-            <Select value={indent} onValueChange={setIndent}>
-              <SelectTrigger size="sm" aria-label="Indentation" className="h-8 w-24 text-body">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {["2", "4", "8"].map((size) => (
-                  <SelectItem key={size} value={size}>
-                    {size} spaces
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={indent}
+              onValueChange={setIndent}
+              size="sm"
+              aria-label="Indentation"
+              className="w-24 text-body"
+            >
+              {["2", "4", "8"].map((size) => (
+                <SelectItem key={size} value={size}>
+                  {size} spaces
+                </SelectItem>
+              ))}
             </Select>
             <Button
               size="sm"
@@ -500,33 +498,15 @@ function FileEditorPanel({
         ))
       }
       footer={
-        file ? (
+        file && (can("system.admin") || (canEdit && !file.binary) || !destination) ? (
           <>
             {/* chmod is a system.admin route, so the mode control only appears
                 for an admin — showing it to a file.write user guaranteed a 403. */}
             {can("system.admin") && (
-              <>
-                <Label htmlFor="file-mode" className="text-xs text-muted-foreground">
-                  Mode
-                </Label>
-                <Input
-                  id="file-mode"
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value)}
-                  className="h-8 w-20 font-mono text-xs"
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={applyMode}
-                  disabled={mode === file.modeOctal}
-                >
-                  Apply
-                </Button>
-              </>
+              <FileMode saved={file.modeOctal} mode={mode} onMode={setMode} onApply={applyMode} />
             )}
             <span className="flex-1" />
-            {!file.binary && (
+            {!destination && !file.binary && (
               <span
                 className={cn("numeric text-xs text-muted-foreground", grouped && "max-lg:hidden")}
               >
@@ -546,7 +526,7 @@ function FileEditorPanel({
                   disabled={!dirty || saving}
                   pending={saving}
                 >
-                  <FloppyDisk className="size-4" />
+                  <FloppyDisk className="size-4 @max-xs/editor:hidden" />
                   Save
                 </Button>
               </>
@@ -555,20 +535,13 @@ function FileEditorPanel({
         ) : undefined
       }
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground">
-        <span className="truncate font-mono" title={path ?? undefined}>
-          {path}
-        </span>
-        <span className="shrink-0">
-          {/* A phone's footer holds the mode and the two saves and nothing
-              more, so where the caret is is said up here instead. */}
-          {grouped && file && !file.binary && <span className="numeric lg:hidden">{caret} · </span>}
-          {/* Nothing is saved or unsaved about a file that has not been read
-              (the row an embedded editor keeps says it regardless). */}
-          {(file || !grouped) &&
-            (dirty ? "Unsaved changes" : canEdit ? "Saved to disk" : "Read only")}
-        </span>
-      </div>
+      <EditorStatus
+        sheetPath={destination ? null : path}
+        caret={file && !file.binary && (destination || grouped) ? caret : undefined}
+        loaded={!!file}
+        dirty={dirty}
+        canEdit={canEdit}
+      />
       {conflict && (
         <ContentConflict
           busy={saving}
@@ -637,7 +610,7 @@ function FileEditorPanel({
           tabSize={Number(indent)}
           revealLine={revealLine}
           onReady={setCommands}
-          className="flex-1"
+          className="flex-1 pointer-coarse:min-h-16"
           value={draft}
           onChange={setDraft}
           language={language ?? file.language}
@@ -652,6 +625,88 @@ function FileEditorPanel({
       )}
       {dialog}
     </EditorSurface>
+  )
+}
+
+// Keep the permission and copy fields out of the touch editor's one row of
+// commands. A draft mode in the popover is not the mode on disk.
+function FileMode({
+  saved,
+  mode,
+  onMode,
+  onApply,
+}: {
+  saved: string
+  mode: string
+  onMode: (mode: string) => void
+  onApply: () => void
+}) {
+  const touch = useCompactEditor()
+  const controls = (
+    <>
+      <Label htmlFor="file-mode" className="text-xs text-muted-foreground">
+        Mode
+      </Label>
+      <Input
+        id="file-mode"
+        value={mode}
+        onChange={(e) => onMode(e.target.value)}
+        className="h-8 w-20 font-mono text-xs"
+      />
+      <Button size="sm" variant="outline" onClick={onApply} disabled={mode === saved}>
+        Apply
+      </Button>
+    </>
+  )
+  if (!touch) return controls
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline">
+          Mode <span className="font-mono @max-xs/editor:sr-only">{saved}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-label="File mode"
+        className="flex w-fit flex-wrap items-center gap-2"
+      >
+        {controls}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** The workbench names the path in its header. A quick edit only has the sheet. */
+function EditorStatus({
+  sheetPath,
+  caret,
+  loaded,
+  dirty,
+  canEdit,
+}: {
+  sheetPath: string | null
+  caret?: string
+  loaded: boolean
+  dirty: boolean
+  canEdit: boolean
+}) {
+  return (
+    <div className="flex min-h-7 shrink-0 items-center gap-3 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground @max-xs/editor:flex-wrap @max-xs/editor:gap-y-0">
+      {sheetPath && (
+        <span className="truncate font-mono" title={sheetPath}>
+          {sheetPath}
+        </span>
+      )}
+      {caret && (
+        <span className={cn("numeric truncate", sheetPath && "lg:hidden")} title={caret}>
+          {caret}
+        </span>
+      )}
+      <span role="status" className={cn("ml-auto shrink-0", dirty && "text-warning")}>
+        {loaded && (dirty ? "Unsaved changes" : canEdit ? "Saved to disk" : "Read only")}
+      </span>
+    </div>
   )
 }
 
@@ -682,7 +737,6 @@ function Toggle({
   return (
     <IconAction
       label={label}
-      variant={active ? "secondary" : "ghost"}
       aria-pressed={active}
       className={cn(!active && "text-muted-foreground")}
       onClick={onClick}
@@ -712,29 +766,30 @@ function SaveAsButton({
 }) {
   const [name, setName] = useState("")
   const [open, setOpen] = useState(false)
+  const touch = useCompactEditor()
   const dir = path.slice(0, path.lastIndexOf("/")) || "/"
   const base = path.split("/").pop() ?? ""
 
-  if (!open) {
-    return (
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={disabled}
-        onClick={() => {
-          setName(`${base}.bak`)
-          setOpen(true)
-        }}
-      >
-        Save as
-      </Button>
-    )
+  const changeOpen = (next: boolean) => {
+    if (next) setName(`${base}.bak`)
+    setOpen(next)
   }
+  const trigger = (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={disabled}
+      onClick={touch ? undefined : () => changeOpen(true)}
+    >
+      Save as
+    </Button>
+  )
   const target = `${dir}/${name}`.replace(/\/{2,}/g, "/")
-  return (
-    <span className="flex items-center gap-1.5">
+  const fields = (
+    <span className={cn("flex min-w-0 items-center gap-1.5", touch && "flex-wrap")}>
       <Input
         autoFocus
+        aria-label="New file name"
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
@@ -758,5 +813,14 @@ function SaveAsButton({
         Write
       </Button>
     </span>
+  )
+  if (!touch) return open ? fields : trigger
+  return (
+    <Popover open={open} onOpenChange={changeOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent align="end" aria-label="Save as" className="w-fit">
+        {fields}
+      </PopoverContent>
+    </Popover>
   )
 }

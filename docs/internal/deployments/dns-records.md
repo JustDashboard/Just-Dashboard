@@ -162,15 +162,20 @@ Each saved domain's menu has **Open the DNS record**, an administrator's (a name
 nothing on the server to ask). The record's page (`/deploy/<id>/settings/domains/record/<name>`)
 links back to Domains and asks the dry run once as it opens — never polled, since every
 read is a call to the provider's API — and draws where the record stands (*Missing*, *Names another
-server*, *Points here*, *Points at the tunnel*, *Another record is in the way*, *Cannot be written from
-here*), the dry run's sentence, each set as the line to copy with its TTL, its word (*To create*, *To
-correct*, *To replace*, *Managed here*, *Already right*, *In the way*, *Left as it is*) and what the zone
-holds now, the zone and provider, and who wrote what this dashboard manages. The one button is the dry
-run's own verb — **Create the record**, **Correct the record**, or **Replace the record**, which sends
-`replace` — and is absent when there is nothing to write or nothing can be written. A refusal is a notice
-titled with what stands in the way (*No DNS credentials are saved*, *No saved credential reaches this
-zone*, *The zone is not on Cloudflare*, …) carrying the server's sentence and, where saving a token is the
-answer, **Open Certificates**, under the records to create by hand where the zone is kept.
+server*, *Points elsewhere*, *Points here*, *Points at the tunnel*, *Another record is in the way*,
+*Cannot be written from here*). Where known, one line names the zone, provider and account and
+points to the credentials saved under Certificates. Each record has a line to copy, its TTL,
+its state (*To create*, *To correct*, *To replace*, *Managed here*, *Already right*, *In the way*,
+*Left as it is*) and any previous values or warning about a stale record. The page identifies
+who wrote a managed record and warns
+before replacing a record the dashboard did not write.
+
+The dry run determines the action — **Create the record**, **Correct the record** or
+**Replace the record** (which sends `replace`). The button follows the records on a phone
+and sits beside the hostname from `sm`. It is absent when there is nothing to write or nothing
+can be written. Below the records to create by hand, a refusal names the reason (*No DNS
+credentials are saved*, *No saved credential reaches this zone*, *The zone is not on Cloudflare*,
+…) and shows the server's explanation. **Open Certificates** appears when saving a token can help.
 
 ## Verification
 

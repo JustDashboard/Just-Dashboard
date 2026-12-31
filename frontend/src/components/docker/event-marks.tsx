@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import {
-  Box,
+  Database,
+  Layers,
   CrossCircle,
   Heart,
   Link as LinkGlyph,
@@ -20,7 +21,8 @@ import { cn } from "@/lib/utils"
 import type { DockerEvent } from "@/lib/types"
 import { InitialsMark } from "@/components/user-avatar"
 import { ProductGlyph, ProductLogo, imageProduct } from "@/components/product-logo"
-import { isCleanExit } from "@/components/deploy/traffic-strip"
+import { isCleanExit } from "@/lib/docker-events"
+import { shortId } from "@/components/docker/images"
 
 /**
  * How a Docker event is drawn wherever one is a row: the thing it happened to
@@ -60,11 +62,17 @@ function happened(event: DockerEvent, loop: boolean) {
   return HAPPENED[event.action]
 }
 
-/**
- * A container is the product it runs: the image's own mark when its reference
- * names one, otherwise the page's. A network or an image keeps a glyph on the
- * same tile, so the titles line up.
- */
+const IMAGE_ID = /^(?:sha256:|[0-9a-f]{12}$|[0-9a-f]{64}$)/i
+
+// Docker may supply only an actor ID. The backend puts its first twelve
+// characters in name, even when the full ID is a pull's tagged reference.
+function eventImage(event: DockerEvent) {
+  if (event.image && !IMAGE_ID.test(event.image)) return event.image
+  if (event.type !== "image") return
+  const name = event.id && event.name === shortId(event.id) ? event.id : event.name
+  return name && !IMAGE_ID.test(name) ? name : undefined
+}
+
 export function EventMark({
   event,
   product,
@@ -78,17 +86,22 @@ export function EventMark({
   /** What happened, where the row says it otherwise: a loop of clean exits is no restart's amber. */
   badge?: [Icon, string]
 }) {
-  const named = event.image ? imageProduct(event.image) : undefined
+  const reference = eventImage(event)
+  const named = reference ? imageProduct(reference) : undefined
   const id =
     event.type === "container"
       ? named && named !== "docker"
         ? named
         : (product ?? "docker")
-      : undefined
+      : event.type === "image"
+        ? named
+        : undefined
+  const fallback =
+    event.type === "network" ? NetworkDevice : event.type === "volume" ? Database : Layers
   const Glyph = badge?.[0]
   return (
     <span className="relative z-raised flex shrink-0">
-      <ProductLogo id={id} size="sm" fallback={event.type === "network" ? NetworkDevice : Box} />
+      <ProductLogo id={id} size="sm" fallback={fallback} />
       {Glyph && (
         <span
           aria-hidden

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test"
+import { expectPressBoxes } from "./press-box"
 
 /**
  * The chrome the four workbenches of a database share (Data, Query, Schema,
@@ -8,6 +9,24 @@ import { expect, type Page } from "@playwright/test"
 
 /** The frame's head: which database, the page's verbs, the one menu. */
 export const head = (page: Page) => page.locator("[data-slot=database-strip][data-head=workbench]")
+
+/** A rotated phone keeps each command beside the database, even when only its icon fits. */
+export async function expectCompactHead(page: Page, labels: string[]) {
+  const strip = head(page)
+  const commands = strip.locator("[data-slot=workbench-verbs]")
+  const links = commands.getByRole("link")
+  const buttons = commands.getByRole("button")
+  const actions = links.or(buttons)
+  await expect(actions).toHaveCount(labels.length)
+  for (const [i, label] of labels.entries())
+    await expect(actions.nth(i)).toHaveAccessibleName(label)
+  await expectPressBoxes(actions)
+  const identity = strip.getByRole("button", { name: /^Database: / })
+  const box = (await identity.boundingBox())!
+  const row = (await commands.boundingBox())!
+  expect(row.y).toBeLessThan(box.y + box.height)
+  expect(row.x).toBeGreaterThanOrEqual(box.x + box.width)
+}
 
 /**
  * Presses a verb of the head's menu: the icon-only controls live there as

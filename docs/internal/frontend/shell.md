@@ -26,9 +26,10 @@ fails when two routes share a page module or one reaches another's. An index ove
 `(dashboard)/layout.tsx` owns `CommandPaletteProvider`, `SelfUpdateProvider`, `NavScopeProvider`,
 `SidebarProvider` + `AppSidebar`, `MetricsStream` — which renders nothing and exists to hold the
 metrics socket open for the whole shell, so Overview's charts keep filling from other pages — and
-`SavedFolderColours` around the page, which shares `/files/places` with Files, Trash
-and the connection form for file databases. Changes to paths, bookmarks and colours refresh that
-reading for all its readers. The layout also owns
+`SavedFolderColours` around the page. Its read in `files/file-places.tsx` shares `/files/places`
+with Files, Trash and the connection form for file databases. Changes to paths, bookmarks and
+colours refresh it for all readers. The picker lives in `files/folder-colour.tsx` so loading the
+shell does not load its menu and swatches. The layout also owns
 `HeldSessionsProvider` with `HeldSessionsHost` after the page, which draw Remote Desktop's sessions
 so they stay connected across pages (the session page only names which one is shown). Its
 redirect to `/login` is convenience, not a control; every API call behind it is authenticated server-side.
@@ -58,16 +59,33 @@ scrolls the page and is left alone, as are a table with nothing to scroll, sidew
 wheels; reduced motion jumps rather than glides. The database `DataGrid` fills its frame and has no
 page around it to move.
 
-The navigation sidebar is always expanded on desktop: the shell disables desktop collapse in
-`SidebarProvider` and does not read the old `shell.sidebar` preference. Desktop has no toggle
-and Ctrl/Cmd+B does not collapse it. Below `xl` the rail is a drawer so tablet widths stay available for work. The strip across the top opens
-it and the sheet's own head closes it; Ctrl/Cmd+B still toggles it. A page opened from the sheet
-puts it away: `SidebarProvider` closes it when the pathname changes, and a page's row closes it on
-the press, so the row of the page you are already on closes it too. A row that only drills into a
-panel (the way back out, a group) leaves it open. Below `md` the sheet's rows, the way back out,
-Search and the close control are 44px, and so are the strip's two controls (sidebar and
-Search) in its 48px. The strip is a `<header>` beside `<main>`, so it is the phone's banner, as
-the rail's head is the desk's. `shell-phone.spec.ts` holds all of it.
+From `xl` the rail stays open. `SidebarProvider` ignores the old `shell.sidebar` preference and
+Ctrl/Cmd+B leaves the rail in place. There is no collapse button across the rail's edge, so Back
+and the first workspace controls keep their full targets. Below `xl` the rail is a drawer. Ctrl/Cmd+B or the button
+in the top strip opens it. The `<header>` above `<main>` normally gives the strip 48px
+plus the top safe area. Below 18rem of strip width or on a touch screen under 30rem tall,
+compact spacing keeps that height even with enlarged text. Search, the drawer toggle and
+the linked server switcher have targets at least 44px tall. The compact strip keeps the product
+mark 28px tall. The version follows the text size when it fits, and below 18rem it stays available
+to screen readers. Inside the
+drawer the top, bottom and leading insets keep the controls clear of the screen edges. The
+leading inset is added to the rail width, leaving a strip of backdrop. The header, navigation,
+notices and account scroll together within the visible height, even when the keyboard pans
+the drawer in landscape.
+
+Choosing a destination closes the drawer, including a link to the current page. Changing panels
+within it leaves it open. Dismissal returns focus to the opener unless the destination already
+claimed focus. On supported phones Back closes the top layer first. See
+[phone overlays](components/overlays-confirm.md#the-phone), `shell-phone.spec.ts` and `hub-link.spec.ts`.
+
+### Home screen
+
+`app/manifest.ts` serves `/manifest.webmanifest`. An installed shortcut asks for a standalone
+window with the dashboard's theme colour. Its id, start URL and scope are all `/`, even if the
+reader added it from a project's page. The browser reads the 192px and 512px PNGs from
+`/brand-logo/`. Apple devices also have `app/apple-icon.png` and the application title from
+`app/layout.tsx`. Launch uses the ordinary session check. There is no offline copy of the
+dashboard. `static-assets.spec.ts` checks the manifest, icon sizes and signed-out launch.
 
 ### When there is no page to show
 
@@ -83,8 +101,9 @@ throw.
 A render that throws under `(dashboard)` keeps the shell (`(dashboard)/error.tsx`). One from the dashboard's
 own layout, or the login and welcome pages, takes the window (`app/error.tsx`); one from the root layout
 replaces it (`app/global-error.tsx`), which brings its own document, stylesheet and font and has no inline
-script, because a client component cannot read the CSP nonce. The two share `RenderFailure`, whose way out
-is a full load rather than a router link back into what threw.
+script, because a client component cannot read the CSP nonce. `RenderFailure` shows the message
+and optional digest. **Try again** resets the affected segment. Within the shell the rail stays
+available. The standalone version also offers a full load of the Overview.
 
 ### The document proxy and the build configuration
 
@@ -140,7 +159,7 @@ in it stands on one line 20px in from its edge: the wordmark (or the server swit
 field's glass, the way back, the panel's name, the group labels and every row's glyph. The header and
 the list are 12px in, and each of them starts 8px further in again.
 
-- **Rows** (`SidebarMenuButton`, `ui/sidebar.tsx`) are 32px, 44px below `md`, with 8px corners, a
+- **Rows** (`SidebarMenuButton`, `ui/sidebar.tsx`) are 44px, or 32px from `md` with a fine pointer, with 8px corners, a
   16px glyph in the muted ink and the label in body 500 in the secondary ink, 1px apart. Every row is
   the same weight, so the current one does not widen as it lights. The pointer's fill is `--control`,
   the search field's face. The current row is the selection fill (`--accent`), primary text and its
@@ -149,7 +168,7 @@ the list are 12px in, and each of them starts 8px further in again.
 - **Group labels** are the eyebrow's caps in the faint ink, 14px of label and 6px to the first row,
   and a labelled group stands 20px below the one before it. A panel's unlabelled first shelf sits
   12px under the panel's name.
-- **The search field** is a 32px control face with the lit top edge, the glass and "Search…" in the
+- **The search field** follows the same heights with the lit top edge, the glass and "Search…" in the
   muted ink. The mark's ice is kept for the current row.
 - **The foot** holds the notices, then a hairline, then the account row.
 
@@ -203,8 +222,10 @@ panels without navigating. A group owns its children’s paths through `navOwns`
 
 **Personal shortcuts and folds.** Each labelled group is a button with an expanded state.
 The current destination opens its group on arrival without overwriting the saved choice.
-The bookmark beside Search toggles the current supported page. Pinned links are above Server
-on All pages and can be removed there. Each account’s browser preferences use `useViewState`.
+The pin beside Search toggles the current supported page. Pinned links are above Server
+on All pages and can be removed there. Both pin controls use `IconAction`, with a label on
+keyboard focus and a 44px touch target separate from Search and the shortcut.
+Each account’s browser preferences use `useViewState`.
 Only registered destinations, numeric project and database roots and known project pages can be
 reconstructed by `sidebarPin`. Filters and queries never enter pins. Object names stay in
 `useSessionState` and fall back to IDs after sign-out. Shortcuts respect hidden sections,
@@ -213,7 +234,7 @@ capabilities and the same Hub and nginx conditions as regular links.
 ### Sections an account keeps out of its sidebar
 
 **The sidebar is personal.** The session carries the signed-in user's saved list in
-`user.hiddenSections`. The eighteen optional section roots include Server map and Assistant.
+`user.hiddenSections`. The nineteen optional section roots include Virtual machines, Server map and Assistant.
 Overview, Monitoring, Dashboard settings and the account always stay accessible. Host admin groups
 Packages, System users and Audit log, subject to role. The Essentials layout shows eight primary
 rows for an administrator and a link to Add features. Full shows every permitted section.
@@ -246,12 +267,16 @@ are on purpose — wrapping them in "can I go here?" checks would make every mis
 ### The first-run question
 
 After password and second-factor requirements the shell sends a new account to `/welcome`.
-The question is a single flow page outside the shell. `WelcomeFlow` reads the server defaults
+The question is a single flow page outside the shell. Its own scroll container clears the
+top cutout and home indicator so Sign out and Continue stay reachable on a phone.
+`WelcomeFlow` reads the server defaults
 from `GET /dashboard/features` before showing the choices. A failed read can be retried. An
 account reopening the page starts with its saved choices. A new account starts with the
 installation profile or a local administrator's override. `lib/features.ts` maps the choice to
-the optional sections. Six appear first, the rest under All features. Existing projects, saved
-database connections and nginx inform the cards but never change the selection.
+the optional sections. A phone shows three choices first and a wider screen shows six.
+**Show more** and **Show fewer** change how many are visible. **Select all** and **Use Essentials**
+change the selection. Existing projects, saved database connections and nginx inform the cards
+but never change the selection.
 
 Continue accepts even an empty set of extras, saves through `PUT /account/workspace` and opens the
 Overview. New accounts with `read` and `service.control` can instead review **Found on this server**
@@ -296,7 +321,10 @@ they do not promise that an unenrolled account can bypass the sign-in enrollment
 `app/login/page.tsx` is one `FlowPanel` card: the form, and from `lg` a picture half drawing
 `ProductOrbit` (`components/onboarding/product-orbit.tsx`) — the same server rack, ringed by the
 products the dashboard drives with a beam running out to each. Nothing in it is read from the server, because nobody has signed in. On a phone the
-picture is a strip across the top of the card. The spine names only the steps the account has, from
+picture is a strip across the top of the card. Up to 32rem tall the strip drops away.
+On short touch screens the credentials share a line when the form has 28rem to use, keeping
+Continue in reach above the home indicator. Both fields keep text typed or filled by the browser
+while the scripts load. Only submitting the form sends those values. The spine names only the steps the account has, from
 the server's answer (`needsTotp`, `needsEnrollment`, `user.totpEnabled`, `user.mustChangePassword`), and
 is not drawn before that answer: it used to promise *Verify* to every account. *Forgot it?* shows
 `scripts/reset-password.sh` with the typed name filled in, since recovery happens on the host. A forced
@@ -365,10 +393,10 @@ row to press. A project or a connection is a name somebody typed and is printed 
 caps turned `api-production` into API-PRODUCTION). The mark rides along with the rest of the scope but
 is not what decides a republish, so it is derived from the same data as the title.
 
-Full has 19 primary rows for an administrator, grouped in this order.
+Full has 20 primary rows for an administrator, grouped in this order.
 
 - **Server** — Overview, Monitoring, Server map
-- **Apps & code** — Deployments, Docker, Databases, Local Git, GitHub
+- **Apps & code** — Deployments, Docker, Virtual machines, Databases, Local Git, GitHub
 - **Workspace** — Terminal, Files, Remote Desktop, Assistant, Excalidraw
 - **Networking** — Network, Proxy & TLS
 - **Management** — Server security, Backups, Host admin, Dashboard settings
@@ -445,7 +473,7 @@ offers *Open in Just Hub*.
 - **The host in the tab's title**, above.
 - **The hub notice** (`components/hub-link/hub-notice.tsx`), between the update notice and the account
   card, built the way the update notice is (`RailNotice`, drawn as Just Hub's own rail notices: a compact
-  card, a 16px glyph in the tone's ink at its first line, the words in one column beside it) and rendering
+  card with a 16px glyph on the first line and full-width text below) and rendering
   nothing when there is nothing to say: the newest notice this browser has not dismissed. Its first line is
   who says it, *Just Hub (hub) says*, with when at its end in the largest unit (*2m*, the full time as its
   title) and the dismiss after it; then its title, the card's one strong line, and its body as plain text
@@ -453,8 +481,8 @@ offers *Open in Just Hub*.
   [protocol](../backend/hub-link-protocol.md) §8.10); then *Open in Just Hub* with the host it opens on a
   line of its own, in a new tab with `noopener noreferrer`, when its link is on the hub's own origin, and
   *N more from Just Hub* leading to the Hub page’s Activity view at `/dashboard/hub#notices`, both as text lines rather than buttons. The
-  account card's container, tinted amber or red only for a warning or critical notice, whose glyph is then
-  the warning triangle or the crossed circle; an info notice carries the hub's J. The glyph is drawn and
+  account card’s surface stays neutral. A warning takes a triangle and a critical notice a crossed
+  circle. An info notice carries the hub’s J. The glyph is drawn and
   never read, so a screen reader hears the level as words, *Warning:* or *Critical:* before the title (after
   who says it, as §8.10 asks). The rail is narrow and a
   hub's name may be 64 characters, so only the name is ever cut, and only when it does not fit, with the
@@ -491,7 +519,7 @@ opens with a small picture, display name, sign-in name and a role `Tag`, then th
 (Security carries a `Status` for two-factor) and a separate neutral Sign out row. It grows out of the
 card on the product's ease, and its rows `rise` in an 18ms stagger starting from the row nearest the
 card; the stagger is `motion-safe` because the reduced-motion rule collapses durations, not delays.
-Menu rows are 32px on desktop and 44px on a phone, with the current page marked by `aria-current`, an
+Menu rows are 44px on touch screens and 32px on a wide screen with a fine pointer, with the current page marked by `aria-current`, an
 accent wash and a brand glyph. The card is named by the words it shows and then by what it opens:
 "Operator, admin, account menu" (WCAG 2.5.3). Between the pages and Sign out is **Pause
 animations**, a checked menu row that keeps the menu open when pressed: it is this browser's, not
@@ -513,6 +541,17 @@ the shortcut in keycaps for the reader's platform — ⌘K on Apple keyboards, C
 holding both: a control is named by the words it shows, and inside the button the caps were words
 it showed. The button's `::after` covers the well, so a press on the caps is a press on Search,
 and the shortcut is said by `aria-keyshortcuts`), or the search button in the top strip a phone gets in place of the rail.
+On a phone **Cancel** restores focus to the button that opened search. Back, where supported,
+returns from search to the drawer before dismissing the drawer. Picking a result closes both
+layers even when only the query changes. Before opening a result or starting a chat about the
+current page, search consults the same leave guards as regular links (`lib/link-guard.ts`).
+If the reader stays with a draft, the destination never enters recent history.
+On touch, scopes, results, Search all and Retry have 44px targets. The drawer keeps the
+shortcut available to assistive technology and hides its keycaps. Scope counts replace
+repeated group totals. The result count is still announced. Progress, incomplete results,
+Retry and the warning about results beyond the limit stay visible. The scopes share the
+tabs' edge fade. `command-search.spec.ts` checks both launchers.
+
 Opening the dialog loads `components/command-search/palette.tsx` on demand. The shell holds the modal, shortcut,
 return focus, history and query, so keystrokes in the temporary field reach the results when the
 code arrives. If that download fails, the page stays mounted and the reader can close and reopen
@@ -528,8 +567,8 @@ a distinct destination. Reload and sign-out discard it.
 
 `components/command-search/inventory.ts` projects explicitly selected metadata from eleven existing
 authenticated GET routes: the deployment fleet, proxy vhosts, saved database connections, Docker
-containers and stacks, Git repositories, systemd services, PM2 applications, backup jobs and Excalidraw
-drawings.
+containers and stacks, local virtual machines, Git repositories, systemd services, PM2 applications,
+backup jobs and Excalidraw drawings. `/vms?local=1` keeps personal cloud inventories out of the index.
 The dialog mounts its index only while open, with at most four concurrent inventory requests and
 an eight-second timeout per source. Closing aborts reads; reopening reads fresh inventory rather
 than retaining deleted resources. Reads settle independently; a failed source contributes no
@@ -639,8 +678,9 @@ See [`patterns/keyboard-and-place.md`](patterns/keyboard-and-place.md) for the p
 
 ## The editor is served from here, not from a CDN
 
-`components/code-editor.tsx` wraps Monaco, and the line that matters is
-`loader.config({ paths: { vs: MONACO_VS } })`, this origin's `/monaco/<version>/vs`. `@monaco-editor/react` otherwise fetches the editor from
+`components/monaco-runtime.tsx` configures the lazy loader for `CodeEditor`, file comparisons,
+Markdown and SQL completions. It sets `paths.vs` to this origin's `/monaco/<version>/vs` before
+initialization. `@monaco-editor/react` otherwise fetches the editor from
 `cdn.jsdelivr.net` at runtime — third-party JavaScript in the same origin as a session that drives the
 Docker socket and a root shell, and a permanent spinner for an operator whose workstation has no egress,
 which is the workstation this is meant to be reached from. `scripts/sync-monaco.mjs` copies

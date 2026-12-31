@@ -154,8 +154,9 @@ function findingRow(
   }
 }
 
+// Leave room for the network mark and all 15 characters of an IPv4 address.
 const COLUMNS =
-  "grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_5.5rem_8.5rem_6.5rem_4.5rem_minmax(0,1fr)_4rem]"
+  "grid-cols-[minmax(0,1fr)_minmax(9.5rem,1.1fr)_5.5rem_7rem_6.5rem_4.5rem_minmax(0,1fr)_3rem]"
 const ROW_HEIGHT = "h-12"
 const ITEM_HEIGHT = "h-16"
 
@@ -183,7 +184,7 @@ function SessionsTable({
     return <ErrorState error={error} onRetry={refresh} retryable what="sessions" />
   if (!wide) {
     return (
-      <LoginList label="Signed in now">
+      <LoginList label="Signed in now" className="@container/sessions">
         {!data ? (
           <WaitingItems rows={2} height={ITEM_HEIGHT} />
         ) : data.length === 0 ? (
@@ -220,7 +221,7 @@ const sessionKey = (session: LoginSession, i: number) =>
 
 function Account({ session }: { session: LoginSession }) {
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
+    <span className="flex min-w-0 items-center gap-2.5 @max-3xs/sessions:flex-wrap @max-3xs/sessions:gap-y-0">
       <InitialsMark name={session.user} className="size-6" />
       <span className="truncate font-mono text-body text-foreground">{session.user}</span>
       {session.you && <Tag className="shrink-0">{YOUR_ADDRESS}</Tag>}
@@ -283,7 +284,7 @@ function SessionRow({
       <div role="cell" className="min-w-0 truncate font-mono text-muted-foreground">
         {session.tty || "—"}
       </div>
-      <div role="cell" className="min-w-0 truncate text-muted-foreground">
+      <div role="cell" className="min-w-0 truncate text-muted-foreground" title={howWords(session)}>
         {howWords(session)}
       </div>
       <div
@@ -322,12 +323,19 @@ function SessionItem({
       data-workspace-item={sessionKey(session, 0)}
       data-workspace-name={session.user}
       data-you={session.you || undefined}
-      className={cn(LIST_ROW, ITEM_HEIGHT)}
+      className={cn(
+        LIST_ROW,
+        ITEM_HEIGHT,
+        // Keep End beside the account and let the source and terminal
+        // use the full line beneath them when the words grow.
+        "@max-3xs/sessions:grid @max-3xs/sessions:h-auto @max-3xs/sessions:min-h-16 @max-3xs/sessions:grid-cols-main-end @max-3xs/sessions:gap-1 @max-3xs/sessions:py-2",
+        "@max-3xs/sessions:[&_.truncate]:wrap-anywhere @max-3xs/sessions:[&_.truncate]:whitespace-normal",
+      )}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-1 flex-col gap-1 @max-3xs/sessions:contents">
+        <span className="flex min-w-0 items-center gap-2 @max-3xs/sessions:flex-col @max-3xs/sessions:items-start @max-3xs/sessions:gap-1">
           <Account session={session} />
-          <span className="flex-1" />
+          <span className="flex-1 @max-3xs/sessions:hidden" />
           <span
             className="numeric shrink-0 text-hint text-muted-foreground"
             title={session.loginTime ? timestamp(session.loginTime) : undefined}
@@ -335,8 +343,8 @@ function SessionItem({
             {session.loginTime ? relativeTime(session.loginTime) : ""}
           </span>
         </span>
-        <span className="flex min-w-0 items-center gap-2 pl-8.5 text-hint text-muted-foreground">
-          <span className="min-w-0 truncate">
+        <span className="flex min-w-0 items-center gap-2 pl-8.5 text-hint text-muted-foreground @max-3xs/sessions:col-span-full @max-3xs/sessions:row-start-2 @max-3xs/sessions:flex-wrap @max-3xs/sessions:gap-y-0.5 @max-3xs/sessions:pl-0">
+          <span className="min-w-0 truncate @max-3xs/sessions:basis-full">
             <From session={session} />
           </span>
           <span className="shrink-0 font-mono">{session.tty}</span>

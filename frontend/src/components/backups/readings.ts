@@ -1,6 +1,6 @@
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { BackupJob } from "@/lib/types"
-import { retentionLabel } from "@/components/backups/shared"
+import { retentionLabel, scheduleLabel } from "@/components/backups/shared"
 
 type Tone = "running" | "danger" | "warning" | "stopped"
 
@@ -9,6 +9,19 @@ export type BackupState = { key: string; tone: Tone; label: string; live?: boole
 
 /** A job this server runs. An imported one is another server's record: it never runs here. */
 const own = (job: BackupJob) => !job.imported
+
+/** A paused job has an interval but no next run. Its state already says it is paused. */
+export function jobTiming(job: BackupJob): string {
+  if (job.imported) {
+    const origin = job.origin
+    if (!origin) return "imported"
+    if (origin.thisServer) return `imported back · job ${origin.jobName}`
+    return `imported from ${origin.host || "another server"} · job ${origin.jobName}`
+  }
+  if (!job.schedule) return "runs by hand"
+  if (!job.enabled) return scheduleLabel(job.schedule).toLowerCase()
+  return job.nextRun ? `next ${relativeTime(job.nextRun)}` : "not scheduled"
+}
 
 /**
  * How the backups stand, as the states beside the page's name, worst first: a

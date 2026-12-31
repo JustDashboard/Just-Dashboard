@@ -19,7 +19,8 @@ import { NeedsAttention } from "@/components/security/attention"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { HOLD_AT_MOST_MS, LoadingRows } from "@/components/loading"
 import { ServiceLogs } from "@/components/logs/service-logs"
-import { Page, PageContext } from "@/components/page"
+import { Page } from "@/components/page"
+import { DetailHead } from "@/components/detail-frame"
 import { Panel } from "@/components/panel"
 import { Section } from "@/components/section"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
@@ -43,6 +44,7 @@ import { covers } from "@/components/security/blocks"
 import { FAIL2BAN_LOG } from "@/components/security/host-logs"
 import {
   jailState,
+  policyFindingTitle,
   readsNothing,
   watchWords,
   type Fail2banStatus,
@@ -54,7 +56,7 @@ import {
   JailTuning,
   useJailRelease,
 } from "@/components/security/jail-panel"
-import { AddressLine } from "@/components/security/line-list"
+import { AddressLine, HOLD_ROW, HOLD_TABLE } from "@/components/security/line-list"
 import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 import { useAddressLineVerbs, useHostLog } from "@/components/security/log-section"
 import { useSecurity } from "@/components/security/security-context"
@@ -193,32 +195,33 @@ function JailBody() {
   return (
     <>
       <ViewHead>
-        <PageContext back={BACK} title={name} />
-        {!(status.error && !status.data) && !gone && (
-          <IdentityHeader
-            label={`About ${name}`}
-            slot="jail-identity"
-            className={HEAD_LINE}
-            loading={!jail}
-            logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
-            title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
-            state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
-            facts={
-              jail && watch ? (
-                <>
-                  <Fact mono className="truncate">
-                    {watch.journal ? `journal ${watch.text}` : watch.text}
-                  </Fact>
-                  {jail.currentlyFailed > 0 && (
-                    <Fact className="numeric">{jail.currentlyFailed} failing now</Fact>
-                  )}
-                </>
-              ) : undefined
-            }
-            command={jail ? line.command : admin ? true : undefined}
-            menu={jail ? line.menu : admin ? false : undefined}
-          />
-        )}
+        <DetailHead back={BACK} title={name}>
+          {!(status.error && !status.data) && !gone && (
+            <IdentityHeader
+              label={`About ${name}`}
+              slot="jail-identity"
+              className={HEAD_LINE}
+              loading={!jail}
+              logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
+              title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+              state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
+              facts={
+                jail && watch ? (
+                  <>
+                    <Fact mono className="truncate">
+                      {watch.journal ? `journal ${watch.text}` : watch.text}
+                    </Fact>
+                    {jail.currentlyFailed > 0 && (
+                      <Fact className="numeric">{jail.currentlyFailed} failing now</Fact>
+                    )}
+                  </>
+                ) : undefined
+              }
+              command={jail ? line.command : admin ? true : undefined}
+              menu={jail ? line.menu : admin ? false : undefined}
+            />
+          )}
+        </DetailHead>
       </ViewHead>
 
       {status.error && !status.data ? (
@@ -406,7 +409,7 @@ function JailFindings({
     found.push({
       id: `policy-${i}`,
       level: finding.level,
-      title: finding.level === "critical" ? "Its bans do not stop the traffic" : "Check its policy",
+      title: policyFindingTitle(finding, policy?.values),
       detail: finding.text,
     })
   if (found.length === 0) return null
@@ -471,8 +474,13 @@ function BannedNow({
       ) : (
         <div className="@container/banned flex min-w-0 flex-col gap-3">
           <Panel framed>
-            <Table aria-label="Banned addresses" aria-busy={reading || undefined}>
-              <TableHeader>
+            <Table
+              containerClassName="@container/holds"
+              className={HOLD_TABLE}
+              aria-label="Banned addresses"
+              aria-busy={reading || undefined}
+            >
+              <TableHeader className="@max-3xs/holds:sr-only">
                 <TableRow>
                   <TableHead className="pl-5">Address</TableHead>
                   <TableHead className="hidden @2xl/banned:table-cell">Since</TableHead>
@@ -483,7 +491,7 @@ function BannedNow({
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="@max-3xs/holds:block">
                 {reading &&
                   Array.from({ length: held ?? 0 }, (_, index) => (
                     <BanRow key={index} mine={false} verbs={admin ? WAITING_VERBS : []} />
@@ -576,13 +584,13 @@ function BanRow({
         : "—"
   const since = ban?.since ? relativeTime(ban.since) : undefined
   return (
-    <TableRow data-slot={ban ? "ban-row" : "ban-row-waiting"}>
+    <TableRow className={HOLD_ROW} data-slot={ban ? "ban-row" : "ban-row-waiting"}>
       {/* A phone's column holds the address and no more: there the mark for
           the reader's own address leads a second line, which says when it was
-          banned (that column is a desk's), and every row has it, so every row
-          is one height. */}
+          banned (that column is a desk's). At large type allow this line
+          to wrap so the mark and the time both remain visible. */}
       <TableCell className="w-[55%] max-w-0 py-2.5 pl-5 @2xl/banned:w-[40%]">
-        <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
+        <span className="flex min-h-[1lh] min-w-0 flex-wrap items-center gap-x-2">
           {ban ? <AddressLine value={ban.ip} /> : <Bone className="w-28" />}
           {mine && (
             <Tag tone="danger" className="hidden shrink-0 @2xl/banned:inline-flex">
@@ -598,7 +606,12 @@ function BanRow({
       <TableCell className="numeric hidden py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:table-cell">
         {ban ? (since ?? "—") : "\u00a0"}
       </TableCell>
-      <TableCell className="numeric w-full py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:w-auto">
+      <TableCell className="numeric w-full py-2.5 whitespace-nowrap text-muted-foreground @3xs/holds:@max-md/holds:w-auto @3xs/holds:@max-md/holds:text-balance @3xs/holds:@max-md/holds:whitespace-normal @2xl/banned:w-auto">
+        {ban?.until && !ban.permanent && (
+          <span aria-hidden className="hidden @max-3xs/holds:inline">
+            Ends{" "}
+          </span>
+        )}
         {until}
       </TableCell>
       <TableCell className="numeric hidden py-2.5 text-right text-muted-foreground @2xl/banned:table-cell">

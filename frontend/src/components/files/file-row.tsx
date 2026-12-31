@@ -30,6 +30,7 @@ export { isArchive, type RowCaps } from "@/components/files/file-actions"
  * would still be drawing six columns into it.
  */
 export const COLUMN = {
+  size: "@max-xs:hidden",
   modified: "hidden @xl:table-cell",
   owner: "hidden @3xl:table-cell",
   mode: "hidden @4xl:table-cell",
@@ -43,12 +44,10 @@ export const COLUMN = {
  * inspector beside the list shows what it is — and Ctrl and Shift extend a
  * selection from it, the way they do everywhere. A double click, or Enter,
  * opens it: a folder is entered, text goes to the editor, a picture to the
- * viewer.
+ * viewer. On a phone a folder opens on one tap outside selection mode.
  *
  * A folder row is also a drop target, for paths dragged from other rows and
- * for files dragged in from the desktop. The active row carries a brand-blue
- * rule at its edge: it is *where you are*, which is what the hue is for, and
- * that is how it stays distinct from the rows that are merely checked.
+ * for files dragged in from the desktop.
  *
  * `memo`, over props that change only when the row does: the entry, four
  * booleans, and the page's `handlers`, which are one object for its life. A
@@ -122,7 +121,7 @@ export const FileRow = memo(function FileRow({
       onDragStart={caps.write ? (event) => handlers.onDragStart(entry, event) : undefined}
       {...drop.handlers}
       className={cn(
-        "group cursor-pointer focus-ring-inset transition-opacity duration-150 select-none",
+        "group cursor-pointer focus-ring-inset transition-opacity duration-150 select-none pointer-coarse:h-11",
         dimmed && "opacity-50",
         dragging && "opacity-40",
         active && "bg-accent",
@@ -132,13 +131,11 @@ export const FileRow = memo(function FileRow({
       // rather than every row being a stop on the way to the footer.
       tabIndex={active ? 0 : -1}
       onClick={onSelect}
-      onDoubleClick={onOpen}
       onKeyDown={onKeyDown}
     >
       <TableCell
-        className="w-8"
+        className="w-8 pointer-coarse:w-12 pointer-coarse:[&>[role=checkbox]]:translate-y-0"
         onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
       >
         <FileSelection
           checked={selected}
@@ -146,8 +143,8 @@ export const FileRow = memo(function FileRow({
           aria-label={`Select ${entry.name}`}
         />
       </TableCell>
-      <TableCell className="py-1.5 @max-xl:px-2">
-        <div className="flex max-w-[30rem] min-w-0 items-center gap-2.5">
+      <TableCell className="py-1.5 @max-xl:px-2 @max-xs:px-1">
+        <div className="flex max-w-[30rem] min-w-0 items-center gap-2.5 @max-xs:gap-1.5">
           {near || active ? (
             <Thumbnail entry={entry} size="row" />
           ) : (
@@ -161,10 +158,6 @@ export const FileRow = memo(function FileRow({
                 e.stopPropagation()
                 onSelect(e)
               }}
-              onDoubleClick={(e) => {
-                e.stopPropagation()
-                onOpen()
-              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault()
@@ -173,14 +166,26 @@ export const FileRow = memo(function FileRow({
               }}
               title={entry.name}
             >
-              <span className="truncate">{entry.name}</span>
+              <span className="truncate @max-xs:line-clamp-2 @max-xs:wrap-anywhere @max-xs:whitespace-normal">
+                {entry.name}
+              </span>
             </button>
+            {!entry.isDir && !away && (
+              <span className="numeric hidden truncate font-mono text-micro text-muted-foreground @max-xs:block">
+                {bytes(entry.size)}
+              </span>
+            )}
           </div>
           {entry.isSymlink && <LinkTarget entry={entry} />}
           <EntryContextPhrase path={entry.path} />
         </div>
       </TableCell>
-      <TableCell className="numeric text-right font-mono whitespace-nowrap text-muted-foreground @max-xl:px-1">
+      <TableCell
+        className={cn(
+          "numeric text-right font-mono whitespace-nowrap text-muted-foreground @max-xl:px-1",
+          COLUMN.size,
+        )}
+      >
         {entry.isDir || away ? "—" : bytes(entry.size)}
       </TableCell>
       <TableCell
@@ -200,8 +205,7 @@ export const FileRow = memo(function FileRow({
           none. The name cell's mark is what sets every row's height. */}
       <TableCell
         className="py-0 @max-xl:px-1"
-        onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={entry.isDir ? undefined : (e) => e.stopPropagation()}
       >
         <RowActions className="justify-end pointer-coarse:gap-1 pointer-coarse:pr-0.5">
           {!entry.isDir && (

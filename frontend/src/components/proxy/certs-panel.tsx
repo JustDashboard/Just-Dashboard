@@ -7,25 +7,18 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { CloudUpload, FileText, RefreshClockwise, ShieldCheck, ShieldOff } from "@/components/icons"
 import { get, post } from "@/lib/api"
-import {
-  certificateWords,
-  certificateTone,
-  certificateUsers,
-  countCertificates,
-  renewalDue,
-  renewalReading,
-} from "@/lib/certificates"
-import { calendarDate, plural } from "@/lib/format"
+import { countCertificates, renewalReading } from "@/lib/certificates"
+import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import type { Certificate, CertificateCoverage, Job } from "@/lib/types"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import type { CertificateCoverage, Job } from "@/lib/types"
+import { ChoiceList, ChoiceListSkeleton } from "@/components/choice-row"
 import { usePoll } from "@/hooks/use-poll"
 import { RecentJobs } from "@/components/job-console"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductLogo, ProductLogos } from "@/components/product-logo"
+import { ProductLogos } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -53,7 +46,7 @@ import { UnusedCleanup } from "@/components/proxy/certificate-cleanup"
 import { CertificateCoveragePanel } from "@/components/proxy/certificate-coverage"
 import {
   CertificateInventory,
-  UsedBy,
+  CertificateRow,
   useCertificateFilters,
 } from "@/components/proxy/certificate-inventory"
 import {
@@ -520,17 +513,14 @@ function InventoryLoading() {
         sort={
           // Marked as the select it stands for, so the toolbar gives it the
           // select's phone height and the list lands where this stands.
-          <Skeleton data-slot="select-trigger" className="h-8 w-44 rounded-md max-sm:h-10" />
+          <Skeleton
+            data-slot="select-trigger"
+            className="h-8 w-44 max-w-full rounded-md max-sm:h-10"
+          />
         }
         chips={<Skeleton className="h-7 w-24" />}
       />
-      <ul className="min-w-0 space-y-2">
-        {[0, 1, 2].map((i) => (
-          <li key={i}>
-            <Skeleton className="h-16 w-full rounded-xl" />
-          </li>
-        ))}
-      </ul>
+      <ChoiceListSkeleton rows={3} lines={2} />
     </div>
   )
 }
@@ -694,7 +684,8 @@ function CaddyRenewals() {
         ) : (
           <ChoiceList aria-label="Certificates Caddy renews">
             {held.map((cert) => (
-              <CaddyRenewalRow
+              <CertificateRow
+                renewal
                 key={cert.path}
                 cert={cert}
                 href={certificateHref(cert, certs.data)}
@@ -704,38 +695,6 @@ function CaddyRenewals() {
         )}
       </PanelBody>
     </Panel>
-  )
-}
-
-function CaddyRenewalRow({ cert, href }: { cert: Certificate; href: string }) {
-  const due = renewalDue(cert)
-  const users = certificateUsers(cert)
-  return (
-    <ChoiceRow
-      href={href}
-      verb={`Open ${cert.name}`}
-      leading={<ProductLogo id="caddy" size="sm" fallback={ShieldCheck} />}
-      title={cert.name}
-      description={
-        // A certificate no route serves is not renewed: Caddy keeps only
-        // what its routes name.
-        users.length > 0 ? `renews about ${calendarDate(due.toISOString())}` : "no route serves it"
-      }
-      trailing={
-        <span className="flex shrink-0 items-center gap-4 text-hint text-muted-foreground">
-          <UsedBy cert={cert} className="w-40 max-md:hidden" />
-          <span className="numeric w-24 max-sm:hidden">
-            {cert.notAfter ? calendarDate(cert.notAfter) : "—"}
-          </span>
-          <span className="flex w-28 justify-end text-body max-sm:w-auto">
-            <Status
-              verdict={certificateTone(cert)}
-              label={certificateWords(cert, { form: "short" })}
-            />
-          </span>
-        </span>
-      }
-    />
   )
 }
 

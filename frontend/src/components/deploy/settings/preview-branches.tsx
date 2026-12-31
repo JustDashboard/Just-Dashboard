@@ -162,6 +162,7 @@ export function PreviewBranchesForm({
                     <Segments
                       id={`preview-branch-${link.connectionId}`}
                       label={`What previews get of ${link.name}`}
+                      scrollable
                       value={entry.mode}
                       options={MODES.map((mode) => ({
                         ...mode,

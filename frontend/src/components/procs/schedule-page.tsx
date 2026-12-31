@@ -112,12 +112,11 @@ function ReadingLine({ what }: { what: string }) {
   )
 }
 
-/** The next run as the line's last fact, counting down. */
-function NextFact({ at, quiet }: { at?: number; quiet?: string }) {
+/** Keep the ticking clock inside the fact so the line owns its separator. */
+function NextRun({ at }: { at?: number }) {
   const now = useNow(1000)
-  if (quiet) return <Fact>{quiet}</Fact>
-  if (at === undefined) return <Fact>nothing scheduled</Fact>
-  return <Fact className="numeric text-foreground">next in {countdown(Math.max(0, at - now))}</Fact>
+  if (at === undefined) return "nothing scheduled"
+  return <span className="numeric text-foreground">next in {countdown(Math.max(0, at - now))}</span>
 }
 
 /** A cron line's page: `/processes/scheduled/cron/<user>:<line>` or `…/system:<file>:<line>`. */
@@ -236,18 +235,16 @@ export function CronJobPage() {
             />
           }
           title={<span className="truncate">{name}</span>}
-          state={
-            <Status
-              state={quiet ? "inactive" : "active"}
-              label={job.disabled ? "switched off" : skipped ? "left to systemd" : "enabled"}
-            />
-          }
+          state={<Status state={quiet ? "inactive" : "active"} label={quiet ?? "enabled"} />}
           facts={
             <>
-              <Fact className="text-foreground">{lane?.when}</Fact>
               {job.user && <Fact mono>{job.user}</Fact>}
               <Fact mono={Boolean(system)}>{owner}</Fact>
-              <NextFact at={lane?.next} quiet={quiet} />
+              {!quiet && (
+                <Fact>
+                  <NextRun at={lane?.next} />
+                </Fact>
+              )}
             </>
           }
           {...IdentityVerbs({ verbs, name })}
@@ -421,7 +418,6 @@ function TimerLine({
       state={<TimerState timer={timer} busy={busy} />}
       facts={
         <>
-          {lane?.when && <Fact className="text-foreground">{lane.when}</Fact>}
           {timer.activates && (
             <Fact>
               runs{" "}
@@ -433,7 +429,11 @@ function TimerLine({
               </Link>
             </Fact>
           )}
-          <NextFact at={lane?.next} quiet={stopped ? "stopped" : undefined} />
+          {!stopped && (
+            <Fact>
+              <NextRun at={lane?.next} />
+            </Fact>
+          )}
         </>
       }
       {...IdentityVerbs({ verbs, name: timer.unit })}

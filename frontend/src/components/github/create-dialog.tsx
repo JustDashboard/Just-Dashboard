@@ -20,13 +20,7 @@ import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { githubRepoName } from "@/components/github/list-model"
 
 const NONE = "__none"
@@ -181,23 +175,24 @@ function CreateBody({
           )}
           <FieldRow>
             <Field label="Owner" hint={chosen?.note}>
-              <Select value={chosen?.login ?? ""} onValueChange={setOwner}>
-                <SelectTrigger className="w-full font-mono" aria-label="Owner">
-                  <SelectValue placeholder="No owner can take one" />
-                </SelectTrigger>
-                <SelectContent>
-                  {owners.map((o) => (
-                    <SelectItem
-                      key={o.login}
-                      value={o.login}
-                      disabled={!o.canCreate}
-                      className="font-mono"
-                    >
-                      {o.login}
-                      {!o.canCreate && o.note ? ` — ${o.note}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={chosen?.login ?? ""}
+                onValueChange={setOwner}
+                className="w-full font-mono"
+                aria-label="Owner"
+                placeholder="No owner can take one"
+              >
+                {owners.map((o) => (
+                  <SelectItem
+                    key={o.login}
+                    value={o.login}
+                    disabled={!o.canCreate}
+                    className="font-mono"
+                  >
+                    {o.login}
+                    {!o.canCreate && o.note ? ` — ${o.note}` : ""}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <Field
@@ -263,33 +258,33 @@ function CreateBody({
           </OptionList>
           <FieldRow>
             <Field label=".gitignore">
-              <Select value={gitignore} onValueChange={setGitignore}>
-                <SelectTrigger className="w-full" aria-label=".gitignore template">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>None</SelectItem>
-                  {options.data.gitignoreTemplates.map((template) => (
-                    <SelectItem key={template} value={template}>
-                      {template}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={gitignore}
+                onValueChange={setGitignore}
+                className="w-full"
+                aria-label=".gitignore template"
+              >
+                <SelectItem value={NONE}>None</SelectItem>
+                {options.data.gitignoreTemplates.map((template) => (
+                  <SelectItem key={template} value={template}>
+                    {template}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <Field label="Licence">
-              <Select value={license} onValueChange={setLicense}>
-                <SelectTrigger className="w-full" aria-label="Licence">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>None</SelectItem>
-                  {options.data.licenses.map((item) => (
-                    <SelectItem key={item.key} value={item.key}>
-                      {item.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={license}
+                onValueChange={setLicense}
+                className="w-full"
+                aria-label="Licence"
+              >
+                <SelectItem value={NONE}>None</SelectItem>
+                {options.data.licenses.map((item) => (
+                  <SelectItem key={item.key} value={item.key}>
+                    {item.name}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           </FieldRow>

@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { External, MagnifyingGlass, Warning } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"
 import type { AccessExplanation, RouteOutcome, RouteResolution } from "@/lib/proxy/types-route"
@@ -88,7 +90,7 @@ export function RouteResolver() {
         <form onSubmit={resolve} className="flex flex-col gap-2 sm:flex-row">
           <Input
             aria-label="URL to resolve"
-            placeholder="https://app.example.com/api/health"
+            placeholder="https://app.example/health"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="font-mono sm:flex-1"
@@ -105,7 +107,12 @@ export function RouteResolver() {
             spellCheck={false}
             autoCapitalize="off"
           />
-          <Button type="submit" pending={busy} disabled={!draft.trim() || sourceBad}>
+          <Button
+            type="submit"
+            variant="outline"
+            pending={busy}
+            disabled={!draft.trim() || sourceBad}
+          >
             <MagnifyingGlass />
             Resolve
           </Button>
@@ -153,7 +160,7 @@ function AccessLayers({ access }: { access: AccessExplanation }) {
                 </p>
               ))}
               {layer.ownerPath && (
-                <Link href={layer.ownerPath} className="text-hint underline underline-offset-4">
+                <Link href={layer.ownerPath} className={cn(INLINE_LINK, "text-hint")}>
                   {layer.owner}
                 </Link>
               )}
@@ -236,11 +243,14 @@ function Resolution({ result }: { result: RouteResolution }) {
           <li key={i} className="flex min-w-0 gap-3 text-body">
             <span className="numeric w-5 shrink-0 text-right text-muted-foreground">{i + 1}</span>
             <div className="min-w-0 space-y-0.5">
-              <p className="flex items-start gap-1.5">
+              <p className="wrap-anywhere">
                 {step.caution && (
-                  <Warning aria-label="Caution" className="mt-0.5 size-4 shrink-0 text-warning" />
+                  <>
+                    <Warning aria-hidden className="message-mark text-warning" />
+                    <span className="sr-only">Caution. </span>
+                  </>
                 )}
-                <span>{step.message}</span>
+                {step.message}
               </p>
               {step.file && (
                 <p className="font-mono text-hint break-all text-muted-foreground">

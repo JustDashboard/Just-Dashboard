@@ -197,7 +197,7 @@ answers and the environment and *protected* tags after it, one line of facts (en
 its support window, where it runs, address, database, account), *Open data* as the one brand-faced
 command, *Connect* as the one outline verb and the verb menu (`shell/database-header.tsx`,
 `HostIdentity` in a project's layout). It is the same header at the same height on Home,
-Performance, Access, Alerts, Backups, Import, Logs, Generate, Search, the assistant and every
+Performance, Access, Alerts, Backups, Logs, Generate, Search, the assistant and every
 Settings page, and over an address that is none of them; it scrolls with a reading page as a
 project's does, and the two pages held to the window under it (the assistant, Logs) take the height
 it leaves and the page's own gutters. Three kinds of page keep a line of their own instead, and the
@@ -205,8 +205,8 @@ rule is where each is named: **a workbench that heads itself** (Data, Query, Sch
 carries the database's line as its frame's head and the shell draws nothing over it; **the page of
 one item two levels down** (a statement, a table or a session under Performance, an account under
 Access) opens on that item's identity line and keeps the one-line strip above it (a smaller copy of
-the header in its order: state beside the name, the Open command, Connect and the menu), so the page is
-not about two things; and nothing else. Until 0.8.7 only Home had the header and every other page
+the header with the state beside the name, Open, Connect and the menu). **Import** is a flow
+and opens with its question and a way back to the database. Until 0.8.7 only Home had the header and every other page
 the strip. Where the line itself is under 42rem wide (a tablet beside the rail, a phone) the
 command, Connect and the menu stand in a row of their own under the facts (`HostIdentity foot`), so
 the name is read whole and the facts keep the line's width. Every page keeps its own name in the
@@ -267,8 +267,9 @@ identity line and no tiles (the Databases rule above); what changed, block by bl
 **The home lost its charts, its columns and its footnotes in 0.8.7**, to read as a project's Overview
 does. *Activity* is one `ReadingLine` a view (`home/activity-lines.tsx`, worded by `home/lines.ts`,
 unit-tested): a mark in the measurement's hue, the newest reading as words ("12 open of 100", "10
-transactions a second") with the view's other measures after it, and the chosen window as the shape
-at the line's end. The block's link and every line open Performance, where the charts with their
+transactions a second") with the view's other measures after it. In 0.10.4 the small plot
+at the end of each reading went, along with those on statement rows. The block's link and
+every line open Performance, where the charts with their
 axes, Min/Mean/Max/Now and the marks on the time axis are; the range stays on the title's line, with
 how long the record is kept beside it and how it is collected on the pointer. A line is one height
 with a reading and without. A server that is not answering keeps its recorded activity as charts
@@ -303,6 +304,7 @@ Databases rule above); what changed, view by view:
   dashed while nothing is in it. It moves with the five-second session poll. Since 14 Dec 2026
   (issue #721) it is words (`NowBlock`, `ops/performance-now.tsx`): the four states counted, each a
   way into Sessions, over the programs connected, what is wrong first and the dashboard's pool last.
+  Each count and its longest duration form a single link to the matching sessions.
 - **Activity** is the home's: each chart through `ViewChart` with its newest reading in the head
   (sessions against the server's ceiling), every line in its measurement's hue, the cache a line,
   and the range presses (`HistoryRange`) over all of them — the Overview had no range before.

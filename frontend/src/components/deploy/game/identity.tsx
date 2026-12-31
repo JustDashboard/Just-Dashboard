@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import type { GameOverview, GameReach } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import { TextLink } from "@/components/inline-link"
 import { FormNote } from "@/components/form"
 import { CopyAction } from "@/components/copy"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -101,12 +102,12 @@ export function GameIdentitySkeleton() {
       data-slot="game-identity-skeleton"
       className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2"
     >
-      <span className="flex h-6 items-center">
+      <span className="flex h-6 max-w-full items-center">
         <Skeleton className="h-3 w-56" />
       </span>
       {/* The meter's line is as tall as its words, so this one holds a space
           in their size beside its bar. */}
-      <span className="flex items-center text-hint whitespace-nowrap">
+      <span className="flex max-w-full items-center text-hint whitespace-nowrap">
         <Skeleton className="h-3 w-52" />
         &nbsp;
       </span>
@@ -119,22 +120,22 @@ function GameIdentityLine({ overview, aside }: { overview: GameOverview; aside: 
     // No rule of its own: it hangs from the header's, and a second hairline
     // here stacked three within a few lines of the block title's below it.
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <FactLine className="text-xs text-muted-foreground">
+      <FactLine className="text-xs text-muted-foreground pointer-coarse:overflow-visible pointer-coarse:overflow-x-clip">
         {overview.address && (
           <Fact>
-            <span className="inline-flex min-w-0 items-center gap-0.5">
+            <span className="inline-flex max-w-full min-w-0 items-center gap-0.5">
               <span className="truncate font-mono text-foreground">{overview.address}</span>
               <CopyAction
                 text={overview.address}
                 label="Copy the join address"
-                className="size-6"
+                className="size-6 pointer-coarse:min-w-11"
               />
             </span>
           </Fact>
         )}
         {overview.edition && <Fact>{humanize(overview.edition)} edition</Fact>}
       </FactLine>
-      {aside && <div className="shrink-0">{aside}</div>}
+      {aside && <div className="max-w-full shrink-0">{aside}</div>}
     </div>
   )
 }
@@ -167,12 +168,12 @@ function ReachNote({
         <span className="font-mono">{reach.bind}</span>. To let players join, choose every interface
         under{" "}
         {projectId ? (
-          <Link
+          <TextLink
             href={`/deploy/${projectId}/settings/runtime`}
-            className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
+            className="hover:text-foreground"
           >
             Runtime
-          </Link>
+          </TextLink>
         ) : (
           "Runtime"
         )}{" "}

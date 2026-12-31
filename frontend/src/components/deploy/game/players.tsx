@@ -6,6 +6,7 @@ import { Logout, Shield, ShieldOff, Slash, UserMinus, UserPlus } from "@/compone
 import { get, post } from "@/lib/api"
 import { clockMinute, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import type { GamePlayers as GamePlayersResponse } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
@@ -238,17 +239,16 @@ export function GamePlayers({ projectId }: { projectId: number }) {
               }
             />
           ) : (
-            <RowList aria-label="Online players">
+            <RowList aria-label="Online players" className="@container/players">
               {names.map((name) => {
                 const seen = <SeenFor sighting={record?.players[name]} />
                 return (
                   <Row
                     key={name}
-                    className={
-                      arrived.has(name)
-                        ? "group animate-rise transition-colors hover:bg-row-hover"
-                        : "group transition-colors hover:bg-row-hover"
-                    }
+                    className={cn(
+                      "group transition-colors hover:bg-row-hover @max-3xs/players:gap-1",
+                      arrived.has(name) && "animate-rise",
+                    )}
                     leading={<PlayerFace name={name} blueprintId={blueprintId} />}
                     title={name}
                     // On a phone the reading is the row's second line; from
@@ -271,7 +271,12 @@ export function GamePlayers({ projectId }: { projectId: number }) {
                     }
                   >
                     {can("service.control") && (
-                      <VerbActions dim verbs={verbsFor(name)} menuLabel={`Actions for ${name}`} />
+                      <VerbActions
+                        dim
+                        verbs={verbsFor(name)}
+                        menuLabel={`Actions for ${name}`}
+                        className="@max-3xs/players:compact-toolbar"
+                      />
                     )}
                   </Row>
                 )

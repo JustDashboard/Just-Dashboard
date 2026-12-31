@@ -31,7 +31,7 @@ export function DatabaseMissingPage() {
       <EmptyState
         mark={<EngineMark engine={engine} />}
         title="Page not found"
-        description={`${conn.name} has no page at this address. Its pages are in the rail.`}
+        description={`${conn.name} has no page at this address.`}
         action={
           <Button size="sm" variant="outline" asChild>
             <Link href={href("home")}>Open the database&apos;s Home</Link>

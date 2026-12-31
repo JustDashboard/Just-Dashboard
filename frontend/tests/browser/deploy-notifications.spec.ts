@@ -221,6 +221,9 @@ test("each channel says how its last message went, and its sheet reads every att
   await expect(messages.nth(2)).toContainText("Status hook · 2h ago · attempt 2 · server error")
   await expect(messages.nth(2).getByText("Failed", { exact: true })).toBeVisible()
   await expect(messages.nth(3)).toContainText("Test message")
+  await expect(messages.nth(3)).toContainText("Status hook · 5h ago")
+  await expect(messages.nth(3)).toContainText("Delivered")
+  await expect(messages.nth(3)).not.toContainText("accepted")
 
   // The page opens on the cards: no picture over them.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
@@ -253,9 +256,16 @@ test("each channel says how its last message went, and its sheet reads every att
   await expect(sheet.getByText(/^retrying in/)).toBeVisible()
   await expect(sheet.getByText("Failed", { exact: true })).toHaveCount(1)
   await expect(sheet.getByText("Delivered", { exact: true })).toHaveCount(1)
+  await expect(sheet.getByText(/accepted/)).toHaveCount(0)
   await expect(sheet.getByText(/Run failed · run 40/)).toBeVisible()
   await expect(sheet.getByText(/attempt 2 · server error/)).toBeVisible()
   await expect(sheet.getByText("Test message", { exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(messages.nth(2)).toContainText("Run failed · run 40")
+  await expect(messages.nth(2)).toContainText("Status hook · 2h ago · attempt 2 · server error")
+  await expect(messages.nth(3)).toContainText("Delivered")
+  await expect(messages.nth(3)).not.toContainText("accepted")
 })
 
 /**

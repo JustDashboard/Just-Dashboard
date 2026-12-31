@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
-import { Box, Clock, Database, GitHubMark, GridMasonry, Monorepo, Trash } from "@/components/icons"
+import { DockerGlyph, ProductGlyph } from "@/components/product-logo"
+import { Clock, Database, GridMasonry, Monorepo, Trash } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -55,8 +56,12 @@ const TABS: {
   label: string
   icon: React.ComponentType<{ className?: string }>
 }[] = [
-  { key: "git", label: "Git repository", icon: GitHubMark },
-  { key: "image", label: "Docker", icon: Box },
+  {
+    key: "git",
+    label: "Git repository",
+    icon: ({ className }) => <ProductGlyph id="git" className={className} />,
+  },
+  { key: "image", label: "Docker", icon: DockerGlyph },
   { key: "template", label: "Template", icon: GridMasonry },
   // Several applications installed together and connected to each other,
   // beside the one application a template is.
@@ -421,7 +426,7 @@ export function NewProject({
                 mode="buttons"
                 size="lg"
                 label="Project source"
-                className="gap-1 max-xl:border-b max-xl:border-hairline max-sm:-mx-5 max-sm:px-5"
+                className="gap-1 max-xl:border-b max-xl:border-hairline max-sm:-mx-(--page-inset) max-sm:px-(--page-inset)"
                 value={tab}
                 onValueChange={setTab}
                 views={TABS.map((option) => ({

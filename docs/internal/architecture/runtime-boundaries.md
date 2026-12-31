@@ -281,6 +281,16 @@ allowlist and authentication like the rest of `/api/v1`, and neither on `/health
 A request that ends in a 5xx is logged at error level with its request id, which is also in the
 answer (`httpx.WriteError`); requests that succeed are logged at debug.
 
+## Virtual machine managers
+
+[VM provider adapters](../backend/vms.md) run host tools with fixed argument vectors. Guest sessions
+belong to a WebSocket and end with it. The VM itself belongs to the host manager. Clients that can
+spawn persistent daemons (VirtualBox and VMware Workstation) run in a host systemd scope. The
+Libvirt display passes a private socket to the hypervisor. The dashboard adds no listening port.
+Cloud requests go to fixed public provider APIs with the local administrator's encrypted connection.
+SSH selects only an eligible address from a freshly read guest. Local guest addresses can be private,
+so a trusted host fingerprint matters even when the guest's name is familiar.
+
 ## Reaching the host, and containing paths
 
 `internal/hostexec`:

@@ -12,9 +12,6 @@ import type { GridColumn, GridColumnKind, GridLayout } from "./types"
 
 export const EMPTY_LAYOUT: GridLayout = { order: [], widths: {}, hidden: [], pinned: [] }
 
-/** The header row's height in pixels. Fixed, like the rows under it. */
-export const HEADER_HEIGHT = 36
-
 export const MIN_COLUMN_WIDTH = 48
 export const MAX_COLUMN_WIDTH = 960
 /** The widest a column grows on its own — by default, or when fitted to its content. */
@@ -37,23 +34,37 @@ const KIND_WIDTH: Record<GridColumnKind, number> = {
 
 /** Rough advance of one character of the header's type, in pixels. */
 const HEADER_CHAR = 7
-const TYPE_CHAR = 6
+const TYPE_CHAR = 6.6
 
-export function clampWidth(width: number): number {
-  if (!Number.isFinite(width)) return MIN_COLUMN_WIDTH
-  return Math.round(Math.min(Math.max(width, MIN_COLUMN_WIDTH), MAX_COLUMN_WIDTH))
+/** The initial width and Fit to content differ only in how they measure the name. */
+export function columnHeaderWidth(
+  column: GridColumn,
+  touch: boolean,
+  nameWidth = column.name.length * HEADER_CHAR,
+): number {
+  // Each mark has a 6px gap. The type tag also has 4px of padding on each side.
+  const marks = (column.primaryKey ? 18 : 0) + (column.foreignKey ? 18 : 0)
+  const type = column.typeName ? Math.min(column.typeName.length, 18) * TYPE_CHAR + 14 : 0
+  const menu = touch ? 44 : 24
+  // Two 8px insets, a divider, the name's last pixel and the gap before the menu.
+  return Math.ceil(nameWidth + type + marks + menu + 24)
+}
+
+export function clampWidth(width: number, touch = false): number {
+  // Leave room for a finger on either the sort label or the menu.
+  const minimum = touch ? 96 : MIN_COLUMN_WIDTH
+  if (!Number.isFinite(width)) return minimum
+  return Math.round(Math.min(Math.max(width, minimum), MAX_COLUMN_WIDTH))
 }
 
 /**
  * The width a column opens at: wide enough for its kind of value and for its
  * own name and type, so a header is never cut off before anything was dragged.
  */
-export function defaultWidth(column: GridColumn): number {
-  if (column.width) return clampWidth(column.width)
-  const marks = (column.primaryKey ? 16 : 0) + (column.foreignKey ? 16 : 0)
-  const header =
-    column.name.length * HEADER_CHAR + Math.min(column.typeName.length, 18) * TYPE_CHAR + marks + 56
-  return clampWidth(Math.min(Math.max(KIND_WIDTH[column.kind], header), MAX_AUTO_WIDTH))
+export function defaultWidth(column: GridColumn, touch = false): number {
+  if (column.width) return clampWidth(column.width, touch)
+  const header = columnHeaderWidth(column, touch)
+  return clampWidth(Math.min(Math.max(KIND_WIDTH[column.kind], header), MAX_AUTO_WIDTH), touch)
 }
 
 export interface OrderedColumn {
@@ -63,12 +74,6 @@ export interface OrderedColumn {
   /** Position among the visible columns: the `col` of a cell reference. */
   index: number
   pinned: boolean
-}
-
-export interface ResolvedColumn extends OrderedColumn {
-  width: number
-  /** Distance from the first visible column's left edge to this one's. */
-  offset: number
 }
 
 /**
@@ -113,22 +118,11 @@ export function orderColumns(
 export function columnWidths(
   ordered: readonly OrderedColumn[],
   widths: Readonly<Record<string, number>>,
+  touch = false,
 ): number[] {
-  return ordered.map(({ column }) => clampWidth(widths[column.key] ?? defaultWidth(column)))
-}
-
-/** Order and widths together, with each column's distance from the left. */
-export function resolveColumns(
-  columns: readonly GridColumn[],
-  layout: GridLayout,
-): ResolvedColumn[] {
-  const ordered = orderColumns(columns, layout)
-  const widths = columnWidths(ordered, layout.widths)
-  let offset = 0
-  return ordered.map((entry, i) => {
-    const resolved = { ...entry, width: widths[i], offset }
-    offset += widths[i]
-    return resolved
+  return ordered.map(({ column }) => {
+    const width = widths[column.key]
+    return width === undefined ? defaultWidth(column, touch) : clampWidth(width, touch)
   })
 }
 
@@ -228,17 +222,4 @@ export function fitWidth(
     if (width > widest) widest = width
   }
   return Math.round(Math.min(Math.max(widest, MIN_COLUMN_WIDTH), MAX_AUTO_WIDTH))
-}
-
-/**
- * Where a dragged column would land: the key of the column it goes before, or
- * null for the end. `x` is the pointer in the grid's own content coordinates
- * (the gutter excluded); the drop goes before whichever column's middle it has
- * not yet passed.
- */
-export function dropTarget(columns: readonly ResolvedColumn[], x: number): string | null {
-  for (const entry of columns) {
-    if (x < entry.offset + entry.width / 2) return entry.column.key
-  }
-  return null
 }

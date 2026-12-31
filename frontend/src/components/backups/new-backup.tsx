@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { ApiError, get, post } from "@/lib/api"
 import { describeCron } from "@/lib/cron"
+import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
   BackupJob,
@@ -18,15 +19,24 @@ import {
   useMemoryState,
   useSessionState,
 } from "@/lib/view-state"
+import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody, FlowSteps } from "@/components/flow"
+import {
+  FlowActions,
+  FlowHeader,
+  FlowPanel,
+  FlowPanelBody,
+  FlowSteps,
+  StickyFlowFooter,
+} from "@/components/flow"
 import { Page } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { scheduleExpression, scheduleFields, scheduleValid } from "@/components/schedule-builder"
 import { ErrorState, NeedsAdmin } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { BackupQuestion } from "@/components/backups/backup-question"
 import { encrypts } from "@/components/backups/encryption"
 import {
   draftBody,
@@ -50,10 +60,10 @@ import {
   type JobDraft,
   type JobPrefill,
 } from "@/components/backups/job-draft"
-import { WhatFields } from "@/components/backups/job-what"
+import { backupChoiceLayout, WhatFields } from "@/components/backups/job-what"
 import { WhenFields } from "@/components/backups/job-when"
 import { WhereFields } from "@/components/backups/job-where"
-import { pickedInputs } from "@/components/backups/resource-picks"
+import { pickedInputs, selectedSources } from "@/components/backups/resource-picks"
 import { retentionLabel } from "@/components/backups/shared"
 
 const STEPS = [
@@ -258,13 +268,14 @@ export function NewBackup() {
 
   const problem = problems[step]
   const last = at === STEPS.length - 1
-  const touched = Boolean(draft && (pickedInputs(draft.picks).sources.length > 0 || draft.named))
+  const count = draft ? selectedSources(draft.picks) : 0
+  const touched = count > 0 || draft?.named
 
   return (
-    <Page register="flow" rise>
+    <Page register="flow" fill="xl" rise className="@container/backup-page xl:overflow-visible">
       <FlowHeader
         back={BACK}
-        question={QUESTIONS[step]}
+        question={<BackupQuestion>{QUESTIONS[step]}</BackupQuestion>}
         steps={<FlowSteps steps={[...STEPS]} current={at} />}
         actions={
           touched && (
@@ -280,9 +291,23 @@ export function NewBackup() {
       {!draft ? (
         <Skeleton className="h-96 rounded-xl" />
       ) : (
-        <div className="grid min-w-0 gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-          <FlowPanel>
-            <FlowPanelBody>
+        // At large type the summary alone can fill the page beside the sidebar.
+        // Keep the whole draft in the page scroll until both columns fit.
+        <div
+          className={cn(
+            "grid min-h-0 min-w-0 shrink-0 grid-cols-1 gap-x-6 gap-y-8 xl:@max-4xl/backup-page:pb-8",
+            "xl:@4xl/backup-page:flex-1 xl:@4xl/backup-page:grid-cols-[minmax(0,1fr)_22rem] xl:@4xl/backup-page:grid-rows-fill xl:@4xl/backup-page:items-start",
+          )}
+        >
+          <FlowPanel className="@container/backup xl:max-h-full xl:min-h-0">
+            <FlowPanelBody
+              key={step}
+              className={cn(
+                "xl:min-h-0 xl:overflow-y-auto",
+                backupChoiceLayout,
+                "@max-3xs/backup:[&_label:has([role=switch])]:flex-wrap @max-3xs/backup:[&_label:has([role=switch])]:gap-2",
+              )}
+            >
               {step === "what" ? (
                 <WhatFields
                   draft={draft}
@@ -315,39 +340,54 @@ export function NewBackup() {
                 />
               )}
             </FlowPanelBody>
-            <FlowActions
-              note={
-                refusal ? (
-                  <span role="alert" className="text-destructive">
-                    {refusal}
-                  </span>
-                ) : (
-                  problem
-                )
-              }
-              secondary={
-                at > 0 && (
+            <StickyFlowFooter>
+              <FlowActions
+                className="max-sm:[&>div]:w-full max-sm:[&>div]:justify-between"
+                note={
+                  refusal ? (
+                    <span role="alert" className="text-destructive">
+                      {refusal}
+                    </span>
+                  ) : (
+                    problem
+                  )
+                }
+                secondary={
+                  at > 0 ? (
+                    <Button
+                      variant="ghost"
+                      className="text-muted-foreground"
+                      disabled={busy}
+                      onClick={() => go(at - 1)}
+                    >
+                      Back
+                    </Button>
+                  ) : (
+                    <span
+                      role="status"
+                      className="numeric text-xs text-muted-foreground xl:@4xl/backup-page:hidden"
+                    >
+                      {plural(count, "source")} selected
+                    </span>
+                  )
+                }
+              >
+                {last ? (
                   <Button
-                    variant="ghost"
-                    className="text-muted-foreground"
-                    disabled={busy}
-                    onClick={() => go(at - 1)}
+                    className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
+                    pending={busy}
+                    disabled={Boolean(problem)}
+                    onClick={() => void create()}
                   >
-                    Back
+                    Create backup
                   </Button>
-                )
-              }
-            >
-              {last ? (
-                <Button pending={busy} disabled={Boolean(problem)} onClick={() => void create()}>
-                  Create backup
-                </Button>
-              ) : (
-                <Button disabled={Boolean(problem)} onClick={() => go(at + 1)}>
-                  Continue
-                </Button>
-              )}
-            </FlowActions>
+                ) : (
+                  <Button disabled={Boolean(problem)} onClick={() => go(at + 1)}>
+                    Continue
+                  </Button>
+                )}
+              </FlowActions>
+            </StickyFlowFooter>
           </FlowPanel>
           <DraftSummary
             draft={draft}
@@ -400,7 +440,7 @@ function DraftSummary({
       `${inputs.pauseContainers.join(", ")} ${inputs.pauseContainers.length === 1 ? "is" : "are"} paused while the archive is written.`,
   ].filter(Boolean) as string[]
   return (
-    <Panel plain aria-label="This backup">
+    <Panel plain aria-label="This backup" className="xl:max-h-full xl:overflow-y-auto">
       <PanelHeader title="This backup" />
       <PanelBody flush className="pt-3">
         <dl className="flex min-w-0 flex-col gap-4 text-body">

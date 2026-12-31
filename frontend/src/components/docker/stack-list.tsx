@@ -3,17 +3,27 @@
 import { InOut } from "@/components/in-out"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
-import { HUE } from "@/components/live-figure"
 import { DashboardMark } from "@/components/logo"
 import { Layers } from "@/components/icons"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { RowLink } from "@/components/row-link"
 import { Status, StatusDot } from "@/components/status-dot"
-import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
-import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
+import {
+  BLEED,
+  ROW,
+  RUN_BLEED,
+  RUN_FACTS,
+  RUN_MENU_GHOST,
+  RUN_NAME,
+  RUN_ROW,
+  RUN_USAGE,
+} from "@/components/docker/owned-row"
+import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
+import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
 import { cores } from "@/components/procs/shared"
@@ -21,8 +31,7 @@ import { bytes, percent } from "@/lib/format"
 import type { PortExposure } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
-import { ContainerRowActions } from "@/components/docker/container-actions"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
 import type { NetRate } from "@/components/docker/containers"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
 import { ServiceStrip, stackProducts } from "@/components/docker/stack-row"
@@ -59,7 +68,7 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * services' products, or its deployment's mark, its name, and whose it is),
  * its state and what is wrong or how long it has been whole, its services as
  * a strip of their states over how many are up, the processor its containers
- * take together with their last hour, their memory as a share of the host,
+ * take together, their memory as a share of the host,
  * from `2xl` their network and the first port they publish, and its verbs.
  * Below `xl` the same row is drawn down, its readings a line of words under
  * its state, and nothing is chosen.
@@ -70,8 +79,6 @@ export type StackListProps = {
   confirm: ConfirmFn
   act: StackAct
   onOpen: (name: string) => void
-  /** Each container's last hour of processor, by its name. */
-  trends: Map<string, { cpu: number[] }>
   rates: Record<string, NetRate>
   /** The host's memory, which a stack's is a share of; undefined until it is read. */
   hostMemory?: number
@@ -87,18 +94,10 @@ export type StackListProps = {
 /** One template for the heading and every row, so the columns line up. */
 const COLUMNS = {
   chosen:
-    "xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_8.5rem_8.5rem]",
+    "xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
   plain:
-    "xl:grid-cols-[minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_8.5rem_8.5rem]",
+    "xl:grid-cols-[minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
 }
-
-/** 57px, a Containers row's: the name's 24px line, the 16px one under it, the padding and the hairline. */
-const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
-
-/** The step a row's wash reaches past its words on both sides, as on the Containers list. */
-const BLEED = "-mx-3 rounded-md px-3"
-const RUN_BLEED = "-mx-3 border-t border-hairline"
-const RUN_ROW = "rounded-md border-b border-hairline px-3"
 
 /** A fixed box for a stack's marks, so every name starts on one edge whether it is one product or four. */
 const MARKS = "flex w-[4.25rem] shrink-0 items-center"
@@ -122,9 +121,14 @@ export function StackList({
   const now = useNow(1000)
   const arrived = useArrivals(rows.map((row) => row.line.stack.name))
   const wide = useBreakpoint("xl")
+  const maxPorts = useBreakpoint("sm") ? 2 : 1
   if (!wide) {
     return (
-      <div data-slot="stack-list" aria-busy={loading || undefined} className="min-w-0">
+      <div
+        data-slot="stack-list"
+        aria-busy={loading || undefined}
+        className="@container/owned-list min-w-0"
+      >
         {loading ? (
           <NarrowGhosts />
         ) : (
@@ -132,6 +136,7 @@ export function StackList({
             {rows.map((row) => (
               <NarrowRow
                 key={row.line.stack.name}
+                maxPorts={maxPorts}
                 row={row}
                 arrived={arrived.has(row.line.stack.name)}
                 now={now}
@@ -166,7 +171,7 @@ export function StackList({
         <WideGhosts columns={columns} choosing={choosing} />
       ) : (
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: each row's name is the link a keyboard opens it by
-        <div role="rowgroup" onClick={(event) => pressRow(event, rest.onOpen)}>
+        <div role="rowgroup" onClick={(event) => pressInventoryRow(event, rest.onOpen, "stack:")}>
           {rows.map((row) => (
             <WideRow
               key={row.line.stack.name}
@@ -210,82 +215,30 @@ function Heading({
   const names = rows
     .filter((row) => choosable(row.line, row.owner))
     .map((row) => row.line.stack.name)
-  const picked = chosen ? names.filter((name) => chosen.has(name)).length : 0
   return (
-    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
-      <div
-        role="row"
-        className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
-          columns,
-        )}
-      >
-        {chosen && (
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              aria-label="Choose every stack shown"
-              disabled={names.length === 0}
-              checked={picked === 0 ? false : picked === names.length ? true : "indeterminate"}
-              onCheckedChange={() => onChoose?.(names, picked < names.length)}
-            />
-          </div>
-        )}
-        <SortHeading label="Stack" {...by("name")} />
-        <SortHeading label="State" {...by("state")} />
-        <div role="columnheader">Services</div>
-        <SortHeading label="CPU" {...by("cpu")} right />
-        <SortHeading label="Memory" {...by("memory")} right />
-        <div role="columnheader" className="hidden text-right 2xl:block">
-          Network
-        </div>
-        <div role="columnheader" className="hidden 2xl:block">
-          Ports
-        </div>
-        <div role="columnheader">
-          <span className="sr-only">Actions</span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function SortHeading({
-  right,
-  ...sort
-}: {
-  label: string
-  active: boolean
-  descending: boolean
-  onSort: () => void
-  right?: boolean
-}) {
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sortState(sort.active, sort.descending)}
-      className={cn("min-w-0", right && "text-right")}
+    <InventoryHeading
+      columns={columns}
+      label="Choose every stack shown"
+      ids={names}
+      chosen={chosen}
+      onChoose={onChoose}
     >
-      <SortButton {...sort} align={right ? "right" : "left"} />
-    </div>
+      <SortHeading label="Stack" {...by("name")} />
+      <SortHeading label="State" {...by("state")} />
+      <div role="columnheader">Services</div>
+      <SortHeading label="CPU" {...by("cpu")} align="right" />
+      <SortHeading label="Memory" {...by("memory")} align="right" />
+      <div role="columnheader" className="hidden text-right 2xl:block">
+        Network
+      </div>
+      <div role="columnheader" className="hidden 2xl:block">
+        Ports
+      </div>
+    </InventoryHeading>
   )
 }
 
 type RowProps = StackListProps & { row: StackRow; arrived: boolean; now: number }
-
-/**
- * A press on a row's surface opens it, caught once on the rows' group. A
- * press on a control in the row, one that ends a text selection, or one in a
- * menu or a confirmation the row opened, is left alone.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (name: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const row = target.closest<HTMLElement>("[data-workspace-item]")
-  const item = row?.dataset.workspaceItem
-  if (item?.startsWith("stack:")) onOpen(item.slice("stack:".length))
-}
 
 function useRowVerbs(row: StackRow, rest: StackListProps) {
   return useStackRowVerbs({
@@ -315,7 +268,8 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         ROW,
         BLEED,
         columns,
-        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        "group cursor-pointer transition-colors",
+        INVENTORY_FOCUS,
         chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
         arrived && "animate-rise",
       )}
@@ -351,7 +305,7 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         <Services line={line} />
       </div>
       <div role="cell" className="min-w-0" data-stack-cpu>
-        <CpuCell line={line} trend={summedTrend(line, rest.trends)} />
+        <CpuCell line={line} />
       </div>
       <div role="cell" className="min-w-0" data-stack-memory>
         <MemoryCell line={line} hostMemory={rest.hostMemory} />
@@ -363,12 +317,7 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         <Ports line={line} max={1} />
       </div>
       <div role="cell" className="flex justify-end">
-        <ContainerRowActions
-          verbs={verbs}
-          reveal={false}
-          dim
-          menuLabel={`More actions for ${row.name}`}
-        />
+        <VerbActions mode="dim" verbs={verbs} menuLabel={`More actions for ${row.name}`} />
       </div>
     </div>
   )
@@ -381,8 +330,16 @@ function notChoosable(row: StackRow) {
     : "No compose file this dashboard can reach, so nothing is run on it from here"
 }
 
+const NAME_LINE = cn(
+  "max-xl:h-6 max-xl:pointer-coarse:h-11",
+  RUN_NAME,
+  "@max-3xs/owned-list:col-span-full @max-3xs/owned-list:row-start-2",
+)
+const PATH_LINE =
+  "col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1 @max-3xs/owned-list:row-start-3"
+
 /** A row drawn down rather than across, below `xl`: still a row, its readings a line of words. */
-function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
+function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPorts: number }) {
   const { line } = row
   const name = line.stack.name
   const verbs = useRowVerbs(row, rest)
@@ -394,27 +351,18 @@ function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
       data-workspace-item={`stack:${name}`}
       data-workspace-name={row.name}
       className={cn(
-        // The verbs stand beside the name only: a stack part up carries four of them, and its
-        // readings take the row's whole width under them.
-        "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
         RUN_ROW,
         arrived && "animate-rise",
       )}
-      onClick={(event) => pressRow(event, rest.onOpen)}
+      onClick={(event) => pressInventoryRow(event, rest.onOpen, "stack:")}
     >
-      <div className="col-span-2 min-w-0">
-        <Identity row={row} {...rest} compact />
-      </div>
-      <ContainerRowActions
-        verbs={verbs}
-        reveal={false}
-        menuLabel={`More actions for ${row.name}`}
-        className="shrink-0"
-      />
-      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1.5 text-hint">
+      <Identity row={row} {...rest} compact />
+      <VerbMenu verbs={verbs} label={`More actions for ${row.name}`} />
+      <div data-slot="stack-facts" className={cn(RUN_FACTS, "space-y-1.5")}>
         <State line={line} busy={rest.pending[name]} now={now} live={rest.live} inline />
-        {/* Always a line, so a stopped stack's row is as tall as a running one's. */}
-        <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
+        {/* Reserve a line even while stopped. Large text can wrap the readings. */}
+        <p className={RUN_USAGE}>
           <span>
             {servicesWords(line)}
             {orphans > 0 && <span className="text-warning"> · {orphanWords(orphans)}</span>}
@@ -423,7 +371,7 @@ function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
           {running && line.memory > 0 && <span>{bytes(line.memory)}</span>}
         </p>
         <div className="flex h-5 min-w-0 items-center">
-          <Ports line={line} max={2} />
+          <Ports line={line} max={maxPorts} />
         </div>
       </div>
     </li>
@@ -460,7 +408,7 @@ function Identity({
     <span className="min-w-0 truncate">matches {found.join(", ")}</span>
   )
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
       <span className={compact ? MARK : MARKS}>
         {owner.project ? (
           <ProjectMark deployment={owner.project} size="sm" />
@@ -483,15 +431,16 @@ function Identity({
           />
         )}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-xl:contents">
         <RowLink
           {...ROW_NAME}
+          className={NAME_LINE}
           title={row.name === stack.name ? stack.name : `${row.name} (${stack.name})`}
           onClick={() => onOpen(stack.name)}
         >
           {row.name}
         </RowLink>
-        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+        <p className={PATH_LINE}>
           {owner.kind === "deployment" && (
             <>
               <span className="shrink-0 text-foreground">
@@ -620,26 +569,6 @@ function orphanWords(orphans: number) {
   return `${orphans} orphan${orphans === 1 ? "" : "s"}`
 }
 
-/**
- * The stack's containers' last hour of processor, added up point by point
- * from the end, so a container started half an hour ago adds to the half hour
- * it ran.
- */
-function summedTrend(line: StackLine, trends: Map<string, { cpu: number[] }>) {
-  const series = stackContainers(line)
-    .filter((c) => c.state === "running")
-    .map((c) => trends.get(c.name)?.cpu ?? [])
-    .filter((cpu) => cpu.length > 1)
-  if (series.length === 0) return undefined
-  const length = Math.max(...series.map((cpu) => cpu.length))
-  const out = new Array<number>(length).fill(0)
-  for (const cpu of series) {
-    const offset = length - cpu.length
-    cpu.forEach((value, index) => (out[offset + index] += value))
-  }
-  return out
-}
-
 /** Bytes a second in and out over every running container of the stack, from the last two frames. */
 function summedRate(line: StackLine, rates: Record<string, NetRate>): NetRate | undefined {
   let found = false
@@ -654,38 +583,21 @@ function summedRate(line: StackLine, rates: Record<string, NetRate>): NetRate | 
   return found ? sum : undefined
 }
 
-/** The processor its containers take together, in cores as the Containers list says it, and their last hour. */
-function CpuCell({ line, trend }: { line: StackLine; trend?: number[] }) {
+/** The total CPU use of the stack's containers, in cores. */
+function CpuCell({ line }: { line: StackLine }) {
   if (line.stack.running === 0) return <Dash />
   if (!line.measured) return <Dash title="Waiting for a second reading" />
   const used = cores(line.cpu)
   return (
-    <div
-      className="flex flex-col items-end"
+    <span
+      className={cn(
+        "numeric block text-right font-mono text-body leading-5",
+        used === "idle" ? "text-muted-foreground" : "text-foreground",
+      )}
       title={`${percent(line.cpu)} of one core, summed over its containers`}
     >
-      <span
-        className={cn(
-          "numeric h-5 font-mono text-body leading-5",
-          used === "idle" ? "text-muted-foreground" : "text-foreground",
-        )}
-      >
-        {used}
-      </span>
-      <span className="flex h-4 items-center">
-        {trend ? (
-          <Sparkline
-            values={trend}
-            width={56}
-            height={12}
-            label="CPU over the last hour"
-            color={HUE.cpu}
-          />
-        ) : (
-          " "
-        )}
-      </span>
-    </div>
+      {used}
+    </span>
   )
 }
 
@@ -774,24 +686,23 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
 function NarrowGhosts() {
   const line = (height: string, width: string) => (
     <span className={cn("flex items-center", height)}>
-      <Skeleton className={cn("h-2.5 rounded-sm", width)} />
+      <Skeleton className={cn("h-2.5 max-w-full rounded-sm", width)} />
     </span>
   )
   return (
     <ul aria-hidden data-slot="stack-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
+        <li key={index} className={RUN_ROW}>
           <span className={MARK}>
             <Skeleton className="size-8 shrink-0 rounded-lg" />
           </span>
-          <span className="min-w-0 flex-1">
-            {line("h-6", width)}
-            {line("h-4", "w-40")}
-            <span className="mt-1.5 block space-y-1.5">
-              {line("h-5", "w-28")}
-              {line("h-4", "w-44")}
-              {line("h-5", "w-20")}
-            </span>
+          {line(NAME_LINE, width)}
+          {line(PATH_LINE, "w-40")}
+          <span className={RUN_MENU_GHOST} />
+          <span className={cn(RUN_FACTS, "space-y-1.5")}>
+            {line("h-5", "w-28")}
+            {line("h-4", "w-44")}
+            {line("h-5", "w-20")}
           </span>
         </li>
       ))}

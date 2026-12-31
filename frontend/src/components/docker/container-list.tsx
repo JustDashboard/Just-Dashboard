@@ -5,30 +5,38 @@ import Link from "next/link"
 import { Box } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
-import { HUE } from "@/components/live-figure"
 import { DashboardMark } from "@/components/logo"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { RowLink } from "@/components/row-link"
 import { Status, StatusDot } from "@/components/status-dot"
-import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
-import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
+import {
+  BLEED,
+  OwnedRowIdentity,
+  ROW,
+  ROW_PRESS,
+  RUN_BLEED,
+  RUN_FACTS,
+  RUN_MENU_GHOST,
+  RUN_NAME,
+  RUN_ROW,
+  RUN_USAGE,
+} from "@/components/docker/owned-row"
+import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
+import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
 import { cores } from "@/components/procs/shared"
 import { bytes, duration, percent, plural, rate } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
-import type { Container, ContainerSparkline, ContainerStats } from "@/lib/types"
+import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
-import {
-  ContainerRowActions,
-  useContainerVerbs,
-  type PendingMap,
-} from "@/components/docker/container-actions"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { useContainerVerbs, type PendingMap } from "@/components/docker/container-actions"
+import { pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
 import {
   bucketTone,
   containerBucket,
@@ -64,17 +72,15 @@ import { useBreakpoint } from "@/lib/breakpoints"
  *
  * From `xl` a row is one line across: the container (its product or its
  * project's mark, its name, and who it belongs to), its state and how long,
- * its processor with the last hour beside it, its memory against its limit,
+ * its CPU and memory against any limits,
  * from `2xl` its network, the first port it publishes, and its verbs. Below
  * `xl` the same row is drawn down, its readings a line of words under its
- * state: the processor's last hour is not drawn there, nor below `sm` the
- * network, and nothing is chosen.
+ * state. The network is hidden below `sm`.
  */
 
 export type ListProps = {
   stats: Record<string, ContainerStats>
   rates: Record<string, NetRate>
-  trends: Map<string, ContainerSparkline>
   oomKilled: Set<string>
   /** Each container's latest restart loop, in words, by id. */
   loops: Map<string, string>
@@ -82,7 +88,6 @@ export type ListProps = {
   confirm: ConfirmFn
   act: (c: Container, action: string, progressive: string, phrase?: string) => Promise<void>
   onOpen: (id: string, tab?: string) => void
-  onChanged: () => void
   /**
    * The feed is arriving (`useFeedDropped`'s `flowing`): a running
    * container's dot breathes only then, and stands still over the last frame
@@ -103,36 +108,10 @@ export type ListGroup = { owner: ContainerOwner; rows: Container[] }
 /** One template for the heading and every row, so the columns line up. */
 const COLUMNS = {
   chosen:
-    "xl:grid-cols-[1.25rem_minmax(0,1fr)_10.5rem_6.5rem_7rem_8.5rem_6.75rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_9.5rem_6.75rem]",
+    "xl:grid-cols-[1.25rem_minmax(0,1fr)_10.5rem_6.5rem_7rem_11rem_6.75rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_11rem_6.75rem]",
   plain:
-    "xl:grid-cols-[minmax(0,1fr)_10.5rem_6.5rem_7rem_8.5rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_9.5rem_6.75rem]",
+    "xl:grid-cols-[minmax(0,1fr)_10.5rem_6.5rem_7rem_11rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_11rem_6.75rem]",
 }
-
-/**
- * 57px: the name's 24px line, the 16px one under it, the padding and the
- * hairline. Said here so a ghost, which has no text to make it that tall,
- * stands at a row's height.
- */
-const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
-
-/**
- * The step a row's wash and fill reach past its words on both sides, as a
- * `Row` in a plain panel takes (`ROW_BLEED`). That one applies only under a
- * `Panel plain`, and this list is in no panel (it is the page), so here it is
- * always on: without it the hover and the chosen fill began exactly where
- * the box and the mark did, a bar flush with the text. The page's gutter
- * (20px, 32px from `md`) has the room.
- */
-const BLEED = "-mx-3 rounded-md px-3"
-
-/**
- * The same bleed split for a run of rows on a phone, where the run takes the
- * step out and each row only the inset: the run's top hairline and every
- * row's own then reach as far as the wash, and every row is the same height
- * (a first row with a line of its own on top was a pixel taller).
- */
-const RUN_BLEED = "-mx-3 border-t border-hairline"
-const RUN_ROW = "rounded-md border-b border-hairline px-3"
 
 export function ContainerList({
   rows,
@@ -157,10 +136,11 @@ export function ContainerList({
   // reading that exists in a hidden copy is two answers to every query (§12).
   const wide = useBreakpoint("xl")
   const widest = useBreakpoint("2xl")
+  const maxPorts = useBreakpoint("sm") ? 2 : 1
   const sections = groups ?? [{ owner: undefined, rows }]
   if (!wide) {
     return (
-      <div data-slot="container-list" className="min-w-0">
+      <div data-slot="container-list" className="@container/owned-list min-w-0">
         {loading ? (
           <NarrowGhosts />
         ) : (
@@ -178,6 +158,7 @@ export function ContainerList({
                 {section.rows.map((container) => (
                   <NarrowRow
                     key={container.id}
+                    maxPorts={maxPorts}
                     container={container}
                     arrived={arrived.has(container.id)}
                     now={now}
@@ -222,7 +203,7 @@ export function ContainerList({
             role="rowgroup"
             key={section.owner?.key ?? "all"}
             aria-label={section.owner?.name}
-            onClick={(event) => pressRow(event, rest.onOpen)}
+            onClick={(event) => pressInventoryRow(event, rest.onOpen)}
           >
             {section.owner && (
               <GroupHead owner={section.owner} rows={section.rows} span={span} {...rest} />
@@ -270,64 +251,23 @@ function Heading({
     onSort: () => onSort(column),
   })
   const ids = rows.map((c) => c.id)
-  const picked = chosen ? ids.filter((id) => chosen.has(id)).length : 0
   return (
-    // The ground reaches as far as the rows' wash does, so a chosen row
-    // scrolling under the heading does not show past its ends; the hairline
-    // under it runs as far as theirs.
-    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
-      <div
-        role="row"
-        className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
-          columns,
-        )}
-      >
-        {chosen && (
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              aria-label="Choose every container shown"
-              disabled={ids.length === 0}
-              checked={picked === 0 ? false : picked === ids.length ? true : "indeterminate"}
-              onCheckedChange={() => onChoose?.(ids, picked < ids.length)}
-            />
-          </div>
-        )}
-        <SortHeading label="Container" {...by("name")} />
-        <SortHeading label="State" {...by("state")} />
-        <SortHeading label="CPU" {...by("cpu")} right />
-        <SortHeading label="Memory" {...by("memory")} right />
-        <div role="columnheader" className="hidden text-right 2xl:block">
-          Network
-        </div>
-        <div role="columnheader">Ports</div>
-        <div role="columnheader">
-          <span className="sr-only">Actions</span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** A heading that sorts: the table's own sort button, in a grid's column head. */
-function SortHeading({
-  right,
-  ...sort
-}: {
-  label: string
-  active: boolean
-  descending: boolean
-  onSort: () => void
-  right?: boolean
-}) {
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sortState(sort.active, sort.descending)}
-      className={cn("min-w-0", right && "text-right")}
+    <InventoryHeading
+      columns={columns}
+      label="Choose every container shown"
+      ids={ids}
+      chosen={chosen}
+      onChoose={onChoose}
     >
-      <SortButton {...sort} align={right ? "right" : "left"} />
-    </div>
+      <SortHeading label="Container" {...by("name")} />
+      <SortHeading label="State" {...by("state")} />
+      <SortHeading label="CPU" {...by("cpu")} align="right" />
+      <SortHeading label="Memory" {...by("memory")} align="right" />
+      <div role="columnheader" className="hidden text-right 2xl:block">
+        Network
+      </div>
+      <div role="columnheader">Ports</div>
+    </InventoryHeading>
   )
 }
 
@@ -339,25 +279,7 @@ function useRowVerbs(container: Container, rest: ListProps) {
     confirm: rest.confirm,
     act: rest.act,
     onOpenTab: (tab) => rest.onOpen(container.id, tab),
-    onChanged: rest.onChanged,
   })
-}
-
-/**
- * A press on a row's surface opens it. It is caught once, on the rows'
- * group, rather than on each row: a row is not a stop of its own (its name
- * is), and a press that lands on a control in the row (`INTERACTIVE`, the
- * table's own list), or that ends a text selection, is left alone. So is a
- * press in a menu or a confirmation a row opened: those are portalled out of
- * the row, but React still hands their presses up through it.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (id: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const row = target.closest<HTMLElement>("[data-workspace-item]")
-  if (row?.dataset.workspaceItem) onOpen(row.dataset.workspaceItem)
 }
 
 function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { columns: string }) {
@@ -377,9 +299,8 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
         ROW,
         BLEED,
         columns,
-        // A control reached going up stops below the heading that holds to
-        // the top of the sheet (36px), not under it.
-        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        "group cursor-pointer transition-colors",
+        INVENTORY_FOCUS,
         // Hover is a wash, chosen a fill; the wash stays while the row's ⋯
         // menu is open, so the row the menu acts on is still marked.
         chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
@@ -414,7 +335,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
         />
       </div>
       <div role="cell" className="min-w-0">
-        <CpuCell container={container} stat={stat} trend={rest.trends.get(container.name)?.cpu} />
+        <CpuCell container={container} stat={stat} />
       </div>
       <div role="cell" className="min-w-0">
         <MemoryCell container={container} stat={stat} />
@@ -428,7 +349,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
       <div role="cell" className="flex justify-end">
         {/* Always drawn, quiet until the row is hovered: these own their
             column, and a reserved column left empty reads as a layout bug. */}
-        <ContainerRowActions verbs={verbs} reveal={false} dim />
+        <VerbActions mode="dim" verbs={verbs} menuLabel={`More actions for ${container.name}`} />
       </div>
     </div>
   )
@@ -438,7 +359,13 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
  * A row drawn down rather than across, below `xl`: still a row, on a
  * hairline, with its readings as a line of words under its state.
  */
-function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
+function NarrowRow({
+  container,
+  arrived,
+  now,
+  maxPorts,
+  ...rest
+}: RowProps & { maxPorts: number }) {
   const verbs = useRowVerbs(container, rest)
   const stat = rest.stats[container.id]
   const net = rest.rates[container.id]
@@ -451,55 +378,53 @@ function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
       data-workspace-item={container.id}
       data-workspace-name={container.name}
       className={cn(
-        "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
         RUN_ROW,
         arrived && "animate-rise",
       )}
-      onClick={(event) => pressRow(event, rest.onOpen)}
+      onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
-      <Identity container={container} {...rest}>
-        <div className="mt-1.5 space-y-1.5 text-hint">
-          <State
-            container={container}
-            busy={rest.pending[container.id]}
-            now={now}
-            oomKilled={rest.oomKilled.has(container.id)}
-            loop={rest.loops.get(container.id)}
-            live={rest.live}
-            inline
-          />
-          {/* Always a line, so a stopped container's row is as tall as a
-              running one's (list rows never grow). */}
-          <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
-            {running && stat ? (
-              <>
-                {stat.cpuReady !== false && cpu && (
-                  <span className={cpuInk(cpu.share, false)}>
-                    {cpuWords(stat.cpuPercent, cpu.limit)}
-                  </span>
-                )}
-                <span>
-                  {bytes(stat.memUsage)}
-                  {limited ? ` of ${bytes(container.memoryLimit || stat.memLimit)}` : ", no limit"}
+      <Identity container={container} {...rest} />
+      <VerbMenu verbs={verbs} label={`More actions for ${container.name}`} />
+      <div data-slot="container-facts" className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
+        <State
+          container={container}
+          busy={rest.pending[container.id]}
+          now={now}
+          oomKilled={rest.oomKilled.has(container.id)}
+          loop={rest.loops.get(container.id)}
+          live={rest.live}
+          inline
+        />
+        {/* Reserve a line even while stopped. Large text can wrap the readings. */}
+        <p className={RUN_USAGE}>
+          {running && stat ? (
+            <>
+              {stat.cpuReady !== false && cpu && (
+                <span className={cpuInk(cpu.share, false)}>
+                  {cpuWords(stat.cpuPercent, cpu.limit)}
                 </span>
-                {net && (
-                  <span className="max-sm:hidden">
-                    ↓ {rate(net.rx)} ↑ {rate(net.tx)}
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-faint">
-                {running ? "Measuring…" : "No readings while stopped"}
+              )}
+              <span>
+                {bytes(stat.memUsage)}
+                {limited ? ` of ${bytes(container.memoryLimit || stat.memLimit)}` : ", no limit"}
               </span>
-            )}
-          </p>
-          <div className="flex h-5 min-w-0 items-center">
-            <PortList ports={container.exposure ?? []} containerId={container.id} max={2} />
-          </div>
+              {net && (
+                <span className="max-sm:hidden">
+                  ↓ {rate(net.rx)} ↑ {rate(net.tx)}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-faint">
+              {running ? "Measuring…" : "No readings while stopped"}
+            </span>
+          )}
+        </p>
+        <div className="flex h-5 min-w-0 items-center">
+          <PortList ports={container.exposure ?? []} containerId={container.id} max={maxPorts} />
         </div>
-      </Identity>
-      <ContainerRowActions verbs={verbs} reveal={false} className="shrink-0" />
+      </div>
     </li>
   )
 }
@@ -516,11 +441,8 @@ function Identity({
   ownerOf,
   onOpen,
   onOwner,
-  children,
 }: Pick<ListProps, "ownerOf" | "onOpen" | "onOwner"> & {
   container: Container
-  /** What a narrow row draws under the name: its state and readings. */
-  children?: React.ReactNode
 }) {
   const owner = ownerOf(container)
   const release = deploymentOf(container)?.release
@@ -536,73 +458,74 @@ function Identity({
   const ownerWords =
     service && owner.kind !== "deployment" ? `${owner.name}/${service}` : owner.name
   return (
-    <div className={cn("flex min-w-0 flex-1 gap-3", children ? "items-start" : "items-center")}>
+    <div className="contents min-w-0 items-center gap-3 xl:flex">
       <OwnerMark container={container} owner={owner} />
-      {/* A container of its own, so the second line can drop the image when
-          the column is too narrow for both it and the owner. */}
-      <div className="@container min-w-0 flex-1">
-        <RowLink {...ROW_NAME} title={container.name} onClick={() => onOpen(container.id)}>
-          {container.name}
-        </RowLink>
-        {/* A line's height even when it says nothing (a container started by
-            hand from an image whose tag has moved on is only a digest), so
-            that row is as tall as the rest (list rows never grow). */}
-        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-          {owner.kind !== "standalone" && (
-            <>
-              <button
-                type="button"
-                // The words it shows first, then what a press does (WCAG 2.5.3):
-                // a person who says "shop/api" is understood.
-                aria-label={`${ownerWords}, only the ${owner.name} ${KIND_WORD[owner.kind]}`}
-                title={`Only the ${owner.name} ${KIND_WORD[owner.kind]}`}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onOwner(owner.key)
-                }}
-                className={cn(
-                  // Where the image gives way (below), its room is the owner's.
-                  "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground @max-xs:max-w-full @max-xs:shrink",
-                  owner.kind === "deployment" && "text-foreground",
-                )}
-              >
-                {owner.kind === "stack" && (
-                  <span
-                    aria-hidden
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ background: hueFor(owner.name, LANES) }}
-                  />
-                )}
-                <span className="truncate">{ownerWords}</span>
-              </button>
-              {owner.kind === "deployment" && (service || release) && (
-                <span className="shrink-0 whitespace-nowrap">
-                  {service ?? `release ${release}`}
-                </span>
-              )}
-              {image && (
-                <span aria-hidden className="@max-xs:hidden">
-                  ·
-                </span>
-              )}
-            </>
-          )}
-          {image && (
-            <span
+      <OwnedRowIdentity
+        name={
+          <RowLink
+            {...ROW_NAME}
+            className={cn(ROW_PRESS, RUN_NAME)}
+            title={container.name}
+            onClick={() => onOpen(container.id)}
+          >
+            {container.name}
+          </RowLink>
+        }
+      >
+        {owner.kind !== "standalone" && (
+          <>
+            <button
+              type="button"
+              // The words it shows first, then what a press does (WCAG 2.5.3):
+              // a person who says "shop/api" is understood.
+              aria-label={`${ownerWords}, only the ${owner.name} ${KIND_WORD[owner.kind]}`}
+              title={`Only the ${owner.name} ${KIND_WORD[owner.kind]}`}
+              onClick={(event) => {
+                event.stopPropagation()
+                onOwner(owner.key)
+              }}
               className={cn(
-                "min-w-0 truncate font-mono",
-                // Who it belongs to is what the row is scanned for; where
-                // there is no room for both, the image is a press away.
-                owner.kind !== "standalone" && "@max-xs:hidden",
+                // Where the image gives way (below), its room is the owner's.
+                "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground @max-xs:max-w-full @max-xs:shrink",
+                ROW_PRESS,
+                owner.kind === "deployment" && "text-foreground",
               )}
-              title={container.image}
             >
-              {image}
-            </span>
-          )}
-        </p>
-        {children}
-      </div>
+              {owner.kind === "stack" && (
+                <span
+                  aria-hidden
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ background: hueFor(owner.name, LANES) }}
+                />
+              )}
+              <span className="truncate">{ownerWords}</span>
+            </button>
+            {owner.kind === "deployment" && (service || release) && (
+              <span className="shrink-0 whitespace-nowrap pointer-coarse:shrink pointer-coarse:truncate">
+                {service ?? `release ${release}`}
+              </span>
+            )}
+            {image && (
+              <span aria-hidden className="@max-xs:hidden">
+                ·
+              </span>
+            )}
+          </>
+        )}
+        {image && (
+          <span
+            className={cn(
+              "min-w-0 truncate font-mono",
+              // Who it belongs to is what the row is scanned for; where
+              // there is no room for both, the image is a press away.
+              owner.kind !== "standalone" && "@max-xs:hidden",
+            )}
+            title={container.image}
+          >
+            {image}
+          </span>
+        )}
+      </OwnedRowIdentity>
     </div>
   )
 }
@@ -691,10 +614,7 @@ function GroupHead({
   // below the sticky heading going up, as a row's controls do.
   if (narrow) return <h2 className={cn("flex h-10 items-center", BLEED)}>{body}</h2>
   return (
-    <div
-      role="row"
-      className={cn("flex h-11 items-end pb-2 [&_:is(a,button)]:scroll-mt-10", BLEED)}
-    >
+    <div role="row" className={cn("flex h-11 items-end pb-2", INVENTORY_FOCUS, BLEED)}>
       <div role="cell" aria-colspan={span} className="min-w-0 flex-1">
         {body}
       </div>
@@ -855,32 +775,16 @@ function cpuInk(share: number, idle: boolean) {
 }
 
 /**
- * The processor as cores, Docker's percent of one core said the way the
- * Docker overview says it, with "idle" for a container doing nothing, and its
- * last hour under it. Against a limit somebody set, the limit is said there
- * instead ("of 2 cores", as memory says "of 512 MB"), and the figure takes a
- * tone near it: the words say it, the tone backs them. A container with no
- * limit may use the whole machine, and that is not a fault.
+ * Use the Overview's cores and "idle". Show a configured limit under a busy
+ * reading, as memory does, with a warning as usage approaches the limit.
  */
-function CpuCell({
-  container,
-  stat,
-  trend,
-}: {
-  container: Container
-  stat?: ContainerStats
-  trend?: number[]
-}) {
+function CpuCell({ container, stat }: { container: Container; stat?: ContainerStats }) {
   if (container.state !== "running") return <Dash />
   if (!stat || stat.cpuReady === false) {
     return <Dash title="Waiting for a second reading" />
   }
   const { limit, share } = cpuAgainstLimit(container, stat)
   const used = cores(stat.cpuPercent)
-  // An idle container is near no limit, so it keeps its last hour, as the
-  // narrow line says only "idle": a container that pinned its cores ten
-  // minutes ago and settled is the one the last hour is drawn for.
-  const against = limit > 0 && used !== "idle"
   return (
     <div
       className="flex flex-col items-end"
@@ -897,28 +801,16 @@ function CpuCell({
       >
         {used}
       </span>
-      <span className="flex h-4 items-center">
-        {against ? (
-          <span
-            className={cn(
-              "numeric text-hint leading-4 text-muted-foreground",
-              share >= 85 && cpuInk(share, false),
-            )}
-          >
-            of {coresWords(limit)}
-          </span>
-        ) : trend && trend.length > 1 ? (
-          <Sparkline
-            values={trend}
-            width={56}
-            height={12}
-            label="CPU over the last hour"
-            color={HUE.cpu}
-          />
-        ) : (
-          " "
-        )}
-      </span>
+      {limit > 0 && used !== "idle" && (
+        <span
+          className={cn(
+            "numeric text-hint leading-4 text-muted-foreground",
+            share >= 85 && cpuInk(share, false),
+          )}
+        >
+          of {coresWords(limit)}
+        </span>
+      )}
     </div>
   )
 }
@@ -987,13 +879,12 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
       {GHOSTS.map((width, index) => (
         <div key={index} className={cn(ROW, BLEED, columns)}>
           {choosing && <span />}
-          <span className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Skeleton className="size-8 shrink-0 rounded-lg" />
-            <span className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className={cn("h-3 rounded-sm", width)} />
-              <Skeleton className="h-2.5 w-48 rounded-sm" />
-            </span>
-          </span>
+            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+              <Skeleton className="h-2.5 w-48 max-w-full rounded-sm" />
+            </OwnedRowIdentity>
+          </div>
           <Skeleton className="h-3 w-24 rounded-sm" />
           <Skeleton className="ml-auto h-3 w-12 rounded-sm" />
           <Skeleton className="ml-auto h-3 w-14 rounded-sm" />
@@ -1014,22 +905,22 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
 function NarrowGhosts() {
   const line = (height: string, width: string) => (
     <span className={cn("flex items-center", height)}>
-      <Skeleton className={cn("h-2.5 rounded-sm", width)} />
+      <Skeleton className={cn("h-2.5 max-w-full rounded-sm", width)} />
     </span>
   )
   return (
     <ul aria-hidden data-slot="container-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
+        <li key={index} className={RUN_ROW}>
           <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <span className="min-w-0 flex-1">
-            {line("h-6", width)}
-            {line("h-4", "w-40")}
-            <span className="mt-1.5 block space-y-1.5">
-              {line("h-5", "w-28")}
-              {line("h-4", "w-44")}
-              {line("h-5", "w-20")}
-            </span>
+          <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+            <Skeleton className="h-2.5 w-40 max-w-full rounded-sm" />
+          </OwnedRowIdentity>
+          <span className={RUN_MENU_GHOST} />
+          <span className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
+            {line("h-5", "w-28")}
+            {line("h-4", "w-44")}
+            {line("h-5", "w-20")}
           </span>
         </li>
       ))}

@@ -8,7 +8,6 @@ import {
   canConfigure,
   chosenPreset,
   configureRefusal,
-  configureVerb,
   failedSteps,
   footprintWords,
   isSourceAction,
@@ -398,14 +397,12 @@ test("a new password for every app is held to the dashboard's own rule", () => {
   expect(loginPasswordProblem("fixture-Every-app-0001")).toBeUndefined()
 })
 
-test("a refused pass is said in words, and the button's verb follows the state", () => {
+test("a refused pass is said in words, and Repair is available only between passes", () => {
   expect(configureRefusal("stack_busy")).toMatch(/already running/)
   expect(configureRefusal("stack_waiting")).toMatch(/no live release yet/)
   expect(configureRefusal("forbidden")).toBeUndefined()
   expect(configureRefusal(undefined)).toBeUndefined()
-  expect(configureVerb("failed").label).toBe("Retry")
-  expect(configureVerb("ready").label).toBe("Repair")
-  expect(configureVerb("action_required").label).toBe("Repair")
+  expect(canConfigure({ status: "action_required" })).toBe(true)
   expect(canConfigure({ status: "waiting" })).toBe(false)
   expect(canConfigure({ status: "configuring" })).toBe(false)
   expect(canConfigure({ status: "failed" })).toBe(true)

@@ -1,9 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Box, ShieldOff } from "@/components/icons"
+import { Box, ShieldOff } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -466,7 +466,7 @@ export function PackageRow({ group, showFix }: { group: FindingGroup; showFix: b
 function FindingLine({ finding }: { finding: VulnerabilityFinding }) {
   const title = cleanTitle(finding.title, finding.package)
   return (
-    <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-hint sm:flex-nowrap">
+    <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-hint sm:flex-nowrap pointer-coarse:min-h-11 pointer-coarse:content-center pointer-coarse:items-center">
       <span title={finding.severity.toLowerCase()} className="inline-flex translate-y-[-1px]">
         <StatusDot tone={severityTone(finding.severity)} />
       </span>
@@ -475,7 +475,7 @@ function FindingLine({ finding }: { finding: VulnerabilityFinding }) {
           href={finding.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="shrink-0 rounded-sm font-mono focus-ring hover:underline"
+          className="hit-area shrink-0 rounded-sm font-mono focus-ring hover:underline"
         >
           {finding.id}
         </a>
@@ -493,11 +493,12 @@ function FindingLine({ finding }: { finding: VulnerabilityFinding }) {
 
 export function SettingsLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link
+    <TextLink
+      face="onward"
       href={href}
-      className="inline-flex items-center gap-1 rounded-sm font-medium text-foreground focus-ring hover:underline"
+      className="inline-flex rounded-sm whitespace-normal text-foreground hover:underline"
     >
-      {children} <ArrowRight className="size-3" />
-    </Link>
+      {children}
+    </TextLink>
   )
 }

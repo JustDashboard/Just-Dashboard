@@ -1,3 +1,4 @@
+import { expectPressBoxes } from "./press-box"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 import { hold } from "./database-fixture"
@@ -702,6 +703,63 @@ test.describe("the control center", () => {
     expect(server.asked).not.toContain("GET /databases/inventory")
   })
 
+  test.describe("a narrow fleet toolbar", () => {
+    test.use({ hasTouch: true, viewport: { width: 320, height: 844 } })
+
+    test("sort and group share a full row under search, including during the first check", async ({
+      page,
+    }) => {
+      const first = hold()
+      const server = await mockFleet(page, { rows: { 1: { environment: "production" } } })
+      server.answer("GET /databases/fleet", async () => {
+        await first.until
+      })
+      await page.goto("/databases")
+      const bar = page
+        .locator("[data-slot=list-toolbar]")
+        .filter({ has: page.getByLabel("Filter databases") })
+      const sort = bar.getByRole("combobox", { name: "Sort databases" })
+      const group = bar.getByRole("combobox", { name: "Group databases" })
+      await expect(sort).toBeDisabled()
+      await expect(group).toBeDisabled()
+      const waiting = (await bar.boundingBox())!
+      first.release()
+      await expect(card(page, "shop")).toBeVisible()
+      await expect(group).toBeEnabled()
+      await risen(page)
+      expect((await bar.boundingBox())!.height).toEqual(waiting.height)
+
+      for (const width of [390, 360, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        await bar.scrollIntoViewIfNeeded()
+        await expectPressBoxes(bar.getByRole("combobox"))
+        const search = (await bar.getByLabel("Filter databases").boundingBox())!
+        const left = (await sort.boundingBox())!
+        const right = (await group.boundingBox())!
+        expect(left.y).toBeGreaterThanOrEqual(search.y + search.height)
+        expect(right.y).toBeCloseTo(left.y, 0)
+        expect(left.x).toBeCloseTo(search.x, 0)
+        expect(right.x + right.width).toBeCloseTo(search.x + search.width, 0)
+        expect(left.height).toBe(44)
+        expect(right.height).toBe(44)
+      }
+      const values = bar.locator("[data-slot=select-value]")
+      const clipped = () =>
+        values.evaluateAll((items) =>
+          items.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+        )
+      await expect(values).toHaveCount(2)
+      expect(await clipped()).toEqual([])
+      await sort.tap()
+      await page.getByRole("option", { name: "Oldest backup" }).tap()
+      await group.tap()
+      await page.getByRole("option", { name: "Environment" }).tap()
+      await expect(page.getByRole("list", { name: "production" })).toBeVisible()
+      await expect(sort).toContainText("Oldest backup")
+      expect(await clipped()).toEqual([])
+    })
+  })
+
   test("a saved link keeps keyboard focus when the fleet groups its cards", async ({ page }) => {
     const first = hold()
     const server = await mockFleet(page)
@@ -775,7 +833,7 @@ test.describe("the control center", () => {
     await expect(loading).toHaveCount(0)
     // The page keeps its commands and says when it will ask by itself.
     await expect(page.getByRole("main").getByRole("link", { name: "Add a database" })).toBeVisible()
-    await expect(page.getByText("It is asked again by itself every 30 seconds.")).toBeVisible()
+    await expect(page.getByText("Retries every 30 seconds.")).toBeVisible()
     answer = "given"
     await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(1)
     await page.getByRole("button", { name: "Try again" }).click()
@@ -1355,6 +1413,41 @@ test.describe("the map", () => {
     return server
   }
 
+  for (const hasTouch of [false, true]) {
+    test.describe(`map frame controls with ${hasTouch ? "touch" : "a mouse"}`, () => {
+      test.use({
+        hasTouch,
+        viewport: { width: 1440, height: 900 },
+        contextOptions: { reducedMotion: "reduce" },
+      })
+
+      test("the edges of Fold and More still press their own buttons when zoomed out", async ({
+        page,
+      }) => {
+        await mockFleet(page)
+        await page.goto("/databases/map")
+        const cache = frame(page, "system:db:4")
+        const fold = cache.getByRole("button", { name: "Fold cache" })
+        const menu = cache.getByRole("button", { name: "More actions for cache" })
+        const checkTargets = async () => {
+          for (const button of [fold, menu]) await expectPressBoxes(button, hasTouch ? 44 : 24, "x")
+        }
+        await expect(page.getByRole("button", { name: /^Zoom 50%/ })).toBeVisible()
+        await checkTargets()
+        await page.getByRole("button", { name: "Zoom out" }).click()
+        await expect(page.getByRole("button", { name: /^Zoom 42%/ })).toBeVisible()
+        await checkTargets()
+        if (hasTouch) await menu.tap()
+        else await menu.click()
+        await expect(page.getByRole("menuitem", { name: "Fold", exact: true })).toBeVisible()
+        await page.keyboard.press("Escape")
+        if (hasTouch) await fold.tap()
+        else await fold.click()
+        await expect(cache.getByRole("button", { name: "Unfold cache" })).toBeVisible()
+      })
+    })
+  }
+
   test("every database is its own diagram on the server map's canvas, listed in the rail by engine", async ({
     page,
   }) => {
@@ -1535,6 +1628,7 @@ test.describe("the map", () => {
       await expect(page.locator(".react-flow__node").first()).toBeVisible()
       const bar = page.locator("[data-slot=pane-bar]")
       await expect(bar.getByRole("button")).toHaveText(["Databases", "Map", "Inspector"])
+      await expect(page.locator(".map-frame-head button")).toHaveCount(0)
       await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
       // The canvas is the whole width and stands on the bar, which is at the very foot.
       await expect(rail(page)).toHaveCount(0)

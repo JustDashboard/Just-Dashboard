@@ -32,7 +32,7 @@ for (const width of [1280, 390]) {
     await expect(
       state.getByText("Its settings could not be read just now. Nothing was changed."),
     ).toBeVisible()
-    // Who could answer it, drawn as on the off state, and one button.
+    // The failed read retains its provider marks and one retry.
     await expect(state.locator('img[src="/logos/claude.svg"]')).toBeVisible()
     await expect(state.getByRole("button")).toHaveCount(1)
     // The transport's words are nobody's headline.
@@ -48,7 +48,16 @@ for (const width of [1280, 390]) {
     await state.getByRole("button", { name: "Try again", exact: true }).click()
     await expect(page.getByText("The assistant is off", { exact: true })).toBeVisible()
     expect(reads).toBeGreaterThan(before)
-    await expect(page.getByRole("button", { name: "Set up the assistant" })).toBeVisible()
+    await expect(
+      state.getByText("Choose a provider to read and change this deployment."),
+    ).toBeVisible()
+    await expect(state.locator('img[src="/logos/claude.svg"]')).toHaveCount(0)
+    await expect(state.getByRole("button")).toHaveCount(1)
+    const setup = state.getByRole("button", { name: "Set up the assistant" })
+    await expect(setup).toHaveText("Set up")
+    await setup.click()
+    const settings = page.getByRole("dialog", { name: "Set up the assistant" })
+    await expect(settings.getByRole("group", { name: "Who answers" })).toBeVisible()
   })
 }
 

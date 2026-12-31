@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { External, LockClosed, RefreshClockwise, Terminal } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
@@ -12,7 +13,7 @@ import { useMemoryState, useSessionState } from "@/lib/view-state"
 import { CredentialSelect } from "@/components/deploy/credentials-page"
 import type { DeploymentDraftSource, GitHubAppRepository, GitHubRepoSummary } from "@/lib/types"
 import { Disclosure, Field, OptionList, OptionRow } from "@/components/form"
-import { FlowPanel, FlowPanelBody, FlowPanelHeader } from "@/components/flow"
+import { FlowPanel, FlowPanelBody, FlowPanelHeader, StickyFlowFooter } from "@/components/flow"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
@@ -28,13 +29,7 @@ import { ProductGlyph, ProductLogo, hostProduct } from "@/components/product-log
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import Link from "next/link"
 import { deploymentName } from "@/components/deploy/vocabulary"
 import { useSourceInspection } from "./use-source-inspection"
@@ -90,11 +85,18 @@ function IdentityMark({ account, kind }: { account?: string; kind: "app" | "cli"
   return <BadgedLogo id="terminal" badge="github" fallback={Terminal} />
 }
 
+// Move the count and status below the identity before they squeeze its name away.
+const CONNECTION_ROW = cn(
+  "@max-2xs/connections:-mx-2! @max-2xs/connections:flex-wrap @max-2xs/connections:gap-y-1 @max-2xs/connections:px-2!",
+  "@max-2xs/connections:[&>span:last-child]:basis-full @max-2xs/connections:[&>span:last-child]:flex-wrap",
+)
+
 /** The App before an account reads through it: not set up yet, or not installed. */
 function UnconnectedApp({ stage }: { stage: "create" | "install" }) {
   const install = stage === "install"
   return (
     <Row
+      className={CONNECTION_ROW}
       leading={<IdentityMark kind="app" />}
       title="GitHub App"
       subtitle={install ? "Waiting for an account to install it" : "Not set up on this server"}
@@ -322,6 +324,11 @@ export function SourceGit({
     appRepos.refresh()
     app.refresh()
   }
+  const refreshAction = (
+    <IconAction label="Refresh repositories" onClick={refresh}>
+      <RefreshClockwise />
+    </IconAction>
+  )
   const inspectionError = failure && (
     <div ref={errorRef} className="scroll-my-4">
       <ErrorState error={failure.error} />
@@ -333,7 +340,7 @@ export function SourceGit({
 
   return (
     <div className="grid min-w-0 gap-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill">
-      <FlowPanel className="max-xl:overflow-clip xl:max-h-full xl:min-h-0 xl:self-start">
+      <FlowPanel className="@container/git xl:max-h-full xl:min-h-0 xl:self-start">
         <FlowPanelHeader
           title="Import Git repository"
           actions={
@@ -350,52 +357,59 @@ export function SourceGit({
                       ? count
                       : null}
               </span>
-              <Button variant="outline" size="xs" className="xl:hidden" onClick={focusUrl}>
-                Use URL
-              </Button>
+              {/* With enlarged text the clear button needs the filter's entire line. */}
+              <div className="flex flex-wrap items-center gap-1 xl:hidden">
+                {canBrowse && <span className="@3xs/git:hidden">{refreshAction}</span>}
+                <Button variant="outline" size="xs" onClick={focusUrl}>
+                  Use URL
+                </Button>
+              </div>
             </>
           }
         />
-        <FlowPanelBody className="flex min-h-0 flex-1 flex-col gap-4">
-          {canBrowse && (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {showOwner && (
-                <Select value={owner} onValueChange={setOwner}>
-                  <SelectTrigger aria-label="Repository owner" className="w-44 max-sm:flex-1">
-                    <SelectValue>{owner === "all" ? "All owners" : owner}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All owners</SelectItem>
-                    {owners.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+        {canBrowse && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pt-4">
+            {showOwner && (
+              <Select
+                value={owner}
+                onValueChange={setOwner}
+                aria-label="Repository owner"
+                className="w-44 max-sm:flex-1 @max-lg/git:flex-1 @max-3xs/git:px-1.5!"
+                displayValue={owner === "all" ? "All owners" : owner}
+              >
+                <SelectItem value="all">All owners</SelectItem>
+                {owners.map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </Select>
+            )}
+            <SearchInput
+              ref={filterRef}
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              clearable
+              clearLabel="Clear filter"
+              placeholder="Filter repositories"
+              aria-label="Filter repositories"
+              className="sm:h-9"
+              containerClassName={cn(
+                "min-w-0 flex-1 sm:w-auto",
+                showOwner
+                  ? "max-sm:order-last @max-lg/git:order-last @max-lg/git:basis-full"
+                  : "max-sm:basis-0",
               )}
-              <SearchInput
-                ref={filterRef}
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                clearable
-                clearLabel="Clear filter"
-                placeholder="Filter repositories"
-                aria-label="Filter repositories"
-                className="sm:h-9"
-                containerClassName={cn(
-                  "min-w-0 flex-1 sm:w-auto",
-                  showOwner ? "max-sm:order-last" : "max-sm:basis-0",
-                )}
-              />
-              <IconAction label="Refresh repositories" onClick={refresh}>
-                <RefreshClockwise />
-              </IconAction>
-            </div>
-          )}
+            />
+            <span className="max-xl:@max-3xs/git:hidden">{refreshAction}</span>
+          </div>
+        )}
+        {/* Confine the sticky options to the list. In landscape the header
+            and filter can already reach the bottom of the screen. */}
+        <FlowPanelBody flush className="flex min-h-0 flex-1 flex-col">
           <div
             aria-busy={listing}
-            className="-mx-3 space-y-4 px-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto max-xl:[&_button]:scroll-mb-16"
+            className="mx-1 my-4 space-y-4 px-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
           >
             {!failure?.manual && inspectionError}
             {status.error && (
@@ -441,7 +455,7 @@ export function SourceGit({
                         href={app.data.installUrl}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="rounded-sm underline underline-offset-2 focus-ring"
+                        className={INLINE_LINK}
                       >
                         Adjust repository access
                       </a>
@@ -465,7 +479,10 @@ export function SourceGit({
             )}
             {!listing &&
               groups.map((group) => (
-                <div key={group.key} className="animate-rise space-y-2">
+                <div
+                  key={group.key}
+                  className="animate-rise space-y-2 @max-3xs/git:[&_.eyebrow]:whitespace-normal"
+                >
                   <GroupRule label={group.label} count={group.repos.length} />
                   <ChoiceList className="@container" aria-label={group.label}>
                     {group.repos.map((repo) => (
@@ -480,31 +497,30 @@ export function SourceGit({
                 </div>
               ))}
           </div>
+          <StickyFlowFooter className="border-t border-hairline px-4 py-2">
+            <Disclosure
+              quiet
+              className="pointer-coarse:[&>summary]:min-h-11"
+              summary="Clone options · all imports"
+              facts={[includeSubmodules && "Submodules", includeLfs && "Git LFS"]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              <OptionList>
+                <OptionRow
+                  title="Clone submodules"
+                  checked={includeSubmodules}
+                  onCheckedChange={setIncludeSubmodules}
+                />
+                <OptionRow
+                  title="Download Git LFS objects"
+                  checked={includeLfs}
+                  onCheckedChange={setIncludeLfs}
+                />
+              </OptionList>
+            </Disclosure>
+          </StickyFlowFooter>
         </FlowPanelBody>
-        {/* The switches apply to both routes. Keep them within reach even
-            when the page itself scrolls through a long list on a phone. */}
-        <div className="shrink-0 border-t border-hairline px-4 py-2 max-xl:sticky max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface">
-          <Disclosure
-            quiet
-            summary="Clone options · all imports"
-            facts={[includeSubmodules && "Submodules", includeLfs && "Git LFS"]
-              .filter(Boolean)
-              .join(" · ")}
-          >
-            <OptionList>
-              <OptionRow
-                title="Clone submodules"
-                checked={includeSubmodules}
-                onCheckedChange={setIncludeSubmodules}
-              />
-              <OptionRow
-                title="Download Git LFS objects"
-                checked={includeLfs}
-                onCheckedChange={setIncludeLfs}
-              />
-            </OptionList>
-          </Disclosure>
-        </div>
       </FlowPanel>
 
       {/* Leave room for the fields' focus rings in the scrolling column. */}
@@ -542,7 +558,7 @@ export function SourceGit({
                     spellCheck={false}
                     value={manualUrl}
                     onChange={(event) => setManualUrl(event.target.value)}
-                    placeholder="https://github.com/you/app.git"
+                    placeholder="https://git.test/app"
                     className="font-mono"
                   />
                 </InputGroup>
@@ -654,9 +670,10 @@ function GitHubConnections({
           <RowsSkeleton rows={2} />
         ) : (
           <>
-            <RowList aria-label="GitHub connections">
+            <RowList aria-label="GitHub connections" className="@container/connections">
               {merged ? (
                 <Row
+                  className={CONNECTION_ROW}
                   leading={<IdentityMark account={cliLogin} kind="app" />}
                   title={appAccount}
                   subtitle="GitHub App · GitHub CLI"
@@ -677,6 +694,7 @@ function GitHubConnections({
                     <UnconnectedApp stage={unconnected} />
                   ) : (
                     <Row
+                      className={CONNECTION_ROW}
                       leading={<IdentityMark account={installations[0]?.account} kind="app" />}
                       // The account, not the App's generated name: "Just
                       // Dashboard e4e5" is this dashboard's own label for
@@ -706,6 +724,7 @@ function GitHubConnections({
                     />
                   )}
                   <Row
+                    className={CONNECTION_ROW}
                     leading={<IdentityMark account={signedIn ? cliLogin : undefined} kind="cli" />}
                     title={signedIn ? cliLogin : "GitHub CLI"}
                     subtitle={
@@ -737,12 +756,9 @@ function GitHubConnections({
                           }
                         />
                         {!signedIn && status.data && status.data.available !== false && (
-                          <Link
-                            href="/git"
-                            className="hit-area rounded-sm text-hint underline underline-offset-2 focus-ring"
-                          >
+                          <TextLink href="/git" className="hit-area text-hint">
                             Sign in
-                          </Link>
+                          </TextLink>
                         )}
                       </>
                     }
@@ -789,19 +805,23 @@ function RepoRow({
   return (
     <ChoiceRow
       verb={`Import ${repo.nameWithOwner}`}
+      wrapTitle
       onSelect={onImport}
       busy={pending}
       // A long organisation name must leave room for the part that
       // distinguishes two repositories, even in the narrow desktop column.
       title={
-        <span className="flex">
-          <span className="max-w-1/3 truncate text-muted-foreground">{repo.owner}</span>
+        <span className="flex @max-3xs/choice:inline">
+          <span className="max-w-1/3 truncate text-muted-foreground @max-3xs/choice:whitespace-normal">
+            {repo.owner}
+          </span>
           <span className="text-muted-foreground">/</span>
-          <span className="truncate">{repo.name}</span>
+          <wbr />
+          <span className="truncate @max-3xs/choice:whitespace-normal">{repo.name}</span>
         </span>
       }
       description={
-        <span className="flex h-4 items-center gap-1.5">
+        <span className="flex h-4 items-center gap-1.5 @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap">
           {pending ? (
             <span className="text-foreground">Importing…</span>
           ) : (
@@ -811,7 +831,7 @@ function RepoRow({
               <BranchChip
                 branch={repo.defaultBranch || "main"}
                 title={repo.defaultBranch}
-                className="max-w-24 shrink py-0 sm:hidden"
+                className="max-w-24 shrink py-0 sm:hidden @max-3xs/choice:max-w-full"
               />
               {repo.description && <span className="min-w-0 truncate">{repo.description}</span>}
             </>
@@ -837,7 +857,7 @@ function RepoRow({
           {repo.language && (
             <Tag
               title={repo.language}
-              className="max-w-28 @max-stack:max-w-16 @max-stack:[&_img+span]:sr-only"
+              className="max-w-28 @max-stack:max-w-16 @max-3xs/choice:max-w-12 @max-stack:[&_img+span]:sr-only"
             >
               <LanguageMark language={repo.language} />
             </Tag>

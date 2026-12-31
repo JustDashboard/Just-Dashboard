@@ -5,7 +5,7 @@ import { Copy, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, errorMessage } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { Field, FieldRow, FormFact } from "@/components/form"
-import { IconAction, RowActions } from "@/components/icon-action"
+import type { Verb } from "@/components/verbs"
 import { EmptyNote } from "@/components/state"
 import { FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
@@ -272,42 +272,37 @@ export function ZsetEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         }
         actionsWidth="5rem"
         actions={(row) => {
-          const label = bytesLabel(row.value ?? "").slice(0, 60) || "the empty member"
-          return (
-            <RowActions>
-              <IconAction
-                label={`Copy ${label}`}
-                className="size-6"
-                onClick={() => void copyText(bytesLabel(row.value ?? ""), "Member copied")}
-              >
-                <Copy />
-              </IconAction>
-              {canWrite && lineSafe(row.value) && !row.truncated && (
-                <IconAction
-                  label={`Rename ${label}`}
-                  className="size-6"
-                  onClick={() =>
-                    edit({
-                      was: row.value,
-                      member: row.value as string,
-                      score: scoreText(row.score),
-                    })
-                  }
-                >
-                  <Pencil />
-                </IconAction>
-              )}
-              {canDestroy && (
-                <IconAction
-                  label={`Remove ${label}`}
-                  className="size-6"
-                  onClick={() => remove(row)}
-                >
-                  <Trash />
-                </IconAction>
-              )}
-            </RowActions>
-          )
+          const { value } = row
+          const label = bytesLabel(value ?? "").slice(0, 60) || "the empty member"
+          const verbs: Verb[] = [
+            {
+              key: "copy",
+              label: `Copy ${label}`,
+              short: "Copy",
+              icon: Copy,
+              run: () => void copyText(bytesLabel(value ?? ""), "Member copied"),
+            },
+          ]
+          if (canWrite && lineSafe(value) && !row.truncated) {
+            verbs.push({
+              key: "rename",
+              label: `Rename ${label}`,
+              short: "Rename",
+              icon: Pencil,
+              run: () => edit({ was: value, member: value, score: scoreText(row.score) }),
+            })
+          }
+          if (canDestroy) {
+            verbs.push({
+              key: "remove",
+              label: `Remove ${label}`,
+              short: "Remove",
+              danger: true,
+              icon: Trash,
+              run: () => remove(row),
+            })
+          }
+          return { label, verbs }
         }}
       />
       {draft && (

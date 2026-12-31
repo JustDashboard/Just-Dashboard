@@ -10,7 +10,7 @@ import type { LogLevel } from "@/lib/log/filter"
  * before any filter looks at the line, so the live tail, the history, the
  * facets and the export agree. This is the other half: what those names are
  * called on screen, which of them matter enough to colour, the questions a
- * reader of that log asks first (quick views), the figures worth a tile
+ * reader of that log asks first (quick views), the figures to show
  * (readings) and the rankings worth a table (groups).
  *
  * Pure data, importing types only, so every surface — the console, the

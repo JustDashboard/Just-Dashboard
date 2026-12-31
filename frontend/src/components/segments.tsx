@@ -5,16 +5,13 @@ import { useField } from "@/components/form"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 /**
- * A closed choice of two to five short words, as one segmented control: a
- * Python release, the stage a variable reaches, a health check's kind and
- * phase, an HTTP method, a chart's window. The settings forms drew each of
- * these as a Select — a closed set asked for as if it were open, behind a
- * press that hid the other answers — or as free text that accepted "3.9".
+ * Show short choices together so operators can compare them before picking
+ * one. Most groups have two to five options. Version and replica lists can
+ * be longer, so they scroll within their field.
  *
- * It is the only single-choice `ToggleGroup`: fifty-five raw ones each
- * re-wrote the guard below and picked their own label size, and eight had no
- * name. A group that may be emptied on purpose is not a segmented control and
- * stays a raw group.
+ * It also owns preset buttons that need more than one line. Those share
+ * the naming, keyboard controls and selection guard, with space between
+ * rows for a finger instead of a sliding face.
  *
  * Radix lets a second press on the chosen segment clear it; here there is
  * always an answer, so an empty value is not passed on as one. `onReselect`
@@ -49,6 +46,10 @@ const SIZE: Record<SegmentsSize, { group: "sm" | "default"; track: string; item:
 export type SegmentOption<T extends string> = {
   value: T
   label: React.ReactNode
+  /** Spell out a short label such as "1h" or name a choice shown as a glyph. */
+  ariaLabel?: string
+  /** Expand a short preset such as "At boot" on hover. */
+  title?: string
   /** Drawn before the label at the size the segment's height takes. */
   icon?: React.ReactNode
   mono?: boolean
@@ -65,6 +66,8 @@ export function Segments<T extends string>({
   size = "sm",
   disabled,
   fill,
+  presets,
+  scrollable,
   id,
   className,
 }: {
@@ -75,14 +78,18 @@ export function Segments<T extends string>({
   label?: string
   /** The choice; a value that is not one of the options shows none chosen. */
   value: T | ""
-  options: SegmentOption<T>[]
+  options: readonly SegmentOption<T>[]
   onChange: (value: T) => void
   /** The chosen segment was pressed again. */
   onReselect?: (value: T) => void
   size?: SegmentsSize
   disabled?: boolean
-  /** Share the whole width between the segments, for a field's own line. */
-  fill?: boolean
+  /** Share the field's width equally, or by label width on a phone with "auto". */
+  fill?: boolean | "auto"
+  /** Separate, wrapping buttons for presets that can also be entered by hand. */
+  presets?: boolean
+  /** Keep long runs of choices together in a narrow space. */
+  scrollable?: boolean
   id?: string
   className?: string
 }) {
@@ -104,27 +111,47 @@ export function Segments<T extends string>({
       type="single"
       variant="outline"
       size={sized.group}
+      spacing={presets ? 1 : 0}
       {...named}
-      aria-describedby={field?.describedBy}
+      scrollable={scrollable && fill ? "fill" : scrollable}
       value={value}
       disabled={disabled}
       onValueChange={(next) => {
         if (next) onChange(next as T)
         else if (value) onReselect?.(value)
       }}
-      className={cn("max-w-full", sized.track, fill && "w-full", className)}
+      className={cn(
+        sized.track,
+        presets && "flex-wrap gap-1.5",
+        fill && (scrollable ? "min-w-full" : "w-full"),
+        // Keep even shares while they fit. The scroll range must cover
+        // every full label, including "A masked branch" beside "Nothing".
+        fill &&
+          scrollable &&
+          "grid w-min auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-0 px-0.5",
+        fill === "auto" && !scrollable && "max-sm:flex-wrap max-sm:pointer-coarse:gap-y-3",
+        className,
+      )}
     >
       {options.map((option) => (
         <ToggleGroupItem
           key={option.value}
           value={option.value}
+          aria-label={option.ariaLabel}
+          title={option.title}
           disabled={option.disabled}
           className={cn(
             "min-w-0 text-xs data-[state=off]:text-muted-foreground",
             // A count inside the chosen segment takes its ink (`ChipCount`).
             "data-[state=on]:[--count-ink:currentColor]",
             sized.item,
-            fill && "flex-1",
+            presets &&
+              "px-2 text-muted-foreground data-[state=on]:border-brand data-[state=on]:bg-row-hover data-[state=on]:text-foreground pointer-coarse:min-w-11",
+            fill && !scrollable && "flex-1",
+            fill && scrollable && "min-w-11 px-0.5",
+            // Split the spare space after the words fit. "Through nginx" needs
+            // more of a narrow track than "DNS" does.
+            fill === "auto" && !scrollable && "max-sm:flex-none max-sm:grow max-sm:px-px",
             option.mono && "font-mono",
           )}
         >

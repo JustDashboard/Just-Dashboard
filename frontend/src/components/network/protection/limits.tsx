@@ -9,7 +9,6 @@ import { Pencil, ShieldCheck, Trash } from "@/components/icons"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Sparkline } from "@/components/sparkline"
 import { Field, FieldRow, OptionRow } from "@/components/form"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
@@ -138,10 +137,7 @@ export function LimitList({
             }
             trailing={
               <span className="flex items-center gap-4">
-                <RefusedTrend
-                  name={limit.name}
-                  points={pressure?.limits.find((l) => l.id === limit.id)?.refused}
-                />
+                <RefusalPeak points={pressure?.limits.find((l) => l.id === limit.id)?.refused} />
                 <span
                   className="numeric hidden w-24 text-right leading-tight sm:grid"
                   title={totalWord(limit.total, calendarDate)}
@@ -183,20 +179,18 @@ export function LimitList({
   )
 }
 
-/**
- * The last day's refusals, recorded per minute: whether the limit is biting
- * now or only did once. Drawn only from two points up, and only for an
- * administrator, who can read the recorded history.
- */
-function RefusedTrend({ name, points }: { name: string; points?: { value: number }[] }) {
+/** The highest recorded minute in the last day, beside the cumulative count. */
+function RefusalPeak({ points }: { points?: { value: number }[] }) {
   if (!points || points.length < 2) return null
+  const peak = points.reduce((high, point) => Math.max(high, point.value), 0)
   return (
-    <Sparkline
-      values={points.map((p) => p.value)}
-      color="var(--chart-3)"
-      className="hidden sm:inline-block"
-      label={`${name}: refusals per minute over the last day`}
-    />
+    <span
+      className="numeric hidden min-w-16 text-right leading-tight whitespace-nowrap sm:grid"
+      title="Most refusals in one minute over the last 24 hours"
+    >
+      <span className="text-body font-medium">{compactCount(peak)}/min</span>
+      <span className="font-mono text-micro text-muted-foreground">24h peak</span>
+    </span>
   )
 }
 

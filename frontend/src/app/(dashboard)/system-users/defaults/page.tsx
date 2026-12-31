@@ -1,9 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { useState } from "react"
 import { Fact } from "@/components/fact-line"
-import { ArrowRight, FileText, FolderOpen, SettingsSliders, Trash } from "@/components/icons"
+import { FileText, FolderOpen, SettingsSliders, Trash } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
 import { useConfirm } from "@/components/confirm-dialog"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { Segments } from "@/components/segments"
@@ -24,13 +24,7 @@ import {
 import { ShellGlyph } from "@/components/system-users/marks"
 import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
@@ -82,7 +76,7 @@ function Defaults() {
   )
   const waiting = !data && loading
   return (
-    <Page rise>
+    <Page rise className="@container/defaults">
       {/* A sub-page the rail does not name keeps its way back, as Groups
           does. The identity line is the page's, full width as every
           settings page's is; only the form is centred under it. */}
@@ -136,7 +130,7 @@ function Defaults() {
             )
           }
         />
-        <div className="settings-column space-y-6 pb-20">
+        <div className="settings-column space-y-6 pb-(--form-foot) @max-3xs/defaults:[&_[data-slot=explain]]:mx-0">
           {error && !data && <ReadFailed error={error} onRetry={refresh} />}
           {(data || waiting) && (
             <DefaultsForm
@@ -156,9 +150,9 @@ function Defaults() {
 /** A file a section writes, as a mono fact with a mark before it. */
 function FileFact({ path }: { path: string }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
       <FileText aria-hidden className="size-3.5 shrink-0" />
-      <span className="truncate font-mono">{path}</span>
+      <span className="font-mono wrap-anywhere">{path}</span>
     </span>
   )
 }
@@ -256,25 +250,27 @@ function DefaultsForm({
         status={settingStatus({ dirty: accounts > 0 })}
       >
         <FieldRow>
-          <Field label="Shell" htmlFor="defaults-shell">
+          <Field
+            label="Shell"
+            htmlFor="defaults-shell"
+            className="@max-3xs/defaults:compact-toolbar"
+          >
             <Select
               value={draft.shell}
               onValueChange={(shell) => set({ shell })}
               disabled={waiting}
+              id="defaults-shell"
+              aria-label="Shell"
+              className="w-full font-mono @max-3xs/defaults:h-auto! @max-3xs/defaults:min-h-11"
             >
-              <SelectTrigger id="defaults-shell" aria-label="Shell" className="w-full font-mono">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {shells.map((option) => (
-                  <SelectItem key={option} value={option} className="font-mono">
-                    <span className="inline-flex items-center gap-1.5">
-                      <ShellGlyph shell={option} />
-                      {option}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {shells.map((option) => (
+                <SelectItem key={option} value={option} className="font-mono">
+                  <span className="inline-flex items-center gap-1.5 @max-3xs/defaults:wrap-anywhere @max-3xs/defaults:whitespace-normal">
+                    <ShellGlyph shell={option} />
+                    {option}
+                  </span>
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Field
@@ -310,14 +306,10 @@ function DefaultsForm({
                   : "Nothing"}
             </p>
           </div>
-          <Link
-            href="/files?path=%2Fetc%2Fskel"
-            className="inline-flex shrink-0 items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
-          >
+          <TextLink face="onward" href="/files?path=%2Fetc%2Fskel" className="shrink-0">
             <FolderOpen className="size-3" />
             <span className="font-mono">/etc/skel</span>
-            <ArrowRight className="size-3" />
-          </Link>
+          </TextLink>
         </div>
       </SettingSection>
 
@@ -409,6 +401,7 @@ function DefaultsForm({
             >
               <Segments
                 label="Kinds of character a password has to use"
+                scrollable
                 value={draft.minClasses}
                 onChange={(minClasses) => set({ minClasses })}
                 disabled={waiting}

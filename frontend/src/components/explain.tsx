@@ -5,7 +5,8 @@ import { Popover as PopoverPrimitive } from "radix-ui"
 
 import { Information, Question } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { usePortalContainer } from "@/lib/portal-container"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
+import { popoverSurfaceClasses } from "@/components/ui/menu-styles"
 import { keepMovedFocus } from "@/components/ui/popover"
 
 /**
@@ -31,8 +32,8 @@ import { keepMovedFocus } from "@/components/ui/popover"
  * put it. Pinned, it is a `dialog` named by `label`: the focus moves into it
  * and back to the mark when it closes. One is open at a time, as tooltips are.
  *
- * The press box is 24px, and 44px under a coarse pointer, without the glyph or
- * its row growing.
+ * The icon's press box is 24px, and 44px under a coarse pointer. Inline
+ * marks keep the size of the glyph in the layout.
  */
 
 /** A titled definition, passed as a glossary keeps it. Drawn as a card. */
@@ -59,6 +60,8 @@ export type ExplainProps =
       /** An ⓘ after a label or a fact; the default. */
       face?: "icon"
       label: string
+      /** Beside another control, reserve the full 44px touch target in the layout. */
+      layout?: "inline" | "control"
       /** `question` for a term in a header that has no sentence to hold it. */
       glyph?: "info" | "question"
       /** The explanation, when it is not an `entry`. */
@@ -92,8 +95,13 @@ type Opened = "hover" | "focus" | "press"
 const OPEN_MS = 80
 const CLOSE_MS = 150
 
-/** The one open now: opening another closes it. */
-let current: { key: string; close: () => void } | null = null
+/** A deliberate press holds its place across incidental pointer movement. */
+let current: { key: string; pinned: boolean; close: () => void } | null = null
+
+// Radix returns focus after the exit animation. By then the pointer may
+// already be reading another explanation. Both marks need to recognise
+// that single focus event so it neither reopens one tip nor closes the other.
+const returningFocus = new WeakSet<HTMLElement>()
 
 export function Explain(props: ExplainProps) {
   const { label, entry, side = "top", align = "center", className, contentClassName } = props
@@ -112,13 +120,17 @@ export function Explain(props: ExplainProps) {
 
   const close = React.useCallback(() => {
     clearTimeout(timer.current)
+    if (current?.key === key) current = null
     setOpened(null)
-  }, [])
+  }, [key])
   const open = React.useCallback(
     (next: Opened) => {
       clearTimeout(timer.current)
+      // Scrolling to a keyboard target can move another mark under a resting
+      // mouse. Check when its hover timer fires, even if the press came later.
+      if (next === "hover" && current?.pinned) return
       if (current && current.key !== key) current.close()
-      current = { key, close }
+      current = { key, pinned: next === "press", close }
       how.current = next
       setOpened(next)
     },
@@ -170,7 +182,7 @@ export function Explain(props: ExplainProps) {
       pointer.current = event.pointerType
     },
     onFocus: (event: React.FocusEvent<HTMLElement>) => {
-      if (opened) return
+      if (opened || returningFocus.has(event.currentTarget)) return
       // A wrapped control has its focus handed back when its own list closes,
       // which is not the reader asking, so only a visible focus opens it.
       const keyboard =
@@ -203,6 +215,21 @@ export function Explain(props: ExplainProps) {
   const asTip = opened === "hover" || opened === "focus"
   const describedBy = asTip ? bodyId : undefined
 
+  // A press can pin an already open tooltip without mounting a new focus scope.
+  // Once Radix measures the available height, long text needs focus for Page
+  // Down and End. Leave a short dialog or a focused control where it is.
+  const pinnedText = opened === "press" && !entry && face !== "wrap"
+  const focusOverflow = React.useCallback((body: HTMLDivElement | null) => {
+    if (!body) return
+    const observer = new ResizeObserver(() => {
+      const active = document.activeElement
+      if (active !== mark.current && active !== body.parentElement) return
+      if (body.scrollHeight > body.clientHeight) body.focus({ preventScroll: true })
+    })
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <PopoverPrimitive.Root
       open={opened !== null}
@@ -230,12 +257,15 @@ export function Explain(props: ExplainProps) {
           {...events}
           className={cn(
             "shrink-0 rounded-sm focus-ring transition-colors",
-            face === "icon"
-              ? // The box grows round the glyph and the margin gives the
-                // growth back, so the press box is 24 (44 for a finger) and
-                // the row it sits in keeps its height.
-                "-m-1.25 inline-flex p-1.25 align-middle text-faint hover:text-foreground data-[state=open]:text-foreground pointer-coarse:-m-3.75 pointer-coarse:p-3.75"
-              : "relative cursor-help underline decoration-dotted underline-offset-4 after:absolute after:inset-x-0 after:top-1/2 after:h-6 after:-translate-y-1/2 hover:text-foreground pointer-coarse:after:h-11",
+            props.face === "term"
+              ? "relative cursor-help underline decoration-dotted underline-offset-4 after:absolute after:inset-x-0 after:top-1/2 after:h-[24px] after:-translate-y-1/2 hover:text-foreground pointer-coarse:after:h-[44px]"
+              : cn(
+                  // With negative margins the next line of text can cover the
+                  // outer part of the button. Keep its 24px/44px box when text
+                  // grows so it doesn't cover the next field or action.
+                  "relative -m-1.25 inline-flex p-1.25 align-middle text-faint [--spacing:4px] hover:text-foreground data-[state=open]:text-foreground pointer-coarse:p-3.75",
+                  props.layout === "control" ? "pointer-coarse:m-0" : "pointer-coarse:-m-3.75",
+                ),
             className,
           )}
         >
@@ -260,7 +290,7 @@ export function Explain(props: ExplainProps) {
           side={side}
           align={align}
           sideOffset={entry ? 4 : 2}
-          collisionPadding={8}
+          collisionPadding={useCollisionPadding()}
           // Hover and focus leave the focus where the reader put it. A press
           // hands it to the dialog, and Radix hands it back to the mark; a
           // wrapped control keeps it, since the press was its own.
@@ -268,8 +298,18 @@ export function Explain(props: ExplainProps) {
             if (how.current !== "press" || face === "wrap") event.preventDefault()
           }}
           onCloseAutoFocus={(event) => {
-            if (how.current !== "press" || face === "wrap") event.preventDefault()
-            else keepMovedFocus(event)
+            if (how.current !== "press" || face === "wrap") return event.preventDefault()
+            keepMovedFocus(event)
+            const trigger = mark.current
+            if (event.defaultPrevented || !trigger) return
+            returningFocus.add(trigger)
+            queueMicrotask(() => returningFocus.delete(trigger))
+          }}
+          onFocusOutside={(event) => {
+            if (opened !== "hover") return
+            if (event.target instanceof HTMLElement && returningFocus.has(event.target)) {
+              event.preventDefault()
+            }
           }}
           onInteractOutside={(event) => {
             // A press on the mark is the mark's toggle, not a press outside.
@@ -285,12 +325,19 @@ export function Explain(props: ExplainProps) {
             // eslint-disable-next-line design-system/tokens -- the frame is focused only to hold focus (tabIndex -1); its controls draw their own ring
             "z-overlay origin-(--radix-popover-content-transform-origin) text-xs leading-relaxed outline-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none!",
             entry
-              ? "w-80 max-w-(--radix-popover-content-available-width) rounded-md border bg-popover p-4 text-popover-foreground shadow-md"
-              : "w-fit max-w-[min(20rem,var(--radix-popover-content-available-width))] rounded-md bg-foreground px-3 py-1.5 text-balance text-background",
+              ? [popoverSurfaceClasses, "w-80 wrap-anywhere"]
+              : "flex max-h-(--radix-popover-content-available-height) w-fit max-w-[min(20rem,var(--radix-popover-content-available-width))] flex-col rounded-md bg-foreground px-3 py-1.5 text-balance text-background",
             contentClassName,
           )}
         >
-          <div id={bodyId}>
+          {/* The frame includes its padding in the height limit. Scroll only
+              the words so the arrow can still reach beyond that frame. */}
+          <div
+            id={bodyId}
+            ref={pinnedText ? focusOverflow : undefined}
+            tabIndex={pinnedText ? -1 : undefined}
+            className={entry ? undefined : "min-h-0 overflow-y-auto wrap-anywhere focus-ring"}
+          >
             {entry ? (
               <>
                 {entry.title && <p className="mb-1 text-body font-medium">{entry.title}</p>}

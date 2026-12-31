@@ -475,13 +475,6 @@ export function configureRefusal(code: string | undefined): string | undefined {
   return undefined
 }
 
-/** The verb of the one button: a failed pass is retried, anything else is repaired. */
-export function configureVerb(status: SmartStackStatus): { label: string; progressive: string } {
-  return status === "failed"
-    ? { label: "Retry", progressive: "Retrying…" }
-    : { label: "Repair", progressive: "Starting…" }
-}
-
 /** Whether a pass can be asked for now: not before a release is live, not during one. */
 export function canConfigure(state: Pick<SmartStackState, "status">): boolean {
   return state.status !== "waiting" && state.status !== "configuring"

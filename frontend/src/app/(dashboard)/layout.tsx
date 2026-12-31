@@ -17,7 +17,7 @@ import { CommandPaletteProvider, useCommandPalette } from "@/components/shell/co
 import { MagnifyingGlass } from "@/components/icons"
 import { Sweep } from "@/components/loading"
 import { NavScopeProvider } from "@/components/shell/nav-scope"
-import { SavedFolderColours } from "@/components/files/folder-colour"
+import { SavedFolderColours } from "@/components/files/file-places"
 import { WorkspaceCommandsProvider } from "@/components/workspace/commands"
 import { NetworkChangeConfirmation } from "@/components/network/change-confirmation"
 import { HeldSessionsHost, HeldSessionsProvider } from "@/components/remote-desktop/held-sessions"
@@ -102,7 +102,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   // route. Recreate mounted editors before the new account can reuse their buffers.
   return (
     <WorkspaceCommandsProvider key={status.user?.id}>
-      <CommandPaletteProvider>
+      <SidebarProvider
+        desktopCollapsible={false}
+        style={{ "--sidebar-width": "15.5rem" } as React.CSSProperties}
+        className="bg-ground"
+      >
         {/* One poll of the dashboard's own version for the whole shell: the
           sidebar notice and the Updates page are on screen together, and the
           provider is also what keeps the poll alive across the moment the
@@ -116,11 +120,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             {/* Remote Desktop's sessions outlive the page that shows them, so
               a look at another page does not hang up on the computer. */}
             <HeldSessionsProvider>
-              <SidebarProvider
-                desktopCollapsible={false}
-                style={{ "--sidebar-width": "15.5rem" } as React.CSSProperties}
-                className="bg-ground"
-              >
+              <CommandPaletteProvider>
                 <SkipToContent />
                 {/* Owns the metrics socket for the whole shell, so the Overview and
               Metrics charts keep filling while you are on another page. Renders
@@ -146,16 +146,28 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               as the rail's head is the desk's, and a screen reader asked for
               the main content used to be handed the product's name first.
 
-              Its three controls are the only navigation a phone has, so each
-              is a finger's 44px box in a 48px strip; the strip's own padding
-              is cut to keep the glyphs where a 32px control put them. */}
-                  <header className="flex h-12 shrink-0 items-center gap-0.5 border-b bg-ground px-1 xl:hidden">
-                    <SidebarTrigger className="size-11 text-muted-foreground" />
-                    {hub ? <ServerSwitcher hub={hub} strip /> : <Logo />}
-                    {/* A phone has no ⌘K and the rail's search field is inside
-                      a closed sheet, so search had no way in at all here. */}
-                    <div className="ml-auto flex items-center">
-                      <MobileSearch />
+              Each control has a finger's 44px box in a 48px strip. The
+              status bar takes its own space above it, inside the shell's
+              height, so a full-height workspace still fits below. Keep the
+              same control size after rotation, when the strip can be wide
+              enough to leave its compact layout even at double text. */}
+                  <header className="@container/app-strip shrink-0 bg-ground pt-safe xl:hidden">
+                    <div className="flex h-12 items-center gap-0.5 border-b px-1 @max-2xs/app-strip:compact-toolbar pointer-coarse:[@media(height<30rem)]:compact-toolbar">
+                      <SidebarTrigger
+                        aria-haspopup="dialog"
+                        className="size-11 text-muted-foreground"
+                      />
+                      {hub ? (
+                        <ServerSwitcher hub={hub} strip />
+                      ) : (
+                        <Logo className="h-full @max-2xs/app-strip:[&>.numeric]:sr-only" />
+                      )}
+                      {/* A phone has no ⌘K and the rail's search field is inside
+                        a closed sheet, so search had no way in at all here. */}
+                      <div className="ml-auto flex items-center">
+                        <div data-slot="session-actions" className="flex items-center" />
+                        <MobileSearch />
+                      </div>
                     </div>
                   </header>
                   <SidebarInset id={CONTENT_ID} className="min-h-0 overflow-hidden">
@@ -181,11 +193,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                     </div>
                   </SidebarInset>
                 </div>
-              </SidebarProvider>
+              </CommandPaletteProvider>
             </HeldSessionsProvider>
           </NavScopeProvider>
         </SelfUpdateProvider>
-      </CommandPaletteProvider>
+      </SidebarProvider>
     </WorkspaceCommandsProvider>
   )
 }
@@ -197,8 +209,9 @@ function MobileSearch() {
       variant="ghost"
       size="icon"
       label="Search"
+      aria-haspopup="dialog"
       className="size-11 text-muted-foreground [&_svg:not([class*='size-'])]:size-4"
-      onClick={palette.open}
+      onClick={(event) => palette.open(event.currentTarget)}
     >
       <MagnifyingGlass className="size-4" />
     </IconAction>

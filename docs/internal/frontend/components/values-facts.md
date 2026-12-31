@@ -16,9 +16,8 @@ now drawn through `FactLine`).
 | figures that need their names, inline | `FormFacts` of `FormFact`s | Entries 1,204   Pending 3 |
 | a record read down a column | `DetailList` of `Detail`s | Image   docker.io/n8n:1.98 |
 
-There are two shapes only: inline and stacked (PRM-28). A figure under a caption (`Metric`) was a
-tile without its border, so it now reads inline. `StatTile` is the readings family's
-([`readings.md`](readings.md)).
+There are two shapes only, inline and stacked (PRM-28). The figures once drawn under captions
+(`Metric`) now read inline. For a current value or a chart over time, see [Readings](readings.md).
 
 ## FactLine and Fact
 
@@ -50,9 +49,12 @@ credentials saved ·", PGP-01).
 
 - `FactLine({ nowrap?, className, children })`: `nowrap` keeps a single-line row on one line, with
   its facts truncating rather than wrapping (a device's line, a row's second line).
-- `Fact({ product?, mono?, title?, dotted?, className, children })`: `product` draws that
+- `Fact({ product?, mono?, title?, dotted?, priority?, className, children })`: `product` draws that
   product's glyph before the words, `mono` sets a literal from the host (a path, an address) in
   mono, and `dotted` keeps the dot on a fact that may be written first and drawn later.
+  In a project-style `IdentityHeader` below 16rem wide, `priority` keeps one fact on its own
+  line and hides the secondary facts. Use it for a listening address or an access restriction.
+  Wider headers and ordinary fact lines keep their usual order.
 - `facts(list)` turns data into `Fact`s, leaving out the empty entries:
   `<FactLine>{facts([count && \`${count} sites\`, tls])}</FactLine>`.
 
@@ -76,8 +78,10 @@ the line. A row that must hold one line passes `nowrap`.
 </DetailList>
 ```
 
-- `DetailList({ ruled?, labelWidth?, size? })`:
+- `DetailList({ ruled?, labelWidth?, size?, stackOnNarrow? })`:
   - `ruled` puts a hairline between rows, for a list read as a record.
+  - `stackOnNarrow` puts each label above its value below 16rem of list width. Use it for
+    long addresses, grants and network readings whose values must stay readable.
   - `labelWidth` is `"auto"` (as wide as the longest label; the default) or `"fixed"` (8rem, so
     two lists one over the other line up).
   - `size` is `"xs"` (the default, in a card or a pane) or `"body"` (a list that is the page's

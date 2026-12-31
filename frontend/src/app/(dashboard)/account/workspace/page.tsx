@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { Fact } from "@/components/fact-line"
-import { GridSquare } from "@/components/icons"
+import { GridSquare, SettingsSliders } from "@/components/icons"
 import { PURPOSES, purposeShown } from "@/lib/sidebar-sections"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
@@ -104,7 +104,10 @@ function Workspace() {
           // The question again, on its own screen, for somebody whose use
           // of the server changed rather than one section of it.
           <Button variant="outline" size="sm" asChild>
-            <Link href="/welcome">Ask me again</Link>
+            <Link href="/welcome">
+              <SettingsSliders aria-hidden />
+              Ask me again
+            </Link>
           </Button>
         }
       />

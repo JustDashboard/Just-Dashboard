@@ -90,10 +90,12 @@ export function PasskeysSection({ keys }: { keys: ReturnType<typeof usePasskeys>
           </span>
         </span>
       }
-      // The section's one verb, on its title line; where a passkey cannot be
-      // made, the reason stands in the section instead.
+      // At an address where a passkey cannot be made, keep the reason
+      // where its action would be, even for an account with a long list.
       actions={
-        (!place || place.usable) && (
+        place && !place.usable ? (
+          <span className="max-w-xs text-hint text-muted-foreground">{place.reason}</span>
+        ) : (
           <Button size="sm" variant="outline" disabled={!place} onClick={() => setAdding(true)}>
             <Plus className="size-3.5" />
             Add a passkey
@@ -122,7 +124,6 @@ export function PasskeysSection({ keys }: { keys: ReturnType<typeof usePasskeys>
           ))}
         </RowList>
       )}
-      {place && !place.usable && <FormNote>{place.reason}</FormNote>}
       {/* Mounted only while open, so each opening starts from a clean form. */}
       {adding && (
         <AddPasskey

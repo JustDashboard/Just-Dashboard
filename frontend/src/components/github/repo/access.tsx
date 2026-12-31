@@ -12,13 +12,7 @@ import { EmptyNote, ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import {
   COLLABORATOR_ROLES as ROLES,
@@ -412,17 +406,18 @@ function PersonRow({
       trailing={
         <>
           {offered && !roleReason && !personal && role ? (
-            <Select value={role} onValueChange={(next) => onRole(next as GitHubCollaboratorRole)}>
-              <SelectTrigger aria-label={`Role of ${person.login}`} size="sm" className="w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLES.map((r) => (
-                  <SelectItem key={r.value} value={r.value}>
-                    {r.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={role}
+              onValueChange={(next) => onRole(next as GitHubCollaboratorRole)}
+              aria-label={`Role of ${person.login}`}
+              size="sm"
+              className="w-28"
+            >
+              {ROLES.map((r) => (
+                <SelectItem key={r.value} value={r.value}>
+                  {r.label}
+                </SelectItem>
+              ))}
             </Select>
           ) : (
             // The select's own height, so a row with the word stands as tall as
@@ -561,17 +556,17 @@ function InviteDialog({
         </Field>
         {!personal && (
           <Field label="Role" htmlFor="invite-role">
-            <Select value={role} onValueChange={(next) => setRole(next as GitHubCollaboratorRole)}>
-              <SelectTrigger id="invite-role" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLES.map((r) => (
-                  <SelectItem key={r.value} value={r.value}>
-                    {r.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={role}
+              onValueChange={(next) => setRole(next as GitHubCollaboratorRole)}
+              id="invite-role"
+              className="w-full"
+            >
+              {ROLES.map((r) => (
+                <SelectItem key={r.value} value={r.value}>
+                  {r.label}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         )}

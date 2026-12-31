@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback, useRef } from "react"
-import { clampWidth, dropTarget, moveColumn, resolveColumns, setColumnWidth } from "./layout"
+import { clampWidth, moveColumn, setColumnWidth } from "./layout"
+import { dropIndex } from "./window"
 import type { AfterRender, GridLiveRef } from "./live"
 import { HEADER_ROW, selectCell, toggleAllRows } from "./selection"
 import type { GridColumn } from "./types"
@@ -57,7 +58,7 @@ export function useHeaderGestures({
         let width = base
         track(
           (move) => {
-            width = clampWidth(base + move.clientX - from)
+            width = clampWidth(base + move.clientX - from, state.touch)
             setDraft({ key, width })
           },
           () => {
@@ -87,10 +88,8 @@ export function useHeaderGestures({
           // Over the pinned columns the pointer is in their own coordinates;
           // past them it is in the scrolled ones.
           const content = x < lead ? x - now.gutter : x - now.gutter + root.scrollLeft
-          const resolved = resolveColumns(now.columns, now.layout)
-          const before = dropTarget(resolved, content)
-          const at =
-            before === null ? resolved.length : resolved.findIndex((e) => e.column.key === before)
+          const at = dropIndex(now.offsets, content)
+          const before = now.ordered[at]?.column.key ?? null
           const edge = now.gutter + now.offsets[at]
           setMoving({
             key,

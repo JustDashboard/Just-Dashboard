@@ -38,7 +38,6 @@ import { HeadReading } from "@/components/metrics/chart-reading"
 import { ScaledPair } from "@/components/metrics/hardware-panels"
 import { MomentInspector } from "@/components/metrics/moment-inspector"
 import { RangePicker, windowPhrase } from "@/components/metrics/range-picker"
-import { TileTrend } from "@/components/sparkline"
 import type { Series } from "@/components/metrics/metric-chart"
 import { HUE, LiveBytes, LiveFigure, SeriesKey } from "@/components/live-figure"
 import { useContainerScales, useContainerUsage } from "@/components/docker/container-usage"
@@ -80,9 +79,8 @@ const formatCount = (v: number) => Math.round(v).toLocaleString()
 /**
  * What the selected service is using now, and how it got there, drawn the way
  * the Metrics page draws the host: five reading lines whose figures glide to
- * each frame, each with its line across the window on screen at its end, then
- * the same chart panels at the same heights in the same hues, under the same
- * section heads. The operator asked that the two read as one page; they were
+ * each frame, followed by chart panels at the same heights in the same hues,
+ * under the same section heads. The operator asked for one treatment. They were
  * five `StatTile`s on both until a reading page lost its row of tiles (§15
  * pass 2), and both say the same readings as lines now.
  *
@@ -123,10 +121,9 @@ export function RuntimeUsage({
   /**
    * What stands under the head in place of the five lines: a container's own
    * page says its readings against its limits in words (`ReadingLines`), from
-   * the rows the charts draw, the window they cover, and whether the recorded
-   * ones are still on their way.
+   * the rows the charts draw and whether the recorded ones are still on their way.
    */
-  readings?: (rows: ContainerRow[], over: string, loading: boolean) => React.ReactNode
+  readings?: (rows: ContainerRow[], loading: boolean) => React.ReactNode
   /** Verbs on the head's line before Export: a container's Limits. */
   verbs?: React.ReactNode
 }) {
@@ -214,7 +211,7 @@ export function RuntimeUsage({
         actions={
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
             {picker && <div className="min-w-0 max-sm:w-full">{picker}</div>}
-            <span className="numeric text-hint text-muted-foreground">{span.head}</span>
+            <span className="numeric text-hint text-muted-foreground">{span}</span>
             {/* The range has its own Live stop, so a live feed needs no status
                 word beside it; the status stays for what the range cannot say. */}
             {!(running && feed.live) && (
@@ -265,16 +262,9 @@ export function RuntimeUsage({
         }
       >
         {readings ? (
-          readings(rows, span.over, usage.loading)
+          readings(rows, usage.loading)
         ) : (
-          <Readings
-            containerId={containerId}
-            initial={fallback}
-            off={!running}
-            rows={rows}
-            limit={limit}
-            over={span.over}
-          />
+          <Readings containerId={containerId} initial={fallback} off={!running} rows={rows} />
         )}
       </Section>
 
@@ -420,49 +410,25 @@ function BusyNow({
   )
 }
 
-type Trends = Record<"cpu" | "mem" | "pids" | "net" | "disk", number[]>
-
-/** Each reading's line from the rows the charts draw; a gap is left out, not a drop to zero. */
-function trendsOf(rows: ContainerRow[]): Trends {
-  const out: Trends = { cpu: [], mem: [], pids: [], net: [], disk: [] }
-  for (const row of rows) {
-    if (row.cpu !== null) out.cpu.push(row.cpu)
-    if (row.mem !== null) out.mem.push(row.mem)
-    if (row.pids !== null) out.pids.push(row.pids)
-    if (row.netRx !== null || row.netTx !== null) out.net.push((row.netRx ?? 0) + (row.netTx ?? 0))
-    if (row.blockRead !== null || row.blockWrite !== null) {
-      out.disk.push((row.blockRead ?? 0) + (row.blockWrite ?? 0))
-    }
-  }
-  return out
-}
-
 /**
- * The Metrics page's readings for one container: five lines from the newest
- * frame, each figure gliding to the next in its sentence, which says what it
- * is a share of, with its line across the window on screen at the end. A
- * reading with no line yet keeps a meter there, against its ceiling.
+ * The newest frame supplies all five readings. A meter shows the share
+ * of a known quota for CPU, memory or processes.
  */
 function Readings({
   containerId,
   initial,
   off,
   rows,
-  limit,
-  over,
 }: {
   containerId: string
   initial?: ContainerStats
   /** Not running: whatever frame is held is an earlier visit's, not now. */
   off: boolean
   rows: ContainerRow[]
-  limit: number
-  over: string
 }) {
   const frame = useContainerFrame(containerId)
   const stats = off ? undefined : (frame.stats ?? initial)
   const now = off ? undefined : frame.now
-  const trends = useMemo(() => trendsOf(rows), [rows])
   // Before the socket's first frame (or with no socket), the newest recorded
   // row stands in, marked with its minute, so a line never says it is
   // waiting over a chart that has the figure.
@@ -475,24 +441,10 @@ function Readings({
     return times.length > 0 ? `as of ${minuteAt(new Date(Math.min(...times)))}` : undefined
   }
 
-  const trend = (values: number[], name: string, color: string, max?: number) =>
-    values.length < 2 ? undefined : (
-      <TileTrend values={values} max={max} color={color} label={`${name} over ${over}`} />
-    )
   const liveCpu = stats?.cpuReady ? stats.cpuPercent : undefined
   const cpu = liveCpu ?? newest.cpu?.value
   const quotaShare = cpu !== undefined && stats?.cpuLimit ? cpu / stats.cpuLimit : undefined
-  const cpuTrend = trend(
-    trends.cpu,
-    "CPU",
-    HUE.cpu,
-    stats?.cpuLimit ? stats.cpuLimit * 100 : undefined,
-  )
-  const memTrend = trend(trends.mem, "Memory", HUE.mem, limit > 0 ? limit : undefined)
   const pidsLimit = stats?.pidsLimit ?? 0
-  // A process count sits still for hours, and a line scaled to its own maximum
-  // would not be drawn at all: headroom over the top keeps it a line at its level.
-  const pidsTrend = trend(trends.pids, "Processes", HUE.load, Math.max(...trends.pids, 1) * 1.25)
   const live = now?.netRx != null || now?.netTx != null
   const rx = now?.netRx ?? (live ? null : (newest.netRx?.value ?? null))
   const tx = now?.netTx ?? (live ? null : (newest.netTx?.value ?? null))
@@ -513,11 +465,8 @@ function Readings({
       <ReadingLine
         mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone} />}
         name="CPU"
-        trend={
-          cpuTrend ??
-          (quotaShare !== undefined && (
-            <ReadingLevel value={quotaShare} tone={cpuTone} label="CPU" />
-          ))
+        meter={
+          quotaShare !== undefined && <ReadingLevel value={quotaShare} tone={cpuTone} label="CPU" />
         }
         hint={liveCpu === undefined && cpu !== undefined ? asOf(newest.cpu) : undefined}
       >
@@ -526,7 +475,7 @@ function Readings({
         ) : (
           <>
             <span className="numeric">
-              <LiveFigure value={cpu} decimals={1} unit="%" />
+              <LiveFigure value={quotaShare ?? cpu} decimals={1} unit="%" />
             </span>{" "}
             <span className="text-muted-foreground">
               {stats?.cpuLimit
@@ -541,11 +490,10 @@ function Readings({
       <ReadingLine
         mark={<ReadingMark glyph={Layers} hue={HUE.mem} tone={memTone} />}
         name="Memory"
-        trend={
-          memTrend ??
-          (stats?.memLimited && (
+        meter={
+          stats?.memLimited && (
             <ReadingLevel value={stats.memPercent} tone={memTone} label="Memory" />
-          ))
+          )
         }
         hint={!stats && mem !== undefined ? asOf(newest.mem) : undefined}
       >
@@ -571,11 +519,10 @@ function Readings({
       <ReadingLine
         mark={<ReadingMark glyph={ListOrdered} hue={HUE.load} tone={pidsTone} />}
         name="Processes"
-        trend={
-          pidsTrend ??
-          (pidsShare !== undefined && (
+        meter={
+          pidsShare !== undefined && (
             <ReadingLevel value={pidsShare} tone={pidsTone} label="Processes" />
-          ))
+          )
         }
         hint={!stats && pids !== undefined ? asOf(newest.pids) : undefined}
       >
@@ -599,7 +546,6 @@ function Readings({
       <ReadingLine
         mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
         name="Network"
-        trend={trend(trends.net, "Network", HUE.net)}
         hint={
           tx !== null
             ? `${rate(tx)} out${live ? "" : ` · ${asOf(newest.netRx, newest.netTx)}`}`
@@ -622,7 +568,6 @@ function Readings({
       <ReadingLine
         mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
         name="Disk I/O"
-        trend={trend(trends.disk, "Disk I/O", HUE.disk)}
         // Read as the Network line beside it reads: the one direction is the
         // reading and the other its detail, with the minute it was recorded
         // at before the first live frame.
@@ -699,7 +644,7 @@ function DataMoved({ stats, running }: { stats?: ContainerStats; running: boolea
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
                   <span className="text-body font-medium">{row.name}</span>
                   {row.counted ? (
-                    <span className="numeric flex gap-x-3 text-hint text-muted-foreground">
+                    <span className="numeric flex flex-wrap gap-x-3 text-hint text-muted-foreground">
                       {row.sides.map((side) => (
                         <span key={side.word} className="whitespace-nowrap">
                           <SeriesKey color={side.color} />

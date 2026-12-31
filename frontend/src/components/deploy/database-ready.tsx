@@ -81,6 +81,7 @@ export function DatabaseReady({
       <Field
         label="Connection string"
         htmlFor={id}
+        className="@container/input-actions"
         hint={
           target === "container"
             ? "The app connects over its private network. The saved reference follows replacement containers."

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { RankList, SplitBar, splitWidths } from "./rank-list"
+import { RankList, RankSkeleton, SplitBar, splitWidths } from "./rank-list"
 
 const PARTS = [
   { key: "string", count: 600, color: "var(--chart-1)", label: "String", figure: "600" },
@@ -85,6 +85,13 @@ describe("SplitBar", () => {
 })
 
 describe("RankList", () => {
+  test("loading rows reserve touch height only for a list with actions", () => {
+    const drawRows = (props) =>
+      renderToStaticMarkup(createElement(RankSkeleton, { rows: 3, ...props }))
+    expect(drawRows({}).match(/pointer-coarse:h-11/g)).toHaveLength(3)
+    expect(drawRows({ pressable: false })).not.toContain("pointer-coarse:h-11")
+  })
+
   test("only the actual press remembers a place in a workspace", () => {
     const row = { label: "caddy", value: "4%" }
     const html = renderToStaticMarkup(

@@ -110,8 +110,8 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
         </div>
       )}
       {device.guard && (
-        <p className="flex items-start gap-1.5">
-          <Information aria-hidden className="mt-0.5 size-3 shrink-0" />
+        <p className="wrap-anywhere">
+          <Information aria-hidden className="message-mark" />
           {device.guard}
         </p>
       )}

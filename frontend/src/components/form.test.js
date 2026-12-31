@@ -3,11 +3,11 @@ import { createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { Field, FieldCheck, FieldChecks, useField, useFieldControl } from "./form"
 import { Input } from "./ui/input"
-import { Select, SelectTrigger, SelectValue } from "./ui/select"
+import { Select } from "./ui/select"
 import { Segments } from "./segments"
 
 // What a Field hands its control, read from the markup of a first render. The
-// controls themselves (Input, Textarea, SelectTrigger) read it through
+// controls themselves (Input, Textarea, Select) read it through
 // useFieldControl; a probe stands in for them here so the contract is held
 // whatever a primitive draws around its <input>.
 
@@ -148,16 +148,8 @@ describe("Field group", () => {
 
   test("a foreign key's columns, two selects a pair, are one group too", () => {
     const pair = (n) => [
-      h(
-        Select,
-        { key: `own${n}`, value: "" },
-        h(SelectTrigger, { "aria-label": `Column ${n} of orders` }, h(SelectValue)),
-      ),
-      h(
-        Select,
-        { key: `ref${n}`, value: "" },
-        h(SelectTrigger, { "aria-label": `Column ${n} of customers` }, h(SelectValue)),
-      ),
+      h(Select, { key: `own${n}`, value: "", "aria-label": `Column ${n} of orders` }),
+      h(Select, { key: `ref${n}`, value: "", "aria-label": `Column ${n} of customers` }),
     ]
     const html = renderToStaticMarkup(
       h(Field, { label: "Columns", group: true }, ...pair(1), ...pair(2)),
@@ -181,6 +173,27 @@ describe("Field group", () => {
     const error = html.match(/<p id="([^"]+)" role="alert"/)?.[1]
     expect(groupTag(html)).toContain(`aria-describedby="${error}"`)
     for (const input of tags(html, "input")) expect(input).toContain('aria-invalid="true"')
+  })
+
+  test("a segmented field describes the group once", () => {
+    const html = renderToStaticMarkup(
+      h(
+        Field,
+        { label: "Expires", hint: "From today" },
+        h(Segments, {
+          value: "week",
+          onChange() {},
+          options: [
+            { value: "week", label: "7d" },
+            { value: "month", label: "30d" },
+          ],
+        }),
+      ),
+    )
+    const group = html.match(/<div[^>]*role="radiogroup"[^>]*>/)?.[0] ?? ""
+    const hint = html.match(/<p id="([^"]+)"[^>]*>From today/)?.[1]
+    expect(hint).toBeDefined()
+    expect(group).toContain(`aria-describedby="${hint}"`)
   })
 
   test("a choice in the group still has its own name, and no second description", () => {

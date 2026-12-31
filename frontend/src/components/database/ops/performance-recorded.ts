@@ -8,9 +8,8 @@ import type { MetricEvent } from "@/lib/types"
 
 /**
  * What the Statement history view works out from the server's answer: which
- * orders and columns an engine has, a row's trend as its sparkline draws it,
- * a statement's points as chart rows, and the sentences that say what each
- * figure was made from.
+ * orders and columns an engine has, a statement's points as chart rows,
+ * and the sentences that say what each figure was made from.
  */
 
 const SORTS: { id: DbStatementHistorySort; label: string }[] = [
@@ -39,18 +38,6 @@ export function historySorts(
 
 export function isHistorySort(value: string): value is DbStatementHistorySort {
   return SORTS.some((sort) => sort.id === value)
-}
-
-/**
- * A row's trend as its sparkline draws it: from the first point anything was
- * recorded at, with a point nothing was recorded at drawn as a point nothing
- * ran in. A sparkline answers "did anything happen here"; the statement's own
- * charts are where a gap is drawn as one.
- */
-export function trendValues(trend: readonly (number | null)[] | undefined): number[] {
-  const values = trend ?? []
-  const start = values.findIndex((value) => value !== null)
-  return start < 0 ? [] : values.slice(start).map((value) => value ?? 0)
 }
 
 /** "the last hour", "the last 24 hours", "the last 7 days". */

@@ -1,6 +1,7 @@
 "use client"
 
 import { ArrowRight, FolderClosed, Globe, Servers, Users, type Icon } from "@/components/icons"
+import { useBelow } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type {
@@ -12,12 +13,16 @@ import type {
   UpstreamPool,
   VHost,
 } from "@/lib/types"
-import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
+import { ProductGlyph } from "@/components/product-logo"
 import { StatusDot, type DotTone } from "@/components/status-dot"
+import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { WireMark } from "@/components/wire/wire"
 import { ReadingLine, ReadingLines } from "@/components/reading-line"
-import { ProjectFavicon } from "@/components/project-mark"
+import { RouteGlyph } from "@/components/proxy/site-marks"
+import { backendOf, type Backend } from "@/components/proxy/site-backend"
+import { isLeftover } from "@/components/proxy/site-details"
 import { EndpointText } from "@/components/config/request-path"
 import { expiryTone } from "@/components/proxy/expiry-status"
 import { certificateProduct, certPathProduct } from "@/components/proxy/marks"
@@ -32,6 +37,10 @@ import {
 
 /** The most servers of a pool read at the route's end; the Balancing table holds every one. */
 const SHOWN_MEMBERS = 4
+
+// The port often distinguishes two upstreams on one host. Let it take a new line.
+const ROUTE_ADDRESS =
+  "block truncate font-mono @max-3xs/readings:wrap-anywhere @max-3xs/readings:whitespace-normal @max-3xs/readings:[&>.numeric]:inline-block"
 
 /**
  * The way a request reaches the site, read in order down a run of lines: who
@@ -48,6 +57,7 @@ const SHOWN_MEMBERS = 4
  */
 export function SiteRoute({
   vhost,
+  backend,
   spec,
   engine,
   summary,
@@ -58,6 +68,7 @@ export function SiteRoute({
   stopped,
 }: {
   vhost: VHost
+  backend: Backend
   spec?: SiteSpec
   engine: { product: string; name: string }
   /** The site's last hour of requests, where it keeps a record of them. */
@@ -70,10 +81,15 @@ export function SiteRoute({
   /** The engine serving it is not running. */
   stopped?: boolean
 }) {
-  const targets = siteTargets(vhost, spec, pools, listeners)
+  const features = siteFeatures(vhost, spec)
+  // HTTPS-only and HSTS come first. A clipped hint loses the tail of the
+  // list, so the rest get a real press outside the hint's fixed height.
+  const limit = useBelow("xl") ? 2 : 6
+  const more = features.slice(limit)
+  const targets = siteTargets(vhost, spec, pools, listeners, backend)
   return (
     <section aria-label="How a request reaches the site" data-slot="site-route">
-      <ReadingLines className="xl:grid-cols-1">
+      <ReadingLines reflow className="xl:grid-cols-1">
         <ReadingLine
           mark={<VisitorsMark product={visitorShares(summary, 1)[0]?.product} />}
           name="Visitors"
@@ -101,7 +117,35 @@ export function SiteRoute({
             />
           }
           name="Proxy"
-          hint={<Features vhost={vhost} spec={spec} />}
+          hint={
+            features.length > 0 ? (
+              <Features words={features.slice(0, limit)} />
+            ) : (
+              "nothing switched on"
+            )
+          }
+          action={
+            more.length > 0 && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    aria-label={`+${more.length} more proxy features`}
+                  >
+                    +{more.length}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="end"
+                  aria-label="More proxy features"
+                  className="w-56 text-body"
+                >
+                  <Features words={more} />
+                </PopoverContent>
+              </Popover>
+            )
+          }
         >
           {engine.name} <Ports listen={vhost.listen} />
         </ReadingLine>
@@ -176,7 +220,7 @@ function VisitorsHint({ summary, recorded }: { summary?: RequestSummary; recorde
 function Names({ names }: { names: string[] }) {
   if (names.length === 0) return <span className="text-muted-foreground">Any host</span>
   return (
-    <span className="block truncate font-mono" title={names.join(", ")}>
+    <span className={ROUTE_ADDRESS} title={names.join(", ")}>
       {names[0]}
       {names.length > 1 && <span className="text-muted-foreground"> +{names.length - 1}</span>}
     </span>
@@ -215,13 +259,9 @@ function Ports({ listen }: { listen: string[] }) {
 }
 
 /** What the site's file switches on, each word in the hue of its kind. */
-function Features({ vhost, spec }: { vhost: VHost; spec?: SiteSpec }) {
-  const words = siteFeatures(vhost, spec)
-  if (words.length === 0) return <span>nothing switched on</span>
+function Features({ words }: { words: ReturnType<typeof siteFeatures> }) {
   return (
-    // Spaced rather than dotted: a run of words that wraps would start its
-    // second line on a separator.
-    <span className="inline-flex gap-x-2">
+    <span className="inline-flex flex-wrap gap-x-2 gap-y-1">
       {words.map((word) => (
         <span key={word.label} className="whitespace-nowrap" style={{ color: word.hue }}>
           {word.label}
@@ -245,12 +285,7 @@ function Mark({
 }) {
   const tile = (
     <WireMark tone="logo" size="md">
-      <ProjectFavicon
-        projectId={projectId}
-        fallback={
-          hasProductLogo(product) ? <ProductGlyph id={product} /> : <Fallback aria-hidden />
-        }
-      />
+      <RouteGlyph product={product} projectId={projectId} fallback={<Fallback aria-hidden />} />
     </WireMark>
   )
   if (!tone) return tile
@@ -287,6 +322,7 @@ function siteTargets(
   spec: SiteSpec | undefined,
   pools: UpstreamPool[],
   listeners: Listener[] | undefined,
+  backend: Backend,
 ): Target[] {
   if (spec?.kind === "static") {
     return [
@@ -294,7 +330,7 @@ function siteTargets(
         key: "root",
         glyph: FolderClosed,
         eyebrow: "Directory",
-        title: <span className="block truncate font-mono">{spec.root || "—"}</span>,
+        title: <span className={ROUTE_ADDRESS}>{spec.root || "—"}</span>,
         hint: spec.spa ? "static files · single-page app" : "static files",
       },
     ]
@@ -306,7 +342,7 @@ function siteTargets(
         key: "redirect",
         glyph: ArrowRight,
         eyebrow: "Redirects to",
-        title: <EndpointText url={spec.redirectTo ?? ""} className="block" />,
+        title: <EndpointText url={spec.redirectTo ?? ""} className={ROUTE_ADDRESS} />,
         hint: `${code} · ${code === 301 || code === 308 ? "permanent" : "temporary"}`,
       },
     ]
@@ -318,16 +354,24 @@ function siteTargets(
         product: "php",
         glyph: Servers,
         eyebrow: "PHP-FPM",
-        title: <span className="block truncate font-mono">{spec.phpSocket || "—"}</span>,
+        title: <span className={ROUTE_ADDRESS}>{spec.phpSocket || "—"}</span>,
         hint: spec.root,
       },
     ]
   }
 
+  const active = vhost.enabled && !vhost.broken && !isLeftover(vhost)
   const members = pools.flatMap((pool) => pool.members)
   if (members.length > 0) {
     const named = pools.find((pool) => pool.name)?.name
-    return members.map((member) => memberTarget(member, named, vhost, listeners))
+    return members.map((member) =>
+      memberTarget(
+        member,
+        named,
+        active ? backendOf(member.address, listeners ?? [], member.owner) : undefined,
+        members.length === 1 ? backend.projectId : undefined,
+      ),
+    )
   }
 
   const upstreams = spec?.upstream ? [spec.upstream] : vhost.upstreams
@@ -343,16 +387,21 @@ function siteTargets(
   }
   return upstreams.map((upstream) => {
     const owner = upstreamOwner(upstream, vhost.name, listeners)
+    const mark = !active
+      ? undefined
+      : upstreams.length === 1 && backend.kind === "app" && upstream === vhost.upstreams[0]
+        ? backend
+        : backendOf(upstream, listeners ?? [])
     const unheard = !owner && upstreamUnheard(upstream, listeners)
     const port = upstream.match(/:(\d+)/)?.[1]
     return {
       key: upstream,
-      product: owner?.product,
-      projectId: owner?.projectId,
+      product: mark?.product,
+      projectId: mark?.projectId,
       glyph: Servers,
       tone: unheard ? "danger" : owner ? "running" : undefined,
       eyebrow: "Upstream",
-      title: <EndpointText url={upstream} className="block" />,
+      title: <EndpointText url={upstream} className={ROUTE_ADDRESS} />,
       hint: unheard ? (
         <span className="text-destructive">nothing listens on :{port}</span>
       ) : owner ? (
@@ -368,22 +417,21 @@ function siteTargets(
 function memberTarget(
   member: PoolMember,
   pool: string | undefined,
-  vhost: VHost,
-  listeners: Listener[] | undefined,
+  owner: Pick<Backend, "product" | "projectId"> | undefined,
+  projectId?: number,
 ): Target {
-  const owner = upstreamOwner(member.address, vhost.name, listeners)
   const check = memberCheck(member)
   const failures = failuresText(member)
   return {
     key: member.address,
     product: owner?.product,
-    projectId: owner?.projectId,
+    projectId: owner?.projectId ?? projectId,
     glyph: Servers,
     tone: check.tone,
     eyebrow: pool ? `Pool · ${pool}` : "Upstream",
     title: (
-      <span className="flex min-w-0 items-baseline gap-2">
-        <EndpointText url={member.address} />
+      <span className="flex min-w-0 items-baseline gap-2 @max-3xs/readings:flex-wrap @max-3xs/readings:gap-y-0">
+        <EndpointText url={member.address} className={ROUTE_ADDRESS} />
         <span
           className={cn(
             "shrink-0 text-hint font-normal",

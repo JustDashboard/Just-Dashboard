@@ -3,13 +3,16 @@
 import { ROLE_NAME } from "@/components/account/role"
 import Link from "next/link"
 import { Key } from "@/components/icons"
-import { describeClient, keyProduct, networkOf } from "@/lib/clients"
+import { plural } from "@/lib/format"
+import { describeClient, keyProduct } from "@/lib/clients"
 import type { ApiToken, SessionInfo } from "@/lib/types"
 import { useNow } from "@/hooks/use-now"
-import { ClientMark } from "@/components/client-mark"
+import { ClientMark, NetworkFact } from "@/components/client-mark"
 import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
-import { Section } from "@/components/section"
+import { Disclosure } from "@/components/form"
+import { SectionLink } from "@/components/section-link"
+import { SettingSection } from "@/components/settings/setting-card"
 import { activeNow, usableKeys } from "@/components/account/access"
 import { SessionState, keyHint } from "@/components/account/marks"
 
@@ -17,15 +20,9 @@ import { SessionState, keyHint } from "@/components/account/marks"
 const SHOWN = 4
 
 /**
- * Everything signed in as this account, as two short lists: the sessions as
- * the browsers and programs they are, with where each is from, and the API
- * keys this account holds, with their role and when each was used. Each list
- * is the way to its page, where the rest are. It was a picture of the two
- * wired into the account's face; the face and its second factor are the
- * identity line's already.
- *
- * While the sessions are read both lists wait as rows (pass no `sessions`),
- * so the page has its shape before they land (D11).
+ * Keep the counts and both destinations on the profile, with the four most
+ * recent sessions and usable keys available together on request. The last
+ * reading in a row has the full width on a phone.
  */
 export function SignedIn({
   sessions,
@@ -51,13 +48,29 @@ export function SignedIn({
   )
 
   return (
-    <div className="grid min-w-0 gap-x-8 gap-y-8 lg:grid-cols-2 [&>*]:min-w-0">
-      <div role="region" aria-label="Sessions">
-        <Section
-          title="Sessions"
-          count={sessions?.length}
-          link={{ href: "/account/sessions", label: "All sessions" }}
-        >
+    <SettingSection
+      title="Signed in"
+      actions={
+        <div className="flex flex-wrap items-center gap-4">
+          <SectionLink href="/account/sessions">All sessions</SectionLink>
+          {(loading || keys) && <SectionLink href="/account/keys">All keys</SectionLink>}
+        </div>
+      }
+    >
+      <Disclosure
+        quiet
+        summary={
+          loading ? (
+            "Reading activity…"
+          ) : (
+            <span className="numeric">
+              {plural(ordered.length, "session")}
+              {keys && ` · ${plural(usable.length, "API key")}`}
+            </span>
+          )
+        }
+      >
+        <div role="region" aria-label="Sessions">
           {loading ? (
             <RowsSkeleton rows={3} />
           ) : (
@@ -67,34 +80,36 @@ export function SignedIn({
                   key={session.id}
                   leading={<ClientMark userAgent={session.userAgent} />}
                   title={describeClient(session.userAgent)}
-                  subtitle={
-                    <>
-                      <SessionState session={session} now={now} /> · {networkOf(session.ip).label} ·{" "}
-                      <span className="numeric font-mono">{session.ip}</span>
-                    </>
-                  }
-                />
+                  className="flex-wrap gap-y-1.5 px-0"
+                  subtitle={<SessionState session={session} now={now} />}
+                >
+                  <span className="flex min-w-0 text-hint text-muted-foreground max-sm:basis-full">
+                    <NetworkFact
+                      ip={session.ip}
+                      address={
+                        <span className="min-w-0 font-mono wrap-anywhere text-faint">
+                          {session.ip}
+                        </span>
+                      }
+                    />
+                  </span>
+                </Row>
               ))}
               {ordered.length > SHOWN && (
                 <More href="/account/sessions" words={`${ordered.length - SHOWN} more sessions`} />
               )}
             </RowList>
           )}
-        </Section>
-      </div>
-      {(loading || keys) && (
-        <div role="region" aria-label="API keys">
-          <Section
-            title="API keys"
-            count={keys ? usable.length : undefined}
-            link={{ href: "/account/keys", label: "All keys" }}
-          >
+        </div>
+        {(loading || keys) && (
+          <div role="region" aria-label="API keys" className="border-t border-hairline">
             {loading ? (
               <RowsSkeleton rows={2} />
             ) : usable.length === 0 ? (
               <RowList>
                 <Row
                   href="/account/keys"
+                  className="px-0"
                   leading={<ProductLogo size="sm" fallback={Key} />}
                   title={keys?.length === 0 ? "No API keys" : "No keys in use"}
                   subtitle="A script signs in with one"
@@ -107,18 +122,23 @@ export function SignedIn({
                     key={token.id}
                     leading={<ProductLogo id={keyProduct(token.name)} size="sm" fallback={Key} />}
                     title={<span className="font-mono">{token.name}</span>}
-                    subtitle={`${ROLE_NAME[token.role]} · ${keyHint(token)}`}
-                  />
+                    className="flex-wrap gap-y-1.5 px-0"
+                    subtitle={ROLE_NAME[token.role]}
+                  >
+                    <span className="text-hint text-muted-foreground max-sm:basis-full">
+                      {keyHint(token)}
+                    </span>
+                  </Row>
                 ))}
                 {usable.length > SHOWN && (
                   <More href="/account/keys" words={`${usable.length - SHOWN} more keys`} />
                 )}
               </RowList>
             )}
-          </Section>
-        </div>
-      )}
-    </div>
+          </div>
+        )}
+      </Disclosure>
+    </SettingSection>
   )
 }
 
@@ -127,7 +147,7 @@ function More({ href, words }: { href: string; words: string }) {
     <li className="min-w-0">
       <Link
         href={href}
-        className="block px-5 py-3 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
+        className="block py-3 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
       >
         {words}
       </Link>

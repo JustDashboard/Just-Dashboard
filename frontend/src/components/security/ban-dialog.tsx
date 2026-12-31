@@ -13,13 +13,7 @@ import { BoundaryImpacts, useBoundaryCheck } from "@/components/security/boundar
 import { useSecurity } from "@/components/security/security-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 /** Who makes the ban: CrowdSec, or one of fail2ban's jails by name. */
 export type BanTarget =
@@ -191,17 +185,12 @@ function BanForm({
       >
         {targets.length > 1 && (
           <Field label="Banned by" htmlFor="ban-engine">
-            <Select value={chosen} onValueChange={setChosen}>
-              <SelectTrigger id="ban-engine" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {targets.map((candidate) => (
-                  <SelectItem key={banKey(candidate)} value={banKey(candidate)}>
-                    {banName(candidate)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select value={chosen} onValueChange={setChosen} id="ban-engine" className="w-full">
+              {targets.map((candidate) => (
+                <SelectItem key={banKey(candidate)} value={banKey(candidate)}>
+                  {banName(candidate)}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         )}
@@ -248,17 +237,17 @@ function BanForm({
         {target.engine === "crowdsec" && (
           <>
             <Field label="For how long" htmlFor="ban-duration">
-              <Select value={duration} onValueChange={setDuration}>
-                <SelectTrigger id="ban-duration" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DURATIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={duration}
+                onValueChange={setDuration}
+                id="ban-duration"
+                className="w-full"
+              >
+                {DURATIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <Field

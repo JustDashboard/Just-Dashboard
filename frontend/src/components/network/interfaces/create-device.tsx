@@ -12,13 +12,7 @@ import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { portProblem } from "../tools/tool-input"
 import { tunnelProblems } from "./tunnel-input"
 
@@ -291,18 +285,19 @@ export function CreateDevice({
                   : undefined
               }
             >
-              <Select value={parent} onValueChange={setParent}>
-                <SelectTrigger id="device-parent" className="w-full">
-                  <SelectValue placeholder="Choose a network card" />
-                </SelectTrigger>
-                <SelectContent>
-                  {parents.map((l) => (
-                    <SelectItem key={l.name} value={l.name}>
-                      {l.name}
-                      {l.uplink ? " · uplink" : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={parent}
+                onValueChange={setParent}
+                id="device-parent"
+                className="w-full"
+                placeholder="Choose a network card"
+              >
+                {parents.map((l) => (
+                  <SelectItem key={l.name} value={l.name}>
+                    {l.name}
+                    {l.uplink ? " · uplink" : ""}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           ) : (
@@ -362,14 +357,11 @@ export function CreateDevice({
             <Select
               value={destination}
               onValueChange={(value) => setDestination(value as "remote" | "group")}
+              id="device-destination"
+              className="w-full"
             >
-              <SelectTrigger id="device-destination" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="remote">Unicast remote</SelectItem>
-                <SelectItem value="group">Multicast group</SelectItem>
-              </SelectContent>
+              <SelectItem value="remote">Unicast remote</SelectItem>
+              <SelectItem value="group">Multicast group</SelectItem>
             </Select>
           </Field>
         )}
@@ -459,16 +451,11 @@ export function CreateDevice({
         )}
         {kind === "macvlan" && (
           <Field label="Mode" htmlFor="device-mode" hint={MACVLAN_MODES[mode]}>
-            <Select value={mode} onValueChange={setMode}>
-              <SelectTrigger id="device-mode" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="bridge">Bridge — talk to each other directly</SelectItem>
-                <SelectItem value="private">Private — never to each other</SelectItem>
-                <SelectItem value="vepa">VEPA — through the switch</SelectItem>
-                <SelectItem value="passthru">Passthru — one device takes the card</SelectItem>
-              </SelectContent>
+            <Select value={mode} onValueChange={setMode} id="device-mode" className="w-full">
+              <SelectItem value="bridge">Bridge — talk to each other directly</SelectItem>
+              <SelectItem value="private">Private — never to each other</SelectItem>
+              <SelectItem value="vepa">VEPA — through the switch</SelectItem>
+              <SelectItem value="passthru">Passthru — one device takes the card</SelectItem>
             </Select>
           </Field>
         )}

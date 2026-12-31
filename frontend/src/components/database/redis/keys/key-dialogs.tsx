@@ -5,13 +5,7 @@ import { ApiError, errorMessage } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { Field, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { redisCopy, redisRename } from "@/components/database/redis/api"
 import { lineSafe } from "@/components/database/redis/bytes"
 import { MemberDialog } from "@/components/database/redis/keys/member-dialog"
@@ -195,22 +189,24 @@ export function DuplicateDialog({
       </Field>
       {elsewhere && server && toDb !== undefined && (
         <Field label="Into" htmlFor="redis-copy-db">
-          <Select value={String(toDb)} onValueChange={(value) => setToDb(Number(value))}>
-            <SelectTrigger id="redis-copy-db" size="sm" className="w-full font-mono">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="max-h-72">
-              {Array.from({ length: Math.max(server.databases, toDb + 1) }, (_, n) => (
-                <SelectItem
-                  key={n}
-                  value={String(n)}
-                  className="font-mono"
-                  hint={n === redis.db ? "this database" : undefined}
-                >
-                  db{n}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={String(toDb)}
+            onValueChange={(value) => setToDb(Number(value))}
+            id="redis-copy-db"
+            size="sm"
+            className="w-full font-mono"
+            contentClassName="[--menu-limit:--spacing(72)]"
+          >
+            {Array.from({ length: Math.max(server.databases, toDb + 1) }, (_, n) => (
+              <SelectItem
+                key={n}
+                value={String(n)}
+                className="font-mono"
+                hint={n === redis.db ? "this database" : undefined}
+              >
+                db{n}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       )}

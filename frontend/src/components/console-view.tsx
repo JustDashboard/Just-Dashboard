@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { CheckCircle, CrossCircle, Slash } from "@/components/icons"
 import { gutterCh } from "@/components/code"
+import { MessageMark } from "@/components/message-mark"
 import { Pane, PaneHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import type { DotTone } from "@/components/tone"
@@ -133,7 +134,8 @@ export function ConsoleView({
       </PaneHeader>
 
       {error && (
-        <p className="border-b border-hairline bg-wash-danger px-3 py-1.5 text-hint text-destructive">
+        <p className="min-w-0 shrink-0 border-b border-hairline px-3 py-1.5 text-hint wrap-anywhere text-foreground">
+          <MessageMark tone="danger" />
           {error}
         </p>
       )}

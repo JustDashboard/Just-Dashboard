@@ -12,7 +12,7 @@ import type {
 import { usePoll } from "@/hooks/use-poll"
 import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 /** GET /proxy/access-lists/, as far as the form reads it. */
@@ -85,29 +85,23 @@ export function AccessSection({
                     className="font-mono text-hint"
                   />
                 </Field>
-                <ToggleGroup
-                  type="single"
-                  aria-label="Without a certificate"
+                <Segments
+                  label="Without a certificate"
+                  fill
                   value={cert.mode ?? "required"}
-                  onValueChange={(v) => {
+                  options={[
+                    { value: "required", label: "Refuse with 400" },
+                    {
+                      value: "optional",
+                      label: <span className="whitespace-normal">Let the application decide</span>,
+                      disabled: spec.kind !== "proxy",
+                    },
+                  ]}
+                  onChange={(v) => {
                     if (v === "required") setCert({ mode: undefined })
                     if (v === "optional") setCert({ mode: "optional", passSubject: true })
                   }}
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                >
-                  <ToggleGroupItem value="required" className="flex-1 text-hint">
-                    Refuse with 400
-                  </ToggleGroupItem>
-                  <ToggleGroupItem
-                    value="optional"
-                    className="flex-1 text-hint"
-                    disabled={spec.kind !== "proxy"}
-                  >
-                    Let the application decide
-                  </ToggleGroupItem>
-                </ToggleGroup>
+                />
                 {cert.mode === "optional" && (
                   <FormNote tone="warning">
                     A request without a valid certificate still reaches the application, which has
@@ -165,22 +159,15 @@ function SingleSignOn({
         }
       >
         {sso && (
-          <div className="flex flex-col gap-3">
-            <ToggleGroup
-              type="single"
-              aria-label="Auth server"
+          // Keep the address help target clear of the provider buttons on touch.
+          <div className="flex flex-col gap-3 pointer-coarse:gap-4">
+            <Segments
+              label="Auth server"
+              fill="auto"
               value={sso.provider}
-              onValueChange={(v) => v && choose(v as ForwardAuthProvider)}
-              variant="outline"
-              size="sm"
-              className="w-full flex-wrap"
-            >
-              {SSO_PROVIDERS.map((p) => (
-                <ToggleGroupItem key={p.value} value={p.value} className="flex-1 text-hint">
-                  {p.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              options={SSO_PROVIDERS}
+              onChange={choose}
+            />
             <Field
               label="Check address"
               htmlFor="site-sso-verify"
@@ -208,22 +195,16 @@ function SingleSignOn({
               />
             </Field>
             {spec.kind === "proxy" && (
-              <ToggleGroup
-                type="single"
-                aria-label="Where to sign in"
+              <Segments
+                label="Where to sign in"
+                fill
                 value={sso.pathsOnly ? "paths" : "site"}
-                onValueChange={(v) => v && update({ pathsOnly: v === "paths" || undefined })}
-                variant="outline"
-                size="sm"
-                className="w-full"
-              >
-                <ToggleGroupItem value="site" className="flex-1 text-hint">
-                  Every path
-                </ToggleGroupItem>
-                <ToggleGroupItem value="paths" className="flex-1 text-hint">
-                  Chosen paths
-                </ToggleGroupItem>
-              </ToggleGroup>
+                options={[
+                  { value: "site", label: "Every path" },
+                  { value: "paths", label: "Chosen paths" },
+                ]}
+                onChange={(v) => update({ pathsOnly: v === "paths" || undefined })}
+              />
             )}
             <FormNote>
               {spec.kind === "proxy"

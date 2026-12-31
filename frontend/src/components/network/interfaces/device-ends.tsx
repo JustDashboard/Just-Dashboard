@@ -23,7 +23,7 @@ const DRAWN = 5
  * on its own page, and the address opens the device's own Addresses.
  *
  * A wiring picture with the device in the middle stood here until 0.9.22
- * (#721); the device's in and out are the chart under it.
+ * (#721); the chart above shows the device's traffic.
  */
 export function DeviceEnds({
   link,
@@ -58,7 +58,10 @@ export function DeviceEnds({
           ),
         }
       : !href && described.tab
-        ? { onPress: () => onTab(described.tab!), label: said(`${link.name}’s addresses`) }
+        ? {
+            onPress: () => onTab(described.tab!),
+            label: said(`${link.name}’s addresses · ${described.title}`),
+          }
         : href
           ? { href, label: described.device ? said(`Open ${described.device}`) : undefined }
           : {}
@@ -87,7 +90,8 @@ export function DeviceEnds({
         {nodes.length === 0 ? (
           <p className="text-hint text-muted-foreground">{empty}</p>
         ) : (
-          <ReadingLines>
+          // Each side needs its full width for the address.
+          <ReadingLines className="xl:grid-cols-1">
             {nodes.slice(0, DRAWN).map(line)}
             {nodes.length > DRAWN && more && (
               <ReadingLine

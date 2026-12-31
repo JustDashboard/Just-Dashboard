@@ -4,6 +4,7 @@ import Link from "next/link"
 import { Archive, Check, Heart, Key, Route, type Icon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { FormNote, FormSection } from "@/components/form"
+import { MessageMark } from "@/components/message-mark"
 import { Group } from "@/components/panel"
 import { ProductLogo, variableProduct } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
@@ -371,10 +372,10 @@ function Verdict({
             return (
               <Group
                 key={`${finding.code}:${finding.fieldId ?? index}`}
-                tone="warning"
                 className="space-y-1.5 text-hint leading-relaxed"
               >
                 <p id={id} className="text-body font-medium">
+                  <MessageMark tone="warning" />
                   {finding.title}
                 </p>
                 <div id={`${id}-details`} className="space-y-1 text-muted-foreground">

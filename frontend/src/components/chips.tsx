@@ -45,7 +45,8 @@ export function FilterChip({
       data-selected={selected || undefined}
       className={cn(
         "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-hint font-medium whitespace-nowrap transition-colors duration-fast",
-        "focus-ring",
+        // Short labels such as All and 1h need a whole slot, including outside a strip.
+        "focus-ring pointer-coarse:min-w-11 pointer-coarse:justify-center",
         selected
           ? // A count inside the chosen chip takes the label's ink.
             cn(
@@ -66,7 +67,8 @@ export function FilterChip({
 // `--strip-edge` names it, so the first and last chips' press boxes can reach
 // into it under a finger (globals.css); a caller that bleeds by another amount
 // names that instead of its own margin and padding, and one that pads its own
-// ends (`bleed={false}` in a bar) names the padding.
+// ends (`bleed={false}` in a bar) names the padding. Scroll to the same inset
+// so a focused chip's press box clears the edge even at fractional widths.
 const BLEED =
   "max-sm:[--strip-edge:var(--page-inset,1.25rem)] max-sm:-mx-[var(--strip-edge)] max-sm:px-[var(--strip-edge)]"
 
@@ -99,7 +101,9 @@ const BLEED =
  * top margin there, so a strip that wants space around it, or to stick or
  * hide, stands in a box that does.
  *
- * Its chips stand 6px apart; a caller that spaces them wider sets
+ * Its chips stand 6px apart horizontally. Wrapped lines need 16px between
+ * the faces under a finger so the 44px targets meet at their edges.
+ * A caller that spaces the chips wider sets
  * `--strip-gap`, which is what a finger's press boxes reach across, rather
  * than a `gap-x-*` of its own.
  *
@@ -119,8 +123,9 @@ export function ChipStrip({
   return (
     <div
       data-chip-strip=""
+      role={props["aria-label"] || props["aria-labelledby"] ? "group" : undefined}
       className={cn(
-        "flex min-w-0 [scrollbar-width:none] items-center gap-x-(--strip-gap) gap-y-1.5 overflow-x-auto overflow-y-hidden [--strip-gap:0.375rem] [&::-webkit-scrollbar]:hidden",
+        "flex min-w-0 scroll-px-(--strip-edge) [scrollbar-width:none] items-center gap-x-(--strip-gap) gap-y-1.5 overflow-x-auto overflow-y-hidden [--strip-gap:0.375rem] [&::-webkit-scrollbar]:hidden",
         "max-sm:[&_:focus-visible]:outline-offset-[-2px]",
         bleed && BLEED,
         oneLine ? "sm:flex-nowrap sm:overflow-x-auto" : "sm:flex-wrap sm:overflow-visible",
@@ -145,9 +150,12 @@ export function ChipStrip({
 export function ChipCount({
   children,
   className,
+  menu,
 }: {
   children: React.ReactNode
   className?: string
+  /** Keep the count at the end when the chip's choices open in a menu. */
+  menu?: boolean
 }) {
   return (
     <span
@@ -155,6 +163,7 @@ export function ChipCount({
       className={cn(
         "numeric text-micro tabular-nums",
         "text-[color:var(--count-ink,var(--faint))]",
+        menu && "ml-auto shrink-0 text-hint text-muted-foreground",
         className,
       )}
     >

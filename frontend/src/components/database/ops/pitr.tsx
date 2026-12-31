@@ -299,6 +299,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
         {mayAdmin && (
           <Button
             size="sm"
+            variant="outline"
             disabled={busy || !recoverable}
             onClick={() => setAsking({ kind: "restore", archive, covers: data.window })}
           >
@@ -388,13 +389,14 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
               <div className="flex min-w-0 flex-col items-center gap-3 text-center">
                 <p className="max-w-prose text-body text-pretty">
                   {data.available
-                    ? `The log of ${data.container} is not archived: ${name} can be recovered only as it was at a dump. It can be kept in a directory on this server, in S3 or in Backblaze B2.`
+                    ? `The log of ${data.container} is not archived. You can restore ${name} only to the time of a dump. Archives can use local storage, S3 or Backblaze B2.`
                     : data.reason}
                 </p>
                 {data.available && maySetup && (
                   <Button
                     size="sm"
                     variant="outline"
+                    className="h-auto min-h-(--control-h) max-w-full py-1 text-balance wrap-anywhere whitespace-normal"
                     disabled={busy}
                     onClick={() => setAsking({ kind: "setup" })}
                   >

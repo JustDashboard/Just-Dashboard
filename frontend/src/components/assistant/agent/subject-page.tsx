@@ -71,7 +71,7 @@ export function SubjectAssistant({
   /** What goes with a question, in the line under the box. */
   sends: string
   /** What it would do here once it is on, for the page that says it is off. */
-  what: string
+  what: React.ComponentProps<typeof AssistantOff>["what"]
   suggestions: AgentSuggestion[]
   /** The questions `?ask=` may begin a chat with, by the word in the address. */
   asks?: Record<string, string>

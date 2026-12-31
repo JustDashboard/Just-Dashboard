@@ -229,7 +229,7 @@ export function poolerCaptions(stats: Pick<DbPoolerStats, "pools" | "stats">):
       longest?: string
       /** What goes in: queries and transactions a second. */
       work: string
-      /** What it costs: the time a query takes, and how many there have been. */
+      /** Time per query. The lifetime count belongs with the list of pools. */
       cost: string
     }
   | undefined {
@@ -246,6 +246,6 @@ export function poolerCaptions(stats: Pick<DbPoolerStats, "pools" | "stats">):
     wait: `waits ${micros(rates.waitTime)} for a connection`,
     longest: pools.maxWaitSec > 0 ? `the longest now ${pools.maxWaitSec} s` : undefined,
     work: `${count(rates.queriesPerSecond, "query", "queries")} · ${count(rates.transactionsPerSecond, "transaction")} a second`,
-    cost: `${micros(rates.queryTime)} a query · ${count(rates.queries, "query", "queries")} so far`,
+    cost: `${micros(rates.queryTime)} a query`,
   }
 }

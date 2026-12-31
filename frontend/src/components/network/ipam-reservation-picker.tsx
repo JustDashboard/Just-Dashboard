@@ -1,16 +1,10 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Field } from "@/components/form"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
@@ -94,20 +88,16 @@ export function IPAMReservationPicker({
                 const row = selectedReservation(rows, id, owner)
                 if (id === "none" || row) onSelect(row, family)
               }}
+              id={`ipam-pick-${owner}-${family}`}
             >
-              <SelectTrigger id={`ipam-pick-${owner}-${family}`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">No selected plan</SelectItem>
-                {rows
-                  .filter((row) => row.family === family)
-                  .map((row) => (
-                    <SelectItem key={row.id} value={row.id}>
-                      {row.resource} · {row.prefix}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
+              <SelectItem value="none">No selected plan</SelectItem>
+              {rows
+                .filter((row) => row.family === family)
+                .map((row) => (
+                  <SelectItem key={row.id} value={row.id}>
+                    {row.resource} · {row.prefix}
+                  </SelectItem>
+                ))}
             </Select>
           </Field>
         ))}
@@ -127,9 +117,7 @@ export function IPAMReservationPicker({
       <p className="text-hint text-muted-foreground">
         Selected plans fill an exact name and prefix. Editing either clears that selection.
         Reservations do not reserve native network state.{" "}
-        <Link href="/network/ipam" className="underline underline-offset-4">
-          Review shared address pools
-        </Link>
+        <TextLink href="/network/ipam">Review shared address pools</TextLink>
       </p>
     </div>
   )

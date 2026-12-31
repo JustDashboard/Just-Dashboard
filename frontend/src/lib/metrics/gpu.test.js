@@ -6,7 +6,6 @@ import {
   gpuProcessRanking,
   gpuTile,
   gpuTileShown,
-  gpuTrend,
   liveGpuRows,
   withGpuColumns,
 } from "./gpu"
@@ -166,17 +165,11 @@ test("the tile reads the busiest card and the memory of all of them", () => {
   expect(unread.hint).toBe("Intel GPU")
 })
 
-test("the trend is the busiest card per row and skips rows with none", () => {
-  const series = gpuMeta([
-    { id: "a", name: "A" },
-    { id: "b", name: "B" },
-  ])
-  const rows = [
-    { t: "", ts: 1, at: "", g0u: 10, g1u: 70 },
-    { t: "", ts: 2, at: "" },
-    { t: "", ts: 3, at: "", g0u: 5, g1u: null },
-  ]
-  expect(gpuTrend(rows, series)).toEqual([70, 5])
+test("an idle GPU reports zero even when another card gives no reading", () => {
+  const idle = card("GPU-a", "A10", { utilizationPercent: 0 })
+  const unknown = card("GPU-b", "A10", { utilizationPercent: null })
+  expect(gpuTile([idle, unknown]).busy).toBe(0)
+  expect(gpuTile([unknown]).busy).toBeNull()
 })
 
 test("the export puts each card's figures beside the host rows, empty where it has none", () => {

@@ -1,11 +1,14 @@
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
+import { useBelow } from "@/lib/breakpoints"
 import type { LogSource } from "@/lib/types"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
+import { ChevronDown } from "@/components/icons"
 import { ProductLogos, imageProducts } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { KIND_TAG, kindIcon } from "@/components/logs/source-rail"
 import type { ServiceLogSource } from "@/components/logs/service-logs"
 
@@ -69,8 +72,10 @@ export function SourceIdentity({
   source,
   journal,
   aside,
+  short = false,
 }: {
   source: ServiceLogSource
+  short?: boolean
   /**
    * The whole journal's own facts: how many units write to it, what it holds
    * on disk and how far back it goes. It opened on an instruction ("pick one
@@ -79,20 +84,61 @@ export function SourceIdentity({
   journal?: JournalFacts
   aside?: React.ReactNode
 }) {
+  const phone = useBelow("md") || short
   const stack = source.kind === "stack" && source.images?.length ? source.images : undefined
   const hasSize = source.size !== undefined && source.size > 0
-  const facts = journal ? journalFacts(journal) : sourceFacts(source, hasSize)
+  const state = [
+    <Tag key="kind">{KIND_TAG[source.kind]}</Tag>,
+    source.status && <Status key="status" state={source.status} />,
+  ].filter(Boolean)
+  const facts = journal ? journalFacts(journal) : [...state, ...sourceFacts(source, hasSize, phone)]
+  // The phone keeps the name, kind and a small reading in its identity
+  // line. Open the name for the complete path, rotation and journal facts.
+  const summary =
+    phone && !journal ? [...state, hasSize && bytes(source.size)].filter(Boolean) : facts
   return (
     <IdentityHeader
-      className="animate-rise pb-4"
+      className={
+        short
+          ? "shrink-0 animate-rise gap-y-0 border-b-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
+          : "animate-rise pb-4 max-md:gap-y-0.5 max-md:border-b-0 max-md:pb-0"
+      }
       mark={source.product}
       logo={stack ? <ProductLogos ids={imageProducts(stack)} size="md" /> : undefined}
       fallback={kindIcon(source.kind)}
-      title={source.label}
-      facts={facts.map((fact, i) => (
+      title={
+        phone ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="flex h-11 max-w-full min-w-0 items-center gap-1 rounded-md text-left focus-ring-inset"
+                aria-label={`Source details for ${source.label}`}
+              >
+                <span className="truncate">{source.label}</span>
+                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              aria-label="Source details"
+              className="w-80 space-y-2 text-body"
+            >
+              <p className="font-medium wrap-anywhere">{source.label}</p>
+              <div className="flex min-w-0 flex-col items-start gap-2 text-muted-foreground">
+                {facts}
+              </div>
+            </PopoverContent>
+          </Popover>
+        ) : (
+          source.label
+        )
+      }
+      facts={summary.map((fact, i) => (
         <Fact key={i}>{fact}</Fact>
       ))}
-      aside={aside}
+      command={phone ? aside : undefined}
+      aside={phone ? undefined : aside}
     />
   )
 }
@@ -142,12 +188,14 @@ function journalFacts(journal: JournalFacts) {
   ].filter(Boolean)
 }
 
-function sourceFacts(source: ServiceLogSource, hasSize: boolean) {
+function sourceFacts(source: ServiceLogSource, hasSize: boolean, full: boolean) {
   return [
-    <Tag key="kind">{KIND_TAG[source.kind]}</Tag>,
-    source.status && <Status key="status" state={source.status} />,
     source.path && (
-      <span key="path" className="min-w-0 truncate font-mono" title={source.path}>
+      <span
+        key="path"
+        className={full ? "max-w-full font-mono wrap-anywhere" : "min-w-0 truncate font-mono"}
+        title={source.path}
+      >
         {source.path}
       </span>
     ),
@@ -157,7 +205,7 @@ function sourceFacts(source: ServiceLogSource, hasSize: boolean) {
       </span>
     ) : (
       source.detail && (
-        <span key="detail" className="min-w-0 truncate">
+        <span key="detail" className={full ? "max-w-full wrap-anywhere" : "min-w-0 truncate"}>
           {source.detail}
         </span>
       )

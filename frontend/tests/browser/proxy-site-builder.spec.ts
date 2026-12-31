@@ -10,6 +10,7 @@ import {
   siteSpec,
 } from "./fixtures/proxy/siteform"
 import { json, mockProxy, ports, user, vhosts } from "./proxy-fixtures"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The site form, checked for what it sends and what it then says.
@@ -1048,6 +1049,42 @@ test("picking a running service fills the upstream, and an unpublished port says
   await expect(list.getByRole("option")).toContainText("caddy")
   await filter.press("Enter")
   await expect(sheet.getByLabel("Upstream", { exact: true })).toHaveValue("http://[::1]:8080")
+})
+
+test.describe("running services on a phone", () => {
+  test.use({ viewport: { width: 320, height: 900 }, hasTouch: true })
+
+  test("large text keeps the service name and both ports readable", async ({ page }) => {
+    await mockProxy(page, { included: true })
+    const name = "warehouse-orders-blue"
+    const ip = "2001:db8:17::1"
+    await page.route("**/api/v1/docker/containers/**", (route) =>
+      json(route, [
+        {
+          ...runningContainers[0],
+          name,
+          names: [`/${name}`],
+          ports: [
+            { ip, privatePort: 3000, publicPort: 8081, type: "tcp" },
+            { ip, privatePort: 3001, publicPort: 8082, type: "tcp" },
+          ],
+        },
+      ]),
+    )
+    const sheet = await openNewSite(page)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await sheet.getByRole("button", { name: "Pick from running services" }).tap()
+    const list = page.getByRole("listbox", { name: "Running services" })
+    const endpoint = `[${ip}]:8082 → 3001`
+    const service = list.getByRole("option").filter({ hasText: endpoint })
+    await service.scrollIntoViewIfNeeded()
+    await expect(service).toBeInViewport({ ratio: 1 })
+    await expectTextFits(service.getByText(name, { exact: true }))
+    await expectTextFits(service.getByText(endpoint, { exact: true }))
+    await service.tap()
+    await expect(list).toBeHidden()
+    await expect(sheet.getByLabel("Send it to")).toHaveValue(`http://[${ip}]:8082`)
+  })
 })
 
 test("a loopback upstream with nothing listening is warned about, not refused", async ({

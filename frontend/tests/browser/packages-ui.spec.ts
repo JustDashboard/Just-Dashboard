@@ -2,7 +2,9 @@ import { expect, test, type Page } from "@playwright/test"
 import { mockHostLogs } from "./host-logs-fixture"
 import { mockHost, installed, inventory, report, user } from "./packages-fixture"
 import { choosePageView, openPageViews } from "./page-views"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 test("running and reopened operations never display the manager command", async ({ page }) => {
   await mockHost(page)
@@ -359,11 +361,76 @@ test("a new catalogue query hides old results while it is being read", async ({ 
   await input.fill("redis")
   await expect(page.getByRole("link", { name: "htop", exact: true })).toHaveCount(0)
   await expect(page.getByText("Searching the repositories…")).toBeVisible()
+  // On a narrow window even a fine pointer gets the larger clear target.
+  // The last letters must clear that target and the progress indicator together.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const search = page.getByRole("textbox", { name: "Search available packages" })
+  await expect
+    .poll(() =>
+      search.evaluate((field) => {
+        const actions = field.parentElement!.querySelector("button")!.parentElement!
+        const contentEnd =
+          field.getBoundingClientRect().right - parseFloat(getComputedStyle(field).paddingRight)
+        return contentEnd <= actions.getBoundingClientRect().left
+      }),
+    )
+    .toBe(true)
   release?.()
   await expect(page.getByRole("link", { name: "redis-server", exact: true })).toHaveAttribute(
     "href",
     "/packages/redis-server",
   )
+})
+
+test.describe("package controls on touch screens", () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true })
+
+  test("each command has its own copy target", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await mockHost(page)
+    await page.goto("/packages/nginx")
+    await choosePageView(page, /^Files/)
+    const commands = page.getByRole("button", { name: /^Copy nginx/ })
+    await expect(commands).toHaveCount(2)
+    await expectPressBoxes(commands)
+  })
+
+  test("enlarged type keeps software names, sizes and whole actions visible", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 840 })
+    await mockHost(page)
+    await page.goto("/packages")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await page.getByRole("button", { name: "Software: all software" }).tap()
+    const menu = page.getByRole("menu")
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    const selected = menu.getByRole("menuitemradio", { checked: true })
+    const reading = (await selected.locator("[data-slot=menu-item-hint]").boundingBox())!
+    const mark = (await selected.locator("svg").boundingBox())!
+    expect(reading.x + reading.width).toBeLessThanOrEqual(mark.x)
+    const group = menu.getByRole("menuitemradio", { name: /^Docker/ })
+    await group.scrollIntoViewIfNeeded()
+    await expectTextFits(group.getByText("Docker", { exact: true }))
+    await expectTextFits(group.getByText(/MB · .*package/))
+    await group.tap()
+    await expect(page.getByRole("button", { name: "Software: Docker" })).toBeVisible()
+    await page.getByRole("button", { name: "Package actions" }).tap()
+    await expectTextFits(menu.getByText("Install security updates", { exact: true }))
+  })
+
+  test("the whole menu fits and the last software group is reachable", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await mockHost(page)
+    await page.goto("/packages")
+    await page.getByRole("button", { name: "Software: all software" }).tap()
+    const menu = page.getByRole("menu")
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    const last = menu.getByRole("menuitemradio", { name: /^curl/ })
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await expect(last).toHaveCSS("min-height", "44px")
+    await last.tap()
+    await expect(page.getByRole("button", { name: "Software: curl" })).toBeVisible()
+  })
 })
 
 test("on a phone the line keeps its controls and each package is a card", async ({ page }) => {
@@ -392,14 +459,23 @@ test("on a phone the line keeps its controls and each package is a card", async 
   boxes.slice(1).forEach((box, i) => expect(box.y - boxes[i].y).toBe(step))
   for (const box of boxes) expect(box.x + box.width).toBeLessThanOrEqual(390)
   const openssl = cards.filter({ hasText: "openssl" })
+  await expect(openssl.locator("[data-slot=package-versions]")).toContainText("3.0.13-0ubuntu3 →")
   await expect(openssl).toContainText("3.0.13-0ubuntu3.4")
   await expect(openssl.getByText(".4", { exact: true })).toHaveClass(/text-warning/)
+  await expect(openssl.getByText("essential", { exact: true })).toBeVisible()
+  await expect(openssl.getByText("security", { exact: true })).toBeVisible()
+  await expect(openssl).not.toContainText("MB")
+  const libc = cards.filter({ hasText: "libc6" })
+  await expect(libc.getByText("essential", { exact: true })).toBeVisible()
+  await expect(libc).toContainText("2.39-0ubuntu8")
+  await expect(libc).not.toContainText("MB")
   await expect(cards.filter({ hasText: "postgresql-16" })).toContainText("45.8 MB")
 
   await choosePageView(page, /^Updates/)
   const behind = page.getByRole("list", { name: "Packages behind" }).getByRole("listitem")
   await expect(behind).toHaveCount(3)
   await expect(behind.filter({ hasText: "openssl" })).toContainText("Security")
+  await expect(behind.filter({ hasText: "openssl" })).toContainText("3.0.13-0ubuntu3 →")
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

@@ -21,7 +21,11 @@ export function RuntimePorts({ ports }: { ports: PublishedPort[] }) {
       {ports.map((port) => {
         const product = portProduct(port.containerPort)
         return (
-          <li key={port.key} title={port.summary} className="inline-flex items-center gap-1.5">
+          <li
+            key={port.key}
+            title={port.summary}
+            className="inline-flex items-center gap-1.5 @max-3xs/choice:flex-wrap"
+          >
             <Tag mono>
               {product && <ProductGlyph id={product} className="size-3" />}
               {port.label}

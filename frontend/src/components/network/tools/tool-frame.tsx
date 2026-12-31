@@ -47,8 +47,8 @@ export function ToolHead({
 }
 
 /**
- * A tool with nothing run yet: its mark large, what it does in one sentence,
- * and an example to start from. The example fills the target and nothing
+ * A tool with nothing run yet. On phones the mark sits beside the sentence
+ * so the example clears the pane bar. It fills the target and nothing
  * more — sending a probe is a press of Run. It stays drawn, disabled, while a
  * run is in flight, so the pane keeps its height until the answer replaces it.
  */
@@ -70,26 +70,37 @@ export function ToolEmpty({
   return (
     <div
       data-slot="tool-empty"
-      className="flex min-w-0 flex-col items-center gap-3 border-t border-hairline px-2 py-10 text-center"
+      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-t border-hairline py-4 sm:flex sm:flex-col sm:gap-3 sm:px-2 sm:py-10 sm:text-center"
     >
-      <ToolMark tool={tool} hue={hue} size="lg" />
+      <ToolMark
+        tool={tool}
+        hue={hue}
+        size="lg"
+        className="max-sm:size-8 max-sm:rounded-lg max-sm:[&_svg]:size-4"
+      />
       {/* The sentence keeps its lines while the run is out and the word
           stands over them, so the pane is one height either way. */}
       <p
-        className="relative max-w-md text-body text-balance text-muted-foreground"
+        className="relative max-w-md text-body text-muted-foreground sm:text-balance"
         aria-live="polite"
       >
         <span className={cn(busy && "invisible")} aria-hidden={busy || undefined}>
           {sentence}
         </span>
         {busy && (
-          <span className="absolute inset-0 flex items-center justify-center">
+          <span className="absolute inset-0 flex items-center sm:justify-center">
             Running diagnostic…
           </span>
         )}
       </p>
       {example && onExample && (
-        <Button size="sm" variant="outline" disabled={busy} onClick={onExample}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="col-start-2 justify-self-start"
+          disabled={busy}
+          onClick={onExample}
+        >
           Try <span className="font-mono">{example}</span>
         </Button>
       )}

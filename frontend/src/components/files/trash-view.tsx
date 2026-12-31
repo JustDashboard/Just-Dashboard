@@ -1,35 +1,43 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
-  ArrowLeft,
   FolderOpen,
   Information,
   Location,
+  MoreHorizontal,
   RefreshClockwise,
   RotateCounterClockwise,
   Trash,
 } from "@/components/icons"
 import { ApiError, del, get, post } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
+import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { FileEntry } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
-import { useFilePlaces } from "@/components/files/folder-colour"
+import { useFilePlaces } from "@/components/files/file-places"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
+import { DialogSubject, Modal } from "@/components/modal"
 import { Page } from "@/components/page"
-import { PaneHeader, PaneSection } from "@/components/panel"
+import { PaneSection } from "@/components/panel"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
+import { SidePanel } from "@/components/side-panel"
+import { VerbBar, type VerbSpec } from "@/components/verbs"
+import { WorkbenchHeader } from "@/components/workbench-header"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { IconAction, RowActions } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Detail, DetailList } from "@/components/detail-list"
 import {
+  ROW_NAME,
   stickyTableHeader,
   Table,
   TableBody,
@@ -69,8 +77,8 @@ const PANES: PaneStop<TrashPane>[] = [
  */
 const COLUMN = {
   from: "hidden @lg:table-cell",
-  kept: "hidden @3xl:table-cell",
-  size: "hidden @2xl:table-cell",
+  kept: "hidden w-28 @3xl:table-cell",
+  size: "hidden w-24 @2xl:table-cell",
 } as const
 
 /** A trashed item drawn as the entry it was, so its icon is the one the listing gave it. */
@@ -121,31 +129,42 @@ export function TrashView() {
   const now = useMinuteClock()
   const [recent] = useViewState<string[]>("files.recent", [])
   const [pane, setPane] = useState<TrashPane>("trash")
+  const phone = useBelow("lg")
+  const overlay = useBelow("xl")
+  const [lastId, setLastId] = useState<string | null>(null)
+  const [restoreId, setRestoreId] = useState<string | null>(null)
+  const [restoring, setRestoring] = useState<string | null>(null)
   const places = useFilePlaces()
   const trash = usePoll<TrashListing>(
     (signal) => get("/files/trash", undefined, signal),
     20_000,
     [],
   )
-  const items = useMemo(() => trash.data?.items ?? [], [trash.data])
+  const items = trash.data?.items ?? []
   const chosenId = params.get("item")
   const chosen = items.find((item) => item.id === chosenId) ?? null
+  const target = canWrite && items.find((item) => item.id === restoreId && item.originalPath)
 
-  const choose = useCallback(
-    (item: TrashItem | null, openDetails = false) => {
-      const next = new URLSearchParams(params.toString())
-      if (item) next.set("item", item.id)
-      else next.delete("item")
-      const query = next.toString()
-      router.replace(query ? `/files/trash?${query}` : "/files/trash", { scroll: false })
-      if (openDetails) setPane("details")
-    },
-    [params, router],
-  )
+  const choose = (item: TrashItem | null) => {
+    const next = new URLSearchParams(params.toString())
+    if (item) next.set("item", item.id)
+    else next.delete("item")
+    const query = next.toString()
+    router.replace(query ? `/files/trash?${query}` : "/files/trash", { scroll: false })
+    setPane("trash")
+  }
+
+  const closeDetails = () => {
+    // The address names the open item. Details can revisit it without losing the list's place.
+    if (chosen) setLastId(chosen.id)
+    choose(null)
+  }
 
   const showFolder = (path: string) => router.push(`/files?path=${encodeURIComponent(path)}`)
 
   const restore = async (item: TrashItem) => {
+    if (!canWrite || !item.originalPath || restoring) return
+    setRestoring(item.id)
     const run = (conflict?: "replace" | "keep") =>
       post<Restored>("/files/trash/restore", { id: item.id, ...(conflict ? { conflict } : {}) })
     try {
@@ -155,12 +174,12 @@ export function TrashView() {
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 409 && err.code === "already_exists"))
           throw err
+        setRestoreId(null)
         const answer = await conflicts.ask([item.name], cameFrom(item), "restored")
         if (!answer || answer === "skip") return
         restored = await run(answer)
       }
       if (chosenId === item.id) choose(null)
-      trash.refresh()
       notify.success(`Restored ${restored.name}`, {
         description: restored.replaced
           ? `What had its name is in the Trash now.`
@@ -169,6 +188,10 @@ export function TrashView() {
       })
     } catch (err) {
       notify.error(`Could not restore ${item.name}`, err)
+    } finally {
+      setRestoring(null)
+      setRestoreId(null)
+      trash.refresh()
     }
   }
 
@@ -178,7 +201,7 @@ export function TrashView() {
       confirmLabel: "Delete permanently",
       subject: {
         mark: <FileIcon entry={asEntry(item)} className="size-6" />,
-        name: item.name,
+        name: <span className="wrap-anywhere whitespace-normal">{item.name}</span>,
         facts: <span className="font-mono break-all">{item.originalPath || item.folder}</span>,
       },
       description: (
@@ -207,48 +230,105 @@ export function TrashView() {
         </p>
       ),
       action: async () => {
-        await del("/files/trash")
-        choose(null)
-        trash.refresh()
-        notify.success("Emptied the Trash")
+        try {
+          const { removed } = await del<{ removed: number }>("/files/trash")
+          if (removed < items.length) {
+            notify.warning(`Deleted ${plural(removed, "item")} permanently`, {
+              description: "Fewer items were removed than were listed. Check what remains.",
+            })
+          } else {
+            choose(null)
+            notify.success("Emptied the Trash")
+          }
+        } catch (err) {
+          // Empty can remove some items before a filesystem refuses the rest.
+          // Close this confirmation so a retry names the new count.
+          notify.error("Could not empty the Trash", err)
+        } finally {
+          trash.refresh()
+        }
         return "reported" as const
       },
     })
 
+  const verbs: VerbSpec[] = [
+    {
+      key: "refresh",
+      label: "Refresh",
+      icon: RefreshClockwise,
+      run: trash.refresh,
+      inline: !phone,
+    },
+  ]
+  if (canDestruct && items.length > 0)
+    verbs.push({
+      key: "empty",
+      label: "Empty Trash",
+      icon: Trash,
+      inline: !phone,
+      danger: true,
+      disabled: !!restoring,
+      run: empty,
+    })
+
+  const details = (
+    <TrashDetails
+      item={chosen}
+      now={now}
+      keepDays={trash.data?.keepDays}
+      onShowFolder={showFolder}
+    />
+  )
+  const actions = (
+    <>
+      {chosen && canDestruct && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mr-auto text-destructive"
+          disabled={!!restoring}
+          onClick={() => deleteForGood(chosen)}
+        >
+          Delete permanently
+        </Button>
+      )}
+      {overlay && (
+        <Button size="sm" variant="outline" disabled={!!restoring} onClick={closeDetails}>
+          Done
+        </Button>
+      )}
+      {chosen && canWrite && chosen.originalPath && (
+        <Button
+          size="sm"
+          disabled={!!restoring}
+          pending={restoring === chosen.id}
+          onClick={() => void restore(chosen)}
+        >
+          Restore
+        </Button>
+      )}
+    </>
+  )
+
   return (
     <Page fill="workspace" data-files-workspace className="gap-2">
-      <h1 className="sr-only">Trash</h1>
       <div
         style={{ "--panel-ground": "var(--card)" } as React.CSSProperties}
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
-        <PaneHeader className="gap-2 px-2 py-1.5">
-          <IconAction label="Back to Files" variant="outline" className="size-8" asChild>
-            <Link href="/files">
-              <ArrowLeft />
-            </Link>
-          </IconAction>
-          <Trash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="text-body font-medium">Trash</span>
-          <span
-            data-testid="trash-summary"
-            className="min-w-0 truncate text-xs text-muted-foreground"
-          >
-            {trash.data
-              ? `${trashSentence(trash.data)}${trash.data.items.length > 0 ? `, each ${keepSentence(trash.data.keepDays)}` : ""}`
-              : ""}
-          </span>
-          <span className="flex-1" />
-          <IconAction label="Refresh" className="size-8" onClick={() => trash.refresh()}>
-            <RefreshClockwise />
-          </IconAction>
-          {canDestruct && items.length > 0 && (
-            <Button size="sm" variant="outline" className="text-destructive" onClick={empty}>
-              <Trash className="size-3.5" />
-              <span className="max-sm:sr-only">Empty Trash</span>
-            </Button>
-          )}
-        </PaneHeader>
+        <WorkbenchHeader
+          back={{ label: "Back to Files", href: "/files" }}
+          mark={<Trash aria-hidden className="size-5 text-muted-foreground" />}
+          heading="Trash"
+          name="Trash"
+          subline={
+            <span data-testid="trash-summary" className="min-h-4 wrap-anywhere">
+              {trash.data && trashSentence(trash.data)}
+              {trash.data && items.length > 0 && `, each ${keepSentence(trash.data.keepDays)}`}
+            </span>
+          }
+          menu={<VerbBar menuLabel="Trash actions" verbs={verbs} />}
+        />
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
           <div
@@ -273,7 +353,7 @@ export function TrashView() {
           <div
             className={cn(
               "@container relative flex min-h-0 min-w-0 flex-1 flex-col",
-              paneShown(pane === "trash"),
+              paneShown(pane !== "places"),
             )}
           >
             {trash.error && !trash.data ? (
@@ -283,6 +363,8 @@ export function TrashView() {
                 what="the Trash"
                 className="m-3"
               />
+            ) : !trash.data && phone ? (
+              <ChoiceListSkeleton rows={6} lines={2} className="overflow-hidden p-3" />
             ) : !trash.data ? (
               <LoadingRows rows={6} className="p-3" />
             ) : items.length === 0 ? (
@@ -303,61 +385,134 @@ export function TrashView() {
                 }
                 className="m-3 flex-1 border-0"
               />
+            ) : phone ? (
+              <ChoiceList aria-label="Trash" className="min-h-0 flex-1 overflow-auto p-3">
+                {items.map((item) => (
+                  <ChoiceRow
+                    key={item.id}
+                    className="py-1.5 @max-3xs/choice:compact-toolbar"
+                    leading={<FileIcon entry={asEntry(item)} className="size-5" />}
+                    title={item.name}
+                    verb={item.name}
+                    description={deletedWhen(item, now)}
+                    onSelect={() => choose(item)}
+                    actions={
+                      <span className="flex items-center gap-1">
+                        {canWrite && item.originalPath && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-11"
+                            aria-label={`Restore ${item.name}`}
+                            disabled={!!restoring}
+                            pending={restoring === item.id}
+                            onClick={() => setRestoreId(item.id)}
+                          >
+                            Restore
+                          </Button>
+                        )}
+                        <IconAction
+                          label={`Details for ${item.name}`}
+                          className="size-11"
+                          onClick={() => choose(item)}
+                        >
+                          <MoreHorizontal />
+                        </IconAction>
+                      </span>
+                    }
+                  />
+                ))}
+              </ChoiceList>
             ) : (
-              <div className="min-h-0 flex-1 overflow-auto">
-                <Table aria-label="Trash">
-                  <TableHeader className={stickyTableHeader}>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead className={COLUMN.from}>From</TableHead>
-                      <TableHead>Deleted</TableHead>
-                      <TableHead className={COLUMN.kept}>Kept</TableHead>
-                      <TableHead className={cn(COLUMN.size, "text-right")}>Size</TableHead>
-                      <TableHead className="w-0">
-                        <span className="sr-only">Actions</span>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.map((item) => (
-                      <TrashRow
-                        key={item.id}
-                        item={item}
-                        now={now}
-                        active={item.id === chosenId}
-                        canWrite={canWrite}
-                        canDestruct={canDestruct}
-                        onChoose={() => choose(item, true)}
-                        onRestore={() => void restore(item)}
-                        onDelete={() => deleteForGood(item)}
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <Table aria-label="Trash" className="table-fixed" containerClassName="min-h-0 flex-1">
+                <TableHeader className={stickyTableHeader}>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead className={COLUMN.from}>From</TableHead>
+                    <TableHead className="w-32 @lg:w-44">Deleted</TableHead>
+                    <TableHead className={COLUMN.kept}>Kept</TableHead>
+                    <TableHead className={cn(COLUMN.size, "text-right")}>Size</TableHead>
+                    <TableHead className="w-24 pointer-coarse:w-28" label="Actions" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((item) => (
+                    <TrashRow
+                      key={item.id}
+                      item={item}
+                      now={now}
+                      active={item.id === chosenId}
+                      canWrite={canWrite}
+                      canDestruct={canDestruct}
+                      restoring={restoring}
+                      onChoose={() => choose(item)}
+                      onRestore={() => void restore(item)}
+                      onDelete={() => deleteForGood(item)}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
             )}
           </div>
 
-          <div
-            className={cn(
-              "flex shrink-0 flex-col border-hairline max-lg:min-h-0 max-lg:flex-1 lg:max-xl:hidden xl:w-80 xl:border-l",
-              paneShown(pane === "details"),
-            )}
-          >
-            <TrashDetails
-              item={chosen}
-              now={now}
-              keepDays={trash.data?.keepDays}
-              canWrite={canWrite}
-              canDestruct={canDestruct}
-              onRestore={(item) => void restore(item)}
-              onDelete={deleteForGood}
-              onShowFolder={showFolder}
-            />
-          </div>
+          {overlay ? (
+            <SidePanel
+              open={!!chosen || pane === "details"}
+              onOpenChange={(open) => !open && !restoring && closeDetails()}
+              size="sm"
+              title="Trash details"
+              initialFocus="body"
+              bodyClassName="p-0"
+              footer={actions}
+            >
+              {details}
+            </SidePanel>
+          ) : (
+            <div className="flex w-80 shrink-0 flex-col border-l border-hairline">
+              {details}
+              {chosen && (canDestruct || (canWrite && chosen.originalPath)) && (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline p-3">
+                  {actions}
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        <PaneBar label="Trash" stops={PANES} active={pane} onPick={setPane} />
+        <PaneBar
+          label="Trash"
+          stops={PANES}
+          active={pane}
+          onPick={(next) => {
+            const last = next === "details" && items.find((item) => item.id === lastId)
+            if (last) choose(last)
+            else setPane(next)
+          }}
+        />
       </div>
+      {target && (
+        <Modal
+          open
+          size="sm"
+          title="Restore to original location?"
+          onOpenChange={(open) => !open && !restoring && setRestoreId(null)}
+          footer={
+            <>
+              <Button variant="outline" disabled={!!restoring} onClick={() => setRestoreId(null)}>
+                Cancel
+              </Button>
+              <Button pending={!!restoring} onClick={() => void restore(target)}>
+                Restore
+              </Button>
+            </>
+          }
+        >
+          <DialogSubject
+            mark={<FileIcon entry={asEntry(target)} className="size-6 shrink-0" />}
+            name={target.name}
+            facts={<span className="font-mono wrap-anywhere">{target.originalPath}</span>}
+          />
+        </Modal>
+      )}
       {dialog}
       {conflicts.dialog}
     </Page>
@@ -370,6 +525,7 @@ function TrashRow({
   active,
   canWrite,
   canDestruct,
+  restoring,
   onChoose,
   onRestore,
   onDelete,
@@ -379,6 +535,7 @@ function TrashRow({
   active: boolean
   canWrite: boolean
   canDestruct: boolean
+  restoring: string | null
   onChoose: () => void
   onRestore: () => void
   onDelete: () => void
@@ -388,24 +545,22 @@ function TrashRow({
       data-trash-item={item.id}
       data-state={active ? "selected" : undefined}
       className={cn("group/row h-11 [&>td]:py-0", active && "bg-accent hover:bg-accent")}
-      onClick={onChoose}
+      onActivate={onChoose}
     >
-      <TableCell className="max-w-0 min-w-40">
+      <TableCell>
         <button
+          {...ROW_NAME}
           type="button"
           title={item.originalPath || item.name}
           aria-current={active || undefined}
-          onClick={(event) => {
-            event.stopPropagation()
-            onChoose()
-          }}
+          onClick={onChoose}
           className="flex w-full min-w-0 items-center gap-2.5 rounded-sm text-left focus-ring"
         >
           <FileIcon entry={asEntry(item)} className="size-5 shrink-0" />
           <span className="min-w-0 truncate text-body">{item.name}</span>
         </button>
       </TableCell>
-      <TableCell className={cn(COLUMN.from, "max-w-0 min-w-32")}>
+      <TableCell className={COLUMN.from}>
         <span
           className="block truncate font-mono text-xs text-muted-foreground"
           title={cameFrom(item)}
@@ -413,30 +568,26 @@ function TrashRow({
           {cameFrom(item)}
         </span>
       </TableCell>
-      <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
+      <TableCell className="truncate text-xs text-muted-foreground" title={deletedWhen(item, now)}>
         {deletedWhen(item, now)}
       </TableCell>
       <TableCell className={cn(COLUMN.kept, "text-xs whitespace-nowrap text-muted-foreground")}>
         {keptShort(item, now)}
       </TableCell>
       <TableCell
-        className={cn(
-          COLUMN.size,
-          "numeric text-right text-xs whitespace-nowrap text-muted-foreground",
-        )}
+        className={cn(COLUMN.size, "numeric truncate text-right text-xs text-muted-foreground")}
       >
         {itemSize(item)}
       </TableCell>
-      <TableCell className="w-0 pr-2">
-        <RowActions revealGroup="row">
+      <TableCell className="px-2">
+        <RowActions revealGroup="row" className="justify-end pointer-coarse:gap-1">
           {canWrite && item.originalPath && (
             <IconAction
               label={`Restore ${item.name}`}
               tooltip="Restore"
-              onClick={(e) => {
-                e.stopPropagation()
-                onRestore()
-              }}
+              disabled={!!restoring}
+              pending={restoring === item.id}
+              onClick={onRestore}
             >
               <RotateCounterClockwise />
             </IconAction>
@@ -446,10 +597,8 @@ function TrashRow({
               label={`Delete ${item.name} permanently`}
               tooltip="Delete permanently"
               className="text-destructive"
-              onClick={(e) => {
-                e.stopPropagation()
-                onDelete()
-              }}
+              disabled={!!restoring}
+              onClick={onDelete}
             >
               <Trash />
             </IconAction>
@@ -464,19 +613,11 @@ function TrashDetails({
   item,
   now,
   keepDays,
-  canWrite,
-  canDestruct,
-  onRestore,
-  onDelete,
   onShowFolder,
 }: {
   item: TrashItem | null
   now: number
   keepDays: number | undefined
-  canWrite: boolean
-  canDestruct: boolean
-  onRestore: (item: TrashItem) => void
-  onDelete: (item: TrashItem) => void
   onShowFolder: (path: string) => void
 }) {
   if (!item) {
@@ -491,36 +632,16 @@ function TrashDetails({
   }
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col overflow-auto"
+      role="region"
+      className="flex min-h-0 min-w-0 flex-1 flex-col wrap-anywhere xl:overflow-auto"
       aria-label={`${item.name} in the Trash`}
     >
       <div className="flex flex-col items-center gap-3 border-b border-hairline px-4 py-6">
         <FileIcon entry={asEntry(item)} className="size-14" />
-        <p className="max-w-full truncate text-center text-body font-medium" title={item.name}>
-          {item.name}
-        </p>
+        <p className="max-w-full text-center text-body font-medium">{item.name}</p>
         <p className="text-center text-xs text-muted-foreground">
           Deleted {deletedWhen(item, now)}, {keptFor(item, now)}
         </p>
-        <div className="flex flex-wrap justify-center gap-2">
-          {canWrite && item.originalPath && (
-            <Button size="sm" onClick={() => onRestore(item)}>
-              <RotateCounterClockwise className="size-3.5" />
-              Restore
-            </Button>
-          )}
-          {canDestruct && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-destructive"
-              onClick={() => onDelete(item)}
-            >
-              <Trash className="size-3.5" />
-              Delete permanently
-            </Button>
-          )}
-        </div>
       </div>
       <PaneSection title="Details">
         <DetailList size="body" className="gap-y-2.5">

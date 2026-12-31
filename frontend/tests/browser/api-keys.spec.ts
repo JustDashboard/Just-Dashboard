@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { keyTokens, mockKeys } from "./api-keys-fixture"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 const rows = (page: Page) => page.locator("#keys [data-slot=choice-row]")
 async function action(page: Page, name: string, label: string) {
@@ -72,7 +73,7 @@ test("replacement keeps the old key until the new secret is copied and revocatio
   const editor = page.getByRole("dialog", { name: "Replace API key" })
   await expect(editor.getByLabel("Name", { exact: true })).toHaveValue("github-actions")
   await expect(editor).toContainText("keeps working until you revoke it")
-  await expect(editor.getByRole("button", { name: /^Administrator/ })).toHaveCount(0)
+  await expect(editor.getByRole("radio", { name: /^Administrator/ })).toHaveCount(0)
   await editor.getByRole("button", { name: "Create replacement" }).click()
   const secret = page.getByRole("dialog", { name: "Your new key" })
   await expect(secret).toContainText("vpsd_synthetic_key_101")
@@ -263,9 +264,9 @@ test("an administrator makes a deploy key for chosen deployments and is shown ho
   await page.getByRole("button", { name: "New key" }).click()
   const dialog = page.getByRole("dialog", { name: "New API key" })
   await dialog.getByLabel("Name", { exact: true }).fill("ci-shop")
-  await dialog.getByRole("button", { name: /^Deploy key/ }).click()
+  await dialog.getByRole("radio", { name: /^Deploy key/ }).click()
   // The role cards give way to what the key reaches, and what it never does.
-  await expect(dialog.getByRole("button", { name: /^Administrator/ })).toHaveCount(0)
+  await expect(dialog.getByRole("radio", { name: /^Administrator/ })).toHaveCount(0)
   await expect(dialog.getByRole("region", { name: /It can.t/ })).toContainText("never a value")
   await expect(dialog.getByRole("region", { name: /It can.t/ })).toContainText("credentials")
   await expect(dialog).toContainText("change only in the dashboard")
@@ -305,7 +306,7 @@ test("a deploy key for every deployment is sent with no list", async ({ page }) 
   await page.getByRole("button", { name: "New key" }).click()
   const dialog = page.getByRole("dialog", { name: "New API key" })
   await dialog.getByLabel("Name", { exact: true }).fill("github-actions")
-  await dialog.getByRole("button", { name: /^Deploy key/ }).click()
+  await dialog.getByRole("radio", { name: /^Deploy key/ }).click()
   await expect(dialog.getByRole("radio", { name: "Every deployment" })).toBeChecked()
   await dialog.getByRole("button", { name: "Create key", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Your new key" })).toContainText("jd login")
@@ -323,8 +324,8 @@ test("only an administrator is offered a deploy key", async ({ page }) => {
   await page.goto("/account/keys")
   await page.getByRole("button", { name: "New key" }).click()
   const dialog = page.getByRole("dialog", { name: "New API key" })
-  await expect(dialog.getByRole("button", { name: /^Limited/ })).toBeVisible()
-  await expect(dialog.getByRole("button", { name: /^Deploy key/ })).toHaveCount(0)
+  await expect(dialog.getByRole("radio", { name: /^Limited/ })).toBeVisible()
+  await expect(dialog.getByRole("radio", { name: /^Deploy key/ })).toHaveCount(0)
   await expect(dialog).not.toContainText("jd")
 })
 
@@ -350,8 +351,8 @@ test("replacing a deploy key makes another deploy key for the same deployments",
   await action(page, "ci-shop", "Replace key")
   const editor = page.getByRole("dialog", { name: "Replace API key" })
   await expect(editor).toContainText("Reaches the same deployments")
-  await expect(editor.getByRole("button", { name: /^Deploy key/ })).toHaveCount(0)
-  await expect(editor.getByRole("button", { name: /^Administrator/ })).toHaveCount(0)
+  await expect(editor.getByRole("radio", { name: /^Deploy key/ })).toHaveCount(0)
+  await expect(editor.getByRole("radio", { name: /^Administrator/ })).toHaveCount(0)
   await editor.getByRole("button", { name: "Create replacement" }).click()
   await expect
     .poll(() => calls[0])
@@ -419,7 +420,9 @@ test("pending creation cannot close or submit twice", async ({ page }) => {
   await page.getByLabel("Name", { exact: true }).fill("pending key")
   await page.getByRole("button", { name: "Create key", exact: true }).click()
   await expect(page.getByRole("button", { name: "Create key", exact: true })).toBeDisabled()
-  await expect(page.getByRole("dialog").getByRole("button", { name: /^Administrator/ })).toBeDisabled()
+  await expect(
+    page.getByRole("dialog").getByRole("radio", { name: /^Administrator/ }),
+  ).toBeDisabled()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog", { name: "New API key" })).toBeVisible()
   release()
@@ -520,7 +523,7 @@ for (const width of [390, 1280, 1720]) {
     // The deploy key's form — two kinds, a checklist and two lists — fits too.
     await page.getByRole("button", { name: "New key" }).click()
     const creating = page.getByRole("dialog", { name: "New API key" })
-    await creating.getByRole("button", { name: /^Deploy key/ }).click()
+    await creating.getByRole("radio", { name: /^Deploy key/ }).click()
     await creating.getByRole("radio", { name: "Only these" }).click()
     await expect(creating.getByRole("checkbox", { name: /status-page/ })).toBeVisible()
     const deployBounds = await creating.boundingBox()
@@ -581,13 +584,11 @@ test("closing a dialog hands the keyboard back to what opened it", async ({ page
 })
 
 /**
- * The 0.8.7 pass: the page opens on a line that counts the keys, and each key is a card of one
- * height, as the Users page draws an account.
+ * In use counts the keys, and each key is a card of one height, as the
+ * Users page draws an account.
  */
-for (const width of [1280, 390]) {
-  test(`keys are cards of one height under the line that counts them at ${width}`, async ({
-    page,
-  }) => {
+for (const width of [1280, 390, 320]) {
+  test(`In use counts the matching key cards of one height at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockKeys(page)
     await page.goto("/account/keys")
@@ -597,12 +598,43 @@ for (const width of [1280, 390]) {
 
     const line = page.locator("[data-slot=host-identity]")
     await expect(line).toHaveAttribute("data-layout", "project")
-    await expect(line).toContainText("4 keys")
+    await expect(line.getByText("API keys", { exact: true })).toBeVisible()
+    const symbol = line.locator('[data-icon="api-key"]')
+    await expect(symbol).toBeVisible()
+    const box = (await symbol.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(width < 640 ? 21 : 26)
+    expect(box.height).toBeCloseTo(box.width)
+    await expect(line).toContainText("1 expiring")
+    const inUse = page.locator("#keys [data-slot=panel-header]")
+    await expect(inUse).toContainText("4 keys")
     await expect(line).toContainText("2 limited")
     await expect(line).toContainText("2 read-only")
     await expect(line).toContainText("2 revoked or expired")
     await expect(page.getByRole("button", { name: "New key" })).toHaveCount(1)
     await expect(line.getByRole("button", { name: "New key" })).toBeVisible()
+    const filters = page.getByRole("group", { name: "Show", exact: true })
+    if (width < 640) {
+      const trigger = filters.getByRole("button", { name: "Filters" })
+      const yours = inUse.getByRole("button", { name: /^Yours\s*3$/ })
+      await expect(trigger).toBeInViewport({ ratio: 1 })
+      await expect(yours).toBeInViewport({ ratio: 1 })
+      expect((await yours.boundingBox())!.y).toBeCloseTo((await trigger.boundingBox())!.y, 0)
+      const search = page.getByRole("textbox", { name: "Search keys" })
+      const sort = page.getByRole("combobox", { name: "Sort keys" })
+      expect((await sort.boundingBox())!.width).toBeCloseTo((await search.boundingBox())!.width, 0)
+      await yours.click()
+      await expect(inUse).toContainText("3 of 4 keys")
+      await trigger.click()
+      await page.getByRole("menuitemradio", { name: /Expiring soon/ }).click()
+      await expect(filters.getByRole("button")).toHaveAccessibleName("Expiring soon")
+      await expect(yours).toHaveAttribute("aria-pressed", "true")
+    } else {
+      await filters.getByRole("button", { name: /Expiring soon/ }).click()
+    }
+    await expect(inUse).toContainText("1 of 4 keys")
+    await expect(rows(page)).toHaveCount(1)
+    await page.getByRole("button", { name: "Clear filters" }).click()
+    await expect(rows(page)).toHaveCount(4)
 
     // A key somebody else holds carries their face, one never used says so, and each is as
     // tall as the next: the list is read down its edges.
@@ -636,6 +668,52 @@ for (const width of [1280, 390]) {
   })
 }
 
+test("large filters keep their counts and selected mark on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await mockKeys(page)
+  await page.goto("/account/keys")
+  const filter = page.getByRole("group", { name: "Show", exact: true }).getByRole("button")
+  await filter.click()
+  const unused = page.getByRole("menuitemradio", { name: /Unused for 30 days/ })
+  await unused.click()
+  await expect(rows(page)).toHaveCount(1)
+  for (const scale of [150, 200]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size + "%"
+    }, scale)
+    await filter.click()
+    await expect(unused).toBeChecked()
+    await unused.scrollIntoViewIfNeeded()
+    await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 })
+    await expect(unused.locator("[data-slot=chip-count]")).toBeInViewport({ ratio: 1 })
+    await expect(unused.locator("svg")).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press("Escape")
+    await expect(unused).toBeHidden()
+  }
+})
+
+test("large text leaves the key, prefix and owner readable below the menu", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  await mockKeys(page)
+  await page.goto("/account/keys")
+  const key = rows(page).filter({ hasText: "grafana" })
+  await expect(key).toBeVisible()
+  await risen(page)
+  for (const scale of [150, 200]) {
+    const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+    await key.evaluate((card) => card.scrollIntoView({ block: "center" }))
+    for (const text of ["grafana", "vpsd_ef56ab12…", "Maria Rusu"]) {
+      await expectTextFits(key.getByText(text, { exact: true }))
+    }
+    await expect(key.getByRole("button", { name: "More actions for grafana" })).toBeInViewport({
+      ratio: 1,
+    })
+    await large.evaluate((style) => {
+      style.parentNode?.removeChild(style)
+    })
+  }
+})
+
 test("the keys page stands where it will while the keys are read, and says so when they cannot be", async ({
   page,
 }) => {
@@ -659,9 +737,14 @@ test("the keys page stands where it will while the keys are read, and says so wh
   await expect(line).toContainText("reading")
   await risen(page)
   const waiting = await line.boundingBox()
+  const key = line.locator('[data-icon="api-key"]')
+  const symbol = await key.boundingBox()
   release()
   // Failed: the line stays, the reason is said, and nothing is offered but another try.
   await expect(page.locator("[data-slot=error-state]")).toContainText(/the store is locked/i)
+  await expect(line).toContainText("Unavailable")
+  await expect(line).not.toContainText("reading")
+  expect(await key.boundingBox()).toEqual(symbol)
   expect((await line.boundingBox())!.y).toBe(waiting!.y)
   await expect(page.getByRole("button", { name: "New key" })).toHaveCount(0)
   fail = false
@@ -670,6 +753,7 @@ test("the keys page stands where it will while the keys are read, and says so wh
   await risen(page)
   expect((await line.boundingBox())!.y).toBe(waiting!.y)
   expect(Math.round((await line.boundingBox())!.height)).toBe(Math.round(waiting!.height))
+  expect(await key.boundingBox()).toEqual(symbol)
 })
 
 test("on a phone the keys line is as tall while the keys are read as once they land", async ({
@@ -710,4 +794,19 @@ test("with no key at all the line says so and the one New key is the empty state
   await expect(page.getByRole("button", { name: "New key" })).toHaveCount(1)
   await page.getByRole("button", { name: "New key" }).click()
   await expect(page.getByRole("dialog")).toBeVisible()
+})
+
+test("an API key keeps the owner, prefix and readings visible together", async ({ page }) => {
+  await mockKeys(page)
+  await page.goto("/account/keys")
+  const key = rows(page).filter({ hasText: "grafana" })
+  for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await risen(page)
+    await expectTextFits(key.getByText("Maria Rusu", { exact: true }))
+    await expectTextFits(key.getByText(/^vpsd_ef56ab12/))
+    await expectTextFits(key.getByText(/^used /))
+    await expectTextFits(key.getByText(/^until /))
+    await expect(key.getByRole("button")).toHaveCount(1)
+  }
 })

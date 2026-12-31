@@ -5,122 +5,7 @@ import jsxA11y from "eslint-plugin-jsx-a11y"
 
 import designSystem from "./eslint-rules/design-system.mjs"
 import directives from "./eslint-rules/directives.mjs"
-import retiredApis, { RETIRED_IDS } from "./eslint-rules/retired-apis.mjs"
-
-/*
- * The files a guardrail id does not hold yet, each group with its reason. Both local rules are on
- * everywhere else, and on every other id here; a file leaves this list when its page moves onto
- * the shared component, and nothing joins it (0.9.0, WP-39). A file in several groups is excused
- * from the ids of each.
- */
-const NOT_YET = [
-  {
-    why: "A file WP-45 owns in wave 5, which moves it onto the shared components on its own branch.",
-    files: {
-      "src/app/(dashboard)/system-users/page.tsx": ["animate-pulse-status"],
-      "src/components/database/generate/index.tsx": ["list-skeleton"],
-      "src/components/database/workbench/chrome.tsx": ["container-arbitrary"],
-      "src/components/deploy/build-console.tsx": ["sweep"],
-      "src/components/deploy/settings/domains.tsx": ["container-arbitrary"],
-      "src/components/map/nodes.tsx": ["radius-arbitrary", "status-dot"],
-      "src/components/procs/cron-jobs.tsx": ["status-dot", "toggle-group"],
-      "src/components/procs/pm2-scale-dialog.tsx": ["icon-button"],
-      "src/components/procs/process-table.tsx": ["media-literal"],
-      "src/components/procs/schedule-band.tsx": ["animate-pulse-status"],
-      "src/components/shell/app-sidebar.tsx": ["status-dot"],
-    },
-  },
-  {
-    why: "A raw single ToggleGroup still to become Segments (PRM-07).",
-    ids: ["toggle-group"],
-    files: [
-      "src/components/files/file-manager-strip.tsx",
-      "src/app/(dashboard)/metrics/page.tsx",
-      "src/components/account/api-keys.tsx",
-      "src/components/database/fleet/mcp-server-dialog.tsx",
-      "src/components/database/home/activity.tsx",
-      "src/components/deploy/environment-switch.tsx",
-      "src/components/deploy/project-database.tsx",
-      "src/components/deploy/project-runtime.tsx",
-      "src/components/deploy/settings/variable-type.tsx",
-      "src/components/deploy/site-preview.tsx",
-      "src/components/docker/container-shell-tab.tsx",
-      "src/components/files/quick-open.tsx",
-      "src/components/logs/filter-bar.tsx",
-      "src/components/metrics/hardware-panels.tsx",
-      "src/components/metrics/range-picker.tsx",
-      "src/components/network/connections/address-rail.tsx",
-      "src/components/network/connections/block-dialog.tsx",
-      "src/components/network/traffic/interface-charts.tsx",
-      "src/components/network/vpn/record.tsx",
-      "src/components/proxy/access-rules.tsx",
-      "src/components/proxy/alerts-page.tsx",
-      "src/components/proxy/cert-detail.tsx",
-      "src/components/proxy/certbot-panel.tsx",
-      "src/components/proxy/config-history.tsx",
-      "src/components/proxy/ports-proxy.tsx",
-      "src/components/proxy/private-cert-dialog.tsx",
-      "src/components/proxy/site-form.tsx",
-      // Cut out of site-form.tsx with their raw ToggleGroups (CQ-01); they leave the list with it.
-      "src/components/proxy/site-form/access.tsx",
-      "src/components/proxy/site-form/limits.tsx",
-      "src/components/proxy/site-form/upstream.tsx",
-      "src/components/proxy/stream-servers.tsx",
-      "src/components/proxy/stream-setup.tsx",
-    ],
-  },
-  {
-    why: "A hand-built ⋯ menu still to become VerbMenu (PRM-22).",
-    ids: ["more-menu"],
-    files: [
-      "src/app/(dashboard)/dashboard/configuration/page.tsx",
-      "src/app/(dashboard)/terminal/page.tsx",
-      "src/components/assistant/agent/chat-list.tsx",
-      "src/components/database/data/field.tsx",
-      "src/components/docker/container-actions.tsx",
-      "src/components/docker/stack-row.tsx",
-      "src/components/files/editor-toolbar.tsx",
-      "src/components/files/file-tree.tsx",
-      "src/components/files/more-menu.tsx",
-      "src/components/network/captures.tsx",
-      "src/components/network/interfaces/device-identity.tsx",
-      "src/components/proxy/engine.tsx",
-      "src/components/xterm-pane.tsx",
-    ],
-  },
-  {
-    why: "A column's width still asked of the window: it becomes a container query with its page (FND-14).",
-    ids: ["media-literal"],
-    files: [
-      "src/components/database/data/index.tsx",
-      "src/components/docker/container-storage-tab.tsx",
-      "src/components/docker/network-views.tsx",
-      "src/components/docker/stack-preview.tsx",
-      "src/components/network/routing/bgp.tsx",
-      "src/components/network/routing/route-tables.tsx",
-      "src/components/network/vpn/tailnet-machines.tsx",
-    ],
-  },
-]
-
-/** The table as config: one block per file, its ids split between the two rules. */
-function notYet(table) {
-  const byFile = new Map()
-  for (const group of table) {
-    const entries = Array.isArray(group.files)
-      ? group.files.map((file) => [file, group.ids])
-      : Object.entries(group.files)
-    for (const [file, ids] of entries) byFile.set(file, [...(byFile.get(file) ?? []), ...ids])
-  }
-  return [...byFile].map(([file, ids]) => {
-    const retired = ids.filter((id) => RETIRED_IDS.includes(id))
-    const tokens = ids.filter((id) => !RETIRED_IDS.includes(id))
-    const rules = {}
-    if (tokens.length > 0) rules["design-system/tokens"] = ["error", { off: tokens }]
-    if (retired.length > 0) rules["retired-apis/retired"] = ["error", { off: retired }]
-    return { files: [file], rules }
-  })
-}
+import retiredApis from "./eslint-rules/retired-apis.mjs"
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -235,7 +120,6 @@ const eslintConfig = defineConfig([
             "Input",
             "Textarea",
             "Select",
-            "SelectTrigger",
             "RadioGroupItem",
             "Slider",
           ],
@@ -321,18 +205,22 @@ const eslintConfig = defineConfig([
     ],
     rules: { "design-system/tokens": "off", "retired-apis/retired": "off" },
   },
-  ...notYet(NOT_YET),
+  {
+    // A server map distinguishes its entry, queue and disk by their outlines.
+    // These three radii belong to the diagram's geometry.
+    files: ["src/components/map/nodes.tsx"],
+    rules: { "design-system/tokens": ["error", { off: ["radius-arbitrary"] }] },
+  },
   {
     // Where a value is *defined* rather than consumed. The generated shadcn
     // primitives own the control faces; `logo.tsx` owns the wordmark's own ramp;
-    // `components/metrics/`, with the sparkline and the chart panel it shares,
+    // `components/metrics/`, with the chart panel it shares,
     // owns the chart palette; `icon-action.tsx` owns the reveal rule itself.
     files: [
       "src/components/ui/**",
       "src/components/icon-action.tsx",
       "src/components/logo.tsx",
       "src/components/metrics/**",
-      "src/components/sparkline.tsx",
       "src/components/chart-panel.tsx",
       "src/components/logs/histogram.tsx",
       "src/components/git/graph-panel.tsx",

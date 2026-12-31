@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   autoDeployReading,
+  mailProduct,
   groupedState,
   projectProduct,
   runActor,
@@ -282,4 +283,11 @@ describe("a Stop run", () => {
     expect(stageName("Start", "stop")).toBe("Stop")
     expect(stageName("Start", "restart")).toBe("Start")
   })
+})
+
+test("an SMTP service keeps its own identity without matching a lookalike suffix", () => {
+  expect(mailProduct("email-smtp.eu-west-1.amazonaws.com:587")).toBe("aws")
+  expect(mailProduct("email-smtp.eu-west-1.amazonaws.com.example.org")).toBeUndefined()
+  expect(mailProduct("mailpit:1025")).toBe("mailpit")
+  expect(mailProduct("smtp.example.com")).toBeUndefined()
 })

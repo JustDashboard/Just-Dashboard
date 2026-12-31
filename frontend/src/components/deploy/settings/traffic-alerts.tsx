@@ -22,6 +22,7 @@ import type { NotificationChannel, TrafficAlert, TrafficAlertKind } from "@/lib/
 import { ALERT_KINDS, latency } from "@/lib/requests"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
@@ -33,6 +34,7 @@ import { EmptyNote, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import type { Tone } from "@/components/tone"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   InputGroup,
   InputGroupAddon,
@@ -43,7 +45,6 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 /**
  * Traffic alerts: the request record, watched.
@@ -51,9 +52,8 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * A rule is a sentence — "more than 1% of requests fail over 5 min" — and the
  * list reads each one as its sentence, never cut short, with the state it is
  * in, how close the last reading came to its line on a meter with the line
- * drawn across it, and the channels it tells drawn as the services they post
- * to. The rules are read-only rows: a rule is edited in a sheet, the one form
- * Logs also opens to add the first rule over its readings. "Send test"
+ * drawn across it, and a count that opens its recipients. The rule editor
+ * is the same sheet Logs opens to add the first rule. "Send test"
  * delivers a rule as if it had just fired, so the message is seen on the
  * operator's own phone before it is trusted to wake them.
  */
@@ -158,17 +158,9 @@ export function TrafficAlerts({
   const rules = [...(alerts.data?.alerts ?? [])].sort(
     (a, b) => Number(b.enabled && b.state === "firing") - Number(a.enabled && a.state === "firing"),
   )
-  const firing = rules.filter((rule) => rule.enabled && rule.state === "firing").length
-  const reached = [...new Set(rules.flatMap((rule) => toldBy(rule.channels, channelList)))]
-  const everyChannel = rules.some((rule) => rule.channels.length === 0)
-  // When every rule tells the same channels the head says so once, and a
-  // row names its channels only where they differ from the rest.
-  const told = (rule: TrafficAlert) =>
-    toldBy(rule.channels, channelList)
-      .map((channel) => channel.id)
-      .sort((a, b) => a - b)
-      .join()
-  const shared = rules.every((rule) => told(rule) === told(rules[0]))
+  // Paused channels remain editable, but delivery skips them even when named.
+  const enabled = channels.data?.filter((channel) => channel.enabled)
+  const allChannels = rules.some((rule) => rule.channels.length === 0)
 
   const test = async (rule: TrafficAlert) => {
     try {
@@ -254,11 +246,6 @@ export function TrafficAlerts({
     },
   ]
 
-  // One line: how many rules, how many are firing — only once one is, in red,
-  // rising in as it starts — who they tell, and where those channels are
-  // kept. The counts sat beside Add alert at 11px and the channels on a line
-  // of their own above the link, so the head was three readings in two
-  // places. With no rule, the line under it says that nobody is told.
   return (
     <SettingSection
       id="alerts"
@@ -268,23 +255,19 @@ export function TrafficAlerts({
           {rules.length > 0 && (
             <>
               <span className="numeric">{plural(rules.length, "rule")}</span>
-              {firing > 0 && (
-                <span key={firing} className="flex animate-rise items-center gap-x-1.5">
-                  <span aria-hidden>·</span>
-                  <span className="numeric font-medium text-destructive">{firing} firing</span>
-                </span>
-              )}
-              <span aria-hidden>·</span>
-              <ChannelNames
-                ids={everyChannel ? [] : reached.map((channel) => channel.id)}
-                channels={channelList}
-              />
               <span aria-hidden>·</span>
             </>
           )}
           <Button variant="link" size="xs" asChild className="h-auto px-0 text-xs">
-            <Link href="/deploy/notifications">Notification channels</Link>
+            <Link href="/deploy/notifications">
+              {allChannels && enabled?.length
+                ? plural(enabled.length, "notification channel")
+                : "Notification channels"}
+            </Link>
           </Button>
+          {allChannels && enabled?.length === 0 && (
+            <span className="text-warning">Nobody is told</span>
+          )}
         </span>
       }
       actions={
@@ -317,7 +300,7 @@ export function TrafficAlerts({
       ) : (
         <AlertRules
           rules={rules}
-          channels={shared ? undefined : channelList}
+          channels={enabled}
           verbsFor={canAdmin ? verbsFor : undefined}
           onEdit={canAdmin ? (rule) => setEditing({ rule }) : undefined}
         />
@@ -366,19 +349,47 @@ function AlertRules({
   onEdit?: (rule: TrafficAlert) => void
 }) {
   const arrived = useArrivals(rules.map((rule) => String(rule.id)))
+  const [column, width] = useColumnWidth()
   return (
-    <ChoiceList aria-label="Alert rules" className="animate-rise">
-      {rules.map((rule) => (
-        <AlertRow
-          key={rule.id}
-          rule={rule}
-          channels={channels}
-          verbs={verbsFor?.(rule)}
-          onEdit={onEdit && (() => onEdit(rule))}
-          className={cn(arrived.has(String(rule.id)) && "animate-rise")}
-        />
-      ))}
-    </ChoiceList>
+    <div ref={column}>
+      <ChoiceList aria-label="Alert rules" className="animate-rise">
+        {rules.map((rule) => (
+          <AlertRow
+            key={rule.id}
+            rule={rule}
+            wide={width >= 640}
+            channels={rule.channels.length ? channels : undefined}
+            verbs={verbsFor?.(rule)}
+            onEdit={onEdit && (() => onEdit(rule))}
+            className={cn(arrived.has(String(rule.id)) && "animate-rise")}
+          />
+        ))}
+      </ChoiceList>
+    </div>
+  )
+}
+
+/** A rule with its own selection needs the exact recipients even for a read-only user. */
+function RuleRecipients({ channels }: { channels: NotificationChannel[] }) {
+  if (!channels.length) return <span className="text-hint text-warning">Nobody is told</span>
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="link" size="xs" className="h-auto px-0">
+          {plural(channels.length, "channel")}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent aria-label="Alert recipients">
+        <ul className="space-y-2 text-body">
+          {channels.map((channel) => (
+            <li key={channel.id} className="flex items-center gap-2">
+              <ChannelGlyph channel={channel} />
+              <span className="min-w-0 wrap-anywhere">{channel.name}</span>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -410,33 +421,30 @@ function StarterCard({ kind, onClick }: { kind: TrafficAlertKind; onClick: () =>
  * One rule, as the card a configured thing in a list is (D5): its kind's tile,
  * its kind's name over its sentence, and the state it is in. The sentence is
  * whole on a phone — it wraps there rather than truncating, because there the
- * sentence *is* the rule — and the card holds one height in every state.
+ * sentence *is* the rule.
  *
  * The state is said once. While the rule runs it says the last reading
  * ("Firing · 4.2% failing"); beside it on a wider screen a meter draws that
  * reading against the rule's line, with the line across it. A paused rule says
  * "Paused" and is not faded: the three inks carry it, not an opacity.
- *
- * It was a bare row with a second band — the meter, the channels, when it was
- * last checked — under a sentence set in a faded ink, among cards. The card
- * opens the rule's sheet; Send test, Pause and Remove are in its menu.
  */
 function AlertRow({
   rule,
+  wide,
   channels,
   verbs,
   onEdit,
   className,
 }: {
   rule: TrafficAlert
-  /** The channels to name this rule's among; absent when the head names them for every rule. */
+  wide: boolean
+  /** Available recipients for a rule that names its own. */
   channels?: NotificationChannel[]
   verbs?: Verb[]
   /** Opens the rule's sheet; absent for a reader who may not change it. */
   onEdit?: () => void
   className?: string
 }) {
-  const wide = useBreakpoint("sm")
   const words = ALERT_KINDS[rule.kind]
   const tone = standing(rule)
   const sentence = words.describe(rule.threshold, rule.windowMinutes)
@@ -447,26 +455,14 @@ function AlertRow({
     <Status
       key="firing"
       tone="danger"
-      label={
-        wide
-          ? `Firing · ${words.read(rule.observed)}${rule.stateSince ? ` since ${relativeTime(rule.stateSince)}` : ""}`
-          : "Firing"
-      }
+      label={`Firing · ${words.read(rule.observed)}${wide && rule.stateSince ? ` since ${relativeTime(rule.stateSince)}` : ""}`}
       className="animate-rise"
     />
   ) : (
     <Status
       key={rule.checkedAt ? "quiet" : "waiting"}
       tone="running"
-      label={
-        rule.checkedAt
-          ? wide
-            ? `Quiet · ${words.read(rule.observed)}`
-            : "Quiet"
-          : wide
-            ? "Waiting for a reading"
-            : "Waiting"
-      }
+      label={rule.checkedAt ? `Quiet · ${words.read(rule.observed)}` : "Waiting for a reading"}
       className="animate-rise"
     />
   )
@@ -479,34 +475,22 @@ function AlertRow({
       className={className}
       leading={<KindTile kind={rule.kind} />}
       title={words.label}
-      description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          {sentence}
-          {channels && (
-            <>
-              {" · "}
-              <ChannelNames
-                ids={rule.channels}
-                channels={channels}
-                className="flex-nowrap align-bottom"
-              />
-            </>
-          )}
-        </span>
-      }
+      description={<span className="whitespace-normal">{sentence}</span>}
       trailing={
-        <span className="flex items-center gap-3">
-          {wide && rule.kind !== "silence" && rule.checkedAt && (
-            <Meter
-              value={(rule.observed / scale) * 100}
-              mark={(rule.threshold / scale) * 100}
-              tone={tone}
-              label={`${words.read(rule.observed)} against a ${limitWords(rule)} line`}
-              className="w-24 shrink-0"
-            />
-          )}
-          {status}
-        </span>
+        wide && (
+          <span className="flex items-center gap-3">
+            {rule.kind !== "silence" && rule.checkedAt && (
+              <Meter
+                value={(rule.observed / scale) * 100}
+                mark={(rule.threshold / scale) * 100}
+                tone={tone}
+                label={`${words.read(rule.observed)} against a ${limitWords(rule)} line`}
+                className="w-24 shrink-0"
+              />
+            )}
+            {status}
+          </span>
+        )
       }
       actions={
         verbs && (
@@ -518,7 +502,14 @@ function AlertRow({
           />
         )
       }
-    />
+    >
+      {(!wide || channels) && (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+          {!wide && status}
+          {channels && <RuleRecipients channels={toldBy(rule.channels, channels)} />}
+        </div>
+      )}
+    </ChoiceRow>
   )
 }
 

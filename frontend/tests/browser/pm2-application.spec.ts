@@ -86,6 +86,10 @@ test("an application's page opens on what it is and lists where it runs", async 
     "/processes/4021",
   )
   await expect(picture.getByRole("link", { name: "Open process 4022" })).toBeVisible()
+  await expect(
+    picture.getByRole("link", { name: "Show what it listens on and its connections" }),
+  ).toHaveAttribute("href", "/processes/4021?tab=network")
+  await expect(picture.getByRole("button", { name: "Read its log" })).toBeVisible()
   await expect(picture.getByText(":3000")).toBeVisible()
   await expect(picture.getByText(/every interface · 12 open connections/)).toBeVisible()
   await expect(picture.getByRole("link", { name: "Open /srv/api in Files" })).toHaveAttribute(
@@ -93,13 +97,12 @@ test("an application's page opens on what it is and lists where it runs", async 
     "/files?path=%2Fsrv%2Fapi",
   )
 
-  // What it takes, as sentences: the two workers summed, memory against the
-  // limit PM2 restarts a worker at, each over the minutes the sampler kept.
+  // CPU sums both workers. The memory limit applies to each worker.
   const readings = page.getByTestId("pm2-readings").locator("[data-slot='reading-line']")
   await expect(readings).toHaveCount(4)
   await expect(readings.nth(0)).toContainText("16.0% of one core")
   await expect(readings.nth(0)).toContainText("2 workers · 22 threads")
-  await expect(readings.nth(0).locator("svg").last()).toBeVisible()
+  await expect(readings.locator("svg[role=img]")).toHaveCount(0)
   // A figure counts up once it is on screen.
   await readings.nth(3).scrollIntoViewIfNeeded()
   await expect(readings.nth(1)).toContainText("448.0 MB in use")
@@ -354,6 +357,13 @@ test("a read-only account sees no control it cannot use", async ({ page }) => {
   await expect(page.getByRole("row", { name: /worker/ })).toBeVisible()
   await expect(page.getByRole("button", { name: "Start application" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Startup and bulk" })).toHaveCount(0)
+  const worker = page.getByRole("row", { name: /api #2/ })
+  await expect(worker.getByRole("button", { name: /^(Start|Reload)$/ })).toHaveCount(0)
+  expect(await menu(page, "More actions for api #2 (deploy)")).toEqual([
+    "Logs",
+    "Open working directory",
+    "Copy script path",
+  ])
   expect(mocks.writes).toEqual([])
 })
 
@@ -553,17 +563,17 @@ for (const width of [1280, 390]) {
       expect(Math.round(loaded.x)).toBe(Math.round(loading.x))
     })
 
-    test("nothing is cut off or scrolls sideways", async ({ page }) => {
-      await mockPM2(page)
-      for (const path of [
-        "/processes/pm2",
-        "/processes/pm2/api",
-        "/processes/pm2/api?tab=instances",
-        "/processes/pm2/api?tab=logs",
-        "/processes/pm2/api?tab=environment",
-        "/processes/pm2/api?tab=control",
-        "/processes/pm2/worker",
-      ]) {
+    for (const path of [
+      "/processes/pm2",
+      "/processes/pm2/api",
+      "/processes/pm2/api?tab=instances",
+      "/processes/pm2/api?tab=logs",
+      "/processes/pm2/api?tab=environment",
+      "/processes/pm2/api?tab=control",
+      "/processes/pm2/worker",
+    ]) {
+      test(`${path} fits the viewport and labels its icon buttons`, async ({ page }) => {
+        await mockPM2(page)
         await page.goto(path)
         await page.waitForLoadState("networkidle")
         const overflow = await page.evaluate(
@@ -582,13 +592,37 @@ for (const width of [1280, 390]) {
           return bad
         })
         expect(unnamed, `unlabelled icon-only controls on ${path}`).toEqual([])
-      }
-    })
+      })
+    }
   })
 }
 
 test.describe("an application on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 } })
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("only Start or Reload is direct and Stop addresses one worker", async ({ page }) => {
+    const mocks = await mockPM2(page)
+    await page.goto("/processes/pm2")
+    const stopped = page.locator("li[data-workspace-item='deploy:1']")
+    await expect(stopped.getByRole("button", { name: "Start", exact: true })).toBeVisible()
+    const row = page.locator("li[data-workspace-item='deploy:0']")
+    await expect(row.getByRole("button", { name: "Reload", exact: true })).toBeVisible()
+    await expect(row.getByRole("button", { name: /^(Restart|Stop)$/ })).toHaveCount(0)
+    const more = row.getByRole("button", { name: "More actions for api #0 (deploy)" })
+    for (const action of ["Restart", "Stop"]) {
+      await more.tap()
+      await page.getByRole("menuitem", { name: action, exact: true }).tap()
+      const dialog = page.getByRole("dialog", { name: `${action} worker` })
+      await expect(dialog).toContainText("api #0 (deploy)")
+      expect(calls(mocks)).toEqual([])
+      await dialog
+        .getByRole("button", { name: action === "Stop" ? action : "Cancel", exact: true })
+        .tap()
+      await expect(dialog).toBeHidden()
+    }
+    await expect.poll(() => calls(mocks)).toEqual(["POST /pm2/api/stop?user=deploy&id=0"])
+    await expect(page).toHaveURL(/\/processes\/pm2$/)
+  })
 
   test("is one pane with the way back and its command in reach", async ({ page }) => {
     await mockPM2(page)
@@ -599,6 +633,18 @@ test.describe("an application on a phone", () => {
     await expect(
       identity(page).getByRole("button", { name: "Reload", exact: true }),
     ).toBeInViewport()
+    const picture = page.getByRole("group", { name: "Where it runs" })
+    for (const [pid, cpu] of [
+      [4021, "12.5% CPU"],
+      [4022, "3.5% CPU"],
+    ] as const) {
+      await expect(picture.getByRole("link", { name: `Open process ${pid}` })).toHaveAttribute(
+        "href",
+        `/processes/${pid}`,
+      )
+      await expect(picture.getByText(`PID ${pid}`, { exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(picture.getByText(cpu, { exact: true })).toBeInViewport({ ratio: 1 })
+    }
     // The page scrolls as a whole: its last section is reached, and the
     // line it opens on has gone with the rest.
     const last = page.getByRole("heading", { name: "After a reboot" })
@@ -610,8 +656,9 @@ test.describe("an application on a phone", () => {
   })
 })
 
-test("every state the pages can be in is one they were drawn for", async ({ page }) => {
-  // PM2 not installed: its logo, one sentence, the next step.
+test("a missing PM2 offers installation on both the list and application pages", async ({
+  page,
+}) => {
   await mockPM2(page, { inventory: () => ({ available: false, processes: null }) })
   for (const path of ["/processes/pm2", "/processes/pm2/api"]) {
     await page.goto(path)
@@ -622,9 +669,11 @@ test("every state the pages can be in is one they were drawn for", async ({ page
     await expect(state.getByRole("link", { name: "Open a terminal" })).toBeVisible()
     await expect(rail(page)).toHaveCount(0)
   }
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
 
-  // Installed, and no account's daemon is running: not "PM2 is running".
+test("PM2 with no running daemon offers a start command without an activity band", async ({
+  page,
+}) => {
   await mockPM2(page, { inventory: () => ({ available: true, daemons: [], processes: [] }) })
   await page.goto("/processes/pm2")
   const idle = page.locator("[data-slot='missing-thing']")
@@ -632,19 +681,18 @@ test("every state the pages can be in is one they were drawn for", async ({ page
   await expect(idle).toContainText("pm2 start app.js")
   await expect(idle.locator("img[src='/logos/pm2.svg']")).toBeVisible()
   await expect(page.locator("[data-slot='pm2-band']")).toHaveCount(0)
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
 
-  // A daemon that runs nothing keeps the page's shape and offers the start.
+test("a running daemon with no apps offers Start application", async ({ page }) => {
   await mockPM2(page, { inventory: () => ({ ...PM2, processes: [] }) })
   await page.goto("/processes/pm2")
   await expect(page.locator("[data-slot='host-identity']")).toContainText("0 applications")
   const empty = page.locator("[data-slot='empty-state']")
   await expect(empty).toContainText("PM2 runs nothing yet")
   await expect(empty.getByRole("button", { name: "Start application" })).toBeVisible()
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
 
-  // PM2 not answering: what happened in the product's words, PM2's own under
-  // them, and the read again.
+test("a failed PM2 read shows diagnostics and retries on both pages", async ({ page }) => {
   let failing = true
   await mockPM2(page)
   // Registered after the mock, so it is asked first.
@@ -671,10 +719,11 @@ test("every state the pages can be in is one they were drawn for", async ({ page
     await expect(failed).toHaveCount(0)
   }
   await expect(identity(page)).toContainText("cluster of 2")
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
 
-  // Two accounts each running an `api`: the page asks which, and the account
-  // in the address answers.
+test("the account in the address selects the right PM2 application for duplicate names", async ({
+  page,
+}) => {
   await mockPM2(page, {
     inventory: () => ({
       available: true,

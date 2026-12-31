@@ -1,6 +1,13 @@
 "use client"
 
-import { useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react"
+import {
+  useCallback,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+} from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ArrowMove, ArrowUp, Clipboard, Cross, Question } from "@/components/icons"
 import { bytes, plural, truncateMiddle } from "@/lib/format"
@@ -13,12 +20,8 @@ import type { useEntryHandlers } from "@/components/files/entry-handlers"
 import { GridView, type TileSize } from "@/components/files/grid-view"
 import { folderSentence } from "@/components/files/counts"
 import { PlayerLine } from "@/components/files/audio-queue"
-import {
-  archiveHref,
-  ListingContextMenu,
-  type FileActions,
-  type Verb,
-} from "@/components/files/file-actions"
+import { archiveHref, ListingContextMenu, type FileActions } from "@/components/files/file-actions"
+import type { MenuVerb } from "@/components/verbs"
 import type { HeldClip } from "@/components/files/os-clipboard"
 import { UploadStrip, type useUploads } from "@/components/files/uploads"
 import type { useDropTarget } from "@/components/files/dnd"
@@ -53,6 +56,7 @@ type SortBy = (key: "name" | "size" | "modified" | "owner" | "mode") => {
 
 export type ListingProps = {
   shown: boolean
+  landscape: boolean
   reducedMotion: boolean
   path: string | null
   listing: {
@@ -82,7 +86,7 @@ export type ListingProps = {
   up: string | null
   navigate: (path: string) => void
   actionsFor: (entry: FileEntry) => FileActions
-  backgroundVerbs: Verb[][]
+  backgroundVerbs: MenuVerb[][]
   entryHandlers: ReturnType<typeof useEntryHandlers>
   listingElement: RefObject<HTMLDivElement | null>
   marquee: ReturnType<typeof useMarquee>
@@ -124,6 +128,17 @@ export function FileManagerListing(props: ListingProps) {
     active: props.shown && (selected.size > 0 || !!clip),
     nested: true,
   })
+  // A transfer can arrive, pause or disappear while the selection stays put.
+  // The bottom stack observes this offset too, so a toast clears the new position.
+  const [footHeight, setFootHeight] = useState(0)
+  const watchFoot = useCallback((foot: HTMLDivElement | null) => {
+    if (!foot) return
+    const observer = new ResizeObserver(() => setFootHeight(foot.offsetHeight))
+    observer.observe(foot)
+    return () => observer.disconnect()
+  }, [])
+  // On a short phone, put transfers beside the rows so the folder still scrolls.
+  const beside = props.landscape && uploads.items.length > 0
   const parent = props.up
   const folderCount = entries.filter((e) => e.isDir).length
   const fileCount = entries.length - folderCount
@@ -131,13 +146,23 @@ export function FileManagerListing(props: ListingProps) {
     (sum, e) => (selected.has(e.path) && !e.isDir ? sum + e.size : sum),
     0,
   )
+  const selection = selected.size
+    ? `${plural(selected.size, "item")} selected${selectedBytes ? ` · ${bytes(selectedBytes)}` : ""}`
+    : ""
   return (
-    <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", !props.shown && "hidden")}>
+    <div
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-1 flex-col",
+        beside && "mr-72",
+        !props.shown && "hidden",
+      )}
+    >
       {props.notice}
       <div
         ref={setBar}
         data-file-actions
-        className="pointer-events-none absolute inset-x-2 bottom-12 z-sticky flex justify-center"
+        style={{ bottom: footHeight }}
+        className="@container/actions pointer-events-none absolute inset-x-2 z-sticky mb-1 flex justify-center"
       >
         <AnimatePresence initial={false} mode="wait">
           {selected.size > 0 ? (
@@ -147,11 +172,10 @@ export function FileManagerListing(props: ListingProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
               transition={{ duration: reducedMotion ? 0 : 0.16 }}
-              className="pointer-events-auto max-w-full"
+              className="pointer-events-auto max-w-full @max-2xs/actions:compact-toolbar"
             >
               <SelectionBar
-                count={selected.size}
-                size={selectedBytes}
+                summary={selection}
                 canWrite={canWrite}
                 canDestruct={canDestruct}
                 archiveHref={archiveHref(path ?? "/", [...selected], "zip")}
@@ -169,14 +193,14 @@ export function FileManagerListing(props: ListingProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
                 transition={{ duration: reducedMotion ? 0 : 0.16 }}
-                className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-md border border-hairline bg-popover px-3 py-2 text-xs"
+                className="pointer-events-auto flex max-w-full items-center gap-2 rounded-md border border-hairline bg-popover px-3 py-2 text-xs @max-2xs/actions:compact-toolbar pointer-coarse:py-1.5"
               >
                 {clip.mode === "cut" ? (
                   <ArrowMove className="size-3.5 text-muted-foreground" />
                 ) : (
                   <Clipboard className="size-3.5 text-muted-foreground" />
                 )}
-                <span className="text-muted-foreground">
+                <span className="min-w-0 truncate text-muted-foreground">
                   {plural(clip.paths.length, "item")} ready to{" "}
                   {clip.mode === "cut" ? "move" : "copy"}
                 </span>
@@ -189,7 +213,7 @@ export function FileManagerListing(props: ListingProps) {
                 )}
                 <IconAction
                   label="Forget the clipboard"
-                  className="size-6"
+                  size="icon-xs"
                   onClick={() => setClip(null)}
                 >
                   <Cross />
@@ -239,8 +263,14 @@ export function FileManagerListing(props: ListingProps) {
               <ErrorState error={listing.error} onRetry={listing.refresh} className="m-4" />
             ))}
 
+          {/* Leave room after the last entry for the actions, one line on a rotated phone.
+              Keep it even when clear so selecting never moves the listing. */}
           {listing.data && view === "grid" && (
-            <div data-file-scroll key={path} className="min-h-0 flex-1 animate-rise overflow-auto">
+            <div
+              data-file-scroll
+              key={path}
+              className="min-h-0 flex-1 animate-rise overflow-auto pointer-coarse:pb-4"
+            >
               {entries.length === 0 ? (
                 <EmptyFolder canWrite={canWrite} onUpload={openFileInput} />
               ) : (
@@ -260,10 +290,18 @@ export function FileManagerListing(props: ListingProps) {
 
           {listing.data && view === "list" && (
             <div key={path} className="relative min-h-0 flex-1 animate-rise overflow-hidden">
-              <Table className="mb-24 @max-xl:table-fixed" containerClassName="h-full">
+              {/* When type grows, keep Name and its actions in view. Size moves under
+                  the file name and remains a sort option in More. */}
+              <Table
+                className={cn(
+                  "@max-xl:table-fixed @max-xs:compact-toolbar",
+                  props.landscape ? "mb-14" : "mb-24",
+                )}
+                containerClassName={cn("h-full", !props.landscape && "pointer-coarse:pb-4")}
+              >
                 <TableHeader className={stickyTableHeader}>
                   <TableRow>
-                    <TableHead className="w-8">
+                    <TableHead className="w-8 pointer-coarse:h-11 pointer-coarse:w-12">
                       <Checkbox
                         aria-label="Select all"
                         checked={
@@ -283,7 +321,7 @@ export function FileManagerListing(props: ListingProps) {
                       label="Size"
                       {...sortBy("size")}
                       align="right"
-                      className="@max-xl:w-18 @max-xl:px-1"
+                      className={cn("@max-xl:w-18 @max-xl:px-1", COLUMN.size)}
                     />
                     <SortHead
                       label="Modified"
@@ -296,7 +334,10 @@ export function FileManagerListing(props: ListingProps) {
                       {...sortBy("mode")}
                       className={cn("w-20", COLUMN.mode)}
                     />
-                    <TableHead label="Actions" className="w-px @max-xl:w-24 @max-xl:px-1" />
+                    <TableHead
+                      label="Actions"
+                      className="w-px @max-xl:w-24 @max-xl:px-1 @max-xs:w-28"
+                    />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -357,36 +398,38 @@ export function FileManagerListing(props: ListingProps) {
         </div>
       </ListingContextMenu>
 
-      <UploadStrip
-        items={uploads.items}
-        currentDir={path ?? "/"}
-        onCancel={uploads.cancel}
-        onDismiss={uploads.dismiss}
-        onClear={uploads.clear}
-        onPause={uploads.pause}
-        onResume={uploads.resume}
-      />
+      <div ref={watchFoot} className="shrink-0">
+        <UploadStrip
+          className={
+            beside
+              ? "absolute inset-y-0 left-full flex w-72 flex-col overflow-hidden border-t-0 border-l"
+              : undefined
+          }
+          items={uploads.items}
+          currentDir={path ?? "/"}
+          onCancel={uploads.cancel}
+          onDismiss={uploads.dismiss}
+          onClear={uploads.clear}
+          onPause={uploads.pause}
+          onResume={uploads.resume}
+        />
 
-      <PaneFooter className="relative justify-between gap-3 px-3 text-hint text-muted-foreground">
-        <span aria-live="polite" aria-atomic="true" className="numeric min-w-0 truncate">
-          {listing.data
-            ? selected.size > 0
-              ? `${plural(selected.size, "item")} selected${
-                  selectedBytes > 0 ? ` · ${bytes(selectedBytes)}` : ""
-                }`
-              : (folderSentence(folderCount, fileCount) ?? "Empty folder")
-            : ""}
-        </span>
-        <PlayerLine />
-        <IconAction
-          label="Files shortcuts"
-          className="size-6 shrink-0"
-          onClick={props.showShortcuts}
-        >
-          <Question />
-        </IconAction>
-        <DiskRoom path={path} />
-      </PaneFooter>
+        <PaneFooter className="relative justify-between gap-3 px-3 text-hint text-muted-foreground pointer-coarse:flex-nowrap">
+          <span aria-live="polite" aria-atomic="true" className="numeric min-w-0 truncate">
+            {selection && <span className="hidden pointer-coarse:inline">{selection}</span>}
+            {listing.data && (
+              <span className={selection ? "pointer-coarse:hidden" : undefined}>
+                {folderSentence(folderCount, fileCount)}
+              </span>
+            )}
+          </span>
+          <PlayerLine landscape={props.landscape} />
+          <IconAction label="Files shortcuts" size="icon-xs" onClick={props.showShortcuts}>
+            <Question />
+          </IconAction>
+          <DiskRoom path={path} />
+        </PaneFooter>
+      </div>
     </div>
   )
 }

@@ -487,14 +487,16 @@ export function UninstallProgress({
   return (
     <div className={cn("min-w-0 space-y-4", className)}>
       <div className="flex min-w-0 items-start gap-3">
-        <span className="pt-px">
-          {live && !gone && <Spinner className="size-4 text-primary" />}
-          {gone && <Information className="size-4 text-muted-foreground" />}
-          {run.status === "success" && <CheckCircle className="size-4 text-success" />}
-          {run.status === "failed" && <CrossCircle className="size-4 text-destructive" />}
-        </span>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
           <p className="text-sm leading-tight font-semibold tracking-tight">
+            {live && !gone && <Spinner className="message-mark text-primary" />}
+            {gone && <Information aria-hidden className="message-mark text-muted-foreground" />}
+            {run.status === "success" && (
+              <CheckCircle aria-hidden className="message-mark text-success" />
+            )}
+            {run.status === "failed" && (
+              <CrossCircle aria-hidden className="message-mark text-destructive" />
+            )}
             {uninstallHeadline(run, lost)}
           </p>
           <p className="text-hint text-muted-foreground">
@@ -584,9 +586,9 @@ function Outcome({ run, live, gone }: { run: UninstallRun; live: boolean; gone: 
 
 function Note({ children }: { children: React.ReactNode }) {
   return (
-    <p className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-      <Information aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0">{children}</span>
+    <p className="min-w-0 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+      <Information aria-hidden className="message-mark" />
+      {children}
     </p>
   )
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { CodeBracket, FloppyDisk, GridSquare, Pin, Sparkles, TextFormat } from "@/components/icons"
 import { del, errorMessage, post, put } from "@/lib/api"
+import { useShortTouch } from "@/lib/breakpoints"
 import { usePanelSize } from "@/lib/panel-size"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -12,7 +13,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Field, FormFact, Statement } from "@/components/form"
 import { Modal } from "@/components/modal"
-import { PaneBar } from "@/components/phone-panes"
+import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import type { Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -72,7 +73,6 @@ import {
   showTab,
   titleOf,
   withTab,
-  type Opening,
   type TabsState,
 } from "@/components/database/query/tabs"
 import type { ClassifyResponse, SavedQuery } from "@/components/database/query/types"
@@ -88,6 +88,16 @@ import { useRunner } from "@/components/database/query/use-runner"
 
 /** The panes of the query page where it shows one at a time. */
 type QueryPane = "editor" | "results" | "saved" | "assistant"
+
+function queryBar(active: QueryPane, onPick: (next: QueryPane) => void, offersAssistant: boolean) {
+  const stops: PaneStop<QueryPane>[] = [
+    { key: "editor", label: "Editor", icon: <CodeBracket /> },
+    { key: "results", label: "Results", icon: <GridSquare /> },
+    { key: "saved", label: "Saved", icon: <Pin /> },
+  ]
+  if (offersAssistant) stops.push({ key: "assistant", label: "Assistant", icon: <Sparkles /> })
+  return <PaneBar until="measured" label="Query" active={active} onPick={onPick} stops={stops} />
+}
 
 const ASSISTANT = { fallback: 380, min: 300, max: 640 }
 const SPLIT = { fallback: 0.58, min: 0.15, max: 0.8 }
@@ -131,21 +141,34 @@ export function SqlQuery() {
   )
   const tab = activeTab(tabs)
 
-  // Opens a statement where there is somewhere for it to go, and says so where
-  // there is not: at the limit, with every tab holding something, an opening
-  // used to do nothing at all.
-  const place = useCallback(
-    (opening: Opening, how: (state: TabsState) => TabsState): boolean => {
+  // Dismissing Saved or Assistant alone could uncover Results after opening a statement.
+  // Keep each tab's results and the pinned desktop columns in place.
+  const [half, setHalf] = useState<"editor" | "results">("editor")
+  const [railOver, setRailOver] = useState(false)
+  const [assistantOver, setAssistantOver] = useState(false)
+  const revealEditor = useCallback(() => {
+    setRailOver(false)
+    setAssistantOver(false)
+    setHalf("editor")
+  }, [])
+
+  // Reuse the tab for a saved query by id, or for other statements by exact SQL.
+  // Leave the current pane open if there is no room for the statement.
+  const openStatement = useCallback(
+    (sql: string, title = titleOf(sql), saved?: number) => {
+      const opening = { sql, title, saved }
       if (!hasRoom(tabs, opening)) {
         notify.warning(`${MAX_TABS} tabs are open`, {
           description: "Close one to open this statement.",
         })
-        return false
+        return
       }
-      setTabs(how)
-      return true
+      setTabs((state) =>
+        saved === undefined ? handOver(state, sql, title) : openTab(state, opening),
+      )
+      revealEditor()
     },
-    [tabs, setTabs],
+    [tabs, setTabs, revealEditor],
   )
 
   // A statement handed over in the address opens in a tab of its own and is
@@ -221,25 +244,25 @@ export function SqlQuery() {
 
   const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
   const [main, mainWidth] = useColumnWidth<HTMLDivElement>()
-  // Every database workbench's rule and widths (`useSideColumn`).
-  const rail = useSideColumn("databases.query.rail", frameWidth)
-  const railBeside = rail.beside
+  // A rotated phone can fit the rail yet leave no rows below the statement.
+  const column = useSideColumn("databases.query.rail", frameWidth)
+  const shortTouch = useShortTouch()
+  const railBeside = column.beside && !shortTouch
+  const rail = { ...column, beside: railBeside }
   const [railPinned, setRailPinned] = useViewState("databases.query.rail", true)
-  const [railOver, setRailOver] = useState(false)
   const railShown = railBeside ? railPinned : railOver
   const railColumn = rail.width
   const [railStored, setRailView] = useViewState<RailView>("databases.query.rail.view", "schema")
   const railView = RAIL_VIEWS.includes(railStored) ? railStored : "schema"
   const [split, setSplit] = useViewState("databases.query.split", SPLIT.fallback)
   const share = clamp(typeof split === "number" ? split : SPLIT.fallback, SPLIT.min, SPLIT.max)
-  const compact = mainWidth > 0 && mainWidth < 640
+  const compact = shortTouch || (mainWidth > 0 && mainWidth < 640)
 
   // The assistant stands beside the editor where the frame has room for the
   // three of them, and lies over it, like the rail, where it has not.
   const offersAssistant = engine.can("assistant") && can("service.control")
-  const assistantBeside = frameWidth === 0 || frameWidth >= 960
+  const assistantBeside = railBeside && (frameWidth === 0 || frameWidth >= 960)
   const [assistantPinned, setAssistantPinned] = useViewState("databases.query.assistant", false)
-  const [assistantOver, setAssistantOver] = useState(false)
   const assistantShown = offersAssistant && (assistantBeside ? assistantPinned : assistantOver)
   const [assistantWidth, setAssistantWidth, resetAssistantWidth] = usePanelSize(
     "databases.query.assistant",
@@ -255,7 +278,6 @@ export function SqlQuery() {
   // saved queries, the assistant. The last two are the states the frame
   // already had — a column laid over the editor — and the first two are the
   // editor's own halves, each given the whole frame in turn.
-  const [half, setHalf] = useState<"editor" | "results">("editor")
   const pane: QueryPane = railBeside
     ? "editor"
     : railOver
@@ -263,6 +285,9 @@ export function SqlQuery() {
       : offersAssistant && assistantOver
         ? "assistant"
         : half
+  // On a short phone the editor's two toolbars would cover all the rows.
+  // Results includes its own Stop command while a statement runs.
+  const resultsOnly = shortTouch && pane === "results"
   const pickPane = (next: QueryPane) => {
     setRailOver(next === "saved")
     setAssistantOver(next === "assistant")
@@ -278,7 +303,7 @@ export function SqlQuery() {
       // Over the editor there is room for one of the two.
       if (shown) setRailOver(false)
     },
-    [assistantBeside, setAssistantPinned],
+    [assistantBeside, setAssistantPinned, setAssistantOver, setRailOver],
   )
 
   /* -------------------------------------------------------------- schema */
@@ -410,7 +435,7 @@ export function SqlQuery() {
       setHalf("results")
       void runner.run(tab.id, target, { limit: rows, transaction: transaction && canTransact })
     },
-    [limit, running, runner, tab.id, transaction, canTransact, setView],
+    [limit, running, runner, tab.id, transaction, canTransact, setView, setHalf],
   )
 
   const explain = useCallback(
@@ -421,7 +446,7 @@ export function SqlQuery() {
       setHalf("results")
       void runner.explain(tab.id, target.sql, analyze)
     },
-    [runner, tab.id, setView],
+    [runner, tab.id, setView, setHalf],
   )
 
   // A statement that failed is marked where it stands, while the text it was
@@ -526,7 +551,7 @@ export function SqlQuery() {
     } catch (err) {
       notify.error("Could not save the query", err)
     }
-  }, [canWrite, tab, id, setTabs, refreshSaved])
+  }, [canWrite, tab, id, setTabs, refreshSaved, setNaming])
 
   const renameSaved = useCallback(
     async (query: SavedQuery, name: string) => {
@@ -580,18 +605,6 @@ export function SqlQuery() {
 
   /* ---------------------------------------------------------------- tabs */
 
-  // A statement from the history or the snippets: the tab that already holds
-  // exactly it comes to the front, else it opens in one of its own, named for
-  // what it is.
-  const openStatement = useCallback(
-    (sql: string, title?: string) => {
-      const named = title ?? titleOf(sql)
-      if (!place({ sql }, (state) => handOver(state, sql, named))) return
-      if (!railBeside) setRailOver(false)
-    },
-    [place, railBeside],
-  )
-
   const close = useCallback(
     (tabId: string) => {
       const at = tabs.tabs.findIndex((entry) => entry.id === tabId)
@@ -616,17 +629,22 @@ export function SqlQuery() {
             onClick: () => {
               clearTimeout(later)
               setTabs((state) => restoreTab(state, closed, at))
+              revealEditor()
             },
           },
         })
       } else forget()
     },
-    [tabs.tabs, setTabs, runner, id],
+    [tabs.tabs, setTabs, runner, id, revealEditor],
   )
 
-  const insertName = useCallback(
-    (name: string) => editor.current?.insert(quoteName(name, dialect, RESERVED)),
-    [dialect],
+  const insert = useCallback(
+    (text: string) => {
+      editor.current?.insert(text)
+      revealEditor()
+      setTimeout(() => editor.current?.focus(), 0)
+    },
+    [revealEditor],
   )
   const openTable = useCallback(
     (table: SchemaTable) => {
@@ -692,9 +710,6 @@ export function SqlQuery() {
 
   return (
     <SectionFrame section="query">
-      {/* One frame around the whole workbench: the head that says which
-          database, then the rail and the editor as columns of one working
-          surface, with a hairline between them. */}
       <WorkbenchFrame
         ref={frame}
         section="query"
@@ -717,23 +732,7 @@ export function SqlQuery() {
           )
         }
         menu={menu}
-        bar={
-          !railBeside && (
-            <PaneBar<QueryPane>
-              label="Query"
-              active={pane}
-              onPick={pickPane}
-              stops={[
-                { key: "editor", label: "Editor", icon: <CodeBracket /> },
-                { key: "results", label: "Results", icon: <GridSquare /> },
-                { key: "saved", label: "Saved", icon: <Pin /> },
-                ...(offersAssistant
-                  ? [{ key: "assistant" as const, label: "Assistant", icon: <Sparkles /> }]
-                  : []),
-              ]}
-            />
-          )
-        }
+        bar={!railBeside && queryBar(pane, pickPane, offersAssistant)}
       >
         {railShown && (
           <WorkbenchSide column={rail} label="Rail width">
@@ -746,18 +745,11 @@ export function SqlQuery() {
               snippets={snippets}
               canWrite={canWrite}
               openSaved={tab.saved}
-              onOpenSaved={(query) => {
-                const opening = { sql: query.sql, title: query.name, saved: query.id }
-                if (!place(opening, (state) => openTab(state, opening))) return
-                if (!railBeside) setRailOver(false)
-              }}
+              onOpenSaved={(query) => openStatement(query.sql, query.name, query.id)}
               onRenameSaved={renameSaved}
               onDeleteSaved={deleteSaved}
               onOpenStatement={openStatement}
-              onInsert={(name) => {
-                insertName(name)
-                if (!railBeside) setRailOver(false)
-              }}
+              onInsert={(name) => insert(quoteName(name, dialect, RESERVED))}
               onOpenTable={openTable}
               picked={picked}
               onPickSchema={(name) => select({ schema: name })}
@@ -766,18 +758,26 @@ export function SqlQuery() {
         )}
 
         <div ref={main} className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex h-10 shrink-0 items-stretch border-b border-hairline bg-surface-header pl-1.5">
+          <div
+            className={cn(
+              "flex h-10 shrink-0 items-stretch border-b border-hairline bg-surface-header pl-1.5 pointer-coarse:h-auto",
+              resultsOnly && "hidden",
+            )}
+          >
             <TabStrip
               idBase={ids}
               panelId={panelId}
               tabs={tabs.tabs}
               active={tab.id}
               running={runningTabs}
-              onShow={(tabId) => setTabs((state) => showTab(state, tabId))}
+              onShow={(tabId) => {
+                setTabs((state) => showTab(state, tabId))
+                revealEditor()
+              }}
               onClose={close}
               onNew={() => {
                 setTabs(newTab)
-                // A new tab is opened to be written in.
+                revealEditor()
                 setTimeout(() => editor.current?.focus(), 0)
               }}
               onRename={(tabId, title) => {
@@ -801,7 +801,11 @@ export function SqlQuery() {
             // One pane at a time, the statement has the frame to itself and
             // what it returned has it in turn.
             style={{ flex: railBeside ? `${1 - share} 1 0%` : "1 1 0%" }}
-            className={cn("flex min-h-24 min-w-0 flex-col", pane === "results" && "hidden")}
+            className={cn(
+              "flex min-h-24 min-w-0 flex-col",
+              shortTouch && "min-h-0",
+              pane === "results" && "hidden",
+            )}
           >
             <SqlEditor
               key={tab.id}
@@ -831,43 +835,47 @@ export function SqlQuery() {
             />
           </div>
 
-          <CommandStrip
-            standing={standing}
-            advice={advised}
-            verdict={verdict}
-            run={running ? held?.run : undefined}
-            checking={runner.checking === tab.id}
-            canRun={canRun}
-            canAnalyze={canAnalyze}
-            canCancel={engine.can("queryCancel")}
-            canTransact={canTransact}
-            transaction={transaction}
-            onTransaction={setTransaction}
-            limit={limit}
-            onLimit={setLimit}
-            onRun={run}
-            onCancel={() => runner.cancel(tab.id)}
-            onExplain={explain}
-            empty={empty}
-          />
+          {!resultsOnly && (
+            <CommandStrip
+              standing={standing}
+              advice={advised}
+              verdict={verdict}
+              run={running ? held?.run : undefined}
+              checking={runner.checking === tab.id}
+              canRun={canRun}
+              canAnalyze={canAnalyze}
+              canCancel={engine.can("queryCancel")}
+              canTransact={canTransact}
+              transaction={transaction}
+              onTransaction={setTransaction}
+              limit={limit}
+              onLimit={setLimit}
+              onRun={run}
+              onCancel={() => runner.cancel(tab.id)}
+              onExplain={explain}
+              empty={empty}
+            >
+              {railBeside && (
+                <SplitHandle
+                  label="Height of the results"
+                  value={share}
+                  min={SPLIT.min}
+                  max={SPLIT.max}
+                  onChange={setSplit}
+                  onReset={() => setSplit(SPLIT.fallback)}
+                  measure={() => main.current?.getBoundingClientRect().height ?? 1}
+                />
+              )}
+            </CommandStrip>
+          )}
 
           <div
             style={{ flex: railBeside ? `${share} 1 0%` : "1 1 0%" }}
             className={cn(
-              "relative flex min-h-32 min-w-0 flex-col",
+              "relative flex min-h-32 min-w-0 flex-col @max-xl/short-db:min-h-0",
               !railBeside && pane !== "results" && "hidden",
             )}
           >
-            <SplitHandle
-              label="Height of the results"
-              value={share}
-              min={SPLIT.min}
-              max={SPLIT.max}
-              onChange={setSplit}
-              onReset={() => setSplit(SPLIT.fallback)}
-              measure={() => main.current?.getBoundingClientRect().height ?? 1}
-              className={cn("absolute inset-x-0 -top-1 z-sticky", !railBeside && "hidden")}
-            />
             <Results
               held={held}
               checking={runner.checking === tab.id}
@@ -893,8 +901,7 @@ export function SqlQuery() {
               onExport={(sql, format, rows) => void exporter.run(sql, format, rows)}
               exporting={exporter.running}
               onShowInEditor={(step) => {
-                // One pane at a time: the statement is where the mark is.
-                setHalf("editor")
+                revealEditor()
                 showInEditor(step)
               }}
               onAskAboutError={
@@ -944,15 +951,8 @@ export function SqlQuery() {
               context={assistantContext}
               canSetUp={can("system.admin")}
               onSetUp={() => setSettingUp(true)}
-              onOpen={(sql, title) => {
-                openStatement(sql, title)
-                if (!assistantBeside) setAssistantOver(false)
-              }}
-              onInsert={(sql) => {
-                editor.current?.insert(sql)
-                if (!assistantBeside) setAssistantOver(false)
-                setTimeout(() => editor.current?.focus(), 0)
-              }}
+              onOpen={openStatement}
+              onInsert={insert}
               onClose={() => showAssistant(false)}
             />
           </WorkbenchSide>

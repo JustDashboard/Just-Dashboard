@@ -8,7 +8,7 @@ import { STACK_LENS, type LensGroup, type LensReading, type LogLens } from "@/li
  * What Insights and the readings ask the server, and how their answers are
  * read back — the questions as data, so the parts that are easy to get
  * subtly wrong (a group's predicates on top of the reader's, one search
- * serving five tiles) are tested without a browser.
+ * serving several readings) are tested without a browser.
  */
 
 /** The most keys one search may rank, and the most values a split histogram keeps apart. */
@@ -131,7 +131,7 @@ export function patternRegex(pattern: string): string {
     .join(".*?")
 }
 
-/** A reading's question, as the filter a press on its tile narrows to. */
+/** The filter applied when a reader presses a count. */
 export function readingFilter(filter: LogFilterState, reading: LensReading): LogFilterState {
   return { ...filter, fields: reading.fields ?? {}, levels: reading.levels ?? [] }
 }
@@ -139,12 +139,12 @@ export function readingFilter(filter: LogFilterState, reading: LensReading): Log
 /*
  * Readings.
  *
- * A lens has four or five, and a search per tile would be five scans of the
- * same window. Most are counts of one key's values — events, a status class
- * — so the readings on one key share a search that ranks that key and splits
- * its histogram by the values they count; the ones on levels alone share
- * another; a distinct count, and anything mixing keys and levels, asks on its
- * own. Postgres's five are two searches, the auth log's five are two.
+ * A search per reading would scan the same window repeatedly.
+ * Counts of a single key share a search that ranks the key and
+ * splits its histogram by value. Level counts share another.
+ * Distinct counts and readings that mix keys and levels each need
+ * their own. The five readings for Postgres take two searches, as do
+ * the five for the auth log.
  */
 
 type Params = Record<string, string | string[] | number | undefined>

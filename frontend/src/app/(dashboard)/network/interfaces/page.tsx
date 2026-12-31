@@ -198,7 +198,7 @@ function Interfaces() {
           <LoadingPanel hold />
         )
       ) : (
-        <DeviceList links={all} series={live.series} everything={everything} query={query} />
+        <DeviceList links={all} everything={everything} query={query} />
       )}
 
       {namespaces.data ? (

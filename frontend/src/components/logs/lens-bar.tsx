@@ -166,14 +166,11 @@ function tally(lines: LogLine[], key: string): { values: Tally[]; missing: numbe
  * because the popover, closing, hands the focus back to Fields, and one at
  * the far end of the row scrolled the narrowing away as it came into view.
  *
- * Handed the lens's readings (a page whose section draws no tiles), the row
- * carries them too: a view whose question a reading asks shows the
- * reading's figure over its window instead of a count of the screen, and a
- * reading no view asks is a chip of its own — one chip per question, never
- * two with two different counts. Where the page draws the readings as tiles
- * above the pane (`answered`), a view a tile answers carries no count at all:
- * the tile says it over its window, and a count of the screen under it was
- * a second figure for one question.
+ * Show each count once. When the row owns the readings, use the lens's
+ * window for a matching quick view and give any other reading its own
+ * chip. When the page shows the readings elsewhere (`answered`), omit
+ * the corresponding chip counts. Counting the visible lines as well
+ * would give two answers over different windows.
  *
  * It is the pane's one filter row. The level chips used to sit a row lower,
  * on the strip above the lines with the chart between the two, so the
@@ -183,6 +180,7 @@ function tally(lines: LogLine[], key: string): { values: Tally[]; missing: numbe
  * scroll, whenever anything narrows the lines.
  */
 export function LensBar({
+  inSheet,
   lens,
   lensId,
   filter,
@@ -195,6 +193,8 @@ export function LensBar({
   applied,
   onClear,
 }: {
+  /** A phone's Filters sheet has space to wrap every choice. */
+  inSheet?: boolean
   lens: LogLens | undefined
   /** The lens the lines were read through, which names event values. */
   lensId?: string
@@ -206,7 +206,7 @@ export function LensBar({
   facets?: Record<string, LogFacet>
   /** The lens's readings, drawn as the chips' figures. */
   readings?: LensReadingsState
-  /** The readings the page draws as tiles: the views they answer take no count. */
+  /** Readings shown elsewhere on the page. Matching chips omit their counts. */
   answered?: LensReadingsState
   /** How many lines of each level the reading on screen holds. */
   levelCounts: Record<string, number>
@@ -261,140 +261,158 @@ export function LensBar({
     Boolean(applied) ||
     presentLevels(filter, levelCounts).length > 0
 
-  return (
-    // Under a finger the strip is its chips' 28px line in the layout
-    // (`ChipStrip` makes its press boxes' room itself), so the bar holds the
-    // height its padding gives it under a mouse.
-    <div className="flex min-h-[calc(2.5rem+1px)] shrink-0 items-center gap-1 border-b border-hairline pr-2">
-      <ChipStrip
-        bleed={false}
-        oneLine
-        className="scroll-affordance flex-1 px-2 py-1.5 [--strip-edge:0.5rem]"
-      >
-        {onDefaults && (
-          <FilterChip
-            selected
-            aria-label={`Clear the ${defaults.label.toLowerCase()} filter`}
-            title="The lens hides these by default — press to show them"
-            onClick={() =>
-              onFilterChange({
-                ...filter,
-                fields: {},
-                levels: defaults.levels ? [] : filter.levels,
-              })
-            }
-          >
-            {defaults.label}
-            <Cross aria-hidden className="size-3 text-muted-foreground" />
-          </FilterChip>
-        )}
+  const chips = (
+    <>
+      {onDefaults && (
+        <FilterChip
+          selected
+          aria-label={`Clear the ${defaults.label.toLowerCase()} filter`}
+          title="The lens hides these by default — press to show them"
+          onClick={() =>
+            onFilterChange({
+              ...filter,
+              fields: {},
+              levels: defaults.levels ? [] : filter.levels,
+            })
+          }
+        >
+          {defaults.label}
+          <Cross aria-hidden className="size-3 text-muted-foreground" />
+        </FilterChip>
+      )}
 
-        {predicateKeys.map((key) => {
-          const label = fieldOf(key).label
-          const values = fields[key]
-          const only = values.length === 1 ? parsePredicate(values[0]) : null
-          return (
-            <FilterChip
-              key={key}
-              selected
-              aria-label={`Clear the ${label} filter`}
-              title={`${label}: ${values.map((v) => predicateText(key, v)).join(" or ")} — press to clear`}
-              onClick={() => setFields(clearField(fields, key))}
-            >
-              <span className="text-muted-foreground">{label}</span>
-              {/* One value is drawn as what it is — an address with its
+      {predicateKeys.map((key) => {
+        const label = fieldOf(key).label
+        const values = fields[key]
+        const only = values.length === 1 ? parsePredicate(values[0]) : null
+        return (
+          <FilterChip
+            key={key}
+            selected
+            aria-label={`Clear the ${label} filter`}
+            title={`${label}: ${values.map((v) => predicateText(key, v)).join(" or ")} — press to clear`}
+            onClick={() => setFields(clearField(fields, key))}
+          >
+            <span className="text-muted-foreground">{label}</span>
+            {/* One value is drawn as what it is — an address with its
                   network, a user in its hue, an event in its tone — as the
                   request record's chips draw theirs. */}
-              {only?.op === "eq" ? (
-                <span className="flex max-w-48 min-w-0 items-center gap-1 [&_img]:size-3 [&_svg]:size-3">
-                  <FieldMark name={key} value={only.value} />
-                  <FieldValue name={key} value={only.value} compact lens={lensId} />
-                </span>
-              ) : (
-                <span className="max-w-48 truncate font-mono">
-                  {values.map((v) => predicateText(key, v)).join(", ")}
-                </span>
-              )}
-              <Cross aria-hidden className="size-3 text-muted-foreground" />
-            </FilterChip>
-          )
-        })}
+            {only?.op === "eq" ? (
+              <span className="flex max-w-48 min-w-0 items-center gap-1 [&_img]:size-3 [&_svg]:size-3">
+                <FieldMark name={key} value={only.value} />
+                <FieldValue name={key} value={only.value} compact lens={lensId} />
+              </span>
+            ) : (
+              <span className="max-w-48 truncate font-mono">
+                {values.map((v) => predicateText(key, v)).join(", ")}
+              </span>
+            )}
+            <Cross aria-hidden className="size-3 text-muted-foreground" />
+          </FilterChip>
+        )
+      })}
 
-        {applied}
+      {applied}
 
-        <LevelChips filter={filter} onFilterChange={onFilterChange} counts={levelCounts} />
+      <LevelChips
+        wrap={inSheet}
+        filter={filter}
+        onFilterChange={onFilterChange}
+        counts={levelCounts}
+      />
 
-        {asks && leads && (
-          <span
-            aria-hidden
-            className="box-content h-4 w-px shrink-0 bg-border bg-clip-content px-1"
-          />
-        )}
+      {asks && leads && !inSheet && (
+        <span
+          aria-hidden
+          className="box-content h-4 w-px shrink-0 bg-border bg-clip-content px-1"
+        />
+      )}
 
-        {lens && lens.facets.length > 0 && (
-          <FieldsPopover
-            lens={lens}
-            lensId={lensId}
-            fields={fields}
-            onFieldsChange={setFields}
-            lines={lines}
-            facets={facets}
-          />
-        )}
+      {lens && lens.facets.length > 0 && (
+        <FieldsPopover
+          lens={lens}
+          lensId={lensId}
+          fields={fields}
+          onFieldsChange={setFields}
+          lines={lines}
+          facets={facets}
+        />
+      )}
 
-        {views.map((view) => {
-          const tile = readingFor(view, tiles)
-          const drawn = answered && readingFor(view, answered.tiles)
-          const count = counts.get(view.id)
+      {views.map((view) => {
+        const tile = readingFor(view, tiles)
+        const drawn = answered && readingFor(view, answered.tiles)
+        const count = counts.get(view.id)
+        return (
+          <FilterChip
+            key={view.id}
+            selected={selectedView === view}
+            onClick={() => onFilterChange(applyView(filter, view))}
+            title={
+              tile && readings
+                ? readingTitle(tile, readings.window)
+                : drawn && answered
+                  ? readingTitle(drawn, answered.window)
+                  : view.requires
+                    ? `Logged only with ${view.requires} set`
+                    : undefined
+            }
+          >
+            {view.label}
+            {tile && readings ? (
+              <ReadingCount tile={tile} window={readings.window} />
+            ) : (
+              !drawn && count !== undefined && count > 0 && <ChipCount>{grouped(count)}</ChipCount>
+            )}
+          </FilterChip>
+        )
+      })}
+
+      {readings &&
+        unasked.map((tile) => {
+          const pressed = selectedReading === tile
           return (
             <FilterChip
-              key={view.id}
-              selected={selectedView === view}
-              onClick={() => onFilterChange(applyView(filter, view))}
-              title={
-                tile && readings
-                  ? readingTitle(tile, readings.window)
-                  : drawn && answered
-                    ? readingTitle(drawn, answered.window)
-                    : view.requires
-                      ? `Logged only with ${view.requires} set`
-                      : undefined
+              key={tile.reading.id}
+              selected={pressed}
+              title={readingTitle(tile, readings.window)}
+              onClick={() =>
+                onFilterChange(
+                  pressed
+                    ? { ...filter, fields: {}, levels: [] }
+                    : readingFilter(filter, tile.reading),
+                )
               }
             >
-              {view.label}
-              {tile && readings ? (
-                <ReadingCount tile={tile} window={readings.window} />
-              ) : (
-                !drawn &&
-                count !== undefined &&
-                count > 0 && <ChipCount>{grouped(count)}</ChipCount>
-              )}
+              {tile.reading.label}
+              <ReadingCount tile={tile} window={readings.window} />
             </FilterChip>
           )
         })}
+    </>
+  )
 
-        {readings &&
-          unasked.map((tile) => {
-            const pressed = selectedReading === tile
-            return (
-              <FilterChip
-                key={tile.reading.id}
-                selected={pressed}
-                title={readingTitle(tile, readings.window)}
-                onClick={() =>
-                  onFilterChange(
-                    pressed
-                      ? { ...filter, fields: {}, levels: [] }
-                      : readingFilter(filter, tile.reading),
-                  )
-                }
-              >
-                {tile.reading.label}
-                <ReadingCount tile={tile} window={readings.window} />
-              </FilterChip>
-            )
-          })}
-      </ChipStrip>
+  return (
+    <div
+      className={
+        inSheet
+          ? "flex min-w-0 flex-col items-start gap-2"
+          : "flex min-h-[calc(2.5rem+1px)] shrink-0 items-center gap-1 border-b border-hairline pr-2"
+      }
+    >
+      {inSheet ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-4 py-2 empty:hidden">
+          {chips}
+        </div>
+      ) : (
+        <ChipStrip
+          bleed={false}
+          oneLine
+          className="scroll-affordance flex-1 px-2 py-1.5 [--strip-edge:0.5rem]"
+        >
+          {chips}
+        </ChipStrip>
+      )}
       {onClear && (
         <Button
           size="xs"

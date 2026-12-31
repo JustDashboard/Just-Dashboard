@@ -6,6 +6,7 @@ import { useQuestionHistory, useHistoryVisit } from "@/components/workspace/hist
 import { useRouter, useSearchParams } from "next/navigation"
 import { ListUnordered, Logs, SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { breakpointQuery, useMediaQuery, useShortTouch } from "@/lib/breakpoints"
 import { get } from "@/lib/api"
 import type { DbFleetEntry, LogSource, LogSourceIndex } from "@/lib/types"
 import {
@@ -81,6 +82,36 @@ const PHONE_STOPS: PaneStop<PhonePane>[] = [
   { key: "sources", label: "Sources", icon: <ListUnordered /> },
 ]
 
+// A rotated phone can cross md while its height is still smaller than
+// the rail that would stack above the log. Keep both panes mounted.
+function useLogLayout(pane: PhonePane) {
+  const landscape = useMediaQuery(`(orientation: landscape) and ${breakpointQuery("lg", "below")}`)
+  const short = useShortTouch() && landscape
+  const until = short ? "lg" : "md"
+  const log = paneShown(pane === "log", until)
+  return {
+    short,
+    until,
+    log,
+    column: cn(!short && COLUMN, log),
+    page: short
+      ? undefined
+      : "max-md:gap-1.5 max-md:pt-1 md:max-lg:h-auto md:max-lg:overflow-visible",
+    frame: cn(
+      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-t bg-card lg:flex-row",
+      !short &&
+        "rounded-xl border max-md:-mx-(--page-inset) max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none",
+    ),
+    rail: cn(
+      "relative flex shrink-0 border-hairline",
+      short
+        ? "min-h-0 flex-1"
+        : "max-md:min-h-0 max-md:flex-1 md:max-h-64 md:border-b lg:max-h-none lg:w-(--jd-rail) lg:border-r lg:border-b-0",
+      paneShown(pane === "sources", until),
+    ),
+  } as const
+}
+
 /** A page view's id as a link may name it, before the views it could name are known. */
 const VIEW_ID = /^[a-z][a-z-]{0,31}$/
 
@@ -116,7 +147,7 @@ function detectedLensOf(
  * end, then the frame, whose lens row counts what the log adds up to.
  *
  * It is every service page's reading in one place. A source is offered the
- * views its own page has beside Live, History and Insights — a container's
+ * views its own page has beside Stream, History and Insights — a container's
  * Events, a unit's Runs, a saved database's Queries, a site's Requests — and
  * the rail lists the request records beside the logs they are read from,
  * each read in the same column under the same strip.
@@ -231,7 +262,8 @@ function LogsScreen() {
   // On a phone the sources are a pane of their own, picked on the bar at the
   // foot, and the page opens on the log: the reason it was opened.
   const [phonePane, setPhonePane] = useState<PhonePane>("log")
-  const column = cn(COLUMN, paneShown(phonePane === "log", "md"))
+  const layout = useLogLayout(phonePane)
+  const { column, short } = layout
   const [railWidth, setRailWidth, resetRailWidth] = usePanelSize("logs.rail", RAIL.base)
   const railPx = Math.max(RAIL.min, Math.min(RAIL.max, railWidth))
   // A jump to a moment — a view's "open the log around this" — is a History
@@ -475,6 +507,7 @@ function LogsScreen() {
       !windowError && (
         <SourceIdentity
           key={sourceId}
+          short={short}
           source={viewSource}
           journal={
             wholeJournal
@@ -510,7 +543,7 @@ function LogsScreen() {
       label={showRail ? "Hide the sources" : "Show the sources"}
       aria-pressed={showRail}
       // A phone has the bar at the foot for this.
-      className="size-7 shrink-0 max-md:hidden"
+      className={cn("size-7 shrink-0 pointer-coarse:size-11", short ? "hidden" : "max-md:hidden")}
       onClick={() => setShowRail((value) => !value)}
     >
       {showRail ? <SidebarLeftClose /> : <SidebarLeftOpen />}
@@ -521,16 +554,8 @@ function LogsScreen() {
   questionParams.sort()
 
   return (
-    // Below `lg` the rail stacks over the lines, and the two shared the
-    // window: a request record's chart and filters left its rows no height
-    // at all. There the page scrolls, and the column under the rail keeps a
-    // window's height of its own.
-    //
-    // That is a tablet's layout. Below `md` nothing stacks: a phone gave the
-    // sources a 173px box and started the console four fifths of the way
-    // down the screen. There the frame is held to the window again, runs to
-    // its edges, and shows one pane — the log, or the sources — with a bar at
-    // the foot to switch (`phone-panes.tsx`).
+    // A tablet stacks the rail above a full-height column. A phone gives
+    // each pane the whole screen and keeps the switch at the foot.
     <Workspace
       name="Logs"
       rows={false}
@@ -541,31 +566,22 @@ function LogsScreen() {
         setJump((value) => value + 1)
       }}
     >
-      <Page fill className="md:max-lg:h-auto md:max-lg:overflow-visible">
+      <Page fill={short ? "workspace" : true} className={layout.page}>
         {/* The shortcuts' `?` closes the identity line (its `aside`), never
             a row of its own (16 Nov): with no line drawn — no source read
             yet, or a window that failed — the `?` key still opens them. */}
         <PageContext title="Logs" />
-        {identity}
+        {identity && <div className={cn("contents", layout.log)}>{identity}</div>}
 
         {/* One frame around the whole workbench. The rail and the lines are
           separated by a hairline rather than by a gutter and two borders: two
           framed panes with a gap between them read as two boxes floating on
           the page, and the screen is one working surface. */}
-        <div
-          style={{ "--jd-rail": `${railPx}px` } as React.CSSProperties}
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card max-md:-mx-5 max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none lg:flex-row"
-        >
+        <div style={{ "--jd-rail": `${railPx}px` } as React.CSSProperties} className={layout.frame}>
           {/* "Hide the sources" is a wider screen's choice: a phone reaches
               them from the bar whether or not they were hidden at a desk. */}
           {(showRail || phonePane === "sources") && (
-            <div
-              className={cn(
-                "relative flex shrink-0 border-hairline max-md:min-h-0 max-md:flex-1 md:max-h-64 md:border-b lg:max-h-none lg:w-(--jd-rail) lg:border-r lg:border-b-0",
-                !showRail && "md:hidden",
-                paneShown(phonePane === "sources", "md"),
-              )}
-            >
+            <div className={cn(layout.rail, !short && !showRail && "md:hidden")}>
               <SourceRail
                 index={sources.data}
                 sources={listed}
@@ -656,6 +672,8 @@ function LogsScreen() {
           ) : selected ? (
             <LogWorkspace
               key={sourceId}
+              workbench
+              short={short}
               refreshToken={jump}
               className={column}
               flush
@@ -729,7 +747,7 @@ function LogsScreen() {
           )}
           <PaneBar
             label="Logs"
-            until="md"
+            until={layout.until}
             stops={PHONE_STOPS}
             active={phonePane}
             onPick={setPhonePane}

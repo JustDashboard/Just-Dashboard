@@ -10,13 +10,7 @@ import { Modal } from "@/components/modal"
 import { Field, FormFacts, FormFact, OptionList, OptionRow } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 const METHODS = [
   {
@@ -140,17 +134,12 @@ export function MergePullDialog({
           </Notice>
         )}
         <Field label="How" hint={chosen.hint}>
-          <Select value={method} onValueChange={setMethod}>
-            <SelectTrigger className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {METHODS.map((m) => (
-                <SelectItem key={m.value} value={m.value}>
-                  {m.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select value={method} onValueChange={setMethod} className="w-full">
+            {METHODS.map((m) => (
+              <SelectItem key={m.value} value={m.value}>
+                {m.label}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <OptionList>

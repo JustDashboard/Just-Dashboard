@@ -642,6 +642,9 @@ func (s *Server) startCertbotJob(w http.ResponseWriter, r *http.Request, spec jo
 		return run(ctx, out)
 	})
 	if !ok {
+		if !strings.HasPrefix(job.Kind, "certbot.") {
+			return packageJobBusy(job)
+		}
 		return httpx.Err(http.StatusConflict, "certbot_busy",
 			fmt.Sprintf("certbot is already running (%s, started by %s). Wait for it to finish.", job.Title, job.StartedBy))
 	}

@@ -206,13 +206,69 @@ test("each job is its products, its outcome, its destination and its runs", asyn
   const nginx = cards.filter({ hasText: "Nginx configuration" })
   await expect(nginx.locator('img[src="/logos/nginx.svg"]')).toBeVisible()
   await expect(nginx).toContainText("backed up")
-  await expect(nginx).toContainText("50.3 KB in 7 archives")
+  await expect(nginx).toContainText("/var/backups/just-dashboard")
+  await expect(nginx).not.toContainText("in 7 archives")
   await expect(
     page.getByRole("link", { name: "Nginx configuration", exact: true }),
   ).toHaveAttribute("href", "/backups/1")
   await expect(
     cards.filter({ hasText: "n8n data" }).locator('img[src="/logos/aws.svg"]'),
   ).toBeVisible()
+  await nginx.getByRole("link").click()
+  await expect(page.locator("[data-slot=reading-line]")).toContainText("50.3 KB in 7 archives")
+  await expect(page.getByText("Every day at 03:00")).toBeVisible()
+})
+
+for (const width of [390, 1024, 1280, 1440]) {
+  test.describe(`job cards at ${width}`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width === 390 })
+
+    test("the destination and one timing fit beside the outcome", async ({ page }) => {
+      await page.goto("/backups")
+      const cards = jobCards(page)
+      const nightly = cards.filter({ hasText: "Databases nightly" })
+      const paused = cards.filter({ hasText: "n8n data" })
+      await expect(nightly).toContainText("Backblaze B2 · operator-backups")
+      await expect(nightly).toContainText(/failed \d+h/)
+      await expect(nightly.getByRole("img", { name: "Last 14 runs: 2 failed" })).toBeVisible()
+      await expect(paused).toContainText("every 6 hours at :00")
+      await expect(paused).not.toContainText("next ")
+      expect((await paused.innerText()).match(/\bpaused\b/g)).toHaveLength(1)
+      for (const job of [nightly, cards.filter({ hasText: "Nginx configuration" })]) {
+        await expect(job).toContainText(/next \d+h( \d+m)? from now/)
+        await expect(job).not.toContainText(/every day|in \d+ archives/i)
+        expect((await job.innerText()).match(/\bnext\b/g)).toHaveLength(1)
+      }
+      await page.evaluate(() => document.fonts.ready)
+      const clipped = await cards.evaluateAll((rows) =>
+        rows.flatMap((row) =>
+          [...row.querySelectorAll(".truncate, [data-slot=fact-line]")].flatMap((line) =>
+            line.scrollWidth > line.clientWidth + 1 ? [line.textContent] : [],
+          ),
+        ),
+      )
+      expect(clipped).toEqual([])
+      const more = paused.getByRole("button", { name: "More actions for n8n data" })
+      if (width === 390) await more.tap()
+      else await more.click()
+      await expect(page.getByRole("menuitem", { name: "Resume schedule" })).toBeEnabled()
+    })
+  })
+}
+
+test("pausing a schedule still leaves its last failure visible", async ({ page }) => {
+  await page.route("**/api/v1/backups/", (route) =>
+    route.fulfill({
+      json: jobs.map((job) => (job.id === 2 ? { ...job, enabled: false } : job)),
+    }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/backups")
+  const nightly = jobCards(page).filter({ hasText: "Databases nightly" })
+  await expect(nightly).toContainText(/failed \d+h/)
+  await expect(nightly).toContainText("every day at 02:30")
+  await expect(nightly).not.toContainText("next ")
+  expect((await nightly.innerText()).match(/\bpaused\b/g)).toHaveLength(1)
 })
 
 test("a job taking a backup is lit on its card and said on the identity line", async ({ page }) => {
@@ -481,13 +537,17 @@ test("a server with no jobs says nothing is backed up yet, and offers the way to
     route.fulfill({ contentType: "application/json", body: "[]" }),
   )
   await page.goto("/backups")
-  await expect(page.getByText("Nothing is backed up yet", { exact: true })).toBeVisible()
+  const identity = page.getByRole("region", { name: "About backups" })
+  const empty = page.locator("[data-slot=empty-state]")
+  await expect(empty.getByText("Nothing is backed up yet", { exact: true })).toBeVisible()
   await expect(page.getByText("No backup jobs", { exact: true })).toHaveCount(0)
-  // Both the identity line's command and the empty state's lead to the page.
-  const links = page.getByRole("link", { name: "New backup", exact: true })
-  await expect(links).toHaveCount(2)
-  for (const link of await links.all()) await expect(link).toHaveAttribute("href", "/backups/new")
-  const importing = page.getByRole("link", { name: "Import from a destination…" })
+  // With no jobs, the empty state holds the page's one New backup command.
+  await expect(identity.getByRole("link", { name: "New backup", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "New backup", exact: true })).toHaveCount(1)
+  const create = empty.getByRole("link", { name: "New backup", exact: true })
+  await expect(create).toBeVisible()
+  await expect(create).toHaveAttribute("href", "/backups/new")
+  const importing = empty.getByRole("link", { name: "Import from a destination…" })
   await expect(importing).toHaveAttribute("href", "/backups/import")
   await importing.click()
   await expect(page.getByRole("button", { name: "Read destination", exact: true })).toBeDisabled()
@@ -813,6 +873,9 @@ test("two editors keep the stale draft and keys until an explicit review resolve
   await other.bringToFront()
   await saveBar(other).getByRole("button", { name: "Save", exact: true }).click()
   await expect(other.getByText("This job changed while you were editing")).toBeVisible()
+  await expect(
+    other.getByText("Saved when opened · Backblaze B2 · operator-backups/db"),
+  ).toBeVisible()
   await expect(other).toHaveURL(/\/backups\/2\/edit$/)
   await expect(field(other, "Name")).toHaveValue("Second editor draft")
   await expect(secret(other)).toHaveValue("fixture-new-secret")
@@ -989,7 +1052,7 @@ test("a job's page opens on its identity, what it takes and the run it last took
   await expect(picture(page, "What Databases nightly takes")).toHaveCount(0)
   await expect(picture(page, "Where its archives go")).toHaveCount(0)
 
-  // What it holds is one sentence with its trend, not four tiles. How the
+  // The storage figure gives the total and the retention policy. How the
   // last run went is the identity line's end, and when it runs next is a
   // fact of the line: each is said once.
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
@@ -1000,9 +1063,7 @@ test("a job's page opens on its identity, what it takes and the run it last took
   await expect(holding).toContainText("1.7 GB in 12 archives")
   await expect(holding).toContainText("Keeps last 14 archives and 30 days")
   await expect(page.getByText("Last archive", { exact: true })).toBeVisible()
-  await expect(
-    holding.getByRole("img", { name: "Archive size, oldest run to newest" }),
-  ).toBeVisible()
+  await expect(holding.locator("svg[role=img]")).toHaveCount(0)
   await expect(page.getByText(/^next \d+h/)).toHaveCount(1)
   await expect(page.getByText("14 runs · 2 failed")).toBeVisible()
 
@@ -1134,6 +1195,10 @@ test("on a phone the keyboard goes with a run: onto it when it opens, back to it
   // button that had the keyboard, and Back hid itself: focus fell to the page.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/backups/2")
+  const storage = page.locator("[data-slot=detail-list]").filter({ hasText: "Destination" })
+  await expect(storage).toContainText("Backblaze B2 · operator-backups/db")
+  await expect(storage).toContainText("Every day at 02:30")
+  await expect(storage).toContainText(/next \d+h/)
   const run = page.getByRole("button", { name: /^Run 101,/ })
   await run.focus()
   await page.keyboard.press("Enter")

@@ -2,12 +2,103 @@ package jobs
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
+
+func TestStartExclusiveScopesTheFamilyToItsOwner(t *testing.T) {
+	m := testManager(t)
+	release := make(chan struct{})
+	defer close(release)
+	run := func(context.Context, Emitter) error { <-release; return nil }
+	for _, owner := range []int64{1, 2, 0} {
+		first, started := m.StartExclusive("cloud.", Spec{Kind: "cloud.start", OwnerID: owner}, run)
+		if !started || first.OwnerID != owner {
+			t.Fatalf("owner %d did not get its own job: %+v", owner, first)
+		}
+		if got, ok := m.StartExclusive("cloud.", Spec{Kind: "cloud.stop", OwnerID: owner}, run); ok || got.ID != first.ID {
+			t.Fatalf("owner %d got %+v instead of its own conflicting job", owner, got)
+		}
+	}
+}
+
+// An install of a VM provider has the same kind as any other install. Test
+// every ordering, including the two families a certbot installation holds.
+func TestPackageManagerJobsExcludeEachOther(t *testing.T) {
+	kinds := []struct{ prefix, kind string }{
+		{"packages.", "packages.install"}, {"packages.", "packages.remove"},
+		{"packages.", "packages.refresh"}, {"packages.", "updates.apply"},
+		{"certbot.", "certbot.install"},
+	}
+	for _, first := range kinds {
+		t.Run(first.kind, func(t *testing.T) {
+			m := testManager(t)
+			release := make(chan struct{})
+			defer close(release)
+			run := func(context.Context, Emitter) error { <-release; return nil }
+			held, started := m.StartExclusive(first.prefix, Spec{Kind: first.kind}, run)
+			if !started {
+				t.Fatal("first job refused")
+			}
+			for _, next := range kinds {
+				if got, ok := m.StartExclusive(next.prefix, Spec{Kind: next.kind}, run); ok || got.ID != held.ID {
+					t.Errorf("%s did not exclude %s: %+v", first.kind, next.kind, got)
+				}
+			}
+			wantRenewal := first.kind != "certbot.install"
+			if _, ok := m.StartExclusive("certbot.", Spec{Kind: "certbot.renew"}, run); ok != wantRenewal {
+				t.Errorf("certbot renewal beside %s: started = %v", first.kind, ok)
+			}
+		})
+	}
+	t.Run("simultaneous", func(t *testing.T) {
+		m := testManager(t)
+		start, release := make(chan struct{}), make(chan struct{})
+		defer close(release)
+		var wg sync.WaitGroup
+		for _, next := range kinds {
+			wg.Go(func() {
+				<-start
+				m.StartExclusive(next.prefix, Spec{Kind: next.kind}, func(context.Context, Emitter) error {
+					<-release
+					return nil
+				})
+			})
+		}
+		close(start)
+		wg.Wait()
+		if got := m.List(); len(got) != 1 {
+			t.Fatalf("simultaneous starts registered %+v", got)
+		}
+	})
+}
+
+func TestExclusiveAdmissionHoldsTheTurnAndReleasesItOnFailure(t *testing.T) {
+	m := testManager(t)
+	refusal := errors.New("cannot write the hub job")
+	run := func(context.Context, Emitter) error { return nil }
+	admit := func(id string) error {
+		if len(m.List()) != 0 || m.Cancel(id) {
+			t.Error("a reservation was visible as a job")
+		}
+		if got, ok := m.StartExclusive("certbot.", Spec{Kind: "certbot.install"}, run); ok || got.ID != id {
+			t.Errorf("a certbot install passed the reservation: %+v", got)
+		}
+		return refusal
+	}
+	_, started, err := m.StartExclusiveWithAdmission("packages.", Spec{Kind: "updates.apply"}, admit, run)
+	if started || err != refusal || len(m.List()) != 0 {
+		t.Fatalf("failed admission started = %v, err = %v, jobs = %+v", started, err, m.List())
+	}
+	if _, ok := m.StartExclusive("packages.", Spec{Kind: "packages.install"}, run); !ok {
+		t.Fatal("the refusal kept the package manager reserved")
+	}
+}
 
 // A second certbot fails on the lock the first holds, so a second start of
 // the same family is refused while the first runs and allowed once it ends.
@@ -31,6 +122,10 @@ func TestStartExclusiveRefusesWhileTheFamilyRuns(t *testing.T) {
 		})
 	if ok || running.ID != first.ID {
 		t.Fatalf("a second certbot job started beside the first: ok=%v job=%+v", ok, running)
+	}
+	if held, ok := m.StartExclusive("certbot.", Spec{Kind: "certbot.install"},
+		func(context.Context, Emitter) error { return nil }); ok || held.ID != first.ID {
+		t.Fatal("a free package manager let an install pass a running renewal")
 	}
 	// Another family is not held up by it.
 	if _, ok := m.StartExclusive("packages.", Spec{Kind: "packages.install"},
@@ -204,5 +299,33 @@ func TestStartExclusiveFreesTheFamilyAfterAPanicOrATimeout(t *testing.T) {
 			j, _, _ := m.Get(next.ID)
 			return j.Status != StatusRunning
 		})
+	}
+}
+
+type privateJobLog chan string
+
+func (l privateJobLog) Write(p []byte) (int, error) {
+	l <- string(p)
+	return len(p), nil
+}
+
+func TestPersonalJobFailureDoesNotLogTargetOrError(t *testing.T) {
+	log := make(privateJobLog, 1)
+	m := New(slog.New(slog.NewTextHandler(log, nil)))
+	job := m.Start(Spec{Kind: "vms.create.aws", OwnerID: 1, Target: "private-cloud-vm"}, func(context.Context, Emitter) error {
+		return errors.New("private-location")
+	})
+	done := awaitJob(t, m, job.ID)
+	m.Shutdown()
+	if done.Status != StatusFailed || done.Target != "private-cloud-vm" || done.OwnerID != 1 {
+		t.Fatal("private target missing from owner's job")
+	}
+	select {
+	case got := <-log:
+		if !strings.Contains(got, job.ID) || !strings.Contains(got, job.Kind) || strings.Contains(got, "private-") {
+			t.Fatal("shared job log omitted diagnostics or exposed personal data")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing private job failure record")
 	}
 }

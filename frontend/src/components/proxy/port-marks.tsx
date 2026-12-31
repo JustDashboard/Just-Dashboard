@@ -40,7 +40,7 @@ export function ProcessMark({ listener, className }: { listener: Listener; class
   )
 }
 
-/** A socket's addresses on one line, IPv4 first, as a reader would type them. */
+/** A socket's addresses, IPv4 first, as a reader would type them. */
 export function addressLine(socket: Socket): string {
   return socketAddresses(socket).join(", ")
 }
@@ -48,7 +48,8 @@ export function addressLine(socket: Socket): string {
 /**
  * Where a socket answers, coloured by who can connect as the posture levels
  * the same socket: a database on a public address is critical, sshd on the
- * tailnet a notice, loopback nothing. One line; what a database's firewall
+ * tailnet a notice, loopback nothing. A narrow card lets the reach and
+ * the interface wrap independently. What a database's firewall
  * default and the way past it say is the tooltip here and a line of its own
  * on the port's page.
  */
@@ -59,7 +60,10 @@ export function ReachWord({ socket, className }: { socket: Socket; className?: s
   const notes = reachNotes(socket)
   return (
     <span
-      className={cn("inline-flex min-w-0 items-center gap-2", className)}
+      className={cn(
+        "inline-flex min-w-0 items-center gap-2 @max-xs/choice:flex-wrap @max-xs/choice:gap-y-0 @max-3xs/identity:flex-wrap @max-3xs/identity:gap-y-0",
+        className,
+      )}
       title={notes.length > 0 ? notes.join("\n") : undefined}
     >
       {verdict ? (
@@ -67,13 +71,15 @@ export function ReachWord({ socket, className }: { socket: Socket; className?: s
           verdict={verdict}
           label={service ? `${service} · ${words}` : words}
           icon={Router}
-          className="min-w-0 [&>span:last-child]:truncate"
+          className="min-w-0 [&>span:last-child]:truncate @max-xs/choice:[&>span:last-child]:wrap-anywhere @max-xs/choice:[&>span:last-child]:whitespace-normal @max-3xs/identity:[&>span:last-child]:wrap-anywhere @max-3xs/identity:[&>span:last-child]:whitespace-normal"
         />
       ) : (
-        <span className="truncate text-xs text-muted-foreground">{words}</span>
+        <span className="truncate text-xs text-muted-foreground @max-xs/choice:whitespace-normal @max-3xs/identity:whitespace-normal">
+          {words}
+        </span>
       )}
       {socket.interface && (
-        <span className="shrink-0 font-mono text-hint text-muted-foreground">
+        <span className="shrink-0 font-mono text-hint text-muted-foreground @max-xs/choice:max-w-full @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere @max-3xs/identity:whitespace-normal">
           {socket.interface}
         </span>
       )}

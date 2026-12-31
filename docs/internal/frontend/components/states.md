@@ -4,11 +4,12 @@ Empty, absent, failed, stale, notice and loading: each one designed, and each at
 (D11, D13).
 
 **Members:** `EmptyState`, `EmptyNote`, `NeedsAdmin`, `ErrorState`, `Notice`
-(`components/state.tsx`); `Stale`, `StaleNotice` (`components/stale.tsx`); `MissingThing`,
+(`components/state.tsx`), `MessageMark` (`components/message-mark.tsx`),
+`Stale`, `StaleNotice` (`components/stale.tsx`), `MissingThing`,
 `MissingScreen`, `MissingOrError`, `MissingLine` (`components/missing-thing.tsx`, words in
 `missing-thing-model.ts`); `InstallHandoff` (`components/install-handoff.tsx`); `Spinner`,
 `LoadingRows`, `LoadingPanel`, `Hold`, `Sweep` (`components/loading.tsx`); `Bone`;
-`MissingPage` and `StandaloneState` for a whole route, and `DatabaseMissingPage`
+`MissingPage`, `StandaloneState` and `RenderFailure` for a whole route, and `DatabaseMissingPage`
 (`database/shell/missing-page.tsx`) under a database, whose rail is the nearest pages.
 
 Database reads use `ErrorState` with `retryable` to offer another attempt. Network polls use
@@ -63,6 +64,18 @@ end in "Unable to locate package" is never offered.
 The step is always real: a route that already exists, a link to the page that helps, or a line to
 copy.
 
+## When a page is missing or cannot render
+
+`MissingPage` keeps the shell and shows *Page not found*, the full path in wrapping mono, and
+links to the nearest permitted page when there is one and to the Overview. Within a database,
+`DatabaseMissingPage` keeps its rail and links to its Home. Outside the shell,
+`StandaloneState({ title, children?, actions })` draws the logo, title, optional content and
+ways out without relying on a provider.
+
+Use `RenderFailure` for a render boundary. Pass `error` and `reset` for a diagnostic (message and
+digest when supplied) and Try again. The dashboard boundary sets `inShell` for a plain panel.
+The outer boundaries use `StandaloneState` and add a full navigation back to the Overview.
+
 ## ErrorState
 
 ```tsx
@@ -75,12 +88,15 @@ copy.
 | `what` | What the block would have shown. The headline is "Could not read <what>" where the server named no operation, the server's words go under it as a sentence, and Try again is offered |
 | `onRetry` | The read again. Offered when the server marked the failure retryable, when `what` is given, when `retryable` says so, and always for a 429 |
 | `retryable` | Forces the offer on (or off) |
-| `every` | "It is asked again by itself every <every>." beside Try again |
+| `every` | “Retries every <every>.” beside Try again, where a regular poll will retry the read |
 
-Try again stays pending until the read it started settles. A 404 is calm ("It may have been removed
-or renamed since this link was made."). A 429 is calm, says when it asks again, and does so by
-itself past the server's `Retry-After`; Try again pressed before then is pending until that same
-moment, so a press never shortens the pause or adds a request the limiter counts. Anything else is the danger wash with `role="alert"`. Other
+Try again stays pending until the read it started settles. A 404 and a 429 use `role="status"`.
+Give the server’s reason for a 404 once. Use “It may have been removed or renamed.” only
+when no reason was supplied. On a 429, a supplied `onRetry` runs
+automatically after the server's `Retry-After`. An early press waits for that same deadline.
+**Only pass a read to `onRetry`.** When a form submission, probe or configuration test fails,
+keep its own button as the single way to try again. Pass just `error` so the component explains
+the pause without repeating the action. A failed read uses the cross and `role="alert"`. Other
 props reach the root (`data-slot="error-state"`, `data-kind` missing, throttled or failed).
 
 ## Stale and StaleNotice
@@ -95,22 +111,35 @@ When a poll fails over data already drawn, the data stays and says it is old. On
 - `<StaleNotice error={…} refresh={…} lastSuccess={…} reading="packet captures" />` is a page's
   banner: "Showing the last known <reading>", how long ago the last good read was (advancing, with
   the date in its `title`), the server's words as a sentence and one verb (`verb`, default
-  Refresh). It is a warning `Notice` with `live="alert"`.
+  Refresh). It is a warning `Notice` with `live="alert"`. Give assistive technology the
+  full timestamp once. Only the visible age changes as the clock ticks.
 
 Each draws nothing without an `error`.
 
 ## Notice
 
-A banner for context, not failure: a glyph on the banner's own ground, a title and a body.
-`live="status"` or `live="alert"` makes it its own live region, so a caller does not wrap it in a
-`<div role="alert">`. Other props reach the root (`data-slot="notice"`, `data-tone`). A danger
-`Notice` is not an alert by default yet, because several callers still wrap theirs in one; the
-default flips when they pass `live` instead.
+Use `Notice` for a fact that changes the next decision. Give it a short title. Add a body
+only to explain the consequence or next step. A single `action` can sit beside the title.
+Longer actions follow the explanation. In a list of simple conditions use `NoticeLines`
+with an action to review each one, as on Sites. Keep server output behind a disclosure.
+
+`Notice` also draws `ErrorState`. Both sit directly on the page or in the surrounding panel.
+Use the same `MessageMark` as Sonner. The mark sits inside the first line, so the next line,
+details and actions get the full width. A success has a check, a warning a triangle and a
+failure a crossed circle. The tone determines the shape, even if the caller passes `icon`
+for the neutral case. Keep the result clear in words. Add no coloured frame, wash, icon
+column or stripe. Only a floating toast needs its own raised surface.
+
+Use `live="status"` or `live="alert"` for a new result that needs announcing. A static
+`Notice` has no live role by default, including a danger message. Keep a single live region
+per message. Other props reach the root (`data-slot="notice"`, `data-tone`). A compact strip
+inside a pane can use `MessageMark` on the first line and a neutral hairline at the edge.
 
 ## EmptyState, EmptyNote and NeedsAdmin
 
-`EmptyState` draws its glyph bare at the height of the title's line, or `mark` (a `ProductLogos`
-stack) in its place; the 40px plate it stood on is gone (§14). It takes the root's props.
+`EmptyState` draws a bare glyph beside the title or takes a `mark` for what the list would
+hold. Use [`EngineMark`](values.md#product-marks) for a known database engine, as in Queries,
+or `ProductLogos` for several products. It takes the root's props.
 
 `EmptyNote` is one centred sentence. `dense` is the hint step at a third of the padding, for rails
 and pickers. `action={{ label, onClick }}` puts a ghost button under it. `as` is `p` (the default),
@@ -132,9 +161,9 @@ identity header so the page keeps its shape.
   `className`; `track` draws the channel; `tone="quiet"` is the foreground fill over a reading that
   is already coloured; `label` makes it a `progressbar` of that name, otherwise it is `aria-hidden`.
   Under reduced motion, from the system or from `data-motion="paused"`, the bar stops and fills the
-  track in `--faint`. `OperationProgress` and the shell's splash draw through it; a few hand-built bars (a
-  deployment's build console, run pipeline and site preview, the credentials page, a bar reading's
-  own sweep) still write `animate-sweep` themselves.
+  track in `--faint`. `OperationProgress`, the shell's splash and the deployment build console
+  all draw through it. The console keeps its own thin blue channel while it waits for the first
+  line. Only `Sweep` applies `animate-sweep`.
 
 ## The phone
 

@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test"
 import { RAIL_ROW, RAIL_ROW_PX, railSkeletonRows } from "./rail-model"
 
-test("a rail row is 28px, and 36px below sm, in classes and in pixels alike", () => {
-  expect(RAIL_ROW).toBe("h-7 max-sm:h-9")
-  // h-7 is 1.75rem and h-9 2.25rem: the window of rows counts in the same pixels.
-  expect(RAIL_ROW_PX).toEqual({ base: 28, phone: 36 })
+test("the window of keys counts the same pixels the rail draws, including on tablets", () => {
+  expect(RAIL_ROW).toBe("h-7 max-sm:h-9 pointer-coarse:min-h-11")
+  expect(RAIL_ROW_PX).toEqual({ base: 28, phone: 36, touch: 44 })
 })
 
 test("the skeleton is a list: a head over five rows, then heads over two", () => {

@@ -1,8 +1,7 @@
 "use client"
 
-import { useMemo } from "react"
+import { useCallback, useMemo, useRef } from "react"
 import { Fact, FactLine } from "@/components/fact-line"
-import { ChevronRight } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { PaneFooter, PaneHeader } from "@/components/panel"
 import { ErrorState } from "@/components/state"
@@ -18,8 +17,6 @@ import {
   type RowSource,
 } from "@/components/database/data/rows"
 import { grouped } from "@/lib/format"
-
-/** A clean row's edge: the same width as a changed one's, so the cards line up. */
 
 /** How many of a row's first columns make its title. */
 const TITLE_COLUMNS = 2
@@ -43,8 +40,9 @@ const TITLE_COLUMNS = 2
  */
 export function RowCards({
   label,
+  compact,
   source,
-  offset,
+  position: { offset, criteria },
   active,
   readOnlyReason,
   rowErrors,
@@ -59,9 +57,10 @@ export function RowCards({
 }: {
   /** What the list is, for a screen reader: "items rows". */
   label: string
+  compact?: boolean
   source: RowSource
-  /** How many rows of the table stand before this page's first. */
-  offset: number
+  /** The page's first offset and the browse criteria shared by its sibling pages. */
+  position: { offset: number; criteria: string }
   /** The row the panel last showed, marked so the reader finds their place again. */
   active: number
   readOnlyReason?: React.ReactNode
@@ -84,9 +83,31 @@ export function RowCards({
     [source, count],
   )
   const settled = !loading || count > 0
+  // Offset zero after a sort is a different first page. Only restore a
+  // position when returning to a page of the same results.
+  const positions = useRef({ criteria, pages: new Map<number, number>() })
+  const place = useCallback(
+    (list: HTMLDivElement | null) => {
+      if (!list) return
+      if (positions.current.criteria !== criteria)
+        positions.current = { criteria, pages: new Map() }
+      const { pages } = positions.current
+      list.scrollTop = pages.get(offset) ?? 0
+      return () => {
+        pages.set(offset, list.scrollTop)
+      }
+    },
+    [criteria, offset],
+  )
   return (
-    <div data-slot="row-cards" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="flex-wrap">
+    <div
+      data-slot="row-cards"
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col @max-2xs/db:overflow-y-auto",
+        compact && "overflow-y-auto",
+      )}
+    >
+      <PaneHeader className="flex-wrap @max-2xs/db:compact-toolbar">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{toolbar}</div>
       </PaneHeader>
       {readOnlyReason && (
@@ -96,7 +117,15 @@ export function RowCards({
         </div>
       )}
       {banner}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* As in the grid, keep two rows together when the controls have to scroll. */}
+      <div
+        key={offset}
+        ref={place}
+        className={cn(
+          "flex-1 overflow-y-auto @max-2xs/db:min-h-26",
+          compact ? "min-h-26" : "min-h-0",
+        )}
+      >
         {error && count === 0 ? (
           <div className="p-4">
             <ErrorState error={error} onRetry={onRetry} />
@@ -107,7 +136,7 @@ export function RowCards({
               <div
                 key={index}
                 aria-hidden
-                className="flex h-[52px] flex-col justify-center gap-2 border-b border-hairline px-3"
+                className="flex h-13 flex-col justify-center gap-2 border-b border-hairline px-3"
               >
                 <Skeleton className="h-3 w-32" />
                 <Skeleton className="h-2.5 w-52" />
@@ -133,7 +162,10 @@ export function RowCards({
         )}
       </div>
       {footer && (
-        <PaneFooter data-slot="row-cards-foot" className="gap-x-4 gap-y-1">
+        <PaneFooter
+          data-slot="row-cards-foot"
+          className="gap-x-4 gap-y-1 @max-2xs/db:compact-toolbar"
+        >
           <div className="ml-auto flex min-w-0 items-center gap-2">{footer}</div>
         </PaneFooter>
       )}
@@ -172,7 +204,7 @@ function RowCard({
       className={cn(
         // One height in every state, and off-screen cards cost nothing: a
         // page can be a thousand of them.
-        "flex h-[52px] w-full items-center gap-2 border-b border-hairline pr-2 pl-3 text-left focus-ring-inset [contain-intrinsic-size:auto_52px] [content-visibility:auto] hover:bg-row-hover",
+        "flex h-13 w-full items-center gap-2 border-b border-hairline px-3 text-left focus-ring-inset [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-row-hover",
         active && "bg-row-hover",
       )}
     >
@@ -219,7 +251,6 @@ function RowCard({
           {CHANGE_STATE[row.state].short}
         </span>
       )}
-      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
     </button>
   )
 }

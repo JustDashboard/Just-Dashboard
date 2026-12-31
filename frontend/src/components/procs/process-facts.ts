@@ -294,7 +294,13 @@ export function staleCode(inspect: ProcessInspect | undefined) {
 
 /** The pressures on a process worth a notice, worst first. */
 export function processWarnings(row: ProcessRow, inspect: ProcessInspect | undefined) {
-  const out: { key: string; tone: "warning" | "danger"; title: string; body: string }[] = []
+  const out: {
+    key: string
+    tone: "warning" | "danger"
+    title: string
+    body: string
+    help?: string
+  }[] = []
   // A zombie holds nothing and a kernel thread has no descriptors of its own:
   // whatever a read says about either, there is nothing here to act on.
   if (row.state === "zombie" || row.manager === "kernel") return out
@@ -305,7 +311,8 @@ export function processWarnings(row: ProcessRow, inspect: ProcessInspect | undef
         key: "fds",
         tone: "danger",
         title: "Almost out of file descriptors",
-        body: `${row.fileDescriptors} of ${row.openFilesLimit} are open. At the limit it cannot accept a connection or open a file, and most programs fail with “too many open files”.`,
+        body: `${row.fileDescriptors} of ${row.openFilesLimit} are open. At the limit it cannot accept new connections or open files.`,
+        help: "Connections and files both use descriptors. When none are left, the program may report “too many open files”.",
       })
     }
   }
@@ -314,7 +321,8 @@ export function processWarnings(row: ProcessRow, inspect: ProcessInspect | undef
       key: "deleted",
       tone: "warning",
       title: `Holding ${inspect.files.deleted === 1 ? "a deleted file" : `${inspect.files.deleted} deleted files`} open`,
-      body: "Their space comes back to the disk only when it lets go of them: a log rotated away under a running daemon is the usual one. Reopening its logs or restarting it frees it.",
+      body: "Disk space stays in use until the last open handle closes.",
+      help: "After log rotation, a process may still write to the deleted log. Reopening its logs or restarting the process releases its handle.",
     })
   }
   if (inspect?.signals.pending.length) {

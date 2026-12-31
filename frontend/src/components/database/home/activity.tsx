@@ -13,7 +13,7 @@ import { SAMPLE_EVERY_MS, keptFor, rangesWithin } from "@/components/database/ho
 import { ChartPanel } from "@/components/chart-panel"
 import { ChartReading } from "@/components/metrics/chart-reading"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { WindowPicker } from "@/components/window-picker"
 import { duration } from "@/lib/format"
 import type { MetricEvent } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -147,26 +147,16 @@ export function HistoryRange({
   label?: string
 }) {
   return (
-    <ToggleGroup
-      type="single"
+    <WindowPicker
+      label={label}
       value={String(hours)}
-      // Radix reports "" when the pressed range is pressed again: it stays.
-      onValueChange={(next) => next && onHours(Number(next))}
-      variant="outline"
-      size="sm"
-      aria-label={label}
-    >
-      {rangesWithin(retentionHours).map((range) => (
-        <ToggleGroupItem
-          key={range.hours}
-          value={String(range.hours)}
-          aria-label={range.label}
-          className="px-2.5 text-hint"
-        >
-          {range.short}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+      onChange={(next) => onHours(Number(next))}
+      windows={rangesWithin(retentionHours).map((range) => ({
+        value: String(range.hours),
+        label: range.short,
+        ariaLabel: range.label,
+      }))}
+    />
   )
 }
 

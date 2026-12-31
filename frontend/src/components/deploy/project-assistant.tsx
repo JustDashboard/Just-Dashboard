@@ -118,7 +118,7 @@ export function ProjectAssistant() {
       description="It can read its logs, requests and metrics, change its settings, domains and variables, edit its code and push it, and deploy it, as you and under your role."
       placeholder={`Ask anything about ${record.name}…`}
       sends={`what the overview shows about ${deployment.environmentName} and what it reads to answer`}
-      what="it can read this deployment, answer anything about it, and change its settings for you."
+      what={{ prompt: "Choose a provider to read and change this deployment." }}
       suggestions={suggestions}
       asks={ASKS}
       onChanged={project.refresh}

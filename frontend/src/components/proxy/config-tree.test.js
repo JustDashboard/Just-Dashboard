@@ -91,6 +91,14 @@ describe("the file tree", () => {
     ])
   })
 
+  test("the main file leads even when other root files sort before it", () => {
+    const [group] = groupByFolder([file("mime.types"), ...files], root)
+    expect(group.entries.map((file) => file.path)).toEqual([
+      `${root}/nginx.conf`,
+      `${root}/mime.types`,
+    ])
+  })
+
   test("a link is read or not, but neither managed nor by hand; a password file is none", () => {
     expect(filterCounts(files)).toEqual({ all: 9, read: 6, unread: 2, managed: 1, hand: 4 })
     expect(visibleFiles(files, root, "hand", "")).toHaveLength(4)

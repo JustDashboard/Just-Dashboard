@@ -7,7 +7,17 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useConfirm } from "@/components/confirm-dialog"
 import { WireMark } from "@/components/wire/wire"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
-import { Crosshair, File, Filter, MoreHorizontal, NetworkDevice, Plus } from "@/components/icons"
+import {
+  Crosshair,
+  Download,
+  File,
+  Filter,
+  NetworkDevice,
+  Plus,
+  RefreshClockwise,
+  StopCircle,
+  Trash,
+} from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Ago } from "@/components/ago"
@@ -17,13 +27,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, EmptyState, ErrorState, NeedsAdmin } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { del, downloadUrl, get, post } from "@/lib/api"
@@ -36,10 +40,12 @@ import {
   type CaptureRun,
 } from "@/lib/network/captures"
 import {
+  captureFilter,
   captureLine,
   captureMatches,
   captureStateWord,
   captureTotals,
+  familyWord,
 } from "@/lib/network/runs-view"
 import type { NetworkLink } from "@/lib/types"
 import { useSessionState } from "@/lib/view-state"
@@ -120,7 +126,6 @@ export function Captures() {
         failed={failed}
         onNew={() => setOpen(true)}
         onRefresh={poll.refresh}
-        onSummary={() => router.push("/network/tools?tool=capture")}
       />
       {list && (
         <StaleNotice
@@ -169,15 +174,16 @@ export function Captures() {
           <PanelHeader
             title="Captures"
             count={list ? runs.length : undefined}
-            actions={
-              <SearchInput
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Name, interface or address"
-                aria-label="Search the captures"
-              />
-            }
-          />
+            className="justify-start gap-x-2"
+          >
+            <SearchInput
+              containerClassName="order-last sm:ml-auto"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Name, interface or address"
+              aria-label="Search the captures"
+            />
+          </PanelHeader>
           <PanelBody>
             {!list ? (
               <ChoiceListSkeleton rows={3} lines={2} />
@@ -214,15 +220,14 @@ function CapturesIdentity({
   failed,
   onNew,
   onRefresh,
-  onSummary,
 }: {
   list?: CaptureList
   failed: boolean
   onNew: () => void
   onRefresh: () => void
-  onSummary: () => void
 }) {
   const totals = list ? captureTotals(list) : undefined
+  const empty = Boolean(list && list.runs.length === 0)
   return (
     <IdentityHeader
       label="About packet captures"
@@ -256,24 +261,30 @@ function CapturesIdentity({
           <span>&nbsp;</span>
         ) : undefined
       }
+      // An empty list carries New capture in its empty state; loading and
+      // failed initial reads keep the header command.
       command={
-        <Button size="sm" onClick={onNew}>
-          <Plus className="size-3.5" />
-          New capture
-        </Button>
+        !empty && (
+          <Button size="sm" onClick={onNew}>
+            <Plus className="size-3.5" />
+            New capture
+          </Button>
+        )
       }
       menu={
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label="Capture actions">
-              <MoreHorizontal className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44">
-            <DropdownMenuItem onSelect={onRefresh}>Refresh</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onSummary}>Quick packet summary</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <VerbMenu
+          label="Capture actions"
+          verbs={[
+            { key: "refresh", label: "Refresh", icon: RefreshClockwise, run: onRefresh },
+            {
+              key: "summary",
+              label: "Quick packet summary",
+              icon: Crosshair,
+              href: "/network/tools?tool=capture",
+              internal: true,
+            },
+          ]}
+        />
       }
     />
   )
@@ -302,7 +313,8 @@ function CaptureRow({
       description={
         <span className="font-mono">
           <PhoneState tone={reading.tone}>{word}</PhoneState>
-          {captureLine(run)}
+          <span>{captureFilter(run.request).title}</span> · {run.request.interface} ·{" "}
+          {familyWord(run.request.family)}
         </span>
       }
       trailing={
@@ -409,47 +421,33 @@ export function CaptureMenu({
   omit?: ("pcap" | "stop")[]
   label?: string
 }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={label ?? `Actions for ${run.name}`}
-          className="[&_svg:not([class*='size-'])]:size-3.5"
-        >
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        {actions.pcap && !omit.includes("pcap") && (
-          <DropdownMenuItem asChild>
-            <a href={actions.pcap} download>
-              Download original PCAP
-            </a>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild>
-          <a href={actions.support} download>
-            Export redacted support
-          </a>
-        </DropdownMenuItem>
-        {actions.stop && !omit.includes("stop") && (
-          <DropdownMenuItem disabled={actions.stopping} onSelect={actions.stop}>
-            {actions.stopping ? "Stopping…" : "Stop capture"}
-          </DropdownMenuItem>
-        )}
-        {actions.remove && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={actions.remove}>
-              Delete
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  const verbs: VerbSpec[] = []
+  if (actions.pcap && !omit.includes("pcap"))
+    verbs.push({
+      key: "pcap",
+      label: "Download original PCAP",
+      icon: Download,
+      href: actions.pcap,
+      download: true,
+    })
+  verbs.push({
+    key: "support",
+    label: "Export redacted support",
+    icon: Download,
+    href: actions.support,
+    download: true,
+  })
+  if (actions.stop && !omit.includes("stop"))
+    verbs.push({
+      key: "stop",
+      label: actions.stopping ? "Stopping…" : "Stop capture",
+      icon: StopCircle,
+      disabled: actions.stopping,
+      run: actions.stop,
+    })
+  if (actions.remove)
+    verbs.push({ key: "delete", label: "Delete", icon: Trash, danger: true, run: actions.remove })
+  return <VerbMenu verbs={verbs} label={label ?? `Actions for ${run.name}`} />
 }
 
 const SNAPSHOT_PROTOCOLS = ["all", "tcp", "udp", "icmp", "icmp6"] as const

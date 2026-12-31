@@ -1,5 +1,6 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { Activity } from "@/components/database/home/activity"
 import {
   CLICKHOUSE_VIEWS,
@@ -102,11 +103,7 @@ function StateNotice() {
       Check again
     </Button>
   )
-  const settings = (
-    <Link href={href("settings")} className="rounded-sm underline focus-ring">
-      Settings
-    </Link>
-  )
+  const settings = <TextLink href={href("settings")}>Settings</TextLink>
 
   if (status.state === "stopped") {
     return (

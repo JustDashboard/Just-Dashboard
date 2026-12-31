@@ -16,7 +16,13 @@ A control center for every database on the server, even the ones nothing has con
 - Key browser and console for Redis, documents and pipelines for MongoDB
   (server-side JavaScript is blocked, and reading server parameters, logs, operations or sessions
   through the console requires an administrator)
-- Protected connections, dump backups, PostgreSQL major-version upgrades with a way back, accounts, grants and a live map
+- Accounts, grants and a live map. Select a database in the sidebar and use **⋯** in the
+  inspector to fold or customise its frame. On a phone, open **Databases** or **Inspector**
+  and use Back to return to the same selection and zoom.
+- **Settings → General → Protection** blocks changes to data and schema through the dashboard for
+  every role. You can still take dumps. Use a read-only database account to enforce the restriction
+  in the engine.
+- PostgreSQL major-version upgrades with a way back
 - A PgBouncer connection pooler in front of PostgreSQL, started, stopped and removed with its database
 - A new database answers on this server only. Publishing one says when what crosses the network is not encrypted, the string for another machine asks for TLS once the server speaks it, and new PostgreSQL servers log who connects. A published container port is not filtered by the host firewall: limit it to listed addresses instead
 - Import from another server, kept current by logical replication on PostgreSQL until you cut over
@@ -26,7 +32,10 @@ A control center for every database on the server, even the ones nothing has con
 ## Working in the data
 
 - Table editor with staged, reviewed edits and a SQL editor with plans and stored programs (DELIMITER, GO and PL/SQL scripts)
-- An optional assistant on your own key (Anthropic, OpenAI, Gemini, OpenRouter and others) or local model, set up once for the whole dashboard: every connection has its own Assistant page to ask what it holds, what is slow, who can write to it and whether it is backed up, and the same chat sits beside the SQL editor, where the statement, a result, an error or a plan goes with a question only when you attach it. A protected connection is never sent to it
+- On a phone, **Run** and **Explain** open **Results**. Tap **Editor** to return to your statement, even after turning the phone sideways. Opening a saved query brings the editor back and keeps earlier results in their own tabs.
+- On a touchscreen, use **⋯** beside a document field or Redis member for its available actions. In a JSON or MongoDB document you can copy a field's path or value from there. MongoDB stages field edits until you choose **Update**.
+- Set up the optional assistant once with your own key (Anthropic, OpenAI, Gemini, OpenRouter and others) or a local model. Each connection has an **Assistant** page for questions about its data, performance, permissions and backups. In SQL Query, the same chat opens beside the editor or from **Assistant** on the phone's pane bar. A statement, result, error or plan goes with a question only when you attach it. A protected connection is never sent to the assistant.
+- In **Generate**, **Seed data** and **Search**, select another table before clearing the last one. **Every one** selects all tables again.
 - Schema browser, diagram, code generation, mock seed data written parents first, performance
 
 <table>
@@ -57,6 +66,9 @@ A control center for every database on the server, even the ones nothing has con
 
 ## Recovery
 
+- **Home** shows the dump count, total size and age of the newest dump. On **Backups**, select a
+  filename for details. Where permitted, the row offers **Download** and its **⋯** menu offers
+  **Restore** and **Delete**.
 - Point-in-time recovery for PostgreSQL: the write-ahead log archived with WAL-G, recovered to any second
 
 ## AI clients
@@ -78,4 +90,4 @@ A control center for every database on the server, even the ones nothing has con
 
 ---
 
-<p align="center"><a href="docker.md">← Docker</a> &nbsp;·&nbsp; <a href="../../FEATURES.md"><b>All features</b></a> &nbsp;·&nbsp; <a href="workspace.md">Workspace →</a></p>
+<p align="center"><a href="vms.md">← Virtual machines</a> &nbsp;·&nbsp; <a href="../../FEATURES.md"><b>All features</b></a> &nbsp;·&nbsp; <a href="workspace.md">Workspace →</a></p>

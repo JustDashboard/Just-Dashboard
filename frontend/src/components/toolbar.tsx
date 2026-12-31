@@ -2,7 +2,12 @@ import { cn } from "@/lib/utils"
 
 /** A row of filters and actions that stands on its own, outside a panel. */
 export function Toolbar({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex min-w-0 flex-wrap items-center gap-2", className)} {...props} />
+  return (
+    <div
+      className={cn("flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:gap-y-4", className)}
+      {...props}
+    />
+  )
 }
 
 /**
@@ -50,12 +55,13 @@ export function ListToolbar({
     >
       {search}
       {(sort || actions) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto pointer-coarse:gap-y-4">
           {sort}
           {actions}
         </div>
       )}
-      {chips && <div className="min-w-0 basis-full">{chips}</div>}
+      {/* Two 28px controls in adjacent rows need 16px between their faces. */}
+      {chips && <div className="min-w-0 basis-full pointer-coarse:pt-2">{chips}</div>}
     </div>
   )
 }

@@ -87,9 +87,7 @@ test("the identity says both forwarding families and keeps a translated source f
   await expect(page.getByRole("table").filter({ hasText: "The internet sees" })).toHaveCount(0)
 })
 
-test("paths in use come from tracked flows, and the internet's line counts them", async ({
-  page,
-}) => {
+test("Paths in use counts flows and the phone topology keeps both rates", async ({ page }) => {
   await mockNetwork(page)
   await page.goto("/network")
   await loaded(page)
@@ -104,13 +102,19 @@ test("paths in use come from tracked flows, and the internet's line counts them"
     "href",
     "/network/interfaces/ens3",
   )
-  // The topology was a wiring picture that lit who a node trades with until 0.9.22 (#721);
-  // the paths above say it, and the internet's line counts its flows.
-  // The Connections line counts callers "from the internet" too; the internet's own line is
-  // the one that opens the uplink.
-  await expect(
-    page.getByTestId("topology").getByRole("link", { name: "Uplink · ens3 The internet" }),
-  ).toContainText("49 tracked flows")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByText("57 tracked flows")).toBeVisible()
+  const identity = page.getByRole("region", { name: "About the network" })
+  await expect(identity).toContainText("203.0.113.20")
+  await expect(identity).toContainText("1 Gb/s")
+  const topology = page.getByTestId("topology")
+  await expect(topology).not.toContainText("tracked flow")
+  const uplink = topology.getByRole("link", { name: "Uplink · ens3 The internet" })
+  const rates = uplink.getByText(/↓ .*B\/s ↑ .*B\/s/)
+  await expect(rates).toBeVisible()
+  expect(
+    await rates.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
+  ).toBe(true)
 })
 
 test("a failed connection-tracking read is said, not drawn as no traffic", async ({ page }) => {
@@ -134,6 +138,9 @@ test("a failed connection-tracking read is said, not drawn as no traffic", async
   await page.goto("/network")
   await loaded(page)
   await expect(page.getByText("Connection tracking could not be read")).toBeVisible()
+  await expect(
+    page.getByText("The topology still shows each device’s traffic rates."),
+  ).toBeVisible()
   await expect(page.getByText("CAP_NET_ADMIN", { exact: false })).toBeVisible()
   await expect(page.getByText("No tracked flow crosses")).toHaveCount(0)
 })

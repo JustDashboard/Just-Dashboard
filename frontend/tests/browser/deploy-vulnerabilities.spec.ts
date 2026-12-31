@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import {
   expectSaved,
   json,
@@ -89,6 +90,21 @@ test("a release whose findings are all in tools and the newest base is quiet", a
   await expect(report.getByRole("button", { name: "Rebuild" })).toHaveCount(0)
 })
 
+test.describe("the report on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("links to findings keep their tap area when the title wraps", async ({ page }) => {
+    await mockProject(page, { vulnerabilities: vulnerableScanReading() })
+    await page.goto("/deploy/7/vulnerabilities")
+    const report = page.locator("#vulnerability-report")
+    for (const name of ["Scanning terms", "CVE-2022-37434"]) {
+      const link = report.getByRole("link", { name, exact: true })
+      await link.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(link)
+    }
+  })
+})
+
 test("the report lists the base's fixes a rebuild takes, and Scan now asks for one", async ({
   page,
 }) => {
@@ -110,6 +126,23 @@ test("the report lists the base's fixes a rebuild takes, and Scan now asks for o
   await report.getByRole("button", { name: "Scan now" }).click()
   await expect(report.getByRole("button", { name: "Scanning…" })).toBeDisabled()
   expect(dashboard.actions()).toContain("scan")
+})
+
+test("a phone lists findings before groups below the severity threshold", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProject(page, { vulnerabilities: vulnerableScanReading() })
+  await page.goto("/deploy/7/vulnerabilities")
+  const report = page.locator("#vulnerability-report")
+  await expect(report).toContainText("against a vulnerability database 6 hours old")
+  await expect(report).toContainText("listing high or worse")
+  await expect(report.locator("[data-origin]").first()).toHaveAttribute("data-origin", "base")
+  const first = report.locator('[data-slot="vulnerable-package"]').first()
+  await expect(first).toContainText("zlib")
+  await expect.poll(async () => (await first.boundingBox())!.y).toBeLessThan(500)
+  const app = report.getByRole("region", { name: "Your app's packages" })
+  await expect(app).toContainText("2 medium and 5 low")
+  await expect(app).toContainText("No high or critical app findings")
+  await expect(app).not.toContainText("Upgrading a package")
 })
 
 test("a clean scan offers no rebuild", async ({ page }) => {

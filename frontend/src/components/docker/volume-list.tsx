@@ -8,10 +8,22 @@ import { ProductLogo } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
-import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
+import {
+  BLEED,
+  OwnedRowIdentity,
+  ROW,
+  ROW_PRESS,
+  RUN_BLEED,
+  RUN_FACTS,
+  RUN_MENU_GHOST,
+  RUN_ROW,
+} from "@/components/docker/owned-row"
+import { pressInventoryRow } from "@/components/docker/shared"
+import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
@@ -85,16 +97,13 @@ const COLUMNS = {
     "xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_10rem_6rem_4.5rem] 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_10.5rem_7rem_6.5rem_4.5rem]",
 }
 
-/** 57px, a Containers row's: the name's 24px line, the 16px one under it, the padding and the hairline. */
-const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
-
-/** The step a row's wash and fill reach past its words on both sides, as on the Containers list. */
-const BLEED = "-mx-3 rounded-md px-3"
-const RUN_BLEED = "-mx-3 border-t border-hairline"
-const RUN_ROW = "rounded-md border-b border-hairline px-3"
-
 /** The mark's box, so every name starts on one edge. */
 const MARK = "flex w-8 shrink-0 items-center"
+
+const CARD = cn(RUN_ROW, "@max-3xs/owned-list:[&_.truncate]:whitespace-normal")
+// Reserve the same space for backup coverage before it arrives.
+const FACTS = cn(RUN_FACTS, "@max-3xs/owned-list:min-h-14 pointer-coarse:mt-2")
+const PRESS = cn(ROW_PRESS, "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11")
 
 export function VolumeList({
   rows,
@@ -119,7 +128,11 @@ export function VolumeList({
   const sections: { share?: OwnerShare; rows: VolumeDetail[] }[] = groups ?? [{ rows }]
   if (!wide) {
     return (
-      <div data-slot="volume-list" aria-busy={loading || undefined} className="min-w-0">
+      <div
+        data-slot="volume-list"
+        aria-busy={loading || undefined}
+        className="@container/owned-list min-w-0"
+      >
         {loading ? (
           <NarrowGhosts />
         ) : (
@@ -176,7 +189,7 @@ export function VolumeList({
             role="rowgroup"
             key={section.share?.owner.key ?? "all"}
             aria-label={section.share?.owner.name}
-            onClick={(event) => pressRow(event, rest.onOpen)}
+            onClick={(event) => pressInventoryRow(event, rest.onOpen)}
           >
             {section.share && (
               <GroupHead
@@ -229,74 +242,21 @@ function Heading({
     onSort: () => onSort(column),
   })
   const names = rows.filter(deletable).map((v) => v.name)
-  const picked = chosen ? names.filter((name) => chosen.has(name)).length : 0
   return (
-    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
-      <div
-        role="row"
-        className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
-          columns,
-        )}
-      >
-        {chosen && (
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              aria-label="Choose every volume shown that nothing mounts"
-              disabled={names.length === 0}
-              checked={picked === 0 ? false : picked === names.length ? true : "indeterminate"}
-              onCheckedChange={() => onChoose?.(names, picked < names.length)}
-            />
-          </div>
-        )}
-        <SortHeading label="Volume" {...by("name")} />
-        <SortHeading label="Mounted by" {...by("mounted")} />
-        <SortHeading label="State" {...by("standing")} />
-        <div role="columnheader" className="hidden min-w-0 2xl:block">
-          <SortButton label="Created" {...by("created")} align="left" />
-        </div>
-        <SortHeading label="Size" {...by("size")} right />
-        <div role="columnheader">
-          <span className="sr-only">Actions</span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function SortHeading({
-  right,
-  ...sort
-}: {
-  label: string
-  active: boolean
-  descending: boolean
-  onSort: () => void
-  right?: boolean
-}) {
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sortState(sort.active, sort.descending)}
-      className={cn("min-w-0", right && "text-right")}
+    <InventoryHeading
+      columns={columns}
+      label="Choose every volume shown that nothing mounts"
+      ids={names}
+      chosen={chosen}
+      onChoose={onChoose}
     >
-      <SortButton {...sort} align={right ? "right" : "left"} />
-    </div>
+      <SortHeading label="Volume" {...by("name")} />
+      <SortHeading label="Mounted by" {...by("mounted")} />
+      <SortHeading label="State" {...by("standing")} />
+      <SortHeading label="Created" {...by("created")} className="hidden 2xl:block" />
+      <SortHeading label="Size" {...by("size")} align="right" />
+    </InventoryHeading>
   )
-}
-
-/**
- * A press on a row's surface opens it, caught once on the rows' group. A
- * press on a control in the row, one that ends a text selection, or one in a
- * menu or a confirmation the row opened, is left alone.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (name: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const name = target.closest<HTMLElement>("[data-workspace-item]")?.dataset.workspaceItem
-  if (name) onOpen(name)
 }
 
 type RowProps = VolumeListProps & { volume: VolumeDetail; arrived: boolean }
@@ -331,7 +291,8 @@ function WideRow({
         ROW,
         BLEED,
         columns,
-        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        "group cursor-pointer transition-colors",
+        INVENTORY_FOCUS,
         rowGround(chosen, marked),
         arrived && "animate-rise",
       )}
@@ -380,7 +341,7 @@ function WideRow({
         {rest.removing === name ? <TextShimmer>Removing…</TextShimmer> : <Size volume={volume} />}
       </div>
       <div role="cell" className="flex justify-end">
-        <VerbActions dim verbs={rest.verbs(volume)} menuLabel={`More actions for ${name}`} />
+        <VerbActions mode="dim" verbs={rest.verbs(volume)} menuLabel={`More actions for ${name}`} />
       </div>
     </div>
   )
@@ -402,35 +363,33 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
       data-workspace-name={volume.name}
       data-reclaimable={prunable(volume) || undefined}
       className={cn(
-        "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors",
-        RUN_ROW,
+        "group transition-colors",
+        CARD,
         rowGround(false, marked),
         arrived && "animate-rise",
       )}
-      onClick={(event) => pressRow(event, rest.onOpen)}
+      onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
-      <div className="col-span-2 min-w-0">
-        <Identity volume={volume} widest={false} {...rest} />
-      </div>
-      <VerbActions
-        verbs={rest.verbs(volume).map((v) => ({ ...v, inline: false }))}
-        menuLabel={`More actions for ${volume.name}`}
-        className="shrink-0"
-      />
+      <Identity volume={volume} widest={false} {...rest} />
+      <VerbMenu verbs={rest.verbs(volume)} label={`More actions for ${volume.name}`} />
       <p
         data-slot="volume-facts"
-        className="col-span-2 col-start-2 mt-1.5 flex h-5 min-w-0 items-center gap-1.5 text-hint text-muted-foreground"
+        className={cn(
+          FACTS,
+          "flex h-5 items-center gap-1.5 text-muted-foreground",
+          "@max-3xs/owned-list:h-auto @max-3xs/owned-list:flex-col @max-3xs/owned-list:items-start @max-3xs/owned-list:gap-0.5 @max-3xs/owned-list:*:max-w-full",
+        )}
       >
         <StandingWord volume={volume} />
         {backup && (
           <>
-            <span aria-hidden className="text-faint">
+            <span aria-hidden className="text-faint @max-3xs/owned-list:hidden">
               ·
             </span>
             <BackupWord backup={backup} short />
           </>
         )}
-        <span className="numeric ml-auto shrink-0 text-foreground">
+        <span className="numeric ml-auto shrink-0 text-foreground @max-3xs/owned-list:mt-auto @max-3xs/owned-list:ml-0">
           {rest.removing === volume.name ? (
             <TextShimmer>Removing…</TextShimmer>
           ) : (
@@ -484,18 +443,20 @@ function Identity({
     )
   }
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
       <span className={MARK}>
         <ProductLogo id={volumeProduct(volume, productOf)} fallback={Database} size="sm" />
       </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex h-6 min-w-0 items-center">
+      <OwnedRowIdentity
+        name={
           <Link
             href={volumeHref(volume.name)}
             {...ROW_NAME}
             title={volume.name}
             className={cn(
               "max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline",
+              PRESS,
+              "leading-6 @max-3xs/owned-list:content-center @max-3xs/owned-list:leading-5! pointer-coarse:leading-11",
               anonymous && "text-muted-foreground",
             )}
           >
@@ -516,20 +477,21 @@ function Identity({
               </>
             )}
           </Link>
-        </div>
-        {/* A line's height even when it says nothing, so every row is one height. */}
-        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-          <OwnerWords owner={owner} onHolder={onHolder} />
-          {facts.map((fact, index) => (
-            <span key={index} className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
-              <span aria-hidden className="text-faint">
-                ·
-              </span>
-              {fact}
+        }
+      >
+        <OwnerWords owner={owner} onHolder={onHolder} />
+        {facts.map((fact, index) => (
+          <span
+            key={index}
+            className="inline-flex min-w-0 shrink-0 items-center gap-1.5 @max-3xs/owned-list:max-w-full"
+          >
+            <span aria-hidden className="text-faint @max-3xs/owned-list:hidden">
+              ·
             </span>
-          ))}
-        </p>
-      </div>
+            {fact}
+          </span>
+        ))}
+      </OwnedRowIdentity>
     </div>
   )
 }
@@ -549,6 +511,8 @@ function OwnerWords({ owner, onHolder }: { owner: VolumeOwner; onHolder: (key: s
       }}
       className={cn(
         "inline-flex max-w-[60%] min-w-0 shrink items-center gap-1 rounded-sm focus-ring hover:text-foreground",
+        PRESS,
+        "@max-3xs/owned-list:max-w-full @max-3xs/owned-list:text-left",
         (owner.kind === "deployment" || owner.kind === "dashboard") && "text-foreground",
       )}
     >
@@ -591,13 +555,19 @@ function MountedBy({ volume, owner }: { volume: VolumeDetail; owner: VolumeOwner
   }
   const { shown, more } = mountLines(volume.usedBy)
   return (
-    <ul className="min-w-0 text-xs">
+    <ul className="-my-1 min-w-0 text-xs pointer-coarse:-my-2">
       {shown.map((u) => (
-        <li key={`${u.id}-${u.destination}`} className="flex h-5 min-w-0 items-center gap-2">
+        <li
+          key={`${u.id}-${u.destination}`}
+          className="flex h-6 min-w-0 items-center gap-2 pointer-coarse:h-11"
+        >
           <Link
             href={`/docker/containers/${u.id}`}
             title={`${u.name} — ${u.state}`}
-            className="inline-flex max-w-[55%] min-w-0 shrink-0 items-center gap-1.5 rounded-sm focus-ring hover:underline"
+            className={cn(
+              "inline-flex max-w-[55%] min-w-0 shrink-0 items-center gap-1.5 rounded-sm focus-ring hover:underline",
+              ROW_PRESS,
+            )}
           >
             <StatusDot state={u.state} />
             <span className="truncate">{u.name}</span>
@@ -612,10 +582,13 @@ function MountedBy({ volume, owner }: { volume: VolumeDetail; owner: VolumeOwner
         </li>
       ))}
       {more > 0 && (
-        <li className="numeric flex h-5 items-center text-hint text-muted-foreground">
+        <li className="numeric flex h-6 items-center text-hint text-muted-foreground pointer-coarse:h-11">
           <Link
             href={volumeHref(volume.name)}
-            className="rounded-sm focus-ring hover:text-foreground hover:underline"
+            className={cn(
+              "inline-flex items-center rounded-sm focus-ring hover:text-foreground hover:underline",
+              ROW_PRESS,
+            )}
           >
             +{plural(more, "more container")}
           </Link>
@@ -765,10 +738,7 @@ function GroupHead({
   )
   if (narrow) return <h2 className={cn("flex h-10 items-center", BLEED)}>{body}</h2>
   return (
-    <div
-      role="row"
-      className={cn("flex h-11 items-end pb-2 [&_:is(a,button)]:scroll-mt-10", BLEED)}
-    >
+    <div role="row" className={cn("flex h-11 items-end pb-2", INVENTORY_FOCUS, BLEED)}>
       <div role="cell" aria-colspan={span} className="min-w-0 flex-1">
         {body}
       </div>
@@ -818,15 +788,14 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
       {GHOSTS.map((width, index) => (
         <div key={index} className={cn(ROW, BLEED, columns)}>
           {choosing && <span />}
-          <span className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span className={MARK}>
               <Skeleton className="size-7 shrink-0 rounded-md" />
             </span>
-            <span className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className={cn("h-3 rounded-sm", width)} />
-              <Skeleton className="h-2.5 w-32 rounded-sm" />
-            </span>
-          </span>
+            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+              <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
+            </OwnedRowIdentity>
+          </div>
           <Skeleton className="h-3 w-40 rounded-sm" />
           <Skeleton className="h-3 w-20 rounded-sm" />
           <span className="hidden 2xl:block" />
@@ -849,15 +818,15 @@ function NarrowGhosts() {
   return (
     <ul aria-hidden data-slot="volume-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 6).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
+        <li key={index} className={CARD}>
           <span className={MARK}>
-            <Skeleton className="size-7 shrink-0 rounded-md" />
+            <Skeleton className="size-8 shrink-0 rounded-md" />
           </span>
-          <span className="min-w-0 flex-1">
-            {line("h-6", width)}
-            {line("h-4", "w-32")}
-            <span className="mt-1.5 block">{line("h-5", "w-28", true)}</span>
-          </span>
+          <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+            <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
+          </OwnedRowIdentity>
+          <span className={RUN_MENU_GHOST} />
+          <span className={FACTS}>{line("h-5", "w-28", true)}</span>
         </li>
       ))}
     </ul>

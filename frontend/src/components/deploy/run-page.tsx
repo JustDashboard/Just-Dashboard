@@ -6,9 +6,6 @@ import { useParams, useRouter } from "next/navigation"
 import {
   ArrowLeft,
   ArrowUpRight,
-  ListUnordered,
-  Logs,
-  Information,
   External,
   Link as LinkGlyph,
   Play,
@@ -36,8 +33,8 @@ import type {
 } from "@/lib/types"
 import type { ProjectDetail } from "@/components/deploy/project-context"
 import { Page, PageContext } from "@/components/page"
-import { PaneBar, type PaneStop } from "@/components/phone-panes"
-import { useBelow } from "@/lib/breakpoints"
+import { RunPanes, type RunStop } from "@/components/deploy/run-panes"
+import { useBelow, useShortTouch } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 import { Section } from "@/components/section"
@@ -112,15 +109,6 @@ import { RestoreDataDialog, RunDataCopies } from "@/components/deploy/data-copie
  * compare it, roll back to it, pin it — declared once with the Deployments
  * rows' (`run-verbs.tsx`), so the run is not a dead end once it has finished.
  */
-type RunStop = "logs" | "steps" | "step"
-
-/** A phone's three panes: what the run wrote, its steps, and the step picked. */
-const RUN_STOPS: PaneStop<RunStop>[] = [
-  { key: "logs", label: "Logs", icon: <Logs /> },
-  { key: "steps", label: "Steps", icon: <ListUnordered /> },
-  { key: "step", label: "Step", icon: <Information /> },
-]
-
 export function RunPage() {
   const route = useParams<{ id: string; run: string }>()
   const router = useRouter()
@@ -144,6 +132,8 @@ export function RunPage() {
   // stacked, the build logs were a box 600px tall scrolling inside the page,
   // with the steps and the picked step's record under it.
   const phone = useBelow("lg")
+  const shortTouch = useShortTouch()
+  const compact = phone && shortTouch
   const [asked, setStop] = useState<RunStop>()
   const [working, setWorking] = useState<
     "cancel" | "retry" | "redeploy" | "start" | "deploy" | "pin"
@@ -694,26 +684,8 @@ export function RunPage() {
     </>
   )
 
-  return (
-    <Page
-      rise
-      className={cn(
-        // Held to the window on a phone, where the run is one pane under its header.
-        "max-lg:h-full max-lg:min-h-0 max-lg:gap-4 max-lg:overflow-hidden max-lg:pb-0 md:max-lg:pb-0",
-      )}
-    >
-      <Confetti ref={confetti} className="pointer-events-none fixed inset-0 z-overlay size-full" />
-      {/* The name is for assistive technology alone (§15): the header is the
-          first thing drawn. */}
-      <PageContext title={`Deployment #${run.runNumber}`} />
-
-      <StatusWords subject="Deployment state">
-        {runLabel(run.state, run.operation)}
-        {current
-          ? `. Current step: ${stepName(current.key, stepOperation(run))}, ${current.state}`
-          : ""}
-      </StatusWords>
-
+  const identity = (
+    <>
       <RunHeader
         run={run}
         release={release}
@@ -732,7 +704,8 @@ export function RunPage() {
         }
         promotion={runPromotion(run)}
         projectId={projectId}
-        verbs={verbs}
+        wrapTitle={compact}
+        verbs={compact ? undefined : verbs}
       />
 
       {legacy ? (
@@ -749,70 +722,85 @@ export function RunPage() {
           )}
         </div>
       )}
+    </>
+  )
+  const logs = (
+    <BuildConsole
+      flush={phone}
+      compact={compact}
+      className={phone ? "min-h-0 flex-1" : undefined}
+      transcript={transcript}
+      capped={stream.capped}
+      steps={attempts}
+      active={active}
+      outcome={run.state}
+      operation={stepOperation(run)}
+      connected={stream.socket === "open"}
+      startedAt={run.claimedAt ?? run.requestedAt}
+      runNumber={run.runNumber}
+      stoppedAt={active ? undefined : run.endedAt}
+      selectedStep={selectedStepId}
+      onSelectStep={setSelectedStepId}
+      focusLine={focusLine}
+      deployment={deployment}
+    />
+  )
+  const record = anyRan && (
+    <RunDetails
+      projectId={projectId}
+      deployment={deployment}
+      steps={attempts}
+      operation={stepOperation(run)}
+      now={clock}
+      rows={rows}
+      lineCounts={transcript.perStep}
+      selected={inspectedStepId ?? initialStep(attempts)?.id}
+      onSelect={(id) => {
+        setInspectedStepId(id)
+        if (phone) setStop("step")
+      }}
+      pane={phone ? (stop === "step" ? "step" : "steps") : undefined}
+      onShowOutput={showOutput}
+      active={active}
+    />
+  )
 
+  return (
+    <Page
+      rise
+      className={cn(
+        // Held to the window on a phone, where the run is one pane under its header.
+        "max-lg:h-full max-lg:min-h-0 max-lg:overflow-hidden max-lg:pb-0 md:max-lg:pb-0",
+        compact ? "gap-0 pt-0" : "max-lg:gap-4",
+      )}
+    >
+      <Confetti ref={confetti} className="pointer-events-none fixed inset-0 z-overlay size-full" />
+      {/* The name is for assistive technology alone (§15): the header is the
+          first thing drawn. */}
+      <PageContext title={`Deployment #${run.runNumber}`} />
+
+      <StatusWords subject="Deployment state">
+        {runLabel(run.state, run.operation)}
+        {current
+          ? `. Current step: ${stepName(current.key, stepOperation(run))}, ${current.state}`
+          : ""}
+      </StatusWords>
+
+      {!compact && identity}
       {phone ? (
-        // The whole height under the header and the release path, and a bar
-        // at its foot: the run's outcome over its steps, its logs, and the
-        // step picked. The page scrolls nowhere; each pane scrolls inside.
-        <div
-          data-slot="run-panes"
-          className="-mx-(--page-inset) flex min-h-0 flex-1 flex-col border-t border-hairline"
+        <RunPanes
+          compact={compact}
+          projectId={projectId}
+          run={run}
+          identity={identity}
+          verbs={verbs}
+          stop={stop}
+          onPick={setStop}
+          outcome={outcome}
+          record={record}
         >
-          {/* The console stays mounted while another stop is read, as a
-              hidden pane does on the other pane pages, so its search, stage
-              and Wrap are where the reader left them on the way back. */}
-          <div
-            id="build-logs"
-            className={cn("flex min-h-0 flex-1 flex-col", stop !== "logs" && "hidden")}
-          >
-            <BuildConsole
-              flush
-              className="min-h-0 flex-1"
-              transcript={transcript}
-              capped={stream.capped}
-              steps={attempts}
-              active={active}
-              outcome={run.state}
-              operation={stepOperation(run)}
-              connected={stream.socket === "open"}
-              startedAt={run.claimedAt ?? run.requestedAt}
-              runNumber={run.runNumber}
-              stoppedAt={active ? undefined : run.endedAt}
-              selectedStep={selectedStepId}
-              onSelectStep={setSelectedStepId}
-              focusLine={focusLine}
-              deployment={deployment}
-            />
-          </div>
-          {stop !== "logs" && (
-            // One of the two halves of Details, in the pane's own scroll:
-            // the steps, or the record of the one picked, with no head or
-            // frame of the desk's, since the pane is the frame.
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-(--page-inset) py-4">
-              {stop === "steps" && outcome}
-              {anyRan && (
-                <RunDetails
-                  projectId={projectId}
-                  deployment={deployment}
-                  steps={attempts}
-                  operation={stepOperation(run)}
-                  now={clock}
-                  rows={rows}
-                  lineCounts={transcript.perStep}
-                  selected={inspectedStepId ?? initialStep(attempts)?.id}
-                  onSelect={(id) => {
-                    setInspectedStepId(id)
-                    setStop("step")
-                  }}
-                  onShowOutput={showOutput}
-                  pane={stop === "step" ? "step" : "steps"}
-                  active={active}
-                />
-              )}
-            </div>
-          )}
-          <PaneBar label="Deployment" stops={RUN_STOPS} active={stop} onPick={setStop} />
-        </div>
+          {logs}
+        </RunPanes>
       ) : (
         <>
           {outcome}
@@ -833,39 +821,10 @@ export function RunPage() {
             }
           >
             <div id="build-logs" className="min-w-0 scroll-mt-16">
-              <BuildConsole
-                transcript={transcript}
-                capped={stream.capped}
-                steps={attempts}
-                active={active}
-                outcome={run.state}
-                operation={stepOperation(run)}
-                connected={stream.socket === "open"}
-                startedAt={run.claimedAt ?? run.requestedAt}
-                runNumber={run.runNumber}
-                stoppedAt={active ? undefined : run.endedAt}
-                selectedStep={selectedStepId}
-                onSelectStep={setSelectedStepId}
-                focusLine={focusLine}
-                deployment={deployment}
-              />
+              {logs}
             </div>
           </Section>
-          {anyRan && (
-            <RunDetails
-              projectId={projectId}
-              deployment={deployment}
-              steps={attempts}
-              operation={stepOperation(run)}
-              now={clock}
-              rows={rows}
-              lineCounts={transcript.perStep}
-              selected={inspectedStepId ?? initialStep(attempts)?.id}
-              onSelect={setInspectedStepId}
-              onShowOutput={showOutput}
-              active={active}
-            />
-          )}
+          {record}
         </>
       )}
 

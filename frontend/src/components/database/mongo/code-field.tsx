@@ -41,7 +41,7 @@ export function CodeField({
       rows={dense ? 1 : undefined}
       className={cn(
         // 16px on a phone, where a smaller field makes the browser zoom in and stay there.
-        "max-h-64 resize-none bg-surface-sunken font-mono text-base leading-relaxed shadow-none sm:text-xs dark:bg-surface-sunken",
+        "max-h-64 resize-none font-mono text-base leading-relaxed sm:text-xs",
         dense ? "min-h-8 px-2 py-1.5" : "min-h-20 px-2.5 py-2",
         className,
       )}

@@ -2,7 +2,8 @@
 
 import { useEffect } from "react"
 import { ChevronDown, Cross, Trash } from "@/components/icons"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
+import { ChipStrip, FilterChip } from "@/components/chips"
 import { SearchInput } from "@/components/search-input"
 import { Segments } from "@/components/segments"
 import { ListToolbar } from "@/components/toolbar"
@@ -17,8 +18,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 import { bytes, plural } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import {
   STANDING_COLOR,
   holderHue,
@@ -127,12 +128,12 @@ export function VolumeToolbar({
         />
       }
       actions={
-        <div className="flex shrink-0 items-center gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
           {/* Said only while narrowed, its room held from `sm` either way, so
               the line does not move when a key narrows the list. */}
           <span
             aria-hidden={said ? undefined : true}
-            className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-32 sm:text-right"
+            className="numeric text-hint text-muted-foreground max-sm:order-last max-sm:empty:hidden sm:min-w-32 sm:text-right"
           >
             {said ? `${shown} of ${total} shown` : ""}
           </span>
@@ -153,40 +154,20 @@ export function VolumeToolbar({
         </div>
       }
       chips={
-        <ChipStrip role="group" aria-label="Filters">
-          {CHIPS.map(({ value, label, dot, warning }) => {
-            const count = counts[value]
-            // Before the list lands every chip stands, its count unsaid, as the
-            // Containers chips do: the strip's room is there from the first
-            // paint, so a tablet's two lines of chips do not arrive under the
-            // list. Once it lands, a chip with nothing in it goes, and one that
-            // cannot be asked (no backup coverage) does not stay. With no list
-            // to narrow, none stands but one left on, to be let go of.
-            if (failed && show !== value) return null
-            if (loaded || failed) {
-              if (count === undefined && show !== value) return null
-              if (value !== "running" && !count && show !== value) return null
-            }
-            return (
-              <FilterChip
-                key={value}
-                selected={show === value}
-                onClick={() => onShow(show === value ? "all" : value)}
-              >
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ background: dot }}
-                />
-                {label}
-                {loaded && (
-                  <ChipCount className={cn(warning && "text-warning opacity-100")}>
-                    {count ?? 0}
-                  </ChipCount>
-                )}
-              </FilterChip>
-            )
-          })}
+        <ChipStrip
+          role="group"
+          aria-label="Filters"
+          bleed={false}
+          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+        >
+          <VolumeFilters
+            counts={counts}
+            show={show}
+            onShow={onShow}
+            total={total}
+            loaded={loaded}
+            failed={failed}
+          />
           {/* Its room is held before the list lands where the list had
               holders to choose between last time, as the toggle's is: on a
               tablet with the sidebar open it is what takes the chips to a
@@ -211,6 +192,49 @@ export function VolumeToolbar({
           )}
         </ChipStrip>
       }
+    />
+  )
+}
+
+/** The same choices in one menu on a phone, including backup coverage. */
+function VolumeFilters({
+  counts,
+  show,
+  onShow,
+  total,
+  loaded,
+  failed,
+}: Pick<
+  Parameters<typeof VolumeToolbar>[0],
+  "counts" | "show" | "onShow" | "total" | "loaded" | "failed"
+>) {
+  // Keep an active filter available to clear, even when a poll fails or
+  // empties it. An absent count means the question cannot be answered.
+  const filters = CHIPS.filter(({ value }) => {
+    if (value === show) return true
+    if (failed) return false
+    if (!loaded) return true
+    const count = counts[value]
+    return count !== undefined && (value === "running" || count > 0)
+  })
+  return (
+    <FilterChoices<Show>
+      all={{ value: "all", label: "All volumes", count: loaded ? total : undefined }}
+      options={filters.map(({ value, label, dot, warning }) => ({
+        value,
+        label,
+        warning,
+        count: loaded ? (counts[value] ?? 0) : undefined,
+        mark: (
+          <span
+            aria-hidden
+            className="size-1.5 shrink-0 rounded-full"
+            style={{ background: dot }}
+          />
+        ),
+      }))}
+      value={show}
+      onChange={onShow}
     />
   )
 }
@@ -326,11 +350,15 @@ function HolderMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-96 min-w-64 overflow-y-auto">
+      <DropdownMenuContent
+        align="start"
+        className="[--menu-limit:--spacing(96)] [--menu-min:--spacing(64)]"
+      >
         <DropdownMenuRadioGroup value={holder} onValueChange={onHolder}>
           <DropdownMenuRadioItem value="">
-            Every holder
-            <Figures count={total} />
+            <MenuItemText inlineHint hint={total}>
+              Every holder
+            </MenuItemText>
           </DropdownMenuRadioItem>
           {KIND_HEADS.map(({ kind, label }) => {
             const ofKind = owners.filter((each) => each.owner.kind === kind)
@@ -344,8 +372,12 @@ function HolderMenu({
                 {ofKind.map((each) => (
                   <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
                     {each.owner.kind === "stack" && <Hue owner={each.owner} />}
-                    <span className="truncate">{each.owner.name}</span>
-                    <Figures count={each.count} size={each.size} />
+                    <MenuItemText
+                      inlineHint
+                      hint={each.size ? `${bytes(each.size)} · ${each.count}` : each.count}
+                    >
+                      {each.owner.name}
+                    </MenuItemText>
                   </DropdownMenuRadioItem>
                 ))}
               </div>
@@ -355,23 +387,18 @@ function HolderMenu({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuRadioItem value={nobody.owner.key}>
-                Nothing mounts them
-                <Figures count={nobody.count} size={nobody.size} />
+                <MenuItemText
+                  inlineHint
+                  hint={nobody.size ? `${bytes(nobody.size)} · ${nobody.count}` : nobody.count}
+                >
+                  Nothing mounts them
+                </MenuItemText>
               </DropdownMenuRadioItem>
             </>
           )}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-function Figures({ count, size }: { count: number; size?: number }) {
-  return (
-    <span className="numeric ml-auto pl-4 text-hint whitespace-nowrap text-muted-foreground">
-      {size ? `${bytes(size)} · ` : ""}
-      {count}
-    </span>
   )
 }
 

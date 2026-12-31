@@ -1,12 +1,14 @@
 import { expect, test, type Page } from "@playwright/test"
 import { fleet, mockOverview, selfUpdate } from "./overview-fixture"
 import { host, iso, json, now, snapshot, storageBox, user } from "./host-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The host Overview, against a server with something in every place: the
  * machine drawn as itself with its state and its verbs, the shortcuts that
- * start something, each reading a sentence carrying its last hour, the
+ * start something, each live reading in its own words, the
  * projects as the fleet draws them, the shells and drawings left open, the
  * databases beside the backups, who is spending the machine beside the day's
  * activity, and a row per module saying what it counts in one sentence.
@@ -183,7 +185,7 @@ test("a reading several components need is asked for once on load", async ({ pag
   const asked: string[] = []
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname
-    if (path === "/api/v1/assistant" || path === "/api/v1/deploy/traffic") asked.push(path)
+    if (path.startsWith("/api/v1/")) asked.push(path)
   })
   await page.goto("/")
   await expect(
@@ -194,18 +196,16 @@ test("a reading several components need is asked for once on load", async ({ pag
   await page.waitForTimeout(1000)
   expect(asked.filter((path) => path.endsWith("/assistant"))).toHaveLength(1)
   expect(asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
+  // Activity needs events. The five live readings need no recorded series.
+  expect(asked).toContain("/api/v1/system/metrics/events")
+  expect(asked).not.toContain("/api/v1/system/metrics/history")
 })
 
-test("each reading is a sentence that carries its last hour", async ({ page }) => {
+test("the live resource readings keep per-core use and memory capacity", async ({ page }) => {
   await page.goto("/")
   const cpu = page.locator("[data-slot=reading-line]", { hasText: "CPU" }).first()
-  await expect(cpu.getByRole("img", { name: "CPU over the last hour" })).toBeVisible({
-    timeout: 20_000,
-  })
-  await expect(cpu).toContainText("23.4% busy")
+  await expect(cpu).toContainText("23.4% busy", { timeout: 20_000 })
   await expect(cpu).toContainText("17% user · 5% sys · 1% wait")
-  await expect(page.getByRole("img", { name: "Network over the last hour" })).toBeVisible()
-  // The panel of sparklines that repeated the readings is gone.
   await expect(page.getByRole("heading", { name: "Last hour" })).toHaveCount(0)
   // Every core from the same frame, beside the figure they add up to. The figure is the link's
   // description, outside its name, so the picture is read there rather than as an image of its own.
@@ -213,6 +213,9 @@ test("each reading is a sentence that carries its last hour", async ({ page }) =
   await expect(cpu.getByRole("link")).toHaveAccessibleDescription(/4 cores, the busiest at 31%/)
 
   const lines = page.locator("[data-slot=resources] [data-slot=reading-line]")
+  await expect(lines.locator("svg[role=img]")).toHaveCount(0)
+  await expect(lines.getByRole("meter")).toHaveCount(1)
+  await expect(lines.getByRole("meter", { name: "Memory" })).toHaveAttribute("aria-valuenow", "56")
   // A live figure keeps its unit with a no-break space (`\s` matches it).
   await expect(lines).toHaveText([
     /CPU.*23\.4% busy/,
@@ -437,10 +440,10 @@ test("every filesystem is a bar of its own after the readings", async ({ page })
   await expect(band.getByRole("meter", { name: "/ used" })).toHaveAttribute("aria-valuenow", "87")
   // Past the warning line the free space takes the bar's tone.
   await expect(disks.first().getByText("10.4 GB", { exact: true })).toHaveClass(/text-warning/)
-  // What the disks are doing is a reading of its own, with its hour.
+  // The combined rate and the two directions stay together.
   const io = page.locator("[data-slot=reading-line]", { hasText: "Disk I/O" })
   await expect(io).toContainText("1.2 MB/s read · 3.9 MB/s write")
-  await expect(io.getByRole("img", { name: "Disk I/O over the last hour" })).toBeVisible()
+  await expect(io).toContainText(/5\.1\sMB\/s/)
 
   // Two disks share a row as two equal bars.
   const [root, srv] = await Promise.all(
@@ -844,9 +847,10 @@ for (const width of [1280, 1720]) {
     // full-page screenshot would stop at the window.
     await page.setViewportSize({ width, height: 2300 })
     await page.goto("/")
-    await expect(page.getByRole("img", { name: "CPU over the last hour" })).toBeVisible({
-      timeout: 20_000,
-    })
+    await expect(page.getByRole("link", { name: "CPU on Metrics" })).toHaveAccessibleDescription(
+      /4 cores, the busiest at 31%/,
+      { timeout: 20_000 },
+    )
     await expect(
       page.getByRole("list", { name: "Services" }).getByRole("listitem").filter({ hasText: "Git" }),
     ).toContainText("4 repositories")
@@ -888,6 +892,11 @@ test("the shortcuts start something, each counting what it adds to", async ({ pa
     /New drawing.*1 drawing/,
     /Browse files.*atlas/,
   ])
+  // New items keep their plus. A destination needs only its name and mark.
+  const files = cards.filter({ hasText: "Browse files" })
+  await expect(files).toHaveAttribute("href", "/files")
+  await expect(files.locator("> svg")).toHaveCount(0)
+  await expect(cards.filter({ hasText: /New / }).locator("> svg")).toHaveCount(3)
   // One line of four at this width, and no taller than the label and its count need.
   const boxes = await Promise.all([0, 1, 2, 3].map((n) => cards.nth(n).boundingBox()))
   expect(new Set(boxes.map((box) => box!.y)).size).toBe(1)
@@ -897,6 +906,77 @@ test("the shortcuts start something, each counting what it adds to", async ({ pa
   await cards.filter({ hasText: "New drawing" }).click()
   await expect(page).toHaveURL(/\/excalidraw\/9$/)
   expect(created).toEqual({ name: "Untitled drawing" })
+})
+
+test.describe("Overview shortcuts on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
+
+  test("enlarged text keeps project actions and ranked process names reachable", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const projects = page.locator("section", {
+      has: page.getByRole("heading", { name: "Deployments" }),
+    })
+    for (const name of ["New project", "All projects"]) {
+      const link = projects.getByRole("link", { name })
+      await expect(link).toBeVisible()
+      await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expect(link).toBeInViewport({ ratio: 1 })
+      await expectPressBox(link)
+    }
+
+    const processes = page.locator("[data-slot=panel]", {
+      has: page.getByRole("heading", { name: "Top processes" }),
+    })
+    const row = processes.locator("[data-slot=rank-row]").first()
+    const link = row.getByRole("link", { name: "Open postgres, process 1204" })
+    await expect(link).toBeVisible()
+    await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectTextFits(row.getByText("postgres", { exact: true }))
+    await expectPressBox(link)
+    const io = processes.getByRole("radio", { name: "I/O" })
+    await io.tap()
+    await expect(io).toBeChecked()
+  })
+
+  for (const scale of [100, 150, 200]) {
+    test(`the host and all four shortcuts fit at ${scale}% text`, async ({ page }) => {
+      await page.goto("/")
+      const cards = page.locator("[data-slot=shortcut]")
+      await expect(cards).toHaveCount(4)
+      await expect(cards.nth(1)).toContainText("3 open · operator")
+      await page.evaluate(() => document.fonts.ready)
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      const head = page.locator('[data-slot="host-identity"]')
+      await head.scrollIntoViewIfNeeded()
+      await expectTextFits(head.getByText("Ubuntu 24.04", { exact: true }))
+      await expectPressBox(head.getByRole("link", { name: "Open terminal" }))
+      await expectPressBox(head.getByRole("button", { name: "Server actions" }))
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      )
+      const columns = await cards.evaluateAll(
+        (all) => new Set(all.map((card) => card.getBoundingClientRect().left)).size,
+      )
+      expect(columns).toBe(scale === 100 ? 2 : 1)
+      for (const [name, detail] of [
+        ["New project", "6 projects"],
+        ["New terminal", "3 open · operator"],
+        ["New drawing", "1 drawing"],
+        ["Browse files", "atlas"],
+      ]) {
+        const card = cards.filter({ hasText: name })
+        await card.scrollIntoViewIfNeeded()
+        await expectPressBox(card)
+        await expectTextFits(card.getByText(name, { exact: true }))
+        if (scale > 100) await expectTextFits(card.getByText(detail, { exact: true }))
+      }
+    })
+  }
 })
 
 test("a new terminal opens in the account's home, and is a link the whole way across", async ({
@@ -971,6 +1051,9 @@ test("databases lead with the one not answering, and say what each holds", async
 })
 
 test("a failed backup job leads even after a newer run elsewhere succeeded", async ({ page }) => {
+  // The sample is built when the worker starts, which can be hours before
+  // this page opens. Read it just after the fixture's 90-second run ends.
+  await page.clock.setFixedTime(new Date(now + 2 * 60_000))
   let started = ""
   await page.route("**/api/v1/backups/*/run", (route) => {
     started = new URL(route.request().url()).pathname
@@ -1068,6 +1151,8 @@ test("on a phone the readings are one column and the fleet keeps its worst three
   // One reading to a line, each the phone's width, none cut off.
   const lines = resources.locator("[data-slot=reading-line]")
   await expect(lines).toHaveCount(5)
+  await expect(lines.getByRole("meter")).toHaveCount(0)
+  await expect(lines.locator("[aria-label='4 cores, the busiest at 31%']")).toBeVisible()
   const [cpu, memory] = await Promise.all([0, 1].map((n) => lines.nth(n).boundingBox()))
   expect(memory!.y).toBeGreaterThan(cpu!.y)
   expect(cpu!.width).toBe(memory!.width)

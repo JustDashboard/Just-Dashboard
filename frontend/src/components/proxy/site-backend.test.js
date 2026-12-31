@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { backendOf, routeVerdict, siteBackend } from "./site-backend"
+import { backendOf, routeProduct, routeVerdict, siteBackend } from "./site-backend"
 
 const listener = (port, extra = {}) => ({
   protocol: "tcp",
@@ -79,10 +79,11 @@ describe("what answers behind a route", () => {
     expect(backendOf("http://127.0.0.1:3002", [release])).toMatchObject({ projectId: 12 })
   })
 
-  test("a name on Docker's network is its container, else the product it names", () => {
+  test("a Docker name needs a matching container, and a hostname never names the product", () => {
     const ports = [container(5678, "n8n", "n8nio/n8n:1.62")]
     expect(backendOf("http://n8n:5678", ports)).toMatchObject({ product: "n8n", name: "n8n" })
-    expect(backendOf("http://grafana:3000", [])).toMatchObject({ product: "grafana" })
+    expect(backendOf("http://grafana:3000", []).product).toBeUndefined()
+    expect(backendOf("https://grafana.example.com", ports).product).toBeUndefined()
   })
 
   test("a socket is the program its file is named for", () => {
@@ -115,6 +116,14 @@ describe("what answers behind a route", () => {
     })
     expect(siteBackend(site("plain"), []).kind).toBe("config")
   })
+})
+
+test("the application leads the project, and a project leads its Docker runtime", () => {
+  expect(routeProduct("grafana", "nodejs")).toBe("grafana")
+  expect(routeProduct("docker", "n8n")).toBe("n8n")
+  expect(routeProduct(undefined, "nginx")).toBe("nginx-static")
+  expect(routeProduct("docker", undefined)).toBe("docker")
+  expect(routeProduct("unknown", "unknown")).toBeUndefined()
 })
 
 describe("the verdict on the routes", () => {
@@ -165,6 +174,21 @@ describe("a deployment's route", () => {
     expect(backend.projectId).toBe(7)
     expect(backend.name).toBe("frontend")
     expect(backend.address).toBe("10.0.0.3:3000")
+  })
+
+  test("a leftover or disabled route does not inherit a new tenant on its old port", () => {
+    const release = container(3000, "web-1", "node:22")
+    release.container.deployment = { projectId: 99 }
+    const upstreams = ["http://127.0.0.1:3000"]
+    for (const route of [
+      routed({ upstreams, owner: undefined }),
+      routed({ upstreams, owner: { ...owner, archived: true } }),
+      routed({ upstreams, enabled: false }),
+    ]) {
+      const backend = siteBackend(route, [release])
+      expect(backend.projectId).toBeUndefined()
+      expect(backend.product).toBeUndefined()
+    }
   })
 
   test("keeps the name the sockets give, and an archived project names nothing", () => {

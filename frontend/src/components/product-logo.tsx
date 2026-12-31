@@ -5,7 +5,7 @@ import { Box } from "@/components/icons"
 import { StatusDot, type CornerSize } from "@/components/status-dot"
 import type { DotTone } from "@/components/tone"
 import { hostOf, productOfHost, wordsProduct } from "@/lib/clients"
-import type { NotificationChannelKind } from "@/lib/types"
+import type { NotificationChannelKind, RailpackProvider } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /**
@@ -88,6 +88,7 @@ const LOGOS: Record<string, string> = {
   actual: "actual-budget.svg",
   adguard: "adguard-home.svg",
   adminer: "adminer.svg",
+  adonisjs: "adonisjs.svg",
   almalinux: "almalinux.svg",
   alpine: "alpine.svg",
   amd: "amd.svg",
@@ -112,11 +113,13 @@ const LOGOS: Record<string, string> = {
   beszel: "beszel.svg",
   bing: "bing.svg",
   bitbucket: "bitbucket.svg",
+  bitwarden: "bitwarden.svg",
   brave: "brave.svg",
   budibase: "budibase.svg",
   bun: "bun.svg",
   c: "c.svg",
   caddy: "caddy.svg",
+  cakephp: "cakephp.svg",
   cassandra: "cassandra.svg",
   centos: "centos.svg",
   changedetection: "changedetection.svg",
@@ -131,10 +134,12 @@ const LOGOS: Record<string, string> = {
   openrouter: "openrouter.svg",
   xai: "xai.svg",
   clickhouse: "clickhouse.svg",
+  clojure: "clojure.svg",
   cloudflare: "cloudflare.svg",
   cockroachdb: "cockroachdb.svg",
   "code-server": "code-server.webp",
   codeberg: "codeberg.svg",
+  codeigniter: "codeigniter.svg",
   convertx: "convertx.webp",
   couchdb: "couchdb.svg",
   cplusplus: "cplusplus.svg",
@@ -148,6 +153,7 @@ const LOGOS: Record<string, string> = {
   debian: "debian.svg",
   deno: "deno.svg",
   diesel: "diesel.webp",
+  digitalocean: "digitalocean.svg",
   directus: "directus.svg",
   "directus-postgres": "directus.svg",
   discord: "discord.svg",
@@ -163,6 +169,7 @@ const LOGOS: Record<string, string> = {
   dozzle: "dozzle.svg",
   drawio: "drawio.svg",
   drizzle: "drizzle.svg",
+  drupal: "drupal.svg",
   duckdb: "duckdb.svg",
   duckduckgo: "duckduckgo.svg",
   duplicati: "duplicati.svg",
@@ -195,6 +202,7 @@ const LOGOS: Record<string, string> = {
   "gitea-postgres": "gitea.svg",
   github: "github.svg",
   gitlab: "gitlab.svg",
+  gleam: "gleam.svg",
   glitchtip: "glitchtip.svg",
   go: "go.svg",
   google: "google.svg",
@@ -211,12 +219,15 @@ const LOGOS: Record<string, string> = {
   haskell: "haskell.svg",
   headscale: "headscale.svg",
   healthchecks: "healthchecks.svg",
+  hetzner: "hetzner.svg",
   "home-assistant": "home-assistant.svg",
   homarr: "homarr.svg",
   homebox: "homebox.svg",
   homepage: "homepage.webp",
   hono: "hono.svg",
   html5: "html5.svg",
+  hugo: "hugo.svg",
+  incus: "incus.svg",
   infisical: "infisical.svg",
   influxdb: "influxdb.svg",
   intel: "intel.svg",
@@ -243,6 +254,7 @@ const LOGOS: Record<string, string> = {
   linkding: "linkding.svg",
   linkedin: "linkedin.svg",
   linkwarden: "linkwarden.webp",
+  linode: "linode.svg",
   linux: "linux.svg",
   lxd: "lxd.svg",
   linuxmint: "linuxmint.svg",
@@ -260,6 +272,7 @@ const LOGOS: Record<string, string> = {
   memos: "memos.webp",
   metabase: "metabase.svg",
   "metabase-postgres": "metabase.svg",
+  meteor: "meteor.svg",
   metube: "metube.svg",
   "microsoft-teams": "microsoft-teams.svg",
   "minecraft-bedrock": "minecraft.webp",
@@ -321,6 +334,7 @@ const LOGOS: Record<string, string> = {
   prisma: "prisma.svg",
   privatebin: "privatebin.svg",
   prometheus: "prometheus.svg",
+  proxmox: "proxmox.svg",
   pushover: "pushover.svg",
   python: "python.svg",
   qdrant: "qdrant.svg",
@@ -328,6 +342,7 @@ const LOGOS: Record<string, string> = {
   quad9: "quad9.svg",
   quarkus: "quarkus.svg",
   quay: "quay.svg",
+  qwik: "qwik.svg",
   r: "r.svg",
   rabbitmq: "rabbitmq.svg",
   rallly: "rallly.svg",
@@ -342,6 +357,7 @@ const LOGOS: Record<string, string> = {
   safari: "safari.svg",
   sass: "sass.svg",
   scala: "scala.svg",
+  scaleway: "scaleway.svg",
   scylladb: "scylladb.svg",
   searxng: "searxng.svg",
   seerr: "seerr.svg",
@@ -386,33 +402,42 @@ const LOGOS: Record<string, string> = {
   timescaledb: "timescaledb.svg",
   traefik: "traefik.svg",
   trilium: "trilium.svg",
+  trpc: "trpc.svg",
   typeorm: "typeorm.svg",
   typescript: "typescript.svg",
   typesense: "typesense.svg",
   ubuntu: "ubuntu.svg",
   unbound: "unbound.svg",
+  upcloud: "upcloud.svg",
   "uptime-kuma": "uptime-kuma.svg",
   v8: "v8.svg",
   valkey: "valkey.svg",
   vault: "vault.svg",
   vaultwarden: "vaultwarden.svg",
   vim: "vim.svg",
+  virtualbox: "virtualbox.svg",
   vite: "vitejs.svg",
   vitepress: "vitepress.svg",
   vivaldi: "vivaldi.svg",
+  vmware: "vmware.svg",
   vuejs: "vuejs.svg",
+  vultr: "vultr.svg",
   wakapi: "wakapi.svg",
+  waku: "waku.svg",
   wallabag: "wallabag.svg",
   webhook: "webhook.svg",
+  webpack: "webpack.svg",
   whoami: "traefik.svg",
   wikijs: "wikijs.svg",
   windows: "windows.svg",
   wireguard: "wireguard.svg",
   wordpress: "wordpress.svg",
   x: "x.svg",
+  xen: "xen.svg",
   yamtrack: "yamtrack.svg",
   yarn: "yarn.svg",
   ycombinator: "ycombinator.svg",
+  yii: "yii.svg",
   yugabytedb: "yugabytedb.svg",
   zerotier: "zerotier.svg",
   zig: "zig.svg",
@@ -446,13 +471,38 @@ function own(table: Record<string, string>, key: string): string | undefined {
  * as the same language on the Docker page.
  *
  * The database images are the repositories the inventory recognises
- * (`imageRules` in the backend) whose last word is not the product's id —
+ * (`imageRules` in the backend) whose repository differs from the product's id —
  * `cockroachdb/cockroach`, `scylladb/scylla`, Confluent's `cp-kafka` — so a
  * container is the same product on the Docker page as on the Databases one.
  * Redpanda speaks Kafka's protocol and is not Kafka: it has no mark here.
  */
 const IMAGE_ALIASES: Record<string, string> = {
+  "tensorchord/pgvecto-rs": "postgres",
+  "paradedb/paradedb": "postgres",
+  "citusdata/citus": "postgres",
+  "groonga/pgroonga": "postgres",
+  "pgautoupgrade/pgautoupgrade": "postgres",
+  "jd-postgres-full": "postgres",
+  "mysql/mysql-server": "mysql",
+  "mysql/community-server": "mysql",
+  "mongodb/mongodb-community-server": "mongodb",
+  "mongodb/mongodb-enterprise-server": "mongodb",
+  "mongodb/mongodb-atlas-local": "mongodb",
+  "percona/percona-server-mongodb": "mongodb",
+  "redis/redis-stack-server": "redis",
+  "redis/redis-stack": "redis",
+  "mssql/server": "sqlserver",
+  "gvenzl/oracle-free": "oracle",
+  "gvenzl/oracle-xe": "oracle",
+  "container-registry.oracle.com/database/free": "oracle",
+  "container-registry.oracle.com/database/express": "oracle",
+  "container-registry.oracle.com/database/enterprise": "oracle",
+  // A repository called express alone cannot identify the web framework.
+  express: "docker",
   mongo: "mongodb",
+  adguardhome: "adguard",
+  cloudflared: "cloudflare",
+  "zerotier-one": "zerotier",
   nginx: "nginx-static",
   "portainer-ce": "portainer",
   "actual-server": "actual",
@@ -472,16 +522,25 @@ const IMAGE_ALIASES: Record<string, string> = {
   frankenphp: "php",
   composer: "php",
   aspnet: "dotnet",
+  "dotnet/sdk": "dotnet",
+  "dotnet/runtime": "dotnet",
+  "sbtscala/scala-sbt": "scala",
 }
 
 /**
- * Which product an image reference is, from its last path segment:
- * `ghcr.io/owner/n8n:1.2` is n8n. Anything this cannot name is drawn as a
- * Docker image, which is at least true of every one of them.
+ * Match the longest known repository suffix, as the database inventory does.
+ * Strip a tag only from the final segment so a registry port survives.
  */
 export function imageProduct(reference: string) {
-  const name = (reference.split("@")[0].split("/").pop() ?? "").split(":")[0].toLowerCase()
-  const id = own(IMAGE_ALIASES, name) ?? name
+  const path = reference.split("@", 1)[0].toLowerCase().split("/")
+  const name = path.pop()?.split(":", 1)[0] ?? ""
+  // Only the owner and registry can qualify a name. A mirror may precede both.
+  let suffix = name
+  let id = own(IMAGE_ALIASES, name) ?? name
+  for (const part of path.slice(-2).reverse()) {
+    suffix = `${part}/${suffix}`
+    id = own(IMAGE_ALIASES, suffix) ?? id
+  }
   return hasProductLogo(id) ? id : "docker"
 }
 
@@ -516,16 +575,21 @@ export function containerProducts(containers: Parameters<typeof containerProduct
   return mostNamed(containers.map(containerProduct))
 }
 
-function mostNamed(products: string[]) {
+/** One mark per product, most frequent first. Ties keep the first appearance. */
+export function productsByFrequency(products: readonly (string | undefined)[]) {
   const counts = new Map<string, number>()
   for (const id of products) {
-    counts.set(id, (counts.get(id) ?? 0) + 1)
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
   }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+}
+
+function mostNamed(products: string[]) {
   // Docker's whale says "an image", which every one of them is: it is only
   // worth a place when nothing more specific is.
-  const named = [...counts.keys()].filter((id) => id !== "docker")
-  const ids = named.length > 0 ? named : [...counts.keys()]
-  return ids.sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))
+  const ids = productsByFrequency(products)
+  const named = ids.filter((id) => id !== "docker")
+  return named.length > 0 ? named : ids
 }
 
 /** Process names that are not their product's own key. */
@@ -544,8 +608,17 @@ const PROCESS_ALIASES: Record<string, string> = {
   "docker-proxy": "docker",
   mongod: "mongodb",
   "clickhouse-server": "clickhouse",
+  // The Linux process name can end at the fifteenth byte.
+  "clickhouse-serv": "clickhouse",
+  "typesense-serve": "typesense",
   "grafana-server": "grafana",
   tailscaled: "tailscale",
+  "zerotier-one": "zerotier",
+  "pihole-ftl": "pihole",
+  "wg-quick": "wireguard",
+  adguardhome: "adguard",
+  cloudflared: "cloudflare",
+  "qemu-kvm": "qemu",
   "fail2ban-server": "fail2ban",
   "fail2ban-client": "fail2ban",
   apache2: "apache",
@@ -566,6 +639,14 @@ const PROCESS_ALIASES: Record<string, string> = {
   "yb-master": "yugabytedb",
 }
 
+/** A version in an executable name is part of the runtime, not a project name. */
+function runtimeProduct(name: string) {
+  if (/^python[23]\.\d+$/.test(name)) return "python"
+  if (/^php(?:-fpm\d+(?:\.\d+)?|\d+(?:\.\d+)?(?:-fpm)?)$/.test(name)) return "php"
+  if (/^qemu-system-(?:x86_64|i386|aarch64|arm|riscv64|ppc64|s390x)$/.test(name)) return "qemu"
+  return undefined
+}
+
 /**
  * Which product a running process is, by its name — `postgres` is Postgres,
  * `dockerd` is Docker. Nothing for a name this does not know: most of a
@@ -574,7 +655,11 @@ const PROCESS_ALIASES: Record<string, string> = {
  */
 export function processProduct(name: string) {
   const bare = name.toLowerCase().replace(/[:\s].*$/, "")
-  const id = own(PROCESS_ALIASES, name.toLowerCase()) ?? own(PROCESS_ALIASES, bare) ?? bare
+  const id =
+    own(PROCESS_ALIASES, name.toLowerCase()) ??
+    own(PROCESS_ALIASES, bare) ??
+    runtimeProduct(bare) ??
+    bare
   // Compose's mark is a stack's, not a program's, and a process called `X` is
   // the X server rather than the site whose mark shares its key. systemd's is
   // every unit's: on a list of them it would sit beside `systemd-resolved`,
@@ -582,38 +667,33 @@ export function processProduct(name: string) {
   return hasProductLogo(id) && !["docker-compose", "x", "systemd"].includes(id) ? id : undefined
 }
 
-/**
- * What runs beside a server under its name and is not it: `kafka-ui`,
- * `memcached-exporter`, `opensearch-dashboards`. Its first word is the server
- * it sits beside rather than what the unit runs, so such a unit keeps its
- * glyph, as `imageProduct` refuses the same names on a container.
- * `prometheus-node-exporter` is longer than that and stays Prometheus's,
- * which an exporter is.
- */
-const COMPANION = /^[a-z0-9_]+-(exporter|ui|dashboards)$/
+/** Vendor unit names that differ from the program name or product key. */
+const UNIT_ALIASES: Record<string, string> = {
+  "certbot-renew": "lets-encrypt",
+  "crowdsec-firewall-bouncer": "crowdsec",
+  "etcd-defrag": "etcd",
+  "kafka-connect": "kafka",
+  "mssql-server": "sqlserver",
+  "openvpn-client": "openvpn",
+  "openvpn-server": "openvpn",
+  "rabbitmq-server": "rabbitmq",
+  "scylla-server": "scylladb",
+}
 
 /**
- * Which product a systemd unit runs, by its name: `postgresql.service` is
- * Postgres, `pm2-deploy.service` is PM2, `php8.3-fpm.service` is PHP. The
- * suffix and an instance name are dropped, then the name is read as a
- * process, then its first word is — `redis-server` is an alias, `pm2-deploy`
- * is PM2's own key in front of an account. `apt-daily`, `ssh` and `cron` name
- * nothing and keep a glyph, which is the same argument `processProduct`
- * makes about `bash`.
+ * An arbitrary first word can name a dependency. For example, redis-backup
+ * does not identify the program making the backup. Only strip a known version,
+ * instance or account suffix before matching an installed product.
  */
 export function unitProduct(unit: string) {
   const base = unit
     .toLowerCase()
-    .replace(/\.(service|timer|socket|target|mount|path|slice|scope)$/, "")
+    .replace(/\.(service|timer|socket|sock|target|mount|path|slice|scope)$/, "")
     .replace(/@.*$/, "")
-  const word = base.replace(/^php\d+(\.\d+)?-fpm$/, "php-fpm").match(/^[a-z][a-z0-9_]*/)?.[0]
-  // A unit named for a program a terminal would run — certbot's timer is
-  // Let's Encrypt's renewal — is that program's product.
-  return (
-    processProduct(base) ??
-    programProduct(base) ??
-    (word && !COMPANION.test(base) ? (processProduct(word) ?? programProduct(word)) : undefined)
-  )
+  if (/^pm2-[a-z0-9_.-]+$/.test(base)) return "pm2"
+  if (/^prometheus-[a-z0-9_-]+-exporter$/.test(base)) return "prometheus"
+  const versioned = /^(postgresql|redis|mysql|mariadb)-\d+(?:\.\d+)*$/.exec(base)
+  return versioned?.[1] ?? own(UNIT_ALIASES, base) ?? processProduct(base) ?? programProduct(base)
 }
 
 /**
@@ -669,6 +749,10 @@ const PROGRAMS: Record<string, string> = {
   nodejs: "nodejs",
   npm: "npm",
   npx: "npm",
+  pnpm: "pnpm",
+  pnpx: "pnpm",
+  yarn: "yarn",
+  yarnpkg: "yarn",
   bun: "bun",
   bunx: "bun",
   deno: "deno",
@@ -680,6 +764,11 @@ const PROGRAMS: Record<string, string> = {
   go: "go",
   git: "git",
   lazygit: "git",
+  gh: "github",
+  glab: "gitlab",
+  curl: "curl",
+  ansible: "ansible",
+  "ansible-playbook": "ansible",
   vim: "vim",
   vi: "vim",
   nvim: "neovim",
@@ -688,6 +777,9 @@ const PROGRAMS: Record<string, string> = {
   lazydocker: "docker",
   psql: "postgresql",
   pg_dump: "postgresql",
+  pg_restore: "postgresql",
+  mysqldump: "mysql",
+  "mariadb-dump": "mariadb",
   "redis-cli": "redis",
   "valkey-cli": "valkey",
   mysql: "mysql",
@@ -717,12 +809,18 @@ const PROGRAMS: Record<string, string> = {
   ruby: "ruby",
   java: "java",
   cargo: "rust",
+  rustc: "rust",
+  dotnet: "dotnet",
+  ollama: "ollama",
+  cloudflared: "cloudflare",
+  "fail2ban-client": "fail2ban",
+  "wg-quick": "wireguard",
   composer: "php",
 }
 
 export function programProduct(command: string | undefined) {
   const name = (command ?? "").trim().split(/\s+/)[0]?.split("/").pop()?.toLowerCase() ?? ""
-  return own(PROGRAMS, name)
+  return own(PROGRAMS, name) ?? runtimeProduct(name)
 }
 
 /**
@@ -870,7 +968,9 @@ const RECIPES: Record<string, string> = {
   ruby: "ruby",
   elixir: "elixir",
   scala: "scala",
+  clojure: "clojure",
   dart: "dart",
+  gleam: "gleam",
 }
 
 /**
@@ -883,7 +983,7 @@ export function recipeProduct(
   packageManager?: string,
 ): string | undefined {
   if (recipe === "node" && packageManager === "bun") return "bun"
-  return recipe ? RECIPES[recipe] : undefined
+  return recipe ? own(RECIPES, recipe) : undefined
 }
 
 const PACKAGE_MANAGERS = new Set(["bun", "npm", "pnpm", "yarn"])
@@ -893,13 +993,32 @@ export function packageManagerProduct(packageManager: string | undefined): strin
 }
 
 /**
- * The frameworks detection names, by the backend's own ids. One with a mark
- * of its own is drawn as itself; the Rust, Java and Kotlin frameworks that
- * have none are drawn as their language, which is still what the project is.
- * Nitro, Parcel, Elysia, hapi and Slim are neither, and the caller falls back
- * to the recipe.
+ * Detection names a framework or a language. Use the framework's own mark
+ * first, then its language when unambiguous. Both Haskell and Rust report
+ * "warp", so leave that one to the build method.
  */
 const FRAMEWORKS: Record<string, string> = {
+  adonisjs: "adonisjs",
+  "qwik-city": "qwik",
+  waku: "waku",
+  webpack: "webpack",
+  meteor: "meteor",
+  h3: "h3",
+  trpc: "trpc",
+  wordpress: "wordpress",
+  drupal: "drupal",
+  cakephp: "cakephp",
+  codeigniter: "codeigniter",
+  yii: "yii",
+  hugo: "hugo",
+  clojure: "clojure",
+  ring: "clojure",
+  compojure: "clojure",
+  pedestal: "clojure",
+  "http-kit": "clojure",
+  gleam: "gleam",
+  wisp: "gleam",
+  mist: "gleam",
   nextjs: "nextjs",
   sveltekit: "svelte",
   vite: "vite",
@@ -953,7 +1072,6 @@ const FRAMEWORKS: Record<string, string> = {
   axum: "rust",
   "actix-web": "rust",
   rocket: "rust",
-  warp: "rust",
   poem: "rust",
   salvo: "rust",
   loco: "rust",
@@ -988,19 +1106,59 @@ const FRAMEWORKS: Record<string, string> = {
   ruby: "ruby",
   rails: "ruby",
   hanami: "ruby",
+  middleman: "ruby",
   sinatra: "ruby",
   elixir: "elixir",
   phoenix: "elixir",
   scala: "scala",
   play: "scala",
   http4s: "scala",
+  "akka-http": "scala",
+  "pekko-http": "scala",
+  "zio-http": "scala",
   dart: "dart",
   dart_frog: "dart",
   shelf: "dart",
+  serverpod: "dart",
+  flutter: "dart",
+  cpp: "cplusplus",
+  zig: "zig",
+  haskell: "haskell",
+  servant: "haskell",
+  scotty: "haskell",
+  yesod: "haskell",
+  swift: "swift",
+  vapor: "swift",
+  hummingbird: "swift",
+  perl: "perl",
+  mojolicious: "perl",
+  dancer2: "perl",
+  plack: "perl",
+  shiny: "r",
+  plumber: "r",
 }
 
 export function frameworkProduct(framework: string | undefined): string | undefined {
-  return framework ? FRAMEWORKS[framework] : undefined
+  return framework ? own(FRAMEWORKS, framework) : undefined
+}
+
+// Only an explicit provider identifies a toolchain. Railpack's Staticfile
+// says which files to publish without identifying the server that serves them.
+const RAILPACK: Record<Exclude<RailpackProvider, "staticfile">, string> = {
+  cpp: "cplusplus",
+  deno: "deno",
+  dotnet: "dotnet",
+  elixir: "elixir",
+  gleam: "gleam",
+  golang: "go",
+  java: "java",
+  node: "nodejs",
+  php: "php",
+  python: "python",
+  ruby: "ruby",
+  rust: "rust",
+  shell: "shellscript",
+  zig: "zig",
 }
 
 /**
@@ -1014,9 +1172,17 @@ export function buildMethodProduct(
     recipe,
     packageManager,
     image,
-  }: { recipe?: string; packageManager?: string; image?: string } = {},
+    railpackProvider,
+  }: {
+    recipe?: string
+    packageManager?: string
+    image?: string
+    railpackProvider?: RailpackProvider
+  } = {},
 ): string | undefined {
   switch (method) {
+    case "railpack":
+      return railpackProvider ? own(RAILPACK, railpackProvider) : undefined
     case "recipe":
       return recipeProduct(recipe, packageManager)
     case "dockerfile":
@@ -1260,6 +1426,15 @@ export function ProductGlyph({ id, className }: { id: string; className?: string
   )
 }
 
+/** The nav and action lists take a component for their icon slot. */
+export function DockerGlyph({ className }: { className?: string }) {
+  return <ProductGlyph id="docker" className={className} />
+}
+
+export function Pm2Glyph({ className }: { className?: string }) {
+  return <ProductGlyph id="pm2" className={className} />
+}
+
 /**
  * The products a reading counts, bare and in a row after its words — the
  * images the running containers are, the engines the connections speak — so
@@ -1341,13 +1516,23 @@ export function ProductLogos({
         // is named for — is the tile nothing covers.
         <span
           key={key}
-          className={cn("relative", index > 0 && (size === "sm" ? "-ml-3" : "-ml-4"))}
+          className={cn(
+            "relative",
+            // Enlarge the title without drawing a second tile over its first letters.
+            index > 0
+              ? [size === "sm" ? "-ml-3" : "-ml-4", "@max-3xs/identity:hidden"]
+              : "@max-3xs/identity:[&>*]:size-[40px]",
+          )}
           style={{ zIndex: shown.length - index }}
         >
           {tile}
         </span>
       ))}
-      {more > 0 && <span className="numeric ml-1 text-micro text-muted-foreground">+{more}</span>}
+      {more > 0 && (
+        <span className="numeric ml-1 text-micro text-muted-foreground @max-3xs/identity:hidden">
+          +{more}
+        </span>
+      )}
     </span>
   )
 }

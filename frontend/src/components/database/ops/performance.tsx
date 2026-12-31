@@ -27,7 +27,7 @@ import { ViewTabs } from "@/components/tabs"
 import { TabsContent } from "@/components/ui/tabs"
 import { usePoll } from "@/hooks/use-poll"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 import { capitalize } from "@/components/database/kit/figures"
 
 type View =
@@ -76,7 +76,7 @@ function useLiveSessions(id: number, enabled: boolean) {
 }
 
 function Answering() {
-  const { id, engine, param, goto } = useDatabase()
+  const { id, engine, param, href } = useDatabase()
   const router = useRouter()
   const analytic = engine.can("clickhouseViews")
   const { activity, live } = useLiveSessions(id, engine.can("sessions") && !analytic)
@@ -120,31 +120,21 @@ function Answering() {
     ],
     [engine, objects],
   )
-  const asked = param("view")
-  // A press is answered at once and reaches the address after: the view
-  // pressed is the one drawn until the address has caught up with it, and
-  // the address is the one believed whenever it moves by itself — Back,
-  // Forward, a link.
-  const [pressed, setPressed] = useState<{ view: View; from: string } | null>(null)
-  // Dropped the moment the address moves, wherever to: coming Back to the
-  // address a press was made from is not that press again.
-  if (pressed && pressed.from !== asked) setPressed(null)
-  const wanted = pressed && pressed.from === asked ? pressed.view : asked
+  const wanted = param("view")
   const view: View | undefined = views.some((entry) => entry.id === wanted)
     ? (wanted as View)
     : views[0]?.id
   const scope = param("scope")
   const open = (next: View) => {
     if (next === view) return
-    setPressed({ view: next, from: asked })
-    // Pushed, not replaced: a view is a place on this page, and Back from
-    // Locks is Sessions again. What was open in the view being left is its
-    // own — a panel does not follow the reader to another view — and only
-    // the schema the two storage views are narrowed to goes with them.
-    goto("performance", {
+    // Only the query changes. Give this list its history entry before a
+    // row can open a detail page. A second router.push could interrupt
+    // the first and send Back past the list to the previous view.
+    const to = href("performance", {
       ...(next === views[0].id ? {} : { view: next }),
       ...(scope && (next === "tables" || next === "indexes") ? { scope } : {}),
     })
+    window.history.pushState(null, "", to)
   }
 
   // A statement, a table and a session were each a sheet over their list,

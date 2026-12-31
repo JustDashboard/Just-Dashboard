@@ -30,7 +30,10 @@ export function GridStatusBar({
   const words = status ? describeStatus(status) : []
   const figures = status?.aggregate ? describeAggregate(status.aggregate) : []
   return (
-    <PaneFooter data-slot="data-grid-status" className="gap-x-4 gap-y-1">
+    <PaneFooter
+      data-slot="data-grid-status"
+      className="gap-x-4 gap-y-1 @max-xl/short-db:compact-toolbar"
+    >
       <div className="numeric flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
         {words.map((word) => (
           <span key={word} className="whitespace-nowrap">

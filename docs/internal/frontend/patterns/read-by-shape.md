@@ -55,7 +55,8 @@ a jail, a package or an image beside its product), the same drawing a request's 
 Postgres client and a visitor are one mark; at most three such columns stand before the message, only in
 colour and only while a line on screen fills one, a column drawn as its text as wide as its longest
 value on screen (an upstream cut to "http://1…" identified nothing). A record's continuation lines stay
-under their head, the first three shown and the rest one fold away; a run's start (a unit started, an
+under their head, the first three shown and the rest one fold away. The fold has its own 44px row
+on touch screens so a tap at the edge cannot open a neighbouring log line. A run's start (a unit started, an
 application came up) is a hairline rule across the pane with its word and the unit's lane hue, so a
 service's runs read as runs — in one service's stream only, and never for a stop or a failure, whose
 word and wash already mark them: a whole host's journal ruled off every timer that fired; and in the

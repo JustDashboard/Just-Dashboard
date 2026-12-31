@@ -55,7 +55,7 @@ export default function ThingPage() {
         {...(data ? IdentityVerbs({ verbs: verbsOf(data), name: data.name }) : { command: true })}
       />
       <ReadingLines>
-        <ReadingLine mark={<ReadingMark hue={HUE.net} glyph={Globe} />} name="Traffic" trend={trend}>
+        <ReadingLine mark={<ReadingMark hue={HUE.net} glyph={Globe} />} name="Traffic">
           {data ? `${rate(data)} requests a minute` : <NoReading />}
         </ReadingLine>
       </ReadingLines>
@@ -111,9 +111,8 @@ A browser spec against fixtures, with these checks:
 
 1. The identity line is found by its name ("About …") and says the thing's name, its state and its
    command.
-2. The page draws no picture (`[data-slot=wire-flow]` has a count of 0) and no
-   `[data-slot=stat-tile]` where the standard gives it none, and the facts a picture would have
-   drawn are read as words.
+2. The page draws neither `[data-slot=wire-flow]` nor `[data-slot=stat-tile]`. Check that the facts
+   and readings appear in words.
 3. A landmark below the first block sits at the same `top` before and after the reads land, at
    1440 and at 390.
 4. A failed second read leaves the first reading on screen with *Not updating*.
@@ -140,9 +139,8 @@ redesigned now starts from them:
 
 - **A page opens on an identity line in the project's layout**: `IdentityHeader` with a `state`, one
   `command` and a `menu` from `IdentityVerbs` (§14, *Any page can open as a project does*).
-- **No row of tiles opens a page.** A figure that is a reading is a fact on that line or a
-  `ReadingLine` (§16, *A project's Overview reads in sentences*); pass 2 below says
-  where a tile still stands.
+- **Keep figures in words.** Put them on the identity line, in a `ReadingLine` or in a list of
+  counts (§16, *A project's Overview reads in sentences*, and pass 2 below).
 - **No page opens on a picture** (13 Dec 2026, issue #721): it opens on its identity and its
   facts, and what a wiring picture drew is said in words, a list or a table
   ([`../patterns/facts-first.md`](../patterns/facts-first.md)).
@@ -173,24 +171,15 @@ The passes, in order. Each one is a diff you can review on its own.
    not a reason. A block that is the whole of a section is a title with space below it. Two blocks side by
    side are both plain; the gap between them is the separation. A framed block that survives this pass
    has a sentence in a comment saying why.
-2. **Figures are readings.** A figure the reader opens the page for is said, not tiled: a fact on
-   the identity line (*9 containers running, 2 stopped*) or a `ReadingLine`
-   (a glyph on its measure's hue, the reading in words, its last hour at the line's end). No row of
-   tiles opens a page (D4), and a project's Overview carries none at all. Before a figure moves, name
-   where it goes and what now does the job it did, and say so in the page's doc comment, the way a
-   surviving frame carries its sentence in pass 1.
+2. **Figures are readings.** Put a current fact on the identity line (*9 containers running,
+   2 stopped*). Give each measure a `ReadingLine` with its value in words. Link to the full
+   chart where the operator can inspect history. Before moving a figure, name its new home and
+   explain in the page's doc comment how it still answers the same question.
 
-   A `StatTile` stays only where the standard names a run of figures read as a table — since 14 Dec
-   2026 (#724) only the Security pages' day counts; Metrics' five readings are reading lines like
-   every other page's — and there each tile carries a sparkline or a strip and its tone: a `StatGrid`
-   with hairlines between, nothing around, every tile the same inset. A tile that is a destination
-   is a `Link` around the `StatTile` (`StatLink`, which drew that, went in 0.9.0 with no caller
-   left), and the tile takes `className="h-full transition-colors group-hover:bg-row-hover"`. A tile whose figure is a question about what is under it — a
-   log's "Auth failures 12" — is a `StatButton` instead: a press narrows the pane below rather than
-   leaving the page, its revealed mark is the funnel every "only lines like this" carries, and
-   `pressed` says the figure's filter is the one on screen (pressing it again lets it go). The figure
-   is 24px (`text-2xl`): `text-xl` is not on the ladder. A state colours the figure through `tone`,
-   never through a mark beside it.
+   A short list of counts can use a `RowList`. On SSH and fail2ban, `DayCounts` pairs each
+   `FilterChip` with a `ChipCount`. Keep all four buttons visible. Let labels and values wrap
+   when necessary. Pressing the button opens the matching log lines. On SSH, pressing the
+   selected filter again opens the whole log.
 
    Where each page's figures went, page by page, is in [`../decisions/`](../decisions/README.md).
 
@@ -216,18 +205,18 @@ The passes, in order. Each one is a diff you can review on its own.
    stay are wayfinding — the sidebar entry and a module tile's mark, drawn as a 12px `text-brand`
    glyph inline before the tile's eyebrow — and the ones that *are* the message: a `Status`, a
    `Notice`, an `EmptyState`, a verb on a button.
-5. **Type on the ladder.** A flow question or headline figure 24 → identity name 16 → section head
-   and surface title 15 → body 13 → hint 11 → micro 10 ([`../foundations/type.md`](../foundations/type.md)). Reading page names are accessible but not drawn. Anything in between is
-   deleted, not rounded to the nearest.
+5. **Type on the ladder.** A flow question or headline figure 24 → identity name 18 → section head
+   and surface title 16 → body 14 → hint 12 → micro 11. The [type ladder](../foundations/type.md)
+   reserves 15 for an option row's title and 13 for table cells, status words and tooltips.
+   Reading page names stay available to screen readers. Remove invented sizes.
 6. **Colour by role.** Brand blue is a command's face or a location mark. Amber, red and green arrive
    only attached to a reading — a figure's `tone`, a `Status` dot and word, a `Notice`. Selection is
    `bg-accent`; hover is `bg-row-hover` on a row or tile and a border step on a framed destination;
    never both, never movement.
 7. **Motion says one of four things** (§11). Add `animate-rise` where a fetch settles: the page once,
    each block once, a figure once (swap its `key`). `transition-colors` on hover. Nothing else moves.
-8. **Data, not captions.** No sentence under a title (§5). What the reader needs is a `Tag`, a
-   `Status`, a hint on a tile, or a `Notice`. What the page *is* — a hostname, a kernel, a platform —
-   is its own row.
+8. **Show the data.** No sentence under a title (§5). Use a `Tag`, a `Status`, a reading's detail
+   or a `Notice`. Give a hostname, kernel or platform its own row.
 
    A finding's consequence is measured data, so `FindingList` shows it below the problem's title
    before the evidence disclosure. Expanding shows the full evidence once rather than repeating
@@ -240,8 +229,8 @@ The passes, in order. Each one is a diff you can review on its own.
    Name the action and land on the actual resource or control; a review never silently executes a
    fix. Viewers get inspection or explicit administrator guidance, and async actions show progress
    and prevent repeat submission.
-9. **Alignment.** Tiles top-align so a row of names is a row; hints truncate rather than wrap; every
-   tile in a row, the first included, keeps the same inset.
+9. **Alignment.** Keep the same inset on every row. Line up the figures and keep the rows in
+   place while readings arrive.
 10. **Verify.** `scripts/test-changed.sh` (it runs `tests/browser/design-system.spec.ts` for any
     UI change), then a screenshot at 1280 and 1720 wide against a mocked
     API in the pattern `mockShell` uses, and look at it: a scrollbar where none belongs, a label a
@@ -253,8 +242,8 @@ Reading pages now keep their page name in a screen-reader-only `h1` through `Pag
 provides the visible location. A linked parent remains as a compact way back (`back`), while pages
 without one begin directly with their content. Put a control beside the data it changes: list commands in
 their section header or filter bar, workbench commands in the workbench strip, and empty-list commands
-in the empty state. The Metrics range, pause and export controls sit in the machine identity line;
-the proxy service verbs sit with the engine facts. A detail page's verbs are on its identity line
+in the empty state. Metrics keeps export in the machine identity line and puts the range and pause
+controls beside Resources. Proxy service verbs sit with the engine facts. A detail page's verbs are on its identity line
 (one command, the rest behind `⋯`), never beside the way back. The deployment fleet puts its related
 pages and create command with the list filters; an empty fleet has its create command in the empty
 state.

@@ -176,6 +176,7 @@ func (s *Server) Routes() http.Handler {
 			s.mountAccountRoutes(r)
 			s.mountSystemRoutes(r)
 			s.mountDockerRoutes(r)
+			s.mountVMRoutes(r)
 			s.mountProcessRoutes(r)
 			s.mountLogRoutes(r)
 			s.mountTerminalRoutes(r)

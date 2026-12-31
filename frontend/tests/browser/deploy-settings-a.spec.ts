@@ -26,6 +26,43 @@ function variableRow(page: import("@playwright/test").Page, name: string) {
 }
 
 test.describe("General settings", () => {
+  test("the settings address opens this project's General form once at either width", async ({
+    page,
+  }) => {
+    await mockProject(page)
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto("/deploy/7/settings")
+      await expect(page).toHaveURL(/\/deploy\/7\/settings\/general$/)
+      const name = page.getByRole("form", { name: "Project name" })
+      await expect(name).toBeVisible()
+      await expect(page.getByRole("form", { name: "Source" })).toContainText("/srv/api-production")
+      await name.getByLabel("Project name").fill("test-settings")
+      const bar = saveBar(page)
+      await expect(bar).toBeVisible()
+      await risen(page)
+      const floating = (await bar.boundingBox())!
+      if (width === 1440) {
+        const column = (await page.locator("[data-slot=settings-column]").boundingBox())!
+        expect(column.width).toBeLessThanOrEqual(768)
+        expect(
+          Math.abs(floating.x + floating.width / 2 - (column.x + column.width / 2)),
+        ).toBeLessThanOrEqual(2)
+      } else {
+        const last = page.getByRole("switch", { name: /GitHub commit status/ })
+        await last.evaluate((control) =>
+          control.scrollIntoView({ block: "start", behavior: "instant" }),
+        )
+        await expect(last).toBeInViewport({ ratio: 1 })
+        expect(
+          await last.evaluate((control) => control.getBoundingClientRect().bottom),
+        ).toBeLessThanOrEqual(floating.y)
+      }
+      await bar.getByRole("button", { name: "Discard", exact: true }).click()
+      await expect(bar).toHaveCount(0)
+    }
+  })
+
   test("shows source facts and saves a new project name", async ({ page }) => {
     const renames: unknown[] = []
     await mockProject(page)
@@ -334,6 +371,10 @@ test.describe("Build settings", () => {
     ])
 
     await page.setViewportSize({ width: 390, height: 844 })
+    await expect(builder.getByRole("button", { name: /^Node\.js/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     expect(await overflow(page)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: test.info().outputPath("build-390.png"), fullPage: true })
   })
@@ -437,6 +478,11 @@ test.describe("Runtime settings", () => {
     ).toBeVisible()
     await expect(runtimeCard.getByText("Will fail on the next deployment")).toBeVisible()
     await expect(runtimeCard.getByRole("button", { name: "Release blue / green" })).toHaveCount(0)
+    await expect(runtimeCard.getByText("Current strategy, unavailable.")).toBeVisible()
+    await expect(
+      runtimeCard.getByText(/no downtime|answers until the new one is ready/),
+    ).toHaveCount(0)
+    await expect(runtimeCard.getByText(/^One replica only: \/data is writable/)).toBeVisible()
 
     await runtimeCard.getByLabel("Memory limit").fill("512")
     await runtimeCard.getByLabel("CPU limit").fill("1.5")
@@ -618,6 +664,22 @@ test.describe("Runtime settings", () => {
 })
 
 test.describe("Runtime settings, drafts and refusals", () => {
+  test("a blocked canary keeps replica and privilege warnings without promising a traffic split", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockProject(page, { runtimePlan: { strategy: "canary", privileged: true, replicas: 2 } })
+    await page.goto("/deploy/7/settings/runtime")
+    const releases = page.locator("#releases")
+    await expect(releases.getByText("Will fail on the next deployment")).toBeVisible()
+    await expect(releases.getByText("Current strategy, unavailable.")).toBeVisible()
+    await expect(releases.getByText(/^Will not save: \/data is writable/)).toBeVisible()
+    await expect(releases).not.toContainText(/Canary on|keeps \d+% of the requests|no downtime/)
+    await expect(page.getByRole("switch", { name: "Privileged container" })).toBeChecked()
+    await expect(page.getByText("Anything that gets into it has the machine")).toBeVisible()
+    expect(await overflow(page)).toBeLessThanOrEqual(1)
+  })
+
   test("a switch turned on and off again leaves nothing to save, and a cleared host port keeps its field", async ({
     page,
   }) => {
@@ -763,8 +825,175 @@ test.describe("Build settings for a Compose stack", () => {
 })
 
 test.describe("Environment variables", () => {
+  async function openPhoneVariables(page: import("@playwright/test").Page, width = 390) {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize({ width, height: 800 })
+    await mockProject(page)
+    await page.route("**/api/v1/deploy/7/environments/12/variables/import", (route) =>
+      json(route, { desiredRevision: 4, variables: [] }),
+    )
+    await page.goto("/deploy/7/settings/general")
+    await expect(page.getByRole("form", { name: "Source" })).toBeVisible()
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+    await page.getByRole("link", { name: /^Variables/ }).click()
+  }
+
+  test("Back sets an edit aside in memory and masks the value when reopened on a short phone", async ({
+    page,
+  }) => {
+    await openPhoneVariables(page, 360)
+    const edit = variableRow(page, "API_TOKEN").getByRole("button", { name: "Edit API_TOKEN" })
+    await edit.click()
+    const sheet = page.getByRole("dialog", { name: "Edit variable" })
+    const value = sheet.getByLabel("Value", { exact: true })
+    await value.fill("phone-draft-only")
+    await sheet.getByRole("button", { name: "Show value" }).click()
+    await value.focus()
+    await page.setViewportSize({ width: 360, height: 375 })
+    await expect(value).toBeFocused()
+    await expect
+      .poll(() =>
+        value.evaluate((input) => {
+          const box = input.getBoundingClientRect()
+          const x = box.left + box.width / 2
+          return [box.top + 1, box.bottom - 1].every(
+            (y) => document.elementFromPoint(x, y) === input,
+          )
+        }),
+      )
+      .toBe(true)
+    await page.evaluate(() => history.back())
+    await expect(sheet).toHaveCount(0)
+    await expect(page).toHaveURL(/\/deploy\/7\/settings\/variables$/)
+    await edit.click()
+    await expect(value).toHaveValue("phone-draft-only")
+    await expect(sheet.getByRole("button", { name: "Show value" })).toBeVisible()
+    await sheet.getByRole("button", { name: "Cancel" }).click()
+    await edit.click()
+    await expect(value).toHaveValue("")
+  })
+
+  test("Back keeps a masked secret separate from its reference and saves only the active field", async ({
+    page,
+  }) => {
+    await openPhoneVariables(page)
+    const writes: unknown[] = []
+    await page.route("**/api/v1/deploy/7/environments/12/variables/API_TOKEN", async (route) => {
+      if (route.request().method() === "PUT") writes.push(route.request().postDataJSON())
+      await route.fallback()
+    })
+    const row = variableRow(page, "API_TOKEN")
+    const edit = row.getByRole("button", { name: "Edit API_TOKEN" })
+    const sheet = page.getByRole("dialog", { name: "Edit variable" })
+    const toggle = sheet.getByRole("button", { name: "Reference a stored value" })
+    const save = sheet.getByRole("button", { name: "Save variable" })
+    const value = sheet.getByLabel("Value", { exact: true })
+    const reference = sheet.getByLabel("Typed reference")
+    const target = "${{project.AWS_REGION}}"
+
+    await edit.click()
+    await sheet.getByRole("button", { name: "Reveal current value" }).click()
+    await expect(value).toHaveValue("revealed-browser-secret")
+    await toggle.click()
+    await expect(reference).toHaveValue("")
+    await save.click()
+    await expect(sheet.getByRole("alert")).toHaveText("Enter or choose a reference.")
+    expect(writes).toHaveLength(0)
+    await reference.fill(` ${target} `)
+    await sheet.getByRole("radio", { name: "Config" }).click()
+    await page.evaluate(() => history.back())
+    await expect(sheet).toHaveCount(0)
+
+    await edit.click()
+    await expect(reference).toHaveValue(` ${target} `)
+    await toggle.click()
+    await expect(value).toHaveValue("revealed-browser-secret")
+    await expect(value).toHaveCSS("-webkit-text-security", "disc")
+    await toggle.click()
+    await save.click()
+    await expect(sheet).toHaveCount(0)
+    await expect(row).toContainText("project.AWS_REGION")
+    expect(writes).toEqual([
+      { revision: 3, reference: target, sensitivity: "plain", scopes: ["runtime"] },
+    ])
+
+    // Reload the saved reference. Its old literal was discarded when Save succeeded.
+    await edit.click()
+    await expect(reference).toHaveValue(target)
+    await toggle.click()
+    await expect(value).toHaveValue("")
+    await sheet.getByRole("radio", { name: "Secret" }).click()
+    await value.fill(" new literal ")
+    await save.click()
+    await expect(sheet).toHaveCount(0)
+    expect(writes.at(-1)).toEqual({
+      revision: 4,
+      value: " new literal ",
+      sensitivity: "secret",
+      scopes: ["runtime"],
+    })
+  })
+
+  test("an import discards a superseded edit and masks the previously revealed row", async ({
+    page,
+  }) => {
+    await openPhoneVariables(page)
+
+    const row = variableRow(page, "API_TOKEN")
+    const edit = row.getByRole("button", { name: "Edit API_TOKEN" })
+    await row.getByRole("button", { name: "Reveal", exact: true }).click()
+    await expect(row).toContainText("revealed-browser-secret")
+    await edit.click()
+    const sheet = page.getByRole("dialog", { name: "Edit variable" })
+    const input = sheet.getByLabel("Value", { exact: true })
+    await sheet.getByRole("button", { name: "Reveal current value" }).click()
+    await expect(input).toHaveValue("revealed-browser-secret")
+    await page.evaluate(() => history.back())
+    await expect(sheet).toHaveCount(0)
+
+    await page.getByRole("button", { name: "Import .env" }).click()
+    await page.getByLabel("Dotenv values").fill("API_TOKEN=replacement")
+    await page.getByRole("button", { name: "Import variables" }).click()
+    await expect(page.getByText("Variables imported")).toBeVisible()
+    await expect(row.getByRole("button", { name: "Reveal", exact: true })).toBeVisible()
+    await expect(row).not.toContainText("revealed-browser-secret")
+    await edit.click()
+    await expect(input).toHaveValue("")
+  })
+
+  test("an import clears a parked Add draft only when it writes the same name", async ({
+    page,
+  }) => {
+    await openPhoneVariables(page)
+    const add = page.getByRole("button", { name: "Add variable" })
+    const sheet = page.getByRole("dialog", { name: "Add variable" })
+    const name = sheet.getByLabel("Variable name")
+    const value = sheet.getByLabel("Value", { exact: true })
+    await add.click()
+    await name.fill(" NEXT_TOKEN ")
+    await value.fill("parked-draft")
+
+    for (const imported of ["OTHER_TOKEN", "NEXT_TOKEN"]) {
+      await page.evaluate(() => history.back())
+      await expect(sheet).toHaveCount(0)
+      await page.getByRole("button", { name: "Import .env" }).click()
+      await page.getByLabel("Dotenv values").fill(`${imported}=replacement`)
+      await page.getByRole("button", { name: "Import variables" }).click()
+      await expect(page.getByRole("dialog", { name: "Import a .env" })).toHaveCount(0)
+      await add.click()
+      await expect(name).toHaveValue(imported === "NEXT_TOKEN" ? "" : " NEXT_TOKEN ")
+      await expect(value).toHaveValue(imported === "NEXT_TOKEN" ? "" : "parked-draft")
+    }
+  })
+
   test("adds a variable and shows it pending beside the existing secret", async ({ page }) => {
     await mockProject(page)
+    await page.addInitScript(() => {
+      sessionStorage.setItem(
+        "jd.session.state.entry.deploy.7.12.variables.name",
+        JSON.stringify("OLD_VARIABLE_DRAFT"),
+      )
+    })
     await page.goto("/deploy/7/settings/variables")
 
     await expect(page.getByRole("heading", { name: "Environment variables" })).toBeVisible()
@@ -781,6 +1010,13 @@ test.describe("Environment variables", () => {
     const editor = page.getByRole("dialog", { name: "Add variable" })
     await editor.getByLabel("Variable name").fill("database_url")
     await editor.getByLabel("Value", { exact: true }).fill("postgres://example")
+    expect(
+      await page.evaluate(() =>
+        /OLD_VARIABLE_DRAFT|DATABASE_URL|postgres:\/\/example/.test(
+          JSON.stringify([location.href, history.state, localStorage, sessionStorage]),
+        ),
+      ),
+    ).toBe(false)
     await page.getByRole("button", { name: "Add variable" }).click()
     await expect(page.getByText("Variable saved")).toBeVisible()
     await expect(editor).toHaveCount(0)
@@ -916,6 +1152,9 @@ test.describe("Environment variables", () => {
     await page.goto("/deploy/7/settings/variables")
     await page.getByRole("button", { name: "Import .env" }).click()
     await page.getByLabel("Dotenv values").fill("FOO=bar\nBAZ=qux")
+    expect(
+      await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]).includes("FOO=bar")),
+    ).toBe(false)
     // Every name in the paste is listed with what importing it does before
     // anything is written.
     const preview = page.getByRole("list", { name: "What this imports" })
@@ -1049,6 +1288,8 @@ test.describe("Environment variables", () => {
     await page.getByRole("menuitem", { name: "Rotate" }).click()
 
     await expect(row.getByRole("button", { name: "Reveal" })).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Add variable" })).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Import .env" })).toBeDisabled()
     releaseRotate()
 
     await expect(page.getByText("API_TOKEN was generated")).toBeVisible()
@@ -1353,6 +1594,7 @@ test.describe("Settings lists are one line each, and a line opens its small form
       await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
 
       const form = page.getByRole("form", { name: "Release tasks" })
+      await expect(form.getByText(/A failing task stops the release/)).toBeVisible()
       const rows = form
         .getByRole("list", { name: "Release tasks, in the order they run" })
         .getByRole("listitem")
@@ -1438,7 +1680,7 @@ test.describe("Settings lists are one line each, and a line opens its small form
   test("a switch says one clause, and the reasoning is behind the mark on its section's facts line", async ({
     page,
   }) => {
-    await mockProject(page, { normalized: true, showcase: true })
+    await mockProject(page, { normalized: true, showcase: true, runtimePlan: { mounts: [] } })
     await page.goto("/deploy/7/settings/runtime")
     const replay = page.locator("#replay")
     await expect(replay).toContainText("Stops a release that answers them differently, or slower")
@@ -1505,6 +1747,15 @@ test.describe("Danger, Storage, Databases and Domains read at a glance", () => {
         "1 volume",
         "2 releases",
       ])
+      const held = page.getByRole("group", { name: "Archive the deployment first" })
+      await expect(held.getByRole("heading")).toHaveText([
+        "Remove managed resources",
+        "Delete permanently",
+      ])
+      await expect(held).toContainText("Linked and observed resources stay")
+      await expect(held).toContainText("Routes are removed by default")
+      await expect(held).toContainText("Containers, images, files and data stay")
+      await expect(held.getByRole("button")).toHaveCount(0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       )
@@ -1533,6 +1784,23 @@ test.describe("Danger, Storage, Databases and Domains read at a glance", () => {
     // Stacked on a phone, each row carries its own names again.
     await page.setViewportSize({ width: 390, height: 900 })
     expect(await drawn(1)).toBe(true)
+    const writable = rows.nth(0)
+    const readOnly = rows.nth(1)
+    await expect(writable.getByText("Writable", { exact: true })).toBeVisible()
+    await expect(
+      readOnly.getByText("Read only", { exact: true }).filter({ visible: true }),
+    ).toBeVisible()
+    await expect(writable.getByText("never removed", { exact: true })).toBeVisible()
+    await expect(readOnly.getByText("removed with the project", { exact: true })).toBeVisible()
+    const lock = writable.getByRole("button", { name: "Read only", exact: true })
+    await expect(lock).toHaveAttribute("aria-pressed", "false")
+    await lock.click()
+    await expect(lock).toHaveAttribute("aria-pressed", "true")
+    await expect(
+      writable.getByText("Read only", { exact: true }).filter({ visible: true }),
+    ).toBeVisible()
+    await expect(writable.getByText("Writable", { exact: true })).toHaveCount(0)
+    expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
 
   test("Edge rules with none is a row that adds the first, and a reader without the role gets a sentence", async ({

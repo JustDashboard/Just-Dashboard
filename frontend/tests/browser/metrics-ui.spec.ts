@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { history, host, mockHost, snapshot, storageBox } from "./host-fixture"
+import { expectPressBoxes } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import { risen } from "./risen"
 import { gpus, mockGpuHost } from "./gpu-fixture"
 
@@ -11,8 +13,7 @@ test.use({ video: recordWorkspace ? "on" : "off" })
  *
  * What is checked is the shape the redesign settled on and the features it
  * added, not the chart library: every block on the page is plain, the
- * interfaces included, the five moving readings are tiles carrying their window
- * as a trend, each resource is a section that reads what it is now beside
+ * interfaces included. The readings show current use and the charts show
  * what it did, memory and swap are a bar and one line each, the top processes
  * are a ranked list whose names open their pages, the moments list groups what
  * happened together and pins or zooms it, a zoom is a link, the
@@ -42,17 +43,23 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Metrics" })).toHaveClass(/sr-only/)
   await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
 
-  // The five readings that move, as the Overview draws them: reading lines,
-  // each figure in its sentence and its line across the window at the end.
-  // No row of tiles opens the page (§15 pass 2).
+  // The socket provides the readings and the full charts show the selected range.
   const lines = page.getByTestId("metrics-readings").locator("[data-slot=reading-line]")
   await expect(lines).toHaveCount(5)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(lines.filter({ hasText: "Memory" })).toContainText("free")
-  for (const name of ["CPU", "Memory", "Load", "Network", "Disk I/O"]) {
-    await expect(page.getByRole("img", { name: `${name} over the last hour` })).toBeVisible()
+  await expect(lines.locator("svg[role=img]")).toHaveCount(0)
+  const levels = { CPU: "23", Memory: "56", Load: "23", "Disk busy": "12" }
+  for (const [name, value] of Object.entries(levels)) {
+    await expect(lines.getByRole("meter", { name, exact: true })).toHaveAttribute(
+      "aria-valuenow",
+      value,
+    )
   }
-  await expect(page.getByText("Last hour", { exact: true })).toBeVisible()
+  await expect(lines.filter({ hasText: "Network" }).getByRole("meter")).toHaveCount(0)
+  const range = page.getByRole("radiogroup", { name: "Chart time range" })
+  await expect(range.getByRole("radio", { name: "1h" })).toBeChecked()
+  await expect(page.getByText("Last hour", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("img", { name: "4 cores, the busiest at 31%" })).toBeVisible()
 
   // Nothing draws a frame: the readings, the charts and the interfaces are all
@@ -64,7 +71,15 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByText("AMD EPYC 7B13")).toBeVisible()
   await expect(page.getByText("sampled every 15s, kept 7d")).toBeVisible()
   await expect(page.getByText("Click a chart to pin a moment")).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Metrics shortcuts" })).toBeVisible()
+  const identity = page.getByRole("region", { name: "About this machine" })
+  await expect(identity.getByRole("button", { name: "Metrics shortcuts" })).toBeVisible()
+  await expect(identity.getByRole("button", { name: "Export CSV" })).toBeEnabled()
+  await expect(identity.getByRole("link", { name: "Alerts" })).toHaveAttribute(
+    "href",
+    "/metrics/alerts",
+  )
+  await expect(identity.locator("[data-slot=identity-state]")).toContainText("Live")
+  await expect(identity.locator("[data-slot=identity-facts]")).toContainText("16 GB memory")
 
   // The failed deploy is a moment.
   await expect(page.getByText("api deploy failed")).toBeVisible()
@@ -103,12 +118,8 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByText("nvme_Composite")).toBeVisible()
 })
 
-test("with no window to draw yet, each reading's bar is a meter named for what it measures", async ({
-  page,
-}) => {
-  // A history with no points: a host that has just started sampling. The
-  // lines fall back from their trend to a bar, and Disk I/O's bar is how busy
-  // the disks are, not the rate its figure says. It was an unnamed meter.
+test("an empty history still shows current use on named meters", async ({ page }) => {
+  // Disk I/O reports a rate, but its meter measures busy time.
   await page.route("**/api/v1/system/metrics/history**", (route) =>
     route.fulfill({ json: { ...history(Date.now() - 3_600_000, Date.now(), 20), points: [] } }),
   )
@@ -151,12 +162,13 @@ test("each resource reads what it is now beside what it did", async ({ page }) =
   const lines = memory.locator("[data-slot=reading-line]")
   await expect(lines).toHaveCount(4)
   await expect(lines.nth(0)).toContainText("Available")
+  await expect(lines.nth(0)).toContainText("Includes reclaimable cache")
   await expect(lines.nth(0)).toContainText("6.5 GB")
   await expect(lines.nth(1)).toContainText("Programs")
   await expect(lines.nth(1)).toContainText("9.0 GB")
   await expect(lines.nth(2)).toContainText("Cache")
   await expect(lines.nth(2)).toContainText("4.5 GB")
-  await expect(lines.nth(2)).toContainText("given back when a program asks")
+  await expect(lines.nth(2)).toContainText("of memory, reclaimable")
   await expect(lines.nth(3)).toContainText("Swap")
   await expect(lines.nth(3)).toContainText("102.4 MB of 2 GB")
   const heights = await lines.evaluateAll((all) =>
@@ -245,6 +257,10 @@ test("an incident is the signals that came together, and pins or zooms the chart
   await expect(page).toHaveURL(/[?&]from=\d+&to=\d+/)
   await expect(page.getByText(/^\d+[smhd] window$/)).toBeVisible()
   await expect(page.getByRole("button", { name: "Copy link to this window" })).toBeVisible()
+  const resources = page.locator("[data-slot=panel-header]", {
+    has: page.getByRole("heading", { name: "Resources" }),
+  })
+  await expect(resources.locator("[data-slot=panel-count]")).toContainText(/\d.*→.*\d/)
   await expect(page.getByRole("link", { name: "Logs around this moment" })).toBeVisible()
   await expect(incident).toHaveAttribute("aria-pressed", "true")
 
@@ -322,6 +338,135 @@ for (const width of [1280, 1720]) {
   })
 }
 
+test.describe("touch process rankings", () => {
+  test.use({ hasTouch: true })
+
+  test("touch targets keep neighboring process links separate on Metrics", async ({ page }) => {
+    await mockGpuHost(page)
+    await page.goto("/metrics")
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 1366, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport)
+      for (const title of ["Top processes", "On the GPU"]) {
+        const panel = page.locator("[data-slot=panel]", {
+          has: page.getByRole("heading", { name: title, exact: true }),
+        })
+        const ranks = panel.locator("[data-slot=rank-list]")
+        const links = ranks.getByRole("link")
+        await expect(links).toHaveCount(title === "Top processes" ? 8 : 2)
+        await ranks.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+        await expectPressBoxes(links)
+      }
+      // The GPU card readings have no actions. Only their process links need more room.
+      const cards = page.locator("[data-slot=panel]", {
+        has: page.getByRole("heading", { name: "Cards", exact: true }),
+      })
+      await expect(cards.locator("[data-slot=rank-row]").first()).toHaveCSS("height", "32px")
+    }
+  })
+})
+
+test.describe("the Metrics controls on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
+
+  test("enlarged text keeps the incident name and chart choices reachable", async ({ page }) => {
+    await page.goto("/metrics")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const incident = page.getByRole("button", { name: /api deploy failed/ })
+    await expect(incident).toBeVisible({ timeout: 20_000 })
+    await incident.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectTextFits(incident.getByText("api deploy failed", { exact: true }))
+    await incident.tap()
+    await expect(incident).toHaveAttribute("aria-pressed", "true")
+    for (const name of ["Breakdown", "Everything 3"]) {
+      const choice = page.getByRole("radio", { name, exact: true })
+      await choice.tap()
+      await expect(choice).toBeChecked()
+    }
+  })
+
+  test("enlarged readings keep the busy share and the full disk detail", async ({ page }) => {
+    await page.goto("/metrics")
+    const readings = page.getByTestId("metrics-readings")
+    const disk = readings.locator("[data-slot=reading-line]").filter({ hasText: "Disk I/O" })
+    await expect(disk).toContainText("12% busy")
+    await expect(readings.getByRole("meter")).toHaveCount(0)
+    await expect(readings.locator("svg[role=img]")).toHaveCount(0)
+    for (const scale of [150, 200]) {
+      const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+      await disk.scrollIntoViewIfNeeded()
+      await expectTextFits(disk.getByText(/12% busy/))
+      await expectTextFits(disk.getByText(/reads · .*writes/))
+      const cores = readings.getByRole("img", { name: /4 cores/ })
+      await cores.scrollIntoViewIfNeeded()
+      await expectTextFits(cores)
+      await large.evaluate((style) => {
+        style.parentNode?.removeChild(style)
+      })
+    }
+  })
+
+  test("a firing count, export and the full machine details stay in reach", async ({ page }) => {
+    await page.route("**/api/v1/system/alerts", (route) =>
+      route.fulfill({
+        json: { subjects: Array.from({ length: 12 }, () => ({ state: "firing" })) },
+      }),
+    )
+    await page.goto("/metrics")
+    const line = page.getByRole("region", { name: "About this machine" })
+    const name = line.getByRole("button", { name: host.cpuModel })
+    const alerts = line.getByRole("link", { name: "Alerts, 12 firing" })
+    const csv = line.getByRole("button", { name: "Export CSV" })
+    const resources = page.getByRole("heading", { name: "Resources" })
+    const range = page.getByRole("radiogroup", { name: "Chart time range" })
+    await expect(csv).toBeEnabled()
+    await expect(alerts.getByText("12", { exact: true })).toBeVisible()
+    await expectPressBoxes(name.or(alerts).or(csv))
+    await expect(name).toHaveCSS("text-decoration-line", "none")
+    const centres = await name
+      .or(alerts)
+      .or(csv)
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const box = node.getBoundingClientRect()
+          return box.top + box.height / 2
+        }),
+      )
+    expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1)
+    await expect(page.getByText("Last hour", { exact: true })).toHaveCount(0)
+    await expect(range.getByRole("radio")).toHaveCount(5)
+    await expectPressBoxes(range.getByRole("radio"))
+    const track = (await range.boundingBox())!
+    const header = (await line.boundingBox())!
+    expect(Math.abs(track.x - header.x)).toBeLessThan(1)
+    expect(Math.abs(track.width - header.width)).toBeLessThan(1)
+
+    await name.tap()
+    const details = page.getByRole("dialog", { name: "Machine details" })
+    await expect(details).toContainText(host.cpuModel)
+    await expect(details).toContainText("16 GB memory")
+    await expect(details).toContainText("sampled every 15s, kept 7d")
+    await page.keyboard.press("Escape")
+    await expect(details).toBeHidden()
+    // The fading dialog can still cover Live until it hands focus back.
+    await expect(name).toBeFocused()
+    await range.getByRole("radio", { name: "Live", exact: true }).tap()
+    const span = page.getByText("Last 5 minutes", { exact: true })
+    await expect(span).toBeVisible()
+    const caption = (await span.boundingBox())!
+    const title = (await resources.boundingBox())!
+    expect(Math.abs(caption.y + caption.height / 2 - title.y - title.height / 2)).toBeLessThan(4)
+    const pause = page.getByRole("button", { name: "Pause live feed" })
+    await expectPressBoxes(pause)
+    await pause.tap()
+    await expect(page.getByRole("button", { name: "Resume live feed" })).toBeInViewport()
+    await expect(page.getByRole("radio", { name: "7d" })).toBeInViewport({ ratio: 1 })
+  })
+})
+
 test("the controls stay reachable beside the machine facts on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/metrics")
@@ -334,6 +479,14 @@ test("the controls stay reachable beside the machine facts on a phone", async ({
     ),
   ).toBe(false)
   await page.screenshot({ path: "test-results/metrics-phone.png", fullPage: true })
+
+  const name = page.getByRole("button", { name: host.cpuModel })
+  await name.press("Enter")
+  const details = page.getByRole("dialog", { name: "Machine details" })
+  await expect(details).toContainText("sampled every 15s, kept 7d")
+  await page.keyboard.press("Escape")
+  await expect(details).toBeHidden()
+  await expect(name).toBeFocused()
 })
 
 test("workspace: a pinned moment has readings, adjacent samples and a precise log handoff", async ({
@@ -543,7 +696,8 @@ test("two GPUs are a reading and a section of their own", async ({ page }) => {
   const tile = tiles.filter({ hasText: "GPU" })
   await expect(tile).toContainText("64%")
   await expect(tile).toContainText("2 GPUs")
-  await expect(page.getByRole("img", { name: "GPU over the last hour" })).toBeVisible()
+  await expect(tile.getByRole("meter", { name: "GPU" })).toHaveAttribute("aria-valuenow", "64")
+  await expect(tile.locator("svg[role=img]")).toHaveCount(0)
 
   const section = page.getByTestId("graphics")
   await expect(page.getByRole("heading", { name: "Graphics" })).toBeVisible()

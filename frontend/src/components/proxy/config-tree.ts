@@ -35,7 +35,10 @@ export function groupByFolder(entries: ProxyConfigEntry[], root: string): FileGr
     .sort(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)))
     .map(([folder, list]) => ({
       folder,
-      entries: [...list].sort((a, b) => a.path.localeCompare(b.path)),
+      entries: [...list].sort(
+        (a, b) =>
+          Number(b.kind === "main") - Number(a.kind === "main") || a.path.localeCompare(b.path),
+      ),
     }))
 }
 

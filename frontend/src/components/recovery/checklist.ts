@@ -12,6 +12,26 @@ export type Check = {
 }
 
 const attention = ["Urgent", "Review", "Unknown", "Checked"]
+
+// A failed read can leave a usable last answer. Count the actual unknown
+// checks separately so the source does not become an extra checklist row.
+export function recoverySummary(results: Check[], unavailable: number) {
+  const unknown = results.filter((item) => item.status === "Unknown").length
+  const partial = unknown > 0 || unavailable > 0
+  const urgent = results.some((item) => item.status === "Urgent")
+  const needsAttention = results.filter(
+    (item) => item.status === "Urgent" || item.status === "Review",
+  ).length
+  const state: Check["status"] = urgent
+    ? "Urgent"
+    : needsAttention
+      ? "Review"
+      : partial
+        ? "Unknown"
+        : "Checked"
+  return { partial, state, needsAttention, unknown }
+}
+
 const hostAdvice: Record<HostAlertKind, string> = {
   cpu_high: "Find the busiest processes",
   memory_high: "Review memory use",

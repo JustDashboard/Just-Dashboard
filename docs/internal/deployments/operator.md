@@ -572,7 +572,10 @@ The page draws it as **Open Runtime →**, and pressing it scrolls to the sectio
 (`assistant/agent/arrival.ts`). The conversation does not stop: it is held outside any page
 (`assistant/agent/sessions.ts`) and goes on streaming, and the dock in the shell
 (`assistant/agent/dock.tsx`) says what it is doing, lights while it works, turns amber when it waits on the
-person, and goes **Back to chat**. Remote Desktop's sessions outlive their page the same way.
+person, and links the conversation’s name and status back to the chat. Remote Desktop's sessions
+outlive their page the same way. Below `xl`, on a short touch screen or while a floating bar is open,
+both [session menus](../frontend/components/overlays-confirm.md#the-bottom-stack-save-bar-and-docks)
+move beside Search.
 
 ## A new deployment
 
@@ -660,7 +663,12 @@ it opens again as it looked in another tab, another browser or after a restart (
 The usage line under an answer and in the rail counts every token the model read (`inputTokens`): Anthropic
 counts what it read from and wrote to its cache apart from `input`, so a long chat once read "6 tokens in".
 `components/assistant/elements/` is AI Elements (vercel/ai-elements, Apache-2.0, see its `NOTICE`), adapted to
-this product's marks. `components/deploy/project-assistant.tsx` is the project's page: the conversation, and
+this product's marks. The prompt toolbar fits the chat column. On touch screens each tool has its
+own 44px target. **Ask when it finishes** appears beside **Stop**, which keeps its corner. The model
+picker and permissions menu keep their accessible names when the column has room only for icons.
+Only administrators can change the model. **Full access** stays amber.
+
+`components/deploy/project-assistant.tsx` is the project's page: the conversation, and
 beside it its chats and what it read (each change's shortcut stands under its call in the conversation); `?chat=<id>` opens a saved chat there.
 `components/assistant/assistant-page.tsx` is `/assistant`: a chat over the whole server, every chat of the
 person's listed beside it (a deployment's opens on that deployment's page), and the settings under

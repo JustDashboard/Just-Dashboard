@@ -16,6 +16,9 @@ since a tab was opened, and charts that start empty every visit cannot show last
   socket keeps its own authentication, host greeting and pending frame. A slow reader receives the
   newest frame when it catches up. The last departure stops that interval's collector. The history
   recorder keeps its own schedule.
+- The host Overview reads current resources from the live feed. It asks for the past day's events
+  for Recent activity, without fetching `/system/metrics/history` for the resource rows. The rows
+  open Metrics, where the charts show the selected window.
 - `GET /system/metrics/history` buckets **in SQL**, and every series carries its bucket's **peak** beside
   its mean — a 100% second inside a ten-minute bucket averages away to nothing.
 - Capacity is **per filesystem** (`metric_mount_samples`, `GET /system/metrics/storage`), never a
@@ -80,13 +83,13 @@ since a tab was opened, and charts that start empty every visit cannot show last
   Both are reads behind the same session and capability as `/system/metrics/history`.
 - Containers are sampled into `metric_container_samples`, keyed by **name, not id** — a compose redeploy
   replaces the container and seeing across the restart is the point. Docker being absent is logged once,
-  not an error. `/docker/containers/stats/history` serves a sparkline per table row in one query.
+  not an error. `/docker/containers/stats/history` returns recorded series by name in one query.
   One container's chart (`/docker/containers/{id}/stats/history`, `ContainerRange`) also follows a
   rename, by the id: its own samples under any name it had, and the name's samples from before it was
   first sampled (the containers it replaced); the name's samples of another container from then on (one
   that held the name alongside it before this one was renamed into it) are left out, so two containers
   are never drawn as one line. The read is three index lookups (the name's, the id's in both spellings),
-  pinned by `TestContainerRangeReadsByIndex`. The table's sparklines still go by name.
+  pinned by `TestContainerRangeReadsByIndex`.
 - Every sample of a container spells the container's 64-character id out, in the row and again in the
   `(container_id, ts)` index, which is about half of the largest table in the store. The short form
   writes an id once, in `metric_container_ids`, and has a sample hold that row's number in
@@ -1328,6 +1331,8 @@ unquotes values as os-release(5) says (single quotes literal, `\` before `$ " \`
 double quotes). `TestOnlyOneReaderOfOSRelease` fails on any Go file in the backend module, outside
 `osrelease.go`, whose strings name an os-release path, however the string is written (quoted, raw, or
 joined with `+`), and on any other file in the package that uses the file list or the parser directly.
+Other packages can call `netsec.HostDistribution` for the distribution ID and full version. The
+[VM installer](vms.md) uses both when selecting an APT recipe.
 
 Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
 `cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs

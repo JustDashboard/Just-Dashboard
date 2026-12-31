@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
 
 /**
@@ -17,12 +18,10 @@ import { risen, stillFrame } from "./risen"
  * where the server marks it safe, and behind a question that names what it
  * is about and says what will run.
  *
- * And the ones a review of them added: the readings are counts of the session
- * list, so a tile and the chip under it cannot disagree; nothing under the
- * readings moves once it is drawn; a table is exactly as wide as the view it
- * is in, at a laptop's width too; a read that does not come back says what it
- * is waiting for; and the keyboard goes back to where it was when a panel or
- * a confirmation closes.
+ * Session filters count the live list while charts show recorded activity.
+ * Statistics can arrive without shifting the session controls or rows. Tables
+ * fit a laptop's width, a slow read says what it is waiting for, and focus
+ * returns when a panel or a confirmation closes.
  */
 
 // These pages make several reads on arrival, and on a machine that is busy
@@ -1251,9 +1250,8 @@ test("the page opens on recorded activity and offers the views its engine has", 
   const ops = await mockOps(page)
   await visit(page, "/databases/1/performance")
   await expect(views(page)).toHaveAttribute("aria-orientation", "vertical")
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(view(page, /^Locks/)).toHaveText(/Locks\s*1/)
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+  await expect(view(page, /^Sessions/)).toHaveText(/Sessions\s*12/)
   await tick(page)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
@@ -1279,6 +1277,22 @@ test("the page opens on recorded activity and offers the views its engine has", 
   expect(
     ops.seen.filter((request) => !/\/(stats|stats\/history|activity|consumers)$/.test(request)),
   ).toEqual([])
+})
+
+test.describe("session counts under a finger", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("the four states open their own sessions from edge to edge", async ({ page }) => {
+    await mockOps(page)
+    await visit(page, "/databases/1/performance")
+    const states = page.getByRole("list", { name: "Doing" }).getByRole("link")
+    await expect(states).toHaveCount(4)
+    await expectPressBoxes(states)
+    const active = states.first()
+    const box = (await active.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
+    await expect(page).toHaveURL(/state=active/)
+  })
 })
 
 test("the Overview lists who is connected right now as their programs, and a state opens its sessions", async ({
@@ -1621,6 +1635,8 @@ test("statements are ranked by their share, ordered by the server, and one opens
   await expect(detailView(page).locator("[data-slot=reading-line]")).toHaveCount(4)
   await expect(detailView(page)).toContainText("60% of all statement time")
   await expect(detailView(page)).toContainText("24 ms at its slowest")
+  await expect(detailView(page)).toContainText("50.0% of its reads came from cache")
+  await expect(detailView(page)).not.toContainText("the rest were read from disk")
   await expect(page.locator("[data-slot=metric-strip], [data-slot=stat-grid]")).toHaveCount(0)
 
   // A shape is planned with values put where its placeholders stand: one
@@ -1925,9 +1941,7 @@ test("a view that could not be read says so and is tried again; one that stops u
   await expect(sessionRow(page, "40,77")).toBeVisible()
 })
 
-test("statistics that cannot be read are dashes, never zeros, with the way to try again", async ({
-  page,
-}) => {
+test("unreadable statistics can be retried while replication stays available", async ({ page }) => {
   let down = true
   await mockOps(page, {
     answers: {
@@ -1936,13 +1950,15 @@ test("statistics that cannot be read are dashes, never zeros, with the way to tr
     },
   })
   await visit(page, "/databases/1/performance?view=replication")
-  await expect(page.getByText("Could not read the server's statistics")).toBeVisible()
+  const failure = page.getByText("Could not read the server's statistics")
+  await expect(failure).toBeVisible()
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  // The view under the figures is its own read, and is there.
+  // Replication has its own read.
   await expect(region(page, "Replication")).toContainText("Primary")
   down = false
   await page.getByRole("button", { name: "Try again" }).click()
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+  await expect(failure).toHaveCount(0)
+  await expect(region(page, "Replication")).toContainText("Primary")
 })
 
 test("a snapshot the engine refuses is said in its words, and the views go on", async ({
@@ -2271,8 +2287,17 @@ test("the session controls and rows stay in place while statistics update", asyn
   const first = held<null>()
   await mockOps(page, {
     answers: {
-      "GET 1/stats": (call: number) =>
-        call === 0 ? first.until.then(() => stats(0)) : stats(call),
+      "GET 1/stats/history": async (call: number) => {
+        if (call === 0) await first.until
+        const snapshot = stats(call)
+        snapshot.connections.total += call
+        snapshot.connections.idle += call
+        return {
+          samples: [{ at: Date.parse(snapshot.at), stats: snapshot, gap: false }],
+          everySeconds: 30,
+          retentionHours: 168,
+        }
+      },
     },
   })
   await visit(page, "/databases/1/performance?view=sessions")
@@ -2284,23 +2309,21 @@ test("the session controls and rows stay in place while statistics update", asyn
       .toMatch(/none|matrix\(1, 0, 0, 1, 0, 0\)/)
     return controls(page).evaluate((el) => Math.round(el.getBoundingClientRect().top))
   }
-  // Before any figure has been read.
-  const bones = await strip()
-  first.release(null)
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  expect(await strip()).toBe(bones)
-  // And when the trends have their second point and are drawn. A tick is
-  // let land before the next: the page asks again only once it has answered.
-  await tick(page)
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  await tick(page)
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  expect(await strip()).toBe(bones)
+  // The live list supplies the count until the recorded sample arrives.
   const row = () =>
     sessionRow(page, "52").evaluate((el) => Math.round(el.getBoundingClientRect().top))
-  const before = await row()
-  await tick(page)
-  expect(await row()).toBe(before)
+  await expect(selectedView(page)).toContainText(/Sessions\s*5/)
+  const stripTop = await strip()
+  const rowTop = await row()
+  first.release(null)
+  for (const count of [12, 13, 14]) {
+    if (count > 12) await tick(page)
+    // Wait for the page to render each answer before measuring or advancing the clock.
+    await expect(selectedView(page)).toContainText(String(count))
+    await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+    expect(await strip()).toBe(stripTop)
+    expect(await row()).toBe(rowTop)
+  }
 })
 
 test("a blocker is a session if the server says who it is, and is cancelled only if it runs a statement", async ({
@@ -2430,7 +2453,7 @@ test("a statement with more placeholders than a form is quick for is handed to Q
 
 const historyView = (page: Page) => region(page, "Statement history")
 
-test("statement history ranks a window's statements by the column pressed, each with its trend, and one opens its charts", async ({
+test("statement history ranks statements by the column pressed and opens their charts", async ({
   page,
 }) => {
   await mockOps(page)
@@ -2440,11 +2463,10 @@ test("statement history ranks a window's statements by the column pressed, each 
   await expect(rows).toHaveCount(SHOP_HISTORY.length + 1)
   await expect(rows.nth(1)).toContainText("SELECT o.id, o.total, o.status FROM orders o")
   await expect(rows.nth(1)).toContainText("46%")
-  // Each row draws its time across the window.
-  await expect(history.getByRole("img", { name: "Its time over the last hour" })).toHaveCount(
-    SHOP_HISTORY.length,
-  )
-  // A row is one line: its trend is a column beside its text, not a band under it.
+  await expect(history.getByRole("columnheader", { name: "Time", exact: true })).toBeVisible()
+  await expect(rows.nth(1).getByRole("cell", { name: "22 s", exact: true })).toBeVisible()
+  await expect(history.locator("tbody svg[role=img]")).toHaveCount(0)
+  // Each statement stays on one line.
   const heights = await rows.evaluateAll((all) =>
     all.slice(1).map((row) => Math.round(row.getBoundingClientRect().height)),
   )
@@ -2541,6 +2563,7 @@ test("a recorded statement keeps its history while its live figures load, fail a
   down = false
   await failure.getByRole("button", { name: "Try again" }).click()
   await expect(figures).toContainText("60% of all statement time")
+  await expect(figures.locator("[data-slot=reading-line] svg[role=img]")).toHaveCount(0)
   await expect(failure).toHaveCount(0)
   expect(ops.calls.get(`GET 1/statements/history/${stock.id}`)).toBe(1)
 
@@ -2665,11 +2688,14 @@ test("statement history fits a phone, its list and its charts", async ({ page })
   await page.setViewportSize({ width: 390, height: 844 })
   await mockOps(page)
   await visit(page, "/databases/1/performance?view=history")
-  await expect(historyView(page).getByRole("row")).toHaveCount(SHOP_HISTORY.length + 1)
+  const history = historyView(page)
+  await expect(history.getByRole("row")).toHaveCount(SHOP_HISTORY.length + 1)
+  await expect(history.getByRole("columnheader", { name: "Time", exact: true })).toHaveCount(0)
+  await expect(history.getByRole("row").nth(1)).toContainText("46%")
   const sideways = () =>
     page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect(await sideways()).toBe(false)
-  await historyView(page).getByRole("row").nth(1).click()
+  await history.getByRole("row").nth(1).click()
   await expect(detailView(page).getByRole("heading", { name: "Rows", exact: true })).toBeVisible()
   expect(await sideways()).toBe(false)
   const wide = await detailView(page).evaluate((el) => el.scrollWidth > el.clientWidth + 1)
@@ -2721,6 +2747,40 @@ test("a refusal that came at once is not called a wait", async ({ page }) => {
   await expect(page.getByText("Could not read the tables")).toBeVisible()
   await expect(page.getByText(/permission denied for table pg_statistic/)).toBeVisible()
   await expect(page.getByText(/The read was given up/)).toHaveCount(0)
+})
+
+test("Back restores Tables after opening a row while a view request would still be pending", async ({
+  page,
+}) => {
+  await mockOps(page)
+  await visit(page, "/databases/1/performance?view=sessions")
+  await expect(sessionRow(page, "52")).toBeVisible()
+  // A view switch only changes the query. A slow page response must not leave
+  // a row usable before its list has its own entry in browser history.
+  const heldView = held<null>()
+  await page.route(
+    (url) =>
+      url.pathname === "/databases/1/performance" && url.searchParams.get("view") === "tables",
+    async (route) => {
+      await heldView.until
+      await route.continue()
+    },
+  )
+  const open = region(page, "Tables").getByRole("button", { name: "Open public.orders" })
+  try {
+    await choosePageView(page, /^Tables$/)
+    await open.focus()
+    await page.keyboard.press("Enter")
+    await expect(detailView(page)).toContainText("Sequential scans")
+  } finally {
+    heldView.release(null)
+  }
+  await page.goBack()
+  await expect(page).toHaveURL(/\/performance\?view=tables$/)
+  await expect(open).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/performance\?view=sessions$/)
+  await expect(sessionRow(page, "52")).toBeVisible()
 })
 
 test("a row opens its page from the keyboard, and the keyboard goes back to where it was when a question or a run closes", async ({
@@ -2901,6 +2961,32 @@ test("a view is a place: Back from one is the one before", async ({ page }) => {
   await expect(page).toHaveURL(/view=sessions&state=blocked|state=blocked&view=sessions/)
 })
 
+test("Back and Forward keep two visits to Sessions and their filters distinct", async ({
+  page,
+}) => {
+  await mockOps(page)
+  await visit(page, "/databases/1/performance?view=sessions")
+  const blocked = region(page, "Sessions")
+    .getByRole("group", { name: "Sessions by state" })
+    .getByRole("button", { name: /Blocked/ })
+  await expect(blocked).toHaveAttribute("aria-pressed", "false")
+  await choosePageView(page, /^Tables/)
+  await expect(selectedView(page)).toContainText("Tables")
+  await choosePageView(page, /^Sessions/)
+  await blocked.click()
+  await expect(page).toHaveURL(/state=blocked/)
+  await page.goBack()
+  await expect(selectedView(page)).toContainText("Tables")
+  await page.goBack()
+  await expect(blocked).toHaveAttribute("aria-pressed", "false")
+  await expect(page).toHaveURL(/performance\?view=sessions$/)
+  await page.goForward()
+  await expect(selectedView(page)).toContainText("Tables")
+  await page.goForward()
+  await expect(blocked).toHaveAttribute("aria-pressed", "true")
+  await expect(page).toHaveURL(/state=blocked/)
+})
+
 test("an address that names a schema the database does not hold narrows nothing, and a table it does not hold says so", async ({
   page,
 }) => {
@@ -3021,6 +3107,33 @@ const ENTRY = {
   user: "app",
   db: "shop",
 }
+
+test.describe("statement logs on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("enlarged statement filters keep both order and time range reachable", async ({ page }) => {
+    await mockOps(page, {
+      queryLog: { supported: true, source: "log", entries: [ENTRY], truncated: false },
+    })
+    await visit(page, "/databases/1/logs")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const order = page.getByRole("group", { name: "Which statements" })
+    const range = page.getByRole("group", { name: "Window", exact: true })
+    const latest = order.getByRole("button", { name: "Latest" })
+    const slowest = order.getByRole("button", { name: "Slowest" })
+    for (const group of [order, range]) {
+      await group.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBoxes(group === order ? latest.or(slowest) : group.getByRole("button"))
+    }
+    await slowest.tap()
+    await expect(slowest).toHaveAttribute("aria-pressed", "true")
+    const hour = range.getByRole("button", { name: "1h", exact: true })
+    await hour.tap()
+    await expect(hour).toHaveAttribute("aria-pressed", "true")
+    await latest.tap()
+    await expect(latest).toHaveAttribute("aria-pressed", "true")
+  })
+})
 
 test("the queries are named in the engine's words, from the registry and from where they were read", async ({
   page,
@@ -3559,7 +3672,9 @@ test("a session that ends while its page is open is said to have ended, and offe
   await expect(detailView(page)).toContainText("SELECT count(*) FROM order_items")
 
   // Its statement is cancelled from the page, behind the same question the list asks.
-  await session.getByRole("button", { name: "Cancel statement" }).click()
+  await session.getByRole("button", { name: "More for session 52" }).click()
+  await page.getByRole("menuitem", { name: "Cancel statement" }).click()
+  await expect(dialog(page)).toContainText("Cancel statement")
   await expect(dialog(page)).toContainText("Session 52")
   gone = true
   await dialog(page).getByRole("button", { name: "Stop the statement" }).click()
@@ -3572,6 +3687,9 @@ test("a session that ends while its page is open is said to have ended, and offe
   await expect(
     page.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
   ).toHaveCount(0)
+  await session.getByRole("button", { name: "More for session 52" }).click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Open in Query", "Copy statement"])
+  await page.keyboard.press("Escape")
   // It is a state of the page, not a failure of it.
   await expect(page.getByText(/could not/i)).toHaveCount(0)
   await expect(rail(page, "Sessions")).toHaveCount(0)
@@ -3585,29 +3703,23 @@ test("terminating is in the page's menu, never its command, and asks first", asy
     page.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
   ).toHaveCount(0)
   await page.getByRole("button", { name: "More for session 12,3301" }).click()
+  await expect(page.getByRole("menuitem", { name: "Cancel statement" })).toHaveCount(0)
   await page.getByRole("menuitem", { name: "Terminate session" }).click()
+  await expect(dialog(page)).toContainText("Session 12,3301")
   await expect(dialog(page)).toContainText("its open transaction is rolled back")
   await dialog(page).getByRole("button", { name: "Terminate session" }).click()
   await expect
     .poll(() => ops.sent.at(-1))
     .toMatchObject({ request: "POST 1/activity/kill", body: { pid: "12,3301" } })
 
-  await visit(page, "/databases/1/performance/sessions/52")
-  await page.getByRole("button", { name: "More for session 52" }).click()
-  await expect(page.getByRole("menuitem")).toHaveText([
-    "Open in Query",
-    "Copy statement",
-    "Terminate session",
-  ])
-  await page.getByRole("menuitem", { name: "Terminate session" }).click()
-  await expect(dialog(page)).toContainText("Session 52")
-  await page.keyboard.press("Escape")
   // The dashboard's own session is offered neither.
   await visit(page, "/databases/1/performance/sessions/60")
   await expect(about(page, "About session 60")).toContainText("this dashboard")
   await expect(
     page.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
   ).toHaveCount(0)
+  await page.getByRole("button", { name: "More for session 60" }).click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Open in Query", "Copy statement"])
 })
 
 test("an account that may only read sees no control it cannot use on the three pages", async ({
@@ -3644,7 +3756,66 @@ test("an account that may only read sees no control it cannot use on the three p
   await expect(page.getByRole("menuitem")).toHaveText(["Open in Schema"])
 })
 
+test("the loaded session title has room after text grows without another poll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  const activity = held<null>()
+  await mockOps(page, { answers: { "GET 1/activity": () => activity.until.then(() => ACTIVITY) } })
+  await visit(page, "/databases/1/performance/sessions/52")
+  await expect(page.getByText("Reading the sessions…")).toBeVisible()
+  activity.release(null)
+  const session = about(page, "About session 52")
+  await expect(session).toContainText("Active")
+  const title = session.locator("p").first()
+  await expect(title).toHaveText("Session 52")
+  const style = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expect(
+    session.locator("[data-slot=identity-facts] [data-slot=identity-state]"),
+  ).toBeVisible()
+  await expect(title).toBeVisible()
+  expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await style.evaluate((el) => {
+    el.parentNode?.removeChild(el)
+  })
+  await expect(
+    session.locator("[data-slot=identity-facts] [data-slot=identity-state]"),
+  ).toHaveCount(0)
+  await expect(title).toBeVisible()
+})
+
 for (const width of [1280, 390]) {
+  test(`a session's menu asks separately before stopping its statement or the session at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const ops = await mockOps(page)
+    await visit(page, "/databases/1/performance/sessions/52")
+    const session = about(page, "About session 52")
+    await expect(session).toContainText("Active")
+    await expect(
+      session.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
+    ).toHaveCount(0)
+    for (const [action, confirm] of [
+      ["Cancel statement", "Stop the statement"],
+      ["Terminate session", "Terminate session"],
+    ] as const) {
+      await session.getByRole("button", { name: "More for session 52" }).click()
+      await expect(page.getByRole("menuitem")).toHaveText([
+        "Open in Query",
+        "Copy statement",
+        "Cancel statement",
+        "Terminate session",
+      ])
+      await page.getByRole("menuitem", { name: action }).click()
+      await expect(dialog(page)).toContainText("Session 52")
+      await expect(dialog(page).getByRole("button", { name: confirm })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(dialog(page)).toBeHidden()
+    }
+    expect(ops.sent).toHaveLength(0)
+  })
+
   test(`a list's rows are one height with and without what only some of them have, at ${width}`, async ({
     page,
   }) => {
@@ -3723,6 +3894,11 @@ for (const width of [1280, 390]) {
     await expect(aboutStatement(page)).toContainText("30% of runtime")
     expect(await topOf(page, line)).toBe(statementLine)
     const statementStrip = await topOf(page, strip)
+    await expect(detailView(page)).toContainText("100.0% of its reads came from cache")
+    await expect(detailView(page)).not.toContainText(
+      "it reads what the server already holds in memory",
+    )
+    await openedStatement(page, "UPDATE carts SET total = $1 WHERE id = $2")
     await visit(page, "/databases/1/performance/statements/s1")
     await expect(aboutStatement(page)).toContainText("miss the cache")
     if (width >= 1280) expect(await topOf(page, strip)).toBe(statementStrip)

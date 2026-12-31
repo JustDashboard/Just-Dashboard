@@ -98,7 +98,14 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                   >
                     {controlSetting(control)}
                   </span>
-                  {control.configured && lacks && <Tag tone="warning">{lacks}</Tag>}
+                  {control.configured && lacks && (
+                    <Tag
+                      tone="warning"
+                      className="max-w-full break-normal wrap-anywhere whitespace-normal"
+                    >
+                      {lacks}
+                    </Tag>
+                  )}
                 </p>
                 {control.paths?.map((p) => (
                   <p key={p} className="font-mono text-hint break-all text-muted-foreground">
@@ -132,7 +139,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
               />
               <Input
                 aria-label="Asset path"
-                placeholder="Asset path, such as /app.css (optional)"
+                placeholder="Asset path (optional)"
                 value={asset}
                 onChange={(e) => setAsset(e.target.value)}
                 className="font-mono sm:flex-1"
@@ -144,9 +151,8 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
               </Button>
             </div>
             <p className="text-hint text-muted-foreground">
-              Sends a bounded set of requests to this nginx on loopback, as a visitor to the site
-              would — at most forty, past the request limit&rsquo;s burst — and they reach the
-              application.
+              Sends up to 40 requests through nginx over loopback to test the burst limit. These
+              requests reach the application.
             </p>
             {pathBad && (
               <p className="text-hint text-destructive">

@@ -18,8 +18,8 @@ import { appendJob, removeJob, replaceJob, toggleJob, type JobEdit } from "@/lib
 import { cronLineName, cronProgram, longClock } from "@/lib/schedule"
 import { notify } from "@/lib/toast"
 import type { CronJob, Crontab } from "@/lib/types"
+import { SCHEDULE_SCROLL, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
-import { TABLE_BLEED } from "@/components/row-list"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
@@ -30,19 +30,13 @@ import { ProductLogo, programProduct } from "@/components/product-logo"
 import { SidePanel, SidePanelFooter } from "@/components/side-panel"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { Status } from "@/components/status-dot"
+import { Status, StatusDot } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   ROW_NAME,
   stickyTableHeader,
@@ -54,7 +48,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { Countdown } from "@/components/procs/schedule-band"
 import { WeekStrip } from "@/components/procs/schedule-sheet"
 import { RunAt } from "@/components/procs/timers"
@@ -143,25 +137,27 @@ export function CronJobsPanel({
 
   return (
     <>
-      <Panel>
+      {/* The jobs table scrolls independently of the forecast and timers. */}
+      <Panel framed={draft === null && jobs.length > 0}>
         <PanelHeader
           title="Cron jobs"
           actions={
             <>
-              <Select value={user} onValueChange={onUserChange}>
-                <SelectTrigger size="sm" className="w-28 sm:w-40" aria-label="Crontab account">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="root">root</SelectItem>
-                  {users
-                    .filter((u) => u !== "root")
-                    .map((u) => (
-                      <SelectItem key={u} value={u}>
-                        {u}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
+              <Select
+                value={user}
+                onValueChange={onUserChange}
+                size="sm"
+                className="w-28 sm:w-40"
+                aria-label="Crontab account"
+              >
+                <SelectItem value="root">root</SelectItem>
+                {users
+                  .filter((u) => u !== "root")
+                  .map((u) => (
+                    <SelectItem key={u} value={u}>
+                      {u}
+                    </SelectItem>
+                  ))}
               </Select>
               {admin && draft === null && crontab.data && (
                 <Button
@@ -191,14 +187,14 @@ export function CronJobsPanel({
                     selected={shown === "enabled"}
                     onClick={() => setShown(shown === "enabled" ? "" : "enabled")}
                   >
-                    <span aria-hidden className="size-1.5 rounded-full bg-success" />
+                    <StatusDot tone="running" />
                     Enabled <ChipCount>{jobs.length - disabled}</ChipCount>
                   </FilterChip>
                   <FilterChip
                     selected={shown === "disabled"}
                     onClick={() => setShown(shown === "disabled" ? "" : "disabled")}
                   >
-                    <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground/50" />
+                    <StatusDot tone="stopped" className="opacity-50" />
                     Disabled <ChipCount>{disabled}</ChipCount>
                   </FilterChip>
                 </>
@@ -234,10 +230,7 @@ export function CronJobsPanel({
               ) : listed.length === 0 ? (
                 <EmptyNote>No {shown} jobs.</EmptyNote>
               ) : (
-                <Table
-                  className="table-fixed"
-                  containerClassName={cn("max-h-[calc(100svh-22rem)] w-auto", TABLE_BLEED)}
-                >
+                <Table className={SCHEDULE_TABLE} containerClassName={SCHEDULE_SCROLL}>
                   <TableHeader className={stickyTableHeader}>
                     <TableRow>
                       <TableHead>Job</TableHead>
@@ -317,7 +310,7 @@ export function CronJobsPanel({
                 <>
                   <span>Environment</span>
                   {crontab.data.env.map((line) => (
-                    <Tag mono key={line}>
+                    <Tag mono key={line} className="max-w-full wrap-anywhere whitespace-normal">
                       {line}
                     </Tag>
                   ))}
@@ -567,14 +560,17 @@ export function JobCell({
             {...ROW_NAME}
             onClick={onOpen}
             aria-label={`${name}: ${job.command}`}
-            className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline"
+            className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline @max-sm/schedules:wrap-anywhere @max-sm/schedules:whitespace-normal"
           >
             {name}
           </button>
         ) : (
           <p className="truncate text-body font-medium">{name}</p>
         )}
-        <p className="truncate font-mono text-hint text-muted-foreground" title={job.command}>
+        <p
+          className="truncate font-mono text-hint text-muted-foreground @max-sm/schedules:wrap-anywhere @max-sm/schedules:whitespace-normal"
+          title={job.command}
+        >
           {program.segment}
         </p>
       </div>
@@ -656,7 +652,7 @@ export function CronJobEditor({
       onOpenChange={(next) => !next && onClose()}
       title={job ? "Edit cron job" : "Add cron job"}
       description={`A schedule and the command cron runs on it as ${user}`}
-      width="md"
+      size="md"
       bodyClassName="p-5"
     >
       {open && (
@@ -818,29 +814,18 @@ function CronJobForm({
       </FormSection>
 
       <FormSection title="When it runs">
-        {/* Five presets in a grid of their own buttons, not a segmented track:
-            on a phone they take two rows, which a track cannot. */}
-        <ToggleGroup
-          type="single"
+        <Segments
+          presets
+          label="Runs"
           value={preset}
-          onValueChange={(next) => next && setPreset(next as CronPreset)}
-          variant="outline"
-          size="sm"
-          spacing={1}
-          aria-label="Runs"
-          className="grid w-full grid-cols-3 gap-1.5 *:w-full sm:grid-cols-5"
-        >
-          {CRON_PRESETS.map((p) => (
-            <ToggleGroupItem
-              key={p.key}
-              value={p.key}
-              title={p.label}
-              className="h-8 px-2 text-xs text-muted-foreground data-[state=on]:border-brand data-[state=on]:bg-row-hover data-[state=on]:text-foreground"
-            >
-              {PRESET_WORDS[p.key]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          onChange={setPreset}
+          options={CRON_PRESETS.map(({ key, label }) => ({
+            value: key,
+            title: label,
+            label: PRESET_WORDS[key],
+          }))}
+          className="grid w-full grid-cols-3 *:w-full sm:grid-cols-5"
+        />
         {(preset === "daily" || preset === "weekly" || preset === "monthly") && (
           <FieldRow>
             <Field
@@ -858,17 +843,18 @@ function CronJobForm({
             </Field>
             {preset === "weekly" && (
               <Field label="On" htmlFor="cron-weekday">
-                <Select value={weekday} onValueChange={setWeekday}>
-                  <SelectTrigger id="cron-weekday" size="sm" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DAYS.map((d, i) => (
-                      <SelectItem key={d} value={String(i)}>
-                        {d}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={weekday}
+                  onValueChange={setWeekday}
+                  id="cron-weekday"
+                  size="sm"
+                  className="w-full"
+                >
+                  {DAYS.map((d, i) => (
+                    <SelectItem key={d} value={String(i)}>
+                      {d}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}

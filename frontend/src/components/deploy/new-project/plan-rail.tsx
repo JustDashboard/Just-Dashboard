@@ -111,7 +111,7 @@ export function PlanRail({
       column.scrollTop += at.top - box.top - Math.max(0, (box.height - at.height) / 2)
   }, [current])
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="@container/plan flex min-w-0 flex-col gap-3">
       <PlanIdentity flow={flow} />
       <ol ref={list} aria-label="What this setup will create" className="min-w-0">
         {groups.map((group) => {
@@ -193,11 +193,11 @@ function PlanIdentity({ flow }: { flow: ConfigureFlow }) {
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-title font-semibold tracking-tight">
+        <p className="truncate text-title font-semibold tracking-tight @max-3xs/plan:wrap-anywhere @max-3xs/plan:whitespace-normal">
           {flow.name.trim() || <span className="text-muted-foreground">Unnamed project</span>}
         </p>
         <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-          <span className="truncate">
+          <span className="truncate @max-3xs/plan:wrap-anywhere @max-3xs/plan:whitespace-normal">
             {[WORKLOAD_LABELS[flow.profile] ?? flow.profile, framework && frameworkLabel(framework)]
               .filter(Boolean)
               .join(" · ")}
@@ -302,10 +302,12 @@ function PlanRowItem({
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-body leading-snug font-medium">{row.label}</span>
+          <span className="block truncate text-body leading-snug font-medium @max-3xs/plan:wrap-anywhere @max-3xs/plan:whitespace-normal">
+            {row.label}
+          </span>
           <span
             className={cn(
-              "flex min-w-0 items-baseline gap-1.5 text-hint",
+              "flex min-w-0 items-baseline gap-1.5 text-hint @max-3xs/plan:flex-wrap",
               row.tone === "warning"
                 ? "text-warning"
                 : row.tone === "danger"
@@ -313,11 +315,13 @@ function PlanRowItem({
                   : "text-muted-foreground",
             )}
           >
-            <span className="min-w-0 truncate">{row.reading}</span>
+            <span className="min-w-0 truncate @max-3xs/plan:wrap-anywhere @max-3xs/plan:whitespace-normal">
+              {row.reading}
+            </span>
             {row.facts && <span className="shrink-0 text-faint">{row.facts}</span>}
           </span>
           {row.ref && (
-            <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 @max-3xs/plan:flex-wrap">
               {row.ref.branch && <BranchChip branch={row.ref.branch} className="max-w-36" />}
               {row.ref.revision && <ShortSha sha={revisionText(row.ref.revision)} />}
             </span>

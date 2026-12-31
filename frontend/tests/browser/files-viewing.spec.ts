@@ -445,5 +445,42 @@ test.describe("on a phone", () => {
     expect(Math.round((await footer.boundingBox())!.height)).toBe(Math.round(before))
     const line = (await player.boundingBox())!
     expect(line.x + line.width).toBeLessThanOrEqual(390)
+    await player.getByRole("button", { name: "Next track" }).tap()
+    await expect(player).toContainText("02 song.wav")
+    for (const size of [
+      { width: 360, height: 640 },
+      { width: 667, height: 375 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(size)
+      await expect
+        .poll(async () => {
+          const [foot, controls] = await Promise.all([footer.boundingBox(), player.boundingBox()])
+          return Math.abs(foot!.width - controls!.width)
+        })
+        .toBeLessThanOrEqual(2)
+      expect((await footer.boundingBox())!.height).toBe(before)
+      const targets = player.getByRole("button")
+      await expect(targets).toHaveCount(4)
+      expect(
+        await targets.evaluateAll((buttons) =>
+          buttons.every((button) => {
+            const box = button.getBoundingClientRect()
+            const x = box.x + box.width / 2
+            const y = box.y + box.height / 2
+            return [
+              [-21, 0],
+              [21, 0],
+              [0, -21],
+              [0, 21],
+            ].every(([dx, dy]) => button.contains(document.elementFromPoint(x + dx, y + dy)))
+          }),
+        ),
+      ).toBe(true)
+    }
+    await player.getByRole("button", { name: "Previous track" }).tap()
+    await expect(player).toContainText("01 intro.wav")
+    await player.getByRole("button", { name: "Stop playing" }).tap()
+    await expect(player).toBeHidden()
   })
 })

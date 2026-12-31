@@ -4,7 +4,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import {
-  ArrowRight,
   Clock,
   FolderOpen,
   Key,
@@ -17,6 +16,7 @@ import {
   UserPlus,
   Users,
 } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
@@ -25,7 +25,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { platformProduct, ProductGlyph } from "@/components/product-logo"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { ChoiceList, GroupRule } from "@/components/choice-row"
 import { DimActions } from "@/components/icon-action"
 import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -39,11 +39,13 @@ import {
   type RootSummary,
 } from "@/components/system-users/access"
 import { ChoiceRowsWaiting } from "@/components/system-users/group-parts"
-import { AccountMark, FaceRun, groupProduct } from "@/components/system-users/marks"
+import { AccountCard } from "@/components/system-users/account-card"
+import { FaceRun, groupProduct } from "@/components/system-users/marks"
 import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useHost } from "@/hooks/use-metrics"
@@ -81,9 +83,9 @@ const SEARCH_FROM = 8
  * opens on its identity and its facts, the line counts who reaches root, its
  * chip narrows the rows to them, and each row says how.
  *
- * An account is a row to open, not a table row read down a column: it is one
- * line at every width, its readings in columns from `xl` and on two lines of
- * their own under the name below it, so no account is taller than another.
+ * An account is a row to open. Its readings sit in columns from `xl` and
+ * normally take two lines under the name on a phone. Enlarged type can
+ * take more lines so the reader can still see each way in and route to root.
  *
  * Root is in the list however the system-accounts switch is set. It is a system
  * account by number and the most important account by every other measure, and
@@ -307,8 +309,8 @@ function SystemUsers() {
       {!data && !error && expected.findings > 0 && (
         <ul aria-hidden className="-mt-3 divide-y divide-hairline md:-mt-5">
           {Array.from({ length: expected.findings }, (_, index) => (
-            <li key={index} className="flex h-[38px] items-center">
-              <span className="h-3 w-64 max-w-full animate-pulse rounded-md bg-muted" />
+            <li key={index} className="flex h-[38px] items-center pointer-coarse:h-11">
+              <Skeleton className="h-3 w-64 max-w-full" />
             </li>
           ))}
         </ul>
@@ -319,19 +321,25 @@ function SystemUsers() {
             <li
               key={finding.id}
               // A set height, so the waiting lines are as tall as these.
-              className="flex min-h-[38px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2"
+              className="flex min-h-[38px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 pointer-coarse:min-h-11"
             >
-              <Status tone={finding.tone} label={finding.title} className="font-medium" />
+              <Status
+                tone={finding.tone}
+                label={finding.title}
+                className="max-w-full font-medium wrap-anywhere whitespace-normal"
+              />
               {finding.detail && (
-                <span className="min-w-0 text-hint text-muted-foreground">{finding.detail}</span>
+                <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
+                  {finding.detail}
+                </span>
               )}
-              <Link
+              <TextLink
+                face="onward"
                 href={finding.href}
-                className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm text-hint font-medium text-foreground focus-ring hover:underline"
+                className="ml-auto shrink-0 text-foreground hover:underline"
               >
                 {finding.action}
-                <ArrowRight className="size-3" />
-              </Link>
+              </TextLink>
             </li>
           ))}
         </ul>
@@ -482,15 +490,17 @@ function reportBulk(results: BulkResults["results"]) {
   )
 }
 
-/** How the account gets in, as marks and words on one line. */
+// At large text sizes each way in and each route to root must still be readable.
+const ACCESS_READING = cn(
+  "flex min-w-0 items-center gap-x-3 overflow-hidden whitespace-nowrap",
+  "@max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1 @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal @max-3xs/choice:*:max-w-full",
+)
+
+/** How the account gets in, as marks and words. */
 function SignInReading({ user }: { user: SystemUser }) {
   const signIn = signInSummary(user)
   return (
-    <span
-      data-slot="account-sign-in"
-      className="flex min-w-0 items-center gap-x-3 overflow-hidden whitespace-nowrap"
-      title={signIn.detail}
-    >
+    <span data-slot="account-sign-in" className={ACCESS_READING} title={signIn.detail}>
       {signIn.password || signIn.key ? (
         <>
           {signIn.password && (
@@ -514,7 +524,11 @@ function SignInReading({ user }: { user: SystemUser }) {
           )}
         </>
       ) : (
-        <Status tone={signIn.tone} label={signIn.label} className="font-normal" />
+        <Status
+          tone={signIn.tone}
+          label={signIn.label}
+          className="font-normal @max-3xs/choice:whitespace-normal"
+        />
       )}
     </span>
   )
@@ -524,10 +538,7 @@ function SignInReading({ user }: { user: SystemUser }) {
 function RootReading({ user, none }: { user: SystemUser; none: string }) {
   const root = rootSummary(user)
   return (
-    <span
-      data-slot="account-root"
-      className="flex min-w-0 items-center gap-x-3 overflow-hidden whitespace-nowrap"
-    >
+    <span data-slot="account-root" className={ACCESS_READING}>
       {root.label !== "None" && root.label !== "Through a group" && (
         <span className={cn("inline-flex shrink-0 items-center gap-1", ROOT_INK[root.tone])}>
           <ShieldCheck aria-hidden className="size-3.5" />
@@ -550,11 +561,8 @@ function RootReading({ user, none }: { user: SystemUser; none: string }) {
 }
 
 /**
- * One account on one line: who it is, its name over its number, and how it
- * gets in, how far it reaches and when it last signed in, each in a column of
- * its own from `xl`. Narrower there is no width for three columns beside a
- * name, so the first two take a line each under it (every account has both,
- * so every card is the same height) and the last sign-in ends the first.
+ * Below `xl` the last sign-in shares the first line with the ways in until
+ * they need the full width. The routes to root always follow them.
  */
 function AccountRow({
   user,
@@ -607,38 +615,21 @@ function AccountRow({
     { key: "history", label: "History", icon: Clock, run: () => go(`${href}?tab=history`) },
   ]
   return (
-    <ChoiceRow
-      href={href}
-      verb={`Open ${user.username}`}
-      // A disabled account is said in words (its sign-in reading) and in the
-      // muted ink of its name, never by fading the row (FND-07).
+    <AccountCard
+      user={user}
       className={cn(selected && "bg-accent/40")}
-      leading={
-        <span className="flex items-center gap-3">
-          {selecting && (
-            <span className="flex w-4 justify-center">
-              {onToggle && (
-                <Checkbox
-                  aria-label={`Select ${user.username}`}
-                  checked={selected}
-                  onCheckedChange={onToggle}
-                />
-              )}
-            </span>
-          )}
-          <AccountMark user={user} />
-        </span>
-      }
-      title={
-        <span className={cn("font-mono", user.disabled && "text-muted-foreground")}>
-          {user.username}
-        </span>
-      }
-      description={
-        <>
-          <span className="numeric font-mono">uid {user.uid}</span>
-          {user.comment && user.comment !== user.username && ` · ${user.comment}`}
-        </>
+      selection={
+        selecting && (
+          <span className="flex w-4 justify-center">
+            {onToggle && (
+              <Checkbox
+                aria-label={`Select ${user.username}`}
+                checked={selected}
+                onCheckedChange={onToggle}
+              />
+            )}
+          </span>
+        )
       }
       trailing={
         wide ? (
@@ -663,15 +654,15 @@ function AccountRow({
     >
       {!wide && (
         <div className="grid min-w-0 gap-1 text-xs">
-          <div className="flex h-5 min-w-0 items-center justify-between gap-3">
+          <div className="flex h-5 min-w-0 items-center justify-between gap-3 @max-3xs/choice:h-auto @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-1">
             <SignInReading user={user} />
             <span className="shrink-0">{last}</span>
           </div>
-          <div className="flex h-5 min-w-0 items-center">
+          <div className="flex h-5 min-w-0 items-center @max-3xs/choice:h-auto">
             <RootReading user={user} none="No root access" />
           </div>
         </div>
       )}
-    </ChoiceRow>
+    </AccountCard>
   )
 }

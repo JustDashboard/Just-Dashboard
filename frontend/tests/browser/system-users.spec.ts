@@ -1,7 +1,9 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { choosePageView, openPageViews } from "./page-views"
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { mockSystemUsers, session } from "./system-users-fixture"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -440,6 +442,73 @@ test.describe("an account", () => {
     })
   }
 
+  for (const touch of [false, true]) {
+    test.describe(touch ? "SSH key details on a phone" : "SSH key details with a keyboard", () => {
+      test.use({ viewport: { width: touch ? 390 : 1440, height: 900 }, hasTouch: touch })
+
+      test("the name reveals full restrictions, and only Revoke asks for confirmation", async ({
+        page,
+      }) => {
+        const writes: string[] = []
+        page.on("request", (request) => {
+          if (request.method() !== "GET" && request.url().includes("/system-users/deploy/keys"))
+            writes.push(request.method())
+        })
+        await open(page, "/system-users/user/deploy")
+        const row = keyRows(page)
+        const trigger = row.getByRole("button", { name: "github-actions", exact: true })
+        const before = await box(row)
+        if (touch) await trigger.tap()
+        else await trigger.press("Enter")
+        const details = page.getByRole("dialog", { name: "SSH key details for github-actions" })
+        await expect(details).toContainText("SHA256:Hg5TyU7iO9pL1kJ3hG5fD7sA9qW1eR3tY5uI7oP9aS1")
+        await expect(details).toContainText("Only from 140.82.112.0/20")
+        await expect(details).toContainText("No forwarding")
+        await expect(details.getByRole("button")).toHaveCount(0)
+        await expect(page.getByRole("menu")).toHaveCount(0)
+        expect(await details.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+        expect((await box(row)).height).toBe(before.height)
+        await page.keyboard.press("Escape")
+        await expect(details).toHaveCount(0)
+        await row.getByRole("button", { name: "More for github-actions" }).click()
+        await page.getByRole("menuitem", { name: "Revoke" }).click()
+        await expect(page.getByRole("dialog")).toContainText("Revoke SSH key")
+        expect(writes).toEqual([])
+      })
+    })
+  }
+
+  test("a key in another file can be inspected without offering a change", async ({ page }) => {
+    await mockSystemUsers(page)
+    const file = "/etc/ssh/keys/ion"
+    await answer(page, "/system-users/ion/keys", {
+      path: "/home/ion/.ssh/authorized_keys",
+      keys: [
+        {
+          line: 1,
+          file,
+          type: "ssh-ed25519",
+          raw: "",
+          comment: "",
+          fingerprint: "SHA256:fixture",
+          options: 'command="/usr/local/bin/deploy",no-pty',
+        },
+      ],
+    })
+    await page.goto("/system-users/user/ion")
+    const row = keyRows(page)
+    await row.getByRole("button", { name: "No label" }).click()
+    const details = page.getByRole("dialog", { name: "SSH key details for No label" })
+    await expect(details).toContainText(file)
+    await expect(details).toContainText("Only runs /usr/local/bin/deploy")
+    await expect(details).toContainText("no-pty")
+    await page.keyboard.press("Escape")
+    await row.getByRole("button", { name: "More for this key" }).click()
+    await expect(page.getByRole("menuitem", { name: "Copy public key" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "Label and restrictions" })).toHaveCount(0)
+    await expect(page.getByRole("menuitem", { name: "Revoke" })).toHaveCount(0)
+  })
+
   test("a generated private key is shown once and then is gone", async ({ page }) => {
     await open(page, "/system-users/user/ion")
     await page.getByRole("button", { name: "Add key" }).click()
@@ -465,6 +534,36 @@ test.describe("an account", () => {
     expect((await sent).postDataJSON()).toEqual({ githubUser: "octocat" })
   })
 
+  test("Escape clears a group filter before it dismisses unsaved choices", async ({ page }) => {
+    await open(page, "/system-users/user/ion")
+    await page
+      .getByRole("region", { name: "Groups", exact: true })
+      .getByRole("button", { name: "Edit" })
+      .click()
+    const dialog = page.getByRole("dialog", { name: "Groups for ion" })
+    const filter = dialog.getByRole("textbox", { name: "Find a group" })
+    const docker = dialog.getByRole("switch", { name: "docker" })
+    await expect(docker).toBeChecked()
+    await docker.click()
+    await filter.fill("sudo")
+    await expect(docker).toHaveCount(0)
+    // Dismissing an input method's candidate list leaves the draft and the dialog alone.
+    await filter.dispatchEvent("keydown", { key: "Escape", isComposing: true })
+    await expect(filter).toHaveValue("sudo")
+    await filter.press("Escape")
+    await expect(filter).toHaveValue("")
+    await expect(filter).toBeFocused()
+    await expect(docker).toBeVisible()
+    await expect(docker).not.toBeChecked()
+
+    await filter.fill("adm")
+    await dialog.getByRole("button", { name: "Clear the group filter" }).click()
+    await expect(filter).toHaveValue("")
+    await expect(filter).toBeFocused()
+    await filter.press("Escape")
+    await expect(dialog).toHaveCount(0)
+  })
+
   test("root access names the file each rule is in, and what removes it", async ({ page }) => {
     await open(page, "/system-users/user/ubuntu")
     const routes = rowsIn(page, "Root access")
@@ -478,6 +577,47 @@ test.describe("an account", () => {
       routes.filter({ hasText: "lxd" }).locator("img[src='/logos/lxd.svg']"),
     ).toHaveCount(1)
   })
+
+  for (const width of [360, 1440]) {
+    test.describe(`Root access at ${width}px`, () => {
+      test.use({ viewport: { width, height: 800 }, hasTouch: width === 360 })
+
+      test("a route explains the full risk or file without changing access", async ({ page }) => {
+        const writes: string[] = []
+        page.on("request", (request) => {
+          if (request.method() !== "GET" && request.url().includes("/system-users/ubuntu"))
+            writes.push(request.method())
+        })
+        await open(page, "/system-users/user/ubuntu")
+        const rows = rowsIn(page, "Root access")
+        for (const [name, detail] of [
+          ["Through lxd", "Root by another name: can mount the host's files into a container"],
+          ["Anything as root, no password asked", "/etc/sudoers.d/90-cloud-init-users"],
+        ]) {
+          const row = rows.filter({ hasText: name })
+          const trigger = row.getByRole("button", { name, exact: true })
+          await expect(trigger).toBeVisible()
+          const before = await box(row)
+          if (width === 360) await trigger.tap()
+          else await trigger.press("Enter")
+          const panel = page.getByRole("dialog", { name, exact: true })
+          await expect(panel).toContainText(detail)
+          await expect(panel.getByRole("button")).toHaveCount(0)
+          expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+          expect(await noSidewaysScroll(page)).toBe(false)
+          expect((await box(row)).height).toBe(before.height)
+          await page.keyboard.press("Escape")
+          await expect(panel).toHaveCount(0)
+        }
+        await rows
+          .filter({ hasText: "Through lxd" })
+          .getByRole("button", { name: "Leave group" })
+          .click()
+        await expect(page.getByRole("dialog")).toContainText("Take ubuntu out of lxd")
+        expect(writes).toEqual([])
+      })
+    })
+  }
 
   test("the account's own sudo rule is one segmented choice", async ({ page }) => {
     await open(page, "/system-users/user/zoro")
@@ -857,7 +997,17 @@ test.describe("a new account", () => {
     await expect(
       kinds.filter({ hasText: "Developer" }).locator("img[src='/logos/docker.svg']"),
     ).toHaveCount(1)
-    await page.getByRole("button", { name: "Make a Administrator account" }).click()
+    const types = page.getByRole("radiogroup", { name: "Account type" })
+    await expect(types.getByRole("radio")).toHaveCount(5)
+    await risen(page)
+    const tops = await kinds.evaluateAll((all) =>
+      all.map((card) => Math.round(card.getBoundingClientRect().top)),
+    )
+    expect(new Set(tops).size).toBe(1)
+    const person = types.getByRole("radio", { name: "Person" })
+    await expect(person).toBeChecked()
+    await person.press("ArrowRight")
+    await expect(types.getByRole("radio", { name: "Administrator" })).toBeChecked()
     await expect(page.getByRole("radio", { name: "Asks for password" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -868,7 +1018,7 @@ test.describe("a new account", () => {
       "true",
     )
     await expect(page.locator("#new-shell")).toContainText("/bin/bash")
-    await page.getByRole("button", { name: "Make a Service account" }).click()
+    await types.getByRole("radio", { name: "Service" }).click()
     await expect(page.getByText("How do they sign in?")).toHaveCount(0)
   })
 
@@ -906,7 +1056,7 @@ test.describe("a new account", () => {
     await expect(made).toContainText("through docker")
     await page.getByRole("radio", { name: "Nobody directly" }).click()
     await expect(made).toContainText("Nobody directly")
-    await page.getByRole("button", { name: "Make a Service account" }).click()
+    await page.getByRole("radio", { name: "Service", exact: true }).click()
     await expect(made).toContainText("a service's account has no login")
   })
 
@@ -961,7 +1111,10 @@ test.describe("groups", () => {
     test(`every group is one height at ${width}, whoever is in it`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await open(page, "/system-users/groups")
+      const all = page.getByRole("button", { name: /^All\b/ }).locator("[data-slot=chip-count]")
+      await expect(all).toHaveText("4 of 12")
       await page.getByRole("button", { name: "System groups" }).click()
+      await expect(all).toHaveText("12")
       await expect(cards(page)).toHaveCount(12)
       await risen(page)
       // docker has a reach and two members, `ion` neither.
@@ -1041,9 +1194,14 @@ test.describe("a group", () => {
 
     const gives = page.getByRole("region", { name: "What it gives" })
     await expect(gives.locator("[data-slot='wire-flow']")).toHaveCount(0)
-    const members = gives.getByRole("list", { name: "In it" })
+    const panel = page.getByRole("region", { name: "Members", exact: true })
+    await expect(panel.getByRole("heading", { name: "Members" })).toBeVisible()
+    await expect(panel.locator("[data-slot=panel-count]")).toHaveText("3")
+    const members = panel.getByRole("list", { name: "Members" })
     await expect(members.getByRole("listitem")).toHaveCount(3)
-    await expect(members.getByRole("link", { name: "zoro" })).toHaveAttribute(
+    await expect(members.locator("[data-slot=choice-row]")).toHaveCount(3)
+    await expect(members).toContainText("uid 1001")
+    await expect(members.getByRole("link", { name: "Open zoro" })).toHaveAttribute(
       "href",
       "/system-users/user/zoro",
     )
@@ -1385,6 +1543,38 @@ test.describe("on a phone", () => {
     }
   })
 
+  test("large text leaves key actions and the route to root independently tappable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    await open(page, "/system-users/user/deploy")
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%"
+    })
+
+    const menu = keyRows(page).getByRole("button", { name: "More for github-actions" })
+    const route = rowsIn(page, "Root access").getByRole("button", { name: "Through docker" })
+    for (const control of [
+      passwordRow(page).getByRole("button", { name: "Set password" }),
+      menu,
+      route,
+    ]) {
+      await control.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(control)
+      const { x, width } = await box(control)
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x + width).toBeLessThanOrEqual(320)
+    }
+    await expectTextFits(route)
+    await route.tap()
+    await expect(page.getByRole("dialog", { name: "Through docker" })).toContainText(
+      "Root by another name",
+    )
+    await page.keyboard.press("Escape")
+    await menu.tap()
+    await expect(page.getByRole("menuitem", { name: "Copy public key" })).toBeVisible()
+  })
+
   test("an account is one pane: its line, its views, no column of siblings", async ({ page }) => {
     await open(page, "/system-users/user/ion")
     await expect(page.locator("[data-slot='account-rail']")).toBeHidden()
@@ -1400,8 +1590,120 @@ test.describe("on a phone", () => {
     await open(page, "/system-users/groups/sudo")
     await expect(page.locator("[data-slot='group-rail']")).toBeHidden()
     const gives = page.getByRole("region", { name: "What it gives" })
-    await expect(gives.getByText("zoro")).toBeVisible()
     await expect(gives.getByText("Root, asks for a password")).toBeVisible()
+    const members = page.getByRole("list", { name: "Members" })
+    await expectOneHeight(members.getByRole("listitem"))
+    await members.getByRole("link", { name: "Open zoro" }).tap()
+    await expect(page).toHaveURL(/\/system-users\/user\/zoro$/)
+  })
+
+  test("sign-in, root access and the SSH key stay inside a narrow account form", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/new")
+    const panel = page.locator("[data-slot=flow-panel]")
+    const choices = panel.locator("[data-slot=toggle-group-item]")
+    await expect(choices).toHaveCount(7)
+    for (const width of [390, 360, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await risen(page)
+      // The panel clips overflow, so the page width alone cannot catch a lost choice.
+      const username = await box(page.getByLabel("Username", { exact: true }))
+      const key = await box(page.getByLabel("SSH public key"))
+      expect(key.x).toBeCloseTo(username.x, 0)
+      expect(key.width).toBeCloseTo(username.width, 0)
+      const clipped = await choices.evaluateAll(
+        (items, { x, width }) =>
+          items
+            .filter((item) => {
+              const rect = item.getBoundingClientRect()
+              return (
+                rect.left < x - 1 ||
+                rect.right > x + width + 1 ||
+                item.scrollWidth > item.clientWidth + 1
+              )
+            })
+            .map((item) => item.textContent),
+        username,
+      )
+      expect(clipped, "Every choice fits at " + width).toEqual([])
+    }
+    for (const name of [/^Nobody/, /^No password$/]) {
+      const choice = panel.getByRole("radio", { name })
+      await choice.tap()
+      await expect(choice).toBeChecked()
+    }
+  })
+
+  test("large text keeps role names whole and gives access rules their own line", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    await open(page, "/system-users/new")
+    const group = page.getByRole("radiogroup", { name: "Account type" })
+    const option = group.getByRole("radio", { name: "Administrator", exact: true })
+    const title = option.getByText("Administrator", { exact: true })
+    const hint = option.getByText("Root access with a password", { exact: true })
+    await risen(page)
+    for (const scale of [150, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await option.scrollIntoViewIfNeeded()
+      await expectTextFits(title)
+      await expectTextFits(hint)
+      const name = (await title.boundingBox())!
+      const detail = (await hint.boundingBox())!
+      expect(name.height).toBeLessThanOrEqual((20 * scale) / 100 + 1)
+      expect(detail.x).toBeLessThan(name.x)
+      expect(detail.y).toBeGreaterThanOrEqual(name.y + name.height)
+    }
+    await hint.tap()
+    await expect(option).toBeChecked()
+  })
+
+  test("the five account types form one column with every access rule readable", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/new")
+    const types = page.getByRole("radiogroup", { name: "Account type" })
+    const options = types.getByRole("radio")
+    await expect(options).toHaveCount(5)
+    await risen(page)
+    const cards = types.locator("[data-slot=choice-card]")
+    const left = await cards.evaluateAll((all) =>
+      all.map((card) => Math.round(card.getBoundingClientRect().left)),
+    )
+    expect(new Set(left).size).toBe(1)
+    const hints = cards.locator("[id]")
+    await expect(hints).toHaveCount(5)
+    for (const [name, detail] of [
+      ["Person", "Sign-in without root access"],
+      ["Administrator", "Root access with a password"],
+      ["Developer", "Docker grants root access"],
+      ["Deploy bot", "CI key without root access"],
+      ["Service", "No interactive sign-in"],
+    ]) {
+      await expect(types.getByRole("radio", { name, exact: true })).toHaveAccessibleDescription(
+        detail,
+      )
+    }
+    const height = (await types.boundingBox())!.height
+    expect(height, "All five choices leave room for the first field").toBeLessThan(340)
+    for (const text of [options, hints]) {
+      expect(
+        await text.evaluateAll((all) =>
+          all.every(
+            (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+          ),
+        ),
+      ).toBe(true)
+    }
+    const administrator = options.filter({ hasText: "Administrator" })
+    // The explanation is part of the same touch target.
+    await administrator.getByText("Root access with a password").tap()
+    await expect(administrator).toBeChecked()
+    await expect(page.getByRole("radio", { name: "Asks for password" })).toBeChecked()
   })
 
   test("a group's reach takes the line under its name", async ({ page }) => {

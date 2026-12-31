@@ -387,7 +387,11 @@ test("the catalogue is read by what each is for, searched, filtered and told apa
 }) => {
   await mockExtensions(page)
   await visit(page)
-  await expect(section(page)).toContainText("3 enabled · 9 more available · 1 update available")
+  await expect(chip(page, /^Enabled/)).toContainText("3")
+  await expect(chip(page, /^Available/)).toContainText("9")
+  await expect(chip(page, /^Update available/)).toContainText("1")
+  await expect(chip(page, /^Not in this image/)).toContainText("2")
+  await expect(section(page)).not.toContainText("more available")
   // What the database has: a newer default is a fact on the row, and the library a
   // row needs is said beside it.
   await expect(row(page, "hstore")).toContainText("1.4")
@@ -425,7 +429,9 @@ test("the catalogue is read by what each is for, searched, filtered and told apa
 
   await chip(page, /^Update available/).click()
   await expect(section(page).locator("[data-extension]")).toHaveCount(1)
-  await expect(row(page, "hstore").getByRole("button", { name: "Update hstore" })).toBeVisible()
+  const update = row(page, "hstore").getByRole("button", { name: "Update hstore" })
+  await expect(update).toBeVisible()
+  await expect(update).toHaveAttribute("data-variant", "outline")
 })
 
 test("a row is one height whatever is true of it, and its commands are a button and a menu", async ({
@@ -656,7 +662,10 @@ test("an empty database and a list that cannot be read each say so", async ({ pa
   failing = false
   await section(page).getByRole("button", { name: "Try again" }).click()
   await expect(section(page)).toContainText("No extension is enabled in this database.")
-  await expect(section(page)).toContainText("0 enabled")
+  const enabled = chip(page, /^Enabled/)
+  await expect(enabled).toHaveAttribute("aria-pressed", "true")
+  await expect(enabled).toHaveText(/^Enabled\s*0$/)
+  await expect(chip(page, /^Available/)).toHaveText(/^Available\s*9$/)
 })
 
 test("a role that may only read is shown the catalogue and offered none of its commands", async ({
@@ -688,6 +697,9 @@ test("at a phone's width the list and the dialogs keep to the screen", async ({ 
   await mockExtensions(page)
   await visit(page)
   await expect(row(page, "hstore")).toBeVisible()
+  await noSidewaysScroll(page)
+  await chip(page, /^Not in this image/).click()
+  await expect(row(page, "vector")).toBeVisible()
   await noSidewaysScroll(page)
   await chip(page, /^Available/).click()
   await expect(row(page, "pg_cron")).toBeVisible()
