@@ -227,7 +227,7 @@ function ProgramLine({
             <span key={p}>
               {i > 0 && <span className="text-muted-foreground">, </span>}
               <span className="text-muted-foreground">:</span>
-              <span className="text-tag-pink">{p}</span>
+              {p}
             </span>
           ))}
           {program.ports.length > 4 && (

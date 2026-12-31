@@ -13,7 +13,8 @@ import {
   type EgressMemberView,
   type EgressPoint,
 } from "@/lib/network/egress"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Status } from "@/components/status-dot"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
@@ -231,26 +232,23 @@ function CarryingTag({ group, member }: { group: EgressGroup; member: EgressMemb
  */
 function Bindings({ group }: { group: EgressGroup }) {
   return (
-    <Panel>
-      <PanelHeader title="Bound to" />
-      <PanelBody>
-        <ul aria-label="What each member is bound to" className="divide-y divide-hairline">
-          {group.members.map((m) => (
-            <li
-              key={m.id}
-              className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0"
-            >
-              <span className="w-32 shrink-0 truncate text-body font-medium">{m.name}</span>
-              <span className="min-w-0 font-id text-hint break-words text-muted-foreground">
-                {egressHop(m)} · tier {m.priority}
-                {m.weight > 1 ? ` · weight ${m.weight}` : ""} · mark {m.mark} · table {m.table}
-                {m.probeSource ? ` · from ${m.probeSource}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </PanelBody>
-    </Panel>
+    <GroupSection title="Bound to">
+      <ul aria-label="What each member is bound to" className="divide-y divide-hairline">
+        {group.members.map((m) => (
+          <li
+            key={m.id}
+            className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0"
+          >
+            <span className="w-32 shrink-0 truncate text-body font-medium">{m.name}</span>
+            <span className="min-w-0 font-id text-hint break-words text-muted-foreground">
+              {egressHop(m)} · tier {m.priority}
+              {m.weight > 1 ? ` · weight ${m.weight}` : ""} · mark {m.mark} · table {m.table}
+              {m.probeSource ? ` · from ${m.probeSource}` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </GroupSection>
   )
 }
 
@@ -332,29 +330,26 @@ function FailoverHelp({ group }: { group: EgressGroup }) {
 /** Keep targets and the effect of a switch visible beside the member bindings. */
 function ProbeSettings({ group }: { group: EgressGroup }) {
   return (
-    <Panel>
-      <PanelHeader title="Probes and connections" />
-      <PanelBody>
-        <DetailList size="body" stackOnNarrow>
-          <Detail label="Targets" mono className="break-words">
-            {group.probes
-              .map(
-                (p) =>
-                  `${p.kind} ${p.target}${p.port ? `:${p.port}` : ""}${p.name ? ` ${p.name}` : ""}`,
-              )
-              .join(", ") || "none"}
+    <GroupSection title="Probes and connections">
+      <DetailList size="body" stackOnNarrow>
+        <Detail label="Targets" mono className="break-words">
+          {group.probes
+            .map(
+              (p) =>
+                `${p.kind} ${p.target}${p.port ? `:${p.port}` : ""}${p.name ? ` ${p.name}` : ""}`,
+            )
+            .join(", ") || "none"}
+        </Detail>
+        <Detail label="On a switch">
+          {group.sticky && "Pinned connections stay on their member while it is up. "}
+          Connections that move are {group.connections === "keep" ? "kept" : "flushed"}.
+        </Detail>
+        {Boolean(group.protected?.length) && (
+          <Detail label="Never moved" mono className="break-words">
+            {group.protected?.join(", ")}
           </Detail>
-          <Detail label="On a switch">
-            {group.sticky && "Pinned connections stay on their member while it is up. "}
-            Connections that move are {group.connections === "keep" ? "kept" : "flushed"}.
-          </Detail>
-          {Boolean(group.protected?.length) && (
-            <Detail label="Never moved" mono className="break-words">
-              {group.protected?.join(", ")}
-            </Detail>
-          )}
-        </DetailList>
-      </PanelBody>
-    </Panel>
+        )}
+      </DetailList>
+    </GroupSection>
   )
 }

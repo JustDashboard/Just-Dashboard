@@ -1,7 +1,8 @@
 "use client"
 
 import { ArrowRight, Cross } from "@/components/icons"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { EmptyNote } from "@/components/state"
@@ -380,82 +381,83 @@ export function CheckReading({
 }) {
   const result = check.result
   return (
-    <Panel aria-label="Selected check" id="external-check" className="scroll-mt-6">
-      <PanelHeader
-        title={
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate">{vantage?.name ?? check.vantageId}</span>
-            <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate font-id">{target ?? "Unknown target"}</span>
-          </span>
-        }
-        actions={<CheckState check={check} />}
-      />
-      <PanelBody className="space-y-4">
-        <p className="flex flex-wrap gap-x-3 gap-y-1 text-hint text-muted-foreground">
-          <span>
-            {familyWord(check.request.family)} · TCP {check.request.port}
-            {check.request.tls ? " · TLS requested" : ""}
-          </span>
-          <span>
-            {STATUS_WORD[check.status]} · {result ? "agent reported" : "no accepted measurement"}
-          </span>
-          <span>Requested by {check.startedBy}</span>
-          <span>Deadline {calendarTime(check.expiresAt)}</span>
-          <span>Received {calendarTime(check.completedAt)}</span>
+    <GroupSection
+      aria-label="Selected check"
+      id="external-check"
+      className="scroll-mt-6"
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">{vantage?.name ?? check.vantageId}</span>
+          <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate font-id">{target ?? "Unknown target"}</span>
+        </span>
+      }
+      actions={<CheckState check={check} />}
+      bodyClassName="space-y-4"
+    >
+      <p className="flex flex-wrap gap-x-3 gap-y-1 text-hint text-muted-foreground">
+        <span>
+          {familyWord(check.request.family)} · TCP {check.request.port}
+          {check.request.tls ? " · TLS requested" : ""}
+        </span>
+        <span>
+          {STATUS_WORD[check.status]} · {result ? "agent reported" : "no accepted measurement"}
+        </span>
+        <span>Requested by {check.startedBy}</span>
+        <span>Deadline {calendarTime(check.expiresAt)}</span>
+        <span>Received {calendarTime(check.completedAt)}</span>
+      </p>
+      {result ? (
+        <p className="font-id text-body break-all">
+          {result.sourceAddress || "Source unknown"} →{" "}
+          {result.address || "No connected destination"}:{check.request.port}
         </p>
-        {result ? (
-          <p className="font-id text-body break-all">
-            {result.sourceAddress || "Source unknown"} →{" "}
-            {result.address || "No connected destination"}:{check.request.port}
-          </p>
-        ) : (
-          <p className="text-body text-muted-foreground">
-            No accepted measurement. Queue, expiry or cancellation states do not establish service
-            reachability.
-          </p>
-        )}
-        <dl className="divide-y divide-hairline">
-          {STAGES.map((name) => {
-            const stage = result?.stages.find((item) => item.name === name)
-            const reading = stageReading(check, name)
-            return (
-              <div
-                key={name}
-                className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-body sm:grid-cols-[3rem_9rem_7rem_minmax(0,1fr)]"
-              >
-                <dt className="font-id text-hint text-muted-foreground">{name.toUpperCase()}</dt>
-                <dd className={cn("wrap-anywhere", stageTone(check, name), "text-body")}>
-                  {reading.label}
-                </dd>
-                {stage && (
-                  <>
-                    <dd className="text-hint text-muted-foreground">
-                      {stage.basis} · {stage.durationMs} ms
-                    </dd>
-                    <dd
-                      className="text-hint wrap-anywhere text-muted-foreground max-sm:col-span-3 sm:truncate"
-                      title={stage.detail}
-                    >
-                      {stage.detail}
-                    </dd>
-                  </>
-                )}
-              </div>
-            )
-          })}
-        </dl>
-        {result?.certificate && (
-          <p className="text-hint break-all text-muted-foreground">
-            TLS certificate SHA256: <span className="font-mono">{result.certificate.sha256}</span>
-          </p>
-        )}
-        {result?.limitations.map((limit, i) => (
-          <p key={i} className="text-hint text-muted-foreground">
-            {limit}
-          </p>
-        ))}
-      </PanelBody>
-    </Panel>
+      ) : (
+        <p className="text-body text-muted-foreground">
+          No accepted measurement. Queue, expiry or cancellation states do not establish service
+          reachability.
+        </p>
+      )}
+      <dl className="divide-y divide-hairline">
+        {STAGES.map((name) => {
+          const stage = result?.stages.find((item) => item.name === name)
+          const reading = stageReading(check, name)
+          return (
+            <div
+              key={name}
+              className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-body sm:grid-cols-[3rem_9rem_7rem_minmax(0,1fr)]"
+            >
+              <dt className="font-id text-hint text-muted-foreground">{name.toUpperCase()}</dt>
+              <dd className={cn("wrap-anywhere", stageTone(check, name), "text-body")}>
+                {reading.label}
+              </dd>
+              {stage && (
+                <>
+                  <dd className="text-hint text-muted-foreground">
+                    {stage.basis} · {stage.durationMs} ms
+                  </dd>
+                  <dd
+                    className="text-hint wrap-anywhere text-muted-foreground max-sm:col-span-3 sm:truncate"
+                    title={stage.detail}
+                  >
+                    {stage.detail}
+                  </dd>
+                </>
+              )}
+            </div>
+          )
+        })}
+      </dl>
+      {result?.certificate && (
+        <p className="text-hint break-all text-muted-foreground">
+          TLS certificate SHA256: <span className="font-mono">{result.certificate.sha256}</span>
+        </p>
+      )}
+      {result?.limitations.map((limit, i) => (
+        <p key={i} className="text-hint text-muted-foreground">
+          {limit}
+        </p>
+      ))}
+    </GroupSection>
   )
 }

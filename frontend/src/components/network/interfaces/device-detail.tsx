@@ -5,7 +5,7 @@ import { get } from "@/lib/api"
 import type { NetworkLinkDetail, NetworkReading } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { SettingSection } from "@/components/settings/setting-card"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -70,30 +70,27 @@ function DetailBody({
 /** Every error counter the kernel keeps for the link, the ones that counted anything. */
 export function DeviceErrors({ detail }: { detail: DetailRead }) {
   return (
-    <Panel>
-      <PanelHeader title="Link errors" />
-      <PanelBody>
-        <DetailBody detail={detail} rows={2}>
-          {(d) =>
-            d.errorsRead.state !== "ok" ? (
-              <ReadingWords reading={d.errorsRead} />
-            ) : errorRows(d.errors).length === 0 ? (
-              <p className="text-body text-muted-foreground">
-                No CRC, frame, FIFO, carrier or drop has been counted.
-              </p>
-            ) : (
-              <DetailList aria-label="Link errors" stackOnNarrow>
-                {errorRows(d.errors).map((row) => (
-                  <Detail key={row.label} label={row.label}>
-                    <span className="numeric text-warning">{row.value.toLocaleString()}</span>
-                  </Detail>
-                ))}
-              </DetailList>
-            )
-          }
-        </DetailBody>
-      </PanelBody>
-    </Panel>
+    <GroupSection title="Link errors">
+      <DetailBody detail={detail} rows={2}>
+        {(d) =>
+          d.errorsRead.state !== "ok" ? (
+            <ReadingWords reading={d.errorsRead} />
+          ) : errorRows(d.errors).length === 0 ? (
+            <p className="text-body text-muted-foreground">
+              No CRC, frame, FIFO, carrier or drop has been counted.
+            </p>
+          ) : (
+            <DetailList aria-label="Link errors" stackOnNarrow>
+              {errorRows(d.errors).map((row) => (
+                <Detail key={row.label} label={row.label}>
+                  <span className="numeric text-warning">{row.value.toLocaleString()}</span>
+                </Detail>
+              ))}
+            </DetailList>
+          )
+        }
+      </DetailBody>
+    </GroupSection>
   )
 }
 

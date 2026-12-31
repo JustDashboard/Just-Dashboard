@@ -14,6 +14,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { NETWORK_ROW } from "@/components/network/reading-layout"
 import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -201,109 +202,110 @@ function ProgramBody({
           {d.errors.join("; ")}
         </Notice>
       )}
-      <DetailList aria-label={`Program ${id} in the kernel`} className="max-w-2xl" stackOnNarrow>
-        <Detail label="Code" className="numeric font-id">
-          {num(d.bytesXlated)} B{d.jited ? `, ${num(d.bytesJited)} B native` : ", interpreted"}
-          {d.verifiedInsns ? ` · ${num(d.verifiedInsns)} instructions verified` : ""}
-        </Detail>
-        <Detail
-          label={
-            <span className="inline-flex items-center gap-1">
-              Time per run
-              <Explain label="How the kernel times eBPF programs">
-                The kernel records run times when <code>kernel.bpf_stats_enabled</code> is on.
-                Timing adds a little overhead to every run. The average needs at least one timed
-                run.
-              </Explain>
-            </span>
-          }
-          className="numeric font-id"
-        >
-          {d.avgRunNs !== undefined &&
-          d.avgRunNs > 0 &&
-          d.runCount !== undefined &&
-          d.runCount > 0 ? (
-            `${num(d.avgRunNs)} ns over ${plural(d.runCount, "run")}`
-          ) : (
-            <span className="font-sans text-muted-foreground">Timing unavailable</span>
-          )}
-        </Detail>
-        <Detail label="Locked memory" className="numeric font-id">
-          {bytes(d.memlock)}
-        </Detail>
-        <Detail label="Tag" className="font-id">
-          {d.tag ?? "—"}
-          {d.btfId ? ` · BTF ${d.btfId}` : ""}
-        </Detail>
-        <Detail label="Loaded by" className="font-id">
-          uid {d.uid} · {d.gplCompatible ? "GPL-compatible" : "not GPL-compatible"}
-        </Detail>
-        {d.pinned && d.pinned.length > 0 && (
-          <Detail label="Pinned at" className="font-id break-all">
-            {d.pinned.join(", ")}
-          </Detail>
-        )}
-      </DetailList>
-
-      <Panel aria-label={`Where program ${id} is attached`}>
-        <PanelHeader
-          title="Attached to"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(places, "place")}
-            </span>
-          }
-        />
-        <PanelBody flush>
-          {places === 0 ? (
-            <EmptyNote>Loaded and attached nowhere bpftool can see.</EmptyNote>
-          ) : (
-            <RowList className="@container/rows">
-              {d.devices.map((a) => (
-                <Row
-                  className={NETWORK_ROW}
-                  key={`dev-${a.device}-${a.kind}`}
-                  title={<span className="font-id">{a.device}</span>}
-                  subtitle={a.mode ? `${a.mode} mode` : "network device"}
-                  trailing={<Tag>{a.kind}</Tag>}
-                />
-              ))}
-              {d.cgroups.map((c) => (
-                <Row
-                  className="@max-md/rows:grid @max-md/rows:grid-cols-1 @max-md/rows:gap-1"
-                  key={`cg-${c.cgroup}-${c.attachType}`}
-                  title={
-                    <CopyValue
-                      value={c.cgroup}
-                      wrap="anywhere"
-                      label={`Copy cgroup path ${c.cgroup}`}
-                      className="whitespace-normal select-text"
-                    />
-                  }
-                  subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}
-                  trailing={<Tag>{c.attachType}</Tag>}
-                />
-              ))}
-              {d.links.map((l) => (
-                <Row
-                  className={NETWORK_ROW}
-                  key={`link-${l.id}`}
-                  title={<span className="font-id">link {l.id}</span>}
-                  subtitle={[
-                    l.type,
-                    l.cgroupId ? `cgroup ${l.cgroupId}` : "",
-                    l.ifindex ? `ifindex ${l.ifindex}` : "",
-                    l.netnsIno ? `netns ${l.netnsIno}` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  trailing={l.attachType ? <Tag>{l.attachType}</Tag> : undefined}
-                />
-              ))}
-            </RowList>
-          )}
+      <Panel framed>
+        <PanelBody>
+          <DetailList aria-label={`Program ${id} in the kernel`} stackOnNarrow>
+            <Detail label="Code" className="numeric font-id">
+              {num(d.bytesXlated)} B{d.jited ? `, ${num(d.bytesJited)} B native` : ", interpreted"}
+              {d.verifiedInsns ? ` · ${num(d.verifiedInsns)} instructions verified` : ""}
+            </Detail>
+            <Detail
+              label={
+                <span className="inline-flex items-center gap-1">
+                  Time per run
+                  <Explain label="How the kernel times eBPF programs">
+                    The kernel records run times when <code>kernel.bpf_stats_enabled</code> is on.
+                    Timing adds a little overhead to every run. The average needs at least one timed
+                    run.
+                  </Explain>
+                </span>
+              }
+              className="numeric font-id"
+            >
+              {d.avgRunNs !== undefined &&
+              d.avgRunNs > 0 &&
+              d.runCount !== undefined &&
+              d.runCount > 0 ? (
+                `${num(d.avgRunNs)} ns over ${plural(d.runCount, "run")}`
+              ) : (
+                <span className="font-sans text-muted-foreground">Timing unavailable</span>
+              )}
+            </Detail>
+            <Detail label="Locked memory" className="numeric font-id">
+              {bytes(d.memlock)}
+            </Detail>
+            <Detail label="Tag" className="font-id">
+              {d.tag ?? "—"}
+              {d.btfId ? ` · BTF ${d.btfId}` : ""}
+            </Detail>
+            <Detail label="Loaded by" className="font-id">
+              uid {d.uid} · {d.gplCompatible ? "GPL-compatible" : "not GPL-compatible"}
+            </Detail>
+            {d.pinned && d.pinned.length > 0 && (
+              <Detail label="Pinned at" className="font-id break-all">
+                {d.pinned.join(", ")}
+              </Detail>
+            )}
+          </DetailList>
         </PanelBody>
       </Panel>
+
+      <GroupSection
+        aria-label={`Where program ${id} is attached`}
+        title="Attached to"
+        actions={
+          <span className="numeric text-hint text-muted-foreground">{plural(places, "place")}</span>
+        }
+        flush
+      >
+        {places === 0 ? (
+          <EmptyNote>Loaded and attached nowhere bpftool can see.</EmptyNote>
+        ) : (
+          <RowList className="@container/rows">
+            {d.devices.map((a) => (
+              <Row
+                className={NETWORK_ROW}
+                key={`dev-${a.device}-${a.kind}`}
+                title={<span className="font-id">{a.device}</span>}
+                subtitle={a.mode ? `${a.mode} mode` : "network device"}
+                trailing={<Tag>{a.kind}</Tag>}
+              />
+            ))}
+            {d.cgroups.map((c) => (
+              <Row
+                className="@max-md/rows:grid @max-md/rows:grid-cols-1 @max-md/rows:gap-1"
+                key={`cg-${c.cgroup}-${c.attachType}`}
+                title={
+                  <CopyValue
+                    value={c.cgroup}
+                    wrap="anywhere"
+                    label={`Copy cgroup path ${c.cgroup}`}
+                    className="whitespace-normal select-text [&_code]:font-id"
+                  />
+                }
+                subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}
+                trailing={<Tag>{c.attachType}</Tag>}
+              />
+            ))}
+            {d.links.map((l) => (
+              <Row
+                className={NETWORK_ROW}
+                key={`link-${l.id}`}
+                title={<span className="font-id">link {l.id}</span>}
+                subtitle={[
+                  l.type,
+                  l.cgroupId ? `cgroup ${l.cgroupId}` : "",
+                  l.ifindex ? `ifindex ${l.ifindex}` : "",
+                  l.netnsIno ? `netns ${l.netnsIno}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                trailing={l.attachType ? <Tag>{l.attachType}</Tag> : undefined}
+              />
+            ))}
+          </RowList>
+        )}
+      </GroupSection>
 
       <Panel aria-label={`Maps of program ${id}`}>
         <PanelHeader

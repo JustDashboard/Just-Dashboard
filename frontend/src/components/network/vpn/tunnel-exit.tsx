@@ -4,7 +4,7 @@ import { Explain } from "@/components/explain"
 import type { WGFamilyState, WGInterface } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Status } from "@/components/status-dot"
 import { Switch } from "@/components/ui/switch"
 import type { TunnelControl } from "./tunnel-identity"
@@ -25,67 +25,63 @@ export function TunnelExit({ tunnel, control }: { tunnel: WGInterface; control: 
   const v4 = tunnel.families?.ipv4
   const v6 = tunnel.families?.ipv6
   return (
-    <Panel>
-      <PanelHeader
-        title="Internet exit"
-        actions={
-          <Explain label="What these readings prove">
-            Rules and a fresh route from the first client address are local evidence, and the
-            translation count is measured use of this exit since its rules were loaded. Public
-            endpoint, provider reachability and another client&rsquo;s source policy remain
-            untested.
-          </Explain>
-        }
-      />
-      <PanelBody flush>
-        <ul
-          aria-label={`${tunnel.name} address family evidence`}
-          className="divide-y divide-hairline"
-        >
+    <GroupSection
+      title="Internet exit"
+      actions={
+        <Explain label="What these readings prove">
+          Rules and a fresh route from the first client address are local evidence, and the
+          translation count is measured use of this exit since its rules were loaded. Public
+          endpoint, provider reachability and another client&rsquo;s source policy remain untested.
+        </Explain>
+      }
+      bodyClassName="px-5 py-2"
+    >
+      <ul
+        aria-label={`${tunnel.name} address family evidence`}
+        className="divide-y divide-hairline"
+      >
+        <Family
+          label="IPv4"
+          state={v4}
+          fallback={{
+            network: tunnel.subnet || tunnel.addresses[0] || "No tunnel network",
+            exit: tunnel.exitNode ? "Exit configured" : "Exit off",
+          }}
+          control={
+            tunnel.managed && (
+              <Switch
+                checked={tunnel.exitNode}
+                disabled={
+                  control.busy || (!tunnel.exitNode && v4?.exit.capability.writable === false)
+                }
+                onCheckedChange={control.setExit}
+                aria-label={`${tunnel.name} as an exit node`}
+              />
+            )
+          }
+        />
+        {(v6 || tunnel.ipv6Enabled) && (
           <Family
-            label="IPv4"
-            state={v4}
-            fallback={{
-              network: tunnel.subnet || tunnel.addresses[0] || "No tunnel network",
-              exit: tunnel.exitNode ? "Exit configured" : "Exit off",
-            }}
+            label="IPv6"
+            state={v6}
+            fallback={{ network: "No tunnel network", exit: "Exit off" }}
             control={
-              tunnel.managed && (
+              tunnel.managed &&
+              tunnel.ipv6Enabled && (
                 <Switch
-                  checked={tunnel.exitNode}
+                  checked={Boolean(v6?.exit.configured)}
                   disabled={
-                    control.busy || (!tunnel.exitNode && v4?.exit.capability.writable === false)
+                    control.busy || (!v6?.exit.configured && v6?.exit.capability.writable === false)
                   }
-                  onCheckedChange={control.setExit}
-                  aria-label={`${tunnel.name} as an exit node`}
+                  onCheckedChange={control.setIPv6Exit}
+                  aria-label={`${tunnel.name} IPv6 exit`}
                 />
               )
             }
           />
-          {(v6 || tunnel.ipv6Enabled) && (
-            <Family
-              label="IPv6"
-              state={v6}
-              fallback={{ network: "No tunnel network", exit: "Exit off" }}
-              control={
-                tunnel.managed &&
-                tunnel.ipv6Enabled && (
-                  <Switch
-                    checked={Boolean(v6?.exit.configured)}
-                    disabled={
-                      control.busy ||
-                      (!v6?.exit.configured && v6?.exit.capability.writable === false)
-                    }
-                    onCheckedChange={control.setIPv6Exit}
-                    aria-label={`${tunnel.name} IPv6 exit`}
-                  />
-                )
-              }
-            />
-          )}
-        </ul>
-      </PanelBody>
-    </Panel>
+        )}
+      </ul>
+    </GroupSection>
   )
 }
 

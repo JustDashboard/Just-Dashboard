@@ -7,7 +7,8 @@ import { Explain } from "@/components/explain"
 import { ArrowRight, Download, Filter } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
 
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Panel, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { rowChosen } from "@/components/row-list"
 import { ProductGlyph } from "@/components/product-logo"
 import { EmptyNote } from "@/components/state"
@@ -606,37 +607,36 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
     ],
   )
   return (
-    <Panel aria-label="Selected socket hour" className="@container/reading">
-      <PanelHeader
-        plain
-        title={flowOwnerName(row.socket.owner)}
-        actions={<span className="text-hint text-muted-foreground">{channelWord(row, true)}</span>}
-      />
-      <PanelBody flush>
-        <dl className="grid gap-x-10 @3xl/reading:grid-cols-2">
-          <div className="col-span-full min-w-0 border-b border-hairline pb-3 text-hint">
-            <dt className="sr-only">Socket</dt>
-            <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-id break-all">
-              <span className="text-muted-foreground">
-                {row.socket.protocol.toUpperCase()} {row.socket.state}
-              </span>
-              <span>
-                {localOf(row)} → {peerOf(row)}
-              </span>
-            </dd>
+    <GroupSection
+      aria-label="Selected socket hour"
+      className="@container/reading"
+      title={flowOwnerName(row.socket.owner)}
+      actions={<span className="text-hint text-muted-foreground">{channelWord(row, true)}</span>}
+      bodyClassName="px-5 py-2"
+    >
+      <dl className="grid gap-x-10 @3xl/reading:grid-cols-2">
+        <div className="col-span-full min-w-0 py-2 text-hint">
+          <dt className="sr-only">Socket</dt>
+          <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-id break-all">
+            <span className="text-muted-foreground">
+              {row.socket.protocol.toUpperCase()} {row.socket.state}
+            </span>
+            <span>
+              {localOf(row)} → {peerOf(row)}
+            </span>
+          </dd>
+        </div>
+        {facts.map(([name, value]) => (
+          <div
+            key={name}
+            className="grid min-w-0 grid-cols-[min(38%,11rem)_minmax(0,1fr)] gap-3 border-t border-hairline py-2 text-body"
+          >
+            <dt className="text-muted-foreground">{name}</dt>
+            <dd className="min-w-0 break-words">{value}</dd>
           </div>
-          {facts.map(([name, value]) => (
-            <div
-              key={name}
-              className="grid min-w-0 grid-cols-[min(38%,11rem)_minmax(0,1fr)] gap-3 border-b border-hairline py-2 text-body"
-            >
-              <dt className="text-muted-foreground">{name}</dt>
-              <dd className="min-w-0 break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </PanelBody>
-    </Panel>
+        ))}
+      </dl>
+    </GroupSection>
   )
 }
 
