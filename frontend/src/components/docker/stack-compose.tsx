@@ -292,8 +292,8 @@ const SIDE = { base: 240, min: 180, max: 420 }
  * on disk, compose refusing it, a save nothing runs yet — is one line across
  * the top of the editor, never a paragraph.
  *
- * On a phone the outline is a pane of its own over a bar at the foot; picking
- * a line in it goes back to the file at that line.
+ * On a phone the outline is a pane of its own under one switcher; picking a
+ * line in it goes back to the file at that line.
  */
 export function ComposeFileView({
   file,

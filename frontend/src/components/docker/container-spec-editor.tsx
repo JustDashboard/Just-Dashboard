@@ -241,8 +241,8 @@ type Stop = "spec" | "review"
 /**
  * The draft beside its review: the JSON in the code editor with what it
  * changes at its head, and the compose it becomes once previewed. On a phone
- * the two are one pane each over a bar at the foot, and a preview moves to
- * its pane.
+ * the two are one pane each under one switcher, and a preview moves to its
+ * pane.
  */
 export function SpecEditor({ editor }: { editor: SpecEditorState }) {
   const [shown, setShown] = useState<Stop>("spec")
