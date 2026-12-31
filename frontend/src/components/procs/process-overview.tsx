@@ -726,7 +726,7 @@ function HowItIsScheduled({
       </DetailList>
       {s?.ready && (
         <div className="@container/run">
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 pt-1 @md/run:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 pt-1 @sm/run:grid-cols-2">
             <Counter label="Gave way to wait">{count(s.voluntarySwitches)}</Counter>
             <Counter label="Made to give way">{count(s.involuntarySwitches)}</Counter>
             <Counter label="Page faults">{count(s.minorFaults + s.majorFaults)}</Counter>
