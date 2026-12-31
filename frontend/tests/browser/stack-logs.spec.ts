@@ -52,7 +52,7 @@ test.describe("stack logs on a touch phone", () => {
     await expect.poll(overflow).toBeGreaterThan(0)
   })
 
-  test("a restart shows the service and opens readable History above the pane bar", async ({
+  test("a restart shows the service and opens readable History under the pane bar", async ({
     page,
   }) => {
     await mockStackDetail(page)

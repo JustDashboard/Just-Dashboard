@@ -824,6 +824,11 @@ function tabPlace(pathname: string): { names: string[]; own: boolean } {
   return { names: shared ? [row.title, section.title] : [row.title], own: row.href === pathname }
 }
 
+/** What the nav calls this address: the row it is, or the one it is under. */
+export function pageTitle(pathname: string): string | undefined {
+  return tabPlace(pathname).names[0]
+}
+
 /**
  * What the browser's tab says on a page: "Files · Just Dashboard". An address
  * the nav has no row for takes the row or the section it sits under, and one

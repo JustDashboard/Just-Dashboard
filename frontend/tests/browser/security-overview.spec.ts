@@ -13,6 +13,7 @@ import {
   sshd,
   viewer,
 } from "./security-logins-fixture"
+import { navigationButton } from "./navigation-button"
 
 /**
  * The Security overview (`/security`) against the fixtures the Logins page
@@ -847,7 +848,7 @@ test("at 820px with the sidebar in a drawer the layers are cards and no evidence
   await page.goto("/security")
   await settledPage(page)
   await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
-  await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()
+  await expect(navigationButton(page)).toBeVisible()
   // Even with the drawer closed the page gutters leave less than 48rem for the table.
   await expect(page.locator("[data-section=overview-protection] table")).toBeHidden()
   await expect(page.locator("[data-section=overview-protection] li[data-layer]")).toHaveCount(6)

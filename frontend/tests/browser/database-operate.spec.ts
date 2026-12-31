@@ -1,3 +1,5 @@
+import { navigationButton } from "./navigation-button"
+import { tabBar } from "./phone-frame"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
@@ -1724,7 +1726,7 @@ test.describe("leaving a database form on a phone", () => {
     await page.evaluate(() => history.back())
     await expect(page).not.toHaveURL(/#connection$/)
     await expect(notes).toHaveValue("keep this connection note")
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await navigationButton(page).tap()
     await page.locator("a[href='/databases/1/settings/network']:visible").first().tap()
     await expect(leaving(page)).toContainText("Connection labels")
     await expect(leaving(page)).not.toHaveAttribute("data-phone-screen")
@@ -1732,7 +1734,7 @@ test.describe("leaving a database form on a phone", () => {
     await leaving(page).getByRole("button", { name: "Keep editing" }).tap()
     await expect(notes).toHaveValue("keep this connection note")
     await expect(page.locator('[data-phone-screen="navigation"]')).toHaveCount(0)
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await navigationButton(page).tap()
     await page.locator("a[href='/databases/1/settings/network']:visible").first().tap()
     await leaving(page).getByRole("button", { name: "Discard and go on" }).tap()
     await expect.poll(() => where(page)).toBe("/databases/1/settings/network")
@@ -3541,31 +3543,34 @@ test.describe("staged grants on a phone", () => {
   }) => {
     const server = await mockOperate(page)
     await visit(page, "/databases/1/access/reporting")
-    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
-    const bar = pending(page)
-    await expect(bar).toContainText("1 change not applied")
     const occupied = () =>
       page.evaluate(() =>
         Number.parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue("--bottom-occupied"),
         ),
       )
+    // The product's tabs are under it on every page.
+    const tabs = page.viewportSize()!.height - (await tabBar(page).boundingBox())!.y
+    await expect.poll(occupied).toBe(tabs)
+    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
+    const bar = pending(page)
+    await expect(bar).toContainText("1 change not applied")
     const review = bar.getByRole("button", { name: "Review…" })
     const discard = bar.getByRole("button", { name: "Discard" })
     await expect(review).toBeInViewport({ ratio: 1 })
     await expect(discard).toBeInViewport({ ratio: 1 })
-    await expect.poll(occupied).toBeCloseTo((await bar.boundingBox())!.height + 16, 0)
+    await expect.poll(occupied).toBeCloseTo((await bar.boundingBox())!.height + 16 + tabs, 0)
     expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 
     await choosePageView(page, /^Sessions/)
     await expect(bar).toBeHidden()
-    await expect.poll(occupied).toBe(0)
+    await expect.poll(occupied).toBe(tabs)
     await choosePageView(page, /^Grants/)
     await expect(bar).toContainText("1 change not applied")
-    await expect.poll(occupied).toBeGreaterThan(0)
+    await expect.poll(occupied).toBeGreaterThan(tabs)
     await discard.tap()
     await expect(bar).toHaveCount(0)
-    await expect.poll(occupied).toBe(0)
+    await expect.poll(occupied).toBe(tabs)
     expect(server.sent).toEqual([])
   })
 })

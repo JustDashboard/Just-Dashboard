@@ -282,7 +282,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div ref={fitSignIn} className="flex min-h-svh flex-col bg-ground pt-safe pb-safe">
+    <div ref={fitSignIn} className="flex min-h-svh flex-col pt-safe pb-safe glass-ground">
       <main className="@container/signin mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-[16px] py-6 sm:px-6 sm:py-10 [@media(max-height:32rem)]:py-3">
         <FlowPanel className="animate-rise lg:grid lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9 @max-3xs/signin:gap-4 @max-3xs/signin:p-[16px] [@media(max-height:32rem)]:gap-4 pointer-coarse:[@media(max-height:32rem)]:py-4">
@@ -299,7 +299,7 @@ export default function LoginPage() {
                   <p className="eyebrow">
                     {steps.length > 1 ? `Step ${here + 1} of ${steps.length}` : "Welcome"}
                   </p>
-                  <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
+                  <h1 className="text-page font-bold tracking-tight text-balance">
                     {recoveryCodes ? "Save your recovery codes" : HEADINGS[step]}
                   </h1>
                   {hint && (
@@ -388,7 +388,7 @@ export default function LoginPage() {
                             spellCheck={false}
                             placeholder="xxxx-xxxx"
                             maxLength={32}
-                            className="h-14 text-center font-mono text-base sm:h-14 sm:text-base pointer-coarse:h-14"
+                            className="h-14 text-center font-id text-base sm:h-14 sm:text-base pointer-coarse:h-14"
                             value={code}
                             onChange={(e) => setCode(e.target.value)}
                             required
@@ -475,7 +475,7 @@ export default function LoginPage() {
             </div>
 
             <p className="flex items-start gap-2 text-hint leading-relaxed text-pretty text-muted-foreground">
-              <ShieldCheck aria-hidden className="mt-px size-3.5 shrink-0 text-brand" />
+              <ShieldCheck aria-hidden className="mt-px size-3.5 shrink-0" />
               Only addresses on this server&apos;s allowlist reach this page, and every sign-in
               attempt is recorded.
             </p>
@@ -483,12 +483,12 @@ export default function LoginPage() {
 
           <aside
             aria-hidden
-            className="auth-art relative hidden min-w-0 flex-col justify-between gap-8 overflow-hidden border-l border-hairline p-9 lg:flex"
+            className="auth-art relative hidden min-w-0 flex-col justify-between gap-8 overflow-hidden p-9 lg:flex"
           >
             <ProductOrbit className="mx-auto max-w-[22rem]" />
             <div className="space-y-2">
               <p className="eyebrow">Just Dashboard</p>
-              <p className="max-w-[22rem] text-2xl leading-tight font-semibold tracking-tight text-balance">
+              <p className="max-w-[22rem] text-page font-bold tracking-tight text-balance">
                 Apps, databases, containers and the network, on one screen.
               </p>
             </div>
@@ -674,7 +674,7 @@ function ForgotPassword({ username }: { username: string }) {
   const { copy, copied } = useCopy()
   const command = `sudo ./scripts/reset-password.sh ${username.trim().toLowerCase() || "USER"}`
   return (
-    <div className="space-y-2 rounded-lg border border-hairline bg-surface-sunken p-3">
+    <div className="space-y-2 rounded-lg bg-surface-sunken p-3">
       <p className="text-hint leading-relaxed text-muted-foreground">
         Reset it from a shell on the server, in the dashboard&apos;s folder. The password you set
         there is the one you sign in with.

@@ -853,8 +853,8 @@ test("on a phone a request record is the pane, reached from the sources on the b
   const chart = page.locator("[data-slot=request-chart]")
   await expect(chart).toBeHidden()
   await expect(page.getByText("/api/items", { exact: false }).first()).toBeInViewport()
-  const at = await bar.boundingBox()
-  expect(Math.round(at!.y + at!.height)).toBe(844)
+  const over = (await bar.boundingBox())!
+  expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual(over.y + over.height)
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

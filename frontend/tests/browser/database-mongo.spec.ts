@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { expectPane } from "./phone-frame"
 import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
 import { heldResponse, recordProgress } from "./progress-recording"
@@ -3080,8 +3081,7 @@ test("on a phone the collections and the open one are two panes of the MongoDB w
   await page.goto(`${DATA}?db=${DB}`)
   await expect(rail(page)).toBeVisible()
   await expect(paneBar(page).getByRole("button")).toHaveText(["Collections", "Documents"])
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
+  await expectPane(paneBar(page), rail(page))
 
   // With none open the other pane is what the database holds.
   await showPane(page, "Documents")

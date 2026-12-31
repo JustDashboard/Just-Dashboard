@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { expectPane } from "./phone-frame"
 import { json, user } from "./host-fixture"
 import {
   BRIDGE,
@@ -15,6 +16,7 @@ import {
 } from "./remote-desktop-fixture"
 import { risen } from "./risen"
 import { expectPressBox } from "./press-box"
+import { navigationButton } from "./navigation-button"
 
 /** The computers' rows, in the list under the picture. */
 const computerRows = (page: Page) =>
@@ -819,7 +821,7 @@ for (const width of [640, 820]) {
     const rows = computers().map((row) => (row.id === MAC ? { ...row, host } : row))
     await mockRemoteDesktop(page, { overview: overview({ computers: rows }) })
     await page.goto("/remote-desktop")
-    await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()
+    await expect(navigationButton(page)).toBeVisible()
     const mac = computerRows(page).filter({ hasText: "studio-mac" })
     const line = mac.locator("[data-slot=computer-ways]")
     await expect(line).toBeVisible()
@@ -1341,9 +1343,9 @@ test("a stream takes the whole content area in the computer's own shape, its pad
       .evaluate((canvas) => {
         const rect = canvas.getBoundingClientRect()
         const padding = (rect.width - rect.height * 1.6) / 2
-        // The sheet's inset leaves the frame a width that is not a whole
-        // number of pixels, so an edge can sit a fraction to either side:
-        // `+ 0` reads a rounded -0 as the 0 it is.
+        // The frame's width need not be a whole number of pixels, so an edge
+        // can sit a fraction to either side: `+ 0` reads a rounded -0 as the
+        // 0 it is.
         const whole = (value: number) => Math.round(value) + 0
         return {
           shape: Math.round((rect.width / rect.height) * 100) / 100,
@@ -1376,7 +1378,7 @@ test("a stream takes the whole content area in the computer's own shape, its pad
 test.describe("switching computers by touch", () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
 
-  test("the dock moves into the landscape strip and keeps every control reachable", async ({
+  test("the dock folds to one control in landscape and keeps every session reachable", async ({
     page,
   }) => {
     await mockRemoteDesktop(page, { stream: streamView(PAIRED) })
@@ -1395,7 +1397,7 @@ test.describe("switching computers by touch", () => {
     const dock = page.getByRole("complementary", { name: "Remote sessions" })
     await expect(dock.getByRole("link")).toHaveCount(2)
     await page.setViewportSize({ width: 568, height: 320 })
-    const sessions = page.getByRole("banner").getByRole("button", { name: "Remote sessions" })
+    const sessions = page.getByRole("button", { name: "Remote sessions" })
     await expectPressBox(sessions)
     await sessions.tap()
     await expect(dock.getByRole("link")).toHaveCount(2)
@@ -1488,15 +1490,16 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
   const screen = page.getByRole("application", { name: "The screen of studio-mac" })
   await expect(screen).toBeVisible()
 
-  // The session is the whole content area on a phone too, with the bar at its foot.
+  // The session is the whole content area on a phone too, with the bar over the
+  // screen and no product tabs under it.
   const workspace = await page.locator("[data-slot=remote-workspace]").boundingBox()
   const area = await page.locator("[data-workspace-shell-scroll]").boundingBox()
   expect(workspace).toEqual(area)
   const bar = page.getByRole("navigation", { name: "Remote session" })
   await expect(bar.getByRole("button")).toHaveText(["Screen", "Tools", "Computers"])
   await expect(bar.getByRole("button", { name: "Screen" })).toHaveAttribute("aria-current", "page")
-  const foot = await bar.boundingBox()
-  expect(Math.round(foot!.y + foot!.height)).toBe(844)
+  await expect(page.locator("[data-slot=tab-bar]")).toHaveCount(0)
+  await expectPane(bar, page.locator("[data-slot=remote-screen-pane]"))
   // No sheet and no button for one: the bar has the stop.
   await expect(page.getByRole("button", { name: /the session tools$/ })).toBeHidden()
   // The strip is one row, and the name is whole in it.

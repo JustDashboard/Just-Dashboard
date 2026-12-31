@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
 import { expectPressBoxes } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
+import { navigationButton } from "./navigation-button"
 
 test.use({
   video: process.env.JD_TERMINAL_EVIDENCE
@@ -370,7 +371,7 @@ for (const renderer of ["dom", "webgl"] as const) {
     await expect.poll(() => first.input.length).toBeGreaterThan(replies)
     expect(await scrollback(page)).toContain("shell history window-a")
     // The resize to 1200px put the shell navigation in its drawer.
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+    await navigationButton(page).click()
     await page
       .getByRole("dialog", { name: "Sidebar", exact: true })
       .getByRole("link", { name: "Overview", exact: true })
@@ -483,11 +484,14 @@ test("on a phone the page is one pane at a time, and a shell put away keeps its 
   await expect(page.getByRole("button", { name: "Hide this panel" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /the sessions rail$/ })).toBeHidden()
   await expect(page.getByRole("button", { name: /files & git$/ })).toBeHidden()
-  // The frame is the screen, edge to edge, with the bar at its foot.
+  // The frame is the screen, edge to edge, with the bar over the pane.
   const frame = await page.locator("[data-slot=terminal-workspace]").boundingBox()
   expect([frame!.x, frame!.width]).toEqual([0, 390])
-  const foot = await bar.boundingBox()
-  expect(Math.round(foot!.y + foot!.height)).toBe(844)
+  const over = (await bar.boundingBox())!
+  const emulator = (await page.locator(".xterm-screen:visible").boundingBox())!
+  expect(Math.round(over.height)).toBe(56)
+  expect(over.y + over.height).toBeLessThanOrEqual(emulator.y)
+  expect(Math.round(frame!.y + frame!.height)).toBe(844)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
   const first = connections.get("window-a")![0]

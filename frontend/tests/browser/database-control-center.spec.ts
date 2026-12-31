@@ -1,3 +1,4 @@
+import { expectPane } from "./phone-frame"
 import { expectPressBoxes } from "./press-box"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
@@ -1876,7 +1877,7 @@ test.describe("the map", () => {
   test.describe("on a phone", () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
-    test("it is one pane at a time: the canvas, the databases and the inspector, picked from a bar at the foot", async ({
+    test("it is one pane at a time: the canvas, the databases and the inspector, picked from a bar over them", async ({
       page,
     }) => {
       await mockFleet(page)
@@ -1886,14 +1887,10 @@ test.describe("the map", () => {
       await expect(bar.getByRole("button")).toHaveText(["Databases", "Map", "Inspector"])
       await expect(page.locator(".map-frame-head button")).toHaveCount(0)
       await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
-      // The canvas is the whole width and stands on the bar, which is at the very foot.
+      // The canvas is the whole width, right under the bar and down to the foot.
       await expect(rail(page)).toHaveCount(0)
       await expect(inspector(page)).toHaveCount(0)
-      const canvas = (await page.locator("[data-slot=server-map]").boundingBox())!
-      const foot = (await bar.boundingBox())!
-      expect(canvas.width).toBe(390)
-      expect(Math.round(canvas.y + canvas.height)).toBe(Math.round(foot.y))
-      expect(Math.round(foot.y + foot.height)).toBe(844)
+      await expectPane(bar, page.locator("[data-slot=server-map]"))
       await node(page, "system:db:1/db:1").tap()
       await expect(page.getByRole("link", { name: "Open shop" })).toHaveAttribute(
         "href",

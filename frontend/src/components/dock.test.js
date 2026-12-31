@@ -114,7 +114,7 @@ describe("watching an occupant", () => {
     const browser = fakeBrowser()
     try {
       let measured = 0
-      const stop = watchOccupant({}, "bar", () => measured++)
+      const stop = watchOccupant(new EventTarget(), "bar", () => measured++)
       const [styled] = browser.fired.mutation
       expect(styled.options).toEqual({ attributes: true, attributeFilter: ["style"] })
       // The save bar's `bottom` is set to its lift: no resize, one mutation.
@@ -128,10 +128,26 @@ describe("watching an occupant", () => {
     }
   })
 
+  test("a bar is measured where its lift ends, not only where it starts", () => {
+    const browser = fakeBrowser()
+    try {
+      let measured = 0
+      const bar = new EventTarget()
+      const stop = watchOccupant(bar, "bar", () => measured++)
+      bar.dispatchEvent(new Event("transitionend"))
+      expect(measured).toBe(1)
+      stop()
+      bar.dispatchEvent(new Event("transitionend"))
+      expect(measured).toBe(1)
+    } finally {
+      browser.restore()
+    }
+  })
+
   test("a dock is placed by the stack, so its style is not watched", () => {
     const browser = fakeBrowser()
     try {
-      const stop = watchOccupant({}, "dock", () => {})
+      const stop = watchOccupant(new EventTarget(), "dock", () => {})
       expect(browser.fired.mutation).toHaveLength(0)
       expect(browser.fired.resize).toHaveLength(1)
       stop()
@@ -145,8 +161,8 @@ describe("watching an occupant", () => {
     try {
       const viewport = (window.visualViewport = new EventTarget())
       let measured = 0
-      const stop = watchOccupant({}, "bar", () => measured++, true)
-      const stopFixed = watchOccupant({}, "bar", () => measured++)
+      const stop = watchOccupant(new EventTarget(), "bar", () => measured++, true)
+      const stopFixed = watchOccupant(new EventTarget(), "bar", () => measured++)
       viewport.dispatchEvent(new Event("resize"))
       viewport.dispatchEvent(new Event("scroll"))
       expect(measured).toBe(2)

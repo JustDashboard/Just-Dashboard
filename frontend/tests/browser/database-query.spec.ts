@@ -3310,12 +3310,12 @@ test("on a phone the query page is one pane at a time: the statement, what it re
       "page",
     )
 
-  // The statement has the frame; the bar is at the very foot of the screen.
+  // The statement has the frame, under the bar.
   await selected("Editor")
   await expect(commands(page).getByRole("button", { name: "Explain", exact: true })).toBeVisible()
   await expect(results(page)).toBeHidden()
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
+  const over = (await paneBar(page).boundingBox())!
+  expect(over.y + over.height).toBeLessThanOrEqual((await commands(page).boundingBox())!.y)
 
   // Running shows what it returned, with the commands still over it.
   await write(page, "select count(*) from orders")

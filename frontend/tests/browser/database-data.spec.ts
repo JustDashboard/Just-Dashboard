@@ -1,3 +1,4 @@
+import { frameFoot } from "./phone-frame"
 import { expectPhoneScreen } from "./phone-screen"
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
@@ -2302,7 +2303,7 @@ test("what a schema and a table amount to is one line of words, not a strip of f
   )
 })
 
-test("on a phone the table editor is one pane with a bar at its foot, and a row is a card", async ({
+test("on a phone the table editor is one pane under a bar, and a row is a card", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -2310,14 +2311,17 @@ test("on a phone the table editor is one pane with a bar at its foot, and a row 
   await page.goto(ITEMS)
   await expect(card(page, 0)).toContainText("Item 1")
 
-  // One pane, the height the head leaves, and the bar at the very foot.
+  // One pane, the height the head and the bar leave.
   await expect(paneBar(page).getByRole("button")).toHaveText(["Tables", "Rows", "Details"])
   await expect(paneBar(page).getByRole("button", { name: "Rows" })).toHaveAttribute(
     "aria-current",
     "page",
   )
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
+  const editor = (await page.locator("[data-slot=table-editor]").boundingBox())!
+  expect(Math.round(editor.y + editor.height)).toBe(await frameFoot(page))
+  const over = (await paneBar(page).boundingBox())!
+  const first = (await card(page, 0).boundingBox())!
+  expect(first.y).toBeGreaterThanOrEqual(over.y + over.height)
   await expect(grid(page)).toHaveCount(0)
   // Firefox reports text width for inline spans with no client box. Only
   // a box can scroll or push content out of the editor.
@@ -3003,7 +3007,7 @@ test.describe("short touch Data", () => {
       const next = page.getByRole("button", { name: "Next page" })
       await expectPressBox(next)
       if (width === 844) {
-        // Both columns fit. There is no pane bar to provide the safe inset.
+        // Both columns fit, and no pane switcher stands over them.
         await page.addStyleTag({ content: ":root { --safe-bottom: 21px }" })
         await toFoot()
         await expect
@@ -3018,7 +3022,7 @@ test.describe("short touch Data", () => {
     })
   }
 
-  test("the row cards and pager can scroll clear of the pane bar on a narrow screen", async ({
+  test("the row cards and pager can scroll clear of the tab bar on a narrow screen", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 320 })

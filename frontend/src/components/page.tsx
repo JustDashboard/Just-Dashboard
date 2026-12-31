@@ -4,6 +4,7 @@ import { ArrowLeft } from "@/components/icons"
 import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { TabHeading } from "@/components/shell/tab-title"
+import { WholeScreen } from "@/components/shell/whole-screen"
 
 // Custom properties resolve where they are declared. Recompute the column's
 // share wherever the scrolling surface contributes its own extra space.
@@ -11,6 +12,19 @@ const FORM_FOOT =
   "[--form-foot:calc(max(5rem,var(--stack-clearance))-var(--page-extra,0px))] [--form-foot-lg:calc(max(6rem,var(--stack-clearance))-var(--page-extra,0px))]"
 
 export const PAGE_FOOT = `${FORM_FOOT} pb-[calc(var(--page-foot)+var(--page-extra))] [--page-extra:max(0px,var(--stack-clearance)-var(--page-foot))] [--page-foot:1.5rem] md:[--page-foot:2rem]`
+
+const STACK_CLEARANCE =
+  "[--stack-clearance:calc(max(var(--safe-bottom),var(--bottom-stack,0px))+0.5rem)]"
+
+/**
+ * A box held to the window ends above a phone's tabs and the home indicator,
+ * and what it holds counts from there: inside it nothing is left of either, and
+ * the stack is what stands above them. The shell keeps the window's own figures
+ * under `--shell-*`, since a property cannot be set from itself.
+ *
+ * The space is a border, because a page and a pane set their own padding.
+ */
+export const FRAME_FOOT = `${STACK_CLEARANCE} border-transparent bg-clip-padding border-b-[length:var(--frame-foot)] [--bottom-occupied:max(0px,var(--shell-occupied,0px)-var(--frame-foot))] [--bottom-stack:max(0px,var(--shell-stack,0px)-var(--frame-foot))] [--frame-foot:max(var(--shell-safe,0px),min(var(--bottom-nav,0px)*99,var(--bottom-nav,0px)+0.5rem))] [--safe-bottom:0px]`
 
 /**
  * The frame every page renders into.
@@ -43,14 +57,15 @@ export const PAGE_FOOT = `${FORM_FOOT} pb-[calc(var(--page-foot)+var(--page-extr
  * their own overrides — twelve spellings, so their insets drifted by 4 to 8px
  * and a loading branch framed differently from its loaded one.
  *
- * The sheet is a workbench's frame. From `md` up the shell lays every page on
- * a sheet with its own edge and corners (`app/(dashboard)/layout.tsx`), so a
- * workbench draws none: its working surface runs to the sheet's edges and its
- * panes are divided by hairlines. Until 0.9.1 the workbenches drew a rounded
- * border of their own from `lg`, 12px in from the window; on the sheet that
- * was a second edge 12px inside the first, a frame in a frame. Nothing inside
- * the sheet draws a frame along its edge (`design-system.spec.ts`, *nothing
- * on … draws a frame inside the sheet*).
+ * The window is a workbench's frame. It draws none of its own: its working
+ * surface runs to the window's edges, or to the sidebar's, and its panes are
+ * divided by hairlines (`design-system.spec.ts`, *nothing on … draws a frame
+ * inside the window*).
+ *
+ * `under` is for a held page whose own scroller runs to the foot of the window,
+ * beneath a phone's tabs, as any page's content does. The scroller then clears
+ * them itself (`PAGE_FOOT`), and a part of the page that does not scroll takes
+ * `FRAME_FOOT`.
  *
  * `rise` is the page arriving (the `rise` animation), said once here rather
  * than as `className="animate-rise"` on each page.
@@ -66,7 +81,9 @@ export function Page({
   className,
   fill,
   rise,
+  under,
   register = "reading",
+  children,
   ...props
 }: React.ComponentProps<"div"> & {
   /**
@@ -76,6 +93,8 @@ export function Page({
    * workbench's frame (above).
    */
   fill?: boolean | "xl" | "workspace"
+  /** A held page that scrolls under a phone's tabs rather than ending above them. */
+  under?: boolean
   /** The page rises into place as it arrives. */
   rise?: boolean
   /**
@@ -85,7 +104,8 @@ export function Page({
    * the figures are the loud thing. `flow` is a page where the reader is
    * deciding something in sequence — it composes `components/flow.tsx`
    * instead of bare panels and rows, and it is the only place the depth,
-   * the lit border and the mandatory command face are allowed.
+   * the lit border and the mandatory command face are allowed. On a phone it
+   * has the whole screen: its header leads back and its footer goes on.
    *
    * It is stamped on the page element rather than inferred, so which register
    * a page is in is one grep, a page cannot be half in each by accident, and
@@ -94,15 +114,17 @@ export function Page({
    */
   register?: "reading" | "flow"
 }) {
+  const held = fill === true || fill === "workspace"
   return (
     <div
       data-slot="page"
       data-register={register}
+      data-fill={fill === "workspace" ? fill : undefined}
       className={cn(
-        "group/page mx-auto flex w-full min-w-0 flex-col",
+        "mx-auto flex w-full min-w-0 flex-col",
         // A scrolling page and a form inside it share one allowance for bars
         // and docks. A fixed frame leaves all of it to the scrolling column.
-        "[--stack-clearance:calc(max(var(--safe-bottom),var(--bottom-stack,0px))+0.5rem)]",
+        STACK_CLEARANCE,
         // Keep the title at the same height across pages and while a resource
         // loads its views. Only the side and bottom insets grow on a desk.
         fill === "workspace"
@@ -114,19 +136,22 @@ export function Page({
         fill === true && "md:pb-8",
         fill === true && "h-full min-h-0 overflow-hidden",
         fill === "xl" && "xl:h-full xl:min-h-0 xl:overflow-hidden",
+        held && !under && FRAME_FOOT,
         rise && "animate-rise",
         className,
       )}
       {...props}
-    />
+    >
+      {register === "flow" && <WholeScreen />}
+      {children}
+    </div>
   )
 }
 
 /**
  * What a workbench page shows while its first read is out, as the class list
  * of a `LoadingPanel plain`: the working surface's ground at its final size,
- * the rows a little in from the sheet's edge, and no frame. A framed panel
- * laid at the top of a page with no inset is a frame against the sheet's own.
+ * the rows a little in from the window's edge, and no frame.
  */
 export const WORKBENCH_WAITING = "flex-1 bg-card px-3"
 
@@ -151,16 +176,26 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
   )
 }
 
+/**
+ * On a phone the page's name is the first thing on the screen, so the heading
+ * is drawn there, unless a line of its own says it (an identity line, a
+ * workbench's strip, the header a database's pages share), its content is all
+ * of the screen, or the phone's own head has it (`PhoneHead`).
+ */
+const PHONE_TITLE =
+  "phone-screen:[[data-slot=sidebar-inset]:not(:has([data-identity]))_[data-register=reading]:not([data-fill])_&]:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere phone-screen:[[data-slot=phone-head]~*_&]:sr-only!"
+
 /** Where a page's back link leads, and the list's name it says. */
 export type Back = { href: string; label: string }
 
 /**
  * The accessible name and contextual controls of a reading page.
  *
- * The rail identifies the page visually. A repeated title above the content
- * used a full row without adding context, so only a linked parent and controls
- * are drawn here. The h1 still names the page for assistive technology, and
- * the same words name its tab where the nav cannot: on an item's own page the
+ * Beside the rail the page needs no title of its own: a repeated one above the
+ * content used a full row without adding context, so only a linked parent and
+ * controls are drawn there. A phone has no rail and shows it (`PHONE_TITLE`).
+ * The h1 names the page for assistive technology at every width, and the same
+ * words name its tab where the nav cannot: on an item's own page the
  * address says only "Containers", and the heading says which one
  * (`components/shell/tab-title.tsx`).
  *
@@ -168,7 +203,7 @@ export type Back = { href: string; label: string }
  * pane a row opened inside a workspace is `PaneBack`'s, which is a switch of
  * panes and not a link. `actions` hold the walk (Alt+arrows) and the help;
  * a thing's verbs go on its identity line (`IdentityVerbs`), so on a phone the
- * row under the shell is the way back and nothing that wraps.
+ * first row is the way back and nothing that wraps.
  */
 export function PageContext({
   back,
@@ -197,7 +232,7 @@ export function PageContext({
 
   return (
     <>
-      <h1 className="sr-only">{title}</h1>
+      <h1 className={cn("sr-only", PHONE_TITLE)}>{title}</h1>
       <TabHeading title={title} />
       {(link || actions) && (
         <div

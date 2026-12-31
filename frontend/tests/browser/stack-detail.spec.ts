@@ -1257,9 +1257,7 @@ test("Logs takes the window under the views", async ({ page }) => {
   ).toBe(true)
 })
 
-test("on a phone the stack's logs are one pane with the views on a bar at its foot", async ({
-  page,
-}) => {
+test("on a phone the stack's logs are one pane under a bar of the views", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/docker/stacks/shop?tab=logs")

@@ -1,0 +1,75 @@
+"use client"
+
+import { useSyncExternalStore } from "react"
+
+type Room = { width: number; height: number }
+
+/** Shorter than any keyboard, taller than a browser's own bar coming back. */
+const KEYBOARD = 120
+
+/**
+ * Whether the screen lost its foot to a keyboard. `rest` is the screen before
+ * the field was touched: turning the phone while typing leaves no such measure,
+ * and a phone being typed on in its new direction still has its keyboard up.
+ */
+export function keyboardUp(rest: Room, now: Room, typing: boolean) {
+  return typing && (now.width !== rest.width || rest.height - now.height > KEYBOARD)
+}
+
+const NO_KEYBOARD = /^(button|checkbox|color|file|image|radio|range|reset|submit)$/
+
+function takesText(element: Element | null) {
+  if (element instanceof HTMLInputElement) return !NO_KEYBOARD.test(element.type)
+  return (
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  )
+}
+
+// Android gives the page what the keyboard leaves; an iPhone keeps the page as
+// it was and moves only the visual viewport. A pinch narrows that one too.
+function room(): Room {
+  const visual = window.visualViewport
+  const height = visual && visual.scale === 1 ? visual.height : window.innerHeight
+  return { width: window.innerWidth, height: Math.min(height, window.innerHeight) }
+}
+
+let rest: Room | undefined
+let up = false
+
+function subscribe(listener: () => void) {
+  if (!window.matchMedia("(pointer: coarse)").matches) return () => {}
+  const measure = () => {
+    const now = room()
+    const typing = takesText(document.activeElement)
+    if (!typing || !rest) rest = now
+    const next = keyboardUp(rest, now, typing)
+    if (next === up) return
+    up = next
+    listener()
+  }
+  measure()
+  const viewport = window.visualViewport
+  window.addEventListener("resize", measure)
+  viewport?.addEventListener("resize", measure)
+  document.addEventListener("focusin", measure)
+  // The field that is left still holds the focus while this is said.
+  const left = () => requestAnimationFrame(measure)
+  document.addEventListener("focusout", left)
+  return () => {
+    up = false
+    window.removeEventListener("resize", measure)
+    viewport?.removeEventListener("resize", measure)
+    document.removeEventListener("focusin", measure)
+    document.removeEventListener("focusout", left)
+  }
+}
+
+/** Whether a touch keyboard covers the foot of the screen. */
+export function useSoftKeyboard() {
+  return useSyncExternalStore(
+    subscribe,
+    () => up,
+    () => false,
+  )
+}

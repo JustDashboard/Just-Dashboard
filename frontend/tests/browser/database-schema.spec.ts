@@ -1,4 +1,5 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
+import { expectPane } from "./phone-frame"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { choosePageView, openPageViews } from "./page-views"
@@ -715,7 +716,7 @@ test("on a phone the tree lies over the schema, and has a way off it with nothin
   await expect(page.getByRole("menuitem", { name: "Drop schema…" })).toBeVisible()
   await page.keyboard.press("Escape")
 
-  // The bar at the foot is the way off the tree: to the schema with nothing
+  // The bar is the way off the tree: to the schema with nothing
   // chosen, and back to the tree again.
   await expect(paneBar(page).getByRole("button")).toHaveText(["Objects", "Schema"])
   await showPane(page, "Schema")
@@ -2486,7 +2487,7 @@ for (const [label, viewport] of [
       "statistics",
     ]) {
       await page.goto(`${TABLE}&view=${view}`)
-      // The table's own reading: a phone's bar at the foot has a selected stop too.
+      // The table's own reading: a phone's bar of panes has a selected stop too.
       const workbench = page.locator("[data-slot=workbench-columns]")
       const reading =
         viewport.width === 390
@@ -2644,17 +2645,14 @@ test("on a phone the diagram and its inspector are two panes of one frame", asyn
   await expect(tableNode(page, "public.orders")).toBeVisible()
   const inspector = page.getByRole("complementary", { name: "Diagram inspector" })
   await expect(paneBar(page).getByRole("button")).toHaveText(["Diagram", "Tables"])
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
 
   // The inspector is the whole pane, not the lower part of the canvas.
   await showPane(page, "Tables")
   await expect(inspector).toBeVisible()
   await expect(page.locator(".react-flow")).toBeHidden()
   // It had 42% of what the canvas had; it has the pane now.
-  const panel = (await inspector.boundingBox())!
-  expect(panel.height).toBeGreaterThan(500)
-  expect(Math.round(panel.y + panel.height)).toBe(Math.round(foot.y))
+  await expectPane(paneBar(page), inspector)
+  expect((await inspector.boundingBox())!.height).toBeGreaterThan(500)
   await showPane(page, "Diagram")
   await expect(inspector).toBeHidden()
   await expect(tableNode(page, "public.orders")).toBeVisible()
