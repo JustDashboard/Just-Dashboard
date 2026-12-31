@@ -66,7 +66,7 @@ export function FlowHeader({
             </p>
           )}
           {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <h1 className="min-w-0 text-2xl font-semibold text-balance wrap-anywhere">{question}</h1>
+          <h1 className="min-w-0 text-page font-bold text-balance wrap-anywhere">{question}</h1>
         </div>
         {actions && (
           <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
@@ -256,6 +256,8 @@ export function StickyFlowFooter({ className, ...props }: React.ComponentPropsWi
         // The glass keeps its light where the bar is even when a caller takes the bar out of its
         // pinned place: containment stands in for the position the light is placed by.
         "max-xl:not-data-inline:sticky max-xl:not-data-inline:bottom-[calc(var(--flow-edge)+0.5rem)] max-xl:not-data-inline:z-sticky max-xl:not-data-inline:m-2 max-xl:not-data-inline:contain-layout",
+        // Its corners follow the panel's: the same curve, less the space between them.
+        "max-xl:not-data-inline:rounded-[calc(var(--radius-group)-0.5rem)]",
         // Even above and below what it holds, and no taller than that: it covers the choices.
         "max-xl:not-data-inline:[--foot-y:0.625rem]",
         className,

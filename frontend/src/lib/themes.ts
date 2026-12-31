@@ -53,6 +53,8 @@ export function themeBootstrapScript(): string {
   return (
     `(function(){var d=document.documentElement;` +
     `d.classList.add("dark");d.style.colorScheme="dark";` +
+    // Before the storage reads: San Francisco spaces its own letters (`--track-*`).
+    `if(/^(Mac|iP)/.test(navigator.platform))d.setAttribute("data-face","system");` +
     `try{${restore(MOTION_STORAGE_KEY, MOTION_PAUSED, "data-motion")}` +
     `${restore(GLASS_STORAGE_KEY, GLASS_SOLID, "data-glass")}` +
     `localStorage.removeItem(${JSON.stringify(THEME_STORAGE_KEY)})}catch(e){}})()`
