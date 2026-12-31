@@ -219,7 +219,11 @@ function Statement({ address }: { address: string | null }) {
           className="animate-rise"
           logo={<StatementTile text={text} />}
           title={
-            <StatementLine text={text} className="text-name font-medium max-sm:line-clamp-3" />
+            <StatementLine
+              plain
+              text={text}
+              className="text-name font-medium max-sm:line-clamp-3"
+            />
           }
           // What is wrong with its reads is one of its facts, so the line is
           // two rows for every statement; only a statement the list has let
