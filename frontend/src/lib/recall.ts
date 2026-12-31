@@ -157,7 +157,12 @@ export function nameOf(
 }
 
 /** Keeps what an async function made of its answers, for the page that asks the same again. */
-export function rememberMade(asked: Asked, made: unknown, size: number, mark: number) {
+export function rememberMade(
+  asked: Asked,
+  made: unknown,
+  { size, at = Date.now() }: { size: number; at?: number },
+  mark: number,
+) {
   if (made !== undefined && asked.reads.every(mayKeep))
-    answers.keep(asked.name, { made, size, reads: asked.reads }, mark)
+    answers.keep(asked.name, { made, size, at, reads: asked.reads }, mark)
 }

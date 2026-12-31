@@ -119,6 +119,19 @@ test("a read from before a change is neither joined nor kept", async () => {
   expect(answers.recall("/deploy/")).toBeUndefined()
 })
 
+test("an answer that was there before it was asked for is dated by when it was given", async () => {
+  const at = Date.now() - 1000
+  answers.keep("/deploy/", { text: "[1]", size: 3, at }, answers.mark())
+  const { signal } = new AbortController()
+  const reader = readerSignal(signal, { size: 0 })
+  expect(await get("/deploy/", undefined, signal)).toEqual([1])
+  expect(reader.at).toBe(at)
+  expect(sent).toHaveLength(0)
+  // The next round asks, and is as young as its answer.
+  newRound(reader)
+  expect(reader.at).toBeUndefined()
+})
+
 test("a refusal is not remembered, and takes what was remembered with it", async () => {
   const text = "[]"
   answers.keep("/deploy/", { text, size: 2 }, answers.mark())
@@ -160,7 +173,7 @@ test("a read sent before the code ran is joined, and kept with the moment it was
   answer({ answer: { text: "[1]" }, at: 5 })
   expect((await reader).text).toBe("[1]")
   expect(asked).toEqual([])
-  expect(kept).toEqual([["/deploy/", { text: "[1]", size: 3, at: 5 }, 0]])
+  expect(kept).toEqual([["/deploy/", { text: "[1]", size: 3, at: 5, early: true }, 0]])
 })
 
 test("one that failed is asked again for whoever waits, and for nobody else", async () => {

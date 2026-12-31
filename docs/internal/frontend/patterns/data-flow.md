@@ -37,7 +37,7 @@ now kept under the hooks, by address (`lib/answers.ts`), and no page has to ask 
 | A list that comes over a socket | `hooks/use-socket.ts` (`SNAPSHOTS`) | a stream that opens by sending the whole of what it watches (the containers') has its last whole frame drawn while it opens. Never a stream of samples: a chart would take an old one for new |
 | An answer that did not change | `lib/shared-reads.ts` (`sameAsBefore`), `lib/api.ts` | a poll whose answer says letter for letter what it said a round ago hands out the same object, and draws nothing unless the component reads `lastSuccess`. An answer the server names (`ETag`) is asked for again by that name, and a 304 is that answer |
 | Asking ahead | `lib/read-ahead.ts` | what a page asks for first (`lib/read-ahead-pages.ts`, only what it asks with `usePoll`) is asked when the hand rests on its link or presses it: at most 24 reads in ten seconds, and none when the account's rate limit is nearly used up |
-| Asking with the document | `lib/early-reads.ts` | a page that is loaded has the same reads sent by a script in `<head>`, beside the session's, instead of after it |
+| Asking with the document | `lib/early-reads.ts` | a page that is loaded has the same reads sent by a script in `<head>`, beside the session's, instead of after it. For ten seconds they are the page's first answers, however long its code took to start |
 | Saying so | `lib/remembered.ts`, `components/shell/remembered-notice.tsx` | a page that has stood for three seconds on something over a minute old says "Waiting for the server" and how old it is |
 
 **What is never drawn from memory.** The rule for all of it is that a remembered answer may be old by

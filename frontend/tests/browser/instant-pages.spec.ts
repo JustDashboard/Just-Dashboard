@@ -285,7 +285,7 @@ test("a page's data is on its way before its link has been pressed", async ({ pa
 })
 
 test("a page that is loaded asks for its data together with the session", async ({ page }) => {
-  await mockList(page)
+  const { list } = await mockList(page)
   let answer = () => {}
   const held = new Promise<void>((done) => (answer = done))
   await page.route("**/api/v1/auth/session", async (route) => {
@@ -296,8 +296,11 @@ test("a page that is loaded asks for its data together with the session", async 
   await page.goto("/docker/volumes")
   // Nobody is known to be signed in yet, and the list is on its way.
   await asked
+  // However late the page itself is, what was asked for it is its first answer.
+  await page.waitForTimeout(FRESH_MS + 500)
   answer()
   await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  expect(list.asked).toBe(1)
 })
 
 /** Whether a page is the one a line of the list is about. */

@@ -28,6 +28,8 @@ export type Reader = {
   since?: number
   /** Characters of JSON its requests have brought, for what is kept of them. */
   size: number
+  /** When the oldest answer of this round was given, if it was there before it was asked for. */
+  at?: number
   /** What each address said in this round of the poll and in the one before (`sameAsBefore`). */
   said?: Said
   before?: Said
@@ -38,6 +40,7 @@ type Said = Map<string, { text: string; value: unknown }>
 /** The next round of a poll begins: its answers are weighed against the last round's. */
 export function newRound(reader: Reader) {
   reader.size = 0
+  reader.at = undefined
   reader.before = reader.said
   reader.said = new Map()
 }
@@ -102,7 +105,11 @@ export function createFlights<A extends { text: string; tag?: string }, Q>(
     flight.answer.then(({ text, tag, at }: A & { at?: number }) => {
       land()
       if (text && mayKeep(address))
-        kept.keep(address, { text, tag, size: text.length, ...(at && { at }) }, flight.mark)
+        kept.keep(
+          address,
+          { text, tag, size: text.length, ...(at && { at, early: true }) },
+          flight.mark,
+        )
     }, land)
     return flight
   }

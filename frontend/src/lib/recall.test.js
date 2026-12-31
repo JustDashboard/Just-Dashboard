@@ -68,7 +68,7 @@ test("an async read is stopped at its first await and drawn from what it made be
   expect(recall(read, ["x"])).toEqual({})
   const name = nameOf(read, ["x"])
   expect(name.reads).toEqual(["/rows"])
-  rememberMade(name, 2, 10, answers.mark())
+  rememberMade(name, 2, { size: 10 }, answers.mark())
   expect(recall(read, ["x"]).data).toBe(2)
   // Another identity is another question.
   expect(recall(read, ["y"])).toEqual({})

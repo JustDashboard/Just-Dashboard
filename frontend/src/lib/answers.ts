@@ -32,6 +32,12 @@
 /** An answer this young is current: a page that has just opened need not ask for it again. */
 export const FRESH_MS = 2000
 
+/**
+ * So is one this young that the document itself asked for (`lib/early-reads.ts`): it was asked for
+ * the page that is opening and nobody has seen it, however long the page's code took to start.
+ */
+export const EARLY_MS = 10_000
+
 /** How long an answer is kept for whoever opens the page again. */
 export const KEEP_MS = 30 * 60_000
 
@@ -46,6 +52,8 @@ export type Kept = {
   text?: string
   /** What the server calls that text (`ETag`), to be asked only whether it still says so. */
   tag?: string
+  /** Asked for by the document, before the page that wants it was there. */
+  early?: boolean
   /** What a reader made of its answers, where only running it again could make it (`recall`). */
   made?: unknown
 }
@@ -219,7 +227,8 @@ export function createAnswers({
     /** The last answer to this very address if it is young enough to stand for a new one. */
     fresh(address: string): Kept | undefined {
       const entry = kept.get(nameOfAddress(address, now()))
-      return entry?.reads[0] === address && now() - entry.at < FRESH_MS ? entry : undefined
+      if (entry?.reads[0] !== address) return undefined
+      return now() - entry.at < (entry.early ? EARLY_MS : FRESH_MS) ? entry : undefined
     },
 
     /** The last answer to this very address, if the server gave it a name to be asked by. */

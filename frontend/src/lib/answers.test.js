@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { FRESH_MS, KEEP_MS, changesSomething, createAnswers, mayKeep } from "./answers"
+import { EARLY_MS, FRESH_MS, KEEP_MS, changesSomething, createAnswers, mayKeep } from "./answers"
 
 function store(options = {}) {
   const clock = { now: 1_000_000 }
@@ -28,6 +28,19 @@ test("only an answer that has just landed stands for a new one", () => {
   clock.now += 1
   expect(answers.fresh("/deploy/")).toBeUndefined()
   expect(answers.recall("/deploy/")).toBeDefined()
+})
+
+test("what the document asked for waits longer for its page, and only until it is asked again", () => {
+  const { answers, clock, keep } = store()
+  answers.keep("/deploy/", { text: "[1]", size: 3, early: true }, answers.mark())
+  clock.now += EARLY_MS - 1
+  expect(answers.fresh("/deploy/")?.text).toBe("[1]")
+  clock.now += 1
+  expect(answers.fresh("/deploy/")).toBeUndefined()
+  answers.keep("/deploy/", { text: "[1]", size: 3, early: true }, answers.mark())
+  keep("/deploy/")
+  clock.now += FRESH_MS
+  expect(answers.fresh("/deploy/")).toBeUndefined()
 })
 
 test("a change drops every answer it can have reached", () => {

@@ -181,9 +181,9 @@ export function usePoll<T>(
           // The next round is the cadence's own and is owed a new answer.
           reader.since ??= nextStep()
           if (making === undefined) making = nameOf(fetcherRef.current, identity.current) ?? null
-          if (making) rememberMade(making, next, reader.size, mark)
+          if (making) rememberMade(making, next, reader, mark)
           setResult((last) => {
-            const lastSuccess = Date.now()
+            const lastSuccess = reader.at ?? Date.now()
             // The same answer again is nothing to draw, unless somebody draws when it came.
             if (last?.resource === resource && last.data === next && !last.error && !dated.current)
               return Object.assign(last, { lastSuccess })

@@ -269,6 +269,7 @@ async function pollRead<T>(
   // read as its link was pressed reaches it (`lib/read-ahead.ts`).
   const landed = reader.since === undefined ? answers.fresh(address) : undefined
   if (landed?.text !== undefined) {
+    reader.at = Math.min(reader.at ?? landed.at, landed.at)
     return readBy<T>(reader, address, { text: landed.text })
   }
   try {

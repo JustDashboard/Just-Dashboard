@@ -230,7 +230,7 @@ class SharedPoll {
       if (controller.signal.aborted) return
       // The next round is the cadence's own and is owed a new answer.
       asking.since ??= nextStep()
-      this.set({ data, lastSuccess: this.clock.now(), answered: true })
+      this.set({ data, lastSuccess: asking.at ?? this.clock.now(), answered: true })
     } catch (err) {
       if (controller.signal.aborted) return
       if (err instanceof DOMException && err.name === "AbortError") return
