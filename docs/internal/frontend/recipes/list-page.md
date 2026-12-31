@@ -4,8 +4,8 @@ A list of things you open, with its search, filters and one command. Reference: 
 `/deploy`, and `/docker/containers`.
 
 **Reference:** `components/deploy/projects-page.tsx` (cards) and
-`app/(dashboard)/docker/containers/page.tsx` (a table of readings whose rows open a page, with no
-frame: the list is the page, its heading held to the sheet's top). The shot
+`app/(dashboard)/docker/containers/page.tsx` (a table of readings whose rows open a page, in no
+group: the list is the page, its heading held to the top of the scroll). The shot
 is [`docs/readme/deployments.png`](../../../readme/deployments.png). Its siblings are the database
 fleet, the proxy's Sites and Streams, Ports, Docker's stacks, images, volumes and networks,
 Services, PM2, Packages, System users and the Network devices.
@@ -21,8 +21,8 @@ where rows are read down their columns ([`../components/table.md`](../components
 
 ## Cards or a table
 
-Things you open are cards (D5): one bordered row a thing, its mark, its name over a mono line, its
-state in aligned columns, a `⋯`, and no arrow (*No arrow on a card*). A table is for rows read down
+Things you open are cards (D5): one row a thing on a fill of its own, its mark, its name over a second
+line, its state in aligned columns, a `⋯`, and no arrow (*No arrow on a card*). A table is for rows read down
 their columns (D7): a container's processor beside the next one's. If the reader compares a
 column, it is a table whose name cell is the link (`RowLink`); if they find one and open it, it is
 a `ChoiceList`. Sorting a card list is a `Select` in its toolbar, not column heads (T4 was not
@@ -40,8 +40,8 @@ adopted).
    own small actions close it; the chips with their counts take the line under it. One order, and
    one layout on a phone (the search, then the sort and actions, then the chips as a strip).
 5. **The list**: cards in a `ChoiceList`, a `GroupRule` over each group where it is grouped, or a
-   table: framed where it is one block among others, and with no frame where the list is the page,
-   its heading held to the sheet's top as the page scrolls (D7, `/docker/containers`). Its count is
+   table: in a group where it is one block among others, and in none where the list is the page,
+   its heading held to the top as the page scrolls (D7, `/docker/containers`). Its count is
    in the section's head or on the All chip, or, where the identity line already counts them,
    only "3 of 14 shown" while a filter narrows it.
 6. **Related lists** as titled sections under it, each a title with space below it.
@@ -108,8 +108,8 @@ export default function ThingsPage() {
 
 ## The phone
 
-The identity line is one row and one line of facts, its command an icon. The search is a line of
-its own, 44px tall, and the chips scroll sideways under it. Cards keep their name, their one line
+The page's name is the title. The identity line is one row and one line of facts, its command an icon.
+The search is a line of its own, 44px tall, and the chips scroll sideways under it. Cards keep their name, their one line
 and their state; columns that do not fit are dropped, not wrapped into a taller card. A table keeps
 the columns that say what a row is and how it is (`secondary` drops the rest). Rows and cards are
 at least 44px to press, and a row's verbs are its `⋯`.
