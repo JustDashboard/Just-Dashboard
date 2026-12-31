@@ -60,7 +60,7 @@
       "ManagerBody": 866
     },
     "src/components/files/image-editor.tsx": {
-      "ImageEditor": 719
+      "ImageEditor": 702
     },
     "src/components/git/branches-panel.tsx": {
       "BranchesPanel": 526
@@ -93,7 +93,7 @@
       "SitesPage": 1101
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 732
+      "RemoteSession": 715
     },
     "src/components/xterm-pane.tsx": {
       "XtermPane": 1390,
