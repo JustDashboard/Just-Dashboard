@@ -328,8 +328,9 @@ func (h *holder) finish() {
 		h.dropLocked(c)
 	}
 	h.mu.Unlock()
-	h.pty.Close()
-	// Let the exit reach the dashboard before the process goes.
+	// Let the exit reach the dashboard before the process goes, and the hello
+	// before the terminal it carries is closed: a shell that ended at once can
+	// get here first.
 	flushed := make(chan struct{})
 	go func() {
 		h.writers.Wait()
@@ -339,4 +340,5 @@ func (h *holder) finish() {
 	case <-flushed:
 	case <-time.After(2 * time.Second):
 	}
+	h.pty.Close()
 }

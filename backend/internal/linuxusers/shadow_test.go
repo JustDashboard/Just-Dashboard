@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEveryShapeOfThePasswordFieldReadsAsWhatIsBehindIt(t *testing.T) {
@@ -348,5 +350,22 @@ func TestAHostWithoutFaillockSaysSoRatherThanZero(t *testing.T) {
 	fake.answer = nil
 	if got := s.FailedAttempts(context.Background(), "ion"); !got.Available || got.Count != 0 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestClosedAccountsAreTheOnesPAMTurnsAway(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shadow")
+	body := "open:$6$x:20000:0:99999:7:::\nlocked:!$6$x:20000:0:99999:7:::\n" +
+		"disabled:$6$x:20000:0:99999:7::1:\nlater:$6$x:20000:0:99999:7::20002:\n" +
+		"stale:$6$x:19000:0:90:7:14::\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(20001*86400, 0)
+	if got := ClosedAccounts(path, now); !maps.Equal(got, map[string]bool{"disabled": true, "stale": true}) {
+		t.Fatalf("closed = %v", got)
+	}
+	if got := ClosedAccounts(path+".absent", now); len(got) != 0 {
+		t.Fatalf("an unreadable file closed %v", got)
 	}
 }

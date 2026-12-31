@@ -221,6 +221,7 @@ func (s *Server) handleTerminalList(w http.ResponseWriter, r *http.Request) erro
 		"persistent":       s.modules.term.Holding(),
 		"persistenceError": persistenceError,
 		"login":            login,
+		"refused":          s.terminalRefusal(r),
 		// The folders come with the listing rather than from a second
 		// request, because the rail cannot be drawn without both and two
 		// polls would render a session in a folder that has not arrived yet
@@ -730,6 +731,20 @@ func requireChosenAccount(p *httpx.Principal) error {
 		return httpx.Err(http.StatusForbidden, "session_required", "opening a shell as another account needs a browser session")
 	}
 	return nil
+}
+
+// terminalRefusal is why the last window opened here ended at once, for the page
+// to say. What a chosen account's login wrote is told to those who may choose one.
+func (s *Server) terminalRefusal(r *http.Request) *term.Refusal {
+	refusal := s.modules.term.Refused()
+	if refusal == nil {
+		return nil
+	}
+	account, err := s.modules.term.Account()
+	if (err != nil || refusal.User != account.Name) && requireChosenAccount(httpx.MustPrincipal(r)) != nil {
+		return nil
+	}
+	return refusal
 }
 
 // Windows inherit their workspace's account, including on a later attach.

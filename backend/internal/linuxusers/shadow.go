@@ -118,6 +118,21 @@ func (e shadowEntry) passwordDead(today int) bool {
 		e.LastChange+e.Max+e.Inactive < today
 }
 
+// ClosedAccounts is who PAM turns away at now, su from root included: the
+// expired, which is also how the Users page disables an account, and those
+// whose password is past its grace. A file this process cannot read names nobody.
+func ClosedAccounts(path string, now time.Time) map[string]bool {
+	entries, _ := parseShadow(path)
+	today := int(now.Unix() / 86400)
+	closed := map[string]bool{}
+	for name, entry := range entries {
+		if entry.expired(today) || entry.passwordDead(today) {
+			closed[name] = true
+		}
+	}
+	return closed
+}
+
 func (e shadowEntry) aging() PasswordAging {
 	a := PasswordAging{MustChange: e.LastChange == 0}
 	if e.LastChange > 0 {

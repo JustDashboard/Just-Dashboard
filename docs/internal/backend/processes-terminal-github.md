@@ -328,6 +328,22 @@ and still reads the profile. The other half is `hostexec.CommandOnHostInDir`. Wi
 the shell su runs is the account's own POSIX login shell, so the profile read is the one ssh reads, and
 its bootstrap execs the window's shell (`JD_TERMINAL_SHELL` or the account's) for the interactive half.
 
+**A login that is refused is reported, never dropped** (`refusal.go`). Creating a window succeeds once the
+holder has started su, and it is su that then turns the login away: an expired account, a shell that is
+not installed, a profile that exits. The window was gone by the next listing with nothing said, so **Open
+session** looked dead. A window whose shell ends within `refusedWithin` with nothing typed into it is
+kept as `Manager.Refused`, with the last lines it wrote, and `GET /terminal/` carries it as `refused`
+until another window opens; closing a window or typing `exit` never counts. The page shows it above the
+workbench. For a chosen account it is told only to those `requireChosenAccount` admits. Waiting in
+`Create` instead would not do: su holds a refusal back for a second, or for login.defs' `FAIL_DELAY`.
+
+The defaults also avoid a login that cannot open. With `JD_TERMINAL_USER` empty, the lowest regular
+account passes over one PAM turns away (`linuxusers.ClosedAccounts`: expired, which is what **Disable** on
+the Users page makes it, or a password past its grace) for the next regular one. When every regular
+account is closed the lowest is kept and refused; it never falls through to root. A shell that is not on
+the host, in `JD_TERMINAL_SHELL` or `/etc/passwd`, gives way at boot to the account's own, then
+`/bin/bash`, then `/bin/sh` (`useInstalledShell`).
+
 **A requested directory is validated on the host, never with `os.Stat`.** The dashboard process sees the
 container's filesystem, in which only `/home`, `/opt`, `/srv`, `/root`, `/etc` and a few others are the
 host's, while the shell starts in the host's mount namespace. A local stat was wrong in both directions:

@@ -42,6 +42,8 @@ type Manager struct {
 	holders    string
 	launch     func(ctx context.Context, id, socket string) error
 	holdingErr error
+	// refused is the last window whose shell ended unused; see refusal.go.
+	refused *Refusal
 	// options orders each tmux session's option writes; see optionWrites.
 	optionsMu sync.Mutex
 	options   map[string]*optionWrites
@@ -79,6 +81,9 @@ func NewManager(enabled bool, shell, username string) *Manager {
 		clipboard: newClipboardStore(ClipboardRoot),
 	}
 	m.account, m.accountErr = resolveAccount(username)
+	if enabled {
+		m.useInstalledShell()
+	}
 	// The host's tmux, not this image's. Sessions are created out there now,
 	// so asking the image whether tmux exists would answer a question about
 	// the wrong machine — and offer persistence backed by a tmux server that
@@ -346,11 +351,12 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		}
 	}
 	m.sessions[id] = sess
+	m.refused = nil
 	m.mu.Unlock()
 	if sess.holder != nil {
 		// The position is only known now, and the holder has the rest.
 		m.remember(sess)
-		go sess.readHolder(func() { m.remove(id) })
+		go sess.readHolder(func() { m.ended(sess) })
 		return sess, nil
 	}
 	if held != nil {

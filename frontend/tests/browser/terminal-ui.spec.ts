@@ -267,6 +267,41 @@ test("explains unavailable restart protection while keeping existing terminals u
   expect(errors).toEqual([])
 })
 
+test("says why a session closed as soon as it opened", async ({ page }) => {
+  await terminalFixture(page, "dom")
+  const output = "Your account has expired; please contact your system administrator."
+  let opened = 0
+  await page.route("**/api/v1/terminal/", (route) => {
+    if (route.request().method() === "POST") {
+      opened++
+      return route.fulfill({ status: 201, json: { id: "session-x", windowId: "session-x" } })
+    }
+    return route.fulfill({
+      json: {
+        enabled: true,
+        persistent: true,
+        login: { user: "operator", home: "/home/operator", shell: "/bin/bash" },
+        refused: opened
+          ? { user: "operator", shell: "/bin/bash", output, at: "2026-09-01T00:00:00Z" }
+          : null,
+        sessions: [],
+      },
+    })
+  })
+  await page.reload()
+  const open = page.getByRole("button", { name: "Open session", exact: true })
+  await expect(open).toBeEnabled()
+  const notice = page
+    .getByRole("alert")
+    .filter({ hasText: "The shell for operator closed as soon as it opened" })
+  await expect(notice).toHaveCount(0)
+  await open.click()
+  await expect(notice).toContainText(output)
+  await expect(notice).toContainText("JD_TERMINAL_USER")
+  await expect(open).toBeEnabled()
+  expect(opened).toBe(1)
+})
+
 async function scrollback(page: Page) {
   await page.getByRole("button", { name: "Terminal actions", exact: true }).click()
   const download = page.waitForEvent("download")

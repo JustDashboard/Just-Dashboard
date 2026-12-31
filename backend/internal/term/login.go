@@ -7,6 +7,9 @@ import (
 	"os/user"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/linuxusers"
 )
 
 // This file answers one question: what does "open a terminal" mean on a
@@ -108,6 +111,9 @@ func accountFrom(name, uid, gid, home, shell string) (Account, error) {
 // see the real /home.
 var passwdFile = "/etc/passwd"
 
+// shadowFile is where the same database keeps when an account expires.
+var shadowFile = "/etc/shadow"
+
 // lowestRegularAccount picks the first human account on the host.
 //
 // "Regular" is the same test `adduser` and the login utilities use: a UID at
@@ -115,6 +121,11 @@ var passwdFile = "/etc/passwd"
 // starts a session. Service accounts are created with /usr/sbin/nologin
 // precisely so that things like this skip them, and honouring that is what
 // keeps the default from landing an operator in `postgres`.
+//
+// An expired account, which is what disabling one on the Users page makes it,
+// is passed over too, since su refuses it as sshd does, but only for another
+// regular one. When every one is closed the lowest is still the answer:
+// falling through to root would turn disabling an account into a root shell.
 func lowestRegularAccount() (Account, bool) {
 	f, err := os.Open(passwdFile)
 	if err != nil {
@@ -122,7 +133,8 @@ func lowestRegularAccount() (Account, bool) {
 	}
 	defer f.Close()
 
-	best := Account{UID: -1}
+	best, shut := Account{UID: -1}, Account{UID: -1}
+	closed := linuxusers.ClosedAccounts(shadowFile, time.Now())
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		fields := strings.Split(scanner.Text(), ":")
@@ -136,7 +148,11 @@ func lowestRegularAccount() (Account, bool) {
 		if !isLoginShell(fields[6]) {
 			continue
 		}
-		if best.UID == -1 || uid < best.UID {
+		pick := &best
+		if closed[fields[0]] {
+			pick = &shut
+		}
+		if pick.UID == -1 || uid < pick.UID {
 			gid, err := strconv.Atoi(fields[3])
 			if err != nil {
 				continue
@@ -145,8 +161,11 @@ func lowestRegularAccount() (Account, bool) {
 			if home == "" {
 				home = "/"
 			}
-			best = Account{Name: fields[0], UID: uid, GID: gid, Home: home, Shell: fields[6]}
+			*pick = Account{Name: fields[0], UID: uid, GID: gid, Home: home, Shell: fields[6]}
 		}
+	}
+	if best.UID == -1 {
+		best = shut
 	}
 	if best.UID == -1 {
 		return Account{}, false

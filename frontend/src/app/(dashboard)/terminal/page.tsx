@@ -10,7 +10,6 @@ import {
   Fullscreen,
   FullscreenClose,
   Layers,
-  ShieldOff,
   SidebarLeftClose,
   SidebarLeftOpen,
   SidebarRightClose,
@@ -79,6 +78,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { SessionRail } from "@/components/terminal/session-rail"
 import { TerminalFrame } from "@/components/terminal/terminal-frame"
+import { TerminalNotices } from "@/components/terminal/terminal-notices"
 import { WindowStrip } from "@/components/terminal/window-strip"
 import { WorkspaceTools, type ToolsTab } from "@/components/terminal/workspace-tools"
 import { SourceBranch } from "@/components/git/glyphs"
@@ -86,7 +86,7 @@ import { MissingOrError, MissingScreen } from "@/components/missing-thing"
 import { moduleOff } from "@/components/missing-thing-model"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
-import { EmptyState, Notice } from "@/components/state"
+import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -910,21 +910,7 @@ export default function TerminalPage() {
     <Page fill="workspace" className="gap-2">
       {/* A workbench draws no page header, so its name is said, not drawn. */}
       <h1 className="sr-only">Terminal</h1>
-      {data.persistenceError && (
-        <div className="px-2 pt-2">
-          <Notice icon={ShieldOff} tone="danger" live="alert" title="New terminals are unavailable">
-            {data.persistenceError}. Existing sessions keep running on the server.
-          </Notice>
-        </div>
-      )}
-      {data.login.error && (
-        <div className="px-2 pt-2">
-          <Notice icon={ShieldOff} tone="danger" title="No account to log in as">
-            {data.login.error} Set <code className="font-mono">JD_TERMINAL_USER</code> to an account
-            that exists.
-          </Notice>
-        </div>
-      )}
+      <TerminalNotices list={data} />
       <TerminalFrame
         ref={rowRef}
         rail={left.value}

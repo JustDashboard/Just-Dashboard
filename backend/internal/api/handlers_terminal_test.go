@@ -236,6 +236,7 @@ type listResponse struct {
 	Enabled          bool             `json:"enabled"`
 	Persistent       bool             `json:"persistent"`
 	PersistenceError string           `json:"persistenceError"`
+	Refused          *term.Refusal    `json:"refused"`
 	Folders          []terminalFolder `json:"folders"`
 	Sessions         []workspace      `json:"sessions"`
 }
@@ -1087,5 +1088,50 @@ func TestChosenTerminalAccountRequiresAdminSession(t *testing.T) {
 	}
 	if err := requireChosenAccount(&httpx.Principal{Role: auth.RoleAdmin, Kind: "session"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Opening answers 201 before su has turned the login away, so the listing that
+// no longer has the session is what has to say why.
+func TestTerminalListingSaysWhyAShellEndedAtOnce(t *testing.T) {
+	refuse := filepath.Join(t.TempDir(), "refuse")
+	if err := os.WriteFile(refuse, []byte("#!/bin/sh\necho 'Your account has expired'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, handler := terminalServerWithShell(t, "", refuse)
+	api := apiCall{t, handler}
+	if refused := api.list().Refused; refused != nil {
+		t.Fatalf("a refusal before anything was opened: %+v", refused)
+	}
+	api.create("", "")
+	deadline := time.Now().Add(10 * time.Second)
+	listing := api.list()
+	for len(listing.Sessions) > 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+		listing = api.list()
+	}
+	account, err := s.modules.term.Account()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listing.Refused == nil || listing.Refused.User != account.Name ||
+		listing.Refused.Output != "Your account has expired" {
+		t.Fatalf("sessions %d, refused = %+v", len(listing.Sessions), listing.Refused)
+	}
+
+	// Another account's login output is for those who could have opened it.
+	s.modules.term.SetRefusedForTest(&term.Refusal{User: "somebody-else", Output: "theirs"})
+	for _, c := range []struct {
+		principal *httpx.Principal
+		told      bool
+	}{
+		{&httpx.Principal{Role: auth.RoleAdmin, Kind: "session"}, true},
+		{&httpx.Principal{Role: auth.RoleAdmin, Token: &auth.APIToken{ID: 1}}, false},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/terminal/", nil)
+		r = r.WithContext(httpx.WithPrincipal(r.Context(), c.principal))
+		if got := s.terminalRefusal(r) != nil; got != c.told {
+			t.Errorf("%+v told = %v, want %v", c.principal, got, c.told)
+		}
 	}
 }

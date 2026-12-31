@@ -18,9 +18,9 @@ func withPasswd(t *testing.T, body string) {
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	original := passwdFile
-	passwdFile = path
-	t.Cleanup(func() { passwdFile = original })
+	original, originalShadow := passwdFile, shadowFile
+	passwdFile, shadowFile = path, filepath.Join(dir, "shadow")
+	t.Cleanup(func() { passwdFile, shadowFile = original, originalShadow })
 }
 
 const fixture = `root:x:0:0:root:/root:/bin/bash
@@ -66,6 +66,26 @@ deploy:x:1005:1005::/home/deploy:/bin/sh
 	}
 	if got.Name != "deploy" {
 		t.Fatalf("account = %q, want deploy (svc is nologin, postgres is a system uid)", got.Name)
+	}
+}
+
+// su refuses an expired account, so a terminal that chose one could never open.
+func TestLowestRegularAccountPassesOverAClosedOne(t *testing.T) {
+	withPasswd(t, fixture)
+	shadow := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(shadowFile, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shadow("ubuntu:!:20000:0:99999:7::1:\ndeploy:!:20000:0:99999:7:::\n")
+	if got, ok := lowestRegularAccount(); !ok || got.Name != "deploy" || got.Shell != "/bin/zsh" {
+		t.Fatalf("account = %+v, want deploy", got)
+	}
+	// Never root for want of an open account: disabling one is not consent to that.
+	shadow("ubuntu:!:20000:0:99999:7::1:\ndeploy:!:20000:0:99999:7::1:\n")
+	if got, ok := lowestRegularAccount(); !ok || got.Name != "ubuntu" {
+		t.Fatalf("account = %+v, want ubuntu", got)
 	}
 }
 
