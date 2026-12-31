@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/docker/docker/api/types/container"
 )
@@ -23,11 +24,7 @@ type HostPortBinding struct {
 // its configuration says a port is spoken for; a binding left for Docker to
 // choose names no port and is left out.
 func (c *Client) HostPortBindings(ctx context.Context) ([]HostPortBinding, error) {
-	cli, err := c.api(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items, err := cli.ContainerList(ctx, container.ListOptions{All: true})
+	items, saidAt, err := c.engineList(ctx, true, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +42,12 @@ func (c *Client) HostPortBindings(ctx context.Context) ([]HostPortBinding, error
 			}
 			continue
 		}
-		insp, err := cli.ContainerInspect(ctx, it.ID)
+		var insp container.InspectResponse
+		if readsToShow(ctx) {
+			insp, err = c.inspectListed(ctx, &Container{ID: it.ID, Name: name, State: it.State, Status: it.Status, saidAt: saidAt}, time.Now())
+		} else {
+			insp, _, err = c.inspectNow(ctx, it.ID)
+		}
 		if err != nil || insp.HostConfig == nil {
 			continue
 		}

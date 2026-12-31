@@ -2126,7 +2126,8 @@ only renderer/executor/validation authority for their feature.
   `idx_deploy_runs_project_requested (project_id, requested_at DESC, id DESC)`, joined back to the
   whole rows it keeps, so `recentRuns[0]` is `lastRun` by construction. Ranking whole rows in a second
   window was the fleet read's most expensive statement and pushed its `-race` p95 against the
-  budget. A fleet read stays ten fixed statements, and eleven while anything is in flight (the step
+  budget. The run that made each live release comes from `idx_deploy_runs_release (release_id, id)`
+  alone: `release_id` is stored after a run's log, in a table that is never pruned. A fleet read stays ten fixed statements, and eleven while anything is in flight (the step
   read below), beside the active-work list's own reads of each run and its project; the counting
   tests measure a fleet at rest. A run that
   has not ended carries `currentStep` — the step it is running, else the one blocking it, else a

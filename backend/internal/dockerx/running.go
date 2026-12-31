@@ -2,8 +2,7 @@ package dockerx
 
 import (
 	"context"
-
-	"github.com/docker/docker/api/types/container"
+	"maps"
 )
 
 // ListRunning is the running containers as the daemon's listing names them:
@@ -12,11 +11,7 @@ import (
 // uptime and limits, which the ports page, asking which container a socket
 // belongs to every fifteen seconds, has no use for.
 func (c *Client) ListRunning(ctx context.Context) ([]Container, error) {
-	cli, err := c.api(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items, err := cli.ContainerList(ctx, container.ListOptions{})
+	items, saidAt, err := c.engineList(ctx, false, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -28,10 +23,11 @@ func (c *Client) ListRunning(ctx context.Context) ([]Container, error) {
 			Image:        it.Image,
 			State:        it.State,
 			Status:       it.Status,
-			Labels:       it.Labels,
+			Labels:       maps.Clone(it.Labels),
 			Ports:        make([]Port, 0, len(it.Ports)),
 			ComposeStack: it.Labels["com.docker.compose.project"],
 			ComposeSvc:   it.Labels["com.docker.compose.service"],
+			saidAt:       saidAt,
 		}
 		if len(cn.Names) > 0 {
 			cn.Name = cn.Names[0]

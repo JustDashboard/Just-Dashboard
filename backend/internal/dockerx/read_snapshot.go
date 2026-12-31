@@ -48,7 +48,8 @@ type readSnapshot struct {
 
 // WithReadSnapshot scopes duplicate discovery reads to one request. It is for
 // read-only inventory handlers, never mutation preconditions. Each new request
-// starts fresh, including changes made directly through Docker.
+// starts fresh, or from what is kept since the Engine last reported a change
+// (inspect_cache.go, and listing_cache.go for a request marked ReadToShow).
 func (c *Client) WithReadSnapshot(ctx context.Context) context.Context {
 	if c == nil {
 		return ctx
@@ -71,25 +72,31 @@ func (c *Client) WithInventorySnapshot(ctx context.Context) context.Context {
 }
 
 type inventoryRead struct {
-	done    chan struct{}
-	cancel  context.CancelFunc
+	done   chan struct{}
+	cancel context.CancelFunc
+	// since is the listing's generation when this began (listingCache).
+	since   uint64
 	readers int
 	list    []Container
 	err     error
 }
 
 // sharedInventory returns one immutable inventory to overlapping readers. A
-// reader leaving cancels the Engine work only if nobody else is waiting. No
-// completed result is retained, even briefly: Docker can change outside us.
+// reader leaving cancels the Engine work only if nobody else is waiting. A
+// reader joins only a read that nothing has overtaken: one that arrives after
+// an event, or after a change made here, starts its own, so the list drawn
+// after a Stop is not the one that was already on its way. What is retained
+// afterwards is the Engine's listing and inspections, by their own rules
+// (listing_cache.go, inspect_cache.go), never this result.
 func (c *Client) sharedInventory(ctx context.Context) ([]Container, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	c.inventoryMu.Lock()
-	read := c.inventory
-	if read == nil {
-		owner, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		read = &inventoryRead{done: make(chan struct{}), cancel: cancel}
+	read, since := c.inventory, c.listing.current()
+	if read == nil || read.since != since {
+		owner, cancel := context.WithTimeout(ReadToShow(context.Background(), true), 30*time.Second)
+		read = &inventoryRead{done: make(chan struct{}), cancel: cancel, since: since}
 		c.inventory = read
 		go func() {
 			defer cancel()
@@ -112,8 +119,10 @@ func (c *Client) sharedInventory(ctx context.Context) ([]Container, error) {
 	case <-ctx.Done():
 		c.inventoryMu.Lock()
 		read.readers--
-		if read.readers == 0 && c.inventory == read {
-			c.inventory = nil
+		if read.readers == 0 {
+			if c.inventory == read {
+				c.inventory = nil
+			}
 			read.cancel()
 		}
 		c.inventoryMu.Unlock()
@@ -126,7 +135,7 @@ func (c *Client) sharedInventory(ctx context.Context) ([]Container, error) {
 // A few inspections at once keep the first frame from waiting on a sequence
 // of socket round trips without opening one connection per container on a busy host.
 func (c *Client) loadInventory(ctx context.Context) ([]Container, error) {
-	list, err := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	list, err := c.listContainerSummaries(ctx, true, nil)
 	if err != nil {
 		return nil, err
 	}

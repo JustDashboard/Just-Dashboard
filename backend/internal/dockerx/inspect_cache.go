@@ -28,10 +28,10 @@ import (
 //     dropped when it connects, since what happened in between was not heard;
 //   - an inspection that was out when an event arrived is not kept, because it
 //     may be from either side of it;
-//   - the listing itself is always asked for, and a kept inspection whose
-//     state, health or start contradicts the listing's own words is dropped
-//     and read again (agrees), so a restart shows even while its event is
-//     still on the way;
+//   - a kept inspection whose state, health or start contradicts the listing's
+//     own words is dropped and read again (agrees). The listing is asked for,
+//     or kept by stricter rules than these (listing_cache.go), so a restart
+//     made here shows even while its event is still on the way;
 //   - nothing is kept longer than inspectionAge, whatever was or was not heard.
 //
 // It serves listings and the reads scoped by WithReadSnapshot. An Inspect
@@ -172,11 +172,19 @@ func (k *inspectCache) keepListed(list []Container) {
 // listing says; one that does not is dropped.
 func (c *Client) keptFor(ct *Container, now time.Time) (keptInspection, bool) {
 	kept, ok := c.inspections.get(ct.ID, now)
-	if ok && !agrees(ct, kept.response, now) {
+	if ok && !agrees(ct, kept.response, ct.said(now)) {
 		c.inspections.forget(ct.ID)
 		return keptInspection{}, false
 	}
 	return kept, ok
+}
+
+// said is the moment a listed container's status speaks of.
+func (ct *Container) said(now time.Time) time.Time {
+	if ct.saidAt.IsZero() {
+		return now
+	}
+	return ct.saidAt
 }
 
 // inspectListed is a listed container's inspection: the kept one, else the

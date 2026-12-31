@@ -145,7 +145,7 @@ func (c *Client) oomKilled(ctx context.Context, ct *Container, now time.Time) bo
 	// and the kept verdict is another run's.
 	later := false
 	if ok {
-		if atMost, known := exitedAtMost(ct.Status); known && now.Sub(cached.finished) > atMost {
+		if atMost, known := exitedAtMost(ct.Status); known && ct.said(now).Sub(cached.finished) > atMost {
 			later = true
 		}
 		if !later && now.Sub(cached.asked) < askAgainAfter(ct.ID) {

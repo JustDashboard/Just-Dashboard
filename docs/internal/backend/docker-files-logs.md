@@ -46,17 +46,40 @@ and drops the snapshot.
 The full container and stack lists and the backup resource report use `WithInventorySnapshot`.
 Overlapping reads of all containers, including a feed cycle, share one running Engine list with at
 most four concurrent inspections. The last reader leaving cancels that work, which also has a
-30-second deadline. The shared read keeps no completed result for a later request. Ownership and
-redaction apply to copies. Direct reads and mutation checks stay independent. Read-only database
-discovery can separately use `WithReadSnapshot` within one request.
+30-second deadline. A reader joins it only while nothing has overtaken it: one that arrives after an
+event, or after a change made here, starts its own. Ownership and redaction apply to copies. Mutation
+checks stay independent. Read-only database discovery can separately use `WithReadSnapshot` within
+one request.
+
+**The container listing is kept until the Engine reports a change** (`listing_cache.go`).
+`GET /containers/json` is the dearest question the dashboard asks: with the containerd image store the
+daemon reads every container's image manifests again for each listing, about half a processor-second
+for twenty-six containers, and every page here lists on a timer while the feed lists every two seconds.
+One unfiltered listing is kept while the event stream is connected, for fifteen seconds at most, and
+dropped by any event that could change a line of it (`changesListing`: a container's own events but
+not `exec_*`, `top` and the like; an image's, since a listing names the tag that is on it now; a
+network's) and by any change this client makes, once the Engine has answered it. That second rule is
+the client's HTTP transport (`engine_transport.go`), so a new mutation is covered without being told to,
+and `FollowCompose` and `RunComposeRelease` drop it when the compose process ends. A listing that was out
+when either came answers its own readers and is not kept. Running-only and labelled listings are picked
+from it as the Engine's filters would, and an age still said in seconds (`Up 5 seconds`) is counted on.
+**Only reads marked `ReadToShow` use it.** `MarkGETs` marks every GET of the feature routes and takes
+the mark off every other request, and the feed and the server map mark their own; a deployment's checks, a mutation's
+preconditions and anything else unmarked ask the Engine. A background loop that only shows or records
+what it lists may mark its own context. Never mark a read a change is decided on.
+
+The same transport gives a plain read (a container, network or volume list or inspection, `info`,
+`version`) one minute to be answered (`plainRead`), after which the page is told `504 timeout`. A daemon
+that takes a question and says nothing used to hold each open page's request for as long as the page was
+open. What streams, or walks a disk to answer, is not bounded there.
 
 **Inspections are kept until the Engine reports a change** (`inspect_cache.go`). A listing inspects
 every running container, for its uptime, limits and health, so forty containers were forty-one calls
 for each open page at each poll. The event log follows the daemon's stream anyway, and an inspection
 is now kept until an event names its container (a network's join or leave included, a health check's
-own `exec_*` events not). The listing itself is always asked for, and a kept inspection whose state,
-name, health or start contradicts the listing's own `Up 5 minutes (healthy)` is read again, so a
-restart shows even while its event is on the way. Nothing is kept while the stream is not connected,
+own `exec_*` events not). A kept inspection whose state, name, health or start contradicts the
+listing's own `Up 5 minutes (healthy)` is read again, so a restart made here shows even while its
+event is on the way. Nothing is kept while the stream is not connected,
 for the first second after it connects, past one minute, or when an event or a limits or
 restart-policy change made here came while the inspection was out. It serves every listing and the
 reads inside `WithReadSnapshot`; an `Inspect` outside one (a container's page, a check before a

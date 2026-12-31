@@ -110,6 +110,10 @@ type Client struct {
 	// about it (inspect_cache.go).
 	inspections inspectCache
 
+	// The whole container listing, until the Engine reports an event that
+	// could change it (listing_cache.go).
+	listing listingCache
+
 	// The containers being replaced now, by id (Recreate).
 	replacing sync.Map
 }
@@ -274,15 +278,12 @@ func (c *Client) WarmCaches() {
 // the dashboard. The connection error is retained and surfaced per request.
 func New(host string) *Client {
 	c := &Client{host: host, negotiates: true, settleWithin: settleAPIVersionWithin}
-	cli, err := client.NewClientWithOpts(
-		client.WithHost(host),
-		client.WithAPIVersionNegotiation(),
-	)
+	cli, err := newEngineClient(host, c.listing.changed, client.WithAPIVersionNegotiation())
 	if err != nil {
 		c.err = err
 		return c
 	}
-	fixed, err := client.NewClientWithOpts(client.WithHost(host), client.WithVersion(api.DefaultVersion))
+	fixed, err := newEngineClient(host, c.listing.changed, client.WithVersion(api.DefaultVersion))
 	if err != nil {
 		_ = cli.Close()
 		c.err = err
