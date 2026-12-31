@@ -612,9 +612,9 @@ function SharedReaders({
         aria-label={`${count}, details for ${variable.name}`}
         className={cn(
           "numeric hit-area shrink-0 rounded-sm text-hint whitespace-nowrap text-muted-foreground underline decoration-dotted underline-offset-2 focus-ring hover:text-foreground hover:decoration-solid",
-          // Under the mark the count is a caption, at the size that holds all of
-          // it in the mark's own column.
-          mark ? "flex w-14 flex-col items-center gap-0.5 text-micro" : "w-16 text-right",
+          // Under the mark the count is a caption, in a column that holds all of
+          // it to two figures.
+          mark ? "flex w-17 flex-col items-center gap-0.5 text-micro" : "w-16 text-right",
         )}
       >
         {mark}

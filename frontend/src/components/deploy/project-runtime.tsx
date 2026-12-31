@@ -954,14 +954,22 @@ function ServiceCard({
       )}
     </span>
   ) : (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span
+      className={cn(
+        "flex min-w-0 gap-x-1.5",
+        wide ? "items-center" : "flex-col items-start gap-y-0.5",
+      )}
+    >
       {service.stack && (
         <>
-          <Layers className="size-3 shrink-0" />
-          <span className="truncate">
-            {service.stack}/{service.service}
+          <span
+            title={`${service.stack}/${service.service}`}
+            className={cn("flex min-w-0 items-center gap-1", wide && "shrink-0")}
+          >
+            <Layers aria-hidden className="size-3 shrink-0" />
+            {service.service}
           </span>
-          <span aria-hidden>·</span>
+          {wide && <span aria-hidden>·</span>}
         </>
       )}
       <span className="shrink-0 font-id">{service.containerId.slice(0, 12)}</span>
@@ -1294,10 +1302,20 @@ function MountCard({
               <span className="font-id">{keeper}</span>
             </>
           )}
-          {mount.readOnly && " · read-only"}
+          {mount.readOnly && (
+            <>
+              {" · "}
+              <span className="whitespace-nowrap">read-only</span>
+            </>
+          )}
           {" · "}
           <Tag>{OWNERSHIP_WORD[mount.ownership]}</Tag>
-          {!wide && stored && <span className="numeric">{` · ${stored}`}</span>}
+          {!wide && stored && (
+            <>
+              {" · "}
+              <span className="numeric whitespace-nowrap">{stored}</span>
+            </>
+          )}
           {/* Last and on a line of its own: the mount point and the owner are
               what tell two cards apart, and a sentence that starts at the end
               of their line breaks after its first word. */}
