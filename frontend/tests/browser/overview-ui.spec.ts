@@ -1021,7 +1021,8 @@ test("a new terminal opens in the account's home, and is a link the whole way ac
   const card = page.getByRole("link", { name: /New terminal/ })
   await expect(card).toHaveAttribute("href", "/terminal?cwd=%2Fhome%2Foperator")
   const box = (await card.boundingBox())!
-  await page.mouse.click(box.x + box.width - 4, box.y + box.height - 4)
+  // The far end of the capsule: its corner is no longer part of it.
+  await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2)
   // Only the path: the terminal takes the directory off the address once it has used it.
   await expect(page).toHaveURL(/\/terminal(\?|$)/)
 })

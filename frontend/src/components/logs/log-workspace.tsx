@@ -848,7 +848,8 @@ function LogModes({
           onValueChange={onChange}
           size="sm"
           aria-label="Log mode"
-          className="h-10 shrink @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px] pointer-coarse:text-body"
+          // A capsule as the window's picker beside it: it chooses a view and fills in no field.
+          className="h-10 shrink rounded-full border-transparent bg-fill shadow-rim hover:border-transparent hover:bg-fill-hover @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px] pointer-coarse:text-body"
         >
           {views.map(({ key, label }) => (
             <SelectItem key={key} value={key}>

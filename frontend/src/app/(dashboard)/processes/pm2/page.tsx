@@ -480,7 +480,7 @@ function PM2Applications() {
                 {plural(processes.length, "worker")} · all applications use{" "}
                 {bytes(apps.reduce((s, a) => s + a.memory, 0))}
               </span>
-              <span className="text-faint">·</span>
+              <span className="text-faint max-sm:hidden">·</span>
               <span>read from PM2 every {POLL / 1000}s</span>
             </PanelFooter>
           )}
