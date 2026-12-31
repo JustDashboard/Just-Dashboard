@@ -43,7 +43,10 @@ inside the page. A name inside a sentence is 500, never 600.
 is `.caps`: 12px, 500, in the third ink. Despite the names of the classes, both are written as a
 sentence is, with one capital at the start.
 
-**Tracking.** The body is at −0.006em and heads at −0.015em. `tracking-code` spaces a one-time code.
+**Tracking.** Each size brings its own letter spacing with it (`--track-*`): none at 12px and a little
+closer at every step up, to −0.016em at the page's name. On an Apple device San Francisco spaces its own
+letters, so there every step is nothing. A call site never sets it: there is no `tracking-tight`.
+`tracking-code` spaces a one-time code.
 
 ## Code and names
 
