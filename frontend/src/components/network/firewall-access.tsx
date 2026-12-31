@@ -10,6 +10,7 @@ import type {
   FirewallPreflight,
   FirewallStatus,
 } from "@/lib/types"
+import { GroupSection } from "@/components/network/group-section"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
@@ -70,14 +71,19 @@ export function FirewallAccessPanel({ visible }: { visible: boolean }) {
         lastSuccess={access.lastSuccess}
         reading="preserved access"
       />
-      {checks.length > 0 && (
-        <Panel framed={!phone}>
-          <PanelHeader title="Preserved access" />
-          <PanelBody flush>
+      {checks.length > 0 &&
+        (phone ? (
+          <GroupSection title="Preserved access" bodyClassName="px-5 py-2">
             <AccessTable checks={checks} />
-          </PanelBody>
-        </Panel>
-      )}
+          </GroupSection>
+        ) : (
+          <Panel framed>
+            <PanelHeader title="Preserved access" />
+            <PanelBody flush>
+              <AccessTable checks={checks} />
+            </PanelBody>
+          </Panel>
+        ))}
       {hold}
     </>
   )
@@ -265,37 +271,39 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
         {families.length > 0 && (
           <section aria-label="Policy by family" className="space-y-2">
             <p className="text-body font-medium">Policy by family</p>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Family</TableHead>
-                  <TableHead>Filtered</TableHead>
-                  <TableHead>Inbound</TableHead>
-                  <TableHead>Outbound</TableHead>
-                  <TableHead>Routed</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {families.map((f) => (
-                  <TableRow key={f.family}>
-                    <TableCell className="text-xs">
-                      {f.family === "ipv6" ? "IPv6" : "IPv4"}
-                    </TableCell>
-                    <TableCell className="text-xs whitespace-normal">
-                      {f.filtered ? "yes" : "no"}
-                      {f.reason && (
-                        <span className="mt-1 block text-hint text-muted-foreground">
-                          {f.reason}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs">{f.incoming ?? "—"}</TableCell>
-                    <TableCell className="text-xs">{f.outgoing ?? "—"}</TableCell>
-                    <TableCell className="text-xs">{f.routed ?? "—"}</TableCell>
+            <Panel framed>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Family</TableHead>
+                    <TableHead>Filtered</TableHead>
+                    <TableHead>Inbound</TableHead>
+                    <TableHead>Outbound</TableHead>
+                    <TableHead>Routed</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {families.map((f) => (
+                    <TableRow key={f.family}>
+                      <TableCell className="text-xs">
+                        {f.family === "ipv6" ? "IPv6" : "IPv4"}
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-normal">
+                        {f.filtered ? "yes" : "no"}
+                        {f.reason && (
+                          <span className="mt-1 block text-hint text-muted-foreground">
+                            {f.reason}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs">{f.incoming ?? "—"}</TableCell>
+                      <TableCell className="text-xs">{f.outgoing ?? "—"}</TableCell>
+                      <TableCell className="text-xs">{f.routed ?? "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Panel>
           </section>
         )}
         {interfaces.length > 0 && (
@@ -326,32 +334,34 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
         {zones.length > 0 && (
           <section aria-label="Active zones" className="space-y-2">
             <p className="text-body font-medium">Active zones</p>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Zone</TableHead>
-                  <TableHead>Target</TableHead>
-                  <TableHead>Bound</TableHead>
-                  <TableHead className="text-right">Rules</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {zones.map((z) => (
-                  <TableRow key={z.name}>
-                    <TableCell className="text-xs">
-                      <span className="font-id">{z.name}</span>
-                      {z.default && <Tag className="ml-2">default</Tag>}
-                    </TableCell>
-                    <TableCell className="font-id text-xs">{z.target}</TableCell>
-                    <TableCell className="font-id text-xs whitespace-normal">
-                      {[...z.interfaces, ...z.sources].join(", ") ||
-                        (z.default ? "every unbound interface" : "—")}
-                    </TableCell>
-                    <TableCell className="numeric text-right text-xs">{z.rules.length}</TableCell>
+            <Panel framed>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Zone</TableHead>
+                    <TableHead>Target</TableHead>
+                    <TableHead>Bound</TableHead>
+                    <TableHead className="text-right">Rules</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {zones.map((z) => (
+                    <TableRow key={z.name}>
+                      <TableCell className="text-xs">
+                        <span className="font-id">{z.name}</span>
+                        {z.default && <Tag className="ml-2">default</Tag>}
+                      </TableCell>
+                      <TableCell className="font-id text-xs">{z.target}</TableCell>
+                      <TableCell className="font-id text-xs whitespace-normal">
+                        {[...z.interfaces, ...z.sources].join(", ") ||
+                          (z.default ? "every unbound interface" : "—")}
+                      </TableCell>
+                      <TableCell className="numeric text-right text-xs">{z.rules.length}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Panel>
           </section>
         )}
         {(status.foreign?.length ?? 0) > 0 && (

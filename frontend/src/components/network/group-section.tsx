@@ -1,0 +1,39 @@
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { cn } from "@/lib/utils"
+
+/**
+ * A section of a network page whose body is one group: its head on the page,
+ * then the settings, facts or rows under it on one ground, as System Settings
+ * lays a pane out. `flush` is for a body that is a list or a table, whose rows
+ * bring their own padding; the head's props are `PanelHeader`'s.
+ */
+export function GroupSection({
+  title,
+  count,
+  actions,
+  notice,
+  flush,
+  className,
+  bodyClassName,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"section">, "title"> &
+  Pick<React.ComponentProps<typeof PanelHeader>, "title" | "count" | "actions"> & {
+    /** What the reader needs before the group, between the head and it. */
+    notice?: React.ReactNode
+    flush?: boolean
+    /** On the group's body rather than the section. */
+    bodyClassName?: string
+  }) {
+  return (
+    <section className={cn("flex min-w-0 flex-col gap-3", className)} {...props}>
+      <PanelHeader plain title={title} count={count} actions={actions} className="pb-0" />
+      {notice}
+      <Panel framed>
+        <PanelBody flush={flush} className={bodyClassName}>
+          {children}
+        </PanelBody>
+      </Panel>
+    </section>
+  )
+}

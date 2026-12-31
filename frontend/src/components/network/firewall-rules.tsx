@@ -70,7 +70,7 @@ function Destination({ to }: { to: string }) {
   if (!match) return <>{to || "Any destination"}</>
   return (
     <span className="numeric font-id">
-      <span className="text-tag-pink">{match[1]}</span>
+      <span>{match[1]}</span>
       {match[2] && <span className="text-muted-foreground">{match[2]}</span>}
     </span>
   )
@@ -162,50 +162,57 @@ export function FirewallRules({
     return out
   }
   return (
-    <Panel framed={!phone} id="rules" className="scroll-mt-6">
-      <PanelHeader
-        title={
-          <span className="inline-flex items-center gap-1.5">
-            Rules
-            {/* The guard, stated once and where it applies. It never
+    <RulesGroup
+      phone={phone}
+      head={
+        <>
+          <PanelHeader
+            plain={phone}
+            title={
+              <span className="inline-flex items-center gap-1.5">
+                Rules
+                {/* The guard, stated once and where it applies. It never
                   changes and it is never the reason somebody opened this
                   page, so it is the note on the list it protects. */}
-            {writable && (
-              <Explain label="About the lock-out guard">
-                Your current address is protected from lockout. Address-specific deny rules take
-                priority over allow rules.
-              </Explain>
-            )}
-          </span>
-        }
-        count={filtered ? `${shown.length} of ${rules.length}` : rules.length}
-      />
-      <PanelToolbar>
-        <SearchInput
-          data-workspace-search
-          aria-label="Filter rules"
-          placeholder="Filter rules"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          containerClassName="min-w-0 max-md:flex-1 md:w-64"
-        />
-        {(actions.length > 1 || action) && (
-          <VerbMenu
-            trigger={
-              <Button variant="outline" className="max-md:h-11">
-                {action || "Filters"}
-              </Button>
+                {writable && (
+                  <Explain label="About the lock-out guard">
+                    Your current address is protected from lockout. Address-specific deny rules take
+                    priority over allow rules.
+                  </Explain>
+                )}
+              </span>
             }
-            verbs={["", ...actions].map((choice) => ({
-              key: choice || "all",
-              label: choice || "All actions",
-              icon: Filter,
-              checked: choice === action,
-              run: () => setAction(choice),
-            }))}
+            count={filtered ? `${shown.length} of ${rules.length}` : rules.length}
           />
-        )}
-      </PanelToolbar>
+          <PanelToolbar className={cn(phone && "px-0 pt-0 pb-3")}>
+            <SearchInput
+              data-workspace-search
+              aria-label="Filter rules"
+              placeholder="Filter rules"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              containerClassName="min-w-0 max-md:flex-1 md:w-64"
+            />
+            {(actions.length > 1 || action) && (
+              <VerbMenu
+                trigger={
+                  <Button variant="outline" className="max-md:h-11">
+                    {action || "Filters"}
+                  </Button>
+                }
+                verbs={["", ...actions].map((choice) => ({
+                  key: choice || "all",
+                  label: choice || "All actions",
+                  icon: Filter,
+                  checked: choice === action,
+                  run: () => setAction(choice),
+                }))}
+              />
+            )}
+          </PanelToolbar>
+        </>
+      }
+    >
       <PanelBody flush>
         {rules.length === 0 ? (
           <EmptyState
@@ -389,6 +396,31 @@ export function FirewallRules({
           </Table>
         )}
       </PanelBody>
+    </RulesGroup>
+  )
+}
+
+/** The rules' group: it holds their name and filter on a desk, and stands under them on a phone. */
+function RulesGroup({
+  phone,
+  head,
+  children,
+}: {
+  phone: boolean
+  head: React.ReactNode
+  children: React.ReactNode
+}) {
+  if (phone)
+    return (
+      <section id="rules" className="flex min-w-0 scroll-mt-6 flex-col">
+        {head}
+        <Panel framed>{children}</Panel>
+      </section>
+    )
+  return (
+    <Panel framed id="rules" className="scroll-mt-6">
+      {head}
+      {children}
     </Panel>
   )
 }

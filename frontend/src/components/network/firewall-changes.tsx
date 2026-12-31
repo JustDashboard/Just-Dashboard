@@ -16,6 +16,7 @@ import { usePoll } from "@/hooks/use-poll"
 
 import { IconAction } from "@/components/icon-action"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, type DotTone } from "@/components/status-dot"
@@ -232,40 +233,38 @@ export function FirewallHistoryPanel() {
   )
   const limits = history.data?.limits ?? []
   return (
-    <Panel>
-      <PanelHeader
-        title={
-          <span className="inline-flex items-center gap-1.5">
-            Recent firewall changes
-            {limits.length > 0 && (
-              <Explain label="What the record cannot see">{limits.join(" ")}</Explain>
-            )}
+    <GroupSection
+      title={
+        <span className="inline-flex items-center gap-1.5">
+          Recent firewall changes
+          {limits.length > 0 && (
+            <Explain label="What the record cannot see">{limits.join(" ")}</Explain>
+          )}
+        </span>
+      }
+      actions={
+        history.data && (
+          <span className="numeric text-hint text-muted-foreground">
+            {history.data.events.length}
           </span>
-        }
-        actions={
-          history.data && (
-            <span className="numeric text-hint text-muted-foreground">
-              {history.data.events.length}
-            </span>
-          )
-        }
-      />
-      <PanelBody flush={Boolean(history.data?.events.length)}>
-        {history.error && !history.data ? (
-          <ErrorState error={history.error} onRetry={history.refresh} />
-        ) : !history.data ? (
-          <LoadingRows rows={3} />
-        ) : history.data.events.length === 0 ? (
-          <EmptyNote>No change from the dashboard is recorded.</EmptyNote>
-        ) : (
-          <ol className="divide-y divide-hairline">
-            {history.data.events.map((event) => (
-              <ChangeLine key={event.id} event={event} />
-            ))}
-          </ol>
-        )}
-      </PanelBody>
-    </Panel>
+        )
+      }
+      bodyClassName="px-5 py-2"
+    >
+      {history.error && !history.data ? (
+        <ErrorState error={history.error} onRetry={history.refresh} />
+      ) : !history.data ? (
+        <LoadingRows rows={3} />
+      ) : history.data.events.length === 0 ? (
+        <EmptyNote>No change from the dashboard is recorded.</EmptyNote>
+      ) : (
+        <ol className="divide-y divide-hairline">
+          {history.data.events.map((event) => (
+            <ChangeLine key={event.id} event={event} />
+          ))}
+        </ol>
+      )}
+    </GroupSection>
   )
 }
 

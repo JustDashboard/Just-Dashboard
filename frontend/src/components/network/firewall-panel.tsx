@@ -32,7 +32,7 @@ import { PageContext } from "@/components/page"
 
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { AddRuleDialog, EditRuleDialog, type RuleHandoff } from "@/components/security/rule-form"
 
@@ -116,44 +116,65 @@ export function FirewallPanel(props: PanelProps) {
   const [staged, setStaged] = useState<StagedChange[]>([])
   const tab = useSearchParams().get("tab")
   const pane = PANES.find((stop) => stop.key === tab)?.key ?? "rules"
-  const scroll = useRef<HTMLDivElement>(null)
   const show = (next: FirewallPane) => {
     if (!phone) return
     const url = new URL(window.location.href)
     if (next === "rules") url.searchParams.delete("tab")
     else url.searchParams.set("tab", next)
     window.history.replaceState(null, "", url)
-    scroll.current?.scrollTo(0, 0)
   }
   return (
     <SaveBarProvider
       guard="page"
       guardEdits={staged.length ? ["staged firewall rules"] : undefined}
     >
+      <FirewallWorkspace
+        {...props}
+        pane={phone ? pane : undefined}
+        show={show}
+        staged={staged}
+        setStaged={setStaged}
+      />
+    </SaveBarProvider>
+  )
+}
+
+/**
+ * What stands under the page's name. On a phone it is the pane the switcher picks, which scrolls
+ * alone; from `md` it has no box and its parts are the page's own. The switcher is drawn from the
+ * first paint, before the firewall is read, so nothing under it moves when the read lands.
+ */
+function FirewallPanes({
+  pane = "rules",
+  show,
+  children,
+}: {
+  pane?: FirewallPane
+  show: (next: FirewallPane) => void
+  children?: React.ReactNode
+}) {
+  const scroll = useRef<HTMLDivElement>(null)
+  return (
+    <>
       <div
         ref={scroll}
         data-slot="firewall-panes"
-        className="flex min-h-0 flex-1 flex-col gap-6 max-md:-mx-(--page-inset) max-md:scroll-pb-(--stack-clearance) max-md:overflow-y-auto max-md:px-(--page-inset) max-md:pt-6 max-md:pb-[max(1.5rem,var(--stack-clearance))] md:contents max-md:[&>*]:shrink-0"
+        className="flex min-h-0 flex-1 flex-col gap-6 max-md:-mx-(--page-inset) max-md:scroll-pb-(--stack-clearance) max-md:overflow-y-auto max-md:px-(--page-inset) max-md:pt-3 max-md:pb-[max(1.5rem,var(--stack-clearance))] md:contents max-md:[&>*]:shrink-0"
       >
-        <FirewallWorkspace
-          {...props}
-          pane={phone ? pane : undefined}
-          show={show}
-          staged={staged}
-          setStaged={setStaged}
-        />
+        {children}
       </div>
-      {props.status?.available && (
-        <PaneBar
-          className="-mx-(--page-inset)"
-          label="Firewall"
-          until="md"
-          active={pane}
-          stops={PANES}
-          onPick={show}
-        />
-      )}
-    </SaveBarProvider>
+      <PaneBar
+        className="-mx-(--page-inset) max-md:mt-3"
+        label="Firewall"
+        until="md"
+        active={pane}
+        stops={PANES}
+        onPick={(next) => {
+          show(next)
+          scroll.current?.scrollTo(0, 0)
+        }}
+      />
+    </>
   )
 }
 
@@ -287,7 +308,9 @@ function FirewallWorkspace({
             </>
           }
         />
-        {failed && error && <ErrorState error={error} onRetry={refresh} />}
+        <FirewallPanes pane={pane} show={show}>
+          {failed && error && <ErrorState error={error} onRetry={refresh} />}
+        </FirewallPanes>
       </>
     )
   }
@@ -474,134 +497,139 @@ function FirewallWorkspace({
         }
       />
 
-      {/* What the rules did, before the rules themselves: absent while the
+      <FirewallPanes pane={pane} show={show}>
+        {/* What the rules did, before the rules themselves: absent while the
           firewall is not logging, when every figure would be a zero. */}
-      {showActivity && counts && <FirewallLogReadings status={status} counts={counts} />}
-      {pane === "rules" && !silent && firewallLog.error && (
-        <StaleNotice
-          error={firewallLog.error}
-          refresh={firewallLog.refresh}
-          lastSuccess={firewallLog.lastSuccess}
-          reading="the firewall log"
-        />
-      )}
-
-      {caps.readOnlyReason && (
-        <Notice icon={LockClosed} title={`${status.backend} can be read here, not changed`}>
-          {caps.readOnlyReason}
-        </Notice>
-      )}
-      {status.rulesFrom === "configured" && (
-        <Notice title={`${status.backend} is not enforcing these rules`}>
-          They are the rules it loads the moment it is switched on, read from its configuration.
-          Rules are numbered, and can be edited or removed one by one, once it enforces them.
-        </Notice>
-      )}
-      {status.backend === "nftables" && (
-        <Notice title="The dashboard's own nftables table">
-          Only table inet jd_firewall is managed here: it filters inbound traffic for both families,
-          admits established connections, loopback, ICMP and your trusted addresses before its
-          rules, and is restored at boot. Rules in any other table are never adopted or changed.
-        </Notice>
-      )}
-
-      {/* The access read determines the space above all three sections.
-          Its Hold must be their sibling, even when the panes share a page. */}
-      <FirewallAccessPanel visible={showRules} />
-      <div className={showRules ? "contents" : "hidden"}>
-        {writable && mayDestroy && (
-          <FirewallPlanTray
-            staged={staged}
-            onUnstage={(index) => setStaged(staged.filter((_, i) => i !== index))}
-            onClear={() => setStaged([])}
-            onApplied={refresh}
+        {showActivity && counts && <FirewallLogReadings status={status} counts={counts} />}
+        {pane === "rules" && !silent && firewallLog.error && (
+          <StaleNotice
+            error={firewallLog.error}
+            refresh={firewallLog.refresh}
+            lastSuccess={firewallLog.lastSuccess}
+            reading="the firewall log"
           />
         )}
 
-        <FirewallRules
-          status={status}
-          rules={rules}
-          inbound={inbound}
-          query={filters.q}
-          setQuery={(q) => setFilters({ ...filters, q })}
-          action={filters.ruleAction}
-          setAction={(ruleAction) => setFilters({ ...filters, ruleAction }, true)}
-          admin={admin}
-          writable={writable}
-          mayDestroy={mayDestroy}
-          staged={staged}
-          onStage={(change) => setStaged([...staged, change])}
-          onEdit={setEditing}
-          onDelete={(rule) =>
-            confirm({
-              title: "Delete firewall rule",
-              confirmLabel: "Delete",
-              description: (
-                <div className="space-y-3">
-                  <p className="font-mono text-xs wrap-anywhere">{rule.raw}</p>
-                  {rule.id && <FirewallPreflightCheck change={{ op: "delete", ruleId: rule.id }} />}
-                </div>
-              ),
-              action: async (c) => {
-                await del(rulePath(rule), { confirm: c })
-                refresh()
-              },
-            })
-          }
-        />
-      </div>
-      <div className={!pane || pane === "defaults" ? "contents" : "hidden"}>
-        <FirewallDefaults
-          status={status}
-          mayPolicy={writable && caps.defaultPolicy && mayDestroy}
-          mayLog={writable && caps.logging}
-          refresh={refresh}
-        />
-      </div>
+        {caps.readOnlyReason && (
+          <Notice icon={LockClosed} title={`${status.backend} can be read here, not changed`}>
+            {caps.readOnlyReason}
+          </Notice>
+        )}
+        {status.rulesFrom === "configured" && (
+          <Notice title={`${status.backend} is not enforcing these rules`}>
+            They are the rules it loads the moment it is switched on, read from its configuration.
+            Rules are numbered, and can be edited or removed one by one, once it enforces them.
+          </Notice>
+        )}
+        {status.backend === "nftables" && (
+          <Notice title="The dashboard's own nftables table">
+            Only table inet jd_firewall is managed here: it filters inbound traffic for both
+            families, admits established connections, loopback, ICMP and your trusted addresses
+            before its rules, and is restored at boot. Rules in any other table are never adopted or
+            changed.
+          </Notice>
+        )}
 
-      {showRules && <FirewallEnforcement status={status} />}
-      {showActivity && admin && <FirewallHistoryPanel />}
+        {/* The access read determines the space above all three sections.
+          Its Hold must be their sibling, even when the panes share a page. */}
+        <FirewallAccessPanel visible={showRules} />
+        <div className={showRules ? "contents" : "hidden"}>
+          {writable && mayDestroy && (
+            <FirewallPlanTray
+              staged={staged}
+              onUnstage={(index) => setStaged(staged.filter((_, i) => i !== index))}
+              onClear={() => setStaged([])}
+              onApplied={refresh}
+            />
+          )}
 
-      {showActivity && (
-        <HostLogSection
-          title="Firewall log"
-          log={firewallLog}
-          storageKey="security.firewall.log"
-          ask={ask}
-          readings={readings}
-          instead={
-            silent && (
-              <EmptyState
-                icon={Logs}
-                title={`${status.backend} is not logging`}
-                description={`A refused connection leaves no record while logging is off, so there is nothing here to read. ${
-                  writable && caps.logging
-                    ? "Set a level under Defaults — low records every blocked packet and every rate limit."
-                    : caps.editable && caps.logging
-                      ? "An administrator can set a level under Defaults on this page."
-                      : `It cannot be set from here; on the host, ${LOGGING_COMMAND[status.backend] ?? `${status.backend}'s own logging setting`} turns it on.`
-                }`}
-                action={
-                  writable &&
-                  caps.logging && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        show("defaults")
-                        requestAnimationFrame(pointAtLogging)
-                      }}
-                    >
-                      Choose a logging level
-                    </Button>
-                  )
-                }
-              />
-            )
-          }
-          lineVerbs={lineVerbs}
-        />
-      )}
+          <FirewallRules
+            status={status}
+            rules={rules}
+            inbound={inbound}
+            query={filters.q}
+            setQuery={(q) => setFilters({ ...filters, q })}
+            action={filters.ruleAction}
+            setAction={(ruleAction) => setFilters({ ...filters, ruleAction }, true)}
+            admin={admin}
+            writable={writable}
+            mayDestroy={mayDestroy}
+            staged={staged}
+            onStage={(change) => setStaged([...staged, change])}
+            onEdit={setEditing}
+            onDelete={(rule) =>
+              confirm({
+                title: "Delete firewall rule",
+                confirmLabel: "Delete",
+                description: (
+                  <div className="space-y-3">
+                    <p className="font-mono text-xs wrap-anywhere">{rule.raw}</p>
+                    {rule.id && (
+                      <FirewallPreflightCheck change={{ op: "delete", ruleId: rule.id }} />
+                    )}
+                  </div>
+                ),
+                action: async (c) => {
+                  await del(rulePath(rule), { confirm: c })
+                  refresh()
+                },
+              })
+            }
+          />
+        </div>
+        <div className={!pane || pane === "defaults" ? "contents" : "hidden"}>
+          <FirewallDefaults
+            status={status}
+            mayPolicy={writable && caps.defaultPolicy && mayDestroy}
+            mayLog={writable && caps.logging}
+            refresh={refresh}
+          />
+        </div>
+
+        {showRules && <FirewallEnforcement status={status} />}
+        {showActivity && admin && <FirewallHistoryPanel />}
+
+        {showActivity && (
+          <HostLogSection
+            title="Firewall log"
+            log={firewallLog}
+            storageKey="security.firewall.log"
+            ask={ask}
+            readings={readings}
+            instead={
+              silent && (
+                <EmptyState
+                  icon={Logs}
+                  title={`${status.backend} is not logging`}
+                  description={`A refused connection leaves no record while logging is off, so there is nothing here to read. ${
+                    writable && caps.logging
+                      ? "Set a level under Defaults — low records every blocked packet and every rate limit."
+                      : caps.editable && caps.logging
+                        ? "An administrator can set a level under Defaults on this page."
+                        : `It cannot be set from here; on the host, ${LOGGING_COMMAND[status.backend] ?? `${status.backend}'s own logging setting`} turns it on.`
+                  }`}
+                  action={
+                    writable &&
+                    caps.logging && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          show("defaults")
+                          requestAnimationFrame(pointAtLogging)
+                        }}
+                      >
+                        Choose a logging level
+                      </Button>
+                    )
+                  }
+                />
+              )
+            }
+            lineVerbs={lineVerbs}
+          />
+        )}
+      </FirewallPanes>
 
       {dialog}
       {handoffEdit && writable && !handoffRule && (
@@ -913,50 +941,51 @@ function FirewallDefaults({
           void saveAll?.()
         }}
       >
-        <Panel>
-          <PanelHeader title="Defaults" actions={settingStatus({ dirty: staged.length > 0 })} />
-          <PanelBody>
-            <div className="divide-y divide-hairline">
-              {rows.map((row) => {
-                const value = draft[row.key] ?? row.current
-                const edited = row.editable && value !== row.current
-                return (
-                  <div
-                    key={row.key}
-                    data-slot="firewall-default"
-                    data-edited={edited || undefined}
-                    className="relative flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
-                  >
-                    <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                      {row.label}
-                      <Explain
-                        layout="control"
-                        label={`About the ${row.label.toLowerCase()} default`}
-                      >
-                        {row.why}
-                      </Explain>
+        <GroupSection
+          title="Defaults"
+          actions={settingStatus({ dirty: staged.length > 0 })}
+          bodyClassName="px-5 py-2"
+        >
+          <div className="divide-y divide-hairline">
+            {rows.map((row) => {
+              const value = draft[row.key] ?? row.current
+              const edited = row.editable && value !== row.current
+              return (
+                <div
+                  key={row.key}
+                  data-slot="firewall-default"
+                  data-edited={edited || undefined}
+                  className="relative flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                    {row.label}
+                    <Explain
+                      layout="control"
+                      label={`About the ${row.label.toLowerCase()} default`}
+                    >
+                      {row.why}
+                    </Explain>
+                  </span>
+                  {row.editable ? (
+                    <Segments
+                      id={row.key === "logging" ? LOGGING_CONTROL : undefined}
+                      label={row.name}
+                      value={value}
+                      options={row.options.map((option) => ({ value: option, label: option }))}
+                      scrollable
+                      onChange={(next) => setDraft((held) => ({ ...held, [row.key]: next }))}
+                      disabled={busy}
+                    />
+                  ) : (
+                    <span className="text-body font-medium" data-testid={`default-${row.key}`}>
+                      {row.word}
                     </span>
-                    {row.editable ? (
-                      <Segments
-                        id={row.key === "logging" ? LOGGING_CONTROL : undefined}
-                        label={row.name}
-                        value={value}
-                        options={row.options.map((option) => ({ value: option, label: option }))}
-                        scrollable
-                        onChange={(next) => setDraft((held) => ({ ...held, [row.key]: next }))}
-                        disabled={busy}
-                      />
-                    ) : (
-                      <span className="text-body font-medium" data-testid={`default-${row.key}`}>
-                        {row.word}
-                      </span>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </PanelBody>
-        </Panel>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </GroupSection>
       </form>
       <ConfirmDialog
         request={review}
