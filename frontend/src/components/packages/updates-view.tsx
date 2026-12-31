@@ -158,7 +158,7 @@ export function UpdatesView({
                 leading={<PackageMark name={p.name} section={sections.get(p.name)} />}
                 title={
                   <span className="flex min-w-0 items-center justify-between gap-2">
-                    <span className="truncate font-id">{p.name}</span>
+                    <span className="truncate">{p.name}</span>
                     {p.security && <Status verdict="warning" label="Security" />}
                   </span>
                 }

@@ -113,7 +113,7 @@ export function InboxRow({
       title={item.title}
       description={
         <span className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 truncate font-id">{item.repository}</span>{" "}
+          <span className="min-w-0 truncate">{item.repository}</span>{" "}
           <span className="numeric shrink-0">#{item.number}</span>{" "}
           <span aria-hidden className="shrink-0">
             ·

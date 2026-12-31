@@ -302,7 +302,7 @@ function PackageCards({ packages }: { packages: InstalledPackage[] }) {
             }
             title={
               <span className="flex min-h-lh min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span className="min-w-0 font-id wrap-anywhere whitespace-normal" title={p.summary}>
+                <span className="min-w-0 wrap-anywhere whitespace-normal" title={p.summary}>
                   {p.name}
                 </span>
                 {besideVersion ? null : p.security || p.essential ? (
