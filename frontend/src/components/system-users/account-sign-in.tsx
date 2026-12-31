@@ -33,7 +33,7 @@ import {
   writeRestrictions,
   type KeyRestrictions,
 } from "@/components/system-users/access"
-import { ACCOUNT_CHOICES, AccountActions } from "@/components/system-users/form-parts"
+import { AccountActions } from "@/components/system-users/form-parts"
 import { Segments } from "@/components/segments"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -605,12 +605,12 @@ function AddKeyDialog({
         )
       }
     >
-      <div className="@container/choices grid min-w-0 gap-4" inert={busy}>
+      <div className="grid min-w-0 gap-4" inert={busy}>
         <Segments
           label="Where the key comes from"
           value={mode}
           onChange={setMode}
-          className={ACCOUNT_CHOICES}
+          fill="auto"
           options={[
             { value: "paste", label: "Paste" },
             {

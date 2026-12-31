@@ -115,8 +115,10 @@ export function CreateSiteFlow({
                 children
               )}
             </FlowPanelBody>
+            {/* On a phone two commands halve the row; the review's third, the one
+                that puts the site live, takes a row of its own under them. */}
             <FlowActions
-              className="shrink-0 max-sm:[&_button]:min-h-11 max-sm:[&_button:last-child]:w-full max-sm:[&>div]:w-full max-sm:[&>div]:gap-2"
+              className="shrink-0 max-sm:[&_button]:min-h-11 max-sm:[&_button]:flex-1 max-sm:[&_button:nth-child(3)]:basis-full max-sm:[&>div]:w-full max-sm:[&>div]:gap-2"
               note={
                 step === "review" ? (
                   <>
