@@ -125,7 +125,7 @@ export function BackupKeyPanel({
             {mayImport && (
               <Button
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={!data}
                 onClick={() => setImportOpen(true)}
               >
@@ -140,7 +140,7 @@ export function BackupKeyPanel({
           </span>
         }
       />
-      <PanelBody flush className="space-y-3 pt-3">
+      <PanelBody flush className="space-y-3">
         {key.error && <ErrorState error={key.error} onRetry={key.refresh} retryable />}
         {!data && !key.error && <LoadingRows rows={1} />}
         {data && (
@@ -329,7 +329,7 @@ export function KeyImport({
         type="file"
         accept=".txt,text/plain"
         aria-label="Open a saved key"
-        className="w-full min-w-0 text-hint text-muted-foreground file:mr-2 file:min-h-9 file:rounded-md file:border file:border-hairline file:bg-transparent file:px-2 file:text-foreground pointer-coarse:file:min-h-11"
+        className="w-full min-w-0 text-hint text-muted-foreground file:mr-3 file:min-h-9 file:rounded-full file:border-0 file:bg-control file:px-4 file:text-foreground pointer-coarse:file:min-h-11"
         onChange={(event) => {
           const file = event.target.files?.[0]
           if (file) void read(file)

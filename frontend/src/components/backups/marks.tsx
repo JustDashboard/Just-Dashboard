@@ -140,14 +140,7 @@ export function JobMark({
         ring={ring}
       />
     )
-  return (
-    <ProductLogo
-      id={products[0]}
-      size={stack}
-      fallback={Archive}
-      className={size === "lg" ? "size-12 rounded-xl [&_img]:size-7" : undefined}
-    />
-  )
+  return <ProductLogo id={products[0]} size={size} fallback={Archive} />
 }
 
 const KIND_GLYPH = {

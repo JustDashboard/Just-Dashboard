@@ -17,7 +17,6 @@ import { LoadingRows } from "@/components/loading"
 import { Skeleton } from "@/components/ui/skeleton"
 import { FormNote } from "@/components/form"
 import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import {
   emptyMountpointWhy,
   KEPT_ELSEWHERE,
@@ -130,7 +129,7 @@ export function CoveragePanel({
           </ChipStrip>
         </PanelToolbar>
       )}
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {loading && !report && <LoadingRows rows={4} />}
         {report && visible.length === 0 && (
           <EmptyNote>
@@ -256,10 +255,7 @@ function CoverageCard({
             <span
               aria-hidden
               data-slot="coverage-verb"
-              className={cn(
-                buttonVariants({ size: "xs", variant: "outline" }),
-                "text-foreground group-hover/choice:bg-accent",
-              )}
+              className={buttonVariants({ size: "xs", variant: "outline" })}
             >
               Back up
             </span>

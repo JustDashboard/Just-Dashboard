@@ -101,9 +101,7 @@ export function CatalogueView({
           className="space-y-3"
         >
           <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pb-1.5">
-            <h2 className="text-title font-semibold tracking-tight wrap-anywhere">
-              {originTitle(origin)}
-            </h2>
+            <h2 className="text-title font-semibold wrap-anywhere">{originTitle(origin)}</h2>
             {origin.id && (
               <span
                 className="font-id text-hint text-muted-foreground"

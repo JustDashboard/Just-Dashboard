@@ -272,7 +272,7 @@ export default function BackupsPage() {
                 </span>
               }
             />
-            <PanelBody flush className="pt-3">
+            <PanelBody flush>
               <ChoiceList>
                 {ordered.map((job, index) => (
                   <JobCard
