@@ -1,3 +1,4 @@
+import { changedBy } from "@/lib/answers"
 import { API_BASE, ApiError, errorFromResponse, mutationHeaders } from "@/lib/api"
 
 /**
@@ -26,6 +27,7 @@ export function uploadForm<T>(
       return
     }
     const xhr = new XMLHttpRequest()
+    changedBy(xhr, path)
     xhr.open("POST", `${API_BASE}${path}`)
     xhr.withCredentials = true
     for (const [key, value] of Object.entries(mutationHeaders())) xhr.setRequestHeader(key, value)

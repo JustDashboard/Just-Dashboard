@@ -1,0 +1,173 @@
+import { expect, test } from "bun:test"
+import { FRESH_MS, KEEP_MS, changesSomething, createAnswers, mayKeep } from "./answers"
+
+function store(options = {}) {
+  const clock = { now: 1_000_000 }
+  const answers = createAnswers({ now: () => clock.now, ...options })
+  const keep = (address, text = "{}") =>
+    answers.keep(address, { text, size: text.length }, answers.mark())
+  return { answers, keep, clock }
+}
+
+test("an answer is drawn again with the time it was given, until it is too old", () => {
+  const { answers, keep, clock } = store()
+  keep("/docker/containers/", "[1]")
+  const at = clock.now
+  clock.now += KEEP_MS
+  expect(answers.recall("/docker/containers/")).toMatchObject({ text: "[1]", at })
+  clock.now += 1
+  expect(answers.recall("/docker/containers/")).toBeUndefined()
+  expect(answers.held()).toEqual({ count: 0, size: 0 })
+})
+
+test("only an answer that has just landed stands for a new one", () => {
+  const { answers, keep, clock } = store()
+  keep("/deploy/")
+  clock.now += FRESH_MS - 1
+  expect(answers.fresh("/deploy/")).toBeDefined()
+  clock.now += 1
+  expect(answers.fresh("/deploy/")).toBeUndefined()
+  expect(answers.recall("/deploy/")).toBeDefined()
+})
+
+test("a change drops every answer it can have reached", () => {
+  const { answers, keep } = store()
+  keep("/docker/containers/")
+  keep("/deploy/7")
+  answers.changed("/docker/containers/web/stop")
+  expect(answers.held().count).toBe(0)
+})
+
+test("a change to an account's own settings leaves the host's readings", () => {
+  const { answers, keep } = store()
+  keep("/docker/containers/")
+  keep("/account/sessions")
+  keep("/audit/?limit=50")
+  answers.changed("/account/profile")
+  expect(answers.recall("/docker/containers/")).toBeDefined()
+  expect(answers.recall("/account/sessions")).toBeUndefined()
+  expect(answers.recall("/audit/?limit=50")).toBeUndefined()
+})
+
+test("an answer that set off before a change and lands after it is not kept", () => {
+  const { answers } = store()
+  const mark = answers.mark()
+  answers.changed("/docker/containers/web/stop")
+  answers.keep("/docker/containers/", { text: "[]", size: 2 }, mark)
+  expect(answers.recall("/docker/containers/")).toBeUndefined()
+})
+
+test("a request that only asks changes nothing", () => {
+  expect(changesSomething("/network/firewall/preview")).toBe(false)
+  expect(changesSomething("/database/4/query/explain")).toBe(false)
+  expect(changesSomething("/network/firewall/rules")).toBe(true)
+  const { answers, keep } = store()
+  keep("/deploy/")
+  answers.changed("/deploy/7/env/preview?x=1")
+  expect(answers.recall("/deploy/")).toBeDefined()
+})
+
+test("what is read to decide with, and who is signed in, are never kept", () => {
+  for (const address of [
+    "/docker/cleanup/preview",
+    "/databases/4/upgrade/plan?to=17",
+    "/network/changes/current",
+    "/auth/session",
+    "/terminal/sessions",
+    "/databases/4/keys/meta?key=a&db=0",
+  ])
+    expect(mayKeep(address)).toBe(false)
+  expect(mayKeep("/docker/containers/?view=summary")).toBe(true)
+})
+
+test("a refusal drops that address and what was made of it", () => {
+  const { answers, keep } = store()
+  keep("/deploy/7")
+  keep("/deploy/")
+  answers.keep("made", { made: 1, size: 1, reads: ["/deploy/7"] }, answers.mark())
+  answers.refused("/deploy/7", { status: 404 })
+  expect(answers.recall("made")).toBeUndefined()
+  expect(answers.recall("/deploy/7")).toBeUndefined()
+  expect(answers.recall("/deploy/")).toBeDefined()
+})
+
+test("an account refused what it was allowed before is drawn nothing from memory", () => {
+  const { answers, keep } = store()
+  keep("/deploy/7")
+  keep("/docker/containers/")
+  // Never allowed: nothing has been taken away.
+  answers.refused("/security/ssh", { status: 403 })
+  expect(answers.held().count).toBe(2)
+  answers.refused("/deploy/7", { status: 403 })
+  expect(answers.held().count).toBe(0)
+})
+
+test("forgetting drops everything, what is on its way included, and says so", () => {
+  const { answers, keep } = store()
+  const told = []
+  answers.onDropped((reached) => told.push(reached("/anything")))
+  keep("/deploy/")
+  const mark = answers.mark()
+  answers.forget()
+  answers.keep("/deploy/", { text: "[]", size: 2 }, mark)
+  expect(answers.held()).toEqual({ count: 0, size: 0 })
+  expect(told).toEqual([true])
+})
+
+test("the budget lets go of what was used longest ago, and never holds one giant", () => {
+  const { answers, keep } = store({ budget: 10, largest: 6 })
+  keep("/a", "1234")
+  keep("/b", "1234")
+  answers.recall("/a")
+  keep("/c", "1234")
+  expect(answers.recall("/b")).toBeUndefined()
+  expect(answers.recall("/a")).toBeDefined()
+  keep("/d", "1234567")
+  expect(answers.recall("/d")).toBeUndefined()
+  expect(answers.held().size).toBe(8)
+})
+
+test("another tab's change and its signing out are this one's too, and are not passed on", () => {
+  const told = []
+  const { answers, keep } = store({ tell: (news) => told.push(news) })
+  keep("/deploy/")
+  keep("/boards/3")
+  answers.hear({ changed: "/boards/3" })
+  expect(answers.recall("/boards/3")).toBeUndefined()
+  expect(answers.recall("/deploy/")).toBeDefined()
+  answers.hear({ forgotten: true })
+  expect(answers.held().count).toBe(0)
+  expect(told).toEqual([])
+  answers.changed("/deploy/7/stop")
+  answers.forget()
+  expect(told).toEqual([{ changed: "/deploy/7/stop" }, { forgotten: true }])
+})
+
+test("the last hour is the same question a moment later, and a fixed moment is not", () => {
+  const { answers, keep, clock } = store()
+  clock.now = Date.parse("2026-12-31T10:00:00Z")
+  const hour = (at) =>
+    `/logs/search2?since=${encodeURIComponent(new Date(at - 3_600_000).toISOString())}&limit=1`
+  const asked = hour(clock.now)
+  keep(asked, "[1]")
+  expect(answers.fresh(asked)).toBeDefined()
+  clock.now += 500
+  expect(answers.recall(hour(clock.now))?.text).toBe("[1]")
+  // Close enough to draw from, and not the answer to the new question.
+  expect(answers.fresh(hour(clock.now))).toBeUndefined()
+  clock.now += 10 * 60_000
+  expect(answers.recall(hour(clock.now))?.text).toBe("[1]")
+  expect(answers.recall(asked)).toBeUndefined()
+})
+
+test("an answer read past the server's memory is the one to remember", () => {
+  const { answers, keep } = store()
+  keep("/github/connections/1/pulls?page=1", "[1]")
+  keep("/github/connections/1/pulls?refresh=1&page=1", "[2]")
+  expect(answers.recall("/github/connections/1/pulls?page=1").text).toBe("[2]")
+  keep("/github/connections/1/repositories?refresh=1", "[3]")
+  expect(answers.recall("/github/connections/1/repositories").text).toBe("[3]")
+  // The reader who asks for a refresh is not handed what was read without one.
+  keep("/github/connections/1/pulls?page=1", "[4]")
+  expect(answers.fresh("/github/connections/1/pulls?refresh=1&page=1")).toBeUndefined()
+})

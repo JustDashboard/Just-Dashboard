@@ -29,6 +29,7 @@ import {
   TextUppercase,
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
+import { answers } from "@/lib/answers"
 import { wsUrl } from "@/lib/api"
 import { CODE_FONT, codeFontReady } from "@/lib/code-font"
 import { cn } from "@/lib/utils"
@@ -2198,6 +2199,8 @@ const terminalEncoder = new TextEncoder()
 /** Keyboard and paste data use binary frames just like PTY output. */
 function sendTerminalInput(socket: WebSocket, data: string) {
   if (!awaitingLogin.has(socket) && socket.readyState === WebSocket.OPEN) {
+    // A command can change anything on the host, and Enter is what runs one.
+    if (/[\r\n]/.test(data)) answers.changed("/terminal")
     socket.send(terminalEncoder.encode(data))
   }
 }

@@ -89,7 +89,7 @@ export function StackFilesTab({
       ),
     0,
     [stack.name, composePath],
-    { enabled: Boolean(stack.configPath) },
+    { enabled: Boolean(stack.configPath), remember: false },
   )
   const rows = useMemo(
     () =>

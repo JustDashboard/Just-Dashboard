@@ -86,7 +86,13 @@ export function AccountPage() {
   const name = decodeSegment(params.name)
   const [tab, setTab] = useDetailTab(TABS, { remember: "system-users.account.tab" })
   const path = `/system-users/${encodeURIComponent(name)}`
-  const account = usePoll((signal) => get<SystemUserDetail>(path, undefined, signal), 30000, [path])
+  const account = usePoll(
+    (signal) => get<SystemUserDetail>(path, undefined, signal),
+    30000,
+    [path],
+    // The Settings view is a form filled from this.
+    { remember: tab !== "settings" },
+  )
 
   // Keyed, so another account opens on its own state: no edit allowed on a
   // system account carries over, and its settings are read when first opened.

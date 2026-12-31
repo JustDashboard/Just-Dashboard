@@ -13,6 +13,7 @@ import { PhoneFoot, PhoneHead } from "@/components/shell/tab-bar"
 import { Logo, LogoStacked } from "@/components/logo"
 import { tabTitle } from "@/components/shell/nav"
 import { useTabName } from "@/components/shell/tab-title"
+import { RememberedNotice } from "@/components/shell/remembered-notice"
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { CommandPaletteProvider, useCommandPalette } from "@/components/shell/command-palette"
 import { MagnifyingGlass } from "@/components/icons"
@@ -132,6 +133,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               Metrics charts keep filling while you are on another page. Renders
               nothing. */}
                 <MetricsStream />
+                <RememberedNotice />
                 <AppSidebar />
                 <PageArea>
                   {/* A folder coloured in Files is that colour on every page

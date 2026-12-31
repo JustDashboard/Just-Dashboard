@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { answers } from "@/lib/answers"
 import { ApiError, get, post } from "@/lib/api"
 import { earlySession, untilAnswered } from "@/lib/session-probe"
 import { forgetWorkingState } from "@/lib/view-state"
@@ -33,6 +34,15 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+/** Whose answers a session's reads are: who is signed in, how far, and what they may do. */
+export const whoseAnswers = (status: AuthStatus | null): string =>
+  JSON.stringify([
+    status?.user?.id,
+    status?.user?.role,
+    status?.authenticated,
+    [...(status?.capabilities ?? [])].sort(),
+  ])
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AuthStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -43,6 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const currentStatus = useRef<AuthStatus | null>(null)
   const logoutPending = useRef<Promise<void> | null>(null)
   const workingOwner = useRef<number | null>(null)
+  const drawnFor = useRef<string | undefined>(undefined)
   const router = useRouter()
 
   const applyStatus = useCallback((next: AuthStatus | null, clearUnknownOwner = false) => {
@@ -67,6 +78,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Reauthentication within this document still has the owner above.
       }
     }
+    // What the tab remembers was given to one account with what it may do. Another
+    // account, a permission added or taken away, a session that ended or that owes a
+    // code: none of them is drawn anything from before.
+    const reader = whoseAnswers(next)
+    if (drawnFor.current !== undefined && drawnFor.current !== reader) answers.forget()
+    drawnFor.current = reader
     currentStatus.current = next
     setStatus(next)
   }, [])
@@ -218,6 +235,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     forgetWorkingState()
     // The shell is still up and reading; what it read goes when it does.
     releaseSharedPolls()
+    answers.forget()
     const pending = (async () => {
       try {
         await post("/auth/logout")

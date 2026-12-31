@@ -41,6 +41,8 @@ export default function FeaturesPage() {
   const defaults = usePoll(
     (signal) => get<ServerFeatures>("/dashboard/features", undefined, signal),
     0,
+    [],
+    { remember: false },
   )
   return (
     <Page rise>

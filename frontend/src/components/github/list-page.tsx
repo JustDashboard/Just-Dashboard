@@ -104,8 +104,8 @@ const ANY = "__any"
 const fresh = new Set<string>()
 const askFresh = (what: string, id: number | undefined) =>
   id !== undefined && fresh.add(`${what}:${id}`)
-const takeBypass = (what: string, id: number | undefined) =>
-  id !== undefined && fresh.delete(`${what}:${id}`)
+const takeBypass = (what: string, id: number | undefined, signal: AbortSignal) =>
+  id !== undefined && !signal.aborted && fresh.delete(`${what}:${id}`)
 
 const noSubscription = () => () => {}
 const browserOrigin = () => window.location.origin
@@ -162,7 +162,7 @@ export function GitHubListPage() {
 
   const list = usePoll(
     (signal) => {
-      const fresh = takeBypass("list", current?.id)
+      const fresh = takeBypass("list", current?.id, signal)
       return get<GitHubRepositoryList>(
         `/github/connections/${current?.id}/repositories`,
         fresh ? { refresh: 1 } : undefined,
@@ -178,7 +178,7 @@ export function GitHubListPage() {
   // The account's profile and year, once per account, and again on Refresh.
   const profile = usePoll(
     (signal) => {
-      const fresh = takeBypass("profile", current?.id)
+      const fresh = takeBypass("profile", current?.id, signal)
       return get<GitHubProfile>(
         `/github/connections/${current?.id}/profile`,
         fresh ? { refresh: 1 } : undefined,
@@ -192,7 +192,7 @@ export function GitHubListPage() {
   // What it did lately, read when the Overview is first shown.
   const events = usePoll(
     (signal) => {
-      const fresh = takeBypass("events", current?.id)
+      const fresh = takeBypass("events", current?.id, signal)
       return get<GitHubEventList>(
         `/github/connections/${current?.id}/events`,
         fresh ? { refresh: 1 } : undefined,

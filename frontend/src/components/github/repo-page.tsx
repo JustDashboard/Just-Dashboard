@@ -153,7 +153,8 @@ function RepoBody({ fullName }: { fullName: string }) {
     (signal) => get<GitHubRepositoryDetail>(path, undefined, signal),
     0,
     [path],
-    { enabled: connection !== null },
+    // The Settings view is a form filled from this.
+    { enabled: connection !== null, remember: tab !== "settings" },
   )
   // Bumped by the page's Refresh key, so a view's own lists are read again
   // with the repository rather than only the line above them.

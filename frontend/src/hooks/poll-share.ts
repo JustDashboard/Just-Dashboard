@@ -1,4 +1,6 @@
 import { pollLoop, type PollFailure, type PollHandle, type PollPage } from "@/hooks/poll-loop"
+import { answers } from "@/lib/answers"
+import { newRound, nextStep, readerSignal, type Reader } from "@/lib/shared-reads"
 
 /**
  * One request, one timer and one last answer per key, however many components
@@ -62,6 +64,8 @@ class SharedPoll {
   private listeners = new Set<() => void>()
   private loop: PollHandle | undefined
   private controller: AbortController | undefined
+  /** Set while an answer from before it would not do: what asked again (`Reader.since`). */
+  private since: number | undefined
   private refreshing = false
   private released = false
   private rest: ReturnType<typeof setTimeout> | undefined
@@ -112,6 +116,7 @@ class SharedPoll {
       this.refreshing = false
       if (this.readers.size === 0) return
       this.halt()
+      this.since = nextStep()
       this.start()
     })
   }
@@ -123,6 +128,7 @@ class SharedPoll {
     this.released = false
     this.halt()
     this.set(EMPTY)
+    this.since = nextStep()
     if (this.readers.size > 0) this.start()
   }
 
@@ -140,6 +146,11 @@ class SharedPoll {
     clearTimeout(this.drop)
     this.halt()
     if (this.snapshot !== EMPTY) this.set(EMPTY)
+  }
+
+  /** Drops the answer if nobody is reading it. */
+  dropIdle() {
+    if (this.readers.size === 0) this.release()
   }
 
   private leave(reader: SharedReader) {
@@ -175,8 +186,10 @@ class SharedPoll {
   private start() {
     const controller = new AbortController()
     this.controller = controller
+    const asking = readerSignal(controller.signal, { since: this.since, size: 0 })
+    this.since = undefined
     this.loop = pollLoop(
-      () => this.fetchOnce(controller),
+      () => this.fetchOnce(controller, asking),
       () => this.fastest(),
       this.page(),
       {
@@ -204,13 +217,19 @@ class SharedPoll {
     return fastest
   }
 
-  private async fetchOnce(controller: AbortController): Promise<void | PollFailure> {
+  private async fetchOnce(
+    controller: AbortController,
+    asking: Reader,
+  ): Promise<void | PollFailure> {
     // Every reader of a key asks the same question, so any one's fetcher will do.
     const [reader] = this.readers
     if (!reader) return
+    newRound(asking)
     try {
       const data = await reader.fetch(controller.signal)
       if (controller.signal.aborted) return
+      // The next round is the cadence's own and is owed a new answer.
+      asking.since ??= nextStep()
       this.set({ data, lastSuccess: this.clock.now(), answered: true })
     } catch (err) {
       if (controller.signal.aborted) return
@@ -255,6 +274,13 @@ export function createPollShare(
     forget() {
       for (const poll of polls.values()) poll.clear()
     },
+    /**
+     * The tab changed something: what nobody is reading may be the picture from before, and is
+     * not drawn again. A reader that is still here asks again by itself.
+     */
+    changed(reached: (key: string) => boolean) {
+      for (const [key, poll] of polls) if (reached(key)) poll.dropIdle()
+    },
     /** Keep no answer past its readers: the account is signing out. */
     release() {
       for (const poll of polls.values()) poll.release()
@@ -263,6 +289,9 @@ export function createPollShare(
 }
 
 const shared = createPollShare()
+
+// The answers kept here and the ones kept by address (`lib/answers.ts`) go together.
+answers.onDropped((reached) => shared.changed(reached))
 
 export const sharedPoll = (key: string) => shared.of(key)
 

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { Check } from "@/components/icons"
+import { usePictureSettled } from "@/lib/remembered"
 import { notify } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
@@ -105,9 +106,12 @@ function ConfirmBody({
   const [progress, setProgress] = useState<OperationReading>({ label: "" })
   const cancel = useRef<HTMLButtonElement>(null)
   const matches = !request.phrase || typed === request.phrase
+  // Not on what the page remembered from the last time it was open: whether
+  // the thing is still there, and still the reader's to remove, is on its way.
+  const settled = usePictureSettled()
 
   const run = async () => {
-    if (!matches || busy) return
+    if (!matches || !settled || busy) return
     setBusy(true)
     setStartedAt(Date.now())
     setProgress({ label: request.workingLabel ?? `${request.title}…` })
@@ -156,7 +160,12 @@ function ConfirmBody({
             the phrase the reader has to type above, which is the difference
             that should carry.
           */}
-          <Button variant="destructive" onClick={run} disabled={!matches || busy} pending={busy}>
+          <Button
+            variant="destructive"
+            onClick={run}
+            disabled={!matches || !settled || busy}
+            pending={busy}
+          >
             {request.confirmLabel ?? request.title}
           </Button>
         </>
