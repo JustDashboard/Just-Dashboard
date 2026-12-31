@@ -129,7 +129,7 @@ whole screen, so the tab bar steps aside.
 | --- | --- |
 | `mark`, `fallback` | The product ID and a symbol for use when there is no logo or the file fails to load. The default is a server. Metrics specifies the processor. Other sections supply their own symbol. Product artwork keeps its tile. A symbol uses 28px of a 40px space (32px of 48px in the larger layout), with no visible frame. The phone scales the compact mark and its space together. |
 | `logo` | a picture of its own (an account's avatar, a project's mark) in place of the tile |
-| `title` | the name, in the page's title size: `text-page`, 26/32 bold on a desk and 28/34 bold on a phone, stepping down when it is long |
+| `title` | the name, in the page's title size: `text-page`, 26/32 bold on a desk and 28/34 bold on a phone, 22/28 there when it is long |
 | `state` | the `Status` beside the name. With `state`, `command` or `menu` the line takes the project layout |
 | `facts` | the line under the name. `Fact` children are drawn through a `FactLine`; anything else as given |
 | `command`, `menu` | from `IdentityVerbs` |

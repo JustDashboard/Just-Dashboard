@@ -1398,6 +1398,8 @@ const FLOATING: {
 for (const { name, path, width, open, show } of FLOATING) {
   test.describe(name, () => {
     test.use({ viewport: { width, height: 844 }, hasTouch: width < 640 })
+    // A picture and a reading per ground: half a minute on a busy machine.
+    test.describe.configure({ timeout: 90_000 })
 
     const shown = async (page: Page) => {
       await mockProject(page, { showcase: true })
