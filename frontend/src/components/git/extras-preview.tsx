@@ -287,18 +287,24 @@ export function LFSPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: () 
                 </Button>
               </div>
             )}
-            <p className="eyebrow">Status</p>
-            <pre className="overflow-auto font-mono text-hint">
-              {data.data.status || "No pending LFS changes."}
-            </pre>
-            <p className="eyebrow">Tracked patterns</p>
-            <pre className="overflow-auto font-mono text-hint">
-              {data.data.patterns || "No patterns."}
-            </pre>
-            <p className="eyebrow">Files</p>
-            <pre className="overflow-auto font-mono text-hint">
-              {data.data.files || "No LFS files."}
-            </pre>
+            <div className="space-y-1">
+              <p className="eyebrow">Status</p>
+              <pre className="overflow-auto font-mono text-hint">
+                {data.data.status || "No pending LFS changes."}
+              </pre>
+            </div>
+            <div className="space-y-1">
+              <p className="eyebrow">Tracked patterns</p>
+              <pre className="overflow-auto font-mono text-hint">
+                {data.data.patterns || "No patterns."}
+              </pre>
+            </div>
+            <div className="space-y-1">
+              <p className="eyebrow">Files</p>
+              <pre className="overflow-auto font-mono text-hint">
+                {data.data.files || "No LFS files."}
+              </pre>
+            </div>
             {ctx.canControl && ctx.canWrite && (
               <div className="space-y-3 pt-2">
                 <Field label="File pattern">
