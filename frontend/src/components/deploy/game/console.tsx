@@ -160,7 +160,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
       {/* Only while there is nothing to show: a poll that fails once the
           console is up must not take the transcript off the page. */}
       {overview.error && !data ? (
-        <ErrorState error={overview.error} onRetry={overview.refresh} />
+        <ErrorState what="the server console" error={overview.error} onRetry={overview.refresh} />
       ) : !data ? (
         // The pane's own outline, so the console lands where it was drawn.
         <Pane aria-hidden className={GAME_CONSOLE_HEIGHT}>

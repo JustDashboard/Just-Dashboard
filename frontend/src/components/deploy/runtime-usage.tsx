@@ -284,7 +284,12 @@ export function RuntimeUsage({
           note="History is not being recorded on this server. Set JD_METRICS_RETENTION to keep it."
         />
       ) : usage.error && !history ? (
-        <ErrorState retryable error={usage.error} onRetry={usage.refresh} />
+        <ErrorState
+          what="the resource history"
+          retryable
+          error={usage.error}
+          onRetry={usage.refresh}
+        />
       ) : (
         <>
           <Stale

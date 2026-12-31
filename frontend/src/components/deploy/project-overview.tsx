@@ -279,6 +279,7 @@ export function ProjectOverview() {
             runtimeProduct={runtimeProduct(deployment, product, project.configuration)}
             product={product}
             liveRelease={project.liveRelease}
+            releaseUnread={Boolean(project.releasesError)}
             liveRun={project.liveRun}
             runs={runs}
             runtime={runtime}

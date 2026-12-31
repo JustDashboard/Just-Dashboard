@@ -171,7 +171,7 @@ export function LifecycleFeed({
   if (feed.error && !data) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-        <ErrorState error={feed.error} onRetry={feed.refresh} />
+        <ErrorState what="the container events" error={feed.error} onRetry={feed.refresh} />
       </div>
     )
   }

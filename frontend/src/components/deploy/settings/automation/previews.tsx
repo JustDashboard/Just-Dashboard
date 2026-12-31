@@ -307,7 +307,11 @@ export function Previews({
     >
       <div ref={column} className="min-w-0 space-y-5">
         {approvals.error && !approvals.data && (
-          <ErrorState error={approvals.error} onRetry={approvals.refresh} />
+          <ErrorState
+            what="the pull requests waiting for review"
+            error={approvals.error}
+            onRetry={approvals.refresh}
+          />
         )}
         {pending.length > 0 && (
           <section className="space-y-2">
@@ -335,7 +339,11 @@ export function Previews({
         {previews.loading && !previews.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : previews.error && !previews.data ? (
-          <ErrorState error={previews.error} onRetry={previews.refresh} />
+          <ErrorState
+            what="the preview environments"
+            error={previews.error}
+            onRetry={previews.refresh}
+          />
         ) : list.length === 0 ? (
           // The head says whether a webhook creates them; this says when one
           // appears, which is the question an empty list leaves.

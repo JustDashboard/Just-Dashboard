@@ -220,7 +220,12 @@ export function PromoteDialog({
           {releases.loading && !releases.data ? (
             <Skeleton className="h-16 w-full" />
           ) : releases.error && !releases.data ? (
-            <ErrorState error={releases.error} onRetry={releases.refresh} retryable />
+            <ErrorState
+              what="the releases"
+              error={releases.error}
+              onRetry={releases.refresh}
+              retryable
+            />
           ) : eligible.length === 0 ? (
             <p className="py-6 text-center text-body text-muted-foreground">
               Staging has no release to promote yet. Deploy staging first.

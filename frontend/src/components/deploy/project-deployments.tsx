@@ -633,6 +633,12 @@ export function ProjectDeployments() {
             <PanelBody ref={column} flush>
               {project.runsLoading && runs.length === 0 ? (
                 <LoadingPanel rows={5} plain />
+              ) : project.runsError ? (
+                <ErrorState
+                  what="the deployments"
+                  error={project.runsError}
+                  onRetry={project.refresh}
+                />
               ) : project.runs.length === 0 ? (
                 <ProjectEmpty
                   title="No deployments yet"
@@ -850,7 +856,7 @@ function LegacyRecovery({
         {commits.loading && !commits.data ? (
           <LoadingRows rows={3} className="py-4" />
         ) : commits.error ? (
-          <ErrorState error={commits.error} />
+          <ErrorState what="the commits" error={commits.error} onRetry={commits.refresh} />
         ) : commits.data && commits.data.length === 0 ? (
           <EmptyNote>No recoverable commits were found.</EmptyNote>
         ) : (

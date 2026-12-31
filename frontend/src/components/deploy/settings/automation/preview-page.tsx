@@ -72,7 +72,12 @@ export function PreviewPage() {
           </span>
         </div>
         {previews.error && !previews.data ? (
-          <ErrorState error={previews.error} onRetry={previews.refresh} retryable />
+          <ErrorState
+            what="this preview"
+            error={previews.error}
+            onRetry={previews.refresh}
+            retryable
+          />
         ) : !previews.data ? (
           <ChoiceListSkeleton rows={3} />
         ) : !preview ? (
@@ -182,7 +187,11 @@ function PreviewDetail({
         </Notice>
       )}
       {runs.error && !runs.data ? (
-        <ErrorState error={runs.error} onRetry={runs.refresh} />
+        <ErrorState
+          what="the deployments of this preview"
+          error={runs.error}
+          onRetry={runs.refresh}
+        />
       ) : runs.loading && !runs.data ? (
         <ChoiceListSkeleton rows={3} />
       ) : list.length === 0 ? (

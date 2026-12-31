@@ -391,7 +391,7 @@ export function Schedules({
         {schedules.loading && !schedules.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : schedules.error && !schedules.data ? (
-          <ErrorState error={schedules.error} onRetry={schedules.refresh} />
+          <ErrorState what="the schedules" error={schedules.error} onRetry={schedules.refresh} />
         ) : list.length === 0 ? (
           canAdmin ? (
             <div className="space-y-2">

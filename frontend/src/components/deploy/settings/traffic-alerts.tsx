@@ -272,7 +272,7 @@ export function TrafficAlerts({
       {alerts.loading && !alerts.data ? (
         <ChoiceListSkeleton rows={2} />
       ) : alerts.error && !alerts.data ? (
-        <ErrorState error={alerts.error} onRetry={alerts.refresh} />
+        <ErrorState what="the traffic alerts" error={alerts.error} onRetry={alerts.refresh} />
       ) : rules.length === 0 ? (
         // The consequence, once. How an alert works is the sheet's to say,
         // and the three cards below are what one can watch for.

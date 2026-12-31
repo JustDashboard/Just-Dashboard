@@ -101,7 +101,9 @@ export function Availability({
         }
       />
       <PanelBody className="space-y-4">
-        {poll.error && !data && <ErrorState error={poll.error} onRetry={poll.refresh} />}
+        {poll.error && !data && (
+          <ErrorState what="the availability record" error={poll.error} onRetry={poll.refresh} />
+        )}
         {poll.loading && !data && <LoadingRows rows={1} />}
         {data?.status === "unavailable" && <EmptyNote>{data.reason}</EmptyNote>}
         {lead && data?.status === "available" && (

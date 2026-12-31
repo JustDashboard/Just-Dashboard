@@ -765,7 +765,7 @@ function RemovalRow() {
     >
       <div className="mt-3 space-y-3">
         {plan.error && !plan.data ? (
-          <ErrorState error={plan.error} onRetry={plan.refresh} />
+          <ErrorState what="the managed resources" error={plan.error} onRetry={plan.refresh} />
         ) : plan.loading && !plan.data ? (
           <LoadingRows rows={2} />
         ) : targets.length === 0 ? (

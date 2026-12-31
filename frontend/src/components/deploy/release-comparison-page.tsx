@@ -208,7 +208,12 @@ export function ReleaseComparisonPage({
             Comparison unavailable. One or both releases could not be found in this environment.
           </EmptyNote>
         ) : result.error ? (
-          <ErrorState error={result.error} onRetry={result.refresh} retryable />
+          <ErrorState
+            what="the comparison"
+            error={result.error}
+            onRetry={result.refresh}
+            retryable
+          />
         ) : !result.data ? (
           <LoadingRows />
         ) : (

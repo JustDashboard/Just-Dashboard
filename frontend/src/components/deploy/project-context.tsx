@@ -37,6 +37,7 @@ import { RUN_IN_FLIGHT_POLL_MS, isActiveRun, projectProduct } from "@/components
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { EnvironmentChoice, INLINE_ENVIRONMENT_WIDTH } from "@/components/deploy/environment-choice"
 import { OverviewSkeleton } from "@/components/deploy/overview-skeleton"
+import { SettingsSkeleton } from "@/components/deploy/settings/settings-skeleton"
 
 /** A read of something that is gone, which the server's own words say best. */
 export function notFound(error: Error) {
@@ -105,9 +106,13 @@ export type ProjectContextValue = {
   markUnarchived: () => void
   runs: DeploymentEngineRun[]
   runsLoading: boolean
+  /** Why the runs are not here, while none have ever been read: an empty list is not "none yet". */
+  runsError?: Error
   /** The newest page did not reach the oldest run, so an older page can be asked for. */
   hasOlderRuns: boolean
   releases: DeploymentRelease[]
+  /** The same for the releases. */
+  releasesError?: Error
   operations?: DeploymentOperations
   operationsLoading: boolean
   /**
@@ -381,8 +386,10 @@ export function ProjectProvider({
       markUnarchived,
       runs: runList,
       runsLoading: runs.loading && !runs.data,
+      runsError: runs.data ? undefined : runs.error,
       hasOlderRuns: runs.data?.nextBefore !== undefined,
       releases: releases.data ?? [],
+      releasesError: releases.data ? undefined : releases.error,
       operations: operations.data,
       operationsLoading: operations.loading && !operations.data,
       configuration: configuration.data,
@@ -404,7 +411,9 @@ export function ProjectProvider({
     detail.data,
     runs.data,
     runs.loading,
+    runs.error,
     releases.data,
+    releases.error,
     operations.data,
     operations.loading,
     operations.refresh,
@@ -500,7 +509,7 @@ function ShellSkeleton({
   environment?: ProjectEnvironmentKind
 }) {
   const [column, width] = useColumnWidth("rem")
-  const overview = usePathname() === `/deploy/${projectId}`
+  const path = usePathname()
   return (
     <Page ref={column} aria-busy="true">
       <h1 className="sr-only">Loading deployment</h1>
@@ -517,7 +526,13 @@ function ShellSkeleton({
       {environment && width < INLINE_ENVIRONMENT_WIDTH && (
         <EnvironmentChoice value={environment} className="-mt-2" />
       )}
-      {overview ? <OverviewSkeleton /> : <LoadingPanel plain />}
+      {path === `/deploy/${projectId}` ? (
+        <OverviewSkeleton />
+      ) : path.startsWith(`/deploy/${projectId}/settings/`) ? (
+        <SettingsSkeleton />
+      ) : (
+        <LoadingPanel plain />
+      )}
     </Page>
   )
 }

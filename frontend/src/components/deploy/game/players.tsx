@@ -208,7 +208,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
         />
         <PanelBody>
           {players.error && !players.data ? (
-            <ErrorState error={players.error} onRetry={players.refresh} />
+            <ErrorState what="the players" error={players.error} onRetry={players.refresh} />
           ) : !players.data ? (
             <LoadingRows rows={3} />
           ) : !players.data.supported ? (

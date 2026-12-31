@@ -392,7 +392,7 @@ export function Webhooks({
         {triggers.loading && !triggers.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : triggers.error && !triggers.data ? (
-          <ErrorState error={triggers.error} onRetry={triggers.refresh} />
+          <ErrorState what="the webhooks" error={triggers.error} onRetry={triggers.refresh} />
         ) : list.length === 0 ? (
           canAdmin ? (
             <ProviderStarters onPick={(provider) => sheet.openAdd({ provider })} />

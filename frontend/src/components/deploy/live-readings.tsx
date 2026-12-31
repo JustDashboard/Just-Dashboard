@@ -37,7 +37,11 @@ export function TrafficReadings({ projectId }: { projectId: number }) {
   )
   const mine = pulse.data?.[String(projectId)]
   const ready = mine?.status === "available" ? mine : undefined
-  const waiting = pulse.data ? "No requests recorded yet" : "Reading the request record…"
+  const waiting = pulse.data
+    ? "No requests recorded yet"
+    : pulse.error
+      ? "The request record could not be read"
+      : "Reading the request record…"
   const base = `/deploy/${projectId}/logs`
   const tone = ready ? failingTone(ready.errorRate) : "default"
   const rate = Number(ready?.perMinute ? perMinute(ready.perMinute) : 0)

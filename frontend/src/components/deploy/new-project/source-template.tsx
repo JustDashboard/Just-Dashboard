@@ -537,7 +537,14 @@ export function SourceTemplate({
                 <LoadingRows rows={6} />
               </div>
             )}
-            {detail.error && <ErrorState error={detail.error} onRetry={detail.refresh} retryable />}
+            {detail.error && (
+              <ErrorState
+                what="this template"
+                error={detail.error}
+                onRetry={detail.refresh}
+                retryable
+              />
+            )}
             {definition && (
               <fieldset disabled={busy} className="min-w-0 space-y-4 wrap-anywhere">
                 {inStack ? (

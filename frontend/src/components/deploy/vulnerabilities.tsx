@@ -188,7 +188,9 @@ export function Vulnerabilities({
         }
       />
       <PanelBody>
-        {poll.error && !reading && <ErrorState error={poll.error} onRetry={poll.refresh} />}
+        {poll.error && !reading && (
+          <ErrorState what="the vulnerability report" error={poll.error} onRetry={poll.refresh} />
+        )}
         {poll.loading && !reading && <LoadingRows rows={1} />}
         {reading && (
           <ScanUnread

@@ -491,7 +491,13 @@ export function Insights({
           }
         />
         <PanelBody className="space-y-6">
-          {insights.error && <ErrorState error={insights.error} />}
+          {insights.error && (
+            <ErrorState
+              what="the traffic insights"
+              error={insights.error}
+              onRetry={insights.refresh}
+            />
+          )}
           {insights.loading &&
             !data &&
             (history ? (
