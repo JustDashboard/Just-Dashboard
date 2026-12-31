@@ -310,7 +310,7 @@ const BANNED = [
     id: "z-layer",
     find: (text) => classes(text).some((c) => Z_RAW.test(c.utility)),
     message:
-      "A z-index typed as a number. Use the named layer: z-raised (10), z-sticky (20), z-pane (30), z-float (40), z-immersive (45), z-overlay (50) or z-tooltip (55); `isolate` starts a stacking context without one (foundations/surfaces.md).",
+      "A z-index typed as a number. Use the named layer: z-raised (10), z-sticky (20), z-pane (30), z-float (40), z-immersive (45), z-overlay (50) or z-tooltip (55); `isolate` starts a stacking context without one (foundations/layout-phone.md).",
   },
   {
     // A width typed into a viewport variant or a media query is a sixth

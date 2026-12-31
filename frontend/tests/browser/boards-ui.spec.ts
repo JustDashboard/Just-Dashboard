@@ -486,7 +486,7 @@ for (const width of [1280, 390]) {
     // At every width the surface runs to the sheet's edges with no frame of
     // its own: from `md` up the sheet is its frame, and on a phone the screen
     // is. In the page's gutter with a rounded border, it was a frame 12px
-    // inside the sheet's own (0.9.1).
+    // inside the window's own (0.9.1).
     expect([box!.x, box!.width]).toEqual([area!.x, area!.width])
     expect(box!.y + box!.height).toBeCloseTo(area!.y + area!.height, 0)
     expect(await frame.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("0px")

@@ -240,7 +240,7 @@ function MatchRow({
       title={
         <span className="font-mono text-body font-normal">
           {match.text.slice(0, match.start)}
-          <mark className="rounded-sm bg-mark px-px text-foreground">
+          <mark className="rounded-xs bg-mark px-px text-foreground">
             {match.text.slice(match.start, match.end)}
           </mark>
           {match.text.slice(match.end)}

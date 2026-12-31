@@ -862,7 +862,7 @@ function HitCells({ hit }: { hit: Hit }) {
           <span className="text-muted-foreground">{cell.column} </span>
           {cell.parts.map((part, index) =>
             part.hit ? (
-              <mark key={index} className="rounded-sm bg-mark px-px text-foreground">
+              <mark key={index} className="rounded-xs bg-mark px-px text-foreground">
                 {part.text}
               </mark>
             ) : (

@@ -192,7 +192,7 @@ The material of what floats: its inks, tints, solid fallbacks, rim and lift. Use
 
 ### Flow
 
-Register B's focused surface, a choice card's ground and the lit edge. Rules: [`surfaces.md`](surfaces.md).
+Register B's focused surface, a choice card's ground and the coloured rules. Rules: [`surfaces.md`](surfaces.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |

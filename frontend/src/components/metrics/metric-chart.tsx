@@ -708,7 +708,7 @@ function MetricTooltip({
   const near = events.filter((m) => Math.abs(m.ts - label) < 1000)
 
   return (
-    <div className="min-w-[11rem] rounded-lg border border-hairline bg-popover/95 px-2.5 py-2 text-popover-foreground shadow-md backdrop-blur-sm">
+    <div className="min-w-[11rem] rounded-lg bg-popover px-2.5 py-2 text-popover-foreground shadow-md">
       <p className="numeric mb-1.5 text-hint text-muted-foreground">{rowInstant(label)}</p>
       <div className="space-y-1">
         {series.map((s) => {

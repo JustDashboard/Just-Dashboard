@@ -120,7 +120,7 @@ function marked(text: string, find: string): React.ReactNode {
   for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, from)) {
     if (at > from) parts.push(text.slice(from, at))
     parts.push(
-      <mark key={at} className="rounded-sm bg-mark text-inherit">
+      <mark key={at} className="rounded-xs bg-mark text-inherit">
         {text.slice(at, at + needle.length)}
       </mark>,
     )

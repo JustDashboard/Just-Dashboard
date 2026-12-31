@@ -121,7 +121,7 @@ const FAMILIES = [
     match: /^--(flow-[a-z-]+|choice-surface)$/,
     use: "bg",
     page: "surfaces.md",
-    for: "Register B's focused surface, a choice card's ground and the lit edge.",
+    for: "Register B's focused surface, a choice card's ground and the coloured rules.",
   },
   {
     part: "Colour",

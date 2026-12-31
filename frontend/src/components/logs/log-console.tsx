@@ -942,7 +942,7 @@ export const LogRow = memo(function LogRow({
         >
           {segmentLine(line.text, ranges).map((part, k) =>
             part.hit ? (
-              <mark key={k} className="rounded-sm bg-mark px-px text-foreground">
+              <mark key={k} className="rounded-xs bg-mark px-px text-foreground">
                 {part.text}
               </mark>
             ) : (

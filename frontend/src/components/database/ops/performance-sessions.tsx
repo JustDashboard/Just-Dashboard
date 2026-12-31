@@ -182,7 +182,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
           )
           return (
             <div className="animate-rise space-y-3 pt-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:flex-col max-sm:items-stretch">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:flex-col max-sm:flex-nowrap max-sm:items-stretch">
                 <ChipStrip aria-label="Sessions by state" role="group" className="sm:flex-1">
                   {SESSION_STATES.filter((entry) => counts[entry.id] > 0 || entry.id === state).map(
                     (entry) => (

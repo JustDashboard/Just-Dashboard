@@ -615,7 +615,7 @@ test("from lg the three columns stand side by side and no bar is drawn", async (
   await expect(page.getByRole("button", { name: "Hide the sessions rail" })).toBeVisible()
   // The surface runs to the sheet's edges with no frame of its own: the sheet
   // is its frame. In the page's gutter with a rounded border, it was a frame
-  // 12px inside the sheet's own (0.9.1).
+  // 12px inside the window's own (0.9.1).
   const surface = page.locator("[data-slot=terminal-workspace]")
   const frame = await surface.boundingBox()
   const area = await page.locator("[data-workspace-shell-scroll]").boundingBox()
