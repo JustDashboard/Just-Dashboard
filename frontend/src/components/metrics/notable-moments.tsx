@@ -315,14 +315,15 @@ function IncidentRow({
             <span className="text-hint text-muted-foreground">{relativeTime(iso)}</span>
           </span>
           <span className="min-w-0 flex-1 @max-3xs/incidents:max-w-full">
-            <span className="flex min-w-0 items-center gap-2 @max-3xs/incidents:flex-wrap @max-3xs/incidents:gap-y-0">
+            <span className="flex min-w-0 items-center gap-2 @max-sm/incidents:flex-wrap @max-sm/incidents:gap-y-0">
               <Key color={lead.color} />
-              <span className="truncate text-body font-medium @max-3xs/incidents:min-w-0 @max-3xs/incidents:flex-1 @max-3xs/incidents:wrap-anywhere @max-3xs/incidents:whitespace-normal">
+              {/* A phone's line has no room for the figure a title ends in. */}
+              <span className="truncate text-body font-medium @max-sm/incidents:min-w-0 @max-sm/incidents:flex-1 @max-sm/incidents:wrap-anywhere @max-sm/incidents:whitespace-normal">
                 {lead.title}
               </span>
               {heaviest && (
                 <span
-                  className="min-w-0 shrink truncate text-hint text-muted-foreground @max-3xs/incidents:basis-full @max-3xs/incidents:pl-4"
+                  className="min-w-0 shrink truncate text-hint text-muted-foreground @max-sm/incidents:basis-full @max-sm/incidents:pl-4"
                   title={`${heaviest} was the heaviest workload then`}
                 >
                   {heaviest} heaviest
@@ -330,7 +331,7 @@ function IncidentRow({
               )}
             </span>
             {rest.length === 0 ? (
-              <span className="block truncate pl-4 text-hint text-muted-foreground">
+              <span className="block truncate pl-4 text-hint text-muted-foreground @max-sm/incidents:whitespace-normal">
                 {lead.detail}
               </span>
             ) : (

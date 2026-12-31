@@ -633,7 +633,7 @@ test("Logs, Storage and the shell fill the panel and expand in Focus", async ({ 
     // The page's own panel: Logs holds a strip of views of its own.
     const panel = page.getByRole("tabpanel", { name })
     await expect(panel).toBeVisible()
-    await expectToolFrame(page, panel)
+    await expectToolFrame(page, panel, { group: true })
   }
 })
 

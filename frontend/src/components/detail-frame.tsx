@@ -85,9 +85,13 @@ export const READING = `@container/reading w-full min-w-0 px-(--focus-inset) ${P
 // A tool does not scroll as a whole, so it ends above a phone's tabs.
 export const WORKBENCH_PANE = `@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card ${FRAME_FOOT}`
 
+/** In Focus the page has no inset left: the tool runs to the window's edges and is no group. */
+const WORKBENCH_FOCUS =
+  "max-md:in-data-[focused=true]:mx-0 md:in-data-[focused=true]:mb-0 md:in-data-[focused=true]:rounded-none"
+
 /**
  * A tool that stands on the page in a fill of its own: one group from a tablet
- * up, as the Logs workbench is. On a phone the one pane shown runs to both
- * sides of the screen.
+ * up, as the Logs workbench is, 24px above the page's foot. On a phone the one
+ * pane shown runs to both sides of the screen.
  */
-export const WORKBENCH_GROUP = `${WORKBENCH_PANE} max-md:-mx-(--page-inset) md:mb-6 md:overflow-hidden md:rounded-group`
+export const WORKBENCH_GROUP = `${WORKBENCH_PANE} max-md:-mx-(--page-inset) md:mb-6 md:overflow-hidden md:rounded-group ${WORKBENCH_FOCUS}`

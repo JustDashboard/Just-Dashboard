@@ -116,12 +116,8 @@ export function CanvasHolds({
             className="shrink-0 pointer-coarse:w-11"
             label={`Actions for selected ${focus}`}
             onClick={(event) => onMenu(event.currentTarget)}
-            // Focus the menu hands back does not open the label again: on a phone it lies over
-            // the panes above and takes their press.
-            onFocus={(event) => {
-              if (!event.relatedTarget || event.relatedTarget.closest("[role=menu]"))
-                event.preventDefault()
-            }}
+            // Over the canvas: above the button it lies on the panes' bar and takes its press.
+            side="bottom"
           >
             <MoreHorizontal />
           </IconAction>

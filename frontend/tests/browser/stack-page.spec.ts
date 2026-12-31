@@ -72,7 +72,8 @@ for (const name of ["Logs", "Files", "Compose"]) {
     // The page's own view, not the workbench's views inside it.
     const panel = page.getByRole("tabpanel", { name, exact: true })
     await expect(panel).toBeVisible()
-    await expectToolFrame(page, panel)
+    // Logs and Files are tools; Compose is a page of groups that scrolls.
+    await expectToolFrame(page, panel, { group: name !== "Compose" })
   })
 }
 

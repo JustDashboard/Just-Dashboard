@@ -47,6 +47,9 @@ describe("signalEffect", () => {
     expect(signalEffect(signalSpec("SIGTERM"), "x", { ...masks(), ready: false }).word).toBe(
       "ends it unless handled",
     )
+    expect(signalEffect(signalSpec("SIGTERM"), "x", { ...masks(), ready: false }).assumed).toBe(
+      true,
+    )
   })
 })
 

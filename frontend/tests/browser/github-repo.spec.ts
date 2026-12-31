@@ -112,7 +112,7 @@ test.describe("the frame", () => {
     // Same edges and top. The tool's own frame decides where it ends, which
     // is the next line's.
     expect(await panel.boundingBox()).toMatchObject({ x, y: before.y, width })
-    await expectToolFrame(page, panel)
+    await expectToolFrame(page, panel, { group: true })
     await page.getByRole("tab", { name: /^Settings/ }).click()
     await expect(description).toHaveValue("Keep this draft")
     await risen(page)
