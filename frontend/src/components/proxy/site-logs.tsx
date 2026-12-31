@@ -525,7 +525,8 @@ function SiteErrors({
       columns={lensFor(errors.lens)?.columns}
       renderDetail={renderDetail}
       leading={
-        <>
+        // The toolbar starts 4px before the edge the views above it start on.
+        <span className="flex shrink-0 items-center gap-1 pl-1">
           <FilterChip selected={!chosen} onClick={() => onKindChange("")}>
             All
             {total !== undefined && <ChipCount>{total.toLocaleString()}</ChipCount>}
@@ -542,7 +543,7 @@ function SiteErrors({
                 {total !== undefined && <ChipCount>{k.count.toLocaleString()}</ChipCount>}
               </FilterChip>
             ))}
-        </>
+        </span>
       }
       status={
         shown ? (
