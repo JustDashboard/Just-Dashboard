@@ -86,9 +86,12 @@ type fail2banState struct {
 	status   *Fail2banStatus
 	at       time.Time
 	inflight chan struct{}
-	version  string
-	versAt   time.Time
-	numbers  map[string]jailNumbers
+	// jails are the names the last read that worked listed, which the next one
+	// asks about in the same breath.
+	jails   []string
+	version string
+	versAt  time.Time
+	numbers map[string]jailNumbers
 	// times is every jail's bans with their start and end, for the merged
 	// list, which polls it.
 	times   map[string]map[string]JailBan
@@ -173,21 +176,37 @@ func (s *Service) readFail2ban(ctx context.Context) *Fail2banStatus {
 	}
 	st.Available = true
 	st.Version = s.fail2banVersion(ctx)
-	out, err := run(ctx, fail2banClient, "status")
+	hostexec.Ahead(ctx, hostexec.Question("systemctl", unitSinceArgs("fail2ban.service")...))
+	said := f2bAnswers{}
+	s.f2b.mu.Lock()
+	known := s.f2b.jails
+	s.f2b.mu.Unlock()
+	if len(known) > 0 {
+		said.together(ctx, append([]string{"status", "get logtarget"}, s.jailQuestions(known)...)...)
+	}
+	out, err := said.ask(ctx, "status")
 	if err != nil {
+		s.f2b.mu.Lock()
+		s.f2b.jails = nil
+		s.f2b.mu.Unlock()
 		st.Error = clientError(out, err)
 		st.Fault = s.fail2banFault(ctx, st.Error)
 		return st
 	}
 	st.Running = true
 	st.Since = unitSince(ctx, "fail2ban.service")
-	if target, err := run(ctx, fail2banClient, "get", "logtarget"); err == nil {
+	names := parseJailList(out)
+	s.f2b.mu.Lock()
+	s.f2b.jails = names
+	s.f2b.mu.Unlock()
+	said.together(ctx, append([]string{"get logtarget"}, s.jailQuestions(names)...)...)
+	if target, err := said.ask(ctx, "get", "logtarget"); err == nil {
 		st.LogTarget = parseLogTarget(target)
 	}
-	names := parseJailList(out)
 	st.Jails = make([]Jail, len(names))
-	// Each jail is one start of the Python client, a fifth of a second; five
-	// jails one after another kept the page waiting a second and more.
+	// A jail no session answered for is one start of the Python client, a
+	// fifth of a second; five of those one after another kept the page waiting
+	// a second and more.
 	sem := make(chan struct{}, 4)
 	var wg sync.WaitGroup
 	for i, name := range names {
@@ -196,12 +215,12 @@ func (s *Service) readFail2ban(ctx context.Context) *Fail2banStatus {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			jail, err := s.jailStatus(ctx, name)
+			jail, err := s.jailStatusFrom(ctx, said, name)
 			if err != nil {
 				st.Jails[i] = Jail{Name: name, BannedIPs: []string{}, FileList: []string{}, Error: headLine(err.Error())}
 				return
 			}
-			s.fillJailNumbers(ctx, jail)
+			s.fillJailNumbers(ctx, said, jail)
 			jail.Missing = missingFiles(jail.FileList)
 			if strings.Contains(jail.JournalMatch, "sshd") {
 				jail.MissesSessions = missesSessions(jail.JournalMatch)
@@ -234,10 +253,14 @@ func parseJailList(out string) []string {
 var jailNameRe = regexp.MustCompile(`^[A-Za-z0-9._\-]{1,64}$`)
 
 func (s *Service) jailStatus(ctx context.Context, name string) (*Jail, error) {
+	return s.jailStatusFrom(ctx, nil, name)
+}
+
+func (s *Service) jailStatusFrom(ctx context.Context, said f2bAnswers, name string) (*Jail, error) {
 	if !jailNameRe.MatchString(name) {
 		return nil, fmt.Errorf("invalid jail name %q", name)
 	}
-	out, err := run(ctx, fail2banClient, "status", name)
+	out, err := said.ask(ctx, "status", name)
 	if err != nil {
 		return nil, errors.New(clientError(out, err))
 	}
@@ -327,16 +350,33 @@ func missingFiles(files []string) []string {
 // statOnHost is a variable so a test can say which files a host has.
 var statOnHost = func(path string) (os.FileInfo, error) { return os.Stat(hostexec.HostPath(path)) }
 
+// jailQuestions are what a status asks about each jail.
+func (s *Service) jailQuestions(names []string) []string {
+	var questions []string
+	for _, name := range names {
+		questions = append(questions, "status "+name)
+		if _, ok := s.keptNumbers(name); !ok {
+			questions = append(questions, "get "+name+" bantime", "get "+name+" findtime", "get "+name+" maxretry")
+		}
+	}
+	return questions
+}
+
+func (s *Service) keptNumbers(jail string) (jailNumbers, bool) {
+	s.f2b.mu.Lock()
+	defer s.f2b.mu.Unlock()
+	n, ok := s.f2b.numbers[jail]
+	return n, ok && time.Since(n.at) <= jailNumbersTTL
+}
+
 // fillJailNumbers adds the three numbers of a jail's policy, remembered for
 // a few minutes: three more starts of the client per jail on every read was
 // the cost of a column.
-func (s *Service) fillJailNumbers(ctx context.Context, j *Jail) {
-	s.f2b.mu.Lock()
-	n, ok := s.f2b.numbers[j.Name]
-	s.f2b.mu.Unlock()
-	if !ok || time.Since(n.at) > jailNumbersTTL {
+func (s *Service) fillJailNumbers(ctx context.Context, said f2bAnswers, j *Jail) {
+	n, ok := s.keptNumbers(j.Name)
+	if !ok {
 		get := func(param string) int {
-			out, err := run(ctx, fail2banClient, "get", j.Name, param)
+			out, err := said.ask(ctx, "get", j.Name, param)
 			if err != nil {
 				return 0
 			}

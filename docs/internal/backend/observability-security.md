@@ -641,8 +641,12 @@ Arch and openSUSE Tumbleweed, each captured from its own package; captures under
 `fail2ban_distro_test.go`): a jail that reads the journal carries its `journalMatch` rather than an
 empty file list, the banned list is capped at `maxBannedListed` (2000) with the exact count beside it
 (`bannedCapped`), files the jail names that the host lacks are `missing`, and each jail's `banTime`,
-`findTime` and `maxRetry` come with the status. One status read is shared for three seconds and the
-jails are asked four at a time. An installed fail2ban that does not answer carries a `fault`
+`findTime` and `maxRetry` come with the status. One status read is shared for three seconds. The client
+is a Python program and starting it is nearly all a question costs, so a page's questions are put to
+one `fail2ban-client -i`, a line each (`fail2ban_session.go`): the jails the last read listed are asked
+about with the list itself, and a poll is one start however many jails there are. An answer that does
+not look like one, and every client that does not work this way, is asked on its own, four at a time; a
+ban, a release and a reload always are. An installed fail2ban that does not answer carries a `fault`
 (`fail2ban_fault.go`): systemd's state for the unit, and from the unit's journal or the client why —
 `missing-log` (a jail's log file is not on this host, Debian 12 without rsyslog being the common
 case), `config`, `socket` or `permission` — with the line that said so. `POST /fail2ban/{jail}/journal`
@@ -703,7 +707,7 @@ writes no log file the ban record (`/fail2ban/offenders`) is read from the unit'
 `IP \tstart + seconds = end`, in the host's local zone, with `+ -1 = 9999-12-31 23:59:59` for a
 ban that never ends (`permanent`); a line it cannot read keeps the address without times, and the
 list stops at 2000 (`capped`). `GET /security/blocks` asks the same of every running jail that holds
-anyone (four at a time, kept 15 s, `Fail2banBanTimes`), so a fail2ban holder in the merged list says
+anyone (in one session of the client, kept 15 s, `Fail2banBanTimes`), so a fail2ban holder in the merged list says
 `since`, `until` or `permanent` as CrowdSec's decisions already did.
 
 **Each area's own log is read on its page, and login records stay the administrator's.** SSH reads
