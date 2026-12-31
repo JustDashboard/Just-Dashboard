@@ -57,7 +57,7 @@ export function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
       title="Tailscale is not installed"
       step={
         known === "asking" ? (
-          <Skeleton className="h-(--control-compact) w-44 rounded-md" />
+          <Skeleton className="h-(--control-compact) w-44 rounded-full" />
         ) : (
           <Button size="sm" variant="outline" asChild>
             <a href="https://tailscale.com/download/linux" target="_blank" rel="noreferrer">
