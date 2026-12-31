@@ -173,7 +173,7 @@ function Bookkeeping({ pairs }: { pairs: [string, string][] }) {
         type="button"
         aria-expanded={opened}
         onClick={() => setOpened((on) => !on)}
-        className="-mx-2 flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground pointer-coarse:h-11"
+        className="-mx-2 flex h-9 min-w-0 items-center gap-2 rounded-lg px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground pointer-coarse:h-11"
       >
         <Chevron aria-hidden className="size-3.5 shrink-0" />
         <span className="shrink-0 font-medium">

@@ -202,7 +202,7 @@ function Identity({
       <div className="flex min-w-0 items-start gap-3">
         {mark}
         <div className="min-w-0 flex-1 pt-0.5">
-          <h2 className="text-title leading-snug font-semibold break-words">{title}</h2>
+          <h2 className="text-title font-semibold break-words">{title}</h2>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-hint text-muted-foreground">
             {line}
           </div>
