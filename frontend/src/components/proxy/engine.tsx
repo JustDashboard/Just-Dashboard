@@ -14,6 +14,7 @@ import type {
   UpdatePackage,
   UpdateReport,
 } from "@/lib/types"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -172,9 +173,10 @@ export function EngineIdentity({
   /** What the engine serves — its sites, certificates, streams and open ports — after its own facts. */
   inventory?: React.ReactNode
   /**
-   * The build's modules, beside the version they belong to. In the line of
-   * facts they were the one item that wrapped, and a bar of two buttons'
-   * height grew a third row holding nothing else.
+   * The build's modules, beside the version they belong to: in the line of
+   * facts they are the one item that wraps. A phone has no room for them there,
+   * and a second row in the name moves the page when they are read, so they end
+   * its line of state.
    */
   modules?: React.ReactNode
   /** How its routes are answering, beside its own state. */
@@ -184,6 +186,7 @@ export function EngineIdentity({
   /** The `⋯` after it: the config test, the alerts, a refresh and the service's other verbs. */
   menu?: React.ReactNode
 }) {
+  const phone = useIsPhone()
   const engine = status.nginx || status.caddy
   // The ingress's Caddyfile is the container's own, not the host path the
   // dashboard is configured with, so that path says nothing about it.
@@ -224,7 +227,7 @@ export function EngineIdentity({
               </span>
             </>
           )}
-          {modules}
+          {!phone && modules}
         </span>
       }
       state={
@@ -246,6 +249,7 @@ export function EngineIdentity({
             <span className="text-xs text-muted-foreground">no service unit</span>
           ) : null}
           {verdict}
+          {phone && modules}
         </>
       }
       facts={
@@ -867,12 +871,14 @@ export function ModulesFact({
     <>
       {" "}
       <Popover phoneTitle="nginx modules" open={open} onOpenChange={setOpen}>
-        {/* When it wraps below the version, keep its press area clear of the routes link. */}
-        <PopoverTrigger className="hit-area rounded-sm text-xs font-medium whitespace-nowrap text-warning focus-ring transition-colors hover:text-foreground hover:underline max-sm:min-h-8 max-sm:align-middle sm:ml-1 @max-3xs/identity:max-w-full @max-3xs/identity:text-left @max-3xs/identity:whitespace-normal">
+        <PopoverTrigger className="hit-area rounded-sm text-xs font-medium whitespace-nowrap text-warning focus-ring transition-colors hover:text-foreground hover:underline sm:ml-1">
           {plural(missing, "module")} missing
           {/* It opens a list rather than a page, and in warning it read as a
               status word rather than something to press. */}
-          <ChevronDown aria-hidden className="ml-0.5 inline size-3 align-[-0.1em]" />
+          <ChevronDown
+            aria-hidden
+            className="ml-0.5 inline size-3 align-[-0.1em] @max-2xs/identity:hidden"
+          />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-3">
           <p className="eyebrow mb-2 phone-screen:hidden">nginx modules</p>
