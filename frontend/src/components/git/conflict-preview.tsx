@@ -111,7 +111,7 @@ function ConflictEditor({
       <ViewTabs
         label="Conflict versions"
         size="sm"
-        className="px-3"
+        className="px-2.5"
         value={side}
         onValueChange={setSide}
         views={[
@@ -225,7 +225,7 @@ function ConflictEditor({
           <Button
             size="xs"
             variant="ghost"
-            className="text-destructive"
+            className="-ml-2 text-destructive"
             disabled={!!ctx.busy}
             onClick={() => choose("delete")}
           >

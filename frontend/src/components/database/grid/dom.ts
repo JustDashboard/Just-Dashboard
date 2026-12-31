@@ -55,12 +55,37 @@ export function trackPointer(onMove: (event: PointerEvent) => void, onEnd: () =>
   return end
 }
 
-function fontOf(root: Element, selector: string, fallback: string): string {
+const TEXT_RENDERING: readonly CanvasTextRendering[] = [
+  "geometricPrecision",
+  "optimizeLegibility",
+  "optimizeSpeed",
+]
+
+/**
+ * Measures text as `selector` draws it. The font alone is not enough: the page
+ * asks for exact advances and a size's own letter spacing, a canvas by default
+ * for neither, and a fraction of a pixel too little cuts the last word.
+ */
+function textMeasure(
+  canvas: CanvasRenderingContext2D,
+  root: Element,
+  selector: string,
+  fallback: string,
+): (text: string) => number {
   const element = root.querySelector(selector)
-  if (!element) return fallback
-  // The `font` shorthand reads back empty in some browsers; its parts do not.
-  const style = getComputedStyle(element)
-  return `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  if (element) {
+    // The `font` shorthand reads back empty in some browsers; its parts do not.
+    const style = getComputedStyle(element)
+    canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+    canvas.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing
+    // Chromium reads the value back in small letters, which a canvas passes over.
+    const rendering = style.textRendering.toLowerCase()
+    canvas.textRendering =
+      TEXT_RENDERING.find((value) => value.toLowerCase() === rendering) ?? "auto"
+  } else {
+    canvas.font = fallback
+  }
+  return (text) => canvas.measureText(text).width
 }
 
 /** Measure both faces once for the whole layout, including columns outside the window. */
@@ -73,13 +98,18 @@ export function measureHeaders(
 ): number[] {
   const canvas = document.createElement("canvas").getContext("2d")
   if (!canvas) return []
-  canvas.font = fontOf(root, "[data-hcol]", `500 ${12 * scale}px sans-serif`)
-  const names = columns.map(({ column }) => canvas.measureText(column.name).width)
-  canvas.font = fontOf(root, "[data-hcol] [data-slot=tag]", `500 ${11 * scale}px monospace`)
+  const nameWidth = textMeasure(canvas, root, "[data-hcol]", `500 ${13 * scale}px sans-serif`)
+  const names = columns.map(({ column }) => nameWidth(column.name))
+  const typeWidth = textMeasure(
+    canvas,
+    root,
+    "[data-hcol] [data-slot=tag]",
+    `500 ${12 * scale}px sans-serif`,
+  )
   return columns.map(({ column }, index) => {
-    const type = canvas.measureText(column.typeName?.slice(0, 18) ?? "").width
+    const type = typeWidth(column.typeName?.slice(0, 18) ?? "")
     const key = sortState(sort, column.key)
-    const rank = key?.order ? canvas.measureText(String(key.order)).width : 0
+    const rank = key?.order ? typeWidth(String(key.order)) : 0
     const indicator = key ? 14 * (touch ? 1 : scale) + rank : 0
     return columnHeaderWidth(column, touch, names[index], scale, type, indicator)
   })
@@ -104,14 +134,14 @@ export function measureColumn(
   const { column } = entry
   const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16)
   const [header] = measureHeaders(root, [entry], touch, scale, [])
-  canvas.font = fontOf(root, "[data-col]", "12px monospace")
+  const width = textMeasure(canvas, root, "[data-col]", "13px sans-serif")
   const texts: string[] = []
   const end = Math.min(firstRow + 200, model.ids.length)
   for (let row = firstRow; row < end; row++) {
     const shown = formatCell(valueAt(model, row, entry), column)
     texts.push(shown.lead ? `${shown.lead}  ${shown.text}` : shown.text)
   }
-  const fitted = fitWidth(texts, (text) => canvas.measureText(text).width, {
+  const fitted = fitWidth(texts, width, {
     padding: column.foreignKey ? 40 : 20,
     header,
   })

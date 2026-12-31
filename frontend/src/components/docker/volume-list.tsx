@@ -19,7 +19,9 @@ import {
   ROW,
   ROW_PRESS,
   RUN_BLEED,
-  RUN_FACTS,
+  OWNED_FACTS,
+  NAME_REACH,
+  OWNER_PRESS,
   RUN_ROW,
   rowGround,
 } from "@/components/docker/owned-row"
@@ -92,9 +94,9 @@ export type VolumeGroup = { share: OwnerShare; rows: VolumeDetail[] }
 /** One template for the heading and every row, so the columns line up. */
 const COLUMNS = {
   chosen:
-    "xl:grid-cols-[1.25rem_minmax(0,1.15fr)_minmax(0,1fr)_10rem_6rem_4.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1.15fr)_minmax(0,1fr)_10.5rem_7rem_6.5rem_4.5rem]",
+    "xl:grid-cols-[1.25rem_minmax(0,1.15fr)_minmax(0,1fr)_clamp(10rem,16%,11.5rem)_6rem_4.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1.15fr)_minmax(0,1fr)_11.5rem_7rem_6.5rem_4.5rem]",
   plain:
-    "xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_10rem_6rem_4.5rem] 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_10.5rem_7rem_6.5rem_4.5rem]",
+    "xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_clamp(10rem,16%,11.5rem)_6rem_4.5rem] 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_11.5rem_7rem_6.5rem_4.5rem]",
 }
 
 /** The mark's box, so every name starts on one edge. */
@@ -102,7 +104,7 @@ const MARK = "flex w-8 shrink-0 items-center"
 
 const CARD = cn(RUN_ROW, "@max-3xs/owned-list:[&_.truncate]:whitespace-normal")
 // Reserve the same space for backup coverage before it arrives.
-const FACTS = cn(RUN_FACTS, "@max-3xs/owned-list:min-h-14 pointer-coarse:mt-2")
+const FACTS = cn(OWNED_FACTS, "@max-3xs/owned-list:min-h-14")
 const PRESS = cn(ROW_PRESS, "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11")
 
 export function VolumeList({
@@ -483,7 +485,8 @@ function Identity({
             className={cn(
               "max-w-full min-w-0 truncate rounded-sm font-id text-body font-medium focus-ring hover:underline",
               PRESS,
-              "leading-6 @max-3xs/owned-list:content-center @max-3xs/owned-list:leading-5! pointer-coarse:leading-11",
+              NAME_REACH,
+              "leading-6 @max-3xs/owned-list:content-center @max-3xs/owned-list:leading-5! not-in-data-[compact-inventory]:pointer-coarse:leading-11",
               anonymous && "text-muted-foreground",
             )}
           >
@@ -538,8 +541,8 @@ function OwnerWords({ owner, onHolder }: { owner: VolumeOwner; onHolder: (key: s
       }}
       className={cn(
         "inline-flex max-w-[60%] min-w-0 shrink items-center gap-1 rounded-sm focus-ring hover:text-foreground",
-        PRESS,
-        "@max-3xs/owned-list:max-w-full @max-3xs/owned-list:text-left",
+        OWNER_PRESS,
+        "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11 @max-3xs/owned-list:max-w-full @max-3xs/owned-list:text-left",
         (owner.kind === "deployment" || owner.kind === "dashboard") && "text-foreground",
       )}
     >

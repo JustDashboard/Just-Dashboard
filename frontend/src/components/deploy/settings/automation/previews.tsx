@@ -403,11 +403,11 @@ export function Previews({
 
 /**
  * One revision waiting for a decision, on one line: drawn as the person who
- * opened it, named by its pull request, with who opened it, the repository
- * and branch it comes from, its commit and when it asked under the name, and
- * where it stands at the other end. A fork is said there too, before the
- * state, where the end of the line cannot cut it off: code from outside the
- * repository is the one fact to weigh before approving.
+ * opened it, named by its pull request with where it stands beside it, and
+ * with who opened it, the repository and branch it comes from, its commit and
+ * when it asked under the name. A fork is said at the other end, where the
+ * end of the line cannot cut it off: code from outside the repository is the
+ * one fact to weigh before approving.
  *
  * One line, so Reject stands on the card's middle: the branch, the fork, the
  * commit and the time were a second band under the name, which left it level
@@ -437,13 +437,14 @@ function ApprovalCard({
   onReject: () => void
 }) {
   const rejected = approval.state === "rejected"
+  const stateLook = "shrink-0 animate-rise font-normal"
   // Keyed on the decision, so a rejection rises into place over the request.
   const status = rejected ? (
-    <Status key="rejected" tone="stopped" label="Rejected" className="animate-rise" />
+    <Status key="rejected" tone="stopped" label="Rejected" className={stateLook} />
   ) : approval.state === "pending" ? (
-    <Status key="pending" tone="warning" label="Awaiting approval" className="animate-rise" />
+    <Status key="pending" tone="warning" label="Awaiting approval" className={stateLook} />
   ) : (
-    <Status key="setup" tone="warning" label="Setup incomplete" className="animate-rise" />
+    <Status key="setup" tone="warning" label="Setup incomplete" className={stateLook} />
   )
   const fork = forkOf(approval) && <Tag tone="warning">fork</Tag>
   return (
@@ -461,7 +462,12 @@ function ApprovalCard({
         />
       }
       title={
-        <span className={cn(rejected && "text-muted-foreground")}>PR {approval.providerRef}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate", rejected && "text-muted-foreground")}>
+            PR {approval.providerRef}
+          </span>
+          {wide && status}
+        </span>
       }
       description={
         <FactLine nowrap={wide}>
@@ -479,14 +485,7 @@ function ApprovalCard({
           <Fact>{relativeTime(approval.updatedAt)}</Fact>
         </FactLine>
       }
-      trailing={
-        wide && (
-          <span className="flex items-center gap-4">
-            {fork}
-            {status}
-          </span>
-        )
-      }
+      trailing={wide && fork}
       actions={
         approval.state === "pending" &&
         canReview && (
@@ -649,10 +648,10 @@ export function usePreviewRuns(
 
 /**
  * One preview as a card that opens its sheet, on one line: its author's face,
- * its slug, and under them the pull request, the address it answers at while
- * it is open — a link once it does — its title, author and commit. At its
- * other end are how its last run went, whether it is isolated, and its last
- * runs as a strip.
+ * its slug with whether it is open and isolated beside it, and under them the
+ * pull request, the address it answers at while it is open — a link once it
+ * does — its title, author and commit. At its other end are how its last run
+ * went and its last runs as a strip.
  *
  * One line, so the verbs stand on the card's middle: the address, the strip,
  * its tags and when it last changed were a second band under the name, which
@@ -699,31 +698,21 @@ function PreviewCard({
   const revision = preview.revision ?? approval?.revision
   // Each rises into its new state: a run starting, the run it ended as, the
   // preview opening, closing or being stopped for isolation.
-  const readings = (
-    <>
-      {active ? (
-        // Said as the webhook card says its own: the run, not its stage. The
-        // stage made the far end long enough to take the line the name and
-        // facts need, and the run page draws it as the release path.
-        <span key={`active-${active.id}`} className="flex animate-rise">
-          <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
-            {`deploying #${active.runNumber}`}
-          </TextShimmer>
-        </span>
-      ) : (
-        recent[0] && (
-          <span key={`${recent[0].id}-${recent[0].state}`} className="flex animate-rise">
-            <RunStatus state={recent[0].state} />
-          </span>
-        )
-      )}
-      <Status
-        key={isolation.label}
-        tone={isolation.tone}
-        label={isolation.label}
-        className="animate-rise"
-      />
-    </>
+  const reading = active ? (
+    // Said as the webhook card says its own: the run, not its stage. The
+    // stage made the far end long enough to take the line the name and
+    // facts need, and the run page draws it as the release path.
+    <span key={`active-${active.id}`} className="flex animate-rise">
+      <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
+        {`Deploying #${active.runNumber}`}
+      </TextShimmer>
+    </span>
+  ) : (
+    recent[0] && (
+      <span key={`${recent[0].id}-${recent[0].state}`} className="flex animate-rise">
+        <RunStatus state={recent[0].state} />
+      </span>
+    )
   )
   const strip = recent.length > 0 && <DeploymentRuns runs={recent} />
   return (
@@ -736,8 +725,16 @@ function PreviewCard({
       // A closed preview is said by its state and the name's muted ink (FND-07).
       leading={<AuthorFace login={author} trigger={trigger} />}
       title={
-        <span className={cn("font-id", !open && "text-muted-foreground")}>
-          {preview.environmentSlug}
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate font-id", !open && "text-muted-foreground")}>
+            {preview.environmentSlug}
+          </span>
+          <Status
+            key={isolation.label}
+            tone={isolation.tone}
+            label={isolation.label}
+            className="shrink-0 animate-rise font-normal"
+          />
         </span>
       }
       description={
@@ -758,7 +755,7 @@ function PreviewCard({
       trailing={
         wide && (
           <span className="flex items-center gap-4">
-            {readings}
+            {reading}
             <span className="flex w-27.5 justify-end">{strip}</span>
           </span>
         )
@@ -777,7 +774,9 @@ function PreviewCard({
         <div className="space-y-2 sm:pl-11">
           {!wide && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-              <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{readings}</span>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {reading || "Not deployed yet"}
+              </span>
               {strip}
             </div>
           )}

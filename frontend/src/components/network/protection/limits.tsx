@@ -7,7 +7,13 @@ import { notify } from "@/lib/toast"
 import type { LimitProfile, ProtectionLimit, ProtectionPressure } from "@/lib/types"
 import { Pencil, ShieldCheck, Trash } from "@/components/icons"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow, OptionRow } from "@/components/form"
 import { useDiscardGuard, useMoved } from "@/components/discard-guard"
@@ -377,14 +383,10 @@ export function LimitModal({
               one place. */}
           <fieldset disabled={!writable} className="flex min-w-0 flex-col gap-5">
             {!limit && profiles.length > 0 && (
-              <fieldset className="min-w-0 space-y-1.5">
-                {/* Floated for Chromium's sake, as the kind of an API key is. */}
-                <legend className="float-left mb-1.5 w-full text-body font-medium">
-                  Start from a service
-                </legend>
+              <ChoiceField label="Start from a service">
                 <ChoiceGrid
                   columns="fill"
-                  className="clear-both grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
+                  className="grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
                 >
                   {profiles.map((p) => (
                     <ChoiceCard
@@ -405,7 +407,7 @@ export function LimitModal({
                     change.
                   </p>
                 )}
-              </fieldset>
+              </ChoiceField>
             )}
             <Field label="Name" htmlFor="limit-name" hint="What it protects: SSH, the website">
               <Input
@@ -416,7 +418,7 @@ export function LimitModal({
                 autoComplete="off"
               />
             </Field>
-            <FieldRow>
+            <FieldRow className="sm:grid-cols-[3fr_2fr]">
               <Field label="Protocol">
                 <Segments
                   label="Protocol"

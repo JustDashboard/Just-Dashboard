@@ -53,7 +53,7 @@ export function Filesystem({
         label={`${mount.mountpoint} used`}
         className="h-2"
       />
-      <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-3xs/mount:flex-col @max-3xs/mount:gap-1">
+      <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-sm/mount:flex-col @max-sm/mount:gap-0.5">
         <span className="truncate">
           {percent(mount.usedPercent, 0)} of {bytes(mount.total)} · {mount.device}
         </span>

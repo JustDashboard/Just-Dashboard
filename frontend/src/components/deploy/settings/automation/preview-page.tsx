@@ -15,6 +15,7 @@ import { Status } from "@/components/status-dot"
 import { VerbBar } from "@/components/verbs"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useProject } from "@/components/deploy/project-context"
+import { RunActorMark } from "@/components/deploy/run-marks"
 import {
   RunStatus,
   isActiveRun,
@@ -95,6 +96,7 @@ export function PreviewPage() {
           <PreviewDetail
             key={preview.id}
             projectId={projectId}
+            remote={project.detail.deployment.sourceRemote}
             preview={preview}
             author={preview.author ?? approvalOf(preview)?.author}
             revision={preview.revision ?? approvalOf(preview)?.revision}
@@ -110,6 +112,7 @@ export function PreviewPage() {
 
 function PreviewDetail({
   projectId,
+  remote,
   preview,
   author,
   revision,
@@ -117,6 +120,7 @@ function PreviewDetail({
   verbs,
 }: {
   projectId: number
+  remote?: string
   preview: DeploymentPreview
   author?: string
   revision?: string
@@ -206,6 +210,7 @@ function PreviewDetail({
                 href={`/deploy/${projectId}/runs/${run.id}`}
                 verb={`Open ${runTitle(run)}`}
                 busy={isActiveRun(run.state)}
+                leading={<RunActorMark run={run} remote={remote} />}
                 title={runTitle(run)}
                 description={relativeTime(run.requestedAt)}
                 trailing={

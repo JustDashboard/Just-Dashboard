@@ -18,10 +18,11 @@ import { appendJob, removeJob, replaceJob, toggleJob, type JobEdit } from "@/lib
 import { cronLineName, cronProgram, longClock } from "@/lib/schedule"
 import { notify } from "@/lib/toast"
 import type { CronJob, Crontab } from "@/lib/types"
-import { SCHEDULE_SCROLL, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
+import { SCHEDULE_SCROLL, SCHEDULE_STATE, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
+import { useIsPhone } from "@/hooks/use-mobile"
 import type { PollState } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Field, FieldRow, FormNote, FormSection, OptionList, OptionRow } from "@/components/form"
@@ -510,9 +511,15 @@ function CronJobRow({
     () => (job.disabled ? null : nextCronRun(job.schedule, new Date(), job.timeZone)),
     [job],
   )
+  const phone = useIsPhone()
+  // A phone's row has one verb beside its menu, as a timer's and a service's
+  // have; Edit is the job's own page's command.
   const verbs = useMemo(
-    () => cronJobVerbs({ job, admin, confirm, onToggle, onEdit, onRemove }),
-    [job, admin, confirm, onToggle, onEdit, onRemove],
+    () =>
+      cronJobVerbs({ job, admin, confirm, onToggle, onEdit, onRemove }).map((verb) =>
+        verb.key === "edit" ? { ...verb, inline: !phone } : verb,
+      ),
+    [job, admin, confirm, onToggle, onEdit, onRemove, phone],
   )
 
   return (
@@ -524,7 +531,7 @@ function CronJobRow({
         <ScheduleCell schedule={job.schedule} dim={job.disabled} />
       </TableCell>
       {/* A narrow row has the actions' line for it, where a timer has its state. */}
-      <TableCell className="@max-lg/schedules:self-center @max-lg/schedules:pr-0 @max-lg/schedules:pl-[1.25rem] @lg/schedules:hidden @2xl/schedules:table-cell">
+      <TableCell className={cn(SCHEDULE_STATE, "@lg/schedules:hidden @2xl/schedules:table-cell")}>
         {job.disabled ? (
           <Status state="inactive" label="switched off" />
         ) : next ? (
@@ -668,7 +675,7 @@ export function CronJobEditor({
       title={job ? "Edit cron job" : "Add cron job"}
       description={`A schedule and the command cron runs on it as ${user}`}
       size="md"
-      bodyClassName="p-5"
+      bodyClassName="scroll-fade p-5"
     >
       {open && (
         <CronJobForm

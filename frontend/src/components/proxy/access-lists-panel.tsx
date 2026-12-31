@@ -558,7 +558,7 @@ function AccessListSheet({
       description="Addresses to allow and deny, and a password file, for every site that includes the list."
       footer={
         <>
-          <span className="mr-auto min-w-0 flex-1 basis-40 text-hint text-muted-foreground">
+          <span className="mr-auto min-w-0 flex-1 basis-40 text-hint text-muted-foreground @max-lg/overlay:basis-full">
             {locked
               ? "Changed on the server, where the file is."
               : empty

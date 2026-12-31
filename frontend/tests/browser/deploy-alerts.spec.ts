@@ -62,7 +62,7 @@ test.describe("traffic alerts", () => {
     await expect(rule.getByText("more than 1% of requests fail over 5 min")).toBeVisible()
     await expect(rule.getByText("Firing · 4.2% failing", { exact: true })).toBeVisible()
     await expect(section).not.toContainText(/Team alerts|Status hook|On-call mail/)
-    const channels = section.getByRole("link", { name: "2 notification channels" })
+    const channels = section.getByRole("link", { name: "2 channels" })
     await expect(channels).toHaveAttribute("href", "/deploy/notifications")
     expect(await rule.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
     await channels.click()

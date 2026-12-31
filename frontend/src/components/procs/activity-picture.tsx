@@ -10,6 +10,7 @@ import { SeriesLegend } from "@/components/metrics/series-legend"
 import { Segments } from "@/components/segments"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { WindowControls } from "@/hooks/use-metrics-window"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { useWorkloadHistory, type WorkloadWindow } from "@/hooks/use-workloads"
 import { RANGES, type RangeKey } from "@/lib/metrics/range"
 import {
@@ -119,6 +120,7 @@ export function ActivityPicture({
   selected: string
   onSelect: (key: string) => void
 }) {
+  const phone = useIsPhone()
   const history = useWorkloadHistory(WINDOWS[range], spec.measure)
   const series = history.data
   const recording = series?.recording ?? true
@@ -173,6 +175,7 @@ export function ActivityPicture({
         <Segments
           label="Resource"
           scrollable
+          fill={phone}
           value={choice}
           onChange={onChoice}
           options={[
@@ -181,7 +184,7 @@ export function ActivityPicture({
           ]}
         />
         {reason ? (
-          <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
+          <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground max-sm:order-last">
             {spec.label}, {reason}
           </span>
         ) : (
@@ -192,16 +195,22 @@ export function ActivityPicture({
             // than lose its second half, which is the part that warns.
             <span
               data-slot="network-covers"
-              className="min-w-0 text-hint text-muted-foreground sm:truncate"
+              className="min-w-0 text-hint text-muted-foreground max-sm:order-last sm:truncate"
               title={coverage?.reason ?? NETWORK_COVERS}
             >
               {NETWORK_COVERS}
             </span>
           )
         )}
-        <span className="max-w-full min-w-0 sm:ml-auto">
+        {/* On a phone the two bars take a line each, and what they answer
+            stands last, over the chart. */}
+        <span className="max-w-full min-w-0 max-sm:w-full sm:ml-auto">
           {recording ? (
-            <RangePicker controls={rangeControls(range, onRange)} ranges={ACTIVITY_RANGES} />
+            <RangePicker
+              controls={rangeControls(range, onRange)}
+              ranges={ACTIVITY_RANGES}
+              fill={phone}
+            />
           ) : (
             <span className="text-hint text-muted-foreground">
               History is not kept on this server.

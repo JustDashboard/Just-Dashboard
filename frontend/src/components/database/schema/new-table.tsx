@@ -149,7 +149,11 @@ export function NewTablePanel({
       description={`A new ${engine.nouns.object}: its columns, and the statement that makes it`}
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground" aria-live="polite">
+          <p
+            // Out of the row while it has nothing to say, so no gap stands before Cancel.
+            className="mr-auto min-w-0 text-hint text-muted-foreground empty:absolute"
+            aria-live="polite"
+          >
             {pressed && problems.summary
               ? problems.summary
               : worked(stated)
@@ -245,7 +249,7 @@ export function NewTablePanel({
             <div
               aria-hidden
               className={cn(
-                "hidden gap-2 px-px text-hint font-medium text-muted-foreground sm:grid",
+                "hidden items-end gap-2 px-px text-hint font-medium text-muted-foreground sm:grid",
                 COLUMN_GRID,
               )}
             >

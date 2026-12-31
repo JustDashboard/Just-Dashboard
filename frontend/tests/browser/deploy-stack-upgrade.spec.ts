@@ -123,7 +123,12 @@ test("on a phone the new app's step and its dialog fit the width", async ({ page
   expect(box!.x + box!.width).toBeLessThanOrEqual(390)
   const row = dialog.getByRole("list", { name: "The apps added" }).getByRole("listitem")
   await expect(row).toHaveCount(1)
-  expect(Math.round((await row.boundingBox())!.height)).toBe(36)
+  // What the app does is said whole: on a phone it takes the width under the name.
+  const purpose = row.getByText("Opens the sources behind Cloudflare's browser check for Prowlarr")
+  await expect(purpose).toBeVisible()
+  expect(await purpose.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  expect((await purpose.boundingBox())!.width).toBeGreaterThan(300)
   await expect(dialog.getByRole("button", { name: "Add and deploy" })).toBeInViewport()
 })
 

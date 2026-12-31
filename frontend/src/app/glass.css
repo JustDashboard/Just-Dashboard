@@ -389,6 +389,43 @@
   }
 }
 
+/* What scrolls between a title and its commands dissolves before it reaches
+ * them, where no floating bar covers the edge. The fade is cut from the box's
+ * own padding (8px above, 12px below, so the box needs at least that), and
+ * nothing at rest is ever dimmed by it. A mask, because the ground under a
+ * sheet is glass and has no one colour to fade to. `scroll-fade-foot` is for a
+ * list that starts at its box's very top. */
+@utility scroll-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 0.5rem,
+    black calc(100% - 0.75rem),
+    transparent
+  );
+  @variant glass-solid {
+    mask-image: none;
+  }
+  @media (forced-colors: active) {
+    mask-image: none;
+  }
+  @media print {
+    mask-image: none;
+  }
+}
+@utility scroll-fade-foot {
+  mask-image: linear-gradient(to top, transparent, black 0.75rem);
+  @variant glass-solid {
+    mask-image: none;
+  }
+  @media (forced-colors: active) {
+    mask-image: none;
+  }
+  @media print {
+    mask-image: none;
+  }
+}
+
 /* Concentric corners: the outer says how far in its children sit, and a child
  * takes what is left of the radius.
  *     <div class="glass-menu p-1.5 concentric-1.5"><a class="rounded-concentric"> */

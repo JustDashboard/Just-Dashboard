@@ -146,7 +146,7 @@ export function TableStatistics({
 
   return (
     <div ref={box} className="min-h-0 flex-1 overflow-y-auto">
-      <div className="space-y-6 p-4">
+      <div className="space-y-6 px-3 py-4">
         {engine.can("tableStats") &&
           (stats.error && !stats.data ? (
             <ErrorState retryable error={stats.error} onRetry={stats.refresh} />
@@ -555,7 +555,7 @@ function Maintenance({ detail, onRan }: { detail: DbTableDetail; onRan: () => vo
   }
 
   return (
-    <section aria-label="Maintenance" className="min-w-0 space-y-3">
+    <section aria-label="Maintenance" className="min-w-0 space-y-1">
       <PanelHeader plain level={3} title="Maintenance" />
       {list.error && !list.data ? (
         <ErrorState retryable error={list.error} onRetry={list.refresh} />
@@ -657,7 +657,7 @@ export function MaintenanceBand({ schema, table }: { schema: string; table: stri
     <div
       role="status"
       data-slot="maintenance-band"
-      className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-4 py-1.5"
+      className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-3 py-1.5"
     >
       <TextShimmer className="text-body">{`${run.label} is running on ${table}`}</TextShimmer>
       <span className="numeric text-hint text-muted-foreground">{elapsed(running)}</span>

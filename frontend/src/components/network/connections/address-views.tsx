@@ -86,8 +86,9 @@ export function AddressSummary({
   const waiting = <NoReading>Reading the connections…</NoReading>
   return (
     <section aria-label="Where it connects" className="min-w-0">
-      <ReadingLines>
+      <ReadingLines reflow>
         <ReadingLine
+          wrap
           mark={
             <WireMark tone={block ? "danger" : "logo"} size="md">
               {network.product ? <ProductGlyph id={network.product} /> : <Glyph aria-hidden />}
@@ -105,9 +106,10 @@ export function AddressSummary({
           <span className="font-id">{address}</span>
         </ReadingLine>
         <ReadingLine
+          wrap
           href={listener?.href}
           label={listener && `${listener.label} on this server`}
-          mark={<WireHost size="sm" />}
+          mark={<WireHost size="md" />}
           name="This server"
           hint={
             peer && (
@@ -132,6 +134,7 @@ export function AddressSummary({
           )}
         </ReadingLine>
         <ReadingLine
+          wrap
           mark={
             <WireMark tone={programs.length > 0 ? "logo" : "neutral"} size="md">
               {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Servers aria-hidden />}
@@ -371,7 +374,7 @@ function SocketLine({
           </span>
           {closedBetween && (
             <span className="shrink-0">
-              <span className="max-sm:hidden">{" · "}</span>
+              <span className="whitespace-pre max-sm:hidden">{" · "}</span>
               {closedBetween}
             </span>
           )}

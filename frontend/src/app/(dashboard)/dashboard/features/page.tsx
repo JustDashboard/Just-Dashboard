@@ -36,6 +36,7 @@ import {
 } from "@/components/settings/settings-column"
 import { hideableSections } from "@/components/shell/nav"
 import { Status } from "@/components/status-dot"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
@@ -260,18 +261,11 @@ function Editor({ initial }: { initial: ServerFeatures }) {
             title="Host tools"
             state={`Installed with ${profileName(defaults.installProfile)}`}
           >
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
               {[...tools, "zsh"].map((tool) => (
-                <Link
-                  key={tool}
-                  className={cn(
-                    "inline-flex min-h-6 min-w-6 items-center text-body pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]",
-                    INLINE_LINK,
-                  )}
-                  href={`/packages?q=${tool}`}
-                >
-                  {tool}
-                </Link>
+                <Button key={tool} size="sm" variant="outline" asChild>
+                  <Link href={`/packages?q=${tool}`}>{tool}</Link>
+                </Button>
               ))}
             </div>
           </SettingSection>

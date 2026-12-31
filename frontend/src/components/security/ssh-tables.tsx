@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { relativeTime, timestamp } from "@/lib/format"
 import type { KeyedAccount, LoginSession, SSHDConfig, SSHHostKey } from "@/lib/types"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Address, addressTitle } from "@/components/security/marks"
 import { Button } from "@/components/ui/button"
 import {
@@ -46,8 +46,7 @@ export function WaysTable({
     // Its detail follows the panel's width, not the window's: beside the
     // sidebar on a tablet the panel is a phone's width, and the detail had
     // room for a letter or two.
-    <Panel framed data-slot="ssh-ways" className="@container">
-      <PanelHeader title="How a login gets in" />
+    <Section title="How a login gets in" slot="ssh-ways" className="@container" grouped>
       <Table aria-label="How a login gets in">
         <TableHeader>
           <TableRow>
@@ -102,7 +101,7 @@ export function WaysTable({
           })}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 
@@ -132,12 +131,13 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
   const shown = all ? rows : rows.slice(0, KEYS_SHOWN)
   const total = config.keyedAccounts.reduce((n, account) => n + account.keys, 0)
   return (
-    <Panel framed data-slot="ssh-keys">
-      <PanelHeader
-        title="Authorized keys"
-        count={total}
-        link={{ href: "/system-users", label: "Users" }}
-      />
+    <Section
+      title="Authorized keys"
+      count={total}
+      link={{ href: "/system-users", label: "Users" }}
+      slot="ssh-keys"
+      grouped
+    >
       <Table aria-label="Authorized keys">
         <TableHeader>
           <TableRow>
@@ -194,7 +194,7 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
           </Button>
         </div>
       )}
-    </Panel>
+    </Section>
   )
 }
 
@@ -216,8 +216,7 @@ export function shortType(type: string) {
  */
 export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
   return (
-    <Panel framed data-slot="ssh-host-keys">
-      <PanelHeader title="Host keys" count={keys.length} />
+    <Section title="Host keys" count={keys.length} slot="ssh-host-keys" grouped>
       <Table aria-label="Host keys">
         <TableHeader>
           <TableRow>
@@ -254,7 +253,7 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 
@@ -265,12 +264,13 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
  */
 export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
   return (
-    <Panel framed data-slot="ssh-sessions">
-      <PanelHeader
-        title="Signed in over SSH"
-        count={sessions.length}
-        link={{ href: "/security/logins", label: "Logins" }}
-      />
+    <Section
+      title="Signed in over SSH"
+      count={sessions.length}
+      link={{ href: "/security/logins", label: "Logins" }}
+      slot="ssh-sessions"
+      grouped
+    >
       <Table
         aria-label="Signed in over SSH"
         containerClassName="@container/sessions"
@@ -320,6 +320,6 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }

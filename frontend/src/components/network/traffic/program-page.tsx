@@ -11,7 +11,6 @@ import { CopyValue } from "@/components/copy"
 import { Code } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
-import { NETWORK_ROW } from "@/components/network/reading-layout"
 import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { GroupSection } from "@/components/network/group-section"
@@ -36,6 +35,9 @@ import { facts } from "@/components/fact-line"
 import { DetailPage } from "@/components/detail-page"
 
 const num = (value: number) => value.toLocaleString()
+
+/** On a phone what it is attached as goes under the place, whichever kind the place is. */
+const ATTACHED_ROW = "@max-md/rows:grid @max-md/rows:grid-cols-1 @max-md/rows:gap-1"
 
 /**
  * One loaded eBPF program, as a place of its own and read-only like the
@@ -114,7 +116,9 @@ function ProgramHeader({
           label={`About program ${id}`}
           mark="linux"
           fallback={Code}
-          title={<span className="truncate font-id">{d?.name || `program ${id}`}</span>}
+          title={
+            <span className="-ml-0.5 truncate pl-0.5 font-id">{d?.name || `program ${id}`}</span>
+          }
           state={
             d ? (
               places > 0 ? (
@@ -202,7 +206,9 @@ function ProgramBody({
           {d.errors.join("; ")}
         </Notice>
       )}
-      <Panel framed>
+      {/* A group cuts what passes its corners, so the page's column could
+          squeeze it to nothing once the page is taller than the window. */}
+      <Panel framed className="shrink-0">
         <PanelBody>
           <DetailList aria-label={`Program ${id} in the kernel`} stackOnNarrow>
             <Detail label="Code" className="numeric font-id">
@@ -264,7 +270,7 @@ function ProgramBody({
           <RowList className="@container/rows">
             {d.devices.map((a) => (
               <Row
-                className={NETWORK_ROW}
+                className={ATTACHED_ROW}
                 key={`dev-${a.device}-${a.kind}`}
                 title={<span className="font-id">{a.device}</span>}
                 subtitle={a.mode ? `${a.mode} mode` : "network device"}
@@ -273,14 +279,16 @@ function ProgramBody({
             ))}
             {d.cgroups.map((c) => (
               <Row
-                className="@max-md/rows:grid @max-md/rows:grid-cols-1 @max-md/rows:gap-1"
+                className={ATTACHED_ROW}
                 key={`cg-${c.cgroup}-${c.attachType}`}
                 title={
                   <CopyValue
                     value={c.cgroup}
                     wrap="anywhere"
                     label={`Copy cgroup path ${c.cgroup}`}
-                    className="whitespace-normal select-text"
+                    // The copy control's press box reaches past the line, not
+                    // into the row's height.
+                    className="whitespace-normal select-text pointer-coarse:-my-3"
                   />
                 }
                 subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}
@@ -289,7 +297,7 @@ function ProgramBody({
             ))}
             {d.links.map((l) => (
               <Row
-                className={NETWORK_ROW}
+                className={ATTACHED_ROW}
                 key={`link-${l.id}`}
                 title={<span className="font-id">link {l.id}</span>}
                 subtitle={[

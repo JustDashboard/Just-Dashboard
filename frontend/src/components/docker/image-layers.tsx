@@ -25,7 +25,7 @@ import {
   TableRow,
   stickyTableHeader,
 } from "@/components/ui/table"
-import { CONFIGURATION_HEADER } from "./detail-views"
+import { TOOL_HEADER } from "./detail-views"
 import { MASK } from "@/components/docker/inspect"
 import {
   maskSteps,
@@ -137,7 +137,7 @@ export function ImageLayersView({
 
   return (
     <div data-slot="image-layers" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className={CONFIGURATION_HEADER}>
+      <PaneHeader className={TOOL_HEADER}>
         <Segments
           size="inline"
           label="Steps listed"
@@ -256,11 +256,13 @@ function StepTable({
     <Table className="table-fixed">
       <TableHeader className={stickyTableHeader}>
         <TableRow>
-          <TableHead className="w-14 pr-1 pl-3">Step</TableHead>
+          <TableHead className="w-14 pr-1 pl-(--tool-inset)">Step</TableHead>
           <TableHead className="px-2">Instruction</TableHead>
           <TableHead className="w-24 px-2 @max-xl/steps:hidden">Built</TableHead>
           <TableHead className="w-20 px-2 text-right">Adds</TableHead>
-          <TableHead className="w-16 pr-3 pl-1 text-right @max-md/steps:hidden">Share</TableHead>
+          <TableHead className="w-16 pr-(--tool-inset) pl-1 text-right @max-md/steps:hidden">
+            Share
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -271,7 +273,7 @@ function StepTable({
             data-state={step.step === current ? "selected" : undefined}
             onActivate={() => onPick(step.step)}
           >
-            <TableCell className="numeric py-2 pr-1 pl-3 text-muted-foreground">
+            <TableCell className="numeric py-2 pr-1 pl-(--tool-inset) text-muted-foreground">
               {step.step}
             </TableCell>
             <TableCell className="px-2 py-2">
@@ -302,7 +304,7 @@ function StepTable({
             >
               {step.size > 0 ? size(step.size) : "—"}
             </TableCell>
-            <TableCell className="numeric py-2 pr-3 pl-1 text-right text-muted-foreground @max-md/steps:hidden">
+            <TableCell className="numeric py-2 pr-(--tool-inset) pl-1 text-right text-muted-foreground @max-md/steps:hidden">
               {step.share === undefined ? "" : sharePercent(step.share)}
             </TableCell>
           </TableRow>
@@ -348,7 +350,7 @@ function StepDetail({
 }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex min-w-0 flex-col gap-4 px-(--focus-inset) py-4 @split/tool:px-5">
+      <div className="flex min-w-0 flex-col gap-4 px-(--tool-inset) py-4 @split/tool:px-5">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-1">
             {back}

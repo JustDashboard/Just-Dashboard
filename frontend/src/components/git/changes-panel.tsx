@@ -425,7 +425,9 @@ export function ChangesPanel({
             className="max-h-32 resize-none"
           />
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 @max-sm:min-h-11 @max-sm:basis-full">
+            {/* A phone's column is wider than the narrow desk one, and still has
+                no room for a name beside both buttons. */}
+            <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:min-h-11 max-sm:basis-full @max-sm:min-h-11 @max-sm:basis-full">
               <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-hint text-muted-foreground">
                 <Checkbox
                   checked={amend}

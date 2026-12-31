@@ -4,7 +4,8 @@ import Link from "next/link"
 import { useMemo, useState } from "react"
 import { ChevronDown, Notes, ShieldCheck, SignIn, Terminal, Warning } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductGlyph, ProductLogo, processProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { Address } from "@/components/security/marks"
@@ -58,36 +59,36 @@ export function ActivityPanel() {
     })
 
   return (
-    <Panel aria-label="Right now">
-      <PanelHeader
-        title="Right now"
-        actions={
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-hint text-muted-foreground">
-            {data.processes > 0 && (
-              <Link
-                href={`/processes?user=${encodeURIComponent(user.username)}`}
-                className="inline-flex items-center gap-1.5 rounded-sm focus-ring hover:text-foreground"
-              >
-                {data.busiest.map((process) => {
-                  const product = processProduct(process.name)
-                  return product ? <ProductGlyph key={process.pid} id={product} /> : null
-                })}
-                <span className="numeric">{plural(data.processes, "process", "processes")}</span>
-              </Link>
-            )}
-            {data.cronJobs > 0 && (
-              <Link
-                href="/processes/scheduled"
-                className="numeric rounded-sm focus-ring hover:text-foreground"
-              >
-                {plural(data.cronJobs, "scheduled job")}
-              </Link>
-            )}
-          </span>
-        }
-      />
+    <Section
+      label="Right now"
+      title="Right now"
+      actions={
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-hint text-muted-foreground">
+          {data.processes > 0 && (
+            <Link
+              href={`/processes?user=${encodeURIComponent(user.username)}`}
+              className="inline-flex items-center gap-1.5 rounded-sm focus-ring hover:text-foreground"
+            >
+              {data.busiest.map((process) => {
+                const product = processProduct(process.name)
+                return product ? <ProductGlyph key={process.pid} id={product} /> : null
+              })}
+              <span className="numeric">{plural(data.processes, "process", "processes")}</span>
+            </Link>
+          )}
+          {data.cronJobs > 0 && (
+            <Link
+              href="/processes/scheduled"
+              className="numeric rounded-sm focus-ring hover:text-foreground"
+            >
+              {plural(data.cronJobs, "scheduled job")}
+            </Link>
+          )}
+        </span>
+      }
+    >
       {data.sessions.length > 0 && (
-        <PanelBody flush>
+        <Panel framed>
           <RowList className="@container/access animate-rise">
             {data.sessions.map((session, index) => (
               <Row
@@ -120,10 +121,10 @@ export function ActivityPanel() {
               />
             ))}
           </RowList>
-        </PanelBody>
+        </Panel>
       )}
       {dialog}
-    </Panel>
+    </Section>
   )
 }
 

@@ -238,17 +238,15 @@ export default function DashboardVersionPage() {
       )}
 
       <Panel>
-        <PanelHeader
-          title="Version history"
-          actions={
-            <SearchInput
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              aria-label="Search version history"
-              placeholder="Find a change"
-            />
-          }
-        />
+        <PanelHeader title="Version history">
+          <SearchInput
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            aria-label="Search version history"
+            placeholder="Find a change"
+            containerClassName="sm:ml-auto"
+          />
+        </PanelHeader>
         <PanelBody>
           {visible.length > 0 ? (
             <ReleaseTimeline

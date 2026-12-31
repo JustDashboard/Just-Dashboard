@@ -168,7 +168,7 @@ export function ShapeSheet({
         editable ? (
           <>
             {guarded(device) && (
-              <span className="mr-auto text-hint text-muted-foreground">
+              <span className="mr-auto text-hint text-muted-foreground @max-md/overlay:basis-full">
                 At least 1 Mbit/s here:{" "}
                 {device.uplink ? "this is the uplink" : "your connection arrives through it"}.
               </span>

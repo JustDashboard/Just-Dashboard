@@ -137,7 +137,7 @@ function Readings({ view }: { view?: DNSView }) {
       <ReadingLine
         mark={
           troubled ? (
-            <WireMark size="md" tone="warning">
+            <WireMark size="md" tone="warning" shape="round">
               <Warning aria-hidden />
             </WireMark>
           ) : (
@@ -170,7 +170,7 @@ function Readings({ view }: { view?: DNSView }) {
       <ReadingLine
         mark={
           stats && stats.dnssecBogus > 0 ? (
-            <WireMark size="md" tone="danger">
+            <WireMark size="md" tone="danger" shape="round">
               <Warning aria-hidden />
             </WireMark>
           ) : (

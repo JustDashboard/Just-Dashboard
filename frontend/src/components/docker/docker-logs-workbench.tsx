@@ -154,7 +154,8 @@ export function DockerLogsWorkbench({
         <ViewTabList
           label="Log view"
           value={shown}
-          className="px-2"
+          // The strip's track is painted 2px inside its box.
+          className="px-[calc(var(--tool-inset)-2px)] pt-2"
           views={(["output", "events"] as const).map((id) => ({
             key: id,
             // The count is beside the name rather than in it, so the tab is
@@ -240,14 +241,7 @@ export function DockerLogsWorkbench({
         />
       </TabsContent>
 
-      <PaneBar
-        label="Log view"
-        until="md"
-        stops={stops}
-        active={shown}
-        onPick={choose}
-        className="px-0"
-      />
+      <PaneBar label="Log view" until="md" stops={stops} active={shown} onPick={choose} />
     </Tabs>
   )
 }

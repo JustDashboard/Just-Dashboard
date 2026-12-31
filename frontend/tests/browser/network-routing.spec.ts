@@ -182,8 +182,11 @@ for (const width of [1280, 390]) {
       await expect(table.getByText(/Keep the lab's old prefix/)).toBeAttached()
       await expect(table.getByText("unreachable", { exact: true })).toBeVisible()
       await expect(table.getByText("multipath", { exact: true })).toBeVisible()
-      // Nothing in the table runs past its frame.
-      const overflow = await table.evaluate((element) => element.scrollWidth - element.clientWidth)
+      // Nothing in the table runs past its frame. The head stands above it, where the press
+      // area of the help at its end reaches into the page's gutter.
+      const overflow = await table
+        .locator("[data-slot=panel]")
+        .evaluate((element) => element.scrollWidth - element.clientWidth)
       expect(overflow).toBeLessThanOrEqual(0)
     })
   })

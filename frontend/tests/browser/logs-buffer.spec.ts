@@ -48,7 +48,7 @@ test("rolling eviction retains the marked line and its DOM identity", async ({ p
   await expect.poll(() => rows.count(), { timeout: 30_000 }).toBe(4000)
   const shifted = rows.nth(3940)
   await expect(shifted).toContainText("arrival-3990")
-  await expect(shifted).toHaveClass(/\bbg-accent\b/)
+  await expect(shifted).toHaveClass(/\bbg-chosen\b/)
   expect(
     await shifted.evaluate(
       (element) => element === (window as Window & { retainedLine?: Element }).retainedLine,

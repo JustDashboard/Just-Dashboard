@@ -458,7 +458,7 @@ function TreeLevel(props: LevelProps) {
       )}
       {entries?.length === 0 && creating?.parent !== parent && (
         <div
-          className="px-2 py-1 text-hint text-muted-foreground italic"
+          className="px-2 py-1 text-hint text-muted-foreground"
           style={{ paddingLeft: indent + 16 }}
         >
           empty
@@ -591,7 +591,7 @@ function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry })
           {props.canDelete && (
             <TreeButton
               label="Delete"
-              className="text-destructive"
+              className="text-muted-foreground hover:text-destructive"
               onClick={() => props.onDelete(entry, props.parent)}
             >
               <Trash className="size-3" />

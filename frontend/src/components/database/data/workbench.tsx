@@ -797,7 +797,7 @@ export function TableWorkbench({
         {shownRefusal && (
           <div
             role="alert"
-            className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-2.5 py-1.5 text-hint text-foreground"
+            className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-2.5 py-1.5 text-hint text-foreground max-sm:px-3"
           >
             <span className="min-w-0 grow basis-48 wrap-anywhere">
               <MessageMark tone="danger" />
@@ -1075,7 +1075,7 @@ const SILHOUETTE = ["w-10", "w-40", "w-28", "w-16", "w-32", "w-20", "w-36", "w-2
 function GridSilhouette() {
   return (
     <div role="status" aria-label="Loading the rows" className="min-h-0 flex-1 overflow-hidden">
-      <div className="flex h-9 items-center border-b border-hairline px-2.5">
+      <div className="flex h-9 items-center border-b border-hairline px-2.5 max-sm:px-3">
         <Skeleton className="h-5 w-16" />
       </div>
       {Array.from({ length: 32 }, (_, row) => (
@@ -1099,7 +1099,7 @@ function GridSilhouette() {
 /** One quiet line between the grid's strip and its rows. */
 function BannerLine({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-2.5 py-1 text-hint text-muted-foreground">
+    <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-2.5 py-1 text-hint text-muted-foreground max-sm:px-3">
       {children}
     </div>
   )

@@ -285,7 +285,7 @@ function Names({ detail }: { detail: ImageDetail }) {
       className="[&>[data-slot=panel-header]]:gap-y-1.5"
     >
       <ConfigurationGroup>
-        <ConfigurationFacts>
+        <ConfigurationFacts long>
           <Detail label="ID">
             <CopyValue
               value={detail.id}

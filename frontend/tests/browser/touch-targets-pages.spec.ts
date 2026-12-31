@@ -331,15 +331,13 @@ test.describe("under a finger at 390", () => {
     await expectTargets(page.locator("main [data-slot=panel-header]"), "block heads")
   })
 
-  test("the workbench view picker keeps a full touch target above the divider", async ({
-    page,
-  }) => {
+  test("the workbench view picker keeps a full touch target in its strip", async ({ page }) => {
     await mockDatabases(page)
     await page.goto("/databases/4/query")
     const controls = page.locator("[data-page-views=workbench] [data-slot=page-view-controls]")
     await expect(controls.locator("[data-slot=page-view-picker]")).toBeVisible()
     await expect(controls).toHaveCSS("height", "44px")
-    await expect(controls.locator("..")).toHaveCSS("height", "45px")
+    await expect(controls.locator("..")).toHaveCSS("height", "44px")
     await expectPressBox(controls.locator("[data-slot=page-view-picker]"))
     expect(await smallTargets(controls, 44)).toEqual([])
     expect(await scrollersGrown(controls)).toEqual([])
@@ -867,9 +865,8 @@ test.describe("under a finger at 820", () => {
     expect(read.scrolls).toBe(true)
     expect(read.footprint).toBeCloseTo(28, 1)
     expect(read.grown).toBe(0)
-    // 44px and the bar's line. At 41px the last of each press box lay over the
-    // row below the bar.
-    expect(read.bar).toBeCloseTo(45, 0)
+    // At 40px the last of each press box lay over the row below the bar.
+    expect(read.bar).toBeCloseTo(44, 0)
     await expectTargets(strip, "lens chips")
     expect(await smallTargets(strip, 44), "lens chips under 44px").toEqual([])
   })
@@ -960,7 +957,8 @@ test.describe("landscape chip targets", () => {
     const stacks = strip.getByRole("button", { name: /^Compose stacks/ })
     await expect(stacks).toHaveAttribute("aria-pressed", "true")
     await expect(strip.getByRole("button", { name: /^Picked/ })).toBeVisible()
-    await page.setViewportSize({ width: 844, height: 600 })
+    // Narrow enough that Compose stacks starts the second row.
+    await page.setViewportSize({ width: 700, height: 600 })
     await checkEdges(strip)
     expect((await stacks.boundingBox())!.y).toBeGreaterThan((await all.boundingBox())!.y)
     await pressEdge(all, 21)

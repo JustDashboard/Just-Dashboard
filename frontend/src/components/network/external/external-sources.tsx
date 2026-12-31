@@ -12,6 +12,7 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { relativeTime } from "@/lib/format"
 import type { ExternalVantage } from "@/lib/network/external"
 import { sourceState } from "@/components/network/external/reading"
+import { SECOND_LINE } from "@/components/network/interfaces/device-list"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 /**
@@ -44,8 +45,8 @@ export function ExternalSources({
   onCredential: () => void
   onRevoke: (vantage: ExternalVantage) => void
 }) {
-  // From `sm` a card is one line; narrower, its placement and last poll take
-  // a second line under its name on every card alike.
+  // From `sm` a card is one line. Narrower, its state and last poll stand under
+  // the name and its place on a line below, on every card alike.
   const wide = useBreakpoint("sm")
   return (
     <Panel aria-label="Sources">
@@ -108,6 +109,7 @@ export function ExternalSources({
                 v.placement === "controlled_fixture"
                   ? "Controlled fixture"
                   : "External host (operator declared)"
+              const where = `${v.location || "Location undeclared"} · ${placement}`
               const polled = (
                 <span
                   title={`Poll source IP: ${v.lastIp || "Not recorded"}. This is not a probe source or geographic attestation.`}
@@ -127,29 +129,23 @@ export function ExternalSources({
                   disabled={!press}
                   description={
                     wide ? (
-                      <>
-                        {v.location || "Location undeclared"} · {placement}
-                      </>
+                      where
                     ) : (
-                      v.location || "Location undeclared"
+                      <span className={SECOND_LINE}>
+                        <Status tone={state.tone} label={state.word} className="shrink-0" />
+                        <span className="min-w-0 truncate">{polled}</span>
+                      </span>
                     )
                   }
                   trailing={
-                    <span className="flex items-center gap-4 text-hint text-muted-foreground @max-3xs/choice:max-w-18">
-                      {wide && polled}
-                      <Status
-                        tone={state.tone}
-                        label={state.word}
-                        className="@max-3xs/choice:whitespace-normal"
-                      />
-                      {/* Where a card with somewhere to go draws its arrow. */}
-                      {!press && (
-                        <span
-                          aria-hidden
-                          className="-ml-2 size-3.5 shrink-0 @max-3xs/choice:hidden"
-                        />
-                      )}
-                    </span>
+                    wide && (
+                      <span className="flex items-center gap-4 text-hint text-muted-foreground">
+                        {polled}
+                        <Status tone={state.tone} label={state.word} />
+                        {/* Where a card with somewhere to go draws its arrow. */}
+                        {!press && <span aria-hidden className="-ml-2 size-3.5 shrink-0" />}
+                      </span>
+                    )
                   }
                   actions={
                     verbs.length > 0 && (
@@ -157,11 +153,7 @@ export function ExternalSources({
                     )
                   }
                 >
-                  {!wide && (
-                    <p className="truncate text-hint text-muted-foreground">
-                      {placement} · {polled}
-                    </p>
-                  )}
+                  {!wide && <p className="truncate text-hint text-muted-foreground">{where}</p>}
                 </ChoiceRow>
               )
             })}

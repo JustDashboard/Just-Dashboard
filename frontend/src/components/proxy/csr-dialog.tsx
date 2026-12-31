@@ -109,19 +109,24 @@ function CsrDialogBody({
         request ? (
           <Button onClick={() => onOpenChange(false)}>Done</Button>
         ) : (
-          <Button
-            onClick={submit}
-            disabled={
-              busy ||
-              names.names.length === 0 ||
-              !names.name ||
-              Boolean(names.problem) ||
-              Boolean(countryProblem)
-            }
-            pending={busy}
-          >
-            Make the key and request
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              onClick={submit}
+              disabled={
+                busy ||
+                names.names.length === 0 ||
+                !names.name ||
+                Boolean(names.problem) ||
+                Boolean(countryProblem)
+              }
+              pending={busy}
+            >
+              Make the key and request
+            </Button>
+          </>
         )
       }
     >

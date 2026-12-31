@@ -663,7 +663,7 @@ test.describe("a group's page", () => {
     await expect(page.getByRole("list", { name: "What each member is bound to" })).toContainText(
       "via 198.51.100.1 on eth1 · tier 2 · mark 0x200/0x7f00 · table 7702 · from 198.51.100.20",
     )
-    const rules = page.locator('[data-slot="panel"]', { hasText: "Probes and connections" })
+    const rules = page.getByRole("region", { name: "Probes and connections" })
     await expect(rules).toContainText("icmp 1.1.1.1, tcp 9.9.9.9:443")
     await expect(rules).toContainText("Connections that move are flushed")
     await expect(rules).toContainText("100.110.34.9/32")

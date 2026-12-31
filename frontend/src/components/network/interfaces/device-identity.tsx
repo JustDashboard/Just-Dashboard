@@ -164,7 +164,7 @@ export function DeviceIdentity({
           // One line at every width, so the line is as tall with a device on
           // it as while it waits for one. The address total opens Addresses
           // from the traffic view.
-          <FactLine nowrap className="h-4 w-full">
+          <FactLine nowrap className="h-lh w-full">
             <Fact className="shrink-0!">{ROLE_LABEL[link.role]}</Fact>
             {kindLabel(link).toLowerCase() !== ROLE_LABEL[link.role].toLowerCase() && (
               <Fact className="shrink-0!">{kindLabel(link)}</Fact>

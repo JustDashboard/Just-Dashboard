@@ -2,8 +2,8 @@
 
 One thing you pick out of several kinds, by its mark.
 
-**Members:** `ChoiceGrid`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `ProductCard`
-(`components/choice-card.tsx`); `PurposeCard`, `ExperimentalMark`
+**Members:** `ChoiceGrid`, `ChoiceField`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`,
+`ProductCard` (`components/choice-card.tsx`); `PurposeCard`, `ExperimentalMark`
 (`components/onboarding/purpose-card.tsx`); `EngineCard` lives with the databases section, in
 `components/database/engine-card.tsx`.
 
@@ -38,6 +38,10 @@ you open): it is a button that happens to be large. It stands on the same ground
 The last column of a fill grid can shrink below 16rem to fit the available width. When a
 compact grid has less than 16rem in total, each product logo sits above its label and
 the name and detail can wrap.
+
+Among a form's fields the grid goes in a `ChoiceField label="Kind"`: the name stands over the cards as
+any field's label does, and is the group's name. Do not use a `<fieldset>` round a grid. Chromium can
+give its cards no height when something beside them leaves.
 
 A grid of single-choice cards without `mode="single"` is a row of toggle buttons with no name (PRM-10).
 

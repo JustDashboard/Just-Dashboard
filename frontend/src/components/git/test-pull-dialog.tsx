@@ -218,7 +218,9 @@ export function TestPullDialog({
 
   const host = info?.tailnet.hostname
   const port = built?.address?.kind === "tailnet" ? built.address.port : undefined
-  const where = host && port ? `${host}:${port}` : host
+  // Whole once it is published, scheme and port: it is what gets opened.
+  const where =
+    host && port ? `${info?.tailnet.httpsEnabled ? "https" : "http"}://${host}:${port}` : host
 
   const ready =
     Boolean(live.headSha) && Boolean(info) && !blocker && !held && (!fork || reviewed) && !busy
@@ -277,16 +279,18 @@ export function TestPullDialog({
       }
     >
       <div className="space-y-3">
+        {/* What is built leads, then where it goes. */}
         <div className="space-y-1 wrap-anywhere">
-          <p className="text-body font-medium">
-            {projectName} · {built?.environmentSlug || "New preview"}
-          </p>
-          <p className="text-hint text-muted-foreground">
-            Project {projectId}
-            {production ? " · Production environment " + production : ""}
-            {info?.repository && " · " + info.repository}
-          </p>
-          <p className="text-body">{live.title}</p>
+          <p className="text-body font-medium">{live.title}</p>
+          <FormFacts>
+            {live.author && <FormFact label="by">{live.author}</FormFact>}
+            <FormFact label="from" mono>
+              {live.head}
+            </FormFact>
+            <FormFact label="into" mono>
+              {live.base}
+            </FormFact>
+          </FormFacts>
           <p className="text-hint text-muted-foreground">
             Commit{" "}
             <span className="font-mono text-foreground select-all">
@@ -294,20 +298,23 @@ export function TestPullDialog({
             </span>
           </p>
         </div>
-        <FormFacts>
-          {live.author && <FormFact label="by">{live.author}</FormFact>}
-          <FormFact label="from" mono>
-            {live.head}
-          </FormFact>
-          <FormFact label="into" mono>
-            {live.base}
-          </FormFact>
+        <div className="space-y-1 text-hint wrap-anywhere text-muted-foreground">
+          <p>
+            <span className="text-foreground">
+              {projectName} · {built?.environmentSlug || "New preview"}
+            </span>
+            {" · Project "}
+            {projectId}
+            {production ? " · Production environment " + production : ""}
+            {info?.repository && " · " + info.repository}
+          </p>
           {where && (
-            <FormFact label="reachable only on your tailnet at" mono>
-              {where}
-            </FormFact>
+            <p>
+              It is reachable only on your tailnet at{" "}
+              <span className="font-id text-foreground select-all">{where}</span>
+            </p>
           )}
-        </FormFacts>
+        </div>
 
         {error && (
           <Notice title="The preview could not be started" tone="danger">

@@ -271,9 +271,9 @@ test("the server's shared variables name who reads each one and what is not live
   await page.goto("/deploy/variables")
 
   await expect(page.getByRole("heading", { name: "Shared variables", exact: true })).toBeVisible()
-  await expect(
-    page.locator("[data-slot=panel-header]").filter({ hasText: "Shared variables" }),
-  ).toContainText("3 variables · 1 not live yet")
+  const head = page.locator("[data-slot=panel-header]").filter({ hasText: "Shared variables" })
+  await expect(head).toContainText("3 variables")
+  await expect(head).toContainText("1 not live yet")
   // The page opens on the list: no picture over it, each row names its readers.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   const sentry = sharedRow(page, "Server variables", "SENTRY_DSN")

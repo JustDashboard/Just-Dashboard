@@ -141,7 +141,11 @@ export function PathTool({
                 ]}
               />
             </Field>
-            <Field label="Destination" htmlFor="path-target" className="min-w-48 flex-1">
+            <Field
+              label="Destination"
+              htmlFor="path-target"
+              className="min-w-[min(12rem,100%)] flex-1"
+            >
               <Input
                 id="path-target"
                 value={draft.target}
@@ -236,7 +240,7 @@ export function PathTool({
               <Field
                 label="Source address"
                 htmlFor="path-source-address"
-                className="min-w-48 flex-1"
+                className="min-w-[min(12rem,100%)] flex-1"
               >
                 <Input
                   id="path-source-address"

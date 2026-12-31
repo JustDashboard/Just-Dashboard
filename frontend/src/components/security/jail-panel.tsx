@@ -314,7 +314,7 @@ function valueWords(key: string, raw: string): string {
 // When a definition has its own line, put the explanation beneath
 // the live value so it cannot squeeze the value out.
 const JAIL_DETAILS =
-  "@max-3xs/details:[&>dd]:flex-col @max-3xs/details:[&>dd]:items-start @max-3xs/details:[&>dd]:gap-1 @max-3xs/details:[&>dd>span:first-child]:whitespace-normal"
+  "px-5 py-2 @max-3xs/details:[&>dd]:flex-col @max-3xs/details:[&>dd]:items-start @max-3xs/details:[&>dd]:gap-1 @max-3xs/details:[&>dd>span:first-child]:whitespace-normal"
 
 /**
  * A jail's policy as definitions: the rule in a sentence, then each number
@@ -329,32 +329,39 @@ export function JailPolicyList({ policy }: { policy: PollState<JailPolicy> }) {
     return <EmptyNote>{data?.error ?? "The policy could not be read."}</EmptyNote>
   if (!data) return null
   return (
-    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
-      <Detail label="Rule">{data.rule}</Detail>
-      {data.values.map((value) => (
-        <Detail
-          key={value.key}
-          label={VALUE_NAMES[value.key] ?? value.key}
-          after={
-            value.dropIn ? (
-              <span
-                className={cn("text-hint", value.drift ? "text-warning" : "text-muted-foreground")}
-              >
-                {value.drift
-                  ? `a restart loads ${valueWords(value.key, value.dropIn)}`
-                  : "kept in the drop-in"}
-              </span>
-            ) : undefined
-          }
-        >
-          <span className="numeric">{valueWords(value.key, value.running)}</span>
+    <Panel framed>
+      <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
+        <Detail label="Rule">{data.rule}</Detail>
+        {data.values.map((value) => (
+          <Detail
+            key={value.key}
+            label={VALUE_NAMES[value.key] ?? value.key}
+            after={
+              value.dropIn ? (
+                <span
+                  className={cn(
+                    "text-hint",
+                    value.drift ? "text-warning" : "text-muted-foreground",
+                  )}
+                >
+                  {value.drift
+                    ? `a restart loads ${valueWords(value.key, value.dropIn)}`
+                    : "kept in the drop-in"}
+                </span>
+              ) : undefined
+            }
+          >
+            <span className="numeric">{valueWords(value.key, value.running)}</span>
+          </Detail>
+        ))}
+        <Detail label="Never banned" mono>
+          {data.ignoreIp.length > 0 ? data.ignoreIp.join(", ") : "nothing"}
+          {data.ignoreSelf && (
+            <span className="font-sans text-muted-foreground"> and this host</span>
+          )}
         </Detail>
-      ))}
-      <Detail label="Never banned" mono>
-        {data.ignoreIp.length > 0 ? data.ignoreIp.join(", ") : "nothing"}
-        {data.ignoreSelf && <span className="font-sans text-muted-foreground"> and this host</span>}
-      </Detail>
-    </DetailList>
+      </DetailList>
+    </Panel>
   )
 }
 
@@ -368,48 +375,53 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
   if (loading && !data) return <LoadingRows rows={3} hold />
   if (!data || !Array.isArray(data.actions)) return null
   return (
-    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
-      <Detail label="Reads" mono>
-        {data.watches.kind === "files"
-          ? (data.watches.files ?? []).join(", ")
-          : data.watches.kind === "journal"
-            ? `journal ${data.watches.match ?? ""}`
-            : "nothing"}
-      </Detail>
-      {data.actions.map((action) => (
-        <Detail
-          key={action.name}
-          // The label column is the Policy list's, so the two line up where
-          // they stand one above the other (below `2xl`); an action's name
-          // longer than it wraps (iptables-multiport at its hyphen) rather
-          // than losing the part that tells actions apart.
-          label={<span className="block font-id break-words">{action.name}</span>}
-          after={<span className="text-hint text-muted-foreground">{action.words}</span>}
-        >
-          {/* A block of its own: on the text's baseline it sat under the row's centre. */}
-          <Status
-            className="flex"
-            verdict={action.enforces ? "ok" : "warning"}
-            label={action.enforces ? action.kind : "blocks nothing"}
-          />
+    <Panel framed>
+      <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
+        <Detail label="Reads" mono className="wrap-anywhere">
+          {data.watches.kind === "files"
+            ? (data.watches.files ?? []).join(", ")
+            : data.watches.kind === "journal"
+              ? `journal ${data.watches.match ?? ""}`
+              : "nothing"}
         </Detail>
-      ))}
-      {data.coverage && (
-        <Detail label="sshd ports">
-          <span className="flex flex-wrap gap-2">
-            {data.coverage.listening.map((port) => (
-              <Tag
-                key={port}
-                mono
-                tone={data.coverage!.uncovered.includes(port) ? "danger" : undefined}
-              >
-                {port} {data.coverage!.uncovered.includes(port) ? "not covered" : "covered"}
-              </Tag>
-            ))}
-          </span>
-        </Detail>
-      )}
-    </DetailList>
+        {data.actions.map((action) => (
+          <Detail
+            key={action.name}
+            // The label column is the Policy list's, so the two line up where
+            // they stand one above the other (below `2xl`); an action's name
+            // longer than it wraps (iptables-multiport at its hyphen) rather
+            // than losing the part that tells actions apart.
+            label={<span className="block font-id break-words">{action.name}</span>}
+          >
+            {/* The verdict is never cut: where the words do not fit beside it
+              they take a line of their own under it. */}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+              <Status
+                className="flex"
+                verdict={action.enforces ? "ok" : "warning"}
+                label={action.enforces ? action.kind : "blocks nothing"}
+              />
+              <span className="min-w-0 text-hint text-muted-foreground">{action.words}</span>
+            </span>
+          </Detail>
+        ))}
+        {data.coverage && (
+          <Detail label="sshd ports">
+            <span className="flex flex-wrap gap-2">
+              {data.coverage.listening.map((port) => (
+                <Tag
+                  key={port}
+                  mono
+                  tone={data.coverage!.uncovered.includes(port) ? "danger" : undefined}
+                >
+                  {port} {data.coverage!.uncovered.includes(port) ? "not covered" : "covered"}
+                </Tag>
+              ))}
+            </span>
+          </Detail>
+        )}
+      </DetailList>
+    </Panel>
   )
 }
 
@@ -519,7 +531,6 @@ export function JailTuning({
       description="This many failures inside this window earns a ban of this length."
       footer={
         <>
-          <span className="flex-1" />
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>

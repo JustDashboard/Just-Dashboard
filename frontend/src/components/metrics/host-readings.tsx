@@ -3,7 +3,7 @@
 import { Connection, Cpu, Database, Gauge, Layers } from "@/components/icons"
 import { CoreBars, HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { NoReading, ReadingLevel, ReadingLine, ReadingMark } from "@/components/reading-line"
-import { bytes, percent, rate } from "@/lib/format"
+import { bytes, percent, plural, rate } from "@/lib/format"
 import type { Snapshot } from "@/lib/types"
 import { cpuModes } from "./cpu-modes"
 import { hostResourceValues } from "./host-resource-values"
@@ -128,7 +128,7 @@ export function HostReadings({
             <>
               {rate(network.tx)} out
               {comparisons
-                ? ` · ${network.up} of ${snapshot.net.length} interface${snapshot.net.length === 1 ? "" : "s"} up`
+                ? ` · ${network.up < snapshot.net.length ? `${network.up} of ` : ""}${plural(snapshot.net.length, "interface")} up`
                 : snapshot.sockets && ` · ${snapshot.sockets.tcpInUse} TCP sockets`}
               {comparisons?.net}
             </>

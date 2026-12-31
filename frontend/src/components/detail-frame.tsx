@@ -27,8 +27,10 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
         "[&>[data-reserve-stack]]:min-h-[calc(14rem+var(--bottom-stack,0px))]",
         // In landscape the first 24px line needs 10px above it for a 44px
         // press area. The final 16px line needs 14px clear of the picker.
+        // Below the picker, a shell keeps three whole lines between its toolbar
+        // and its keys; the frame scrolls past them rather than cutting one.
         short &&
-          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:gap-2 [&>[data-page-views]:not([data-reserve-stack])]:min-h-44",
+          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:gap-2 [&>[data-page-views]:not([data-reserve-stack])]:min-h-[calc(15rem+var(--bottom-stack,0px))]",
       )}
     >
       {children}
@@ -82,3 +84,10 @@ export const READING_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:min(0.75rem,var(--pa
 export const READING = `@container/reading w-full min-w-0 px-(--focus-inset) ${PAGE_FOOT}`
 // A tool does not scroll as a whole, so it ends above a phone's tabs.
 export const WORKBENCH_PANE = `@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card ${FRAME_FOOT}`
+
+/**
+ * A tool that stands on the page in a fill of its own: one group from a tablet
+ * up, as the Logs workbench is. On a phone the one pane shown runs to both
+ * sides of the screen.
+ */
+export const WORKBENCH_GROUP = `${WORKBENCH_PANE} max-md:-mx-(--page-inset) md:mb-6 md:overflow-hidden md:rounded-group`

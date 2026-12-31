@@ -216,8 +216,8 @@ function OnThisServer({
 }
 
 // Reserve the loaded measure in every state. The bar and gap take five
-// steps, each language four, and the gaps between stacked rows one each.
-const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between @max-3xs/languages:h-19"
+// steps, each language four, and the gap between the stacked rows one.
+const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between @max-3xs/languages:h-14"
 
 /**
  * What it is written in: GitHub's bar in Linguist's colours, and under it
@@ -245,7 +245,7 @@ function Languages() {
               languages={shares}
               max={2}
               className={cn(
-                "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-3 @max-3xs/languages:gap-y-1",
+                "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-2 @max-3xs/languages:gap-y-1",
                 "[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
               )}
             />

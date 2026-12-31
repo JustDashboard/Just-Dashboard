@@ -9,7 +9,8 @@ import { targetLabel, type ScanTarget } from "@/lib/scan-target"
 import type { TLSScan } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
@@ -126,57 +127,56 @@ export function ScanHistoryPanel({
     })
 
   return (
-    <Panel>
-      <PanelHeader
-        title="History"
-        actions={
-          <div className="flex items-center gap-2">
-            {admin && <WatchButton target={target} />}
-            {admin && summaries.length > 0 && (
-              <VerbMenu
-                label={`More actions for the history of ${label}`}
-                verbs={[
-                  {
-                    key: "forget",
-                    label: "Forget history",
-                    icon: Trash,
-                    danger: true,
-                    run: forget,
-                  },
-                ]}
-              />
-            )}
+    <Section
+      title="History"
+      actions={
+        <div className="flex items-center gap-2">
+          {admin && <WatchButton target={target} />}
+          {admin && summaries.length > 0 && (
+            <VerbMenu
+              label={`More actions for the history of ${label}`}
+              verbs={[
+                {
+                  key: "forget",
+                  label: "Forget history",
+                  icon: Trash,
+                  danger: true,
+                  run: forget,
+                },
+              ]}
+            />
+          )}
+        </div>
+      }
+    >
+      {history.viewingId !== undefined && (
+        <Notice icon={ClockRewind} title="A past scan">
+          <p>
+            The report above is the scan from{" "}
+            {history.viewing ? timestamp(history.viewing.report.checkedAt) : "…"}, not the latest.
+          </p>
+          <div className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => history.view(undefined)}
+            >
+              Back to the latest
+            </Button>
           </div>
-        }
-      />
-      <PanelBody className="space-y-5">
-        {history.viewingId !== undefined && (
-          <Notice icon={ClockRewind} title="A past scan">
-            <p>
-              The report above is the scan from{" "}
-              {history.viewing ? timestamp(history.viewing.report.checkedAt) : "…"}, not the latest.
-            </p>
-            <div className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => history.view(undefined)}
-              >
-                Back to the latest
-              </Button>
-            </div>
-          </Notice>
-        )}
-        {summaries.length === 0 ? (
-          <EmptyNote>
-            {admin
-              ? "Each scan of this target is kept here, so the next one can say what changed."
-              : "No scan of this target is stored yet."}
-          </EmptyNote>
-        ) : (
-          <>
-            <Changes stored={history.shown} />
+        </Notice>
+      )}
+      {summaries.length === 0 ? (
+        <EmptyNote>
+          {admin
+            ? "Each scan of this target is kept here, so the next one can say what changed."
+            : "No scan of this target is stored yet."}
+        </EmptyNote>
+      ) : (
+        <>
+          <Changes stored={history.shown} />
+          <Panel framed>
             <RowList aria-label="Stored scans">
               {summaries.map((scan) => {
                 const open = scan.id === (history.viewingId ?? summaries[0]?.id)
@@ -204,11 +204,11 @@ export function ScanHistoryPanel({
                 )
               })}
             </RowList>
-          </>
-        )}
-      </PanelBody>
+          </Panel>
+        </>
+      )}
       {dialog}
-    </Panel>
+    </Section>
   )
 }
 
@@ -221,22 +221,24 @@ function Changes({ stored }: { stored: StoredTLSScan | undefined }) {
   }
   return (
     <div className="min-w-0">
-      <p className="eyebrow pb-1 text-muted-foreground">
+      <p className="eyebrow pb-2 text-muted-foreground">
         Changes since the scan before ({relativeTime(stored.report.checkedAt)})
       </p>
       {stored.changes.length === 0 ? (
         <EmptyNote>Nothing changed.</EmptyNote>
       ) : (
-        <RowList aria-label="Changes since the scan before">
-          {stored.changes.map((change) => (
-            <Row
-              key={`${change.area}:${change.title}`}
-              title={change.title}
-              subtitle={`${change.before || "—"} → ${change.after || "—"}`}
-              trailing={<Tag>{change.area}</Tag>}
-            />
-          ))}
-        </RowList>
+        <Panel framed>
+          <RowList aria-label="Changes since the scan before">
+            {stored.changes.map((change) => (
+              <Row
+                key={`${change.area}:${change.title}`}
+                title={change.title}
+                subtitle={`${change.before || "—"} → ${change.after || "—"}`}
+                trailing={<Tag>{change.area}</Tag>}
+              />
+            ))}
+          </RowList>
+        </Panel>
       )}
     </div>
   )

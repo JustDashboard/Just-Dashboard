@@ -493,7 +493,7 @@ export default function LoginPage() {
             <ProductOrbit className="mx-auto max-w-[22rem]" />
             <div className="space-y-2">
               <p className="eyebrow">Just Dashboard</p>
-              <p className="max-w-[26rem] text-page font-bold text-balance">
+              <p className="max-w-[26rem] text-title font-semibold text-balance">
                 Apps, databases, containers and the network, on one screen.
               </p>
             </div>
