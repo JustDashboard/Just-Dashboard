@@ -94,7 +94,7 @@ export function ChoiceCard({
     : { "aria-pressed": selected }
   const press = useChoicePress({ href, onSelect: onClick, disabled })
   const shape = cn(
-    "flex min-h-20 min-w-0 flex-col items-start gap-1.5 rounded-[inherit] p-3 text-left transition-colors",
+    "flex min-h-20 min-w-0 flex-col items-start gap-1.5 rounded-inherit p-3 text-left transition-colors",
     // The chosen card is never faded, disabled or not: to a reader who may
     // not change it, or on a choice that can no longer be taken again, it is
     // still the fact the grid is there to show.
@@ -529,7 +529,7 @@ export function ProductCard({
       </span>
       {selected && <ChoiceMark className="@max-3xs/choice-grid:hidden" />}
       {working && (
-        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-[inherit]">
+        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={60} duration={4} />
         </span>
       )}

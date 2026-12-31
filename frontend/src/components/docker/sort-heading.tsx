@@ -32,7 +32,7 @@ export function InventoryHeading({
       <div
         role="row"
         className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground pointer-coarse:h-12",
+          "row-line grid h-9 items-center gap-x-3 px-3 text-hint font-medium text-muted-foreground pointer-coarse:h-12",
           columns,
         )}
       >

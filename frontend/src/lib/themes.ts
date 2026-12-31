@@ -29,22 +29,28 @@ export const MOTION_PAUSED = "paused"
 export const GLASS_STORAGE_KEY = "just-dashboard.glass"
 export const GLASS_SOLID = "solid"
 
+/** Where "Floating sidebar" is kept, the same way. Floating is the design, so the value is the other. */
+export const SIDEBAR_STORAGE_KEY = "just-dashboard.sidebar"
+export const SIDEBAR_FLUSH = "flush"
+
 /**
  * Inlined in <head>, before anything paints.
  *
  * It puts `.dark` on the root so the `dark:` variants resolve, and tells the
  * browser the page is dark so its own form controls, scrollbars and
  * `color-scheme`-derived defaults match. It puts back what this browser asked
- * for in the shell's account menu, `data-motion="paused"` ("Pause animations",
- * `components/shell/motion-pause.ts`) and `data-glass="solid"` ("Reduce
- * transparency", `components/shell/solid-glass.ts`), so a paused page never
- * starts moving and then stops, and a solid one never shows glass first. And it
- * drops the stored light/dark choice from anyone upgrading, so the key does not
- * sit in localStorage forever meaning nothing.
+ * for in Appearance (`components/account/appearance.tsx`), `data-motion="paused"`
+ * ("Pause animations", `components/shell/motion-pause.ts`), `data-glass="solid"`
+ * ("Reduce transparency", `components/shell/solid-glass.ts`) and
+ * `data-shell="flush"` ("Floating sidebar" switched off,
+ * `components/shell/flush-sidebar.ts`), so a paused page never starts moving and
+ * then stops, a solid one never shows glass first and a sidebar never jumps to
+ * the edge. And it drops the stored light/dark choice from anyone upgrading, so
+ * the key does not sit in localStorage forever meaning nothing.
  *
  * Storage is read last and inside the `try`: a browser that refuses it (a
- * private window, site data blocked) still gets the class, and is simply
- * neither paused nor solid.
+ * private window, site data blocked) still gets the class, and is simply drawn
+ * as designed.
  */
 export function themeBootstrapScript(): string {
   const restore = (key: string, value: string, attribute: string) =>
@@ -53,8 +59,11 @@ export function themeBootstrapScript(): string {
   return (
     `(function(){var d=document.documentElement;` +
     `d.classList.add("dark");d.style.colorScheme="dark";` +
+    // Before the storage reads: San Francisco spaces its own letters (`--track-*`).
+    `if(/^(Mac|iP)/.test(navigator.platform))d.setAttribute("data-face","system");` +
     `try{${restore(MOTION_STORAGE_KEY, MOTION_PAUSED, "data-motion")}` +
     `${restore(GLASS_STORAGE_KEY, GLASS_SOLID, "data-glass")}` +
+    `${restore(SIDEBAR_STORAGE_KEY, SIDEBAR_FLUSH, "data-shell")}` +
     `localStorage.removeItem(${JSON.stringify(THEME_STORAGE_KEY)})}catch(e){}})()`
   )
 }

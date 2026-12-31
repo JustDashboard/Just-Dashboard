@@ -213,14 +213,14 @@ const FAMILIES = [
   {
     part: "Scales",
     name: "Tracking",
-    match: /^--tracking-[a-z]+$/,
+    match: /^--track(ing)?-[a-z]+$/,
     page: "type.md",
-    for: "Letter spacing, every step relative to the normal one.",
+    for: "Letter spacing. `--track-*` is what each size brings with it, nothing on an Apple device; a step below is relative to the body's.",
   },
   {
     part: "Scales",
     name: "Radius",
-    match: /^--(radius(-[a-z-]+)?|surface-radius|concentric)$/,
+    match: /^--(radius(-[a-z-]+)?|surface-radius|concentric|corner-(k|bend))$/,
     page: "surfaces.md",
     for: "One radius per level, outer to inner; an inner corner is the outer one less the padding. What you press at 32px and up is a capsule.",
   },
@@ -257,7 +257,7 @@ const FAMILIES = [
     part: "Scales",
     name: "Layout",
     match:
-      /^--(shell-inset|safe-[a-z]+|focus-scroll-padding|grid-template-[a-z]+-[a-z-]+|width-[a-z]+|height-[a-z]+|max-height-[a-z]+|container-[a-z-]+)$/,
+      /^--(shell-inset|panel-inset|panel-corner|safe-[a-z]+|focus-scroll-padding|grid-template-[a-z]+-[a-z-]+|width-[a-z]+|height-[a-z]+|max-height-[a-z]+|container-[a-z-]+)$/,
     page: "layout-phone.md",
     for: "The grids, widths and heights that recur, named so the layout that recurs is a word.",
   },

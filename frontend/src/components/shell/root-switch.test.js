@@ -5,6 +5,8 @@ import {
   GLASS_STORAGE_KEY,
   MOTION_PAUSED,
   MOTION_STORAGE_KEY,
+  SIDEBAR_FLUSH,
+  SIDEBAR_STORAGE_KEY,
   THEME_STORAGE_KEY,
   themeBootstrapScript,
 } from "@/lib/themes"
@@ -58,6 +60,7 @@ function boot(stored, options) {
 const SWITCHES = [
   { name: "Pause animations", key: MOTION_STORAGE_KEY, value: MOTION_PAUSED, at: "data-motion" },
   { name: "Reduce transparency", key: GLASS_STORAGE_KEY, value: GLASS_SOLID, at: "data-glass" },
+  { name: "A flush sidebar", key: SIDEBAR_STORAGE_KEY, value: SIDEBAR_FLUSH, at: "data-shell" },
 ]
 
 describe.each(SWITCHES)("$name, before the first paint", ({ key, value, at }) => {

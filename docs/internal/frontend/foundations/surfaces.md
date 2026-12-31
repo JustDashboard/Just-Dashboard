@@ -181,7 +181,7 @@ radius is the outer one less the space between them, and never under 6px.
 | field, well, row | `rounded-lg` | 12 | `Input`, `Select`, `Well`, a chosen row, a highlighted row |
 | tile | `rounded-tile-md`, `rounded-tile-lg` | 12, 14 | the square behind a logo |
 | choice | `rounded-choice` | 16 | a row or a card you pick |
-| group | `rounded-group` | 20, 26 on a phone | `Panel`, `Pane`, a block of the page. `rounded-xl` is the same size with a plain corner |
+| group | `rounded-group` | 20, 26 on a phone | `Panel`, `Pane`, a block of the page. `rounded-xl` is the same corner |
 | menu, dialog | in the utility | 20 | what floats |
 | sidebar | in the utility | 22 | the docked sidebar |
 | capsule | `rounded-full` | half the height | a button, a view tab or a search field at 32px and up, a filter chip, a switch, a status dot, an account's picture |
@@ -199,8 +199,12 @@ on the child.
 </div>
 ```
 
-`rounded-group` draws Apple's continuous corner where the browser can. Never use it on a capsule or
-beside a `backdrop-filter`.
+**Apple's corner.** Every opaque box of 12px and up (`rounded-lg`, `rounded-tile-*`, `rounded-choice`,
+`rounded-group`, `rounded-xl`) bends sooner and longer than a quarter circle, as Apple's own corners do. It
+is a superellipse at 1.3 times the radius and stays within a third of a pixel of the plain corner, so
+nothing moves in a browser that cannot draw it. The utilities do it: a call site only names the level.
+A capsule, a circle, a corner under 12px and glass keep a plain corner (Safari draws a `backdrop-filter`
+past a shaped corner). A frame laid over a box, or a child that fills it, takes `rounded-inherit`.
 
 | Rule | Held by |
 | --- | --- |
@@ -210,6 +214,7 @@ beside a `backdrop-filter`.
 ## The sidebar
 
 `glass-ground` paints the window with a soft, nearly neutral light in two corners. `glass-panel` lies
-on it, `--shell-inset` (10px) from the window's edge. Set that one token to zero to run the sidebar to
-the edges. Where the sidebar opens over the page instead of beside it, it is a `glass-menu`,
-because then content does pass under it.
+on it, `--shell-inset` (10px) from the window's edge. A reader who switches **Floating sidebar** off
+(Account, Workspace) sets that one token to zero, and the sidebar and the side panels run to the edges.
+Where the sidebar opens over the page instead of beside it, it is a `glass-menu`, because then content
+does pass under it.
