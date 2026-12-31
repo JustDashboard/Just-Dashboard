@@ -241,6 +241,7 @@ export function StatementsView() {
               <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
                 <Segments
                   label="Order the statements by"
+                  scrollable
                   value={sort}
                   options={statementSorts(answer.statements).map((entry) => ({
                     value: entry.id,

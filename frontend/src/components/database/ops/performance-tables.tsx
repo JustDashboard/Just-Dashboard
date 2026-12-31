@@ -78,6 +78,7 @@ import {
 } from "@/components/database/ops/performance-words"
 import type { DbTableStat } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 import { capitalize } from "@/components/database/kit/figures"
 
@@ -434,12 +435,12 @@ export function TablesView() {
                     </TableBody>
                   </Table>
                 ) : (
-                  <ul className="divide-y divide-hairline">
+                  <CompactList>
                     {rows.map((table) => (
                       <li
                         key={objectParam(table.schema, table.table)}
                         data-list-row="table"
-                        className="space-y-1 py-2.5"
+                        className={cn(COMPACT_ROW, "space-y-1 py-2.5")}
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -469,7 +470,7 @@ export function TablesView() {
                         </p>
                       </li>
                     ))}
-                  </ul>
+                  </CompactList>
                 )}
               </PanelBody>
               <Notes notes={data.notes} />

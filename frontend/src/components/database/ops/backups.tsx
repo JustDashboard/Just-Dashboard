@@ -43,7 +43,6 @@ import {
   Trash,
 } from "@/components/icons"
 import { Panel, PanelHeader } from "@/components/panel"
-import { ROW_BLEED, RowList } from "@/components/row-list"
 import { EmptyState, ErrorState } from "@/components/state"
 import { StatusDot, type DotTone } from "@/components/status-dot"
 import { FilterChip } from "@/components/chips"
@@ -69,6 +68,7 @@ import { notify } from "@/lib/toast"
 import type { BackupJob, DbConnection, Job } from "@/lib/types"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Stale } from "@/components/database/kit/read"
 import { Detail, DetailList } from "@/components/detail-list"
 
@@ -77,7 +77,7 @@ const TABLE_FROM = 44
 
 // Each missing line of height is repeated four times above recovery. Keep
 // the loading cards on the same two rows as a dump with actions and a tag.
-const DUMP_ROW = cn("group min-w-0 py-2 text-xs", ROW_BLEED)
+const DUMP_ROW = cn(COMPACT_ROW, "group py-2 text-xs")
 const DUMP_NAME_ROW = "flex min-h-8 min-w-0 items-center gap-2 pointer-coarse:min-h-11"
 const DUMP_DETAILS_ROW = "flex min-h-5 min-w-0 items-center gap-2 text-hint text-muted-foreground"
 
@@ -516,45 +516,43 @@ export function Backups() {
               // Too narrow for columns: a dump is a row of two lines, its
               // name with its commands over when, how big and what it holds.
               // Let the name and commands separate when text is enlarged.
-              <Panel framed>
-                <RowList className="@container/dumps">
-                  {files.map((file) => (
-                    <li key={file.file} data-slot="dump-card" className={DUMP_ROW}>
-                      <div
-                        className={cn(
-                          DUMP_NAME_ROW,
-                          "@max-3xs/dumps:flex-wrap @max-3xs/dumps:justify-end",
-                        )}
-                      >
-                        <div className="min-w-0 flex-1 @max-3xs/dumps:basis-full">
-                          <DumpName file={file} bare />
-                        </div>
-                        <VerbActions
-                          mode="dim"
-                          verbs={verbsFor(file)}
-                          menuLabel={`Actions for ${file.file}`}
-                        />
+              <CompactList className="@container/dumps">
+                {files.map((file) => (
+                  <li key={file.file} data-slot="dump-card" className={DUMP_ROW}>
+                    <div
+                      className={cn(
+                        DUMP_NAME_ROW,
+                        "@max-3xs/dumps:flex-wrap @max-3xs/dumps:justify-end",
+                      )}
+                    >
+                      <div className="min-w-0 flex-1 @max-3xs/dumps:basis-full">
+                        <DumpName file={file} bare />
                       </div>
-                      <p
-                        className={cn(
-                          DUMP_DETAILS_ROW,
-                          "@max-3xs/dumps:flex-wrap @max-3xs/dumps:gap-y-1",
-                        )}
-                      >
-                        <span className="numeric shrink-0" title={timestamp(file.takenAt)}>
-                          {relativeTime(file.takenAt)} · {bytes(file.size)}
+                      <VerbActions
+                        mode="dim"
+                        verbs={verbsFor(file)}
+                        menuLabel={`Actions for ${file.file}`}
+                      />
+                    </div>
+                    <p
+                      className={cn(
+                        DUMP_DETAILS_ROW,
+                        "@max-3xs/dumps:flex-wrap @max-3xs/dumps:gap-y-1",
+                      )}
+                    >
+                      <span className="numeric shrink-0" title={timestamp(file.takenAt)}>
+                        {relativeTime(file.takenAt)} · {bytes(file.size)}
+                      </span>
+                      {originWord(file.origin) && <Tag>{originWord(file.origin)}</Tag>}
+                      {holdsLine(file, engine) && (
+                        <span className="truncate text-foreground @max-3xs/dumps:wrap-anywhere @max-3xs/dumps:whitespace-normal">
+                          {holdsLine(file, engine)}
                         </span>
-                        {originWord(file.origin) && <Tag>{originWord(file.origin)}</Tag>}
-                        {holdsLine(file, engine) && (
-                          <span className="truncate text-foreground @max-3xs/dumps:wrap-anywhere @max-3xs/dumps:whitespace-normal">
-                            {holdsLine(file, engine)}
-                          </span>
-                        )}
-                      </p>
-                    </li>
-                  ))}
-                </RowList>
-              </Panel>
+                      )}
+                    </p>
+                  </li>
+                ))}
+              </CompactList>
             )}
           </div>
         )}
@@ -632,18 +630,16 @@ function DumpsSilhouette({ table }: { table: boolean }) {
           ))}
         </Panel>
       ) : (
-        <Panel framed aria-hidden>
-          <RowList>
-            {rows.map((row) => (
-              <li key={row} className={DUMP_ROW}>
-                <div className={DUMP_NAME_ROW}>
-                  <Skeleton className={row % 2 ? "h-3 w-40" : "h-3 w-52"} />
-                </div>
-                <p className={DUMP_DETAILS_ROW}>&nbsp;</p>
-              </li>
-            ))}
-          </RowList>
-        </Panel>
+        <CompactList aria-hidden>
+          {rows.map((row) => (
+            <li key={row} className={DUMP_ROW}>
+              <div className={DUMP_NAME_ROW}>
+                <Skeleton className={row % 2 ? "h-3 w-40" : "h-3 w-52"} />
+              </div>
+              <p className={DUMP_DETAILS_ROW}>&nbsp;</p>
+            </li>
+          ))}
+        </CompactList>
       )}
     </div>
   )

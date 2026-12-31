@@ -10,6 +10,7 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { cn } from "@/lib/utils"
 import { EmptyNote } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -55,6 +56,7 @@ import {
 } from "@/components/database/ops/performance-words"
 import type { DbIndexStat } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 import { agree } from "@/components/database/kit/figures"
 
@@ -269,14 +271,14 @@ export function IndexesView() {
                 ) : rows.length === 0 ? (
                   <EmptyNote>No index matches.</EmptyNote>
                 ) : width < TABLE_FROM ? (
-                  <ul className="divide-y divide-hairline">
+                  <CompactList>
                     {rows.map((index) => {
                       const verbs = verbsFor(index)
                       return (
                         <li
                           key={`${index.schema}.${index.table}.${index.name}`}
                           data-list-row="index"
-                          className="space-y-1.5 py-2.5 text-xs"
+                          className={cn(COMPACT_ROW, "space-y-1.5 py-2.5 text-xs")}
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <span className="min-w-0 flex-1 truncate font-id" title={index.name}>
@@ -302,7 +304,7 @@ export function IndexesView() {
                         </li>
                       )
                     })}
-                  </ul>
+                  </CompactList>
                 ) : (
                   // Laid out fixed: the name has what the other columns leave,
                   // so the table is exactly as wide as the view.

@@ -52,6 +52,7 @@ import { clientOf, type KnownClient } from "@/components/database/clients"
 import { useKnownClients } from "@/components/database/use-known-clients"
 import { ProductGlyph } from "@/components/product-logo"
 import { ProjectFavicon } from "@/components/project-mark"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 import { agree } from "@/components/database/kit/figures"
 
@@ -370,11 +371,11 @@ function LockTable({
   return (
     <div className={cn("space-y-2", FIT_COLUMN)}>
       {width < 560 ? (
-        <ul className="max-h-[28rem] divide-y divide-hairline overflow-y-auto">
+        <CompactList className="max-h-[28rem] overflow-y-auto">
           {locks.map((lock, index) => (
             <li
               key={`${lock.pid}:${lock.object}:${lock.mode}:${index}`}
-              className="space-y-1 py-2 text-xs"
+              className={cn(COMPACT_ROW, "space-y-1 py-2 text-xs")}
             >
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-2">
@@ -391,7 +392,7 @@ function LockTable({
               )}
             </li>
           ))}
-        </ul>
+        </CompactList>
       ) : (
         <Table containerClassName="max-h-[28rem]" className="table-fixed">
           <colgroup>

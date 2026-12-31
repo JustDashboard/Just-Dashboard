@@ -5,7 +5,7 @@ import { useColumnRoom } from "@/hooks/use-column-width"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Modal } from "@/components/modal"
 import { RowLink } from "@/components/row-link"
-import { RowList } from "@/components/row-list"
+import { CompactList } from "@/components/database/ops/compact-list"
 import {
   Table,
   TableBody,
@@ -31,7 +31,11 @@ export function PerformanceReadings({
   const { rowRef: frame, width, scale } = useColumnRoom()
   return (
     <div ref={frame} className={FIT_COLUMN}>
-      {width >= tableFrom * scale ? children() : <RowList aria-label={label}>{compact()}</RowList>}
+      {width >= tableFrom * scale ? (
+        children()
+      ) : (
+        <CompactList aria-label={label}>{compact()}</CompactList>
+      )}
     </div>
   )
 }
@@ -57,13 +61,13 @@ export function CompactReading({
   const [open, setOpen] = useState(false)
   const reading = useId()
   return (
-    <li className="flex min-w-0 items-center gap-2">
+    <li className="flex min-w-0 items-center gap-2 px-2">
       <button
         type="button"
         aria-label={label}
         aria-describedby={reading}
         aria-haspopup="dialog"
-        className="flex min-h-11 min-w-0 flex-1 flex-col gap-1 rounded-sm py-2.5 text-left text-xs wrap-anywhere focus-ring-inset transition-colors hover:bg-row-hover"
+        className="flex min-h-11 min-w-0 flex-1 flex-col gap-1 rounded-lg px-3 py-2.5 text-left text-xs wrap-anywhere focus-ring-inset transition-colors hover:bg-row-hover"
         onClick={() => setOpen(true)}
       >
         <span id={reading} className="contents">
