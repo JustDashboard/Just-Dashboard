@@ -115,11 +115,12 @@ export function ServerMapPage() {
       <div
         ref={root}
         className={cn(
-          "flex min-h-0 min-w-0 flex-1 flex-col bg-background",
-          screen.immersive && "fixed inset-0 z-immersive",
+          "flex min-h-0 min-w-0 flex-1 flex-col",
+          screen.immersive && "fixed inset-0 z-immersive bg-background",
         )}
       >
-        <Pane flush className="min-h-0 flex-1">
+        {/* On a phone the canvas is the page, from under its name to the bar. */}
+        <Pane flush className="min-h-0 flex-1 max-sm:bg-transparent">
           {ready ? (
             <ReactFlowProvider>
               <MapCanvas
