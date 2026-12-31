@@ -1,7 +1,12 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { EditorLoading, loadEditorModule } from "@/components/monaco-runtime"
+import {
+  EditorLoading,
+  loadEditorModule,
+  defineEditorTheme,
+  EDITOR_THEME,
+} from "@/components/monaco-runtime"
 import { CODE_FONT } from "@/lib/code-font"
 import { cn } from "@/lib/utils"
 
@@ -40,7 +45,8 @@ export function VersionDiff({
       <DiffEditor
         loading={<EditorLoading />}
         height="100%"
-        theme="vs-dark"
+        theme={EDITOR_THEME}
+        beforeMount={defineEditorTheme}
         language={language}
         original={original}
         modified={modified}

@@ -227,8 +227,10 @@ export function Modal({
                 <DialogDescription className="sr-only">{description}</DialogDescription>
               )}
             </div>
+            {/* They stand in the head's own padding: a control taller than the title
+                must not move it off the line of the way back and the cross. */}
             {actions && (
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>
+              <div className="-my-2 flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>
             )}
           </div>
         </DialogHeader>
