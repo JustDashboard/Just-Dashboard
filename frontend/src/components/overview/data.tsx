@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { backupOrder, failedBackups } from "./order"
 import { SectionLink } from "@/components/section-link"
+import { cn } from "@/lib/utils"
 
 /** The worst few of each, the way to the rest at the end of the head. */
 const SHOWN = 4
@@ -48,8 +49,12 @@ export function DatabasesPanel({ read }: { read: PollState<DbFleet> }) {
           <div className="flex h-8 items-center gap-3 text-hint">
             {entries.length > 0 && (
               <span className="numeric text-muted-foreground">
-                {plural(entries.length, "database")}
-                {down > 0 && <span className="text-destructive"> · {down} not answering</span>}
+                {/* A phone's line has room for the finding or the count. */}
+                <span className={cn(down > 0 && "max-sm:hidden")}>
+                  {plural(entries.length, "database")}
+                  {down > 0 && " · "}
+                </span>
+                {down > 0 && <span className="text-destructive">{down} not answering</span>}
               </span>
             )}
             <SectionLink href="/databases">Databases</SectionLink>

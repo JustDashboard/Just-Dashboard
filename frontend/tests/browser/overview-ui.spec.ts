@@ -953,8 +953,9 @@ test.describe("Overview shortcuts on touch", () => {
     const projects = page.locator("section", {
       has: page.getByRole("heading", { name: "Deployments" }),
     })
-    for (const name of ["New project", "All projects"]) {
-      const link = projects.getByRole("link", { name })
+    // New project is the first shortcut, just above, so a phone's head has the one link.
+    const create = page.locator("[data-slot=shortcut]").filter({ hasText: "New project" })
+    for (const link of [create, projects.getByRole("link", { name: "All projects" })]) {
       await expect(link).toBeVisible()
       await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       await expect(link).toBeInViewport({ ratio: 1 })
