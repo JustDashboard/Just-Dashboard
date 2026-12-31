@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useSessionState } from "@/lib/view-state"
-import { GitHubMark, Plus, RefreshClockwise } from "@/components/icons"
+import { Plus, RefreshClockwise } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import {
@@ -32,7 +32,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { GroupRule } from "@/components/choice-row"
 import { CloneDialog } from "@/components/git/clone-dialog"
 import { GitHubAccountControl } from "@/components/git/github-account"
-import { SourceBranch } from "@/components/git/glyphs"
+import { SourceBranch, SourceRepository } from "@/components/git/glyphs"
 import { ForgeFace } from "@/components/git/marks"
 import { REPO_GRID, RepoCard } from "@/components/git/repo-card"
 import { RepoWorkspace } from "@/components/git/repo-workspace"
@@ -358,7 +358,7 @@ export default function GitPage() {
           <InstallHandoff
             pkg="git"
             products={["git"]}
-            icon={GitHubMark}
+            icon={SourceRepository}
             title="git is not installed on this host"
             description="Local Git reads and changes repositories with the server's own git. Once it is in, the ones under the configured roots appear here, and cloning one is a button."
             onInstalled={repos.refresh}
@@ -369,7 +369,7 @@ export default function GitPage() {
         {(reading || repos.data?.available) &&
           (repos.data && list.length === 0 ? (
             <EmptyState
-              icon={GitHubMark}
+              icon={SourceRepository}
               title="No repositories found"
               description="Nothing under the configured git roots. Clone one here, or set JD_GIT_ROOTS to point at where your projects live."
               action={add}
@@ -444,7 +444,7 @@ export default function GitPage() {
                 <ErrorState error={summary.error} onRetry={summary.refresh} />
               ) : visible.cards.length === 0 && visible.worktrees.length === 0 ? (
                 <EmptyState
-                  icon={GitHubMark}
+                  icon={SourceRepository}
                   title="No repository matches"
                   description={narrowed ? "Clear the filter, or pick another state." : undefined}
                   action={

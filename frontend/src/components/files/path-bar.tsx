@@ -136,7 +136,7 @@ export function PathBar({
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring-inset transition-colors hover:bg-fill hover:text-foreground pointer-coarse:size-11"
+          className="hit-area flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring-inset transition-colors hover:bg-fill hover:text-foreground pointer-coarse:size-11"
           onClick={() => onNavigate(home ?? "/")}
         >
           <Home className="size-3.5" />
@@ -249,7 +249,8 @@ function SiblingMenu({ dir, onNavigate }: { dir: string; onNavigate: (path: stri
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex size-6 shrink-0 items-center justify-center rounded-full text-faint focus-ring-inset transition-colors hover:bg-fill hover:text-foreground pointer-coarse:size-11"
+          // The face is round, and a round box gives its corners away: the press box is square.
+          className="hit-area flex size-6 shrink-0 items-center justify-center rounded-full text-faint focus-ring-inset transition-colors hover:bg-fill hover:text-foreground pointer-coarse:size-11"
           aria-label={`Folders in ${dir}`}
         >
           <ChevronRight className="size-3.5" />
