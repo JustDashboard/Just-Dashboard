@@ -409,7 +409,7 @@ export function ForwardSheet({
         <ChoiceField label="The visitor’s address">
           <ChoiceGrid
             columns="fill"
-              className="sm:grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
+            className="sm:grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
           >
             {SOURCE_NAT.map((option) => (
               <ChoiceCard
