@@ -53,7 +53,17 @@ type headState struct {
 	files []FileChange
 }
 
+// statusLeaves is what a caller's deadline keeps back from `git status`. It
+// reads the whole working tree, and one stopped by the deadline itself would
+// leave no time to ask for the branch and the commit, which take none.
+const statusLeaves = 3 * time.Second
+
 func (s *Service) readState(ctx context.Context, path string) (headState, error) {
+	if deadline, ok := ctx.Deadline(); ok {
+		early, cancel := context.WithDeadline(ctx, deadline.Add(-min(statusLeaves, time.Until(deadline)/2)))
+		defer cancel()
+		ctx = early
+	}
 	out, err := s.run(ctx, path, "status", "--porcelain=v2", "--branch", "--ahead-behind", "-z", "--untracked-files=normal")
 	if err != nil {
 		return headState{}, err
@@ -159,7 +169,8 @@ func (s *Service) summary(ctx context.Context, path string) (*Repo, []FileChange
 	wg.Go(func() { r.Remote = s.Origin(ctx, path) })
 	state, err := s.readState(ctx, path)
 	if err != nil {
-		// An index git cannot read hides the changes, not the branch.
+		// An index git cannot read, or a working tree too large to read in
+		// time, hides the changes, not the branch.
 		state = s.headOnly(ctx, path)
 	}
 	head := s.head(ctx, path, state.oid)

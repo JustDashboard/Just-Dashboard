@@ -49,7 +49,9 @@ branch, the commit's id, the upstream with its divergence and the changed files 
 modification time, size and inode of the checkout's configuration files, each for a minute at most, so a
 first summary is three Git processes and a poll of an unchanged checkout is one. A checkout's status adds
 the committer identity (one `config` read) and `stash list` only where the stash has a reflog. An index
-git cannot read hides the changes and not the branch or the commit. `Origins` reads the remotes alone,
+git cannot read hides the changes and not the branch or the commit, and neither does a working tree too
+large to read in time: a status is stopped three seconds before the caller's deadline (`statusLeaves`; half
+of one shorter than six), which leaves the time to ask for those two. `Origins` reads the remotes alone,
 for matching checkouts to a GitHub repository (`/git/pull-requests`, a project's link to the Git page):
 no status, and no process while no configuration has changed. `Toplevel` starts git only where the folder
 or one above it holds a `.git`.

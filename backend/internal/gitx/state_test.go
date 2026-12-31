@@ -1,12 +1,14 @@
 package gitx
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // countGit puts a git on PATH that writes its arguments down before running
@@ -208,6 +210,35 @@ func TestSummaryOfAnUnreadableIndex(t *testing.T) {
 	}
 	if _, err := s.Status(t.Context(), dir); err == nil {
 		t.Fatal("a status git refused was answered")
+	}
+}
+
+// A working tree too large to read before the request is over costs the list
+// its changes and nothing else.
+func TestSummaryOfACheckoutTooSlowToRead(t *testing.T) {
+	dir, _ := tempRepo(t)
+	want, err := New([]string{dir}).Summary(t.Context(), dir)
+	if err != nil || want.Branch == "" || want.Head == "" || want.Subject == "" {
+		t.Fatalf("%+v, %v", want, err)
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not installed")
+	}
+	shim := t.TempDir()
+	script := "#!/bin/sh\n[ \"$1\" = status ] && exec sleep 60\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(shim, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	got, err := New([]string{dir}).Summary(ctx, dir)
+	if err != nil || ctx.Err() != nil {
+		t.Fatalf("%v, with the request over: %v", err, ctx.Err())
+	}
+	if got.Branch != want.Branch || got.Head != want.Head || got.Subject != want.Subject {
+		t.Fatalf("%+v, want the branch and commit of %+v", got, want)
 	}
 }
 
