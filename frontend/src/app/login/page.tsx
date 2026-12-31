@@ -681,7 +681,7 @@ function ForgotPassword({ username }: { username: string }) {
         there is the one you sign in with.
       </p>
       <div className="flex min-w-0 items-center gap-2 @max-3xs/signin:flex-col @max-3xs/signin:items-start">
-        <code className="min-w-0 flex-1 truncate font-mono text-xs @max-3xs/signin:max-w-full @max-3xs/signin:wrap-anywhere @max-3xs/signin:whitespace-normal">
+        <code className="min-w-0 flex-1 font-mono text-xs wrap-anywhere @max-3xs/signin:max-w-full">
           {command}
         </code>
         <IconAction
