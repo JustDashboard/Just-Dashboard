@@ -185,12 +185,8 @@ export function RequestTester() {
           mark="nginx"
           fallback={PaperAirplane}
           title={
-            <span
-              role="heading"
-              aria-level={2}
-              className={cn("wrap-anywhere", (hop || url) && "font-id")}
-            >
-              {hop?.url ?? (url || "Request tester")}
+            <span role="heading" aria-level={2}>
+              {hop || url ? <MonoValue value={hop?.url ?? url} /> : "Request tester"}
             </span>
           }
           // Laid out as a project's header: how the last request was answered

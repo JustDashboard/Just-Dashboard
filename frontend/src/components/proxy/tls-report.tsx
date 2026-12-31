@@ -772,18 +772,10 @@ function TLSReport() {
                     <RevocationFact scan={scan} />
                   </Detail>
                   {scan.ocspServers?.length ? (
-                    <CopyDetail
-                      label="OCSP"
-                      value={scan.ocspServers.join(" ")}
-                      className="font-id wrap-anywhere"
-                    />
+                    <CopyDetail mono label="OCSP" value={scan.ocspServers.join(" ")} />
                   ) : null}
                   {scan.crlUrls?.length ? (
-                    <CopyDetail
-                      label="CRL"
-                      value={scan.crlUrls.join(" ")}
-                      className="font-id wrap-anywhere"
-                    />
+                    <CopyDetail mono label="CRL" value={scan.crlUrls.join(" ")} />
                   ) : null}
                   <CopyDetail code label="SHA-256" value={scan.fingerprint} />
                   <CopyDetail code label="SPKI pin" value={scan.spkiPin} />
@@ -1331,26 +1323,26 @@ function CopyDetail({
   label,
   value,
   shown,
+  mono,
   code,
-  className,
 }: {
   label: string
   value?: string
   shown?: React.ReactNode
-  /** A hash, a key or a serial: the code face, broken anywhere. */
+  /** An address, which wraps after its separators. */
+  mono?: boolean
+  /** A hash, a key or a serial: the same in the code face. */
   code?: boolean
-  className?: string
 }) {
   return (
-    <Detail
-      label={label}
-      className={cn(
-        "group flex items-start gap-1",
-        code && "font-mono text-hint wrap-anywhere",
-        className,
-      )}
-    >
-      <span className="min-w-0 flex-1">{shown ?? (value || "—")}</span>
+    <Detail label={label} className={cn("group flex items-start gap-1", code && "text-hint")}>
+      <span className="min-w-0 flex-1">
+        {value && (mono || code) ? (
+          <MonoValue value={value} className={cn(code && "font-mono")} />
+        ) : (
+          (shown ?? (value || "—"))
+        )}
+      </span>
       {value && (
         // 24 wide, the press box itself: at 20 the box reached 2px past the
         // button, and past the end of a value that fills its line.
