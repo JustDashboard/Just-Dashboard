@@ -634,7 +634,7 @@ test("the sidebar floats until the reader runs it along the window's edge, and s
     })
   await expect(floating).toBeChecked()
   expect(await drawn()).toEqual({ left: 10, top: 10, below: 10, corner: "22px" })
-  const words = await page.getByRole("link", { name: "Overview", exact: true }).boundingBox()
+  const words = await page.getByRole("link", { name: "Profile", exact: true }).boundingBox()
 
   // At once, with nothing to save, and the three light edges are past the window.
   await floating.click()
@@ -652,7 +652,7 @@ test("the sidebar floats until the reader runs it along the window's edge, and s
   await floating.click()
   await expect.poll(drawn).toEqual({ left: 10, top: 10, below: 10, corner: "22px" })
   expect(await main()).toBe(beside)
-  expect((await page.getByRole("link", { name: "Overview", exact: true }).boundingBox())?.y).toBe(
+  expect((await page.getByRole("link", { name: "Profile", exact: true }).boundingBox())?.y).toBe(
     words?.y,
   )
 
