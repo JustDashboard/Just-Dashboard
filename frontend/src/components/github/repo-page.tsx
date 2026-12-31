@@ -34,7 +34,7 @@ import {
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
 import { useHubSession } from "@/components/network/hub-session"
-import { DetailHead, READING, READING_SCROLL, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DetailHead, READING, READING_SCROLL, WORKBENCH_GROUP } from "@/components/detail-frame"
 import { PageViewsWaiting } from "@/components/page-views"
 import { ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
@@ -63,12 +63,7 @@ const REMEMBERED_VIEW = "github.repo.tab"
 const OWN_COMMAND: ReadonlySet<RepoTab> = new Set(["pulls", "actions", "settings"])
 
 // The history and the lists end above any unsaved settings or live sessions.
-// They are one group from a tablet up, as the Logs workbench is. On a phone the
-// one pane shown runs to both sides of the screen.
-const REPO_TOOL = cn(
-  WORKBENCH_PANE,
-  "pb-(--bottom-stack) max-md:-mx-(--page-inset) md:mb-6 md:overflow-hidden md:rounded-group",
-)
+const REPO_TOOL = cn(WORKBENCH_GROUP, "pb-(--bottom-stack)")
 
 /**
  * One GitHub repository, as a place of its own (D9): the way back to the
