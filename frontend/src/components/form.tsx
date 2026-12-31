@@ -225,11 +225,17 @@ export function Field({
           shownHint &&
           (holdsChecks(shownHint) ? (
             // A run of checks is a block of its own and cannot sit in a <p>.
-            <div id={ids.hint} className="text-hint leading-relaxed text-muted-foreground">
+            <div
+              id={ids.hint}
+              className="text-hint leading-relaxed text-pretty wrap-anywhere text-muted-foreground"
+            >
               {shownHint}
             </div>
           ) : (
-            <p id={ids.hint} className="text-hint leading-relaxed text-muted-foreground">
+            <p
+              id={ids.hint}
+              className="text-hint leading-relaxed text-pretty wrap-anywhere text-muted-foreground"
+            >
               {shownHint}
             </p>
           ))
@@ -291,8 +297,8 @@ export function FieldCheck({ met, children }: { met: boolean; children: React.Re
   const Mark = met ? Check : Minus
   const tone = met ? "text-success" : "text-muted-foreground"
   return (
-    <span aria-atomic="true" className="inline-flex items-center gap-1 text-hint">
-      <Mark aria-hidden className={cn("size-3 transition-colors", tone)} />
+    <span aria-atomic="true" className="inline-flex min-w-0 items-start gap-1 text-hint">
+      <Mark aria-hidden className={cn("h-[1lh] w-3 shrink-0 transition-colors", tone)} />
       {/* Its own element, carrying the tone, so the visible words are exactly
           the rule and are what turns green; the state word beside it is for a
           screen reader. */}
@@ -379,7 +385,7 @@ export function FormSection({
       level={level ?? (aside ? 2 : 3)}
       title={title}
       actions={actions}
-      className={aside ? "pb-0" : undefined}
+      className="pb-0"
       hint={
         hint && (
           // Under the title in its own column, so the

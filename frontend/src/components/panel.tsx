@@ -191,7 +191,7 @@ export function PanelHeader({
             <span
               className={cn(
                 "min-w-0",
-                plain && typeof title === "string"
+                typeof title === "string"
                   ? "wrap-anywhere"
                   : "truncate has-[[data-slot=explain]]:overflow-visible",
               )}
@@ -275,7 +275,7 @@ export function PanelBody({
         "min-w-0",
         "group-data-[plain]/panel:pt-0",
         !flush &&
-          "p-5 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pb-4 group-data-[framed]/panel:[[data-slot=panel-header]+&]:pt-2",
+          "p-5 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pb-0 group-data-[framed]/panel:[[data-slot=panel-header]+&]:pt-2",
         scroll && "min-h-0 flex-1 overflow-auto",
         className,
       )}
