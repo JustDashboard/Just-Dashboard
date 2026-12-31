@@ -1551,7 +1551,7 @@ export const LINK_STATUS: Record<
   { label: string; tone: DotTone }
 > = {
   connected: { label: "Connected", tone: "running" },
-  stale: { label: "Not observed recently", tone: "warning" },
+  stale: { label: "Not seen lately", tone: "warning" },
   pending: { label: "Waiting for the first deployment", tone: "unknown" },
   unavailable: { label: "Needs reconnection", tone: "danger" },
 }

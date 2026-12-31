@@ -18,7 +18,8 @@ import { SecretField } from "@/components/secret-field"
 import { generatePassword } from "@/lib/password"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { Address } from "@/components/security/marks"
@@ -76,36 +77,36 @@ export function SignInPanel() {
     refresh()
   }
   return (
-    <Panel aria-label="Sign-in">
-      <PanelHeader
-        title="Sign-in"
-        actions={
-          !readOnly && (
-            <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
-              <Plus className="size-3" />
-              Add key
-            </Button>
-          )
-        }
-      />
-      <PanelBody flush>
+    <Section
+      label="Sign-in"
+      title="Sign-in"
+      actions={
+        !readOnly && (
+          <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
+            <Plus className="size-3" />
+            Add key
+          </Button>
+        )
+      }
+    >
+      <Panel framed>
         <RowList className="@container/access animate-rise">
           <PasswordRow onSet={() => setPasswording(true)} />
-          {loading && !data && <LoadingRows rows={2} className="py-3" />}
+          {loading && !data && <LoadingRows rows={2} className="px-5 py-3" />}
           {error && <ErrorState error={error} />}
           {data?.keys.map((key) => (
             <KeyRow key={key.fingerprint} sshKey={key} onChanged={changed} />
           ))}
         </RowList>
         {data && data.keys.length === 0 && (
-          <EmptyNote className="px-0 py-3 text-left">
+          <EmptyNote className="px-5 pt-1 pb-4 text-left">
             No SSH keys yet. Paste one, import it from GitHub, or generate a new pair.
           </EmptyNote>
         )}
-      </PanelBody>
+      </Panel>
       {adding && <AddKeyDialog onClose={() => setAdding(false)} onAdded={changed} query={query} />}
       {passwording && <SetPasswordDialog onClose={() => setPasswording(false)} />}
-    </Panel>
+    </Section>
   )
 }
 

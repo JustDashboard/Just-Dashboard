@@ -181,7 +181,7 @@ export function AnswerLine({
     <p
       aria-live="polite"
       data-slot="route-answer"
-      className="flex min-h-10 min-w-0 flex-wrap content-start items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground sm:min-h-5 pointer-coarse:min-h-11 pointer-coarse:flex-nowrap pointer-coarse:gap-x-0"
+      className="flex min-h-10 min-w-0 flex-wrap content-start items-center gap-x-1 gap-y-1 text-xs text-muted-foreground sm:min-h-5 pointer-coarse:min-h-11 pointer-coarse:flex-nowrap pointer-coarse:gap-x-0"
     >
       {!typed ? (
         <Replies routing={routing} family={family} />

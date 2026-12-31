@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { ArrowRight, Linked } from "@/components/icons"
 import { bytes } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
 import {
@@ -37,7 +36,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="space-y-6 p-4">
+      <div className="space-y-6 px-3 py-4">
         {/* What the table amounts to, as one line of words: it was a strip
             of six captioned figures over the columns they were about. */}
         <FactsLine facts={tableFacts(detail, detail.columns.length)} />
@@ -175,7 +174,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
                       schema: reference.schema ?? (detail.schema || null),
                       table: reference.table,
                     })}
-                    className="flex min-h-8 items-center gap-2 px-4 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
+                    className="flex min-h-8 items-center gap-2 px-3 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
                   >
                     <KindGlyph kind="table" />
                     <span className="font-id text-xs font-medium">{reference.table}</span>
@@ -211,9 +210,9 @@ function Part({
     <section aria-label={title} className="min-w-0">
       {/* The one section head; its hairline runs to the same edges as the
           rules of the rows under it. */}
-      <PanelHeader plain level={3} title={title} count={count} className="-mx-4 px-4 pb-2" />
+      <PanelHeader plain level={3} title={title} count={count} className="-mx-3 px-3 pb-2" />
       {/* The rows bleed to the section's edge, as a table in a plain panel does. */}
-      <div className={cn("-mx-4 min-w-0")}>{children}</div>
+      <div className="-mx-3 min-w-0">{children}</div>
     </section>
   )
 }

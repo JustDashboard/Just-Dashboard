@@ -110,11 +110,11 @@ export function RowCards({
         compact && "overflow-y-auto",
       )}
     >
-      <PaneHeader className="flex-wrap @max-2xs/db:compact-toolbar">
+      <PaneHeader className="flex-wrap px-3 @max-2xs/db:compact-toolbar">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{toolbar}</div>
       </PaneHeader>
       {readOnlyReason && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-2.5 py-1 text-hint text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-1 text-hint text-muted-foreground">
           <Tag>Read-only</Tag>
           <span className="min-w-0 truncate">{readOnlyReason}</span>
         </div>

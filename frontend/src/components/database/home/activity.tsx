@@ -118,8 +118,9 @@ export function HistoryFact({
       // Beside the actions from `sm`, the actions' own 6px from them. On a
       // phone a row of its own under the title's: the words grow when the
       // record lands, and in the actions' run they pushed the range under
-      // the title, so everything below the head moved down a line.
-      className="min-w-0 truncate text-hint text-muted-foreground max-sm:order-last max-sm:w-full sm:-mr-2.5 sm:ml-auto"
+      // the title, so everything below the head moved down a line. Nothing on
+      // that row is pressed, so it stands right under the title.
+      className="min-w-0 truncate text-hint text-muted-foreground max-sm:order-last max-sm:w-full sm:-mr-2.5 sm:ml-auto max-sm:pointer-coarse:-mt-3"
       title={`Collected every ${SAMPLE_EVERY_MS / 1000} seconds, including while this page is closed.`}
     >
       {held > 0 && (

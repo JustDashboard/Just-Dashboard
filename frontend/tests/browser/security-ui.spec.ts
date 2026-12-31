@@ -602,7 +602,8 @@ const PAGES = [
 ] as const
 
 /**
- * §2: a group holds a table or a list of rows. Findings and forms stay plain;
+ * §2: a group holds a table or a list of rows, and the firewall's defaults are
+ * a list of settings, a row each. Findings and other forms stay plain;
  * pictures and the Tools panes own their separate edges under §7.
  *
  * Asserted structurally rather than as a count, so the rule keeps holding as
@@ -613,7 +614,12 @@ async function framedNonTables(page: Page) {
   // the Panel's own, and hid the one framed block that was not a table.
   return page.evaluate(() =>
     Array.from(document.querySelectorAll("[data-slot=page] [data-framed]"))
-      .filter((el) => !el.querySelector("[data-slot=table-container],[data-slot=row-list]"))
+      .filter(
+        (el) =>
+          !el.querySelector(
+            "[data-slot=table-container],[data-slot=row-list],[data-slot=firewall-default]",
+          ),
+      )
       .map((el) => el.outerHTML.slice(0, 120)),
   )
 }
@@ -1685,7 +1691,7 @@ test("a new diagnostic deep link overrides only that tool's saved input and neve
 test("the overview reads the access boundary and names the part that broke", async ({ page }) => {
   await mockSecurity(page)
   await page.goto("/security")
-  const boundary = page.locator("[data-slot=panel]").filter({ hasText: "Access boundary" })
+  const boundary = page.locator("section").filter({ hasText: "Access boundary" })
   await expect(boundary).toContainText("4 of 5 held")
   await expect(boundary).toContainText("Caddy is the only routable listener")
   await expect(boundary.getByRole("listitem").filter({ hasText: "Previews stay" })).toContainText(

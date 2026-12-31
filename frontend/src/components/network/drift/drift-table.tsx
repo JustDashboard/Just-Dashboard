@@ -142,6 +142,7 @@ export function DriftTable({
         />
         <Select
           aria-label="Comparison scope"
+          size="sm"
           className="w-full sm:w-56"
           value={domain ?? "all"}
           onValueChange={(value) => onDomain(domains.find((item) => item.domain === value)?.domain)}
@@ -194,7 +195,7 @@ export function DriftTable({
                     <TableCell className="py-2.5">
                       <KindWord kind={row.kind} />
                     </TableCell>
-                    <TableCell className="py-2.5">
+                    <TableCell className="py-2.5 whitespace-normal">
                       <Evidence row={row} />
                     </TableCell>
                   </TableRow>

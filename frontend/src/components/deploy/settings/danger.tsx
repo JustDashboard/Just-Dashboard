@@ -318,7 +318,7 @@ function StopStartRow({
             )}
           </FormFacts>
           {hosts.length > 0 && (
-            <Reach label={stopped ? "Waiting to start" : "Stop answering"} mono>
+            <Reach label={stopped ? "Waiting to start" : "Stops answering"} mono>
               {/* A line breaks between hosts, never inside one — unless one
                   host is wider than the line itself. */}
               {hosts.map((host, index) => (

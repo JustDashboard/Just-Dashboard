@@ -67,7 +67,7 @@ function moduleGone(error: Error | undefined): boolean {
 
 /**
  * The modules as a run of rows you open, two to a line from `lg`: the shape
- * Databases and Backups above them have. They were eight tiles, a figure over
+ * and the columns Databases and Backups above them have. They were eight tiles, a figure over
  * a unit over a caption each ("9 / running / 11 containers · 2 stopped"),
  * which the reader had to turn into the sentence a row now says.
  */
@@ -79,7 +79,11 @@ export function ServiceList({
   ref?: React.Ref<HTMLUListElement>
 }) {
   return (
-    <ChoiceList ref={ref} aria-label="Services" className="grid gap-2 space-y-0 lg:grid-cols-2">
+    <ChoiceList
+      ref={ref}
+      aria-label="Services"
+      className="grid space-y-0 gap-x-8 gap-y-2 lg:grid-cols-2"
+    >
       {children}
     </ChoiceList>
   )

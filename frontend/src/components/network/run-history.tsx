@@ -63,7 +63,11 @@ export function RunHistory({ run }: { run: DiagnosticRun }) {
       {history.data && history.data.points.length > 0 && (
         <Panel framed>
           <PanelBody flush>
-            <Table containerClassName="max-h-[32rem]">
+            <Table
+              containerClassName="max-h-[32rem]"
+              // The day, whose run it is and how it ended fit a phone.
+              className="max-sm:[&_:is(td,th)+:is(td,th)]:pl-0"
+            >
               <TableHeader>
                 <TableRow>
                   <TableHead>Run</TableHead>

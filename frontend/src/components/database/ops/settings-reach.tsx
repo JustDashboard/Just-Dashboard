@@ -21,6 +21,7 @@ import { CidrText, cidrKind } from "@/components/config/allowlist"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Field, FormFact, FormNote, Statement } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { ProductLogo } from "@/components/product-logo"
@@ -750,8 +751,7 @@ function ReachFacts({
       stackOnNarrow
       aria-label="Who can reach it"
       data-slot="reach-facts"
-      labelWidth="fixed"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       {/* The machine's addresses are the value's, not the label's: a label
           that grew as the read landed pushed every value across. */}

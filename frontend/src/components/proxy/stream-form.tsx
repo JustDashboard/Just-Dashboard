@@ -910,7 +910,9 @@ export function StreamForm({
       bodyClassName="flex min-h-0 flex-1 flex-col gap-4 p-4"
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">{saveWords(draft)}</span>
+          <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
+            {saveWords(draft)}
+          </span>
           <Button
             size="sm"
             variant="outline"

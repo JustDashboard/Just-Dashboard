@@ -83,9 +83,11 @@ type Entry = {
 
 // A 36px chip needs 8px between wrapped lines for its 44px touch target.
 // The invisible ALL spacer takes the same width as the buttons below it.
-// ALL and four words stand on one line of a 390px phone.
 const CHIP_HEIGHT = "h-6 pointer-coarse:h-9"
 const PRIVILEGE_CHIP = cn(CHIP_HEIGHT, "px-2 font-id text-micro max-sm:h-9 pointer-coarse:min-w-11")
+// On a phone the words of a level share the row's width: ALL and four of them
+// stand on one line of a 390px phone, and a level of eight is two full lines.
+const PRIVILEGE_SHARE = "max-sm:grow max-sm:justify-center max-sm:px-1.5"
 const PRIVILEGE_ROW = cn(
   COMPACT_ROW,
   "flex flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3",
@@ -785,6 +787,7 @@ function GrantRows({
   const domain = levelPrivileges(level)
   // A level with one privilege has no "all" to press beside it.
   const hasAll = domain.length > 1 && level.privileges.some((one) => one.toUpperCase() === "ALL")
+  const chip = cn(PRIVILEGE_CHIP, domain.length > 1 && PRIVILEGE_SHARE)
   const listed = editable
     ? objects
     : objects.filter(({ cell }) => {
@@ -811,11 +814,15 @@ function GrantRows({
           </span>
           <span className={PRIVILEGE_SET}>
             {/* The rows under it open with ALL: this one keeps that
-                      column empty, so a privilege stands over itself. */}
+                column empty, so a privilege stands over itself. A phone's
+                rows are filled lines, where the column would be a hole. */}
             {hasAll && (
               <span
                 aria-hidden
-                className={cn("invisible inline-flex shrink-0 border", PRIVILEGE_CHIP)}
+                className={cn(
+                  "invisible inline-flex shrink-0 border max-sm:hidden",
+                  PRIVILEGE_CHIP,
+                )}
               >
                 ALL
               </span>
@@ -830,7 +837,7 @@ function GrantRows({
                 <FilterChip
                   key={privilege}
                   selected={everywhere}
-                  className={PRIVILEGE_CHIP}
+                  className={chip}
                   aria-label={`${privilege} on every ${unlisted ? "listed " : ""}${LEVEL_WORD[level.level].one} in ${currentScope}`}
                   onClick={() => pressEvery(privilege)}
                 >
@@ -857,7 +864,7 @@ function GrantRows({
                   {hasAll && (
                     <FilterChip
                       selected={full}
-                      className={PRIVILEGE_CHIP}
+                      className={chip}
                       aria-label={`ALL on ${aria}`}
                       onClick={() => pressAll(cell)}
                     >
@@ -874,11 +881,7 @@ function GrantRows({
                         selected={is}
                         disabled={owned}
                         aria-label={`${privilege} on ${aria}`}
-                        className={cn(
-                          PRIVILEGE_CHIP,
-                          was && !is && "line-through",
-                          owned && "opacity-60",
-                        )}
+                        className={cn(chip, was && !is && "line-through", owned && "opacity-60")}
                         style={
                           was !== is
                             ? { color: `var(--git-${is ? "added" : "deleted"})` }

@@ -397,7 +397,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
             // reason, and no command.
             <div data-slot="pitr-empty">
               <div className="flex min-w-0 flex-col items-center gap-3 text-center">
-                <p className="max-w-prose text-body text-pretty">
+                <p className="max-w-prose text-body text-pretty text-muted-foreground">
                   {data.available
                     ? `The log of ${data.container} is not archived. You can restore ${name} only to the time of a dump. Archives can use local storage, S3 or Backblaze B2.`
                     : data.reason}

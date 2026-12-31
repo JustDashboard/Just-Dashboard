@@ -1402,7 +1402,7 @@ for (const viewport of [
     )
     await page.goto("/proxy/certificates?tab=dns")
     const panel = page
-      .locator("[data-slot=panel]")
+      .locator("section")
       .filter({ has: page.getByRole("heading", { name: "DNS challenge providers" }) })
     const rows = panel.locator("[data-slot=dns-provider]")
     await expect(rows).toHaveCount(5)

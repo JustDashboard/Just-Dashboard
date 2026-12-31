@@ -91,7 +91,7 @@ test("an application's page opens on what it is and lists where it runs", async 
   ).toHaveAttribute("href", "/processes/4021?tab=network")
   await expect(picture.getByRole("button", { name: "Read its log" })).toBeVisible()
   await expect(picture.getByText(":3000")).toBeVisible()
-  await expect(picture.getByText(/every interface · 12 open connections/)).toBeVisible()
+  await expect(picture.getByText(/every interface · 12 connections/)).toBeVisible()
   await expect(picture.getByRole("link", { name: "Open /srv/api in Files" })).toHaveAttribute(
     "href",
     "/files?path=%2Fsrv%2Fapi",

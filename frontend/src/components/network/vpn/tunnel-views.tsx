@@ -138,7 +138,16 @@ export function TunnelTraffic({
                   ) : (
                     <DesktopDevice aria-hidden className="size-3.5 text-muted-foreground" />
                   ),
-                hint: <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" />,
+                // Off a phone, where the pair was cut inside its second figure;
+                // the Overview has both on the peer's own card.
+                hint: (
+                  <InOut
+                    rx={peer.rxBytes}
+                    tx={peer.txBytes}
+                    unit="bytes"
+                    className="@max-sm/ranks:hidden"
+                  />
+                ),
                 value: bytes(peer.rxBytes + peer.txBytes),
                 share: total > 0 ? (peer.rxBytes + peer.txBytes) / total : 0,
                 onClick: onPeer ? () => onPeer(peer) : undefined,

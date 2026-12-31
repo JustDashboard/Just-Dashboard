@@ -57,12 +57,16 @@ export function EgressSimulationPanel({
       </div>
       <div className="space-y-4">
         {!sim ? (
-          <p className="max-w-prose text-hint text-muted-foreground">
-            No simulation of this group yet. A run builds disposable network namespaces standing for
-            this host, each member and the internet, injects latency, failure, flapping and an
-            outage with netem, and records what these rules decide. Automation stays off until a run
-            passes.
-          </p>
+          <Panel framed>
+            <PanelBody>
+              <p className="max-w-prose text-hint text-muted-foreground">
+                No simulation of this group yet. A run builds disposable network namespaces standing
+                for this host, each member and the internet, injects latency, failure, flapping and
+                an outage with netem, and records what these rules decide. Automation stays off
+                until a run passes.
+              </p>
+            </PanelBody>
+          </Panel>
         ) : (
           <>
             <p className="text-hint text-muted-foreground">
@@ -79,34 +83,43 @@ export function EgressSimulationPanel({
             {sim.error && <p className="text-body text-destructive">{sim.error}</p>}
             {sim.result && (
               <>
-                <ul className="grid gap-2 sm:grid-cols-2" aria-label="Expectations">
-                  {sim.result.expectations.map((e) => (
-                    <li key={e.name} className="flex min-w-0 items-start gap-2">
-                      {e.passed ? (
-                        <CheckCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
-                      ) : (
-                        <CrossCircle
-                          aria-hidden
-                          className="mt-0.5 size-4 shrink-0 text-destructive"
-                        />
-                      )}
-                      <span className="min-w-0">
-                        <span
-                          className={cn(
-                            "block text-body font-medium",
-                            !e.passed && "text-destructive",
+                <Panel framed>
+                  <PanelBody>
+                    <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2" aria-label="Expectations">
+                      {sim.result.expectations.map((e) => (
+                        <li key={e.name} className="flex min-w-0 items-start gap-2">
+                          {e.passed ? (
+                            <CheckCircle
+                              aria-hidden
+                              className="mt-0.5 size-4 shrink-0 text-success"
+                            />
+                          ) : (
+                            <CrossCircle
+                              aria-hidden
+                              className="mt-0.5 size-4 shrink-0 text-destructive"
+                            />
                           )}
-                        >
-                          {e.name}
-                          <span className="sr-only">
-                            {e.passed ? " — held" : " — did not hold"}
+                          <span className="min-w-0">
+                            <span
+                              className={cn(
+                                "block text-body font-medium",
+                                !e.passed && "text-destructive",
+                              )}
+                            >
+                              {e.name}
+                              <span className="sr-only">
+                                {e.passed ? " — held" : " — did not hold"}
+                              </span>
+                            </span>
+                            <span className="block text-hint text-muted-foreground">
+                              {e.detail}
+                            </span>
                           </span>
-                        </span>
-                        <span className="block text-hint text-muted-foreground">{e.detail}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  </PanelBody>
+                </Panel>
                 <Phases group={group} />
                 <Disclosure quiet summary="Topology, limits and cleanup">
                   <ul className="list-disc space-y-1 pl-4 text-hint text-muted-foreground">

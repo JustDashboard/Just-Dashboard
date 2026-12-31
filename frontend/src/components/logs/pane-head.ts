@@ -4,11 +4,23 @@
  *
  * Where a log pane's first line starts. Its name stands on the 12px every
  * band under it (the search field, the chips, the count) starts on, so the
- * pane has one left edge. A source picker is a button with 6px of its own
- * before its words (more under a finger), so its box starts that much sooner.
+ * pane has one left edge. A source picker is a button with 8px of its own
+ * before its words (`PICKER_PAD`), so its box starts that much sooner.
  */
 export function paneHeadInset(picker: boolean) {
   return picker
-    ? "pr-1 pl-[calc(var(--tool-inset,0.75rem)-0.375rem)] max-sm:pl-[calc(var(--tool-inset,0.875rem)-0.625rem)]"
+    ? "pr-1 pl-[calc(var(--tool-inset,0.75rem)-0.5rem)]"
     : "pr-1 pl-[var(--tool-inset,0.75rem)]"
+}
+
+/** The picker's own padding. A `Button` with an icon in it sets one of its own, so this names the same case. */
+export const PICKER_PAD = "has-[>svg]:px-2"
+
+/**
+ * The views' strip on a line of its own, as a narrow pane has it. The strip
+ * paints its track 2px inside its box, so the box starts 2px before the edge
+ * the pane's other lines have.
+ */
+export function stripInset(picker: boolean) {
+  return picker ? "@max-lg/logs:ml-1.5" : "@max-lg/logs:-ml-0.5"
 }

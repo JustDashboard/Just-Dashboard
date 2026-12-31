@@ -934,7 +934,8 @@ test.describe("inspection in a narrow or short request reader", () => {
     [390, 844, 100],
     [844, 390, 100],
     [1280, 900, 200],
-    [1440, 900, 200],
+    // The widest one-pane reader at this size: at 1440 it holds both.
+    [1400, 900, 200],
   ]) {
     test(`a request and its neighbours survive Back at ${width}×${height}, ${scale}% text`, async ({
       page,

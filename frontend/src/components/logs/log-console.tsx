@@ -802,7 +802,9 @@ export const LogRow = memo(function LogRow({
       onClick={rowKey === undefined || !onPress ? undefined : () => onPress(rowKey)}
       className={cn(
         "relative flex items-start gap-x-3 py-px pr-4 pl-[var(--tool-inset,0.875rem)] transition-colors [contain-intrinsic-size:auto_20px] [content-visibility:auto]",
-        stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-[var(--tool-inset,0.625rem)]",
+        stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-[var(--tool-inset,0.75rem)]",
+        // A phone's lines stand on the edges the head's controls have.
+        phone && "px-[var(--tool-inset,0.75rem)]",
         phone && !cont && "min-h-11 border-t border-hairline py-1 first:border-t-0",
         onPress ? "cursor-pointer focus-ring-inset" : "cursor-default",
         loud && "bg-wash-danger",
@@ -979,11 +981,7 @@ function ViewControls(props: ViewControlsProps) {
     <>
       <ViewMenu {...props} />
       {/* Group view settings separately from the commands that follow. */}
-      <JoinedBar
-        size="compact"
-        label="How the lines are drawn"
-        className="h-7 @max-md:hidden pointer-coarse:h-11.5"
-      >
+      <JoinedBar label="How the lines are drawn" className="h-7 @max-md:hidden">
         <ToolbarToggle
           grouped
           active={wrap}

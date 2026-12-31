@@ -169,16 +169,16 @@ export function IPAMReservations({
                   }
                 >
                   {!wide && (
-                    <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
-                      {owner}
-                      <span className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center justify-between gap-2 text-hint text-muted-foreground">
+                      <span className="flex min-w-0 flex-col gap-1">
+                        {owner}
                         <Status
                           tone={STATE_TONE[row.state]}
                           label={reservationState[row.state]}
                           className="min-w-0 whitespace-normal"
                         />
-                        {help}
                       </span>
+                      {help}
                     </div>
                   )}
                 </ChoiceRow>
@@ -255,7 +255,7 @@ export function IPAMCoverageTable({
           {coverage.map((row, i) => (
             <li
               key={i}
-              className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-body @xl/sources:min-h-10 @xl/sources:grid-cols-[8rem_7rem_minmax(0,1fr)]"
+              className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-4 gap-y-1 py-2 text-body @xl/sources:min-h-10 @xl/sources:grid-cols-[8rem_7rem_minmax(0,1fr)]"
             >
               <span className="font-id wrap-anywhere">{row.source}</span>
               <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />

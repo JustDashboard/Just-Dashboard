@@ -347,7 +347,7 @@ function Identity({
           ) : (
             <span className={FACTS}>
               {/* On a line of the facts' own height, so the read fills it rather than growing it. */}
-              <span className="inline-flex h-4 items-center">
+              <span className="inline-flex h-lh items-center">
                 <Bar className="w-56" />
               </span>
             </span>

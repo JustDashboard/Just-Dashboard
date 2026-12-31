@@ -286,7 +286,9 @@ export function PipelineView({
         <div
           role="group"
           aria-label="Saved pipelines and text"
-          className="flex min-w-0 flex-wrap items-center gap-1 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
+          // On a phone Run stands beside the collection's name and these take
+          // the line under it, their words on its edge.
+          className="flex min-w-0 flex-wrap items-center gap-1 @max-md/pipeline:order-last @max-md/pipeline:-ml-1.5 @max-md/pipeline:w-full pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
         >
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

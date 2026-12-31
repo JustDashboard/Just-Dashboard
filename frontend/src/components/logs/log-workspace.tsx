@@ -64,7 +64,7 @@ import {
   tailBuffer,
   unitJournalLens,
 } from "@/components/logs/logs-model"
-import { paneHeadInset } from "@/components/logs/pane-head"
+import { paneHeadInset, stripInset } from "@/components/logs/pane-head"
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
@@ -262,6 +262,7 @@ export function LogWorkspace(props: WorkspaceProps) {
   )
 
   const search = useHistorySearch(props, lens, setSearchedLens)
+  const opening = useOpening()
 
   // Insights re-reads on its own when a chip, a field or the window changes;
   // Enter, Search and a zoom are the asks that carry the words in the box.
@@ -377,6 +378,9 @@ export function LogWorkspace(props: WorkspaceProps) {
 
   const view = props.views?.find((v) => v.id === mode)
   const filtered = !view || view.filtered
+  // Views with no name before them end the filter's line, where it has the room.
+  const joined =
+    props.name !== null && !isNamed(props) && !phone && !oneLine && width >= 56 && Boolean(filtered)
   const reading = mode === "live" || mode === "search" || mode === "insights"
   const windowed = mode === "search" || mode === "insights"
   const offersWindow = modes.some((m) => m !== "live")
@@ -499,11 +503,60 @@ export function LogWorkspace(props: WorkspaceProps) {
       answered={props.answered}
       levelCounts={counts}
       applied={optionChips.length > 0 ? optionChips : undefined}
+      arriving={opening || search.loading}
       onClear={
         isFilterActive(filter) || filter.regex || !filter.ignoreCase || optionChips.length > 0
           ? clearAll
           : undefined
       }
+    />
+  )
+
+  const viewStrip = (
+    <LogModes
+      key="views"
+      props={props}
+      modes={modes}
+      onChange={switchMode}
+      phone={phone}
+      oneLine={oneLine}
+      joined={joined}
+      timeWindow={timeWindow}
+    />
+  )
+  const filterBar = filtered && (
+    <FilterBar
+      key="filter"
+      mode={mode}
+      short={oneLine}
+      joined={joined}
+      filter={filter}
+      onFilterChange={onFilterChange}
+      onSubmit={(next) => {
+        props.onSubmitQuestion?.()
+        if (mode === "search") search.run({ filter: next })
+        else if (mode === "insights") setInsightAsk((n) => n + 1)
+        else if (mode === "live") switchMode("search", next)
+      }}
+      searching={mode === "search" && search.loading}
+      source={source}
+      units={props.units}
+      unit={props.unit}
+      onUnitChange={props.onUnitChange}
+      window={phone ? undefined : timeWindow}
+      phoneFilters={phone ? lensBar : undefined}
+      context={props.context}
+      onContextChange={changeContext}
+      archives={props.archives}
+      onArchivesChange={changeArchives}
+      boot={props.boot}
+      onBootChange={changeBoot}
+      paneId={paneId}
+      fieldKeys={fieldKeys}
+      lens={forced}
+      pageLens={props.pageLens}
+      detectedLens={detected}
+      onLensChange={props.onLensChange}
     />
   )
 
@@ -542,49 +595,8 @@ export function LogWorkspace(props: WorkspaceProps) {
       onFocusCapture={() => claimPane(paneId)}
     >
       {measure}
-      <div className={oneLine ? "flex min-h-11.5 shrink-0 items-center gap-2 px-2" : "contents"}>
-        <LogModes
-          props={props}
-          modes={modes}
-          onChange={switchMode}
-          phone={phone}
-          oneLine={oneLine}
-          timeWindow={timeWindow}
-        />
-
-        {filtered && (
-          <FilterBar
-            mode={mode}
-            short={oneLine}
-            filter={filter}
-            onFilterChange={onFilterChange}
-            onSubmit={(next) => {
-              props.onSubmitQuestion?.()
-              if (mode === "search") search.run({ filter: next })
-              else if (mode === "insights") setInsightAsk((n) => n + 1)
-              else if (mode === "live") switchMode("search", next)
-            }}
-            searching={mode === "search" && search.loading}
-            source={source}
-            units={props.units}
-            unit={props.unit}
-            onUnitChange={props.onUnitChange}
-            window={phone ? undefined : timeWindow}
-            phoneFilters={phone ? lensBar : undefined}
-            context={props.context}
-            onContextChange={changeContext}
-            archives={props.archives}
-            onArchivesChange={changeArchives}
-            boot={props.boot}
-            onBootChange={changeBoot}
-            paneId={paneId}
-            fieldKeys={fieldKeys}
-            lens={forced}
-            pageLens={props.pageLens}
-            detectedLens={detected}
-            onLensChange={props.onLensChange}
-          />
-        )}
+      <div className={oneLine ? ONE_LINE : joined ? "flex shrink-0 items-center" : "contents"}>
+        {joined ? [filterBar, viewStrip] : [viewStrip, filterBar]}
       </div>
 
       {filtered && !phone && lensBar}
@@ -712,6 +724,36 @@ function logFields(lens: LogLens | undefined, kind: LogSource["kind"], compact?:
   }
 }
 
+/** The mode, the search and the window share this line on a rotated phone. */
+const ONE_LINE = "flex min-h-11.5 shrink-0 items-center gap-2 px-3"
+
+/**
+ * Whether the head has anything to say before the views: the page's picker,
+ * or what the server told of the source. The workbench names it above the
+ * pane (`null`), and a source nobody described has nothing to name.
+ */
+function isNamed({ name, source }: Pick<WorkspaceProps, "name" | "source">) {
+  if (name === null) return false
+  return Boolean(name || source.label || source.path || source.detail)
+}
+
+/** How long a source's first lines take to be replayed, with room to spare. */
+const OPENING_MS = 1500
+
+/**
+ * Whether the pane was opened a moment ago. The stream replays the last lines
+ * as it opens and the level chips come with them, so their row is held until
+ * then; past it, a row with nothing in it would only be a hole.
+ */
+function useOpening() {
+  const [opening, setOpening] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setOpening(false), OPENING_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return opening
+}
+
 function returnToView(event: React.KeyboardEvent, back: WorkspaceProps["historyBack"]) {
   const target = event.target as HTMLElement
   if (
@@ -738,6 +780,7 @@ function LogModes({
   onChange,
   phone,
   oneLine,
+  joined,
   timeWindow,
 }: {
   props: WorkspaceProps
@@ -745,10 +788,12 @@ function LogModes({
   onChange: (mode: LogMode) => void
   phone: boolean
   oneLine: boolean
+  /** The strip ends the filter's line rather than taking one of its own. */
+  joined: boolean
   timeWindow?: React.ReactNode
 }) {
   const { source, mode } = props
-  const named = props.name !== null
+  const named = isNamed(props)
   const back = props.historyBack && (
     <IconAction
       ref={focusHistoryBack}
@@ -803,7 +848,8 @@ function LogModes({
           onValueChange={onChange}
           size="sm"
           aria-label="Log mode"
-          className="h-10 shrink @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px] pointer-coarse:text-body"
+          // A capsule as the window's picker beside it: it chooses a view and fills in no field.
+          className="h-10 shrink rounded-full border-transparent bg-fill shadow-rim hover:border-transparent hover:bg-fill-hover @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px] pointer-coarse:text-body"
         >
           {views.map(({ key, label }) => (
             <SelectItem key={key} value={key}>
@@ -819,7 +865,7 @@ function LogModes({
     <div
       className={cn(
         "scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11",
-        named ? paneHeadInset(Boolean(props.name)) : "pr-1 pl-2",
+        joined ? "flex-nowrap pr-1" : named ? paneHeadInset(Boolean(props.name)) : "pr-1 pl-2.5",
       )}
     >
       {back}
@@ -844,7 +890,7 @@ function LogModes({
         className={cn(
           "flex max-w-full min-w-0 items-stretch",
           named
-            ? "ml-auto @max-lg/logs:w-full @max-lg/logs:pl-1 max-sm:@max-lg/logs:pl-2 @max-3xs/logs:w-auto"
+            ? ["ml-auto @max-lg/logs:w-full @max-3xs/logs:w-auto", stripInset(Boolean(props.name))]
             : "flex-1",
         )}
       >
@@ -858,7 +904,12 @@ function LogModes({
           views={views}
         />
         {props.actions && (
-          <div className="flex shrink-0 items-center gap-1 pl-1">{props.actions}</div>
+          // Under a finger the last glyph's box is wider than the glyph. The
+          // glyph moves out to the search field's right edge inside it, and
+          // the box stays whole on the screen.
+          <div className="flex shrink-0 items-center gap-1 pl-1 pointer-coarse:-mr-0.5 pointer-coarse:[&>[data-size=icon-sm]:last-child>svg]:translate-x-[3px]">
+            {props.actions}
+          </div>
         )}
       </div>
     </div>

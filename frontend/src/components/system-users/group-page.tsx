@@ -13,7 +13,8 @@ import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ChoiceList } from "@/components/choice-row"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
@@ -519,89 +520,74 @@ function GroupOverview({
 
   return (
     <div className="flex min-w-0 animate-rise flex-col gap-8 pb-6">
-      <Panel aria-label="What it gives">
-        <PanelHeader title="What it gives" />
-        <PanelBody>
-          <DetailList size="body" labelWidth="fixed" stackOnNarrow>
-            <Detail label="Reaches">
-              {reach.label ? (
-                <>
-                  <span className={REACH_INK[reach.tone]}>{reach.label}</span>
-                  {way && <span className="text-muted-foreground"> · {way}</span>}
-                  {reach.detail && (
-                    <span className="block text-hint break-words text-muted-foreground">
-                      {reach.detail}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className="text-muted-foreground">Nothing beyond the files it owns.</span>
-              )}
-            </Detail>
-          </DetailList>
-        </PanelBody>
-      </Panel>
+      <Section label="What it gives" title="What it gives" grouped>
+        <DetailList ruled size="body" labelWidth="fixed" stackOnNarrow className="px-5 py-2">
+          <Detail label="Reaches">
+            {reach.label ? (
+              <>
+                <span className={REACH_INK[reach.tone]}>{reach.label}</span>
+                {way && <span className="text-muted-foreground"> · {way}</span>}
+                {reach.detail && (
+                  <span className="block text-hint break-words text-muted-foreground">
+                    {reach.detail}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-muted-foreground">Nothing beyond the files it owns.</span>
+            )}
+          </Detail>
+        </DetailList>
+      </Section>
 
-      <Panel aria-label="Members">
-        <PanelHeader
-          title="Members"
-          count={people.length}
-          actions={
-            hidden > 0 && (
-              <Button size="xs" variant="outline" onClick={onMembers}>
-                {plural(hidden, "more account")}
-              </Button>
-            )
-          }
-        />
-        <PanelBody flush>
-          {people.length === 0 ? (
-            <EmptyNote>Nobody is in this group.</EmptyNote>
-          ) : (
-            <ChoiceList aria-label="Members">
-              {people.slice(0, MEMBERS_SHOWN).map((username) => (
-                <AccountCard
-                  key={username}
-                  user={face(username)}
-                  trailing={
-                    group.primary.includes(username) && (
-                      <span className="text-hint text-muted-foreground">its main group</span>
-                    )
-                  }
-                />
-              ))}
-            </ChoiceList>
-          )}
-        </PanelBody>
-      </Panel>
+      <Section
+        label="Members"
+        title="Members"
+        count={people.length}
+        actions={
+          hidden > 0 && (
+            <Button size="xs" variant="outline" onClick={onMembers}>
+              {plural(hidden, "more account")}
+            </Button>
+          )
+        }
+      >
+        {people.length === 0 ? (
+          <EmptyNote>Nobody is in this group.</EmptyNote>
+        ) : (
+          <ChoiceList aria-label="Members">
+            {people.slice(0, MEMBERS_SHOWN).map((username) => (
+              <AccountCard
+                key={username}
+                user={face(username)}
+                trailing={
+                  group.primary.includes(username) && (
+                    <span className="text-hint text-muted-foreground">its main group</span>
+                  )
+                }
+              />
+            ))}
+          </ChoiceList>
+        )}
+      </Section>
 
       {group.sudoRules.length > 0 && (
-        <Panel aria-label="Rules">
-          <PanelHeader
-            title="Rules"
-            actions={
-              <span className="numeric text-hint text-muted-foreground">
-                {plural(group.sudoRules.length, "rule")}
-              </span>
-            }
-          />
-          <PanelBody flush>
-            <ul className="divide-y divide-hairline">
-              {group.sudoRules.map((sudoRule) => (
-                <li
-                  key={sudoRule.id}
-                  data-slot="group-rule"
-                  className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5"
-                >
-                  <span className="min-w-0 font-mono text-body break-words">{sudoRule.text}</span>
-                  <span className="min-w-0 truncate font-id text-hint text-muted-foreground">
-                    {sudoRule.file}:{sudoRule.line}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </PanelBody>
-        </Panel>
+        <Section label="Rules" title="Rules" count={plural(group.sudoRules.length, "rule")} grouped>
+          <RowList>
+            {group.sudoRules.map((sudoRule) => (
+              <li
+                key={sudoRule.id}
+                data-slot="group-rule"
+                className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-2.5"
+              >
+                <span className="min-w-0 font-mono text-body break-words">{sudoRule.text}</span>
+                <span className="min-w-0 truncate font-id text-hint text-muted-foreground">
+                  {sudoRule.file}:{sudoRule.line}
+                </span>
+              </li>
+            ))}
+          </RowList>
+        </Section>
       )}
     </div>
   )

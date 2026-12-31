@@ -13,6 +13,7 @@ import { useCopy } from "@/hooks/use-copy"
 import { Page, PageContext } from "@/components/page"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { Section } from "@/components/section"
 import { rowChosen } from "@/components/row-list"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
@@ -552,64 +553,60 @@ function HopDetail({
         )}
       </div>
       <div className="min-w-0 space-y-8">
-        <Panel>
-          <PanelHeader title="Request" />
-          <PanelBody>
-            <DetailList>
-              <Detail label="Site">
-                <Link
-                  href={sitePath(hop.site)}
-                  className="font-id wrap-anywhere underline-offset-4 hover:underline"
-                >
-                  {hop.site}
-                </Link>
+        <Section title="Request" grouped>
+          <DetailList ruled size="body" labelWidth="fixed" stackOnNarrow className="px-5 py-2">
+            <Detail label="Site">
+              <Link
+                href={sitePath(hop.site)}
+                className="font-id wrap-anywhere underline-offset-4 hover:underline"
+              >
+                {hop.site}
+              </Link>
+            </Detail>
+            <Detail label="Connected to">
+              <span className="font-id">
+                {connectTo.includes(":") ? `[${connectTo}]` : connectTo}:{port}
+              </span>
+            </Detail>
+            <Detail label="Timings">
+              <span className="numeric">
+                connect {millis(hop.timings.connect)}
+                {hop.timings.tls ? ` · TLS ${millis(hop.timings.tls)}` : ""}
+                {hop.timings.firstByte ? ` · first byte ${millis(hop.timings.firstByte)}` : ""}
+                {` · total ${millis(hop.timings.total)}`}
+              </span>
+            </Detail>
+            {hop.location && (
+              <Detail label="Redirects to">
+                <span className="font-id wrap-anywhere">{hop.location}</span>
               </Detail>
-              <Detail label="Connected to">
-                <span className="font-id">
-                  {connectTo.includes(":") ? `[${connectTo}]` : connectTo}:{port}
+            )}
+            {hop.tls && (
+              <Detail label="Cipher">
+                <span className="font-id wrap-anywhere">{hop.tls.cipherSuite}</span>
+              </Detail>
+            )}
+            {cert && (
+              <Detail label="Certificate">
+                <span className="block wrap-anywhere">{cert.domains.join(", ")}</span>
+                <span className="block text-muted-foreground">
+                  {cert.issuer} · {cert.expired ? "expired" : "expires"} {timestamp(cert.notAfter)}
                 </span>
-              </Detail>
-              <Detail label="Timings">
-                <span className="numeric">
-                  connect {millis(hop.timings.connect)}
-                  {hop.timings.tls ? ` · TLS ${millis(hop.timings.tls)}` : ""}
-                  {hop.timings.firstByte ? ` · first byte ${millis(hop.timings.firstByte)}` : ""}
-                  {` · total ${millis(hop.timings.total)}`}
+                <span className="block">
+                  <Status
+                    verdict={cert.error ? "critical" : "ok"}
+                    label={cert.error ? "not trusted for this name" : "trusted for this name"}
+                  />
                 </span>
+                {cert.error && (
+                  <span className="block text-hint wrap-anywhere text-muted-foreground">
+                    {cert.error}
+                  </span>
+                )}
               </Detail>
-              {hop.location && (
-                <Detail label="Redirects to">
-                  <span className="font-id wrap-anywhere">{hop.location}</span>
-                </Detail>
-              )}
-              {hop.tls && (
-                <Detail label="Cipher">
-                  <span className="font-id wrap-anywhere">{hop.tls.cipherSuite}</span>
-                </Detail>
-              )}
-              {cert && (
-                <Detail label="Certificate">
-                  <span className="block wrap-anywhere">{cert.domains.join(", ")}</span>
-                  <span className="block text-muted-foreground">
-                    {cert.issuer} · {cert.expired ? "expired" : "expires"}{" "}
-                    {timestamp(cert.notAfter)}
-                  </span>
-                  <span className="block">
-                    <Status
-                      verdict={cert.error ? "critical" : "ok"}
-                      label={cert.error ? "not trusted for this name" : "trusted for this name"}
-                    />
-                  </span>
-                  {cert.error && (
-                    <span className="block text-hint wrap-anywhere text-muted-foreground">
-                      {cert.error}
-                    </span>
-                  )}
-                </Detail>
-              )}
-            </DetailList>
-          </PanelBody>
-        </Panel>
+            )}
+          </DetailList>
+        </Section>
         {hop.tls?.origin && (
           <TLSServedBy origin={hop.tls.origin} onRescan={onReloaded} admin={admin} />
         )}

@@ -35,13 +35,14 @@ export function AccountName({
 
 /**
  * The name as an account's own page titles it: at the size its identity line sets, which
- * is the page's name. A block that truncates on a phone, as it already is in the header's
- * flex title from `sm` up.
+ * is the page's name, and in ink like every page's name: the mark beside it has the hue. A
+ * block that truncates on a phone, as it already is in the header's flex title from `sm` up.
  */
 export function AccountTitle({ name, host }: { name: string; host?: string }) {
   return (
     <span className="font-id max-sm:block max-sm:truncate">
-      <NameAt name={name} host={host} />
+      {name}
+      <AtHost host={host} />
     </span>
   )
 }
@@ -51,9 +52,13 @@ function NameAt({ name, host }: { name: string; host?: string }) {
   return (
     <>
       <span style={{ color: nameHue(name) }}>{name}</span>
-      {host && <span className="text-muted-foreground">@{host}</span>}
+      <AtHost host={host} />
     </>
   )
+}
+
+function AtHost({ host }: { host?: string }) {
+  return host ? <span className="text-muted-foreground">@{host}</span> : null
 }
 
 /**

@@ -197,7 +197,12 @@ function Explain({
           />
 
           {view === "raw" ? (
-            <CodeView code={raw} language="json" label="The server's reply" className="h-96" />
+            <CodeView
+              code={raw}
+              language="json"
+              label="The server's reply"
+              className="h-96 rounded-lg"
+            />
           ) : (
             <ol aria-label="Plan steps, the last one done first" className="min-w-0">
               <li

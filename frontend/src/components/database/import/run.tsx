@@ -18,7 +18,7 @@ import {
   tableStateTone,
   tableStateWords,
 } from "@/components/database/import/model"
-import { ReplicationFacts } from "@/components/database/import/replication-facts"
+import { Piece, ReplicationFacts } from "@/components/database/import/replication-facts"
 import type { DbImportLive } from "@/components/database/import/types"
 
 // An enlarged label or the destination name can outgrow even a row of its own.
@@ -113,7 +113,11 @@ export function RunStep({
             <div className="space-y-2">
               <Meter value={share ?? 0} label="Copied" />
               <p className="numeric text-body" aria-live="polite">
-                {progressWords(live.progress)}
+                {progressWords(live.progress)
+                  .split(" · ")
+                  .map((part, index) =>
+                    index === 0 ? <span key={part}>{part}</span> : <Piece key={part}>{part}</Piece>,
+                  )}
               </p>
               {live.progress?.table && (
                 <FormNote className="truncate font-id">

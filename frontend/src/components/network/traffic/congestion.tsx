@@ -227,7 +227,7 @@ function Groups({
                       {plural(g.sockets, "socket")}
                     </span>
                   </span>
-                  <span className="numeric text-hint">
+                  <span className="numeric text-hint text-balance">
                     round trips {latencyWords("p50", millis(g.medianRttMs))},{" "}
                     {latencyWords("p90", millis(g.p90RttMs))}
                   </span>
@@ -269,7 +269,7 @@ function Groups({
                       {/* Between a phone and a laptop there is room for four
                         columns: the other three are said under the algorithm
                         rather than dropped. */}
-                      <span className="numeric block text-hint text-muted-foreground md:hidden">
+                      <span className="numeric block text-hint text-pretty text-muted-foreground md:hidden">
                         {latencyHead("p90").toLowerCase()} {millis(g.p90RttMs)}
                         {g.medianDeliveryMbit > 0 && ` · ${g.medianDeliveryMbit} Mbit/s`} ·{" "}
                         {bytes(g.bytesSent)} sent

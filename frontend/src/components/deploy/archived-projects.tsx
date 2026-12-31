@@ -12,8 +12,10 @@ import { usePoll } from "@/hooks/use-poll"
 import type { ArchivedDeployment } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
+import { Fact } from "@/components/fact-line"
 import { FormFact } from "@/components/form"
 import { DimActions } from "@/components/icon-action"
+import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput, SearchInputSkeleton } from "@/components/search-input"
 import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
@@ -138,7 +140,7 @@ export function ArchivedProjects() {
 
   return (
     <Page rise>
-      <PageContext back={BACK} title="Archived" />
+      <ArchivedHead count={result.data?.length} failed={Boolean(result.error)} />
       <Panel>
         {result.data && (
           <Stale
@@ -157,10 +159,9 @@ export function ArchivedProjects() {
               aria-label="Search archive"
               clearable
             />
-            {result.data && (
+            {result.data && term && (
               <span role="status" className="numeric ml-auto text-hint text-muted-foreground">
-                {term && `${projects.length} of `}
-                {plural(result.data.length, "project")}
+                {projects.length} of {result.data.length}
               </span>
             )}
           </PanelToolbar>
@@ -250,7 +251,29 @@ export function ArchivedProjects() {
   )
 }
 
-const BACK = { href: "/deploy", label: "Deployments" }
+/** The archive's name and how many projects rest in it, under the way back to the fleet. */
+function ArchivedHead({ count, failed = false }: { count?: number; failed?: boolean }) {
+  const loading = count === undefined && !failed
+  return (
+    <>
+      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Archived" />
+      <IdentityHeader
+        label="About archived projects"
+        title="Archived"
+        fallback={Archive}
+        oneLine
+        loading={loading}
+        facts={
+          count !== undefined ? (
+            <Fact>{plural(count, "project")}</Fact>
+          ) : failed ? (
+            <Fact className="text-warning">Archive unavailable</Fact>
+          ) : undefined
+        }
+      />
+    </>
+  )
+}
 
 /** Three rows in the archive's shape, before its first answer. */
 function ArchivedRows() {
@@ -265,7 +288,7 @@ function ArchivedRows() {
 export function ArchivedSkeleton() {
   return (
     <Page>
-      <PageContext back={BACK} title="Archived" />
+      <ArchivedHead />
       <Panel>
         <PanelToolbar>
           <SearchInputSkeleton />

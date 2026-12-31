@@ -33,7 +33,12 @@ export function DatabaseMissingPage() {
         title="Page not found"
         description={`${conn.name} has no page at this address.`}
         action={
-          <Button size="sm" variant="outline" asChild>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-auto min-h-(--control-h) max-w-full py-1 text-balance wrap-anywhere whitespace-normal"
+            asChild
+          >
             <Link href={href("home")}>Open the database&apos;s Home</Link>
           </Button>
         }

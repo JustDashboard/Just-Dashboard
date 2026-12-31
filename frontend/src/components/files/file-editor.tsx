@@ -611,7 +611,8 @@ function FileEditorPanel({
           tabSize={Number(indent)}
           revealLine={revealLine}
           onReady={setCommands}
-          className="flex-1 pointer-coarse:min-h-16"
+          // A file is read on an opaque ground, as its diff is: a sheet is glass.
+          className={cn("flex-1 pointer-coarse:min-h-16", !destination && "bg-surface-sunken")}
           value={draft}
           onChange={setDraft}
           language={language ?? file.language}
@@ -701,12 +702,20 @@ function EditorStatus({
       )}
     >
       {sheetPath && (
-        <span className="truncate font-id" title={sheetPath}>
+        <span className="min-w-0 truncate font-id" title={sheetPath}>
           {sheetPath}
         </span>
       )}
       {caret && (
-        <span className={cn("numeric truncate", sheetPath && "lg:hidden")} title={caret}>
+        // The path gives way first: the head has the file's name, and a caret
+        // cut short says nothing.
+        <span
+          className={cn(
+            "numeric",
+            sheetPath ? "shrink-0 lg:hidden @max-xs/editor:shrink" : "truncate",
+          )}
+          title={caret}
+        >
           {caret}
         </span>
       )}

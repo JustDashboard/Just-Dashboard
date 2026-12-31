@@ -6,6 +6,7 @@ import type { SiteSpec } from "@/lib/types"
 import { Page } from "@/components/page"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { FlowHeader, FlowSteps, FlowPanel, FlowPanelBody, FlowActions } from "@/components/flow"
+import { Detail, DetailList } from "@/components/detail-list"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -173,8 +174,8 @@ export function CreateSiteFlow({
                 step === "review" && "hidden xl:@4xl/new-site:block",
               )}
             >
-              <h2 className="text-title font-semibold">Site plan</h2>
-              <dl className="mt-1 divide-y divide-hairline text-body">
+              <h2 className="pb-3 text-title font-semibold">Site plan</h2>
+              <DetailList ruled stackOnNarrow size="body">
                 {[
                   ["Serves", KIND[spec.kind]],
                   ["Target", target(spec) || "Choose a target"],
@@ -189,15 +190,11 @@ export function CreateSiteFlow({
                   ],
                   ...(spec.name ? [["File", spec.name]] : []),
                 ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="grid gap-1 py-2.5 @3xs/new-site:grid-cols-[5rem_minmax(0,1fr)] @3xs/new-site:gap-2"
-                  >
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="wrap-anywhere">{value}</dd>
-                  </div>
+                  <Detail key={label} label={label} className="wrap-anywhere">
+                    {value}
+                  </Detail>
                 ))}
-              </dl>
+              </DetailList>
             </section>
           )}
         </div>

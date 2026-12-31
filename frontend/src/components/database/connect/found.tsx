@@ -93,7 +93,7 @@ export function FoundHere({
           ring a row draws outside its own edge. */}
       <PanelBody className="-mx-1 group-data-[plain]/panel:px-1 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
         {ready.length > 1 && (
-          <p id={eligible} className="mb-3 text-hint wrap-anywhere text-muted-foreground">
+          <p id={eligible} className="mb-5 text-hint wrap-anywhere text-muted-foreground">
             Connect all includes{" "}
             <span className="font-medium text-foreground">
               {ready.map(instanceName).join(", ")}

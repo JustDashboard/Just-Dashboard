@@ -435,7 +435,9 @@ export function DatabaseCreation({
         >
           {work && <BorderBeam size={80} duration={6} />}
           <FlowPanelHeader
-            className="shrink-0 gap-x-2 [&>div]:max-w-full max-xl:[&>div]:grow"
+            // A phone has the name and Change on one line and the image under them, for
+            // every engine: a long image took Change down with it.
+            className="shrink-0 gap-x-2 [&>div]:max-w-full max-xl:[&>div]:grow max-sm:[&>div]:contents"
             title={
               <span className="flex min-w-0 items-center gap-2">
                 <EngineMark engine={engineOf(template.flavor, drivers)} size="sm" />
@@ -445,9 +447,11 @@ export function DatabaseCreation({
             actions={
               <>
                 {(!container || startedHere) && (
-                  <Tag mono className="min-w-0 shrink wrap-anywhere whitespace-normal">
-                    {image}
-                  </Tag>
+                  <span className="flex min-w-0 shrink max-sm:order-last max-sm:basis-full">
+                    <Tag mono className="min-w-0 shrink wrap-anywhere whitespace-normal">
+                      {image}
+                    </Tag>
+                  </span>
                 )}
                 {!work && !container && (
                   <Button

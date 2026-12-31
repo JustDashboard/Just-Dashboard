@@ -62,9 +62,9 @@ export function ChartView({ result }: { result: QueryResult | undefined }) {
 
   if (read.kind === "none") {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
+      <div className="flex min-h-0 flex-1 overflow-auto p-6">
         <EmptyState
-          className="py-6"
+          className="m-auto py-6"
           icon={LineChart}
           title="Nothing to draw"
           description={`${read.reason} A column of dates with a count or a sum beside it draws as lines over time; a name with a number draws as a ranking.`}
@@ -74,7 +74,7 @@ export function ChartView({ result }: { result: QueryResult | undefined }) {
   }
   if (read.kind === "series") {
     return (
-      <div className="min-h-0 flex-1 overflow-auto p-4">
+      <div className="min-h-0 flex-1 overflow-auto px-3 py-4">
         <ChartPanel
           title={`${series.map((entry) => entry.label).join(", ")} by ${read.time}`}
           actions={
@@ -109,7 +109,7 @@ export function ChartView({ result }: { result: QueryResult | undefined }) {
   }
   const most = Math.max(...read.items.map((item) => Math.abs(item.value)), 0)
   return (
-    <div className="min-h-0 flex-1 overflow-auto p-4">
+    <div className="min-h-0 flex-1 overflow-auto px-3 py-4">
       <p className="eyebrow pb-2">
         {read.value} by {read.label}
       </p>
