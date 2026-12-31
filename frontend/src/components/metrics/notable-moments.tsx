@@ -305,7 +305,12 @@ function IncidentRow({
           onClick={onPress}
           className="flex min-w-0 flex-1 items-start gap-3 rounded-md py-2.5 text-left focus-ring-inset @max-3xs/incidents:flex-col @max-3xs/incidents:gap-1"
         >
-          <span className="numeric flex w-22 shrink-0 flex-col pt-px @max-3xs/incidents:w-auto @max-3xs/incidents:flex-row @max-3xs/incidents:flex-wrap @max-3xs/incidents:gap-x-3">
+          <span
+            className={cn(
+              "numeric flex w-22 shrink-0 flex-col pt-px @max-3xs/incidents:w-auto @max-3xs/incidents:flex-row @max-3xs/incidents:flex-wrap @max-3xs/incidents:gap-x-3",
+              multiDay && "@sm/incidents:w-28",
+            )}
+          >
             <span className="text-body">{instant(incident.ts, multiDay)}</span>
             <span className="text-hint text-muted-foreground">{relativeTime(iso)}</span>
           </span>

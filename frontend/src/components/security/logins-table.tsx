@@ -21,7 +21,8 @@ export const HISTORY_PAGE = 200
 
 /**
  * The hairline under a row and under the column names. It starts and stops at
- * the row's text while the row's wash reaches past it.
+ * the row's text while the row's wash reaches past it. The table's last row has
+ * none: a line stands between two rows, and nothing follows that one.
  */
 const ROW_LINE = "row-line rounded-lg"
 
@@ -52,7 +53,7 @@ export function LoginTable({
       aria-label={label}
       aria-busy={busy || undefined}
       data-slot="login-table"
-      className={cn("-mx-3 min-w-0", className)}
+      className={cn("-mx-3 min-w-0 [&>:last-child>:last-child]:after:hidden", className)}
     >
       <div role="rowgroup" className="sticky top-0 z-raised bg-background">
         <div

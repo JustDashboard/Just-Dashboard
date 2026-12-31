@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
-import { clock, grouped, plural, timestamp } from "@/lib/format"
+import { clock, dayMinuteAt, grouped, plural, timestamp } from "@/lib/format"
 import type { LogBucket } from "@/lib/types"
 import { LEVEL_DOT, LEVEL_LABEL, LOG_LEVELS, type LogLevel } from "@/lib/log/filter"
 import { eventLabel, eventMeta } from "@/lib/log/lenses"
@@ -219,7 +219,7 @@ export function Histogram({
   const first = new Date(buckets[0].start)
   const last = new Date(buckets[buckets.length - 1].start)
   const sameDay = first.toDateString() === last.toDateString()
-  const edge = (iso: string) => (sameDay ? clock(iso) : timestamp(iso))
+  const edge = (iso: string) => (sameDay ? clock(iso) : dayMinuteAt(new Date(iso)))
   const legend = [...series].reverse().filter((s) => buckets.some((b) => countIn(b, s.key) > 0))
   // Levels keep their own reading order in the legend, worst first.
   if (!by || by === "level") {
@@ -349,7 +349,7 @@ export function Histogram({
         ))}
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3 text-micro text-muted-foreground">
-        <span className="numeric">{edge(buckets[left].start)}</span>
+        <span className="numeric shrink-0">{edge(buckets[left].start)}</span>
         <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           {legend.map((s) => (
             <span key={s.key} className="flex items-center gap-1.5">
@@ -361,7 +361,7 @@ export function Histogram({
             </span>
           ))}
         </span>
-        <span className="numeric">{edge(buckets[right].start)}</span>
+        <span className="numeric shrink-0">{edge(buckets[right].start)}</span>
       </div>
     </div>
   )

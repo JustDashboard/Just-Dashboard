@@ -20,6 +20,10 @@ for (const width of [1440, 390]) {
       await expect(page.locator("[data-workspace-shell-scroll]")).toBeInViewport({ ratio: 1 })
     }
     await check("health-checks")
+    // The house ring, not the browser's white box with square corners.
+    const title = page.locator("#health-checks").getByRole("heading").first()
+    await expect(title).toHaveCSS("outline-style", "solid")
+    await expect(title).not.toHaveCSS("border-top-left-radius", "0px")
     await page.reload()
     await check("health-checks")
     await page.evaluate(() => {

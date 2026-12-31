@@ -52,15 +52,18 @@ function subscribe(listener: () => void) {
   const viewport = window.visualViewport
   window.addEventListener("resize", measure)
   viewport?.addEventListener("resize", measure)
-  document.addEventListener("focusin", measure)
-  // The field that is left still holds the focus while this is said.
+  // The field that is left still holds the focus while this is said, and the
+  // tap that left it has not pressed anything yet: a bar that came back now
+  // would move the button from under the finger, and the press would be lost.
   const left = () => requestAnimationFrame(measure)
+  const entered = () => (takesText(document.activeElement) ? measure() : left())
+  document.addEventListener("focusin", entered)
   document.addEventListener("focusout", left)
   return () => {
     up = false
     window.removeEventListener("resize", measure)
     viewport?.removeEventListener("resize", measure)
-    document.removeEventListener("focusin", measure)
+    document.removeEventListener("focusin", entered)
     document.removeEventListener("focusout", left)
   }
 }

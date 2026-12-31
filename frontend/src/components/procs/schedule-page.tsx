@@ -174,7 +174,7 @@ export function CronJobPage() {
           <ErrorState error={read.error} onRetry={read.refresh} />
         ) : (
           <PageViewsWaiting>
-            <LoadingRows />
+            <LoadingRows label="Reading the cron job" />
           </PageViewsWaiting>
         )}
       </ScheduleFrame>
@@ -320,7 +320,7 @@ export function TimerPage() {
           <ErrorState error={data.timers.error} onRetry={data.timers.refresh} />
         ) : (
           <PageViewsWaiting>
-            <LoadingRows />
+            <LoadingRows label={`Reading ${unit}`} />
           </PageViewsWaiting>
         )}
       </ScheduleFrame>
