@@ -31,7 +31,15 @@ export function Section({
 }) {
   return (
     <section className={cn("flex min-w-0 flex-col gap-4", className)}>
-      <PanelHeader plain level={level} title={title} count={count} link={link} actions={actions} />
+      <PanelHeader
+        plain
+        level={level}
+        title={title}
+        count={count}
+        link={link}
+        actions={actions}
+        className="pb-0"
+      />
       {children}
     </section>
   )

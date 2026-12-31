@@ -1,10 +1,19 @@
 import { describe, expect, test } from "bun:test"
 import { createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { Panel, PanelBody, PanelHeader, PaneSection } from "./panel"
+import {
+  Pane,
+  Panel,
+  PanelBody,
+  PanelFooter,
+  PanelHeader,
+  PanelToolbar,
+  PaneSection,
+} from "./panel"
 import { ChartPanel } from "./chart-panel"
 import { Section } from "./section"
-import { FormSection } from "./form"
+import { FormSection, FormSections } from "./form"
+import { ReadingLines } from "./reading-line"
 
 // The section head's contract, read from its markup: one look at every level,
 // the count and the way on at the end of the line, outside the heading.
@@ -94,29 +103,73 @@ describe("Section and FormSection draw the one head", () => {
 })
 
 describe("Panel", () => {
-  test("a panel is plain until its caller asks for an edge", () => {
+  test("a panel is plain until its caller asks for a group", () => {
     const draw = (props) =>
       renderToStaticMarkup(h(Panel, props, h(PanelBody, { flush: true, scroll: true }, "Rows")))
     const plain = draw(null)
     expect(draw({ framed: false })).toBe(plain)
     expect(plain).toContain("data-plain")
     expect(plain).not.toContain("data-framed")
-    expect(plain).not.toContain("rounded-xl")
+    expect(plain).not.toContain("bg-card")
     const framed = draw({ framed: true })
     expect(framed).toContain("data-framed")
     expect(framed).not.toContain("data-plain")
-    expect(framed).toContain("rounded-xl border")
+    expect(framed).toContain("rounded-group border border-transparent bg-card")
+    expect(framed).not.toContain("shadow")
     // A frame can come and go as a reading lands. The body still owns the scroll.
     expect(framed.slice(framed.indexOf(">"))).toBe(plain.slice(plain.indexOf(">")))
   })
 
-  test("a frame drops its sides on a phone page, except a panel you press", () => {
-    const bleed = "in-data-[slot=page]:max-sm:-mx-[var(--page-inset,1.25rem)]"
-    expect(renderToStaticMarkup(h(Panel, { framed: true }))).toContain(bleed)
+  test("a panel you press answers with its ground, and only that one does", () => {
     const link = renderToStaticMarkup(h(Panel, { framed: true, interactive: true }))
-    expect(link).not.toContain(bleed)
-    expect(link).toContain("hover:border")
-    expect(renderToStaticMarkup(h(Panel, null))).not.toContain(bleed)
+    expect(link).toContain("hover:bg-muted")
+    expect(link).not.toContain("hover:border")
+    expect(renderToStaticMarkup(h(Panel, { framed: true }))).not.toContain("hover:")
+  })
+
+  test("its head, filters and foot draw no line and no strip", () => {
+    const html = renderToStaticMarkup(
+      h(
+        Panel,
+        { framed: true },
+        h(PanelHeader, { title: "Ports" }),
+        h(PanelToolbar, null, "filters"),
+        h(PanelFooter, null, "12 ports"),
+      ),
+    )
+    expect(html).not.toMatch(/border-[tb]\b|bg-surface-header/)
+  })
+})
+
+describe("a group holds no second group", () => {
+  const inside = (child) =>
+    renderToStaticMarkup(h(Panel, { framed: true }, child)).replace(/^<section[^>]*>/, "")
+
+  test("a framed panel in a group is plain, on the group's own ground", () => {
+    const html = inside(h(Panel, { framed: true }, "Rows"))
+    expect(html).toContain("data-plain")
+    expect(html).not.toContain("rounded-group")
+    // A table's sticky head inside it is opaque in this colour.
+    expect(html).toContain("--panel-ground:var(--card)")
+  })
+
+  test("a pane, a settings section and a run of readings join it", () => {
+    expect(inside(h(Pane, null, "Rows"))).toContain("data-flush")
+    for (const child of [
+      h(Pane, null, "Rows"),
+      h(ReadingLines, null, "Readings"),
+      h(FormSections, null, h(FormSection, { aside: true, title: "Source" }, "Fields")),
+    ])
+      expect(inside(child)).not.toContain("rounded-group")
+  })
+
+  test("on the page each section of a form is a group; in a group a hairline parts them", () => {
+    const form = h(FormSections, null, h(FormSection, { aside: true, title: "Source" }, "Fields"))
+    const page = renderToStaticMarkup(form)
+    expect(page).toContain("space-y-3.5")
+    expect(page).toContain("rounded-group")
+    expect(page).not.toContain("divide-y")
+    expect(inside(form)).toContain("divide-y divide-hairline")
   })
 })
 
@@ -149,7 +202,7 @@ describe("PaneSection", () => {
     expect(html).toContain('aria-label="Ports"')
     expect(html).toMatch(/<h3[^>]*><span class="eyebrow[^"]*">Ports<\/span>/)
     expect(html).toContain(">3</span>")
-    expect(html).toContain("last:border-b-0")
+    expect(html).not.toContain("border")
     expect(html).toContain("<button>Copy</button>")
   })
 })

@@ -1,80 +1,98 @@
+"use client"
+
+import { createContext, useContext } from "react"
 import { cn } from "@/lib/utils"
 import { SectionLink } from "@/components/section-link"
 
 /**
+ * The face of a group: what belongs together, on one opaque ground.
+ *
+ * The ground and the corner say where it ends, so it has no edge and no
+ * shadow. The border is transparent: it is what a reader in forced colours
+ * gets, where no ground is painted. `--panel-ground` is that ground by name,
+ * for what has to be opaque inside it: a table's sticky head, the ring that
+ * parts two overlapping logos.
+ */
+export const GROUP =
+  "rounded-group border border-transparent bg-card text-card-foreground [--panel-ground:var(--card)]"
+
+const Grouped = createContext(false)
+
+/** Whether this stands in a group already, so it draws no second one. */
+export function useGrouped() {
+  return useContext(Grouped)
+}
+
+/** Says that what is inside stands in a group. Wrap the children of anything that draws `GROUP`. */
+export function InGroup({ children }: { children: React.ReactNode }) {
+  return <Grouped.Provider value={true}>{children}</Grouped.Provider>
+}
+
+/**
  * The one content block in the dashboard.
  *
- * Every page is a stack of these, with an optional frame and header,
- * an optional toolbar under it, and a body. Before this existed each page
- * assembled its own out of Card/CardHeader/CardContent with whatever padding
- * and title size that page's author picked, which is why fourteen pages read
- * as fourteen products. A panel has exactly one look, and the props decide
- * what it contains rather than how it is drawn.
+ * Every page is a stack of these, with an optional frame and header, an
+ * optional toolbar under it, and a body. A panel has exactly one look, and the
+ * props decide what it contains rather than how it is drawn.
  *
  * A title and spacing identify a section (D6). Neither a plain nor a framed
  * panel draws a line between its title and its content. Both keep the same
  * header, toolbar, body and footer when the frame changes.
  *
- * It does not lift. A framed panel separates from the page by a border and by
- * its ground being one step above it — the gloss, shine, lip and drop shadow
- * it used to carry said the same thing four more times, and once every surface
- * on a page was saying it, none of them were. `interactive` is the one hover a
- * panel takes, for a panel that is also a link: the border steps up, and
- * nothing else moves.
+ * A framed panel is a group. Inside another group it is plain, because a box
+ * in a box says the same thing twice. `interactive` is the one hover a panel
+ * takes, for a panel that is also a link: the ground steps up, and nothing
+ * moves.
  */
 export function Panel({
   framed = false,
   interactive,
   className,
+  style,
   children,
   ...props
 }: React.ComponentProps<"section"> & {
-  /** Opt into a boundary for a scrolling table, a danger zone or a destination. */
+  /** A group of its own: a table, a danger zone, a destination. */
   framed?: boolean
-  /** The panel is a destination. Its border answers the pointer. */
+  /** The panel is a destination. Its ground answers the pointer. */
   interactive?: boolean
 }) {
+  const grouped = useGrouped()
+  const group = framed && !grouped
   return (
     <section
       data-slot="panel"
-      data-plain={framed ? undefined : ""}
-      data-framed={framed ? "" : undefined}
+      data-plain={group ? undefined : ""}
+      data-framed={group ? "" : undefined}
       className={cn(
         "group/panel flex min-w-0 flex-col",
-        framed && "overflow-hidden rounded-xl border bg-card text-card-foreground",
-        // On a phone a frame inside a page runs to the screen's edges. The
-        // page's 20px gutter, then a border, then the panel's own padding left
-        // a list 318 of 390px, and names were cut a word early. Without its
-        // sides the panel's padding is the page's gutter, so its rows line up
-        // with everything above them, and its ground and hairlines still say
-        // where the block begins. A panel that is a destination keeps its
-        // card, because the card is what you press.
-        framed &&
-          !interactive &&
-          "in-data-[slot=page]:max-sm:-mx-[var(--page-inset,1.25rem)] in-data-[slot=page]:max-sm:rounded-none in-data-[slot=page]:max-sm:border-x-0",
-        interactive && framed && "transition-colors hover:border-border-strong",
+        group && [GROUP, "overflow-hidden"],
+        interactive && group && "transition-colors hover:bg-muted",
         className,
       )}
+      // A plain panel says its ground is the page's (globals.css). In a group it is the group's.
+      style={
+        grouped ? ({ "--panel-ground": "var(--card)", ...style } as React.CSSProperties) : style
+      }
       {...props}
     >
-      {children}
+      {group ? <InGroup>{children}</InGroup> : children}
     </section>
   )
 }
 
 /**
- * A section head's title: the 15px surface title at 600, the weight every
- * other surface title (a dialog's, a sheet's, a form section's) already had.
- * At 500 a panel's name read a step quieter than the dialog it opened.
+ * A section head's title: the surface title at 600, the weight every other
+ * surface title (a dialog's, a sheet's, a form section's) has.
  */
-const HEAD_TITLE =
-  "flex min-w-0 items-center gap-1.5 text-title leading-tight font-semibold tracking-tight"
+const HEAD_TITLE = "flex min-w-0 items-center gap-1.5 text-title font-semibold"
 
 /**
  * A panel's header: what this block is, and what you can do to it.
  *
  * Section and FormSection share this head. Its weight and spacing separate
- * the title from the body without an icon or divider (D6).
+ * the title from the body without an icon or divider (D6), and it stands
+ * closer to what it names than to what is above it.
  */
 export function PanelHeader({
   title,
@@ -141,7 +159,7 @@ export function PanelHeader({
     <header
       data-slot="panel-header"
       className={cn(
-        "flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3",
+        "flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-4 pb-2",
         // A strip between the title and actions can wrap above a compact control.
         Boolean(children) && "pointer-coarse:gap-y-4",
         plain
@@ -200,17 +218,16 @@ export function PanelHeader({
 /**
  * A strip of filters directly under a panel header.
  *
- * On the panel's own ground rather than a tinted one, with a hairline under
- * it, so the filters read as part of the frame and the body below is only the
- * data. Also the reason a filter row never scrolls away with the rows it
- * filters.
+ * On the panel's own ground, with space rather than a line under it, so the
+ * filters read as part of the group and the body below is only the data. Also
+ * the reason a filter row never scrolls away with the rows it filters.
  */
 export function PanelToolbar({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="panel-toolbar"
       className={cn(
-        "flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-2.5 pointer-coarse:gap-y-4",
+        "flex flex-wrap items-center gap-2 px-5 py-2.5 pointer-coarse:gap-y-4",
         "group-data-[plain]/panel:px-0",
         className,
       )}
@@ -241,7 +258,7 @@ export function PanelBody({
         "min-w-0",
         flush
           ? "group-data-[plain]/panel:pt-2"
-          : "p-5 group-data-[plain]/panel:px-0 group-data-[plain]/panel:py-4",
+          : "p-5 group-data-[plain]/panel:px-0 group-data-[plain]/panel:py-4 group-data-[framed]/panel:[[data-slot=panel-header]+&]:pt-2",
         scroll && "min-h-0 flex-1 overflow-auto",
         className,
       )}
@@ -257,7 +274,7 @@ export function PanelFooter({ className, ...props }: React.ComponentProps<"div">
       className={cn(
         // mt-auto so a row of panels stretched to a common height still ends
         // with their footers on the same line rather than mid-card.
-        "mt-auto flex flex-wrap items-center gap-2 border-t border-hairline px-5 py-3",
+        "mt-auto flex flex-wrap items-center gap-2 px-5 pt-2 pb-4",
         "group-data-[plain]/panel:px-0",
         className,
       )}
@@ -267,63 +284,60 @@ export function PanelFooter({ className, ...props }: React.ComponentProps<"div">
 }
 
 /**
- * The other framed surface: a working region of the page rather than a block of
- * content on it — the terminal's session rail, a file tree, a log console, a
- * diff viewer, the git tools column.
+ * The other group: a working region of the page rather than a block of content
+ * on it — the terminal's session rail, a file tree, a log console, a diff
+ * viewer, the git tools column.
  *
- * Structurally identical to `Panel` now that neither lifts; the distinction is
- * semantic and lives in how the two are composed — a panel is a block of
- * content stacked in a page's flow, a pane is a sized region of a workspace
- * that owns its own scrolling. Kept as two names because call sites read
- * correctly that way and because the two headers are deliberately different
- * heights.
+ * Structurally identical to a framed `Panel`; the distinction is semantic and
+ * lives in how the two are composed — a panel is a block of content stacked in
+ * a page's flow, a pane is a sized region of a workspace that owns its own
+ * scrolling. Kept as two names because call sites read correctly that way and
+ * because the two headers are deliberately different heights.
  *
- * `flush` drops the frame for a pane that is one column of a workbench — the
- * terminal's rail, emulator and tools column sit inside a single frame with a
- * hairline between them. Three framed panes with a gutter between them were
- * three boxes floating on the page; one frame with two rules inside it is one
- * working surface, which is what the screen is.
+ * `flush` drops the corner for a pane that is one column of a workbench: the
+ * terminal's rail, emulator and tools column are one surface with a hairline
+ * between them, not three boxes with a gutter. A pane inside a group is flush
+ * for the same reason.
  */
 export function Pane({
   flush,
   className,
+  children,
   ...props
 }: React.ComponentProps<"div"> & { flush?: boolean }) {
+  const joined = useGrouped() || flush
   return (
     <div
       data-slot="pane"
-      data-flush={flush ? "" : undefined}
+      data-flush={joined ? "" : undefined}
       className={cn(
-        "flex min-h-0 min-w-0 flex-col overflow-hidden bg-card",
-        !flush && "rounded-xl border",
+        "flex min-h-0 min-w-0 flex-col overflow-hidden",
+        joined ? "bg-card [--panel-ground:var(--card)]" : GROUP,
         className,
       )}
       {...props}
-    />
+    >
+      <InGroup>{children}</InGroup>
+    </div>
   )
 }
 
+/** A `Pane` of output: a terminal, a transcript, a console, on the recessed ground from edge to edge. */
+export const PANE_SUNKEN = "bg-surface-sunken [--panel-ground:var(--surface-sunken)]"
+
 /**
- * A pane's chrome strip.
+ * A pane's chrome strip: its name and two icon buttons for one region of the
+ * screen.
  *
- * This existed as a hand-typed class string in about twenty places and had
- * arrived at nineteen different paddings, so no two panes in a split view were
- * the same height at the top and the eye read the whole screen as slightly
- * misaligned. `px-2 py-1.5` is the terminal rail's, which is the one the brief
- * called correct.
- *
- * It is tighter than `PanelHeader` on purpose, and it keeps a faint tint: a
- * pane's strip carries a name and two icon buttons for a region of the screen,
- * and in a split view the strips are what line the regions up.
+ * One padding and one height, so the strips of a split view line up across it.
+ * It is tighter than `PanelHeader` on purpose. It has no ground and no line of
+ * its own: the pane's ground runs under it.
  */
 export function PaneHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="pane-header"
-      className={cn(
-        "flex min-h-9 shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-header px-2.5 py-1.5",
-        className,
-      )}
+      className={cn("flex min-h-9 shrink-0 items-center gap-1.5 px-2.5 py-1.5", className)}
       {...props}
     />
   )
@@ -335,7 +349,7 @@ export function PaneFooter({ className, ...props }: React.ComponentProps<"div">)
     <div
       data-slot="pane-footer"
       className={cn(
-        "mt-auto flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-t border-hairline bg-surface-header px-2.5 py-1.5",
+        "mt-auto flex min-h-9 shrink-0 flex-wrap items-center gap-2 px-2.5 py-1.5",
         className,
       )}
       {...props}
@@ -348,12 +362,9 @@ export function PaneFooter({ className, ...props }: React.ComponentProps<"div">)
  * Details and Contents, the map inspector's Ports, a remote session's
  * Clipboard.
  *
- * Four inspector columns drew this four ways (two eyebrow heads, a semibold
- * h2, an unruled eyebrow; the rule above in one and below in the others), so
- * moving between them read as moving between products. One title style, the
- * eyebrow, because a pane's groups are labels over a column of facts rather
- * than sections of a page; one rule, under each group and not under the last;
- * one padding.
+ * One title style, the eyebrow, because a pane's groups are labels over a
+ * column of facts rather than sections of a page; one padding, and the space
+ * it makes is what parts two groups.
  */
 export function PaneSection({
   title,
@@ -379,10 +390,7 @@ export function PaneSection({
     <section
       data-slot="pane-section"
       aria-label={title}
-      className={cn(
-        "min-w-0 space-y-2.5 border-b border-hairline px-4 py-3.5 last:border-b-0",
-        className,
-      )}
+      className={cn("min-w-0 space-y-2.5 px-4 py-3.5", className)}
     >
       <div className="flex min-h-6 items-center justify-between gap-2">
         <Heading className="flex min-w-0 items-center gap-2">
@@ -401,8 +409,8 @@ export function PaneSection({
 /**
  * A recessed well: command output, a log tail, a diff, a stored secret.
  *
- * Its ground is mixed towards the page background rather than being a flat
- * black, so it reads as a step down from the panel rather than as a hole.
+ * A darker fill without an edge, so inside a group it reads as a step down
+ * from it rather than as a second box.
  */
 export function Well({
   plain,
@@ -410,10 +418,8 @@ export function Well({
   ...props
 }: React.ComponentProps<"div"> & {
   /**
-   * A recessed region that holds controls or prose rather than output. Same
-   * ground, without the monospace: three places wanted "sunken but not code"
-   * and each re-drew the frame instead, which is how `bg-surface-sunken` ended
-   * up on three different radius-and-padding combinations.
+   * A recessed region that holds controls or prose rather than output: the
+   * same ground, in the interface face.
    */
   plain?: boolean
 }) {
@@ -421,8 +427,8 @@ export function Well({
     <div
       data-slot="well"
       className={cn(
-        "overflow-auto rounded-lg border border-hairline bg-surface-sunken p-3",
-        plain ? "min-w-0" : "font-id text-xs leading-relaxed",
+        "overflow-auto rounded-lg border border-transparent bg-surface-sunken p-3",
+        plain ? "min-w-0" : "font-mono text-xs leading-relaxed",
         className,
       )}
       {...props}
@@ -431,19 +437,14 @@ export function Well({
 }
 
 /**
- * A fenced group of fields inside a body: a set of ports, one release task, a
+ * A group of fields inside a body: a set of ports, one release task, a
  * schedule, a repeated row in a form.
  *
- * Not a `Panel` — it has no header and does not lift, because it is not a
- * block of content sitting on the page; it is a fence around part of one. Not a
- * `Well` either: a well is *recessed*, for output you read rather than controls
- * you operate.
- *
- * This existed 66 times as a hand-typed class string and had arrived at two
- * radii at the same nesting depth (`rounded-lg` and `rounded-xl`), four grounds
- * (none, `bg-muted/20`, `bg-surface-header`, `bg-surface-sunken`) and three
- * paddings — the deployment wizard alone drew it thirty times. One radius, one
- * padding. Put a warning or error in the group rather than tinting its controls.
+ * Not a `Panel` — it has no header, because it is not a block of content
+ * sitting on the page; it holds part of one. Not a `Well` either: a well is
+ * *recessed*, for output you read rather than controls you operate. So it is
+ * one step up from what it stands on, by a fill and no edge. Put a warning or
+ * error in the group rather than tinting its controls.
  *
  * A group that is a *set of related inputs* — and so wants the grouping said out
  * loud — takes `role="group"` with an `aria-labelledby`, which is what a
@@ -455,15 +456,15 @@ export function Group({
   className,
   ...props
 }: React.ComponentProps<"div"> & {
-  /** A group that should read as a distinct region rather than just fenced. */
+  /** A group that should stand out from the ones around it. */
   tinted?: boolean
 }) {
   return (
     <div
       data-slot="group"
       className={cn(
-        "min-w-0 rounded-lg border border-hairline p-3",
-        tinted && "bg-surface-header/50",
+        "min-w-0 rounded-lg border border-transparent p-3",
+        tinted ? "bg-track" : "bg-row-hover",
         className,
       )}
       {...props}
