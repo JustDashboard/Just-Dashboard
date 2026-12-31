@@ -1073,7 +1073,14 @@ test.describe("Environment variables", () => {
       // One line wide and two on a phone, with nothing hanging under the mark.
       expect(box?.height).toBeLessThanOrEqual(width === 390 ? 60 : 48)
 
-      await row.getByRole("button", { name: "Reveal" }).click()
+      // A phone's row keeps its verbs in its one menu.
+      const press = async (verb: string) => {
+        if (width !== 390) return row.getByRole("button", { name: verb }).click()
+        await row.getByRole("button", { name: "Actions for API_TOKEN" }).click()
+        await page.getByRole("menuitem", { name: verb }).click()
+        await expect(page.getByRole("menu")).toHaveCount(0)
+      }
+      await press("Reveal")
       const value = row.getByLabel("Value of API_TOKEN")
       await expect(value).toBeVisible()
       // A row's height alone would pass with the value clipped out of sight, so
@@ -1084,7 +1091,7 @@ test.describe("Environment variables", () => {
       expect(await next.boundingBox()).toEqual(nextBox)
       expect(await overflow(page)).toBeLessThanOrEqual(1)
 
-      await row.getByRole("button", { name: "Copy API_TOKEN" }).click()
+      await press("Copy API_TOKEN")
       // One line on screen, and every line of it on the clipboard.
       await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(long)
     })
