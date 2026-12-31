@@ -193,6 +193,9 @@ check these dependencies, keyboard access, previews and pending or refused saves
   not drawn (the role cannot take it). Stop turning into Start, or a held act getting its button,
   arrives rather than being repainted: the row's block is keyed on its title and state.
 
+A part the browser draws in a field looks like ours. A field with a `list` shows a select's chevron
+(`globals.css`), and a file button has a button's fill (`file:bg-fill`), which holds on glass.
+
 ## The phone
 
 Fields are 44px under a finger and 16px text, so iOS does not zoom (`Input`'s guard). `FieldRow`
