@@ -93,7 +93,7 @@ export function ShortcutsDialog({
       size="lg"
       initialFocus={title}
       title={
-        <span ref={title} tabIndex={-1}>
+        <span ref={title} tabIndex={-1} className="outline-none">
           Keyboard shortcuts
         </span>
       }
