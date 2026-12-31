@@ -161,26 +161,26 @@ for (const touch of [true, false]) {
   })
 }
 
-test("at 320px a name that would be cut sends the row's commands below it", async ({ page }) => {
+test("at 320px a name is never cut and the row's menu stays beside it", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 770 })
   await mockProject(page, { showcase: true })
   await page.goto("/deploy/credentials")
   await expect(page.getByRole("list", { name: "Credentials" })).toBeVisible()
   await risen(page)
-  for (const [name, beside] of [
-    ["acme (GitHub App)", false],
-    ["GitLab deploy token", false],
-    ["Codeberg deploy key", false],
-    // Two short words leave room for the commands, so this row keeps one line.
-    ["Docker Hub", true],
-  ] as const) {
+  for (const name of [
+    "acme (GitHub App)",
+    "GitLab deploy token",
+    "Codeberg deploy key",
+    "Docker Hub",
+  ]) {
     const row = credentialRow(page, name)
     const title = row.getByText(name, { exact: true })
     await expectTextFits(title, { scroll: true })
     const words = (await title.boundingBox())!
-    const test = (await row.getByRole("button", { name: "Test", exact: true }).boundingBox())!
-    if (beside) expect(test.y, name).toBeLessThan(words.y + words.height)
-    else expect(test.y, name).toBeGreaterThanOrEqual(words.y + words.height)
+    // Every command is in the one menu, which keeps its place beside the name.
+    await expect(row.getByRole("button", { name: "Test", exact: true })).toHaveCount(0)
+    const menu = (await row.getByRole("button", { name: `Actions for ${name}` }).boundingBox())!
+    expect(menu.y, name).toBeLessThan(words.y + words.height)
   }
 })
 

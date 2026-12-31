@@ -26,6 +26,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { SidePanel } from "@/components/side-panel"
+import { Tile } from "@/components/tile"
 import { Tag } from "@/components/tag"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
@@ -314,7 +315,7 @@ export function TemplatesPage() {
                 {[0, 1, 2].map((card) => (
                   <Skeleton
                     key={card}
-                    className="h-[6.625rem] rounded-xl @max-3xs/templates:min-h-[calc(11rem+2px)] pointer-coarse:h-[7.125rem]"
+                    className="h-[6.625rem] rounded-choice @max-3xs/templates:min-h-[calc(11rem+2px)] pointer-coarse:h-[7.125rem]"
                   />
                 ))}
               </ChoiceGrid>
@@ -349,9 +350,9 @@ export function TemplatesPage() {
                   <ChoiceCard
                     index={2}
                     logo={
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-brand">
+                      <Tile className="text-foreground">
                         <LogoGlyph className="h-5 w-auto" />
-                      </span>
+                      </Tile>
                     }
                     verb="Import a template file"
                     title="Import a file"
@@ -523,11 +524,27 @@ function TemplateFacts({
       key={template.id}
       data-testid="template-facts"
       aria-label={`Details for ${template.name}`}
-      className="animate-rise md:sticky md:top-6 md:border-l md:border-hairline md:pl-6"
+      className="animate-rise md:sticky md:top-6"
     >
-      <div data-template-navigation="" className="flex items-start gap-2">
+      {/* On a phone these facts are the whole screen, so this line names the
+          page and the page draws no title over it. */}
+      <div
+        data-template-navigation=""
+        data-identity={back ? "" : undefined}
+        className="flex items-start gap-2"
+      >
         {back && <PaneBack label="Back to templates" until="md" onClick={back} />}
-        <PanelHeader title={template.name} actions={actions} className="min-w-0 flex-1" />
+        <PanelHeader
+          title={
+            back ? (
+              <span className="text-name wrap-anywhere whitespace-normal">{template.name}</span>
+            ) : (
+              template.name
+            )
+          }
+          actions={actions}
+          className="min-w-0 flex-1"
+        />
       </div>
       <PanelBody className="space-y-5 wrap-anywhere">
         <DetailList size="body">

@@ -291,10 +291,11 @@ test("the one next step is said in words and leads to the source picker, the blo
   await expect(actions.first()).toContainText(
     "Prowlarr · the stack is not ready until this is done",
   )
-  // The page's one next step: a link to the picker, in the brand's face.
+  // The page's one next step: a link to the picker, as a plain button, because
+  // the page's one blue command is the project's own.
   const next = actions.first().getByRole("link", { name: "Add a media source" })
   await expect(next).toHaveAttribute("href", "/deploy/7/stack/sources")
-  await expect(next).toHaveAttribute("data-variant", "default")
+  await expect(next).toHaveAttribute("data-variant", "outline")
   await expect(actions.nth(1)).toHaveAttribute("data-blocking", "false")
   await expect(actions.nth(1)).toContainText("Let people in to Seerr")
   await expect(actions.nth(1)).toContainText("optional")
@@ -477,9 +478,9 @@ test("a stack with apps that have no address offers to give them theirs, then li
     rows.filter({ hasText: "Jellyfin" }).getByRole("link", { name: /^Open/ }),
   ).toBeVisible()
 
-  // The page's one next step, so its command wears the brand.
+  // A plain button: the page's one blue command is the project's own, in its head.
   const give = step.getByRole("button", { name: "Give every app its address" })
-  await expect(give).toHaveAttribute("data-variant", "default")
+  await expect(give).toHaveAttribute("data-variant", "outline")
   await give.click()
   const dialog = page.getByRole("dialog", { name: "Give every app its address" })
   const names = dialog.getByRole("list", { name: "The addresses the apps get" })
@@ -586,7 +587,7 @@ test("addresses saved but not live are offered Deploy again, which links its run
     "have their addresses saved, but the release that was to publish them did not finish. Deploying again publishes them.",
   )
   const again = step.getByRole("button", { name: "Deploy again" })
-  await expect(again).toHaveAttribute("data-variant", "default")
+  await expect(again).toHaveAttribute("data-variant", "outline")
   await again.click()
   const dialog = page.getByRole("dialog", { name: "Publish the apps' addresses" })
   const names = dialog.getByRole("list", { name: "The addresses the apps get" })
@@ -930,9 +931,9 @@ test("a stack made before an app came with it offers to add the app, then links 
   await expect(step).toContainText(
     "The stack now comes with FlareSolverr. Adding it deploys the stack again with it beside the other apps; your library, settings, domains and login stay",
   )
-  // The page's one next step, so its command wears the brand.
+  // A plain button: the page's one blue command is the project's own, in its head.
   const add = step.getByRole("button", { name: "Add FlareSolverr" })
-  await expect(add).toHaveAttribute("data-variant", "default")
+  await expect(add).toHaveAttribute("data-variant", "outline")
   await add.click()
   const dialog = page.getByRole("dialog", { name: "Add FlareSolverr" })
   await expect(dialog.getByRole("list", { name: "The apps added" })).toContainText(

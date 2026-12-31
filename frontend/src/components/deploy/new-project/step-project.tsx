@@ -17,8 +17,13 @@ import { Disclosure, Field, FieldRow, FormSection, OptionList, OptionRow } from 
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { ProductGlyph, buildMethodProduct, frameworkProduct } from "@/components/product-logo"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
-import { Check } from "@/components/icons"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { FileIcon } from "@/components/file-icon"
 import { CODE, ShellWords } from "@/components/code"
 import { cn } from "@/lib/utils"
@@ -153,7 +158,7 @@ function DetectedBuilds({
               <span className="flex w-full items-center gap-2">
                 {mark && <ProductGlyph id={mark} />}
                 <ChoiceCardTitle className="min-w-0 flex-1">{item.name}</ChoiceCardTitle>
-                {selected && <Check aria-hidden className="size-4 shrink-0 text-brand" />}
+                {selected && <ChoiceMark />}
               </span>
               <ChoiceCardHint>
                 {item.framework && `${frameworkLabel(item.framework)} · `}

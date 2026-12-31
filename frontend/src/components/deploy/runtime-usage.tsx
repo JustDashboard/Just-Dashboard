@@ -70,6 +70,10 @@ const pidsSeries: Series[] = [
   { key: "pids", label: "Processes", color: HUE.load, peakKey: "pidsPeak" },
 ]
 
+/** Two charts under one heading: their own names are a step below it. */
+const CHART_PAIR =
+  "grid gap-8 lg:grid-cols-2 [&>*]:min-w-0 [&_[data-slot=panel-header]_h2]:text-body"
+
 // Module constants, because `ChartPanel` is memoised on its props (§10).
 const formatPercent = (v: number) => percent(v)
 const formatBytes = (v: number) => bytes(v)
@@ -280,7 +284,12 @@ export function RuntimeUsage({
           note="History is not being recorded on this server. Set JD_METRICS_RETENTION to keep it."
         />
       ) : usage.error && !history ? (
-        <ErrorState retryable error={usage.error} onRetry={usage.refresh} />
+        <ErrorState
+          what="the resource history"
+          retryable
+          error={usage.error}
+          onRetry={usage.refresh}
+        />
       ) : (
         <>
           <Stale
@@ -290,7 +299,7 @@ export function RuntimeUsage({
             onRetry={usage.refresh}
           />
           <Section title="Processor and memory">
-            <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
+            <div className={CHART_PAIR}>
               <ChartPanel
                 title="Utilisation"
                 actions={busy}
@@ -326,7 +335,7 @@ export function RuntimeUsage({
             <Section
               title={hasNetwork && hasDisk ? "Network and disk" : hasNetwork ? "Network" : "Disk"}
             >
-              <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
+              <div className={CHART_PAIR}>
                 {hasNetwork && (
                   <ChartPanel
                     title="Throughput"
@@ -362,7 +371,7 @@ export function RuntimeUsage({
           )}
 
           <Section title="Processes and data moved">
-            <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
+            <div className={CHART_PAIR}>
               <ChartPanel
                 title="Processes"
                 rows={rows}

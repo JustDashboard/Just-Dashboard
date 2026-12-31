@@ -98,13 +98,11 @@ export const CLASS_DOT: Record<StatusClass, string> = {
  * The registry blocks that do this draw a filled chip per verb in seven
  * colours, which turns a column of GETs into a column of coloured rectangles —
  * the loudest thing on a page whose actual signal is the status. Here the
- * method is monospace like the path it introduces, reads stay muted, and the
- * ones that change something take the class a method has inside a log line
- * (`log-text.tsx`'s method token), so a POST reads the same in both consoles.
+ * reads stay muted and the ones that change something take the text's own ink
+ * and a step of weight.
  *
- * DELETE is one of them and nothing more. It used to borrow the danger hue,
- * and a DELETE answered 204 is not a failure: the status says whether it went
- * wrong.
+ * DELETE is one of them and nothing more: a DELETE answered 204 is not a
+ * failure, and the status says whether it went wrong.
  */
 export function methodEmphasis(method: string): string {
   switch (method.toUpperCase()) {
@@ -112,13 +110,8 @@ export function methodEmphasis(method: string): string {
     case "HEAD":
     case "OPTIONS":
       return "text-muted-foreground"
-    case "POST":
-    case "PUT":
-    case "PATCH":
-    case "DELETE":
-      return "font-semibold text-tag-blue"
     default:
-      return "text-foreground font-medium"
+      return "font-medium text-foreground"
   }
 }
 
@@ -309,7 +302,7 @@ export const ALERT_KINDS = {
   error_rate: {
     label: "Failing requests",
     unit: "%",
-    hint: "The share of requests answered 5xx over the window.",
+    hint: "The share of requests answered with a 5xx.",
     describe: (threshold: number, minutes: number) =>
       `more than ${threshold}% of requests fail over ${minutes} min`,
     read: (observed: number) => `${observed.toFixed(1)}% failing`,
@@ -317,7 +310,7 @@ export const ALERT_KINDS = {
   latency: {
     label: "Slow responses",
     unit: "ms",
-    hint: "How long 19 in 20 requests take at most, over the window.",
+    hint: "The time 19 in 20 requests finish inside.",
     describe: (threshold: number, minutes: number) =>
       `more than 1 in 20 requests slower than ${latency(threshold)} over ${minutes} min`,
     read: (observed: number) => `19 in 20 inside ${latency(observed)}`,
@@ -325,7 +318,7 @@ export const ALERT_KINDS = {
   silence: {
     label: "No traffic",
     unit: "",
-    hint: "A site that was busy and receives nothing for the window.",
+    hint: "A busy site that stops getting requests.",
     describe: (_threshold: number, minutes: number) => `no requests for ${minutes} min`,
     read: (observed: number) => `${observed} requests`,
   },

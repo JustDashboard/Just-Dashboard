@@ -244,7 +244,7 @@ export function HealthChecks({ configuration, onChange }: AdvancedProps) {
           </Button>
         )}
       </div>
-      <div className="border-t border-hairline pt-3">
+      <div>
         <OptionRow
           title="Smoke test the live route after activation"
           checked={Boolean(smoke)}

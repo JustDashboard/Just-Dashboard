@@ -346,20 +346,19 @@ test.describe("a deployment's traffic", () => {
     await expect(
       inspector.getByRole("button", { name: "Show every request to this path" }),
     ).toBeVisible()
-    // The same request, coloured the way the host's log console colours it:
-    // the code by its family, a write in the method hue, the path in the path
-    // hue — and a failed request's row washed.
+    // Only the code keeps a colour, its family's: a write is said by weight and
+    // the path is the row's own ink, so neither reads as a link.
     await expect(page.getByText("500", { exact: true }).first()).toHaveClass(/text-destructive/)
     await expect(page.getByText("200", { exact: true }).first()).toHaveClass(/text-success/)
     const row = page.getByRole("button", { name: /\/api\/checkout/ }).first()
     await expect(row).toHaveAttribute("aria-pressed", "true")
-    await expect(row.getByText("POST", { exact: true })).toHaveClass(/tag-blue/)
+    await expect(row.getByText("POST", { exact: true })).toHaveClass(/font-medium text-foreground/)
     // The method chips above the rows stay plain: selection is the chip's
     // fill, and one blue chip in a row of grey ones read as the chosen one.
     await expect(
       page.getByRole("button", { name: "POST", exact: true }).getByText("POST"),
-    ).not.toHaveClass(/tag-blue/)
-    await expect(failing).toHaveClass(/tag-cyan/)
+    ).not.toHaveClass(/font-medium text-foreground/)
+    await expect(failing).not.toHaveClass(/tag-|text-brand/)
     // Opened, it says who asked in the account pages' words, where the time
     // sits in the window, and the code's word; copying and blocking are one menu.
     await expect(inspector.getByText("Chrome", { exact: true })).toBeVisible()

@@ -45,7 +45,7 @@ export function LogsStrip({
   const { deployment, project: record, runtime } = project.detail
   const url = deploymentURL(deployment.endpoint)
   // Chosen once by width, so the views are in the document once: here at a
-  // desk, on the bar at the pane's foot on a phone.
+  // desk, under the head on a phone.
   const phone = useBelow("md")
   // On a rotated phone the short list of tabs fits in the end slot. A
   // separate strip for it would take a full request out of the pane.
@@ -59,7 +59,6 @@ export function LogsStrip({
       label="Log view"
       size="sm"
       value={view}
-      className="border-b-0"
       views={(Object.keys(VIEW_LABEL) as LogsView[]).map((id) => ({
         key: id,
         // The count is the tab's title rather than its name, so the

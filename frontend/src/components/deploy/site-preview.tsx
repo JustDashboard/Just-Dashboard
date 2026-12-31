@@ -6,6 +6,7 @@ import { API_BASE } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import type { DeploymentDomainRoute, DeploymentSummary } from "@/lib/types"
+import { GROUP } from "@/components/panel"
 import { Segments } from "@/components/segments"
 import { ProjectMark, projectFavicon } from "@/components/project-mark"
 import { WorkloadMark, deploymentURL, hostOf } from "@/components/deploy/vocabulary"
@@ -101,8 +102,9 @@ export function SitePreview({
     <section
       aria-label="Website preview"
       className={cn(
-        "group @container/preview relative min-w-0 overflow-hidden rounded-xl border border-hairline bg-background transition-colors",
-        url && "hover:border-border-strong",
+        GROUP,
+        "group @container/preview relative min-w-0 overflow-hidden transition-colors",
+        url && "hover:bg-muted",
       )}
     >
       {/* The tile opens the site; it is a link laid over the whole tile rather
@@ -114,13 +116,13 @@ export function SitePreview({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Open ${hostOf(url)} in a new tab · Open site`}
-          className="absolute inset-0 z-raised rounded-xl focus-ring-inset"
+          className="absolute inset-0 z-raised rounded-inherit focus-ring-inset"
         />
       )}
       {url && (
         <div
           className={cn(
-            "relative flex min-h-9 items-center gap-x-3 gap-y-1 border-b border-hairline bg-surface-header px-3 pointer-coarse:min-h-11",
+            "relative flex min-h-9 items-center gap-x-3 gap-y-1 px-3 pointer-coarse:min-h-11",
             // A cross-origin site can block its own frame. Keep the way in
             // beside the switch even when the address needs its own line.
             "@max-sm/preview:flex-wrap @max-sm/preview:justify-between @max-sm/preview:py-1 @max-3xs/preview:compact-toolbar @max-3xs/preview:justify-center @max-3xs/preview:px-1",
@@ -243,7 +245,7 @@ function Glass({
         profile={deployment.profile}
         product={product}
         favicon={projectFavicon(deployment)}
-        className="size-14 rounded-xl @max-3xs/preview:hidden [&_img]:size-8 [&_svg]:size-6"
+        className="size-14 rounded-tile-lg @max-3xs/preview:hidden [&_img]:size-8 [&_svg]:size-6"
       />
       {!deployment.liveReleaseId ? (
         <div className="space-y-1">

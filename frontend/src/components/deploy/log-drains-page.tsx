@@ -313,7 +313,7 @@ export function LogDrainsPage() {
                 {queued > 0 && <Fact>{plural(queued, "record")} waiting</Fact>}
               </>
             ) : failed ? (
-              "Unavailable"
+              <Fact className="text-warning">Log drains unavailable</Fact>
             ) : undefined
           }
           command={
@@ -326,7 +326,7 @@ export function LogDrainsPage() {
             )
           }
         />
-        <PanelBody ref={column}>
+        <PanelBody ref={column} className="group-data-[plain]/panel:pt-5">
           {list && drains.error && (
             <Stale
               form="strip"
@@ -777,7 +777,7 @@ function DrainForm({
           </OptionList>
         )}
       </FormSection>
-      <OptionList className="border-t border-hairline pt-2">
+      <OptionList>
         <OptionRow
           title="Enabled"
           hint={
