@@ -611,7 +611,12 @@ export function TableWorkbench({
   const commands = missing ? null : view.view === "data" ? (
     <>
       {editable && (
-        <Button type="button" size="sm" disabled={!page} onClick={insertRow}>
+        <Button
+          size="sm"
+          variant={dirty ? "outline" : "default"}
+          disabled={!page}
+          onClick={insertRow}
+        >
           <Plus />
           Insert row
         </Button>
@@ -706,7 +711,7 @@ export function TableWorkbench({
             label="View of the table"
             value={view.view}
             views={VIEWS}
-            className="border-b-0 [&_[role=tab]]:max-sm:px-2"
+            className="[&_[role=tab]]:max-sm:px-2"
           />
         )
       }
@@ -718,7 +723,6 @@ export function TableWorkbench({
     body = (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
         <EmptyState
-          className="border-0"
           title={`No ${engine.nouns.object} called ${table}`}
           description={`${schema ? `${schema} holds` : `This ${engine.nouns.container} holds`} nothing by that name. It may have been renamed or dropped since the link was made.`}
           action={
@@ -1071,7 +1075,7 @@ const SILHOUETTE = ["w-10", "w-40", "w-28", "w-16", "w-32", "w-20", "w-36", "w-2
 function GridSilhouette() {
   return (
     <div role="status" aria-label="Loading the rows" className="min-h-0 flex-1 overflow-hidden">
-      <div className="flex h-9 items-center border-b border-hairline bg-surface-header px-2.5">
+      <div className="flex h-9 items-center border-b border-hairline px-2.5">
         <Skeleton className="h-5 w-16" />
       </div>
       {Array.from({ length: 32 }, (_, row) => (
@@ -1115,7 +1119,7 @@ function GridEmpty({
 }) {
   return (
     <EmptyState
-      className="border-0 py-10"
+      className="py-10"
       title={title}
       description={description}
       action={

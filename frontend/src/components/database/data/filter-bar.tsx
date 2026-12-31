@@ -34,7 +34,7 @@ import type { Filter, FilterOp, SortKey } from "@/components/database/data/types
 // Both halves need their own space. Expanding one over the seam would
 // turn a tap to edit a condition into a tap to remove it.
 const CHIP_FACE =
-  "flex h-6 min-w-6 items-center gap-1 rounded-l-md pr-1 pl-2 text-hint font-medium focus-ring-inset pointer-coarse:h-11 pointer-coarse:min-w-11"
+  "flex h-6 min-w-6 items-center gap-1 rounded-l-sm pr-1 pl-2 text-hint font-medium focus-ring-inset pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:rounded-l-full pointer-coarse:pl-3.5"
 
 function ConditionChip({
   label,
@@ -51,14 +51,14 @@ function ConditionChip({
     <span
       role="group"
       aria-label={label}
-      className="inline-flex max-w-full min-w-0 shrink-0 items-center rounded-md border border-hairline bg-accent"
+      className="inline-flex max-w-full min-w-0 shrink-0 items-center rounded-sm bg-fill pointer-coarse:rounded-full"
     >
       {children}
       <IconAction
         type="button"
         size="icon-xs"
         label={remove}
-        className="rounded-l-none text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+        className="text-muted-foreground hover:text-foreground pointer-coarse:size-11"
         onClick={onRemove}
       >
         <Cross />
