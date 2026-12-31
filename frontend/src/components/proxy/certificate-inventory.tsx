@@ -344,17 +344,31 @@ export function CertificateRow({
         ) : undefined
       }
       trailing={
+        // Kept by the row's own width, not the window's: beside the page's views, or
+        // at a larger text size, the columns outgrew the row and stood outside it.
         <span className="flex shrink-0 items-center gap-4 text-hint text-muted-foreground">
           {!renewal && (
-            <span className="w-20 truncate max-lg:hidden" data-slot="cert-origin">
+            <span className="w-20 truncate @max-[40rem]/choice:hidden" data-slot="cert-origin">
               {originWord(cert)}
             </span>
           )}
-          <span className="w-40 max-md:hidden">{!unused && <UsedBy cert={cert} besideName />}</span>
-          <span className={cn("numeric w-24", renewal ? "max-sm:hidden" : "max-xl:hidden")}>
+          <span
+            className={cn(
+              "w-40",
+              renewal ? "@max-[39rem]/choice:hidden" : "@max-[34rem]/choice:hidden",
+            )}
+          >
+            {!unused && <UsedBy cert={cert} besideName />}
+          </span>
+          <span
+            className={cn(
+              "numeric w-24",
+              renewal ? "@max-md/choice:hidden" : "@max-[47rem]/choice:hidden",
+            )}
+          >
             {cert.error || !cert.notAfter ? "—" : calendarDate(cert.notAfter)}
           </span>
-          <span className="flex w-28 justify-end text-body max-sm:w-auto">
+          <span className="flex w-28 justify-end text-body @max-md/choice:w-auto">
             {replacing ? (
               <Status state="activating" label="Replacing…" />
             ) : (

@@ -285,72 +285,74 @@ export function CertbotLineages({
   }
   return (
     <>
-      {admin && running && <CertbotBusy onOpen={onOpenJob} className="pt-3 pb-1" />}
-      <ul aria-label="certbot lineages" className="animate-rise divide-y divide-hairline">
-        {state.certs.map((cert) => {
-          const activity = lineageActivity(job, cert) ?? (busy === cert.name ? "Renewing…" : "")
-          return (
-            <li key={cert.name} className="space-y-3 py-4 first:pt-1">
-              <div className="flex min-w-0 items-center gap-3">
-                <ProductLogo
-                  id={cert.staging ? undefined : "lets-encrypt"}
-                  size="sm"
-                  fallback={ShieldOff}
-                />
-                <div className="min-w-0 flex-1 basis-40">
-                  <p className="truncate text-body font-medium" title={cert.name}>
-                    {cert.name}
-                  </p>
-                  <p
-                    className={cn(
-                      "text-hint text-muted-foreground",
-                      cert.error ? "break-words" : "break-all",
-                    )}
-                  >
-                    {cert.error || cert.domains.join(", ")}
-                  </p>
+      {admin && running && <CertbotBusy onOpen={onOpenJob} />}
+      <Panel framed className="animate-rise">
+        <RowList aria-label="certbot lineages">
+          {state.certs.map((cert) => {
+            const activity = lineageActivity(job, cert) ?? (busy === cert.name ? "Renewing…" : "")
+            return (
+              <li key={cert.name} className="space-y-3 px-5 py-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <ProductLogo
+                    id={cert.staging ? undefined : "lets-encrypt"}
+                    size="sm"
+                    fallback={ShieldOff}
+                  />
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="truncate text-body font-medium" title={cert.name}>
+                      {cert.name}
+                    </p>
+                    <p
+                      className={cn(
+                        "text-hint text-muted-foreground",
+                        cert.error ? "break-words" : "break-all",
+                      )}
+                    >
+                      {cert.error || cert.domains.join(", ")}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <RenewalMethod cert={cert} />
-              {!cert.error && <LineageLife cert={cert} />}
-              {cert.lastFailure && (
-                <p className="text-hint break-words text-destructive">
-                  Last renewal failed: {cert.lastFailure.reason}
-                </p>
-              )}
-              {cert.willFail && cert.willFail.length > 0 && (
-                <Notice tone="warning" icon={Warning} title="The next renewal will fail">
-                  <ul className="space-y-1">
-                    {cert.willFail.map((reason) => (
-                      <li key={reason} className="break-words">
-                        {reason}
-                      </li>
-                    ))}
-                  </ul>
-                </Notice>
-              )}
-              {cert.staging && (
-                <p className="text-hint text-muted-foreground">
-                  A staging authority signed it, so browsers refuse it. A real issuance for the same
-                  names replaces it.
-                </p>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {/* The inventory's own words for the same certificate: its
+                <RenewalMethod cert={cert} />
+                {!cert.error && <LineageLife cert={cert} />}
+                {cert.lastFailure && (
+                  <p className="text-hint break-words text-destructive">
+                    Last renewal failed: {cert.lastFailure.reason}
+                  </p>
+                )}
+                {cert.willFail && cert.willFail.length > 0 && (
+                  <Notice tone="warning" icon={Warning} title="The next renewal will fail">
+                    <ul className="space-y-1">
+                      {cert.willFail.map((reason) => (
+                        <li key={reason} className="break-words">
+                          {reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </Notice>
+                )}
+                {cert.staging && (
+                  <p className="text-hint text-muted-foreground">
+                    A staging authority signed it, so browsers refuse it. A real issuance for the
+                    same names replaces it.
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {/* The inventory's own words for the same certificate: its
                     last day in hours, not "0d left". */}
-                {activity ? (
-                  <Status state="activating" label={activity} />
-                ) : (
-                  <ExpiryStatus cert={lineageFacts(cert)} />
-                )}
-                {admin && (
-                  <VerbBar verbs={verbsFor(cert)} menuLabel={`More actions for ${cert.name}`} />
-                )}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+                  {activity ? (
+                    <Status state="activating" label={activity} />
+                  ) : (
+                    <ExpiryStatus cert={lineageFacts(cert)} />
+                  )}
+                  {admin && (
+                    <VerbBar verbs={verbsFor(cert)} menuLabel={`More actions for ${cert.name}`} />
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </RowList>
+      </Panel>
       {dialog}
     </>
   )
@@ -1390,6 +1392,9 @@ function IssueDialogBody({
               certbot is running. Wait for it to finish.
             </span>
           )}
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             onClick={submit}
             disabled={

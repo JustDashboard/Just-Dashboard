@@ -48,7 +48,13 @@ function CopyValues({ values, label }: { values: string[]; label: string }) {
   return (
     <div className="flex flex-col gap-1">
       {values.map((value) => (
-        <CopyValue key={value} value={value} label={`Copy ${label}`} className={NAME} />
+        <CopyValue
+          key={value}
+          value={value}
+          label={`Copy ${label}`}
+          wrap="anywhere"
+          className={NAME}
+        />
       ))}
     </div>
   )
@@ -80,10 +86,15 @@ export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
   return (
     <CertificateDetails>
       <Detail label="Subject">
-        <CopyValue value={facts.subject || "—"} label="Copy subject" className={NAME} />
+        <CopyValue
+          value={facts.subject || "—"}
+          label="Copy subject"
+          wrap="anywhere"
+          className={NAME}
+        />
       </Detail>
       <Detail label="Issuer">
-        <CopyValue value={facts.issuer} label="Copy issuer" className={NAME} />
+        <CopyValue value={facts.issuer} label="Copy issuer" wrap="anywhere" className={NAME} />
       </Detail>
       <Detail label="Alternative names">
         <CopyValues values={names} label="name" />
@@ -142,7 +153,7 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
       ) : null}
       <CertificateDetails>
         <Detail label="Key file">
-          <CopyValue value={keyInfo.path} label="Copy key path" className={NAME} />
+          <CopyValue value={keyInfo.path} label="Copy key path" wrap="anywhere" className={NAME} />
         </Detail>
         <Detail label="Found from">{keyInfo.from}</Detail>
         {keyInfo.mode && (
@@ -178,26 +189,28 @@ export function ChainView({ chain }: { chain: CertificateChain }) {
         <Status verdict={verdict.verdict} label={verdict.label} />
         <p className="text-xs text-muted-foreground">{chain.note}</p>
       </div>
-      <ol className="divide-y divide-hairline">
-        {chain.certificates.map((facts, index) => (
-          <li key={facts.sha256} className="min-w-0 space-y-1 py-3 first:pt-0 last:pb-0">
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-body font-medium wrap-anywhere">
-                {facts.subject || facts.dnsNames[0] || "—"}
-              </span>
-              <Tag>{index === 0 ? "leaf" : facts.selfSigned ? "root" : "intermediate"}</Tag>
-              {index > 0 && !facts.signsPrevious && (
-                <Tag tone="danger">does not sign the one above</Tag>
-              )}
-            </div>
-            <p className="text-hint wrap-anywhere text-muted-foreground">
-              Issued by {facts.issuer} ·{" "}
-              <span className="whitespace-nowrap">until {calendarDate(facts.notAfter)}</span>
-            </p>
-            <CopyValue value={facts.sha256} label="Copy SHA-256 fingerprint" />
-          </li>
-        ))}
-      </ol>
+      <Panel framed>
+        <ol className="divide-y divide-hairline px-5 py-2">
+          {chain.certificates.map((facts, index) => (
+            <li key={facts.sha256} className="min-w-0 space-y-1 py-3">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-body font-medium wrap-anywhere">
+                  {facts.subject || facts.dnsNames[0] || "—"}
+                </span>
+                <Tag>{index === 0 ? "leaf" : facts.selfSigned ? "root" : "intermediate"}</Tag>
+                {index > 0 && !facts.signsPrevious && (
+                  <Tag tone="danger">does not sign the one above</Tag>
+                )}
+              </div>
+              <p className="text-hint wrap-anywhere text-muted-foreground">
+                Issued by {facts.issuer} ·{" "}
+                <span className="whitespace-nowrap">until {calendarDate(facts.notAfter)}</span>
+              </p>
+              <CopyValue value={facts.sha256} label="Copy SHA-256 fingerprint" />
+            </li>
+          ))}
+        </ol>
+      </Panel>
     </div>
   )
 }
@@ -446,9 +459,16 @@ export function PemDecoder({
       title="Paste a certificate"
       description="Decodes a PEM certificate, chain or signing request. Nothing is fetched or kept."
       footer={
-        <Button onClick={decode} disabled={busy || !text.trim()} pending={busy}>
-          Decode
-        </Button>
+        <>
+          {!result && (
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+          )}
+          <Button onClick={decode} disabled={busy || !text.trim()} pending={busy}>
+            Decode
+          </Button>
+        </>
       }
     >
       <div className="space-y-6">
@@ -489,7 +509,12 @@ export function PemDecoder({
           <Section key={index} title="Signing request">
             <CertificateDetails>
               <Detail label="Subject">
-                <CopyValue value={csr.subject || "—"} label="Copy subject" />
+                <CopyValue
+                  value={csr.subject || "—"}
+                  label="Copy subject"
+                  wrap="anywhere"
+                  className={NAME}
+                />
               </Detail>
               <Detail label="Alternative names">
                 <CopyValues

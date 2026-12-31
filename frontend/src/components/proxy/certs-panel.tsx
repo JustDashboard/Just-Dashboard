@@ -621,34 +621,28 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
       </Panel>
 
       {certbot.data && !certbotGone && (
-        <Panel aria-label="certbot's certificates" className={COLUMN}>
-          <PanelHeader
-            title="certbot's certificates"
-            actions={
-              lineages.length > 0 && (
-                <span className="numeric text-hint text-muted-foreground">{lineages.length}</span>
-              )
+        <Section
+          title="certbot's certificates"
+          count={lineages.length || undefined}
+          className={COLUMN}
+        >
+          <CertbotLineages
+            state={certbot.data}
+            admin={admin}
+            busy={work.renewing}
+            job={lockJob}
+            onOpenJob={work.openCertbotJob}
+            onRenew={work.renew}
+            onReplace={
+              work.testAuthority
+                ? undefined
+                : (domains) => work.issue?.({ domains, staging: false })
             }
+            onRevoke={(name) => work.revoke(name)}
+            onDelete={(name) => work.remove("certbot", name)}
+            onShowLog={onShowLog}
           />
-          <PanelBody flush>
-            <CertbotLineages
-              state={certbot.data}
-              admin={admin}
-              busy={work.renewing}
-              job={lockJob}
-              onOpenJob={work.openCertbotJob}
-              onRenew={work.renew}
-              onReplace={
-                work.testAuthority
-                  ? undefined
-                  : (domains) => work.issue?.({ domains, staging: false })
-              }
-              onRevoke={(name) => work.revoke(name)}
-              onDelete={(name) => work.remove("certbot", name)}
-              onShowLog={onShowLog}
-            />
-          </PanelBody>
-        </Panel>
+        </Section>
       )}
 
       {admin && !certbotGone && <RenewalRuns id={RUNS_ID} log={runs} />}
