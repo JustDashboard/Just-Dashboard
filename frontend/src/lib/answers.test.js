@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test"
+import { join } from "node:path"
+import { Glob } from "bun"
 import { EARLY_MS, FRESH_MS, KEEP_MS, changesSomething, createAnswers, mayKeep } from "./answers"
 
 function store(options = {}) {
@@ -78,12 +80,89 @@ test("an answer that set off before a change and lands after it is not kept", ()
 
 test("a request that only asks changes nothing", () => {
   expect(changesSomething("/network/firewall/preview")).toBe(false)
-  expect(changesSomething("/database/4/query/explain")).toBe(false)
   expect(changesSomething("/network/firewall/rules")).toBe(true)
   const { answers, keep } = store()
   keep("/deploy/")
   answers.changed("/deploy/7/env/preview?x=1")
   expect(answers.recall("/deploy/")).toBeDefined()
+})
+
+/**
+ * Every request the dashboard sends as a POST whose last word says that it only asks. A star is
+ * what the call fills in, which can be the beginning of the address too.
+ */
+const ASKING_POSTS = [
+  "*/explain",
+  "*/mongo/aggregate/preview",
+  "*/mongo/command/classify",
+  "*/mongo/count",
+  "*/mongo/explain",
+  "*/mongo/find",
+  "*/redis/classify",
+  "/certificates/import/inspect",
+  "/certificates/issue/preview",
+  "/databases/*/access/preview",
+  "/databases/*/classify",
+  "/databases/*/explain/index-candidates",
+  "/databases/*/explain/what-if",
+  "/databases/*/imports/inspect",
+  "/deploy/*/removal-plan",
+  "/deploy/game/import/preview",
+  "/docker/containers/preview",
+  "/docker/stacks/*/validate",
+  "/firewall/plans/preview",
+  "/network/dns/hosts/preview",
+  "/network/dns/lookup",
+  "/network/dns/tls-check",
+  "/network/dns/verification-plan",
+  "/network/gateway/preview",
+  "/network/ipam/preview",
+  "/network/probe",
+  "/network/protection/preview",
+  "/network/protection/sessions/preview",
+  "/network/routing/routes/preview",
+  "/network/routing/rules/preview",
+  "/proxy/settings/preview",
+  "/proxy/sites/import/preview",
+  "/proxy/sites/preview",
+  "/proxy/streams/preview",
+  "/proxy/validate",
+]
+
+/** The ones that act all the same, so that what is remembered goes. */
+const ACTING_POSTS = ["/databases/*/explain", "/deploy/*/pull-requests/*/preview"]
+
+test("every POST that passes for a question is one somebody has looked at", async () => {
+  const asking = new Set()
+  const acting = new Set()
+  const says =
+    /\/(preview|validate|explain|what-if|index-candidates|count|find|lookup|probe|inspect|classify|tls-check|verification-plan|removal-plan)$/
+  for await (const file of new Glob("**/*.{ts,tsx}").scan(join(import.meta.dir, ".."))) {
+    const source = await Bun.file(join(import.meta.dir, "..", file)).text()
+    for (const [, , literal] of source.matchAll(
+      /\b(post|postForm|postFile|put|patch|del|api|request|send)(?:<[^()]*?>)?\(\s*(`[^`]*`|"[^"\n]*")/g,
+    )) {
+      const path = literal
+        .slice(1, -1)
+        .replace(/\$\{[^}]*\}/g, "*")
+        .split("?", 1)[0]
+      if (!changesSomething(path)) asking.add(path)
+      else if (says.test(path)) acting.add(path)
+    }
+  }
+  // A new one here: read its handler in `backend/internal/api`. One that changes nothing joins the
+  // first list. One that does joins the second, and `ACTS` in `answers.ts`.
+  expect([...asking].sort()).toEqual([...ASKING_POSTS].sort())
+  expect([...acting].sort()).toEqual([...ACTING_POSTS].sort())
+})
+
+test("a preview built for a pull request and a plan that was measured are changes", () => {
+  for (const path of ["/deploy/7/pull-requests/12/preview", "/databases/4/explain"]) {
+    const { answers, keep } = store()
+    keep("/deploy/7/environments")
+    answers.changed(path)
+    expect(answers.recall("/deploy/7/environments")).toBeUndefined()
+  }
 })
 
 test("what is read to decide with, and who is signed in, are never kept", () => {

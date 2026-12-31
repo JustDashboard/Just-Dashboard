@@ -91,6 +91,12 @@ const AUDIT = /^\/audit(\/|$)/
 const ASKS_ONLY =
   /\/(preview|validate|explain|what-if|index-candidates|count|find|lookup|probe|inspect|classify|tls-check|verification-plan|removal-plan)$/
 
+/**
+ * Requests whose last word says they only ask, and that act: a pull request's preview is an
+ * environment built for it, and a plan measured by running its statement has run it.
+ */
+const ACTS = /^\/(deploy\/[^/]+\/pull-requests\/[^/]+\/preview|databases\/[^/]+\/explain)$/
+
 /** Read to decide something with, so never drawn from memory. */
 const DECIDES =
   /\/(preview|plan|[a-z]+-plan|promotion|settings-drift|prune|current|uninstall|approvals)(\/|$)/
@@ -136,7 +142,8 @@ export function mayKeep(address: string): boolean {
 
 /** Whether a request that is not a read can have changed what a read answers. */
 export function changesSomething(path: string): boolean {
-  return !ASKS_ONLY.test(pathOf(path))
+  const asked = pathOf(path)
+  return ACTS.test(asked) || !ASKS_ONLY.test(asked)
 }
 
 /** Which kept addresses a change to this path can have altered. */
