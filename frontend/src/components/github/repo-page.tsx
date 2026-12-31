@@ -207,7 +207,7 @@ function RepoBody({ fullName }: { fullName: string }) {
         >
           <PageViewsWaiting className="min-h-0 flex-1 transition-none">
             <div className="flex flex-col gap-3">
-              <LoadingRows rows={6} />
+              <LoadingRows rows={6} label={`Reading ${fullName}`} />
             </div>
           </PageViewsWaiting>
         </div>

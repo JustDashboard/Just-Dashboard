@@ -197,7 +197,7 @@ export function BackupsPanel({ read }: { read: PollState<BackupJob[]> }) {
                 }
                 title={job.name}
                 description={nextLabel(job)}
-                trailing={<LastRun job={job} />}
+                trailing={<LastRun job={job} brief />}
                 actions={
                   can("service.control") &&
                   job.lastRun?.status !== "running" && (

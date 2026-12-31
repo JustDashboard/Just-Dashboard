@@ -52,6 +52,7 @@ import {
   type SignalSpec,
 } from "@/components/procs/process-facts"
 import type { SignalFn } from "@/components/procs/process-actions"
+import { SignalRow } from "@/components/procs/signal-row"
 import { usePM2Control, usePM2Verbs } from "@/components/procs/pm2-actions"
 import { useUnitControl, useUnitVerbs } from "@/components/procs/unit-actions"
 import { managerHref, ownerName, reach, uncontrollable } from "@/components/procs/shared"
@@ -285,51 +286,16 @@ export function ProcessControl({
           </p>
         )}
         <ul aria-label="Signals" className="@container/signals -mx-2 flex min-w-0 flex-col">
-          {SIGNALS.map((spec) => {
-            const effect = signalEffect(spec, row.name, inspect?.signals)
-            return (
-              <li
-                key={spec.signal}
-                className="flex min-h-14 min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-row-hover @max-sm/signals:items-start @max-3xs/signals:compact-toolbar @max-3xs/signals:flex-col"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="text-body font-medium">{spec.label}</span>
-                    <span className="shrink-0 font-id text-hint text-muted-foreground">
-                      {spec.signal}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-hint font-medium",
-                        effect.tone === "success" && "text-success",
-                        effect.tone === "warning" && "text-warning",
-                        effect.tone === "danger" && "text-destructive",
-                        effect.tone === "muted" && "text-muted-foreground",
-                      )}
-                    >
-                      {effect.word}
-                    </span>
-                  </p>
-                  <p
-                    className="text-hint wrap-anywhere text-muted-foreground"
-                    title={effect.sentence}
-                  >
-                    {effect.tone === "success" ? spec.usual : effect.sentence}
-                  </p>
-                </div>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={!signalling || Boolean(pending)}
-                  className={cn(spec.danger && "text-destructive")}
-                  aria-label={`Send ${spec.signal} to ${row.name} (PID ${row.pid})`}
-                  onClick={() => send(spec)}
-                >
-                  Send
-                </Button>
-              </li>
-            )
-          })}
+          {SIGNALS.map((spec) => (
+            <SignalRow
+              key={spec.signal}
+              spec={spec}
+              effect={signalEffect(spec, row.name, inspect?.signals)}
+              target={`${row.name} (PID ${row.pid})`}
+              disabled={!signalling || Boolean(pending)}
+              onSend={() => send(spec)}
+            />
+          ))}
         </ul>
       </Section>
 

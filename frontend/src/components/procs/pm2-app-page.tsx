@@ -205,7 +205,7 @@ function AppAbsent({
         }
       >
         <PageViewsWaiting>
-          <LoadingRows />
+          <LoadingRows label={`Reading ${name}`} />
         </PageViewsWaiting>
       </AppFrame>
     )
