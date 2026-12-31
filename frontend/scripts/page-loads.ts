@@ -210,15 +210,15 @@ function read(
         : 1 + Math.max(0, ...reads.filter((r) => r.until <= one.at).map((earlier) => earlier.level))
     reads.push({ ...one, level })
   }
-  const mine = frames.filter((frame) => frame.path === path.split("?")[0])
+  // Of this visit alone: the frames of the one before would say the page was there already.
+  const mine = frames.filter((frame) => frame.path === path.split("?")[0] && frame.at >= from)
   let skeleton = 0
   let ready = 0
   mine.forEach((frame, index) => {
-    const start = Math.max(frame.at, from)
-    const end = Math.max(start, mine[index + 1]?.at ?? start)
-    if (frame.skeleton) skeleton += end - start
+    const end = mine[index + 1]?.at ?? frame.at
+    if (frame.skeleton) skeleton += end - frame.at
     if (!frame.page || frame.skeleton) ready = end - from
-    else if (index === 0) ready = start - from
+    else if (index === 0) ready = frame.at - from
   })
   const waited = reads.filter((one) => one.level > 1)
   return {
@@ -231,7 +231,7 @@ function read(
     ready: Math.round(ready),
     asked: reads.map((one) => one.url),
     waited: waited.map((one) => one.url),
-    grey: [...new Set(mine.flatMap((frame) => (frame.at >= from ? frame.grey : [])))],
+    grey: [...new Set(mine.flatMap((frame) => frame.grey))],
   } satisfies Visit
 }
 
