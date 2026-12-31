@@ -142,7 +142,15 @@ export function RunRow({
           )}
         </span>
       }
-      description={<Provenance run={run} deployment={deployment} release={release} wide={wide} />}
+      description={
+        <Provenance
+          run={run}
+          deployment={deployment}
+          release={release}
+          wide={wide}
+          face={!actions}
+        />
+      }
       trailing={
         wide ? (
           <>
@@ -217,11 +225,14 @@ function Provenance({
   deployment,
   release,
   wide,
+  face,
 }: {
   run: DeploymentEngineRun
   deployment: RunSource
   release?: Pick<DeploymentRelease, "sourceRevision">
   wide: boolean
+  /** Whether a narrow row has room for the commit author's face. */
+  face: boolean
 }) {
   const commit = runCommit(run)
   // Who wrote the commit, unless it is who ran it: one person is one mark in
@@ -248,8 +259,9 @@ function Provenance({
               />
               <ShortSha sha={shortRevision(runRevision(run, release))} />
               {/* On a phone the author's face stands by their commit, without a
-                  dot of its own, so what started the run keeps the line. */}
-              {author && !wide && <AuthorMark name={author} />}
+                  dot of its own, so what started the run keeps the line.
+                  Beside a menu there is no room for it. */}
+              {author && !wide && face && <AuthorMark name={author} />}
             </span>
           </Fact>
           {author && wide && (
