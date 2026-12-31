@@ -1,6 +1,7 @@
 /**
  * A choice about how the product looks that the stylesheet reads from one
- * attribute on `<html>`: "Pause animations" and "Reduce transparency".
+ * attribute on `<html>`: "Pause animations", "Reduce transparency" and "Floating
+ * sidebar".
  *
  * It is this browser's, kept in its storage, and the document's bootstrap
  * script puts the attribute back before the first paint

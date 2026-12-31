@@ -133,7 +133,7 @@ export function SidePanel({
         backLabel={backLabel}
         onEscapeKeyDown={keepSearchOpen}
         className={cn(
-          "top-[calc(var(--overlay-top,0px)+var(--shell-inset))] right-[calc(env(safe-area-inset-right,0px)+var(--shell-inset))] bottom-auto h-[calc(var(--overlay-height,100dvh)-2*var(--shell-inset))] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)-2*var(--shell-inset))] gap-0 p-0",
+          "top-[calc(var(--overlay-top,0px)+var(--panel-inset))] right-[calc(env(safe-area-inset-right,0px)+var(--panel-inset))] bottom-auto h-[calc(var(--overlay-height,100dvh)-2*var(--panel-inset))] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)-2*var(--panel-inset))] gap-0 p-0",
           WIDTHS[size ?? "lg"],
           OVERLAY_FORM,
           className,

@@ -214,6 +214,7 @@ past a shaped corner). A frame laid over a box, or a child that fills it, takes 
 ## The sidebar
 
 `glass-ground` paints the window with a soft, nearly neutral light in two corners. `glass-panel` lies
-on it, `--shell-inset` (10px) from the window's edge. Set that one token to zero to run the sidebar to
-the edges. Where the sidebar opens over the page instead of beside it, it is a `glass-menu`,
-because then content does pass under it.
+on it, `--shell-inset` (10px) from the window's edge. A reader who switches **Floating sidebar** off
+(Account, Workspace) sets that one token to zero, and the sidebar and the side panels run to the edges.
+Where the sidebar opens over the page instead of beside it, it is a `glass-menu`, because then content
+does pass under it.

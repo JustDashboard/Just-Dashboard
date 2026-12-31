@@ -11,6 +11,7 @@ import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { IdentityHeader } from "@/components/identity-header"
 import { hideableSections } from "@/components/shell/nav"
 import { Page, PageContext } from "@/components/page"
+import { Appearance } from "@/components/account/appearance"
 import { PurposePicker, SidebarEditor, useSectionCount } from "@/components/account/workspace"
 import { SaveBarProvider, useSaveBarEntry } from "@/components/settings/save-bar"
 import { SettingSection } from "@/components/settings/setting-card"
@@ -112,6 +113,7 @@ function Workspace() {
         }
       />
       <SettingsColumn>
+        <Appearance />
         <SettingSection title="What you use this server for">
           <PurposePicker hidden={current} onChange={setDraft} />
         </SettingSection>
