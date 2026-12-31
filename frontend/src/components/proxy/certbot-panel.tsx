@@ -48,7 +48,7 @@ import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { FindingList } from "@/components/finding-list"
 import { Field, OptionList, OptionRow } from "@/components/form"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
-import { ProductLogo, ProductLogos } from "@/components/product-logo"
+import { ProductLogo } from "@/components/product-logo"
 import { Meter } from "@/components/meter"
 import { ROW_BLEED } from "@/components/row-list"
 import { CertLife, ExpiryStatus } from "@/components/proxy/expiry-status"
@@ -209,7 +209,7 @@ export function CertbotLineages({
   if (state.certs.length === 0) {
     return (
       <EmptyState
-        mark={<ProductLogos ids={["lets-encrypt"]} size="md" />}
+        mark={<ProductLogo id="lets-encrypt" size="md" />}
         title="certbot manages no certificates yet"
         description="Issue one and it appears here with its renewal handled by certbot's own schedule."
         className="mt-2"
@@ -369,7 +369,7 @@ function RenewalMethod({ cert }: { cert: CertbotCert }) {
       {/* A folder is a path of any length: it wraps, where a tag would run
           past the column on a phone. */}
       {method.folders?.map((folder) => (
-        <code key={folder} className="min-w-0 font-id text-hint break-all">
+        <code key={folder} className="min-w-0 font-id text-hint wrap-anywhere">
           {folder}
         </code>
       ))}

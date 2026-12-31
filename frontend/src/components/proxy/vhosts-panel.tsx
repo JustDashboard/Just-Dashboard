@@ -63,6 +63,7 @@ import { PlainActions } from "@/components/icon-action"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectItem } from "@/components/ui/select"
+import { HeadMarks } from "@/components/proxy/head-marks"
 import { AuthFilesPanel } from "@/components/proxy/auth-files-panel"
 import { AccessListsPanel } from "@/components/proxy/access-lists-panel"
 import { RouteResolver } from "@/components/proxy/route-resolver"
@@ -567,14 +568,14 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     description:
       vhost.broken === "dangling" ? (
         <p>
-          The link points at <code className="font-id break-all">{vhost.linkTarget}</code>, which is
-          missing. Removing it is what lets nginx load its configuration again; nothing else is
-          deleted.
+          The link points at <code className="font-id wrap-anywhere">{vhost.linkTarget}</code>,
+          which is missing. Removing it is what lets nginx load its configuration again; nothing
+          else is deleted.
         </p>
       ) : (
         <p>
-          nginx stops reading <code className="font-id break-all">{vhost.linkTarget}</code> once it
-          reloads. The file itself stays where it is, but nothing on this page links it back.
+          nginx stops reading <code className="font-id wrap-anywhere">{vhost.linkTarget}</code> once
+          it reloads. The file itself stays where it is, but nothing on this page links it back.
         </p>
       ),
   })
@@ -1027,13 +1028,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       {/* One total for the host. Only a filtered list adds a matching count. */}
       <IdentityHeader
         className="animate-rise"
-        logo={
-          tiles.length > 0 ? (
-            <span className="flex h-10 shrink-0 items-center">
-              <ProductLogos ids={tiles} size="md" />
-            </span>
-          ) : undefined
-        }
+        logo={tiles.length > 0 ? <HeadMarks ids={tiles} /> : undefined}
         fallback={Globe}
         title={host?.hostname ?? "This server"}
         // A fact that wants action (a disabled site nginx still serves) comes

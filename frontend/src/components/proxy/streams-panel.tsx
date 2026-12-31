@@ -59,6 +59,7 @@ import { Status } from "@/components/status-dot"
 import { VerdictButton } from "@/components/verdict-button"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
+import { HeadMarks } from "@/components/proxy/head-marks"
 import { ConfigEditor } from "@/components/proxy/config-editor"
 import { MissingThing } from "@/components/missing-thing"
 import { EngineSetup } from "@/components/proxy/engine-setup"
@@ -292,13 +293,7 @@ export function StreamsPage() {
       // While the list is read the line keeps a place for its command, as the
       // loaded line has one, so on a phone it is as tall as the line it becomes.
       loading={!data && !error && !noNginx}
-      logo={
-        products.length > 0 ? (
-          <span className="flex h-10 shrink-0 items-center">
-            <ProductLogos ids={products.slice(0, 4)} size="md" />
-          </span>
-        ) : undefined
-      }
+      logo={products.length > 0 ? <HeadMarks ids={products.slice(0, 4)} /> : undefined}
       mark="nginx"
       fallback={Connection}
       title="Port forwarding"

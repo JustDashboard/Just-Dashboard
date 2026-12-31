@@ -18,7 +18,6 @@ import { RecentJobs } from "@/components/job-console"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductLogos } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -30,6 +29,7 @@ import { SearchInputSkeleton } from "@/components/search-input"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
+import { HeadMarks } from "@/components/proxy/head-marks"
 import { useProxy } from "@/components/proxy/proxy-context"
 import {
   ALL_CERTS,
@@ -403,13 +403,7 @@ function CertificatesIdentity() {
   return (
     <IdentityHeader
       className="animate-rise"
-      logo={
-        marks.length > 0 ? (
-          <span className="flex h-10 shrink-0 items-center">
-            <ProductLogos ids={marks} size="md" />
-          </span>
-        ) : undefined
-      }
+      logo={marks.length > 0 ? <HeadMarks ids={marks} /> : undefined}
       fallback={ShieldCheck}
       title="Certificates"
       facts={
