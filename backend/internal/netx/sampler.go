@@ -310,7 +310,7 @@ func (s *Sampler) record(ctx context.Context, now time.Time) {
 	s.drops = last
 	s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := poolOr(s.bulk, s.db).BeginTx(ctx, nil)
 	if err != nil {
 		return
 	}
@@ -378,7 +378,7 @@ func (s *Sampler) prune(ctx context.Context) {
 		return
 	}
 	cutoff := time.Now().Add(-s.retention).Unix()
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM metric_interface_samples WHERE ts < ?`, cutoff); err != nil {
+	if _, err := poolOr(s.bulk, s.db).ExecContext(ctx, `DELETE FROM metric_interface_samples WHERE ts < ?`, cutoff); err != nil {
 		s.log.Debug("pruning interface samples", "err", err)
 	}
 }

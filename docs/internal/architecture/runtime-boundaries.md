@@ -620,8 +620,8 @@ power cut may take; the third cannot write at all:
 | Handle | Connections | Opened with | Carries |
 | --- | --- | --- | --- |
 | `Store.DB` | 4 | `synchronous=FULL`, `_txlock=immediate` | everything, unless it is named in the next rows |
-| `Store.Bulk()` | 1 | `synchronous=NORMAL`, `_txlock=immediate` | metric samples and their pruning (`metrics.Recorder`), the lines a deployment step prints (`OrchestrationStore.AppendLogs`), when a session or a key was last used (`Store.Soon`) |
-| `Store.Reader()` | 4 | `query_only`, no `_txlock` | the reads that take long or that a page polls: metric history and its events, forecasts and sizing (`metrics.Recorder`), the deployments read model, run lists, insights and transcripts (`OrchestrationStore.reader()`), a page of the audit trail (`audit.Logger.List`) |
+| `Store.Bulk()` | 1 | `synchronous=NORMAL`, `_txlock=immediate` | metric samples and their pruning (`metrics.Recorder`, the network devices' `netx.Sampler`), the databases' own (`recordDatabaseMetric`), the lines a deployment step prints (`OrchestrationStore.AppendLogs`), when a session or a key was last used (`Store.Soon`) |
+| `Store.Reader()` | 4 | `query_only`, no `_txlock` | the reads that take long or that a page polls: metric history and its events, forecasts and sizing (`metrics.Recorder`), the devices' and the containers' traffic (`netx`), the deployments read model, run lists, insights and transcripts (`OrchestrationStore.reader()`), a page of the audit trail (`audit.Logger.List`) |
 
 All three wait five seconds on a busy database. `DB` is kept at four connections so SQLite's one
 writer does not queue behind itself; that number was chosen for the writer, and it used to be all the
