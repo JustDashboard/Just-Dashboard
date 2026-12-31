@@ -1490,7 +1490,8 @@ function SiteFormBody({
     >
       <TabsList>
         <TabsTrigger value="preview">
-          <Code className="size-3.5" />
+          {/* A phone gives the glyph's room to the last tab, so all four are read. */}
+          <Code className="size-3.5 max-sm:hidden" />
           nginx config
         </TabsTrigger>
         {editing && (

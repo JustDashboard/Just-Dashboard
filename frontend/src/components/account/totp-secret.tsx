@@ -33,7 +33,7 @@ export function TotpSecret({ secret, otpauthUrl }: { secret: string; otpauthUrl:
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy secret"}
         </Button>
-        <Button type="button" variant="ghost" size="sm" asChild>
+        <Button type="button" variant="outline" size="sm" asChild>
           <a href={otpauthUrl}>
             <External className="size-3.5" />
             Open in authenticator

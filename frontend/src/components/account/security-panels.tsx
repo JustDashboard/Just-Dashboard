@@ -332,7 +332,7 @@ export function TwoFactorSection() {
             verdict={enrolled ? "ok" : required ? "warning" : "notice"}
             label={enrolled ? "on" : required ? "required — not yet enrolled" : "off"}
           />
-          <span>
+          <span className="text-pretty">
             {enrolled
               ? "code after password or passkey"
               : required

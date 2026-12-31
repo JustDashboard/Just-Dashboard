@@ -319,13 +319,13 @@ export function SuricataSetup({
                     {row.tip && <Explain label={row.name}>{row.tip}</Explain>}
                   </span>
                 </TableCell>
-                {/* Two lines fit the row's height, so a phone reads the value rather
-                    than its first word, and a row that never has a command gives
-                    the value that column too. */}
+                {/* Two lines fit the row's height; a phone, with no pointer to ask
+                    for the rest, takes as many as the value needs. A row that
+                    never has a command gives the value that column too. */}
                 <TableCell
                   colSpan={row.bare ? 2 : undefined}
                   className={cn(
-                    "max-w-0 py-0 wrap-anywhere whitespace-normal [&>span:not([data-slot])]:line-clamp-2",
+                    "max-w-0 py-0 wrap-anywhere whitespace-normal max-sm:py-2 sm:[&>span:not([data-slot])]:line-clamp-2",
                     row.bare && "pr-5",
                   )}
                 >

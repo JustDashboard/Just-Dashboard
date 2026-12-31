@@ -487,7 +487,7 @@ function FleetRow({
         <>
           <span className="hidden @2xl/choice:inline">{servedBy}</span>
           <span
-            className="flex flex-wrap items-baseline gap-x-2 whitespace-normal @2xl/choice:hidden"
+            className="flex flex-wrap items-baseline justify-between gap-x-2 whitespace-normal @2xl/choice:hidden"
             title={scan?.summary}
           >
             <span className={cn("wrap-anywhere", TONE_TEXT[life.tone])}>{life.words}</span>

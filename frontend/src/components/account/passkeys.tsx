@@ -84,7 +84,7 @@ export function PasskeysSection({ keys }: { keys: ReturnType<typeof usePasskeys>
           ) : (
             <Status tone="unknown" label={keys.error ? "could not read" : "reading"} />
           )}
-          <span>
+          <span className="text-pretty">
             {totp
               ? "in place of the password · the code is still asked for"
               : "in place of the password"}
