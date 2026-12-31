@@ -194,6 +194,8 @@ func (e *EventLog) follow(ctx context.Context) error {
 	}
 	msgs, errs := cli.Events(ctx, events.ListOptions{})
 	e.setRunning(true)
+	e.client.inspections.follow(true, time.Now())
+	defer func() { e.client.inspections.follow(false, time.Now()) }()
 	for {
 		select {
 		case <-ctx.Done():
@@ -201,6 +203,9 @@ func (e *EventLog) follow(ctx context.Context) error {
 		case err := <-errs:
 			return err
 		case msg := <-msgs:
+			// First, and before what a keeper does with it: a listing asked
+			// for now must not be answered from before this event.
+			e.client.inspections.heard(msg)
 			if worthKeeping(msg) {
 				e.record(convertEvent(msg))
 			}

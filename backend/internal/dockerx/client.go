@@ -101,6 +101,10 @@ type Client struct {
 	// Each image's baked-in environment, by image id (image_env.go).
 	imageEnv imageEnvCache
 
+	// Each container's last inspection, until the Engine reports an event
+	// about it (inspect_cache.go).
+	inspections inspectCache
+
 	// The containers being replaced now, by id (Recreate).
 	replacing sync.Map
 }

@@ -151,6 +151,7 @@ func (c *Client) loadInventory(ctx context.Context) ([]Container, error) {
 		return nil, err
 	}
 	c.keepOOMVerdicts(list)
+	c.inspections.keepListed(list)
 	return list, nil
 }
 
@@ -162,17 +163,13 @@ func (c *Client) snapshot(ctx context.Context) *readSnapshot {
 	return nil
 }
 
+// inspectContainer is one inspection. Outside a snapshot it is the Engine's
+// answer now; inside one it is shared by the request, and may be the one kept
+// since an earlier listing (inspectCache).
 func (c *Client) inspectContainer(ctx context.Context, id string) (container.InspectResponse, error) {
-	read := func(ctx context.Context) (container.InspectResponse, error) {
-		cli, err := c.api(ctx)
-		if err != nil {
-			return container.InspectResponse{}, err
-		}
-		return cli.ContainerInspect(ctx, id)
-	}
 	snapshot := c.snapshot(ctx)
 	if snapshot == nil {
-		return read(ctx)
+		return c.inspectNow(ctx, id)
 	}
 	snapshot.mu.Lock()
 	result := snapshot.inspections[id]
@@ -181,5 +178,10 @@ func (c *Client) inspectContainer(ctx context.Context, id string) (container.Ins
 		snapshot.inspections[id] = result
 	}
 	snapshot.mu.Unlock()
-	return result.get(ctx, snapshot.ctx, read)
+	return result.get(ctx, snapshot.ctx, func(ctx context.Context) (container.InspectResponse, error) {
+		if kept, ok := c.inspections.get(id, time.Now()); ok {
+			return kept, nil
+		}
+		return c.inspectNow(ctx, id)
+	})
 }

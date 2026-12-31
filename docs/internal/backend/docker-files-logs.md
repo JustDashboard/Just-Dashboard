@@ -50,6 +50,18 @@ most four concurrent inspections. The last reader leaving cancels that work, whi
 redaction apply to copies. Direct reads and mutation checks stay independent. Read-only database
 discovery can separately use `WithReadSnapshot` within one request.
 
+**Inspections are kept until the Engine reports a change** (`inspect_cache.go`). A listing inspects
+every running container, for its uptime, limits and health, so forty containers were forty-one calls
+for each open page at each poll. The event log follows the daemon's stream anyway, and an inspection
+is now kept until an event names its container (a network's join or leave included, a health check's
+own `exec_*` events not). The listing itself is always asked for, and a kept inspection whose state,
+name, health or start contradicts the listing's own `Up 5 minutes (healthy)` is read again, so a
+restart shows even while its event is on the way. Nothing is kept while the stream is not connected,
+for the first second after it connects, past one minute, or when an event or a limits or
+restart-policy change made here came while the inspection was out. It serves every listing and the
+reads inside `WithReadSnapshot`; an `Inspect` outside one (a container's page, a check before a
+change) is always the Engine's answer of that moment.
+
 `GET /docker/containers/?view=summary` respects the usual `all` filter and returns only id, name,
 image, state, Compose stack and service, and the masked OCI title and source labels when present.
 This listing and the Logs source picker use `ListContainerSummaries`. Only rows that show an image

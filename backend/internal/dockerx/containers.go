@@ -126,7 +126,7 @@ func (c *Client) ListContainerSummaries(ctx context.Context, all bool) ([]Contai
 		if !IsImageID(list[i].Image) {
 			continue
 		}
-		if insp, err := c.inspectContainer(ctx, list[i].ID); err == nil && insp.Config != nil && Pullable(insp.Config.Image) {
+		if insp, err := c.inspectListed(ctx, &list[i], time.Now()); err == nil && insp.Config != nil && Pullable(insp.Config.Image) {
 			list[i].Image = insp.Config.Image
 		}
 	}
@@ -164,6 +164,7 @@ func (c *Client) listContainers(ctx context.Context, options container.ListOptio
 	c.enrichUptime(ctx, list, inspectStopped)
 	if options.All && options.Filters.Len() == 0 {
 		c.keepOOMVerdicts(list)
+		c.inspections.keepListed(list)
 	}
 	return list, nil
 }
@@ -272,7 +273,7 @@ func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStop
 			}
 			continue
 		}
-		insp, err := c.inspectContainer(ctx, list[i].ID)
+		insp, err := c.inspectListed(ctx, &list[i], now)
 		if err != nil {
 			continue
 		}

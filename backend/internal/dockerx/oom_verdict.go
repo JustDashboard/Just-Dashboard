@@ -82,15 +82,21 @@ var humanCount = regexp.MustCompile(`^(\d+) (second|minute|hour|day|week|month|y
 // exitedAtMost is how long ago, at the most, Docker's status says the
 // container exited: its words are `units.HumanDuration`'s, each a range, and
 // this is the top of it (with a second of slack for the moment between the
-// listing and this). False for words it does not know.
+// listing and this). False for a status that is not an exit.
 func exitedAtMost(status string) (time.Duration, bool) {
 	m := exitedStatus.FindStringSubmatch(status)
 	if m == nil {
 		return 0, false
 	}
+	return humanAtMost(m[2])
+}
+
+// humanAtMost is the longest time `units.HumanDuration` says in these words,
+// with a second of slack; false for words it does not know.
+func humanAtMost(words string) (time.Duration, bool) {
 	const slack = time.Second
 	day := 24 * time.Hour
-	switch words := m[2]; words {
+	switch words {
 	case "Less than a second":
 		return time.Second + slack, true
 	case "About a minute":
