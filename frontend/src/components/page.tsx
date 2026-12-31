@@ -179,10 +179,11 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
 /**
  * On a phone the page's name is the first thing on the screen, so the heading
  * is drawn there, unless the page says its name in a line of its own (an
- * identity line, a workbench's strip) or its content is all of the screen.
+ * identity line, a workbench's strip), its content is all of the screen, or the
+ * phone's own head has it (`PhoneHead`).
  */
 const PHONE_TITLE =
-  "phone-screen:group-[[data-register=reading]:not([data-fill]):not(:has([data-identity]))]/page:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere"
+  "phone-screen:group-[[data-register=reading]:not([data-fill]):not(:has([data-identity]))]/page:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere phone-screen:[[data-slot=phone-head]~*_&]:sr-only!"
 
 /** Where a page's back link leads, and the list's name it says. */
 export type Back = { href: string; label: string }

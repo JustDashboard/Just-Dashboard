@@ -203,22 +203,18 @@ function PageArea({ children }: { children: React.ReactNode }) {
  * closed drawer. It stands beside `<main>`: a screen reader asked for the main
  * content is not handed the product's name first.
  *
- * Each control has a finger's 44px box in a 48px strip, and the status bar takes
- * its own space above it, inside the shell's height, so a full-height workspace
- * still fits below.
+ * Each control has a finger's 44px box in a strip of 48px, whose words alone grow
+ * with the reader's text, and the status bar takes its own space above it, inside
+ * the shell's height, so a full-height workspace still fits below.
  */
 function Strip() {
   const hub = useShellHub()
   const palette = useCommandPalette()
   return (
-    <header className="@container/app-strip shrink-0 pt-safe">
-      <div className="flex h-12 items-center gap-0.5 px-1 @max-2xs/app-strip:compact-toolbar">
+    <header className="shrink-0 pt-safe">
+      <div className="flex h-12 compact-toolbar items-center gap-0.5 px-1">
         <SidebarTrigger aria-haspopup="dialog" className="size-11 text-muted-foreground" />
-        {hub ? (
-          <ServerSwitcher hub={hub} strip />
-        ) : (
-          <Logo className="h-full @max-2xs/app-strip:[&>.numeric]:sr-only" />
-        )}
+        {hub ? <ServerSwitcher hub={hub} strip /> : <Logo className="h-full" />}
         <div className="ml-auto flex items-center">
           <SessionActions />
           <IconAction

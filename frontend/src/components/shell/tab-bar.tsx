@@ -32,8 +32,12 @@ import { cn } from "@/lib/utils"
  *
  * Its sizes are in pixels: the words are 11px as a phone draws them, and grow
  * with the reader's own text only as far as a quarter of the screen lets them.
+ *
+ * While the on-screen keyboard is up it stands below the screen's edge rather
+ * than leaving the page: Search is what the palette gives the focus back to, and
+ * it does so before the keyboard has gone.
  */
-function TabBar() {
+function TabBar({ aside }: { aside: boolean }) {
   const pathname = usePathname()
   const { can } = useAuth()
   const { hidden } = useHiddenSections()
@@ -41,26 +45,28 @@ function TabBar() {
   const palette = useCommandPalette()
   const short = useShortTouch()
   const [bar, setBar] = useState<HTMLElement | null>(null)
-  useStackOccupant(bar, "bar", { order: NAV_ORDER })
+  useStackOccupant(aside ? null : bar, "bar", { order: NAV_ORDER })
   const track = useRef<HTMLDivElement>(null)
   const face = useChosenFace(track, "[aria-current]")
   const tabs = useMemo(() => phoneTabs(hidden, can), [hidden, can])
   const current = tabFor(tabs, pathname)
   const stop = cn(
-    "relative flex min-w-0 items-center justify-center rounded-full font-semibold whitespace-nowrap text-foreground focus-ring transition-colors select-none active:opacity-60 aria-[current]:text-brand forced-colors:aria-[current]:text-[HighlightText] forced-colors:aria-[current]:forced-color-adjust-none [&>svg]:size-[22px] [&>svg]:shrink-0",
-    short ? "gap-1.5" : "flex-col gap-0.5",
+    "relative flex items-center justify-center rounded-full px-[2px] font-semibold whitespace-nowrap text-foreground focus-ring-inset transition-colors select-none active:opacity-60 aria-[current]:text-brand forced-colors:aria-[current]:text-[HighlightText] forced-colors:aria-[current]:forced-color-adjust-none [&>svg]:size-[22px] [&>svg]:shrink-0",
+    short ? "gap-[6px]" : "flex-col gap-[2px]",
   )
   const word = (label: string) => (
     <span className="text-[max(11px,min(0.6875rem,5cqi))] leading-[1.2]">{label}</span>
   )
   return (
     <>
-      <div
-        aria-hidden
-        // Not the scroller's own child, so it has no scroll to follow: it is
-        // always there, which over the ground's own colour cannot be seen.
-        className="scroll-edge-bottom-[calc(var(--bottom-nav,0px)+0.75rem)] pointer-events-none fixed inset-x-0 bottom-0 z-pane animate-none"
-      />
+      {!aside && (
+        <div
+          aria-hidden
+          // Not the scroller's own child, so it has no scroll to follow: it is
+          // always there, which over the ground's own colour cannot be seen.
+          className="scroll-edge-bottom-[calc(var(--bottom-nav,0px)+0.75rem)] pointer-events-none fixed inset-x-0 bottom-0 z-pane animate-none"
+        />
+      )}
       <div
         ref={setBar}
         data-slot="tab-bar"
@@ -69,12 +75,13 @@ function TabBar() {
           short
             ? "bottom-[max(8px,var(--safe-bottom))] h-[52px]"
             : "bottom-[max(var(--gap),var(--safe-bottom))] h-[62px]",
+          aside && "not-focus-within:translate-y-[200%]",
         )}
       >
         <nav aria-label="Main" className="@container glass-bar min-w-0 flex-1 rounded-full">
           <div
             ref={track}
-            className="relative grid h-full auto-cols-fr grid-flow-col p-1 *:data-[slot=chosen-face]:glass-chosen"
+            className="relative grid h-full [scrollbar-width:none] auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto rounded-full p-[4px] *:data-[slot=chosen-face]:glass-chosen"
           >
             {face}
             {tabs.map((tab) => (
@@ -174,7 +181,7 @@ export function PhoneFoot() {
   return (
     <>
       {!whole?.leave && <SessionActions floating />}
-      {barred && !typing && <TabBar />}
+      {barred && <TabBar aside={typing} />}
     </>
   )
 }
