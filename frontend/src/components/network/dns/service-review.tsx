@@ -158,7 +158,7 @@ export function DNSServiceReview({
             Remove only the resources still owned by this reviewed setup. Both saved data volumes
             are deleted.
           </p>
-          <p className="font-id break-all">
+          <p className="font-id wrap-anywhere">
             {setup.resources.containerName}
             <br />
             {setup.resources.networkName}
@@ -577,7 +577,7 @@ function ReviewDetail({
       label={label}
       mono={mono}
       code={code}
-      className={mono || code ? "break-all" : "break-words"}
+      className={mono || code ? "wrap-anywhere" : "break-words"}
     >
       {value}
     </Detail>

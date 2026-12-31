@@ -423,7 +423,7 @@ export function InterfaceCharts({
                   <Row
                     key={link.name}
                     className="@max-3xs/other-devices:flex-col @max-3xs/other-devices:items-start @max-3xs/other-devices:gap-1 @max-3xs/other-devices:[&>span]:max-w-full"
-                    title={<span className="align-top font-id">{link.name}</span>}
+                    title={<span className="font-id">{link.name}</span>}
                     subtitle={link.dockerNetwork ?? ROLE_LABEL[link.role]}
                     trailing={
                       latest ? (

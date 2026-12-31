@@ -52,12 +52,11 @@ export function EncryptionNote({
 }
 
 /**
- * One line of a node's detail. What stands on it is set on the line's top
- * edge: a mono address or a lock beside words of the body face sat on another
- * baseline and made that line two pixels taller than its neighbours, so no
- * two nodes were one height.
+ * One line of a node's detail. The lock and its words stand on the line's top
+ * edge: on the baseline they made that line two pixels taller than its
+ * neighbours, so no two nodes were one height.
  */
-const LINE = "block truncate @max-3xs/readings:whitespace-normal [&>*]:align-top"
+const LINE = "block truncate @max-3xs/readings:whitespace-normal [&>.inline-flex]:align-top"
 
 /**
  * How a name gets resolved on this server, said as lines (#721; a wiring
@@ -307,7 +306,7 @@ export function Port53({ view, shape }: { view?: DNSView; shape: DNSShape }) {
               </WireMark>
             }
             eyebrow={
-              <span className="align-top font-id wrap-anywhere normal-case">
+              <span className="font-id wrap-anywhere normal-case">
                 {node.address
                   ? `${node.address}:53 · ${node.protocols.join(" ")}`
                   : "not on port 53"}

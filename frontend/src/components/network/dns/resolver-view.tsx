@@ -148,9 +148,15 @@ function Readings({ view }: { view?: DNSView }) {
         }
         name="Lookups"
         hint={
-          stats
-            ? `${stats.cacheHits.toLocaleString()} from cache · ${stats.cacheMisses.toLocaleString()} upstream · ${stats.cacheSize.toLocaleString()} held`
-            : unavailable
+          stats ? (
+            <>
+              {stats.cacheHits.toLocaleString()} from cache · {stats.cacheMisses.toLocaleString()}{" "}
+              upstream
+              <span className="max-sm:hidden"> · {stats.cacheSize.toLocaleString()} held</span>
+            </>
+          ) : (
+            unavailable
+          )
         }
       >
         {stats ? (

@@ -45,7 +45,7 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
                   {entry.id !== undefined && ` · native ID ${entry.id}`}
                   {entry.enabled !== undefined && (entry.enabled ? " · Enabled" : " · Disabled")}
                 </p>
-                {entry.origin && <p className="font-id break-all">Origin: {entry.origin}</p>}
+                {entry.origin && <p className="font-id wrap-anywhere">Origin: {entry.origin}</p>}
                 {!entry.origin && (
                   <p className="text-muted-foreground">Content or destination redacted.</p>
                 )}
@@ -56,10 +56,10 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
                   <p className="numeric">Native rule count: {entry.ruleCount}</p>
                 )}
                 {entry.updatedAt !== undefined && (
-                  <p className="break-all">Native update time: {entry.updatedAt}</p>
+                  <p className="wrap-anywhere">Native update time: {entry.updatedAt}</p>
                 )}
                 {entry.status !== undefined && <p>Native list status code: {entry.status}</p>}
-                <p className="text-hint break-all text-muted-foreground">
+                <p className="text-hint wrap-anywhere text-muted-foreground">
                   Entry fingerprint: <span className="font-mono">{entry.fingerprint}</span>
                 </p>
               </li>
@@ -74,7 +74,7 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
         </p>
       )}
       {value.fingerprint && (
-        <p className="text-hint break-all text-muted-foreground">
+        <p className="text-hint wrap-anywhere text-muted-foreground">
           Inventory fingerprint: <span className="font-mono">{value.fingerprint}</span>
         </p>
       )}

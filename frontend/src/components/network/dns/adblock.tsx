@@ -94,6 +94,7 @@ export function Adblock({
                   {!connection && handoff?.endpoint && !hub ? (
                     <Button
                       size="xs"
+                      variant="outline"
                       aria-label={`Connect ${blocker.name} at ${handoff.endpoint}`}
                       onClick={() =>
                         onRequest?.({
@@ -152,7 +153,7 @@ export function Adblock({
                           {blocker.image && (
                             <>
                               {" · "}
-                              <span className="align-top font-id">{blocker.image}</span>
+                              <span className="font-id">{blocker.image}</span>
                             </>
                           )}
                         </>

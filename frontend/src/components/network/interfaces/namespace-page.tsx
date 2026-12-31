@@ -5,6 +5,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { Box, Layers, Trash } from "@/components/icons"
+import { useBelow } from "@/lib/breakpoints"
 import { del, errorMessage, get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -415,6 +416,7 @@ function NamespaceRoutes({
   kind: Kind
   name: string
 }) {
+  const phone = useBelow("sm")
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {d.routesRead.state !== "ok" && (
@@ -433,7 +435,7 @@ function NamespaceRoutes({
                   <TableHead>Destination</TableHead>
                   <TableHead>Via</TableHead>
                   <TableHead>Device</TableHead>
-                  <TableHead>Table</TableHead>
+                  {!phone && <TableHead>Table</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -442,10 +444,15 @@ function NamespaceRoutes({
                     <TableCell className="font-id">
                       {r.type && r.type !== "unicast" ? `${r.type} ` : ""}
                       {r.destination}
+                      {phone && (
+                        <span className="block text-hint text-muted-foreground">
+                          table {r.table ?? "main"}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="font-id">{r.gateway ?? "—"}</TableCell>
                     <TableCell className="font-id">{r.device ?? "—"}</TableCell>
-                    <TableCell>{r.table ?? "main"}</TableCell>
+                    {!phone && <TableCell>{r.table ?? "main"}</TableCell>}
                   </TableRow>
                 ))}
               </TableBody>

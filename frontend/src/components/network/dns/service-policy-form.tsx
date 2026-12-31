@@ -429,7 +429,7 @@ function RecordForm({
                     key={`${index}-${record.fingerprint}`}
                     className="min-w-0 space-y-2 py-3 text-body"
                   >
-                    <p className="font-id break-all">
+                    <p className="font-id wrap-anywhere">
                       {record.name} · {record.type} →{" "}
                       {record.value ?? "Native value outside this control"} · TTL {record.ttl}s ·{" "}
                       {record.disabled ? "Disabled" : "Enabled"}

@@ -162,7 +162,7 @@ export function DNSPolicyEvidence({
         <div className="flex min-w-0 flex-col gap-4" aria-label="DNS policy evidence report">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-id text-body break-all">
+              <p className="font-id text-body wrap-anywhere">
                 {selected.request.name} · {selected.request.type}
               </p>
               <p className="text-hint text-muted-foreground">
@@ -243,7 +243,7 @@ export function DNSPolicyEvidence({
               </dl>
               <div className="min-w-0 text-body">
                 <p className="font-medium">Answers</p>
-                <p className="font-id break-all">
+                <p className="font-id wrap-anywhere">
                   {report.answers.join(" · ") || "No accepted answer"}
                 </p>
                 <p className="text-muted-foreground">
@@ -263,15 +263,15 @@ export function DNSPolicyEvidence({
                       <p className="text-muted-foreground">
                         Native DNS scope: {scope.activeDNS ? "active" : "unavailable"}
                       </p>
-                      <p className="font-id break-all">
+                      <p className="font-id wrap-anywhere">
                         {scope.domains.join(", ") || "Default route"} → {scope.servers.join(", ")}
                       </p>
-                      <p className="break-all text-muted-foreground">
+                      <p className="wrap-anywhere text-muted-foreground">
                         Current server observation: {scope.currentServer || "Unavailable"}; not a
                         per-query endpoint.
                       </p>
                       {scope.negativeTrustAnchors.length > 0 && (
-                        <p className="break-all text-muted-foreground">
+                        <p className="wrap-anywhere text-muted-foreground">
                           Configured negative trust anchors: {scope.negativeTrustAnchors.join(", ")}
                         </p>
                       )}
@@ -292,15 +292,15 @@ export function DNSPolicyEvidence({
                         key={`${index}-${hop.name}-${hop.type}`}
                         className="min-w-0 space-y-2 py-3"
                       >
-                        <p className="font-id break-all">
+                        <p className="font-id wrap-anywhere">
                           {index + 1}. {hop.name} · {hop.type}
                         </p>
-                        <p className="text-hint break-all text-muted-foreground">
+                        <p className="text-hint wrap-anywhere text-muted-foreground">
                           Native owner {hop.ownerIdentity} ·{" "}
                           {hop.policyMatch || "Policy unavailable"}
                         </p>
                         {hop.policy.map((scope) => (
-                          <p key={scope.index} className="break-all text-muted-foreground">
+                          <p key={scope.index} className="wrap-anywhere text-muted-foreground">
                             {scope.interface} · {scope.domains.join(", ") || "Default route"} · DNS{" "}
                             {scope.activeDNS && scope.servers.length ? "active" : "unavailable"} ·
                             configured DoT {scope.dnsOverTLS || "unknown"} · configured DNSSEC{" "}
@@ -308,9 +308,9 @@ export function DNSPolicyEvidence({
                           </p>
                         ))}
                         {hop.aliasTarget && (
-                          <p className="font-id break-all">CNAME target → {hop.aliasTarget}</p>
+                          <p className="font-id wrap-anywhere">CNAME target → {hop.aliasTarget}</p>
                         )}
-                        <p className="font-id break-all">
+                        <p className="font-id wrap-anywhere">
                           Accepted records: {hop.answers.join(" · ") || "None"}
                         </p>
                         <dl className="grid min-w-0 gap-2 sm:grid-cols-2">
@@ -340,7 +340,7 @@ export function DNSPolicyEvidence({
                             ? "Stable before/after native policy"
                             : "Policy changed or completion snapshot unavailable"}
                         </p>
-                        {hop.error && <p className="break-all text-warning">{hop.error}</p>}
+                        {hop.error && <p className="wrap-anywhere text-warning">{hop.error}</p>}
                       </li>
                     ))}
                   </ol>
@@ -381,7 +381,7 @@ export function DNSPolicyEvidence({
               {records.data.map((record) => (
                 <ChoiceRow
                   key={record.id}
-                  title={<span className="align-top font-id">{record.request.name}</span>}
+                  title={<span className="font-id">{record.request.name}</span>}
                   verb={`${record.request.name} · ${record.request.type} · ${record.status}`}
                   description={
                     <>

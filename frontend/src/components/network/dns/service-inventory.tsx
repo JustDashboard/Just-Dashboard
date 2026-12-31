@@ -97,7 +97,7 @@ function Values({ values, empty }: { values: string[]; empty: string }) {
   return values.length ? (
     <ul className="min-w-0 space-y-1 text-body">
       {values.map((value, index) => (
-        <li key={`${index}-${value}`} className="font-id break-all">
+        <li key={`${index}-${value}`} className="font-id wrap-anywhere">
           {value}
         </li>
       ))}
@@ -121,19 +121,19 @@ function Groups({ groups }: { groups: DNSNativeGroup[] }) {
                 ? "Enabled"
                 : "Disabled"}
           </p>
-          <p className="break-all">
+          <p className="wrap-anywhere">
             Client scopes: {group.clientScopes.join(", ") || "None declared"}
           </p>
-          <p className="break-all">
+          <p className="wrap-anywhere">
             Listener scopes: {group.listenerScopes.join(", ") || "None declared"}
           </p>
-          <p className="break-all">Domains: {group.domains.join(", ") || "None declared"}</p>
+          <p className="wrap-anywhere">Domains: {group.domains.join(", ") || "None declared"}</p>
           {group.translations && (
             <dl className="min-w-0">
               {Object.entries(group.translations).map(([from, to]) => (
                 <div key={from} className="grid min-w-0 gap-1 sm:grid-cols-2">
-                  <dt className="font-id break-all">{from}</dt>
-                  <dd className="font-id break-all">→ {to}</dd>
+                  <dt className="font-id wrap-anywhere">{from}</dt>
+                  <dd className="font-id wrap-anywhere">→ {to}</dd>
                 </div>
               ))}
             </dl>
@@ -223,7 +223,7 @@ export function DNSEngineReadings({
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.listeners.map((listener, index) => (
                 <li key={index} className="min-w-0 py-3 text-body">
-                  <p className="font-id break-all">
+                  <p className="font-id wrap-anywhere">
                     {listener.address.includes(":") && !listener.address.startsWith("[")
                       ? `[${listener.address}]`
                       : listener.address}
@@ -307,7 +307,7 @@ export function DNSEngineReadings({
                     {client.name || client.id} ·{" "}
                     {client.inherited ? "Inherited settings" : "Client-specific settings"}
                   </p>
-                  <p className="font-id break-all">
+                  <p className="font-id wrap-anywhere">
                     ID {client.id} · {client.addresses.join(", ") || "No declared addresses"}
                   </p>
                   <p>
@@ -338,7 +338,9 @@ export function DNSEngineReadings({
                   className="grid min-w-0 gap-1 py-3 text-body sm:grid-cols-[12rem_minmax(0,1fr)]"
                 >
                   <dt className="font-medium break-words">{name}</dt>
-                  <dd className="font-id break-all">{scopes.join(", ") || "No declared scopes"}</dd>
+                  <dd className="font-id wrap-anywhere">
+                    {scopes.join(", ") || "No declared scopes"}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -380,7 +382,7 @@ export function DNSEngineReadings({
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.zones.map((zone, index) => (
                 <li key={`${index}-${zone.name}`} className="min-w-0 py-3 text-body">
-                  <p className="font-id break-all">
+                  <p className="font-id wrap-anywhere">
                     {zone.name} · {zone.type} · {zone.disabled ? "Disabled" : "Enabled"}
                   </p>
                   <p className="text-muted-foreground">
@@ -397,7 +399,7 @@ export function DNSEngineReadings({
               {snapshot.localOverrides.map((override, index) => (
                 <li
                   key={`${index}-${override.name}`}
-                  className="min-w-0 py-3 font-id text-body break-all"
+                  className="min-w-0 py-3 font-id text-body wrap-anywhere"
                 >
                   {override.name} · {override.type} → {override.value}
                   {override.enabled === undefined
@@ -418,10 +420,10 @@ export function DNSEngineReadings({
             <ol className="min-w-0 divide-y divide-hairline">
               {snapshot.queries.map((query, index) => (
                 <li key={`${index}-${query.at}`} className="min-w-0 space-y-1 py-3 text-body">
-                  <p className="font-id break-all">
+                  <p className="font-id wrap-anywhere">
                     {query.name} · {query.type} · {query.status}
                   </p>
-                  <p className="break-all text-muted-foreground">
+                  <p className="wrap-anywhere text-muted-foreground">
                     {query.at} · client {query.client} · protocol {query.protocol || "Unspecified"}
                   </p>
                 </li>

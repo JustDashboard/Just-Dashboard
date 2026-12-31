@@ -341,6 +341,7 @@ export function FirewallPlanTray({
             </Button>
             <Button
               size="sm"
+              variant="outline"
               onClick={apply}
               disabled={busy || !current || Boolean(current.refusal)}
               pending={busy && Boolean(current)}

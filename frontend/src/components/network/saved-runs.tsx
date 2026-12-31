@@ -242,7 +242,7 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
           title="No saved runs"
           description="Run a tool and save it to keep its result, rerun it and compare."
           action={
-            <Button asChild size="sm">
+            <Button asChild size="sm" variant="outline">
               <Link href="/network/tools">
                 <Wrench className="size-3.5" />
                 Run a tool

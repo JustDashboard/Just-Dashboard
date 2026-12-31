@@ -277,7 +277,7 @@ export function ResolverSettings({
               certificate renewals and this dashboard included. A wrong one breaks all of them at
               once.
             </p>
-            <p className="font-id text-xs break-all text-muted-foreground">
+            <p className="font-id text-xs wrap-anywhere text-muted-foreground">
               {servers.length > 0
                 ? servers.join("  ")
                 : clear.includes("servers")
