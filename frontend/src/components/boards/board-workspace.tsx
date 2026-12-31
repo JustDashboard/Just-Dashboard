@@ -121,6 +121,19 @@ function signature(elements: Snapshot["elements"], appState: AppState) {
 }
 
 /**
+ * What a drawing opens on: the draft kept here, or the one the server holds.
+ * Neither keeps where it was scrolled to, so it opens on what is drawn. From
+ * the plane's origin a phone, which sees a third of a desk's width, opened on
+ * blank paper.
+ */
+function opening(draft: Snapshot | null | undefined, scene: BoardScene) {
+  const drawn = draft
+    ? JSON.parse(serializeAsJSON(draft.elements, draft.appState, draft.files, "local"))
+    : scene
+  return { ...drawn, scrollToContent: true } as ExcalidrawInitialDataState
+}
+
+/**
  * The scene as it is stored: Excalidraw's file format, with its deleted
  * elements kept and its images left to the file store. A deletion is an
  * element at a newer version; dropped from the save, as Excalidraw's own
@@ -827,18 +840,7 @@ function LoadedBoard({ board }: { board: Board }) {
           >
             <LiveCardProvider open={(href) => void go(href)}>
               <Excalidraw
-                initialData={
-                  (retained?.scene
-                    ? JSON.parse(
-                        serializeAsJSON(
-                          retained.scene.elements,
-                          retained.scene.appState,
-                          retained.scene.files,
-                          "local",
-                        ),
-                      )
-                    : board.scene) as ExcalidrawInitialDataState
-                }
+                initialData={opening(retained?.scene, board.scene)}
                 excalidrawAPI={(next) => {
                   apiRef.current = next
                   setApi(next)
