@@ -36,7 +36,7 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - Back keeps your conflict result in this tab. Reopen the same version of the conflict to continue editing or choose **Discard draft** to restore the original text. Reloading the tab or signing out clears the draft.
 - GitHub, GitLab and Gitea keep your review draft while you switch between the conversation and changed files. The merge dialog shows the source, target and commit.
 - **Push and open** compares the checked-out branch with its GitHub target. If either local revision or the push destination changes, check the branches again without losing your draft. For GitLab and Gitea, push the branch before using **Open request**.
-- On a phone, the bottom bar switches between changes, history, branches, GitHub and files. When space is short, scroll past the changed files to reach the commit message and author.
+- On a phone, the row of names under the title switches between changes, history, branches, GitHub and files. When space is short, scroll past the changed files to reach the commit message and author.
 
 ## GitHub
 

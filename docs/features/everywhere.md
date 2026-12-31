@@ -12,14 +12,19 @@ If your browser offers **Add to Home Screen** or **Install**, use it to open Jus
 in its own window. It starts at the Overview and asks you to sign in when needed. Your server
 must be reachable.
 
-Open navigation or **Search** from the top strip. On a phone, navigation, search, forms,
-the **View** list and actions with several sections fill the screen, even when you turn
-the phone sideways. The arrow takes you back one step. In search, **Cancel** returns
+A bar at the bottom of every page holds **Overview**, **Projects**, **Files** and **More**, with
+**Search** in a round button beside it. **More** opens every other page, your servers and the
+version. The bar steps aside while a terminal, an editor, a remote desktop, a form or the keyboard
+needs the whole screen, and those have a way back at the top. If your sidebar leaves out one of the
+tabs, the next page of your sidebar takes its place.
+
+Navigation, search, forms, the **View** list and actions with several sections fill the screen, even
+when you turn the phone sideways. The arrow takes you back one step. In search, **Cancel** returns
 you to the button you used. Where your browser supports it, the phone's Back button
 leaves search before navigation.
 
 Use **View** above a page to switch views. In workspaces such as Logs and Git, switch
-panes with the bottom bar. Save and Discard stay above the home indicator. Short questions
+panes with the row of names under the title. Save and Discard stay above the bar at the bottom. Short questions
 and choices for a single field stay small so you can see what you're changing.
 
 When a settings page asks about unsaved changes, **Keep editing** leaves the draft open.
@@ -37,7 +42,8 @@ work before refreshing or closing the tab. The browser may leave without a warni
 - **Ask the assistant about this page** in Ctrl/⌘K, on any page, begins a chat about the page you are on, with the way back to it
 - Every page remembers where you left it
 - Recognise apps and services by their logos and icons in lists and search results
-- In the dark theme, text fields sit on a darker background than the forms around them. Warning and error icons sit beside the message
+- Turn on **Reduce transparency** in the account menu to draw the sidebar, menus and dialogs in solid colours in this browser. **Pause animations** beside it stops all movement
+- Warning and error icons sit beside the message
 
 ---
 
