@@ -15,7 +15,7 @@ export type OperationReading = {
   showCount?: boolean
 }
 
-const TRACK = "absolute inset-x-5 top-0 h-0.5 rounded-full"
+const TRACK = "absolute inset-x-4 top-0 h-0.5 rounded-full"
 
 /**
  * A dialog's action in flight, drawn as part of `Modal`'s footer rather than
@@ -51,9 +51,9 @@ export function OperationProgress({
     // a 128px minimum, so a renderer whose glyphs ran wider wrapped the footer
     // and moved the dialog. The type has since grown a pixel and its letters
     // sit wider, and Cancel beside a pending "Move to Trash" left 106px where
-    // 112 was asked: 80px leaves them room to spare again, and the words
+    // 112 was asked: 64px leaves them room to spare again, and the words
     // truncate as they always have.
-    <div data-slot="operation-progress" className="mr-auto min-w-20 flex-1">
+    <div data-slot="operation-progress" className="mr-auto min-w-16 flex-1">
       <p role="status" className="text-body leading-tight">
         <TextShimmer className="block truncate">{label}</TextShimmer>
       </p>

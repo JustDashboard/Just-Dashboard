@@ -5,7 +5,6 @@ import { ChevronRight, Terminal } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { clock, minuteAt, relativeTime, timestamp, weekdayAt } from "@/lib/format"
 import { eventKey, spanWords, type FeedEntry } from "@/lib/docker-events"
-import { hueFor, LANES } from "@/lib/hue"
 import type { DockerEvent } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { InitialsMark } from "@/components/user-avatar"
@@ -227,9 +226,7 @@ function Subject({
     >
       {event.stack ? (
         <>
-          <span className="truncate" style={{ color: hueFor(event.stack, LANES) }}>
-            {event.stack}
-          </span>
+          <span className="truncate">{event.stack}</span>
           {event.service && (
             <span className="truncate font-id text-muted-foreground">/{event.service}</span>
           )}

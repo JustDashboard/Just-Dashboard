@@ -218,11 +218,7 @@ export function TestPullDialog({
 
   const host = info?.tailnet.hostname
   const port = built?.address?.kind === "tailnet" ? built.address.port : undefined
-  const where = host
-    ? port
-      ? `${info?.tailnet.httpsEnabled ? "https" : "http"}://${host}:${port}`
-      : host
-    : undefined
+  const where = host && port ? `${host}:${port}` : host
 
   const ready =
     Boolean(live.headSha) && Boolean(info) && !blocker && !held && (!fork || reviewed) && !busy
@@ -306,7 +302,11 @@ export function TestPullDialog({
           <FormFact label="into" mono>
             {live.base}
           </FormFact>
-          {where && <FormFact label="reachable only">on your tailnet at {where}</FormFact>}
+          {where && (
+            <FormFact label="reachable only on your tailnet at" mono>
+              {where}
+            </FormFact>
+          )}
         </FormFacts>
 
         {error && (

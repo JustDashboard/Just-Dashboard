@@ -1049,6 +1049,9 @@ test("every page declares one register, and only a flow page has a foreground", 
     await page.waitForLoadState("networkidle")
     await expect(page.locator("[data-slot=page]").first()).toBeVisible({ timeout: 15_000 })
     expectOneRegister(path, await registers(page))
+    expect(await misranked(page), `a heading as large as the one it is under on ${path}`).toEqual(
+      [],
+    )
   }
 })
 
@@ -1068,6 +1071,9 @@ test("the deployment pages are reading pages with no foreground", async ({ page 
     const seen = await registers(page)
     expectOneRegister(path, seen)
     expect(seen.registers, `${path} is not a reading page`).not.toContain("flow")
+    expect(await misranked(page), `a heading as large as the one it is under on ${path}`).toEqual(
+      [],
+    )
   }
 })
 
@@ -1099,6 +1105,37 @@ const headings = (page: Page) =>
       .filter((node) => !node.closest("[hidden], [aria-hidden=true], [role=dialog]"))
       .map((node) => ({ level: Number(node.tagName[1]), text: node.textContent?.trim() ?? "" })),
   )
+
+/**
+ * The drawn headings that are as large as the heading they stand under. The
+ * eye reads a page's order from size first, so a block inside a section is a
+ * step under the section's own title (`foundations/type.md`). Only a heading
+ * already at the size of the text under it may match the one above, which is
+ * how the last ranks of a rendered document are told apart by weight and ink.
+ */
+const misranked = (page: Page) =>
+  page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement)
+    const body = parseFloat(root.getPropertyValue("--text-body")) * parseFloat(root.fontSize)
+    const above: { level: number; size: number; text: string }[] = []
+    const bad: string[] = []
+    for (const node of document.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
+      if (node.closest("[hidden], [aria-hidden=true], [role=dialog]")) continue
+      const box = node.getBoundingClientRect()
+      // A page's name can be the identity line's, with its h1 kept for a screen reader.
+      if (box.width < 2 || box.height < 2) continue
+      const text = node.textContent?.trim() ?? ""
+      const level = Number(node.tagName[1])
+      const size = parseFloat(getComputedStyle(node).fontSize)
+      while (above.length && above[above.length - 1].level >= level) above.pop()
+      const parent = above[above.length - 1]
+      if (parent && (size > parent.size || (size === parent.size && size > body))) {
+        bad.push(`"${text}" ${size}px under "${parent.text}" ${parent.size}px`)
+      }
+      above.push({ level, size, text })
+    }
+    return bad
+  })
 
 for (const [path, name] of [
   ["/files", "Files"],

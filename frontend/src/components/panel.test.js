@@ -21,12 +21,13 @@ import { ReadingLines } from "./reading-line"
 const classOf = (html, tag) => html.match(new RegExp(`<${tag} class="([^"]*)"`))?.[1]
 
 describe("PanelHeader", () => {
-  test("level 3 renders an h3 with the h2's classes", () => {
+  test("level 3 renders an h3 a step smaller than the h2", () => {
     const two = renderToStaticMarkup(h(PanelHeader, { title: "Ports" }))
     const three = renderToStaticMarkup(h(PanelHeader, { title: "Ports", level: 3 }))
     expect(three).toContain("<h3")
     expect(three).not.toContain("<h2")
-    expect(classOf(three, "h3")).toBe(classOf(two, "h2"))
+    expect(classOf(two, "h2")).toContain("text-title")
+    expect(classOf(three, "h3")).toBe(classOf(two, "h2").replace("text-title", "text-sm"))
   })
 
   test("the title is the surface title at 600", () => {
@@ -90,6 +91,14 @@ describe("Section and FormSection draw the one head", () => {
     expect(html).toContain('data-slot="panel-count"')
   })
 
+  test("a panel's head inside a Section is one rank down without being told", () => {
+    const inside = renderToStaticMarkup(
+      h(Section, { title: "Resources" }, h(PanelHeader, { title: "Memory" })),
+    )
+    expect(classOf(inside, "h2")).toContain("text-title")
+    expect(classOf(inside, "h3")).toContain("text-sm")
+  })
+
   test("FormSection is an h3 in a dialog and an h2 as a page's section", () => {
     const part = renderToStaticMarkup(h(FormSection, { title: "Ports" }, "fields"))
     const page = renderToStaticMarkup(h(FormSection, { title: "Build", aside: true }, "fields"))
@@ -98,7 +107,8 @@ describe("Section and FormSection draw the one head", () => {
     expect(page).not.toContain("border-b")
     expect(part).toContain("<h3")
     expect(page).toContain("<h2")
-    expect(classOf(part, "h3")).toBe(classOf(page, "h2"))
+    // The dialog's own title is the size a page's section is, so its parts are a step under it.
+    expect(classOf(part, "h3")).toBe(classOf(page, "h2").replace("text-title", "text-sm"))
   })
 })
 

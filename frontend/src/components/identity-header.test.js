@@ -64,7 +64,7 @@ describe("IdentityHeader", () => {
     expect(empty).not.toContain("max-sm:min-h-(--control-compact)")
     expect(empty).not.toContain("max-sm:mt-1")
     // Reserve the same space as the loaded icon even when the root text doubles.
-    expect(empty).toContain("max-sm:min-h-[32px]")
+    expect(empty).toContain("max-sm:min-h-[34px]")
     expect(none).not.toContain("max-sm:mt-1")
     const footed = draw({ title: "api", facts: "x", state: "ok", menu: false, foot: true })
     // The foot's own row is a wide screen's beside a rail, never a phone's.

@@ -442,7 +442,7 @@ export function AgentChat({
               }
               onAsk={ask}
               onStop={() => stopAgent(session)}
-              className="pb-2 @max-sm/composer:px-0"
+              className="pb-2 @max-sm/composer:px-2"
             />
             <p
               data-slot="agent-sends"

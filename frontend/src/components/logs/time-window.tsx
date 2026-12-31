@@ -139,7 +139,7 @@ export function TimeWindow({
             onClick={() => pick(onLive)}
             className={cn(
               "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left focus-ring-inset transition-colors",
-              live ? rowChosen : "hover:bg-menu-hover",
+              live ? rowChosen : "hover:glass-hover",
             )}
           >
             <span className="min-w-0 flex-1 text-body font-medium">Latest lines</span>

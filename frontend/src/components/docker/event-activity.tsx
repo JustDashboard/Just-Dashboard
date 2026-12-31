@@ -13,7 +13,6 @@ import {
   type ContainerActivity,
   type EventOutcome,
 } from "@/lib/docker-events"
-import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerEvent } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { BLED_LINES } from "@/components/docker/owned-row"
@@ -479,9 +478,8 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
         <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground @max-3xs/activity:flex-col @max-3xs/activity:items-start @max-3xs/activity:gap-0 @max-3xs/activity:*:max-w-full @max-3xs/activity:*:wrap-anywhere @max-3xs/activity:*:whitespace-normal">
           {row.stack && (
             <span
-              className="truncate"
+              className="truncate text-foreground"
               title={[row.stack, row.service].filter(Boolean).join("/")}
-              style={{ color: hueFor(row.stack, LANES) }}
             >
               {row.stack}
               {row.service && <span className="text-muted-foreground">/{row.service}</span>}

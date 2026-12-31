@@ -31,10 +31,11 @@ It is never cut.
 | Rule | Held by |
 | --- | --- |
 | Only the steps above. No `text-[…px]`. | lint `type-scale` |
+| No `text-lg`, `text-xl` or larger, and no `tracking-tight`: the theme has them off, so they set nothing. | lint `type-step` |
 | Nothing under 11px. The tab bar's words are the one place that uses 11. | convention |
 | No weight under 400. 700 is the page name's alone. | convention |
 | No label in capitals and no spacing between letters typed by hand. | lint `caps-hand` |
-| A field is 16px under a finger. iOS zooms into a smaller one. | spec `touch-targets.spec.ts` |
+| A field is 16px under a finger (`max-sm:text-base pointer-coarse:text-base`, the only use of `text-base`). iOS zooms into a smaller one. | spec `touch-targets.spec.ts`, lint `type-step` |
 | No opacity on text. | lint `ink-opacity` |
 | Every button is in the interface face. | spec `design-system.spec.ts` (*every button … is set in the sans*) |
 

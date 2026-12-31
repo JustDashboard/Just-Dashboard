@@ -95,7 +95,6 @@ const DRAFT_HEADER =
   "pointer-coarse:[&_[data-slot=workbench-name]]:grid pointer-coarse:[&_[data-slot=workbench-name]]:grid-cols-main-end pointer-coarse:[&_[data-slot=workbench-name]]:gap-x-2 pointer-coarse:[&_[data-slot=workbench-name]>:first-child]:contents pointer-coarse:[&_[data-slot=workbench-state]]:row-span-2"
 
 const SYNC_BUTTON = cn(JOINED_PART, "px-2.5 @max-3xs:grow")
-const PUSH_FACE = cn(SYNC_BUTTON, "[--count-ink:currentColor]")
 
 // What opens with a command of its own: merge it, resolve it, save it.
 const OWN_COMMAND: ReadonlySet<GitPreview["kind"]> = new Set(["pull", "conflict", "file"])
@@ -786,7 +785,7 @@ export function RepoWorkspace({
                             <Button
                               size="sm"
                               variant={next === "push" ? "default" : "ghost"}
-                              className={next === "push" ? PUSH_FACE : SYNC_BUTTON}
+                              className={SYNC_BUTTON}
                               disabled={!!busy}
                               pending={busy === "Pushed"}
                               onClick={() =>

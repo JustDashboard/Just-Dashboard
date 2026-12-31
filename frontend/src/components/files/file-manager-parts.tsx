@@ -254,16 +254,18 @@ export function NewMenu({
 export function UploadMenu({
   onFiles,
   onFolder,
+  variant = "default",
   className,
 }: {
   onFiles: () => void
   onFolder: () => void
+  variant?: "default" | "outline"
   className?: string
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" aria-label="Upload" className={className}>
+        <Button size="sm" variant={variant} aria-label="Upload" className={className}>
           <CloudUpload className="size-4" />
           <span className="hidden sm:inline">Upload</span>
           <ChevronDown className="size-3 opacity-70" />
