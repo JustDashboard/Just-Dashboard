@@ -214,7 +214,7 @@ export function WatchedDomains({
       // How many are watched, and how often, is the section's state: a
       // reading at the head's end, not a line under its title.
       actions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="numeric text-hint text-muted-foreground">
             {interval === undefined
               ? `${rows?.length ?? 0} watched`
@@ -222,10 +222,11 @@ export function WatchedDomains({
           </span>
           {admin && (
             // The two go to a line of their own together.
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
+                className="h-auto min-h-(--control-h) max-w-full py-1 text-left whitespace-normal"
                 onClick={() => void watchSites()}
                 pending={watchingSites}
                 disabled={watchingSites || !rows}

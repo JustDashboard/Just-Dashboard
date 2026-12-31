@@ -252,7 +252,7 @@ export function Histogram({
             </span>
           ) : active ? (
             <>
-              <span className="text-foreground">{timestamp(active.start)}</span>
+              <span className="text-foreground">{edge(active.start)}</span>
               <span>{plural(active.total, "line")}</span>
               {legend
                 .filter((s) => countIn(active, s.key) > 0)

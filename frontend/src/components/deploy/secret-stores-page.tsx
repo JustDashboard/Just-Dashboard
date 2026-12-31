@@ -21,7 +21,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { TextLink } from "@/components/inline-link"
 import { Panel, PanelBody } from "@/components/panel"
 import { Stale } from "@/components/stale"
-import { EmptyNote, ErrorState, Notice } from "@/components/state"
+import { EmptyNote, ErrorState } from "@/components/state"
 import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -285,7 +285,7 @@ export function SecretStoresPage() {
     <Page>
       <PageContext title="Secret stores" />
       <Panel aria-busy={stores.loading}>
-        <header data-slot="panel-header" className="space-y-4">
+        <header data-slot="panel-header" className="space-y-1">
           <IdentityHeader
             slot="stores-identity"
             label="About secret stores"
@@ -317,27 +317,30 @@ export function SecretStoresPage() {
               )
             }
           />
-          {heldBack.length > 0 && (
-            <Notice
-              data-testid="stores-held-back"
-              tone="warning"
-              title={
-                <>
-                  Next run cannot read a key:{" "}
-                  {heldBack.map((reader, index) => (
-                    <Fragment key={reader.projectId}>
-                      {index > 0 && ", "}
-                      <TextLink href={`/deploy/${reader.projectId}/settings/variables`}>
-                        {reader.projectName}
-                      </TextLink>
-                    </Fragment>
-                  ))}
-                </>
-              }
-            />
-          )}
+          {/* The line keeps its place while the stores load and while none
+              refuses, so the list under it never moves. It is not one of the
+              facts: their one line leaves off its last ones, and a project
+              whose next run fails must stay named. */}
+          <div className="min-h-lh text-hint">
+            {heldBack.length > 0 && (
+              <p data-testid="stores-held-back" className="wrap-anywhere text-warning">
+                Next run cannot read a key:{" "}
+                {heldBack.map((reader, index) => (
+                  <Fragment key={reader.projectId}>
+                    {index > 0 && ", "}
+                    <TextLink
+                      href={`/deploy/${reader.projectId}/settings/variables`}
+                      className="font-medium"
+                    >
+                      {reader.projectName}
+                    </TextLink>
+                  </Fragment>
+                ))}
+              </p>
+            )}
+          </div>
         </header>
-        <PanelBody ref={column} className="group-data-[plain]/panel:pt-5">
+        <PanelBody ref={column} className="group-data-[plain]/panel:pt-4">
           {list && (
             <Stale
               form="strip"

@@ -866,12 +866,7 @@ function VerbRow({ verb, pending }: { verb: Verb; pending?: string }) {
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium">{verb.label}</p>
-        <p
-          className="text-hint text-pretty text-muted-foreground sm:truncate"
-          title={VERB_WORDS[verb.key]}
-        >
-          {VERB_WORDS[verb.key]}
-        </p>
+        <p className="text-hint text-pretty text-muted-foreground">{VERB_WORDS[verb.key]}</p>
       </div>
       <Button
         size="xs"
@@ -1141,7 +1136,9 @@ function UnitLimits({
       )}
       <form
         aria-label="Resource limits"
-        className="grid min-w-0 gap-4 sm:grid-cols-3"
+        // The switch's hidden field is placed against the nearest positioned
+        // box: outside the pane it gave the page a second scroll.
+        className="relative grid min-w-0 gap-4 sm:grid-cols-3"
         onSubmit={(event) => {
           event.preventDefault()
           if (changed && !invalid) void save()

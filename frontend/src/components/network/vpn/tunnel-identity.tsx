@@ -15,6 +15,7 @@ import {
 import { del, post } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type { WGInterface } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -121,10 +122,16 @@ export type TunnelControl = ReturnType<typeof useTunnelControl>
 /**
  * An identity line that opens a section of the VPN page rather than a page:
  * its name is a section head's size, because the page's own name is above it.
- * A long name on a phone keeps the smaller size the line gives it.
+ * The size is given as the line's own step rather than laid over it, because
+ * the line measures the name at that step to decide what a phone's row holds:
+ * measured at the page's size, a name that had room gave its row's state to
+ * the facts, and the facts then had none.
  */
-export const SECTION_IDENTITY =
-  "[&_.text-page]:text-title [&_.text-page]:font-semibold max-sm:[&_.text-page[data-long]]:text-name"
+export const SECTION_IDENTITY = cn(
+  "[--text-page--line-height:var(--text-title--line-height)] [--text-page:var(--text-title)]",
+  "[--text-name--line-height:var(--text-title--line-height)] [--text-name:var(--text-title)]",
+  "[&_.text-page]:font-semibold",
+)
 
 /**
  * The line a tunnel opens on, laid out as a project's header: WireGuard's

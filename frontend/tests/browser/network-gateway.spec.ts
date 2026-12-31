@@ -956,7 +956,8 @@ test.describe("protection lifecycle", () => {
       page.locator("#exceptions").getByText("120 let through").filter({ visible: true }),
     ).toBeVisible()
     await expect(page.getByText(/Partner monitoring · FireHOL level 1 · made by/)).toBeVisible()
-    await expect(page.getByText(/^Ends .* from now$/)).toBeVisible()
+    // A phone says it at the head of the row's second line, a desk in a column.
+    await expect(page.getByText(/^Ends .* from now$/).filter({ visible: true })).toBeVisible()
     await page.getByRole("button", { name: "New exception" }).click()
     const dialog = page.getByRole("dialog")
     await dialog.getByLabel("Address or network").fill("203.0.113.40")

@@ -170,9 +170,17 @@ function SigningRequestList({
               )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {request.error ? (
-                  <Status verdict="critical" label="cannot be completed" />
+                  <Status
+                    verdict="critical"
+                    label="cannot be completed"
+                    className="whitespace-normal"
+                  />
                 ) : (
-                  <Status verdict="notice" label="waiting for the certificate" />
+                  <Status
+                    verdict="notice"
+                    label="waiting for the certificate"
+                    className="whitespace-normal"
+                  />
                 )}
                 <VerbBar verbs={verbs.filter((verb) => verb.inline)} />
               </div>

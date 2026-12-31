@@ -85,7 +85,7 @@ export function RouteResolver() {
 
   return (
     <Panel data-testid="route-resolver">
-      <PanelHeader title="Which site answers a URL" />
+      <PanelHeader plain title="Which site answers a URL" />
       <PanelBody className="space-y-4">
         <form onSubmit={resolve} className="flex flex-col gap-2 sm:flex-row">
           <Input

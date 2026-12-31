@@ -287,7 +287,7 @@ export function CertbotLineages({
     <>
       {admin && running && <CertbotBusy onOpen={onOpenJob} />}
       <Panel framed className="animate-rise">
-        <RowList aria-label="certbot lineages">
+        <RowList aria-label="certbot lineages" className="@container/lineages">
           {state.certs.map((cert) => {
             const activity = lineageActivity(job, cert) ?? (busy === cert.name ? "Renewing…" : "")
             return (
@@ -299,7 +299,10 @@ export function CertbotLineages({
                     fallback={ShieldOff}
                   />
                   <div className="min-w-0 flex-1 basis-40">
-                    <p className="truncate text-body font-medium" title={cert.name}>
+                    <p
+                      className="truncate text-body font-medium @max-3xs/lineages:wrap-anywhere @max-3xs/lineages:whitespace-normal"
+                      title={cert.name}
+                    >
                       {cert.name}
                     </p>
                     <p
@@ -538,7 +541,7 @@ export function DnsProvidersPanel({
   return (
     <Section title="DNS challenge providers">
       <Panel framed>
-        <RowList>
+        <RowList className="@container/providers">
           {ranked.map((p) => {
             const users = certs.filter((c) => c.dnsProvider === p.name).map((c) => c.name)
             const route = installs?.[p.plugin]
@@ -627,11 +630,13 @@ export function DnsProvidersPanel({
                 data-in-use={inUse ? "" : undefined}
                 // One line, one height, whatever the provider's state: its
                 // mark and name, where it stands when it is in use, its verbs.
-                className="h-12"
+                // Only words too large for a phone's line make it taller.
+                className="h-12 @max-3xs/providers:h-auto @max-3xs/providers:min-h-12 @max-3xs/providers:py-2"
               >
                 <div
                   className={cn(
                     "group flex h-full min-w-0 items-center gap-3 transition-colors hover:bg-row-hover",
+                    "@max-3xs/providers:grid @max-3xs/providers:grid-cols-start-main @max-3xs/providers:gap-y-1 @max-3xs/providers:*:nth-3:col-span-full @max-3xs/providers:*:nth-3:justify-self-end",
                     ROW_BLEED,
                   )}
                 >
@@ -657,7 +662,7 @@ export function DnsProvidersPanel({
                     >
                       <span
                         data-slot="dns-provider-name"
-                        className="truncate text-body font-medium"
+                        className="truncate text-body font-medium @max-3xs/providers:wrap-anywhere @max-3xs/providers:whitespace-normal"
                       >
                         {p.name}
                       </span>
@@ -677,13 +682,25 @@ export function DnsProvidersPanel({
                     )}
                     {inUse &&
                       (!p.installed ? (
-                        <Status verdict="warning" label="plugin missing" className="shrink-0" />
+                        <Status
+                          verdict="warning"
+                          label="plugin missing"
+                          className="shrink-0 @max-3xs/providers:whitespace-normal"
+                        />
                       ) : p.hasCredentials ? (
-                        <Status tone="running" label="credentials saved" className="shrink-0" />
+                        <Status
+                          tone="running"
+                          label="credentials saved"
+                          className="shrink-0 @max-3xs/providers:whitespace-normal"
+                        />
                       ) : (
                         // Route 53 without a saved profile reads the machine's role.
                         p.key !== "route53" && (
-                          <Status verdict="warning" label="no credentials" className="shrink-0" />
+                          <Status
+                            verdict="warning"
+                            label="no credentials"
+                            className="shrink-0 @max-3xs/providers:whitespace-normal"
+                          />
                         )
                       ))}
                   </div>
@@ -784,7 +801,15 @@ export function AcmeAccountsPanel({
                     <Status
                       tone={a.email ? "running" : "stopped"}
                       label={
-                        a.email ?? (a.contacted ? "no contact" : a.error ? "contact unknown" : "…")
+                        a.email ? (
+                          <span className="font-id">{a.email}</span>
+                        ) : a.contacted ? (
+                          "no contact"
+                        ) : a.error ? (
+                          "contact unknown"
+                        ) : (
+                          "…"
+                        )
                       }
                     />
                     {a.created && (

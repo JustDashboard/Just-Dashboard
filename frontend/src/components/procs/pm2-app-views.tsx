@@ -471,7 +471,7 @@ function VerbRow({ verb, cluster, pending }: { verb: Verb; cluster: boolean; pen
       </Tile>
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium">{verb.label}</p>
-        <p className="text-hint text-pretty text-muted-foreground sm:truncate" title={words}>
+        <p className="text-hint text-pretty text-muted-foreground" title={words}>
           {words}
         </p>
       </div>

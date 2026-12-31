@@ -125,7 +125,7 @@ export function CongestionPanel({
                 No switch has been made here yet, so there is no “before” to compare with.
               </EmptyNote>
             )}
-            <p className="text-hint text-muted-foreground">{view.data.note}</p>
+            <p className="text-hint text-pretty text-muted-foreground">{view.data.note}</p>
           </>
         )}
       </div>
@@ -227,9 +227,12 @@ function Groups({
                       {plural(g.sockets, "socket")}
                     </span>
                   </span>
-                  <span className="numeric text-hint text-balance">
-                    round trips {latencyWords("p50", millis(g.medianRttMs))},{" "}
-                    {latencyWords("p90", millis(g.p90RttMs))}
+                  {/* Each figure keeps its words: the line breaks between the two, not in one. */}
+                  <span className="numeric text-hint">
+                    <span className="inline-block">
+                      round trips {latencyWords("p50", millis(g.medianRttMs))},
+                    </span>{" "}
+                    <span className="inline-block">{latencyWords("p90", millis(g.p90RttMs))}</span>
                   </span>
                   <span className="numeric text-hint text-muted-foreground">
                     {shareLabel(g.retransmitShare)} resent

@@ -866,8 +866,7 @@ function ParameterValue({ parameter }: { parameter: Parameter }) {
     return (
       <Status
         tone={isOn(parameter.value) ? "running" : "stopped"}
-        label={parameter.value}
-        className="font-id"
+        label={<span className="font-id">{parameter.value}</span>}
       />
     )
   }

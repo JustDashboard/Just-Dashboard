@@ -839,7 +839,7 @@ function WhatItUsed({
   return (
     <Section title="Since it started">
       <div className="@container/run">
-        <dl className="grid grid-cols-1 gap-x-6 @md/run:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-6 @sm/run:grid-cols-2">
           <Counter label="Started">
             {unit.activeSince ? (
               <span title={timestamp(new Date(unit.activeSince * 1000).toISOString())}>

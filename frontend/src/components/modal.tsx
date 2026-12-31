@@ -227,8 +227,12 @@ export function Modal({
                 <DialogDescription className="sr-only">{description}</DialogDescription>
               )}
             </div>
+            {/* Taller than the title they stand beside, so they reach into the
+                header's padding: the close button is centred on the title. */}
             {actions && (
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>
+              <div className="-my-1.5 flex shrink-0 flex-wrap items-center gap-1.5 pointer-coarse:-my-2.5">
+                {actions}
+              </div>
             )}
           </div>
         </DialogHeader>

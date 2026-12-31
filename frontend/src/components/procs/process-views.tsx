@@ -847,8 +847,8 @@ export function ProcessNetwork({
                     <TableCell className="numeric py-2 pl-5 font-id font-medium">
                       :{port.port}
                     </TableCell>
-                    <TableCell className="py-2 font-id text-xs text-muted-foreground uppercase">
-                      {port.proto}
+                    <TableCell className="py-2 font-id text-xs text-muted-foreground">
+                      {port.proto.toUpperCase()}
                     </TableCell>
                     <TableCell className="py-2 @max-3xl/inspection:ml-auto">
                       <span
@@ -908,8 +908,8 @@ export function ProcessNetwork({
               <TableBody>
                 {connections.slice(0, phone.limit).map((conn, index) => (
                   <TableRow key={`${conn.local}-${conn.remote}-${index}`}>
-                    <TableCell className="py-2 pl-5 font-id text-xs text-muted-foreground uppercase @max-3xl/inspection:order-first">
-                      {conn.proto}
+                    <TableCell className="py-2 pl-5 font-id text-xs text-muted-foreground @max-3xl/inspection:order-first">
+                      {conn.proto.toUpperCase()}
                     </TableCell>
                     <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
                       <InspectionLabel>Local</InspectionLabel>

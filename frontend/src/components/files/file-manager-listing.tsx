@@ -429,7 +429,9 @@ export function FileManagerListing(props: ListingProps) {
         />
 
         <PaneFooter className="relative justify-between gap-3 px-[var(--tool-inset,0.75rem)] text-hint text-muted-foreground pointer-coarse:flex-nowrap">
-          <span aria-live="polite" aria-atomic="true" className="numeric min-w-0 truncate">
+          {/* Takes the free room, so what follows it stays put while the count is
+              read, empty, or gives way to a selection. */}
+          <span aria-live="polite" aria-atomic="true" className="numeric mr-auto min-w-0 truncate">
             {selection && <span className="hidden pointer-coarse:inline">{selection}</span>}
             {listing.data && (
               <span className={selection ? "pointer-coarse:hidden" : undefined}>

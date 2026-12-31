@@ -109,6 +109,17 @@ const SECOND_LINE = "@4xl/jails:hidden"
 /** On a phone the policy goes under the name: as a column it cut the jail's name to a letter. */
 const POLICY_COLUMN = "hidden @lg/jails:table-cell"
 const POLICY_LINE = "@lg/jails:hidden"
+/**
+ * At large text a phone has no room for the count and the menu beside the name:
+ * the jail takes the row's width, and they stand under it, the count with its
+ * column's word.
+ */
+const LARGE_TABLE =
+  "@max-3xs/jails:block @max-3xs/jails:[&_tbody]:block @max-3xs/jails:[&_thead]:sr-only"
+const LARGE_ROW =
+  "@max-3xs/jails:grid @max-3xs/jails:grid-cols-main-end @max-3xs/jails:items-center @max-3xs/jails:px-5 @max-3xs/jails:py-2.5 @max-3xs/jails:[&>td]:p-0"
+const LARGE_JAIL =
+  "@max-3xs/jails:col-span-full @max-3xs/jails:max-w-full @max-3xs/jails:[&_.truncate]:wrap-anywhere @max-3xs/jails:[&_.truncate]:whitespace-normal"
 
 /**
  * The jails, as a table read down its columns (D7): the jail, what it reads
@@ -143,7 +154,7 @@ export function JailsTable({
       ) : (
         <div className="@container/jails min-w-0">
           <Panel framed>
-            <Table aria-label="Jails">
+            <Table aria-label="Jails" className={LARGE_TABLE}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-5">Jail</TableHead>
@@ -229,9 +240,14 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
     </span>
   )
   return (
-    <TableRow data-slot="jail-row" data-jail={jail.name}>
-      <TableCell className="w-full max-w-0 py-2.5 pl-5 @lg/jails:w-[40%] @4xl/jails:w-[22%]">
-        <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden">
+    <TableRow data-slot="jail-row" data-jail={jail.name} className={LARGE_ROW}>
+      <TableCell
+        className={cn(
+          "w-full max-w-0 py-2.5 pl-5 @lg/jails:w-[40%] @4xl/jails:w-[22%]",
+          LARGE_JAIL,
+        )}
+      >
+        <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden @max-3xs/jails:h-auto">
           <JailMark
             name={jail.name}
             className="size-5 rounded-check [&_img]:size-3.5 [&>svg]:size-3"
@@ -261,7 +277,7 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
       </TableCell>
       <TableCell
         className={cn(
-          "numeric py-2.5 text-right",
+          "numeric py-2.5 text-right @max-3xs/jails:text-left @max-3xs/jails:after:content-['_banned']",
           !verbs && "@max-lg/jails:pr-5",
           jail.currentlyBanned > 0 ? "text-warning" : "text-muted-foreground",
         )}
