@@ -335,6 +335,37 @@ export function choiceStep(
 }
 
 /**
+ * A choice among a form's fields: its name stands over the cards as any
+ * field's label does.
+ *
+ * A group rather than a fieldset. Inside one, Chromium gives the cards no
+ * height when something beside them leaves, and floating the legend cured
+ * only some of the cases.
+ */
+export function ChoiceField({
+  label,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & { label: React.ReactNode }) {
+  const name = useId()
+  return (
+    <div
+      role="group"
+      aria-labelledby={name}
+      data-slot="choice-field"
+      className={cn("min-w-0 space-y-1.5", className)}
+      {...props}
+    >
+      <p id={name} className="text-body font-medium">
+        {label}
+      </p>
+      {children}
+    </div>
+  )
+}
+
+/**
  * A run of choices. Layout lives beside the card it lays out.
  *
  * `mode="single"` is for a set where picking one unpicks the rest — a kind, a

@@ -1,8 +1,7 @@
 "use client"
 
-import { useId } from "react"
 import type { Role } from "@/lib/types"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceField, ChoiceGrid } from "@/components/choice-card"
 import { ROLE_SUMMARY } from "@/components/account/capabilities"
 import { ROLE_MARK, ROLE_NAME } from "@/components/account/role"
 
@@ -27,13 +26,8 @@ export function RoleChoice({
   /** The roles this person may hand out; a key never outranks its owner. */
   roles?: Role[]
 }) {
-  const name = useId()
   return (
-    // No fieldset, as for the kind of an API key.
-    <div role="group" aria-labelledby={name} className="min-w-0 space-y-1.5">
-      <p id={name} className="text-body font-medium">
-        {label}
-      </p>
+    <ChoiceField label={label}>
       <ChoiceGrid mode="single" join="always" label={label}>
         {roles.map((role) => (
           <ChoiceCard
@@ -47,6 +41,6 @@ export function RoleChoice({
           />
         ))}
       </ChoiceGrid>
-    </div>
+    </ChoiceField>
   )
 }

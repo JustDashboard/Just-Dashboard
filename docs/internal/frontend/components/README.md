@@ -76,7 +76,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ChoiceListSkeleton` | [Card row](card-row.md) | `components/choice-row.tsx` | Card rows that have not arrived, at the card's own box. | keep |
 | `useChoicePress` | [Card row](card-row.md) | `components/choice-row.tsx` | A card skips inner controls and text selection and opens a new tab on a modified click. Rows use the same rule from `lib/choice-press.ts`. | keep |
 | `CHOICE_ROW_BOX` | [Card row](card-row.md) | `components/choice-row.tsx` | A `ChoiceRow`'s box, shared with its skeleton so both are 58px. | keep |
-| `ChoiceGrid`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
+| `ChoiceGrid`, `ChoiceField`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
 | `ChoiceMark` | [Choice card](choice-card.md) | `components/choice-card.tsx` | The tick of the choice that was made. | new (0.10.4, the groups) |
 | `ProductCard` | [Choice card](choice-card.md) | `components/choice-card.tsx` | One product as a picker of products draws it: its logo, name and a line. | keep |
 | `PurposeCard`, `ExperimentalMark` | [Choice card](choice-card.md) | `components/onboarding/purpose-card.tsx` | One purpose the server is for, as a card pressed to take or leave it, and what an experimental one says on it. | keep |
