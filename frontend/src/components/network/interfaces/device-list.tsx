@@ -23,7 +23,7 @@ export { GROUPS } from "./device-facts"
  * its line: its height then does not depend on which fonts stand in it.
  */
 export const SECOND_LINE =
-  "inline-flex h-4 max-w-full min-w-0 items-center gap-2 align-top @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
+  "inline-flex h-lh max-w-full min-w-0 items-center gap-2 align-top @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
 
 /**
  * Every device, grouped by what it is for. Each row opens the device's page
@@ -86,7 +86,9 @@ function DeviceRow({ link }: { link: NetworkLink }) {
       // The role is said by the Tag and the section, not by a tick under the mark.
       leading={<LinkMark link={link} />}
       title={
-        <span className="inline-flex min-w-0 items-center gap-2 @max-3xs/choice:max-w-full @max-3xs/choice:flex-wrap">
+        // One line high: a tag that does not fit beside the name goes whole
+        // rather than being cut through its word.
+        <span className="flex max-h-lh min-w-0 flex-wrap items-center gap-x-2 overflow-hidden @max-3xs/choice:max-h-none">
           <span className="truncate font-id @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
             {link.name}
           </span>

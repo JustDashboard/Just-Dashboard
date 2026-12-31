@@ -5,7 +5,8 @@ import { errorMessage, get, post } from "@/lib/api"
 import { timestamp } from "@/lib/format"
 import type { ControlsVerification, ServicePolicy } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -64,24 +65,23 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
   }
 
   return (
-    <Panel aria-label="Controls">
-      <PanelHeader
-        title="Controls"
-        actions={
-          policy.data.engine && (
-            <span className="inline-flex items-center gap-1.5 font-id text-hint text-muted-foreground">
-              <ProductGlyph id="nginx-static" className="size-3" />
-              {policy.data.engine}
-            </span>
-          )
-        }
-      />
-      <PanelBody className="space-y-5">
+    <Section
+      title="Controls"
+      actions={
+        policy.data.engine && (
+          <span className="inline-flex items-center gap-1.5 font-id text-hint text-muted-foreground">
+            <ProductGlyph id="nginx-static" className="size-3" />
+            {policy.data.engine}
+          </span>
+        )
+      }
+    >
+      <Panel framed>
         {/* Three to a row from xl, as the readings a page opens on are: six
             controls read down one column were a screen of grey for six
             words. The hairline is between one row and the next, never over the
             first. */}
-        <ul className="grid min-w-0 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid min-w-0 gap-x-8 px-5 py-1.5 sm:grid-cols-2 xl:grid-cols-3">
           {policy.data.controls.map((control) => {
             const check = checks.get(control.id)
             const state = check ? checkState(check) : controlState(control)
@@ -130,49 +130,47 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
             )
           })}
         </ul>
-        {admin && (
-          <form onSubmit={measure} className="space-y-2">
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                aria-label="Path to measure"
-                value={path}
-                onChange={(e) => setPath(e.target.value)}
-                className="font-id sm:w-48"
-                spellCheck={false}
-                autoCapitalize="off"
-              />
-              <Input
-                aria-label="Asset path"
-                placeholder="Asset path (optional)"
-                value={asset}
-                onChange={(e) => setAsset(e.target.value)}
-                className="font-id sm:flex-1"
-                spellCheck={false}
-                autoCapitalize="off"
-              />
-              <Button type="submit" variant="outline" pending={busy} disabled={pathBad}>
-                Measure
-              </Button>
-            </div>
-            <p className="text-hint text-muted-foreground">
-              Sends up to 40 requests through nginx over loopback to test the burst limit. These
-              requests reach the application.
-            </p>
-            {pathBad && (
-              <p className="text-hint text-destructive">
-                A path starts with / and holds no spaces.
-              </p>
-            )}
-          </form>
-        )}
-        {error && <Notice tone="danger" icon={Warning} title={error} />}
-        {measured && (
+      </Panel>
+      {admin && (
+        <form onSubmit={measure} className="space-y-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              aria-label="Path to measure"
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+              className="font-id sm:w-48"
+              spellCheck={false}
+              autoCapitalize="off"
+            />
+            <Input
+              aria-label="Asset path"
+              placeholder="Asset path (optional)"
+              value={asset}
+              onChange={(e) => setAsset(e.target.value)}
+              className="font-id sm:flex-1"
+              spellCheck={false}
+              autoCapitalize="off"
+            />
+            <Button type="submit" variant="outline" pending={busy} disabled={pathBad}>
+              Measure
+            </Button>
+          </div>
           <p className="text-hint text-muted-foreground">
-            Measured {timestamp(measured.checkedAt)} at {measured.url} with {measured.requests}{" "}
-            requests.
+            Sends up to 40 requests through nginx over loopback to test the burst limit. These
+            requests reach the application.
           </p>
-        )}
-      </PanelBody>
-    </Panel>
+          {pathBad && (
+            <p className="text-hint text-destructive">A path starts with / and holds no spaces.</p>
+          )}
+        </form>
+      )}
+      {error && <Notice tone="danger" icon={Warning} title={error} />}
+      {measured && (
+        <p className="text-hint text-muted-foreground">
+          Measured {timestamp(measured.checkedAt)} at {measured.url} with {measured.requests}{" "}
+          requests.
+        </p>
+      )}
+    </Section>
   )
 }

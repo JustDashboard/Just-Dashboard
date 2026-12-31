@@ -100,7 +100,6 @@ export function PasswordSection() {
       {/* A form, so Enter in a field is the bar's command. */}
       <form
         aria-label="Password"
-        className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault()
           void saveAll?.()

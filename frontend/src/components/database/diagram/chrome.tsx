@@ -12,6 +12,7 @@ import {
 } from "@/components/icons"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { CANVAS_GLASS } from "@/components/canvas-zoom"
 import { IconAction } from "@/components/icon-action"
 import { KeyHint } from "@/components/keycaps"
 import { ARROW_CAPS } from "@/components/map/canvas-keys"
@@ -53,8 +54,10 @@ export function Saved({
   )
 }
 
-const HOLD =
-  "pointer-events-auto glass-bar flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:h-11"
+const HOLD = cn(
+  CANVAS_GLASS,
+  "pointer-events-auto flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:h-11",
+)
 
 /**
  * What the canvas is held to, said where it is and undone by pressing it:
@@ -167,11 +170,12 @@ const SCHEMAS_NAMED = 4
 
 /**
  * What the three marks beside a column mean — and, in a picture of several
- * schemas, which hue is which schema's.
+ * schemas, which hue is which schema's. Opaque: it is read, not pressed, and
+ * the glass over a canvas is its tools'.
  */
 export function Legend({ schemas }: { schemas?: readonly string[] }) {
   return (
-    <div className="glass-bar pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-17rem)] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-full px-3.5 py-1.5 text-micro text-muted-foreground max-md:hidden">
+    <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-17rem)] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-xl bg-card px-3.5 py-1.5 text-micro text-muted-foreground shadow-md max-md:hidden">
       <span className="flex items-center gap-1">
         <Key className="size-3 text-chart-2" /> primary key
       </span>

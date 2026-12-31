@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 import { NETS, NETWORKS, mockNetworks, user } from "./docker-networks-fixture"
 import { risen } from "./risen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
@@ -128,10 +128,10 @@ test.describe("on a phone", () => {
 
   // The line is one line, and a fact it has no room for is left off whole:
   // "11 networks, 8 made here" pushed the containers off it. On a phone each
-  // count is said short, and every fact drawn is whole and on the line.
-  test("the opening line says Docker, the networks and the containers, each whole", async ({
-    page,
-  }) => {
+  // count is said short, and every fact drawn is whole and on the line. The
+  // verdict and the two counts fill it, so Docker's version, which is on the
+  // overview, comes after them where there is room.
+  test("the opening line says the networks and the containers, each whole", async ({ page }) => {
     await mockNetworks(page)
     await page.goto("/docker/networks")
     const identity = page.locator("[data-slot=host-identity]")
@@ -153,7 +153,6 @@ test.describe("on a phone", () => {
         }),
     )
     expect(facts.filter((fact) => !fact.inert && fact.on).map((fact) => fact.text)).toEqual([
-      "Docker 29.8.0",
       "11 networks",
       "16 containers",
     ])
@@ -426,20 +425,28 @@ test("on a phone both lists read down the row and nothing scrolls sideways", asy
   }
 
   // A network with traffic, one with none and one with nothing on it are one
-  // height, and so is every container, on one network or on two.
+  // height. A container is as tall as the networks it is on, so its state and
+  // its rates move nothing: running or stopped, one height for one network and
+  // one for two, and no room held in the first for the second.
   await expect(networks.getByText(/↓ .*\/s/).first()).toBeVisible({ timeout: 10_000 })
-  for (const list of [networks, containers]) {
-    const boxes = await list.getByRole("listitem").evaluateAll((all) =>
-      all
-        .filter((item) => item.parentElement?.getAttribute("aria-label"))
-        .map((item) => {
-          const box = item.getBoundingClientRect()
-          return { y: box.y, height: box.height }
-        }),
+  const heights = (list: Locator) =>
+    list.locator(":scope > li").evaluateAll((all) =>
+      all.map((item) => ({
+        lines: item.querySelectorAll("li").length,
+        height: Math.round(item.getBoundingClientRect().height),
+      })),
     )
-    expect(boxes.length).toBeGreaterThan(10)
-    expect(new Set(boxes.map((box) => Math.round(box.height))).size).toBe(1)
-  }
+  const networkRows = await heights(networks)
+  expect(networkRows.length).toBeGreaterThan(10)
+  expect(new Set(networkRows.map((row) => row.height)).size).toBe(1)
+  const containerRows = await heights(containers)
+  expect(containerRows.length).toBeGreaterThan(10)
+  const of = (lines: number) => [
+    ...new Set(containerRows.filter((row) => row.lines === lines).map((row) => row.height)),
+  ]
+  expect(of(1)).toHaveLength(1)
+  expect(of(2)).toHaveLength(1)
+  expect(of(2)[0] - of(1)[0]).toBeLessThanOrEqual(24)
 
   // A row opens the network's page.
   await networks.getByRole("link", { name: "shop_backend", exact: true }).click()
@@ -549,7 +556,8 @@ test.describe("network row touch targets", () => {
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = `${size}%`
       }, scale)
-      await expect(title).toHaveCSS("font-size", `${(14 * scale) / 100}px`)
+      // A name is body text: 15px on a phone.
+      await expect(title).toHaveCSS("font-size", `${(15 * scale) / 100}px`)
       await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       await expectPressBoxes(title.or(menu))
       const cut = await row.evaluate((el) =>

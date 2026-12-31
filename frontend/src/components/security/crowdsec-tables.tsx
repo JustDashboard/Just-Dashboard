@@ -10,7 +10,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Explain } from "@/components/explain"
 import { useConfirm } from "@/components/confirm-dialog"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { SearchInput } from "@/components/search-input"
 import { EmptyNote } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -133,200 +134,203 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
   const lists = blocklistLine(view)
   if (decisions.length === 0 && !lists) {
     return (
-      <Panel framed data-slot="crowdsec-decisions">
-        <PanelHeader title="Decisions" count={0} />
-        <EmptyNote className="px-5 pb-4">Nothing is banned.</EmptyNote>
-      </Panel>
+      <Section title="Decisions" count={0} slot="crowdsec-decisions">
+        <EmptyNote>Nothing is banned.</EmptyNote>
+      </Section>
     )
   }
+  const cap = view.decisionsCapped && (
+    <span data-slot="decisions-cap">
+      The read stops at the newest {decisions.length}; more of this server&apos;s are in force.
+    </span>
+  )
   return (
-    <Panel framed data-slot="crowdsec-decisions">
+    <Section
+      title="Decisions"
+      count={view.decisionsCapped ? `newest ${decisions.length}` : decisions.length}
+      slot="crowdsec-decisions"
+      actions={
+        decisions.length > 8 ? (
+          <SearchInput
+            dense
+            clearable
+            aria-label="Search the decisions"
+            placeholder="Address, scenario, country"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            // On a phone the count shares the search's line, as on the
+            // blocked list; a full-width field left it alone above.
+            containerClassName="w-56 max-sm:w-40"
+          />
+        ) : undefined
+      }
+      toolbar={
+        (counts.manual > 0 || counts.lists > 0) && (
+          // The box takes the space around it: the strip's own padding is the
+          // room its chips' press boxes take under a finger (`ChipStrip`).
+          <div className="min-w-0">
+            <ChipStrip role="group" aria-label="Who decided">
+              {ORIGIN_CHIPS.filter((chip) => chip.id === "all" || counts[chip.id] > 0).map(
+                (chip) => (
+                  <FilterChip
+                    key={chip.id}
+                    selected={origin === chip.id}
+                    onClick={() => setOrigin(chip.id)}
+                  >
+                    {chip.label}
+                    <ChipCount>{counts[chip.id]}</ChipCount>
+                  </FilterChip>
+                ),
+              )}
+            </ChipStrip>
+          </div>
+        )
+      }
+    >
       {dialog}
-      <PanelHeader
-        title="Decisions"
-        count={view.decisionsCapped ? `newest ${decisions.length}` : decisions.length}
-        actions={
-          decisions.length > 8 ? (
-            <SearchInput
-              dense
-              clearable
-              aria-label="Search the decisions"
-              placeholder="Address, scenario, country"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              // On a phone the count shares the search's line, as on the
-              // blocked list; a full-width field left it alone above.
-              containerClassName="w-56 max-sm:w-40"
-            />
-          ) : undefined
-        }
-      />
-      {(counts.manual > 0 || counts.lists > 0) && (
-        // The space below is the box's: the strip's own padding is the room
-        // its chips' press boxes take under a finger (`ChipStrip`).
-        <div className="pb-3">
-          <ChipStrip
-            role="group"
-            bleed={false}
-            className="px-5 [--strip-edge:1.25rem]"
-            aria-label="Who decided"
-          >
-            {ORIGIN_CHIPS.filter((chip) => chip.id === "all" || counts[chip.id] > 0).map((chip) => (
-              <FilterChip
-                key={chip.id}
-                selected={origin === chip.id}
-                onClick={() => setOrigin(chip.id)}
-              >
-                {chip.label}
-                <ChipCount>{counts[chip.id]}</ChipCount>
-              </FilterChip>
-            ))}
-          </ChipStrip>
-        </div>
-      )}
       {lists && (
-        <p data-slot="blocklist-line" className="px-5 pb-3 text-hint text-muted-foreground">
+        <p data-slot="blocklist-line" className="text-hint text-muted-foreground">
           {lists}
         </p>
       )}
-      {rows.length > 0 ? (
-        <Table
-          aria-label="Decisions in force"
-          containerClassName="@container/decisions"
-          className="@max-sm/decisions:block @max-sm/decisions:compact-toolbar @max-sm/decisions:[&_tbody]:block @max-sm/decisions:[&_thead]:sr-only"
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">Decided about</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead className="hidden @3xl/decisions:table-cell">From</TableHead>
-              <TableHead className="hidden @3xl/decisions:table-cell">Scenario</TableHead>
-              <TableHead className={cn(!allowed && "pr-5")}>Until</TableHead>
-              {allowed && (
-                <TableHead className="pr-5">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              )}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((d) => {
-              const scope = scopeWord(d.scope)
-              const yours = view.yours?.includes(d.id)
-              return (
-                <TableRow
-                  key={d.id}
-                  data-decision={d.id}
-                  className={cn(
-                    "@max-sm/decisions:grid @max-sm/decisions:grid-cols-[minmax(0,1fr)_auto_auto] @max-sm/decisions:items-center @max-sm/decisions:gap-x-3 @max-sm/decisions:px-5 @max-sm/decisions:py-3",
-                    "@max-sm/decisions:[&>td]:min-w-0 @max-sm/decisions:[&>td]:p-0 @max-sm/decisions:[&>td]:wrap-anywhere @max-sm/decisions:[&>td]:whitespace-normal",
-                    "@max-sm/decisions:[&>td:first-child]:col-span-full @max-sm/decisions:[&>td:first-child]:max-w-full @max-sm/decisions:[&>td:first-child]:overflow-visible",
-                    "@max-3xs/decisions:grid-cols-main-end @max-3xs/decisions:[&>td:nth-child(2)]:col-span-full",
-                  )}
-                >
-                  {/* The address takes the whole first line below 24rem.
-                      Only a wide pane has room to compare scenario columns. */}
-                  <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-id text-ellipsis whitespace-normal @3xl/decisions:w-1/3">
-                    <DecisionValue value={d.value} />
-                    {scope && (
-                      <Tag
-                        className="ml-2 align-middle font-sans @max-3xl/decisions:hidden"
-                        tone="default"
-                      >
-                        {scope}
-                      </Tag>
-                    )}
-                    {yours && (
-                      <Tag
-                        className="ml-2 align-middle font-sans @max-3xl/decisions:hidden"
-                        tone="danger"
-                      >
-                        {YOUR_ADDRESS}
-                      </Tag>
-                    )}
-                    <DecisionMarks
-                      decision={d}
-                      words={[
-                        ...(yours ? [YOUR_ADDRESS] : []),
-                        ...[scope, originWords(d.origin)].filter((word): word is string =>
-                          Boolean(word),
-                        ),
-                      ]}
-                      yours={!!yours}
-                    />
-                  </TableCell>
-                  <TableCell className="py-2.5 whitespace-nowrap">
-                    {d.type}
-                    {d.simulated && (
-                      <span
-                        className="text-muted-foreground"
-                        title="Recorded and sent to no bouncer"
-                      >
-                        {" "}
-                        · simulated
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground @3xl/decisions:table-cell">
-                    {originWords(d.origin)}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "hidden w-1/4 py-2.5 font-id text-muted-foreground @3xl/decisions:table-cell",
-                      ONE_LINE,
-                    )}
-                    title={d.scenario}
-                  >
-                    <DecisionDetail decision={d}>
-                      <span className="block truncate">{d.scenario || "Details"}</span>
-                    </DecisionDetail>
-                  </TableCell>
-                  <TableCell
-                    className={cn("numeric py-2.5 whitespace-nowrap", !allowed && "pr-5")}
-                    title={d.until}
-                  >
-                    {untilWords(d.until)}
-                  </TableCell>
-                  {allowed && (
-                    <TableCell className="py-2 pr-5 text-right">
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        aria-label={`Release ${d.value}`}
-                        onClick={() => release(d)}
-                      >
-                        Release
-                      </Button>
-                    </TableCell>
-                  )}
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
+      {rows.length === 0 ? (
+        <>
+          <EmptyNote>
+            {decisions.length === 0
+              ? "Nothing of this server's own is banned."
+              : "No decision matches."}
+          </EmptyNote>
+          {cap && <p className="text-center text-hint text-muted-foreground">{cap}</p>}
+        </>
       ) : (
-        <EmptyNote className="px-5 pb-4">
-          {decisions.length === 0
-            ? "Nothing of this server's own is banned."
-            : "No decision matches."}
-        </EmptyNote>
-      )}
-      {(shown.length > rows.length || view.decisionsCapped) && (
-        <div className="flex flex-wrap items-center gap-3 border-t border-hairline px-5 py-2.5 text-hint text-muted-foreground">
-          {shown.length > rows.length && (
-            <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
-              Show all {shown.length}
-            </Button>
+        <Panel framed>
+          <Table
+            aria-label="Decisions in force"
+            containerClassName="@container/decisions"
+            className="@max-sm/decisions:block @max-sm/decisions:compact-toolbar @max-sm/decisions:[&_tbody]:block @max-sm/decisions:[&_thead]:sr-only"
+          >
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">Decided about</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead className="hidden @3xl/decisions:table-cell">From</TableHead>
+                <TableHead className="hidden @3xl/decisions:table-cell">Scenario</TableHead>
+                <TableHead className={cn(!allowed && "pr-5")}>Until</TableHead>
+                {allowed && (
+                  <TableHead className="pr-5">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((d) => {
+                const scope = scopeWord(d.scope)
+                const yours = view.yours?.includes(d.id)
+                return (
+                  <TableRow
+                    key={d.id}
+                    data-decision={d.id}
+                    className={cn(
+                      "@max-sm/decisions:grid @max-sm/decisions:grid-cols-[minmax(0,1fr)_auto_auto] @max-sm/decisions:items-center @max-sm/decisions:gap-x-3 @max-sm/decisions:px-5 @max-sm/decisions:py-3",
+                      "@max-sm/decisions:[&>td]:min-w-0 @max-sm/decisions:[&>td]:p-0 @max-sm/decisions:[&>td]:wrap-anywhere @max-sm/decisions:[&>td]:whitespace-normal",
+                      "@max-sm/decisions:[&>td:first-child]:col-span-full @max-sm/decisions:[&>td:first-child]:max-w-full @max-sm/decisions:[&>td:first-child]:overflow-visible",
+                      "@max-3xs/decisions:grid-cols-main-end @max-3xs/decisions:[&>td:nth-child(2)]:col-span-full",
+                    )}
+                  >
+                    {/* The address takes the whole first line below 24rem.
+                      Only a wide pane has room to compare scenario columns. */}
+                    <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-id text-ellipsis whitespace-normal @3xl/decisions:w-1/3">
+                      <DecisionValue value={d.value} />
+                      {scope && (
+                        <Tag
+                          className="ml-2 align-middle font-sans @max-3xl/decisions:hidden"
+                          tone="default"
+                        >
+                          {scope}
+                        </Tag>
+                      )}
+                      {yours && (
+                        <Tag
+                          className="ml-2 align-middle font-sans @max-3xl/decisions:hidden"
+                          tone="danger"
+                        >
+                          {YOUR_ADDRESS}
+                        </Tag>
+                      )}
+                      <DecisionMarks
+                        decision={d}
+                        words={[
+                          ...(yours ? [YOUR_ADDRESS] : []),
+                          ...[scope, originWords(d.origin)].filter((word): word is string =>
+                            Boolean(word),
+                          ),
+                        ]}
+                        yours={!!yours}
+                      />
+                    </TableCell>
+                    <TableCell className="py-2.5 whitespace-nowrap">
+                      {d.type}
+                      {d.simulated && (
+                        <span
+                          className="text-muted-foreground"
+                          title="Recorded and sent to no bouncer"
+                        >
+                          {" "}
+                          · simulated
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground @3xl/decisions:table-cell">
+                      {originWords(d.origin)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "hidden w-1/4 py-2.5 font-id text-muted-foreground @3xl/decisions:table-cell",
+                        ONE_LINE,
+                      )}
+                      title={d.scenario}
+                    >
+                      <DecisionDetail decision={d}>
+                        <span className="block truncate">{d.scenario || "Details"}</span>
+                      </DecisionDetail>
+                    </TableCell>
+                    <TableCell
+                      className={cn("numeric py-2.5 whitespace-nowrap", !allowed && "pr-5")}
+                      title={d.until}
+                    >
+                      {untilWords(d.until)}
+                    </TableCell>
+                    {allowed && (
+                      <TableCell className="py-2 pr-5 text-right">
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          aria-label={`Release ${d.value}`}
+                          onClick={() => release(d)}
+                        >
+                          Release
+                        </Button>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+          {(shown.length > rows.length || view.decisionsCapped) && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-hairline px-5 py-2.5 text-hint text-muted-foreground">
+              {shown.length > rows.length && (
+                <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
+                  Show all {shown.length}
+                </Button>
+              )}
+              {cap}
+            </div>
           )}
-          {view.decisionsCapped && (
-            <span data-slot="decisions-cap">
-              The read stops at the newest {decisions.length}; more of this server&apos;s are in
-              force.
-            </span>
-          )}
-        </div>
+        </Panel>
       )}
-    </Panel>
+    </Section>
   )
 }
 
@@ -436,8 +440,7 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
   if (caught.length === 0) return null
   const rows = all ? caught : caught.slice(0, 20)
   return (
-    <Panel framed data-slot="crowdsec-alerts">
-      <PanelHeader title="Alerts" count={caught.length} />
+    <Section title="Alerts" count={caught.length} slot="crowdsec-alerts" grouped>
       <Table
         aria-label="Alerts this server raised"
         containerClassName="@container/caught"
@@ -505,7 +508,7 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
           </Button>
         </div>
       )}
-    </Panel>
+    </Section>
   )
 }
 
@@ -514,8 +517,7 @@ export function BouncersTable({ view }: { view: CrowdSecView }) {
   if (view.bouncers.length === 0) return null
   const evidence = new Map((view.enforcement?.bouncers ?? []).map((b) => [b.name, b]))
   return (
-    <Panel framed data-slot="crowdsec-bouncers">
-      <PanelHeader title="Bouncers" count={view.bouncers.length} />
+    <Section title="Bouncers" count={view.bouncers.length} slot="crowdsec-bouncers" grouped>
       <Table aria-label="Bouncers">
         <TableHeader>
           <TableRow>
@@ -555,7 +557,7 @@ export function BouncersTable({ view }: { view: CrowdSecView }) {
           })}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 
@@ -564,8 +566,7 @@ export function AcquisitionTable({ view }: { view: CrowdSecView }) {
   const acquisition = view.acquisition ?? []
   if (acquisition.length === 0) return null
   return (
-    <Panel framed data-slot="crowdsec-acquisition">
-      <PanelHeader title="Reads" count={acquisition.length} />
+    <Section title="Reads" count={acquisition.length} slot="crowdsec-acquisition" grouped>
       <Table aria-label="What CrowdSec reads">
         <TableHeader>
           <TableRow>
@@ -603,7 +604,7 @@ export function AcquisitionTable({ view }: { view: CrowdSecView }) {
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 
@@ -612,8 +613,7 @@ export function HubTable({ view }: { view: CrowdSecView }) {
   const items = view.hub?.attention ?? []
   if (items.length === 0) return null
   return (
-    <Panel framed data-slot="crowdsec-hub">
-      <PanelHeader title="Hub items" count={items.length} />
+    <Section title="Hub items" count={items.length} slot="crowdsec-hub" grouped>
       <Table aria-label="Hub items to look at">
         <TableHeader>
           <TableRow>
@@ -645,6 +645,6 @@ export function HubTable({ view }: { view: CrowdSecView }) {
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }

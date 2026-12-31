@@ -247,12 +247,12 @@ function CertificateHint({ vhost, cert }: { vhost: VHost; cert?: Certificate }) 
   )
 }
 
-/** The ports the site listens on, in the hue the dashboard's request path gives a port. */
+/** The ports the site listens on, quieter than the proxy's name they stand beside. */
 function Ports({ listen }: { listen: string[] }) {
   const ports = [...new Set(listen.map((l) => l.match(/(\d+)/)?.[1]).filter(Boolean))]
   if (ports.length === 0) return null
   return (
-    <span className="numeric font-id text-tag-pink">
+    <span className="numeric font-id text-muted-foreground">
       {ports.map((port) => `:${port}`).join(" ")}
     </span>
   )

@@ -53,7 +53,7 @@ export function RailHead({ className, ...props }: React.ComponentProps<"div">) {
       className={cn(
         "flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline pr-1.5 pl-2 pointer-coarse:flex-wrap pointer-coarse:gap-0 pointer-coarse:px-1",
         RAIL_CONTROLS,
-        "@max-3xs/rail:compact-toolbar @max-3xs/rail:flex-wrap @max-3xs/rail:justify-end @max-3xs/rail:[&_[data-slot=container-picker]]:basis-full",
+        "@max-3xs/rail:compact-toolbar @max-3xs/rail:flex-wrap @max-3xs/rail:justify-end @max-3xs/rail:py-1 @max-3xs/rail:[&_[data-slot=container-picker]]:basis-full",
         className,
       )}
       {...props}
@@ -99,7 +99,9 @@ export function RailFind({
     <div
       data-slot="rail-find"
       className={cn(
-        "flex shrink-0 items-center gap-1 border-b border-hairline p-1",
+        // The field stands on the edges of the rows' own wash, and on a phone on
+        // the edge every strip of the workbench keeps.
+        "flex shrink-0 items-center gap-1 border-b border-hairline px-1.5 py-1 max-sm:px-3",
         RAIL_CONTROLS,
         className,
       )}

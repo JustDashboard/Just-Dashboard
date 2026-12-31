@@ -268,9 +268,9 @@ function SettingsForm({
         )
       }
     >
-      <div className="flex min-w-0 items-center justify-between gap-3 pb-6 text-hint text-muted-foreground">
+      <div className="flex min-w-0 items-center justify-between gap-3 pb-1 text-hint text-muted-foreground">
         <span>As nginx loads them</span>
-        <Button size="xs" variant="ghost" onClick={onReadAgain} pending={reading}>
+        <Button size="xs" variant="outline" onClick={onReadAgain} pending={reading}>
           <RefreshClockwise />
           {reading ? "Reading…" : "Read again"}
         </Button>

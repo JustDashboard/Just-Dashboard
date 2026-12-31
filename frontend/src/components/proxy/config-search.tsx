@@ -89,7 +89,7 @@ export function EffectiveConfigView({
           {config && !reading && (
             <Ago at={config.checkedAt} verb="read" className="text-hint text-muted-foreground" />
           )}
-          <Button size="xs" variant="ghost" onClick={readAgain} pending={reading}>
+          <Button size="xs" variant="outline" onClick={readAgain} pending={reading}>
             <RefreshClockwise />
             {reading ? "Reading…" : "Read again"}
           </Button>

@@ -217,9 +217,10 @@ function ServerLogs({
         readings="chips"
         insightTiles={false}
         pickerLabel="Server log"
-        // The strip's views are the bar's on a phone.
+        // The strip's views are the bar's on a phone. Without them its row holds the export
+        // alone, which stands at the end of the source's own row then.
         flush={phone}
-        className="min-h-0 flex-1 max-lg:[&_nav[aria-label='Log_mode']]:hidden"
+        className="min-h-0 flex-1 max-lg:[&_div:has(>nav[aria-label='Log_mode'])]:w-auto max-lg:[&_nav[aria-label='Log_mode']]:hidden"
       />
       <PaneBar
         label="Log views"

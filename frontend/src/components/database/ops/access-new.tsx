@@ -295,14 +295,14 @@ export function NewAccount({
       )}
 
       {!superuser && databases.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <Field label="Give it a database">
             <Segments
               label="What it may do in the database"
               value={level}
               onChange={setLevel}
               size="field"
-              className="w-full flex-wrap gap-y-2 [&>button]:min-w-fit [&>button]:grow"
+              className="w-full flex-wrap gap-y-2 [&>button]:min-w-fit [&>button]:grow max-sm:[&>button]:basis-2/5"
               options={LEVELS}
             />
           </Field>

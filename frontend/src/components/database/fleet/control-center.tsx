@@ -5,6 +5,7 @@ import {
   connectsItself,
   foundShelves,
   waitingServers,
+  scanNotes,
 } from "@/components/database/connect/inventory"
 import { useFound } from "@/components/database/connect/use-found"
 import { sectionHref, type Engine } from "@/components/database/engine"
@@ -352,13 +353,21 @@ export function ControlCenter() {
     )
   }
 
+  const noted = Boolean(inventory.data && scanNotes(inventory.data.scans).length > 0)
   const foundSection = admin && (
     <Section
       title="Found on this server"
       className="animate-rise"
+      strip={
+        noted && (
+          // Beside the name it is about: among the actions it led a phone's row of them.
+          <span className="mr-auto -ml-2 inline-flex">
+            <ScanNotes inventory={inventory} scanning={false} />
+          </span>
+        )
+      }
       actions={
         <span className="flex flex-wrap items-center gap-2">
-          <ScanNotes inventory={inventory} scanning={false} />
           {inventory.scanError && (
             <span className="text-hint text-destructive">{inventory.scanError.message}</span>
           )}

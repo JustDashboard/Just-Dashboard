@@ -27,8 +27,10 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
         "[&>[data-reserve-stack]]:min-h-[calc(14rem+var(--bottom-stack,0px))]",
         // In landscape the first 24px line needs 10px above it for a 44px
         // press area. The final 16px line needs 14px clear of the picker.
+        // Below the picker, a shell keeps three whole lines between its toolbar
+        // and its keys; the frame scrolls past them rather than cutting one.
         short &&
-          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:gap-2 [&>[data-page-views]:not([data-reserve-stack])]:min-h-[calc(11.5rem+var(--bottom-stack,0px))]",
+          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:gap-2 [&>[data-page-views]:not([data-reserve-stack])]:min-h-[calc(15rem+var(--bottom-stack,0px))]",
       )}
     >
       {children}

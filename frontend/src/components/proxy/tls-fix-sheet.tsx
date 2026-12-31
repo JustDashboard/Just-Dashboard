@@ -197,7 +197,7 @@ function FixSheet({
       description={finding.title}
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">
+          <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
             {applied ? (
               <GradeChange applied={applied} scan={scan} rescanning={rescanning} />
             ) : (

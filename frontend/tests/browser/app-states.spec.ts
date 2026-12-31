@@ -249,7 +249,7 @@ test.describe("a read that failed is not an empty list", () => {
           }),
     )
     await page.goto("/docker")
-    const panel = page.locator('[data-slot="panel"]').filter({ hasText: "Docker cleanup" })
+    const panel = page.getByRole("region", { name: "Docker cleanup" })
     await expect(panel.getByRole("alert")).toContainText("The read was refused")
     await expect(panel.getByText("Nothing selected.")).toHaveCount(0)
     await expect(panel.getByRole("button", { name: "Reclaim" })).toHaveCount(0)

@@ -469,9 +469,9 @@ const palette = (page: Page) => page.getByRole("dialog", { name: "Command palett
 
 function framedPanels(page: Page) {
   return page.evaluate(() =>
-    Array.from(
-      document.querySelectorAll("[data-slot=panel]:not([data-plain]):not(.border-rule-danger)"),
-    ).map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(document.querySelectorAll("[data-slot=panel]:not([data-plain])")).map((el) =>
+      el.outerHTML.slice(0, 120),
+    ),
   )
 }
 

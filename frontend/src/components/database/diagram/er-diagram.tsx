@@ -1094,15 +1094,15 @@ function Canvas({
       <div
         className={cn(
           "grid min-h-0 flex-1",
-          // Beside the canvas where there is room for both; below that the
-          // inspector is a pane of its own and the row of panes moves
-          // between the two: half a phone is too little canvas.
+          // Beside the canvas where there is room for both; below that it is a
+          // pane of its own: half a phone is too little canvas.
           wide && inspector ? "grid-cols-[minmax(0,1fr)_18rem]" : "grid-cols-1",
         )}
       >
         <div
           ref={canvas}
           onKeyDownCapture={onArrow}
+          data-glass={wide ? undefined : "solid"}
           inert={!wide && inspector}
           className={cn(
             "relative min-h-0 min-w-0 bg-background",

@@ -252,17 +252,14 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
         />
       ) : (
         <Panel aria-label="Runs">
-          <PanelHeader
-            title="Runs"
-            actions={
-              <SearchInput
-                value={list.query}
-                onChange={(event) => list.setQuery(event.target.value)}
-                placeholder="Name, tool or target"
-                aria-label="Search the saved runs"
-              />
-            }
-          />
+          <PanelHeader title="Runs">
+            <SearchInput
+              value={list.query}
+              onChange={(event) => list.setQuery(event.target.value)}
+              placeholder="Name, tool or target"
+              aria-label="Search the saved runs"
+            />
+          </PanelHeader>
           <PanelBody className="space-y-3">
             {list.chips.length > 0 && <RunChips list={list} />}
             {!poll.data && list.hadChips && <div aria-hidden className="h-7" />}

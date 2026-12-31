@@ -225,7 +225,7 @@ function ConflictEditor({
           <Button
             size="xs"
             variant="ghost"
-            className="text-destructive"
+            className="-ml-2 text-destructive"
             disabled={!!ctx.busy}
             onClick={() => choose("delete")}
           >

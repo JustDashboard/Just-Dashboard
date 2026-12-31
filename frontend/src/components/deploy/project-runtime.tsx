@@ -1230,7 +1230,7 @@ function DomainCard({
         wide && (
           <>
             <span className="flex w-24">{route}</span>
-            <span className="flex w-56 min-w-0">
+            <span className="flex w-64 min-w-0">
               <CertificateReading domain={domain} issuer={false} />
             </span>
           </>
@@ -1267,8 +1267,9 @@ function DomainCard({
  * One line under the name: where it is mounted and who owns it, with a second
  * for the reason when it is not where it should be; its state and then its
  * size at the edge, the size in a fixed measure so down a list the sizes are
- * one column and the states end on one edge. A phone has no room for the size
- * beside the name, so it joins the line under it.
+ * one column and the states end on one edge. A phone has no room for either
+ * beside the name, so the state, the size and the reason are a line under the
+ * facts, as a dependency's are.
  */
 function MountCard({
   mount,
@@ -1286,6 +1287,9 @@ function MountCard({
 }) {
   const status = MOUNT_STATUS[mount.status]
   const stored = size ? bytes(size) : undefined
+  const reason = mount.detail && (
+    <span className={cn(mount.status === "missing" && "text-destructive")}>{mount.detail}</span>
+  )
   return (
     <ChoiceRow
       verb={mount.source}
@@ -1310,33 +1314,31 @@ function MountCard({
           )}
           {" · "}
           <Tag>{OWNERSHIP_WORD[mount.ownership]}</Tag>
-          {!wide && stored && (
-            <>
-              {" · "}
-              <span className="numeric whitespace-nowrap">{stored}</span>
-            </>
-          )}
           {/* Last and on a line of its own: the mount point and the owner are
               what tell two cards apart, and a sentence that starts at the end
               of their line breaks after its first word. */}
-          {mount.detail && (
-            <span className={cn("block", mount.status === "missing" && "text-destructive")}>
-              {mount.detail}
-            </span>
-          )}
+          {wide && reason && <span className="block">{reason}</span>}
         </span>
       }
       trailing={
-        <>
-          <Status tone={status.tone} label={status.label} />
-          {wide && (
+        wide && (
+          <>
+            <Status tone={status.tone} label={status.label} />
             <span className="numeric flex w-16 justify-end text-hint text-muted-foreground">
               {stored}
             </span>
-          )}
-        </>
+          </>
+        )
       }
-    />
+    >
+      {!wide && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground sm:pl-11">
+          <Status tone={status.tone} label={status.label} />
+          {stored && <span className="numeric">{stored}</span>}
+          {reason}
+        </div>
+      )}
+    </ChoiceRow>
   )
 }
 

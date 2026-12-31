@@ -3,7 +3,7 @@
 import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useAuth } from "@/hooks/use-auth"
-import { useMemo, useRef, useState } from "react"
+import { Fragment, useMemo, useRef, useState } from "react"
 import { del, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -323,7 +323,7 @@ function SettingRow({
           <Explain label={`About ${s.label}`}>{s.why}</Explain>
         </div>
         <code className="block font-mono text-hint wrap-anywhere text-muted-foreground">
-          {s.key}
+          <SettingKey name={s.key} />
         </code>
       </div>
 
@@ -397,6 +397,16 @@ function SettingRow({
       </p>
     </div>
   )
+}
+
+/** A setting's own name, breaking after a dot or an underscore and not inside a word. */
+function SettingKey({ name }: { name: string }) {
+  return name.split(/(?<=[._])/).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ))
 }
 
 /**

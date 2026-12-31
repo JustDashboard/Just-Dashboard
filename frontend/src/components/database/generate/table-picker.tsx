@@ -57,7 +57,9 @@ export function TablePicker({
           size="sm"
           variant="outline"
           title={disabledWhy}
-          className="h-7 shrink-0 gap-1.5 px-2.5 text-xs max-sm:h-10 pointer-coarse:min-h-11"
+          // A chip among the chips it stands with: their height and their capsule,
+          // and the button's own press box around it.
+          className="h-7 shrink-0 gap-1.5 px-2.5 text-hint"
           disabled={Boolean(disabledWhy) || loading || names.length === 0}
         >
           {disabledWhy ? (

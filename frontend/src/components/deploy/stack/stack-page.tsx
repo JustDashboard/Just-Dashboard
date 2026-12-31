@@ -275,7 +275,8 @@ function Lead({
           </>
         }
       />
-      <PanelBody className="space-y-4">
+      {/* A gap, not a margin under each: the folded checks take none. */}
+      <PanelBody className="flex flex-col gap-4">
         {allPassed ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Status tone={tone.tone} label={tone.label} announce="Stack state" />

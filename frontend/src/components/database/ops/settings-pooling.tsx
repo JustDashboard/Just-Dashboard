@@ -15,6 +15,7 @@ import { SettingForm, SettingSection, settingStatus } from "@/components/setting
 import { Field, FieldRow, FormFact, FormNote } from "@/components/form"
 import { CopyAction } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -416,7 +417,7 @@ function PoolerFields({
   const auth = AUTH_MODES.find((one) => one.value === draft.authMode)
   if (!editable) {
     return (
-      <DetailList stackOnNarrow className="gap-y-2.5">
+      <DetailList stackOnNarrow className={SETTING_FACTS}>
         <Detail label="Pool mode">{mode?.label}</Detail>
         <Detail label="Pool size" className="numeric">
           {draft.poolSize} per database and account
@@ -529,7 +530,7 @@ function PoolerFacts({
       stackOnNarrow
       aria-label="The pooler's figures"
       data-slot="pooler-facts"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       <Detail label="Pooler" className="wrap-anywhere">
         <span className="font-id">{pooler.container ?? "not running"}</span>

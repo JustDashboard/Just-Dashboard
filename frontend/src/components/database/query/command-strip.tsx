@@ -129,7 +129,7 @@ export function CommandStrip({
   return (
     <div
       data-slot="query-commands"
-      className="relative flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-y border-hairline px-2 py-0.75 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:py-0 @max-xl/short-db:[&_button]:min-h-11 @max-2xs/db:[&_button]:min-h-11"
+      className="relative flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-y border-hairline px-2 py-0.75 max-sm:px-3 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:py-0 @max-xl/short-db:[&_button]:min-h-11 @max-2xs/db:[&_button]:min-h-11"
     >
       {canRun &&
         (running ? (

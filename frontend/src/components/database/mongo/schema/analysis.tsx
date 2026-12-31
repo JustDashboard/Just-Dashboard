@@ -141,7 +141,7 @@ export function AnalysisView({ mongo, collection: info }: Pick<Workbench, "mongo
           value={filter}
           invalid={Boolean(filterBad)}
           aria-label="Sample only the documents this filter matches"
-          placeholder="Only documents matching { … }"
+          placeholder="Only matching { … }"
           onChange={setFilter}
           onSubmit={() => !filterBad && void analyse()}
         />

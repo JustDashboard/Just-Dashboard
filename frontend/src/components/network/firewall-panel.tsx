@@ -477,6 +477,8 @@ function FirewallWorkspace({
         state={
           <Status
             id="firewall-enabled"
+            // A link to the switch lands here and takes the focus.
+            className="rounded-sm focus-ring"
             verdict={status.enabled ? "ok" : "warning"}
             label={status.enabled ? "Active" : "Inactive"}
           />

@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react"
 import { DesktopDevice, Location, WarningFill } from "@/components/icons"
 import { InOut } from "@/components/in-out"
 import { plural, relativeTime } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import type { WGAlert, WGInterface, WGPeer } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { WireMark } from "@/components/wire/wire"
@@ -188,12 +189,17 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
         <>
           {/* On the line's top, not its baseline: the mono face's own
               baseline grew the row a pixel over the rows that waited. */}
-          <span className="font-id" title={reach}>
+          <span
+            className={cn("font-id", findings.length > 0 && "@max-xl/choice:hidden")}
+            title={reach}
+          >
             {reach}
           </span>
+          {/* On a phone there is room for one of the two, and what is wrong
+              is the one that is nowhere else in the list. */}
           {findings.length > 0 && (
             <>
-              {" · "}
+              <span className="@max-xl/choice:hidden">{" · "}</span>
               <span
                 role="note"
                 aria-label={`${name} findings`}

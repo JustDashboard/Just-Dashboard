@@ -119,6 +119,7 @@ export function HistoryView({
         }
       >
         <ListToolbar
+          className="max-sm:*:w-full"
           search={
             <SearchInput
               data-workspace-search
@@ -134,7 +135,7 @@ export function HistoryView({
                 value={filters.account || ANY}
                 onValueChange={(value) => set({ account: value === ANY ? "" : value })}
                 size="sm"
-                className="w-40"
+                className="w-40 max-sm:grow"
                 aria-label="Account"
               >
                 <SelectItem value={ANY}>Every account</SelectItem>

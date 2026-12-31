@@ -10,6 +10,7 @@ import { bytes, compactCount, relativeTime, sharePercent, timestamp } from "@/li
 import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
+import { TABLE_FACTS } from "@/components/database/ops/fact-columns"
 import { PageViewsWaiting } from "@/components/page-views"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { SplitBar } from "@/components/rank-list"
@@ -130,7 +131,7 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
             <IdentityHeader
               loading
               logo={<TableTile />}
-              title={<ObjectName schema={named.schema || undefined} name={named.name} />}
+              title={<ObjectName plain schema={named.schema || undefined} name={named.name} />}
               state={<TextShimmer className="text-xs">Reading its figures…</TextShimmer>}
               command
               menu={<span aria-hidden className="size-[32px] sm:hidden" />}
@@ -200,7 +201,7 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
           label={`About ${qualified(table.schema, table.table)}`}
           className="animate-rise"
           logo={<TableTile kind={table.kind} />}
-          title={<ObjectName schema={table.schema || undefined} name={table.table} />}
+          title={<ObjectName plain schema={table.schema || undefined} name={table.table} />}
           state={
             due ? (
               <Status tone="warning" label="a vacuum is due" />
@@ -342,7 +343,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
           {(counted(table.bloatBytes) !== undefined ||
             ratio !== undefined ||
             table.parts !== undefined) && (
-            <DetailList>
+            <DetailList className={TABLE_FACTS}>
               {counted(table.bloatBytes) !== undefined && (
                 <Detail label="Unused, estimated">{bytes(table.bloatBytes)}</Detail>
               )}
@@ -370,7 +371,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
             }
           />
           <PanelBody>
-            <DetailList>
+            <DetailList className={TABLE_FACTS}>
               {columns.has("dead") && (
                 <Detail label="Dead">
                   {dead === undefined ? (
@@ -413,7 +414,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
             }
           />
           <PanelBody>
-            <DetailList>
+            <DetailList className={TABLE_FACTS}>
               <Detail label="Sequential scans">
                 {figure(table.seqScans)}
                 {counted(table.seqRowsRead) !== undefined && (
@@ -458,7 +459,7 @@ function Housekeeping({
     <Panel aria-label="Housekeeping">
       <PanelHeader title="Housekeeping" />
       <PanelBody>
-        <DetailList>
+        <DetailList className={TABLE_FACTS}>
           {columns.has("vacuum") && (
             <>
               <Detail label="Vacuumed by hand">{when(table.lastVacuum)}</Detail>

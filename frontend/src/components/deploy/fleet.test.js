@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { failingTone, fleetCounts, fleetHaystack, matchesFilter, sortFleet } from "./fleet"
+import {
+  failingTone,
+  fleetCounts,
+  fleetFacts,
+  fleetHaystack,
+  fleetState,
+  matchesFilter,
+  sortFleet,
+} from "./fleet"
 
 const run = (overrides) => ({
   id: 50,
@@ -53,6 +61,50 @@ describe("fleetCounts", () => {
   test("before the pull-request read lands, nothing counts as having one", () => {
     expect(fleetCounts([project()], {}).pulls).toBe(0)
     expect(matchesFilter(project(), "pulls", {})).toBe(false)
+  })
+})
+
+describe("fleetState", () => {
+  const failed = project({ id: 2, lastRun: run({ state: "failed", releaseId: 4 }) })
+  const moving = project({ id: 3, activeRun: run({ state: "running" }) })
+  const unhealthy = project({ id: 4, health: "unhealthy" })
+  const fresh = project({ id: 5, liveReleaseId: undefined, lastRun: undefined })
+
+  test("what is broken first, then what is on its way", () => {
+    expect(fleetState([project(), moving, unhealthy, failed])).toEqual({
+      tone: "danger",
+      label: "1 failed",
+    })
+    expect(fleetState([project(), moving, unhealthy])).toEqual({
+      tone: "danger",
+      label: "1 unhealthy",
+    })
+    expect(fleetState([project(), moving])).toEqual({ tone: "warning", label: "1 deploying" })
+  })
+
+  test("every project up is said as all of them, some up as how many", () => {
+    expect(fleetState([project(), project({ id: 2 })])).toEqual({
+      tone: "running",
+      label: "All running",
+    })
+    expect(fleetState([project(), fresh])).toEqual({ tone: "running", label: "1 running" })
+  })
+
+  test("a project stopped, asleep or never deployed is not running", () => {
+    const still = [
+      project({ stopped: true }),
+      project({ id: 2, asleepSince: "2026-09-01T10:00:00Z" }),
+      fresh,
+    ]
+    expect(fleetState(still)).toEqual({ tone: "stopped", label: "None running" })
+  })
+
+  test("the figures under the name leave out the one the state says", () => {
+    expect(fleetFacts([project(), failed, moving, fresh])).toEqual(["4 projects", "3 running"])
+    expect(fleetFacts([project({ pendingChanges: true }), fresh])).toEqual([
+      "2 projects",
+      "1 with changes pending",
+    ])
   })
 })
 

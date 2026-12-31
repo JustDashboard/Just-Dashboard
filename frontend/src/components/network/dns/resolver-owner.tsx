@@ -65,7 +65,10 @@ export function ResolverOwnerPanel({ owner }: { owner: ResolverOwner }) {
       }
       bodyClassName="flex min-w-0 flex-col gap-4"
     >
-      <DetailList aria-label="Resolver owner" stackOnNarrow>
+      <DetailList
+        aria-label="Resolver owner"
+        className="max-sm:grid-cols-1 max-sm:gap-y-0.5 max-sm:[&>dt:not(:first-child)]:mt-2.5"
+      >
         <Detail label="Writes /etc/resolv.conf">{owner.name}</Detail>
         <Detail label="Programs ask">
           {owner.chain === "local-cache" ? owner.resolver : CHAIN[owner.chain]}

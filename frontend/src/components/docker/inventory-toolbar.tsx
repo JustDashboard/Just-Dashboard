@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { SocketState } from "@/hooks/use-socket"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 
 type Inventory = "containers" | "images" | "stacks" | "volumes"
@@ -35,6 +36,7 @@ export function InventoryToolbar({
   onQuery,
   sort,
   actions,
+  stream,
   children,
   onClear,
 }: {
@@ -43,10 +45,13 @@ export function InventoryToolbar({
   onQuery: (value: string) => void
   sort: React.ReactNode
   actions: React.ReactNode
+  /** Whether the readings are live: beside the actions, or after a phone's chips, where it had a line to itself. */
+  stream?: React.ReactNode
   children: React.ReactNode
   onClear?: () => void
 }) {
   const [label, placeholder] = SEARCH[inventory]
+  const roomy = useBreakpoint("sm")
   return (
     <ListToolbar
       className="@container/inventory"
@@ -61,7 +66,16 @@ export function InventoryToolbar({
           placeholder={placeholder}
         />
       }
-      actions={actions}
+      actions={
+        stream ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-4">
+            {actions}
+            {roomy && stream}
+          </div>
+        ) : (
+          actions
+        )
+      }
       chips={
         <ChipStrip
           role="group"
@@ -78,6 +92,7 @@ export function InventoryToolbar({
               <Cross aria-hidden className="size-3" />
             </FilterChip>
           )}
+          {stream && !roomy && <span className="ml-auto pr-1">{stream}</span>}
         </ChipStrip>
       }
     />

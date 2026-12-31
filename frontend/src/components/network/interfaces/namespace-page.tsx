@@ -348,9 +348,12 @@ function NamespaceOverview({
         ) : (
           <ul className="flex flex-col gap-1.5" aria-label="Devices inside it">
             {d.devices.map((dev) => (
-              <li key={dev.name} className="flex min-w-0 items-center gap-3 text-body">
+              <li
+                key={dev.name}
+                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-body"
+              >
                 <span className="font-id">{dev.name}</span>
-                <span className="flex min-w-0 gap-2 truncate">
+                <span className="flex min-w-0 flex-wrap gap-x-2">
                   {dev.addresses.length ? (
                     dev.addresses.map((a) => <Cidr key={a} cidr={a} />)
                   ) : (
