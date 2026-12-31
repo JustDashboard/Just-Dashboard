@@ -1006,7 +1006,7 @@ function DnsTestModal({
       footer={
         <>
           {certbotBusy && (
-            <span className="mr-auto text-hint text-muted-foreground">
+            <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
               certbot is running. Wait for it to finish.
             </span>
           )}
@@ -1391,7 +1391,7 @@ function IssueDialogBody({
       footer={
         <>
           {certbotBusy && (
-            <span className="mr-auto text-hint text-muted-foreground">
+            <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
               certbot is running. Wait for it to finish.
             </span>
           )}

@@ -77,7 +77,8 @@ export function errorFinding(
     title: group.title || group.pattern,
     detail: `${plural(group.count, "time")}, last ${relativeTime(group.last)}${where}`,
     advice: group.advice,
-    meta: <span className="numeric">{group.count.toLocaleString()}</span>,
+    // A column at a desk. On a phone the sentence above has just said it.
+    meta: <span className="numeric max-sm:hidden">{group.count.toLocaleString()}</span>,
     extra: <Well className="break-all whitespace-pre-wrap">{group.sample}</Well>,
     action,
   }

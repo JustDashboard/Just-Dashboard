@@ -32,6 +32,7 @@ import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Row, RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -455,32 +456,26 @@ export function StreamConnections({
     )
   }
   return (
-    <Panel>
-      <PanelHeader
-        title={
-          data.total === 0
-            ? "No TCP connection open"
-            : `${plural(data.total, "TCP connection")} open`
-        }
-      />
-      <PanelBody flush>
-        {data.sessions.length === 0 ? (
-          <EmptyNote className="py-6">
-            Nobody is connected to port {data.listen} right now.
-          </EmptyNote>
-        ) : (
-          <RowList>
-            {data.sessions.map((s) => (
-              <Row
-                key={`${s.client}-${s.local}`}
-                title={s.client}
-                subtitle={`to ${s.local}`}
-                mono
-              />
-            ))}
-          </RowList>
-        )}
-      </PanelBody>
-    </Panel>
+    <Section
+      title={
+        data.total === 0 ? "No TCP connection open" : `${plural(data.total, "TCP connection")} open`
+      }
+      grouped={data.sessions.length > 0}
+    >
+      {data.sessions.length === 0 ? (
+        <EmptyNote className="py-6">Nobody is connected to port {data.listen} right now.</EmptyNote>
+      ) : (
+        <RowList>
+          {data.sessions.map((s) => (
+            <Row
+              key={`${s.client}-${s.local}`}
+              title={s.client}
+              subtitle={`to ${s.local}`}
+              mono
+            />
+          ))}
+        </RowList>
+      )}
+    </Section>
   )
 }
