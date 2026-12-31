@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import type { CleanupCategory, CleanupPreview, PruneReport } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
 import { Explain } from "@/components/explain"
 import { ErrorState } from "@/components/state"
@@ -143,7 +144,7 @@ export function CleanupPanel({
         ) : error && !data ? (
           <ErrorState error={error} onRetry={refresh} retryable className="my-3" />
         ) : (
-          <ul className="divide-y divide-hairline">
+          <ul className={BLED_LINES}>
             {(data?.categories ?? []).map((category) => (
               <CategoryRow
                 key={category.key}

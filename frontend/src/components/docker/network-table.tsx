@@ -8,6 +8,7 @@ import { Linked, Trash } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
 import { ProductLogos, containerProduct, productsByFrequency } from "@/components/product-logo"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
 import { Tag } from "@/components/tag"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -106,7 +107,7 @@ export function NetworkRows(
         aria-label="Networks"
         data-network-list=""
         data-network-ghosts={props.loading || undefined}
-        className="@container/network-list divide-y divide-hairline px-4"
+        className={cn("@container/network-list px-4", BLED_LINES)}
       >
         {props.loading
           ? WAITING.map((width, index) => (

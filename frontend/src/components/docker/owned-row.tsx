@@ -40,6 +40,10 @@ export const ROW_PRESS = "h-6 min-w-6 pointer-coarse:h-11 pointer-coarse:min-w-1
 export const ROW_LINE =
   "border-b border-hairline [border-image:linear-gradient(to_right,transparent_0.75rem,var(--hairline)_0.75rem,var(--hairline)_calc(100%_-_0.75rem),transparent_calc(100%_-_0.75rem))_1]"
 
+/** The same hairline between the rows of a list whose rows take `ROW_BLEED` themselves. */
+export const BLED_LINES =
+  "divide-y divide-hairline *:[border-image:linear-gradient(to_right,transparent_0.75rem,var(--hairline)_0.75rem,var(--hairline)_calc(100%_-_0.75rem),transparent_calc(100%_-_0.75rem))_1]"
+
 export const ROW = cn("grid min-h-14.25 items-center gap-x-3 py-2", ROW_LINE)
 
 // The wash reaches one step into the page gutter. On a narrow screen the

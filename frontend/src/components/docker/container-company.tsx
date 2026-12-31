@@ -29,6 +29,7 @@ import {
   statusWord,
 } from "@/components/docker/container-cells"
 import { companyOf } from "@/components/docker/container"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED, rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { BREAKPOINTS } from "@/lib/breakpoints"
@@ -111,7 +112,7 @@ export function ContainerCompany({
         }
       />
       {phone ? (
-        <ul className="divide-y divide-hairline">
+        <ul className={BLED_LINES}>
           {company.containers.map((one) => (
             <CompanyRow
               key={one.id}

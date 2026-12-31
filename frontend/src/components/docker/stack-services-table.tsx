@@ -10,6 +10,7 @@ import { HUE } from "@/components/live-figure"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct, imageProduct } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -183,7 +184,7 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
   const heaviest = rows.reduce((top, r) => Math.max(top, r.stat?.memUsage ?? 0), 0)
   if (!wide) {
     return (
-      <ul className="@container/services divide-y divide-hairline px-4">
+      <ul className={cn("@container/services px-4", BLED_LINES)}>
         {rows.map((reading) => (
           <ServiceNarrowRow
             key={reading.key}

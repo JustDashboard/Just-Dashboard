@@ -4,6 +4,7 @@ import { InOut } from "@/components/in-out"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -72,7 +73,7 @@ export function ContainerNetworkRows({
   const arrived = useArrivals(rows.map((c) => c.id))
   if (!wide) {
     return (
-      <ul aria-label="Containers" className="@container/members divide-y divide-hairline px-4">
+      <ul aria-label="Containers" className={cn("@container/members px-4", BLED_LINES)}>
         {rows.map((container) => (
           <ContainerNarrowRow
             key={container.id}
