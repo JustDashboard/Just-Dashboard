@@ -2,228 +2,11 @@ import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { expectNetworkDetail } from "./network-detail"
 import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
-import type { DiagnosticComparison, DiagnosticRun } from "../../src/lib/network/diagnostics"
-import { admin, json, mockNetwork } from "./network-fixture"
+import { admin, json } from "./network-fixture"
 import { risen } from "./risen"
+import { mockRuns, now, run } from "./network-runs-fixture"
 
 test.use({ viewport: { width: 1440, height: 900 } })
-
-const now = "2026-10-08T12:00:00Z"
-function run(id = "baseline", overrides: Partial<DiagnosticRun> = {}): DiagnosticRun {
-  return {
-    id,
-    name: "IPv6 DNS baseline",
-    request: { tool: "dns", target: "example.test", record: "AAAA" },
-    scope: {
-      vantage: "dashboard_host",
-      target: "example.test",
-      family: "resolved_at_execution",
-      protocol: "resolver_selected",
-      limitations: [
-        "This host observation does not establish inbound or provider-policy reachability.",
-      ],
-    },
-    status: "completed",
-    outcome: "completed",
-    outcomeSource: "tool_result",
-    createdAt: now,
-    startedAt: now,
-    endedAt: now,
-    updatedAt: now,
-    createdBy: "operator",
-    jobId: `job-${id}`,
-    stages: [
-      { id: "validation", status: "completed", startedAt: now, endedAt: now, outcome: "validated" },
-      { id: "probe", status: "completed", startedAt: now, endedAt: now, outcome: "completed" },
-      { id: "recording", status: "completed", startedAt: now, endedAt: now, outcome: "saved" },
-    ],
-    hasResult: true,
-    resultTruncated: false,
-    result: {
-      tool: "dns",
-      target: "example.test",
-      ok: true,
-      records: ["2001:db8::1"],
-      output: "retained raw tool output",
-      duration: "2ms",
-    },
-    ...overrides,
-  }
-}
-
-async function fixture(page: Page, records: DiagnosticRun[] = [run()], session = admin) {
-  await mockNetwork(page, [], { session })
-  const state = {
-    runs: new Map(records.map((record) => [record.id, structuredClone(record)])),
-    calls: [] as { method: string; path: string; query: URLSearchParams; body: unknown }[],
-    failCreate: 0,
-    failSave: 0,
-    failPolicy: 0,
-    failRead: "",
-    hold: false,
-    release: () => {},
-    next: 0,
-    policy: { maxRuns: 100, maxAgeHours: 168 },
-  }
-  const held = new Promise<void>((resolve) => (state.release = resolve))
-  await page.route("**/api/v1/network/diagnostics/**", async (route) => {
-    if (state.hold) await held
-    const request = route.request()
-    const url = new URL(request.url())
-    const path = url.pathname.replace("/api/v1/network/diagnostics", "")
-    const method = request.method()
-    const body = request.postData() ? request.postDataJSON() : undefined
-    state.calls.push({ method, path, query: url.searchParams, body })
-    const fail = (status: number) =>
-      json(
-        route,
-        {
-          error: {
-            code: "diagnostic_conflict",
-            message: "The diagnostic request could not be saved. Try again.",
-          },
-        },
-        status,
-      )
-    if (path === "/policy") {
-      if (method === "GET") return json(route, state.policy)
-      if (state.failPolicy) {
-        const status = state.failPolicy
-        state.failPolicy = 0
-        return fail(status)
-      }
-      state.policy = body
-      return json(route, state.policy)
-    }
-    if (path === "/compare") {
-      const comparison: DiagnosticComparison = {
-        beforeId: url.searchParams.get("before")!,
-        afterId: url.searchParams.get("after")!,
-        request: records[0]?.request ?? run().request,
-        status: { before: "completed", after: "completed" },
-        outcome: { before: "completed", after: "completed" },
-        duration: { before: "2ms", after: "5ms" },
-        durationDeltaMs: 3,
-        records: {
-          added: ["2001:db8::2"],
-          removed: ["2001:db8::1"],
-          unchanged: 0,
-          truncated: false,
-        },
-        output: { added: ["new answer"], removed: ["old answer"], unchanged: 0, truncated: false },
-        partial: false,
-        limitations: ["Line order and duplicate counts are ignored."],
-      }
-      return json(route, comparison)
-    }
-    if (path === "/") {
-      if (method === "GET" && state.failRead === "list")
-        return json(
-          route,
-          {
-            error: {
-              code: "diagnostics_unavailable",
-              message: "Recording is unavailable",
-              retryable: true,
-            },
-          },
-          503,
-        )
-      if (method === "GET")
-        return json(
-          route,
-          [...state.runs.values()].reverse().map((record) => ({ ...record, result: undefined })),
-        )
-      if (state.failCreate) {
-        const status = state.failCreate
-        state.failCreate = 0
-        return fail(status)
-      }
-      const record = run(`created-${++state.next}`, {
-        name: body.name,
-        request: body.request,
-        status: "queued",
-        outcome: undefined,
-        outcomeSource: undefined,
-        startedAt: undefined,
-        endedAt: undefined,
-        hasResult: false,
-        result: undefined,
-        stages: [
-          { id: "validation", status: "completed", endedAt: now },
-          { id: "probe", status: "queued" },
-          { id: "recording", status: "queued" },
-        ],
-      })
-      state.runs.set(record.id, record)
-      return json(route, record, 202)
-    }
-    const [id, verb] = path.slice(1).split("/")
-    const record = state.runs.get(id)
-    if (!record) return json(route, { error: { code: "not_found", message: "Run not found" } }, 404)
-    if (method === "GET") {
-      if (id === state.failRead)
-        return json(
-          route,
-          {
-            error: {
-              code: "diagnostics_unavailable",
-              message: "Recording is unavailable",
-              retryable: true,
-            },
-          },
-          503,
-        )
-      if (verb === "history")
-        return json(route, {
-          request: record.request,
-          limitations: ["Only runs still inside the retention policy are listed."],
-          points: [...state.runs.values()]
-            .filter((other) => JSON.stringify(other.request) === JSON.stringify(record.request))
-            .map((other) => ({
-              id: other.id,
-              name: other.name,
-              createdAt: other.createdAt,
-              status: other.status,
-              outcome: other.outcome,
-              metrics: other.result?.metrics ?? [],
-            })),
-        })
-      return json(route, verb === "export" ? { version: 1, run: record } : record)
-    }
-    if (method === "PATCH") {
-      if (state.failSave) {
-        const status = state.failSave
-        state.failSave = 0
-        return fail(status)
-      }
-      record.name = body.name
-      return json(route, record)
-    }
-    if (method === "DELETE") {
-      state.runs.delete(id)
-      return route.fulfill({ status: 204 })
-    }
-    if (verb === "cancel") {
-      record.status = "cancelling"
-      record.endedAt = undefined
-      return json(route, record, 202)
-    }
-    if (verb === "rerun") {
-      const next = run(`rerun-${++state.next}`, {
-        name: record.name,
-        request: record.request,
-        rerunOf: record.id,
-        createdAt: "2026-10-08T12:05:00Z",
-        result: { ...record.result!, records: ["2001:db8::2"], duration: "5ms" },
-      })
-      state.runs.set(next.id, next)
-      return json(route, next, 202)
-    }
-    return fail(400)
-  })
-  return state
-}
 
 const detail = (page: Page) => page.getByRole("region", { name: "Saved diagnostic", exact: true })
 const actions = (page: Page) => page.getByRole("button", { name: "Run actions", exact: true })
@@ -232,7 +15,7 @@ for (const status of [409, 500]) {
   test(`a ${status} launch keeps the named IPv6 tool draft and runs only on retry`, async ({
     page,
   }) => {
-    const state = await fixture(page, [])
+    const state = await mockRuns(page, [])
     state.failCreate = status
     let quick = 0
     await page.route("**/api/v1/network/probe", async (route) => {
@@ -278,7 +61,7 @@ test("a cancellation stays pending until cleanup is observed", async ({ page }) 
     hasResult: false,
     result: undefined,
   })
-  const state = await fixture(page, [record])
+  const state = await mockRuns(page, [record])
   await page.goto("/network/runs?run=running")
   await expect(page).toHaveURL(/\/network\/runs\/running$/)
   await expect(detail(page)).toContainText("Running")
@@ -303,7 +86,7 @@ test("a cancellation stays pending until cleanup is observed", async ({ page }) 
 test("saved names survive failed writes, explicit reruns compare and export, and deletion confirms", async ({
   page,
 }) => {
-  const state = await fixture(page)
+  const state = await mockRuns(page)
   state.failSave = 500
   await page.goto("/network/runs/baseline")
   await actions(page).click()
@@ -372,7 +155,7 @@ test("saved names survive failed writes, explicit reruns compare and export, and
 test("restart interruption remains saved across reload and never launches itself", async ({
   page,
 }) => {
-  const state = await fixture(page, [
+  const state = await mockRuns(page, [
     run("interrupted", {
       status: "interrupted",
       outcome: "interrupted",
@@ -404,7 +187,7 @@ for (const [outcome, label] of Object.entries({
   completed_with_findings: "Completed with findings",
 })) {
   test(`retained ${outcome} is a typed outcome with its evidence a view away`, async ({ page }) => {
-    await fixture(page, [
+    await mockRuns(page, [
       run("outcome", {
         status: outcome === "completed_with_findings" ? "completed" : "failed",
         outcome,
@@ -426,7 +209,7 @@ for (const [outcome, label] of Object.entries({
 test("initial list and result failures offer retry without inventing an empty inventory", async ({
   page,
 }) => {
-  const state = await fixture(page)
+  const state = await mockRuns(page)
   state.failRead = "list"
   await page.goto("/network/runs")
   await expect(page.getByText("Recording is unavailable", { exact: true })).toBeVisible()
@@ -446,7 +229,7 @@ test("initial list and result failures offer retry without inventing an empty in
 })
 
 test("a failed later result read retains dated evidence and refresh retries", async ({ page }) => {
-  const state = await fixture(page)
+  const state = await mockRuns(page)
   await page.goto("/network/runs/baseline")
   await expect(page.getByLabel("Structured result")).toContainText("2001:db8::1")
   state.failRead = "baseline"
@@ -466,7 +249,7 @@ test("a failed later result read retains dated evidence and refresh retries", as
 test("retention is bounded and confirms deletion, keeping the draft after refusal", async ({
   page,
 }) => {
-  const state = await fixture(page)
+  const state = await mockRuns(page)
   state.failPolicy = 500
   await page.goto("/network/runs")
   const line = page.getByRole("region", { name: "About saved runs" })
@@ -503,7 +286,7 @@ test("read access opens local tools without reading or starting retained runs", 
   page,
 }) => {
   const reader = { ...admin, capabilities: ["read"], user: { ...admin.user, role: "readonly" } }
-  const state = await fixture(page, [run()], reader)
+  const state = await mockRuns(page, [run()], reader)
   for (const path of ["/network/runs/baseline", "/network/runs?run=baseline", "/network/runs"]) {
     await page.goto(path)
     await expect(page.getByText("Saved diagnostics need an administrator")).toBeVisible()
@@ -522,7 +305,7 @@ test("an account that may not delete is offered no Delete on a run or its row", 
   page,
 }) => {
   const keeper = { ...admin, capabilities: ["read", "system.admin"] }
-  await fixture(page, [run()], keeper)
+  await mockRuns(page, [run()], keeper)
   await page.goto("/network/runs")
   await page.getByRole("button", { name: "Actions for IPv6 DNS baseline" }).click()
   await expect(page.getByRole("menuitem", { name: "Rerun", exact: true })).toBeVisible()
@@ -537,7 +320,7 @@ test("an account that may not delete is offered no Delete on a run or its row", 
 for (const width of [375, 1280, 1720]) {
   test(`saved runs fit a ${width}px reporting page`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 })
-    await fixture(page)
+    await mockRuns(page)
     for (const path of ["/network/runs", "/network/runs?run=baseline"]) {
       await page.goto(path)
       await expect(
@@ -579,7 +362,7 @@ const mixed = () => [
 for (const width of [390, 1280]) {
   test(`run rows keep one height whatever they hold at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
-    await fixture(page, mixed())
+    await mockRuns(page, mixed())
     await page.goto("/network/runs")
     const rows = page.getByRole("list", { name: "Saved runs" }).getByRole("listitem")
     await expect(rows).toHaveCount(3)
@@ -607,7 +390,7 @@ for (const width of [390, 1280]) {
 test("the opening line stands in one place while the runs load and once they have", async ({
   page,
 }) => {
-  const state = await fixture(page)
+  const state = await mockRuns(page)
   state.hold = true
   await page.goto("/network/runs")
   const line = page.getByRole("region", { name: "About saved runs" })
@@ -628,7 +411,7 @@ test("a phone keeps the DNS type in view and filters only when the run states di
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const target = "the-longest-service-name-in-the-zone.internal.example.test"
-  const state = await fixture(page, [
+  const state = await mockRuns(page, [
     run("baseline", { request: { tool: "dns", record: "AAAA", target } }),
   ])
   await page.goto("/network/runs")
@@ -665,7 +448,7 @@ test("a phone keeps the DNS type in view and filters only when the run states di
 
 test("the run keeps the full width and Back restores the list filter", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await fixture(page, [
+  await mockRuns(page, [
     run("first", { name: "First DNS" }),
     run("second", { name: "Second DNS" }),
     run("refused", { name: "Refused port", status: "failed", outcome: "refused" }),
@@ -698,7 +481,7 @@ test("the run keeps the full width and Back restores the list filter", async ({ 
 test("on a phone a run's line is as tall while it is read as once it is", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const record = run()
-  const state = await fixture(page, [record])
+  const state = await mockRuns(page, [record])
   state.hold = true
   await page.goto(`/network/runs/${record.id}`)
   const line = page.locator("[data-slot='host-identity'][aria-busy='true']")
@@ -724,7 +507,7 @@ test("on a phone a run's line is as tall while it is read as once it is", async 
 
 test("a failed stage is named in the phone's result strip", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await fixture(page, [
+  await mockRuns(page, [
     run("broken", {
       status: "failed",
       outcome: "failed",
@@ -746,7 +529,7 @@ test("a failed stage is named in the phone's result strip", async ({ page }) => 
 })
 
 test("a run that is gone says so and leads back to the list", async ({ page }) => {
-  await fixture(page)
+  await mockRuns(page)
   await page.goto("/network/runs/expired")
   await expect(page.getByText("No saved run with that ID is kept")).toBeVisible()
   await page.getByRole("link", { name: "All saved runs", exact: true }).click()
@@ -754,7 +537,7 @@ test("a run that is gone says so and leads back to the list", async ({ page }) =
 })
 
 test("nothing watched is a mark, a sentence and the step that makes one", async ({ page }) => {
-  await fixture(page, [])
+  await mockRuns(page, [])
   await page.route("**/api/v1/certificates/watched**", (route) => json(route, []))
   await page.goto("/network/runs")
   await expect(page.getByText("No saved runs", { exact: true })).toBeVisible()
@@ -769,7 +552,7 @@ test("nothing watched is a mark, a sentence and the step that makes one", async 
 test("watched probes are the watch list's own, checked and stopped from the runs page", async ({
   page,
 }) => {
-  await fixture(page)
+  await mockRuns(page)
   let rows = [
     {
       id: 7,
@@ -826,14 +609,14 @@ test("watched probes are the watch list's own, checked and stopped from the runs
 })
 
 test("the list keeps every subject operable at twice the text size", async ({ page }) => {
-  await fixture(page)
+  await mockRuns(page)
   await page.goto("/network/runs")
   await doubleNetworkText(page)
   await expectNetworkSubjects(page)
 })
 
 test("a failed stage stays named beside its reported outcome", async ({ page }) => {
-  await fixture(page, [
+  await mockRuns(page, [
     run("timeout", {
       status: "failed",
       outcome: "timed_out",

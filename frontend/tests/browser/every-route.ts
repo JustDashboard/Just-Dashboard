@@ -1,10 +1,12 @@
 import type { Page, Route } from "@playwright/test"
 import { mockKeys } from "./api-keys-fixture"
 import { mockAudit } from "./audit-fixture"
+import { mockBoards } from "./boards-fixture"
 import { mockContainerPage, N8N } from "./container-page-fixture"
 import { mockContainerExec } from "./container-shell-fixture"
-import { DATABASE_SURFACES, mockDatabases } from "./database-fixture"
+import { DATABASE_SURFACES } from "./database-fixture"
 import { mockFleet } from "./database-fleet-fixture"
+import { mockLoadedDatabases } from "./database-loaded-fixture"
 import { mockNewProject, mockProject } from "./deploy-fixture"
 import { mockGame } from "./deploy-game-fixture"
 import { mockSections } from "./deploy-section-fixture"
@@ -18,18 +20,26 @@ import { mockNetworks } from "./docker-networks-fixture"
 import { mockJobs } from "./docker-volume-page-fixture"
 import { mockVolumeFiles } from "./docker-volume-files-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
+import { home, mockFiles } from "./files-fixture"
 import { mockPanel } from "./git-panel-fixture"
 import { mockHost } from "./host-fixture"
 import { mockLensLogs, PG } from "./logs-lens-fixture"
+import { id as CAPTURE, mockCaptures } from "./network-captures-fixture"
 import { overrides as dnsOverrides } from "./network-dns-fixture"
 import { mockDNSServicePage } from "./network-dns-services-fixture"
+import { report as driftReport } from "./network-drift-fixture"
+import { mockGroups } from "./network-egress-fixture"
+import { flowReport } from "./network-evidence-fixture"
 import { mockNetwork } from "./network-fixture"
 import { overrides as gatewayOverrides } from "./network-gateway-fixture"
+import { mockInvestigator } from "./network-investigator-fixture"
+import { mockRuns } from "./network-runs-fixture"
 import { openTraffic } from "./network-traffic-page-fixture"
 import { mockOnboarding } from "./onboarding-fixture"
 import { mockOverview } from "./overview-fixture"
 import { mockHost as mockPackages } from "./packages-fixture"
 import { mockPM2 } from "./pm2-fixture"
+import { mockHost as mockProcesses } from "./processes-fixture"
 import { mockProxy, mockShowcase } from "./proxy-fixtures"
 import { mockRemoteDesktop, OFFICE } from "./remote-desktop-fixture"
 import { mockIntrusion } from "./security-intrusion-fixture"
@@ -85,8 +95,10 @@ async function json(route: Route, body: unknown) {
 
 /**
  * A signed-in shell whose every other read answers an empty list: the pages
- * whose fixtures are their spec's own (the account, the boards, the files,
- * the assistant) are read in their empty state.
+ * whose fixtures are their spec's own (the account, the list of boards, the
+ * assistant) are read in their empty state. Only for a page that has one: a
+ * page that asks for an object ends on the error screen instead, which the
+ * gate refuses (`unread.ts`).
  */
 async function mockShell(page: Page) {
   await page.routeWebSocket(/\/api\/v1\//, () => {})
@@ -112,7 +124,7 @@ const TRAFFIC: Mock = (page) => openTraffic(page)
 const USERS: Mock = (page) => mockSystemUsers(page)
 const PROXY: Mock = (page) => mockProxy(page, { included: true })
 const DATABASE: Mock = (page) =>
-  mockDatabases(page, { rows: { 1: { environment: "production", readOnly: true } } })
+  mockLoadedDatabases(page, { rows: { 1: { environment: "production", readOnly: true } } })
 
 /**
  * Every route of the app, by the name its capture has in the analysis
@@ -154,16 +166,20 @@ export const ROUTES: [name: string, url: string, mock: Mock][] = [
   ["dashboard__operations", "/dashboard/operations", mockShell],
   ["dashboard__recovery", "/dashboard/recovery", mockShell],
   ["excalidraw", "/excalidraw", mockShell],
-  ["excalidraw__id", "/excalidraw/1", mockShell],
-  ["files", "/files?path=%2Fhome%2Fubuntu", mockShell],
-  ["files__editor", "/files/editor?path=%2Fhome%2Fubuntu%2Fnotes.md", mockShell],
-  ["git", "/git?repo=%2Fsrv%2Fapp", (page) => mockPanel(page)],
+  ["excalidraw__id", "/excalidraw/1", (page) => mockBoards(page)],
+  ["files", `/files?path=${encodeURIComponent(home)}`, (page) => mockFiles(page)],
+  [
+    "files__editor",
+    `/files/editor?path=${encodeURIComponent(`${home}/notes.md`)}`,
+    (page) => mockFiles(page),
+  ],
+  ["git", "/git?repo=%2Fsrv%2Fjust-dashboard", (page) => mockPanel(page)],
   ["logs", `/logs?source=${encodeURIComponent(PG)}`, (page) => mockLensLogs(page)],
   ["logs--insights", `/logs?source=${encodeURIComponent(PG)}&mode=insights`, mockLensLogs],
   ["map", "/map", (page) => mockServerMap(page)],
   ["metrics", "/metrics", mockHost],
   ["metrics__alerts", "/metrics/alerts", mockHost],
-  ["terminal", "/terminal", mockShell],
+  ["terminal", "/terminal", (page) => mockWorkbench(page, "files")],
 
   ["databases", "/databases", (page) => mockFleet(page)],
   ["databases__map", "/databases/map", (page) => mockFleet(page)],
@@ -286,8 +302,8 @@ export const ROUTES: [name: string, url: string, mock: Mock][] = [
   ],
 
   ["network", "/network", NETWORK],
-  ["network__captures", "/network/captures", NETWORK],
-  ["network__captures__id", `/network/captures/${"c".repeat(32)}`, NETWORK],
+  ["network__captures", "/network/captures", (page) => mockCaptures(page)],
+  ["network__captures__id", `/network/captures/${CAPTURE}`, (page) => mockCaptures(page)],
   ["network__connections", "/network/connections", TRAFFIC],
   ["network__connections__address", "/network/connections/198.51.100.23", TRAFFIC],
   ["network__dns", "/network/dns", (page) => mockNetwork(page, [], { overrides: dnsOverrides })],
@@ -297,12 +313,20 @@ export const ROUTES: [name: string, url: string, mock: Mock][] = [
     "/network/dns/services/dns-fixture",
     (page) => mockDNSServicePage(page),
   ],
-  ["network__drift", "/network/drift", NETWORK],
-  ["network__egress", "/network/egress", NETWORK],
-  ["network__egress__name", "/network/egress/vpn%20clients", NETWORK],
+  [
+    "network__drift",
+    "/network/drift",
+    (page) => mockNetwork(page, [], { overrides: { "/network/drift": driftReport } }),
+  ],
+  ["network__egress", "/network/egress", (page) => mockGroups(page)],
+  ["network__egress__name", "/network/egress/providers", (page) => mockGroups(page)],
   ["network__external", "/network/external", NETWORK],
   ["network__firewall", "/network/firewall", NETWORK],
-  ["network__flows", "/network/flows", NETWORK],
+  [
+    "network__flows",
+    "/network/flows",
+    (page) => mockNetwork(page, [], { overrides: { "/network/flows/": flowReport } }),
+  ],
   [
     "network__gateway",
     "/network/gateway",
@@ -310,7 +334,7 @@ export const ROUTES: [name: string, url: string, mock: Mock][] = [
   ],
   ["network__interfaces", "/network/interfaces", NETWORK],
   ["network__interfaces__name", "/network/interfaces/ens3", NETWORK],
-  ["network__investigate", "/network/investigate", NETWORK],
+  ["network__investigate", "/network/investigate", (page) => mockInvestigator(page)],
   ["network__ipam", "/network/ipam", NETWORK],
   [
     "network__protection",
@@ -318,8 +342,8 @@ export const ROUTES: [name: string, url: string, mock: Mock][] = [
     (page) => mockNetwork(page, [], { overrides: gatewayOverrides }),
   ],
   ["network__routing", "/network/routing", NETWORK],
-  ["network__runs", "/network/runs", NETWORK],
-  ["network__runs__id", "/network/runs/baseline", NETWORK],
+  ["network__runs", "/network/runs", (page) => mockRuns(page)],
+  ["network__runs__id", "/network/runs/baseline", (page) => mockRuns(page)],
   ["network__tools", "/network/tools?tool=ping&target=192.0.2.9", NETWORK],
   ["network__traffic", "/network/traffic", TRAFFIC],
   ["network__traffic--ebpf", "/network/traffic?tab=ebpf", TRAFFIC],
@@ -330,11 +354,11 @@ export const ROUTES: [name: string, url: string, mock: Mock][] = [
 
   ["packages", "/packages", (page) => mockPackages(page)],
   ["packages__name", "/packages/nginx", (page) => mockPackages(page)],
-  ["processes", "/processes", mockHost],
-  ["processes__pid", "/processes/4021", mockHost],
+  ["processes", "/processes", mockProcesses],
+  ["processes__pid", "/processes/4021", mockProcesses],
   ["processes__pm2", "/processes/pm2", (page) => mockPM2(page)],
   ["processes__pm2__app", "/processes/pm2/api", (page) => mockPM2(page)],
-  ["processes__scheduled", "/processes/scheduled", mockHost],
+  ["processes__scheduled", "/processes/scheduled", mockProcesses],
   ["processes__services", "/processes/services", (page) => mockServices(page)],
   [
     "processes__services__unit",
