@@ -38,10 +38,11 @@ import { ClientCell, MethodWord, RequestPath, StatusCode } from "@/components/de
  * A row is ink, and its colour is its state (`request-marks.tsx`): the code
  * in its family's hue, so a column of 200s scans as all green and the 500 and
  * the 404 in it are found by colour; a write a step heavier than a read; the
- * address muted, after the browser or program that sent it drawn as itself. A failed request's row is washed the way the log console washes an
- * error line, and a response past a second takes amber on its figure. The
- * Colour switch beside Copy is the log console's own setting, so one switch
- * governs both consoles, and off shows every row as it was written.
+ * address muted, after the browser or program that sent it drawn as itself. A
+ * failed request's row is washed the way the log console washes an error line,
+ * and a response past a second takes amber on its figure. The Colour switch
+ * beside Copy is the log console's own setting, so one switch governs both
+ * consoles, and off shows every row as it was written.
  *
  * On a phone a row is two lines rather than eight squeezed columns: the code,
  * the path and the time it took, then when, how, how big and from whom under
@@ -160,8 +161,8 @@ export function RequestConsole({
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Two regions: the chips scroll sideways inside their own, and the
-          controls keep a column of their own, so on a phone the
-          last chip can run off the edge but Copy cannot. */}
+          controls keep a column of their own, so on a phone the last chip can
+          run off the edge but Copy cannot. */}
       <div className="flex min-h-9 min-w-0 shrink-0 items-stretch @max-3xs:compact-toolbar pointer-coarse:min-h-11">
         <div className="scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto px-2 py-1 [&::-webkit-scrollbar]:hidden">
           {leading}
