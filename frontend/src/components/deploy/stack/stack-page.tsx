@@ -365,9 +365,9 @@ function PassAge({ state }: { state: SmartStackState }) {
 /**
  * What is left for the person, when something is: that the release is still
  * coming up, each failure with its whole error, then the next steps (what
- * holds the stack from ready, apps with no address, optional work). The first step's command wears
- * the brand, because it is the page's one next step. Nothing is drawn when
- * all is done.
+ * holds the stack from ready, apps with no address, optional work). Their
+ * commands are plain buttons: the page's one blue command is the project's
+ * own, in its head. Nothing is drawn when all is done.
  */
 function NextSteps({
   state,
@@ -441,7 +441,7 @@ function NextSteps({
         <UpgradeStarted started={upgradeRun} titles={upgradeRun.titles} projectId={projectId} />
       )}
       {addressRun && <AddressesStarted started={addressRun} projectId={projectId} />}
-      {steps.map((step, index) => {
+      {steps.map((step) => {
         // Saved but not live, with a deployment under way: that run starts
         // the new apps when it goes live.
         if (step.kind === "upgrade" && activeRunId && step.upgrade.saved)
@@ -461,7 +461,6 @@ function NextSteps({
               projectId={projectId}
               canChange={canChangeDomains}
               pendingChanges={pendingChanges}
-              first={index === 0}
               onStarted={onUpgradeStarted}
               onSettled={onChanged}
             />
@@ -486,7 +485,6 @@ function NextSteps({
               stackId={state.stackId}
               canChange={canChangeDomains}
               pendingChanges={pendingChanges}
-              first={index === 0}
               onStarted={onAddressesStarted}
               onSettled={onChanged}
             />
@@ -508,7 +506,7 @@ function NextSteps({
             </p>
             {source && (
               <div className="pt-1">
-                <Button size="sm" variant={index === 0 ? "default" : "outline"} asChild>
+                <Button size="sm" variant="outline" asChild>
                   <Link href={`${base}/stack/sources`}>
                     Add a media source
                     <ArrowRight />
