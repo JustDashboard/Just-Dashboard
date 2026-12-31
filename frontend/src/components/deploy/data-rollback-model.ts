@@ -152,9 +152,15 @@ export function copySourceWords(copy: Pick<DataCopy, "source" | "recoveredTo">) 
   return dataPointWords({ kind: "dump", at: copy.source.at, backupRunId: copy.source.backupRunId })
 }
 
-/** The copy's line under its name: what it is of, and how long it has. */
-export function copyLine(copy: DataCopy, now: number) {
-  const parts = [`as of release #${copy.releaseNumber}`, copySourceWords(copy)]
+/**
+ * The copy's line under its name: what it is of, and how long it has. `short`
+ * is for a phone's row, where the point it was read from would push out the
+ * time it is removed.
+ */
+export function copyLine(copy: DataCopy, now: number, short = false) {
+  const parts = short
+    ? [`Release #${copy.releaseNumber}`]
+    : [`as of release #${copy.releaseNumber}`, copySourceWords(copy)]
   if (copy.state === "ready" && copy.expiresAt) {
     parts.push(`removed in ${remaining(copy.expiresAt, now)}`)
   } else if (copy.reason && !copyActive(copy.state)) {

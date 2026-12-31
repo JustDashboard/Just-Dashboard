@@ -151,6 +151,16 @@ test("on a phone the project header is one row over one line of facts, and holds
         name: button.getAttribute("aria-label") ?? button.textContent?.trim(),
       })),
       facts: box(line.lastElementChild),
+      factLine: parseFloat(getComputedStyle(line.lastElementChild!).lineHeight),
+      // What the line shows: a fact that would wrap is inert and hidden.
+      shown: Array.from(line.lastElementChild!.children)
+        .filter(
+          (fact) =>
+            fact.getClientRects().length > 0 &&
+            !fact.closest("[inert]") &&
+            getComputedStyle(fact).visibility !== "hidden",
+        )
+        .map(box),
     }
   })
   const centre = (part: { top: number; bottom: number }) => (part.top + part.bottom) / 2
@@ -167,9 +177,13 @@ test("on a phone the project header is one row over one line of facts, and holds
   expect(parts.cut).toBe(false)
   // The tile is a step smaller on a phone.
   expect(parts.tile.bottom - parts.tile.top).toBeLessThanOrEqual(32.5)
-  // One line of facts, under the row.
+  // One line of facts, under the row: 18px, a phone's line of 13px type.
   expect(parts.facts.top).toBeGreaterThanOrEqual(parts.tile.bottom)
-  expect(parts.facts.bottom - parts.facts.top).toBeLessThanOrEqual(16.5)
+  expect(parts.factLine).toBe(18)
+  expect(Math.abs(parts.facts.bottom - parts.facts.top - parts.factLine)).toBeLessThanOrEqual(0.5)
+  expect(parts.shown.length).toBeGreaterThanOrEqual(3)
+  for (const fact of parts.shown)
+    expect(Math.abs(centre(fact) - centre(parts.facts))).toBeLessThanOrEqual(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )

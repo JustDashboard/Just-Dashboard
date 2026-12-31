@@ -205,7 +205,7 @@ export function RequestChart({
 
   if (rows.length === 0) return null
   return (
-    <div data-slot="request-chart" className="shrink-0 px-3 pb-2">
+    <div data-slot="request-chart" className="shrink-0 px-5 pb-2">
       <ChartPanel
         title="Requests"
         actions={reading}

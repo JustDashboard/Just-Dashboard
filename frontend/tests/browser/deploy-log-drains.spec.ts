@@ -151,9 +151,9 @@ test("a failing drain says what the destination answered, and its verbs reach th
   await expect(page.getByText(/52 records shipped · last delivery/)).toBeVisible()
   await page.keyboard.press("Escape")
   // The head counts them and says which need a look.
-  await expect(
-    page.locator("[data-slot=panel-header]").filter({ hasText: "Drains" }),
-  ).toContainText("2 drains · 1 failing")
+  const head = page.locator("[data-slot=panel-header]").filter({ hasText: "Drains" })
+  await expect(head).toContainText("2 drains")
+  await expect(head).toContainText("1 failing")
 
   await cloud.getByRole("button", { name: "Send test" }).click()
   await expect(page.getByText("Grafana Cloud took the test record")).toBeVisible()

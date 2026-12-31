@@ -317,7 +317,8 @@ export function NetworksTable({
                   href={networkHref(row.name)}
                   title={row.name}
                 >
-                  <span className="block truncate">{row.name}</span>
+                  {/* Beside the address and its gateway a narrow name has two lines to stand on. */}
+                  <span className="block wrap-anywhere @xl/networks:truncate">{row.name}</span>
                 </Link>
               </TableCell>
               <TableCell className="px-2 py-3">

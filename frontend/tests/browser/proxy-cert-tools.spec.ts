@@ -49,9 +49,7 @@ function refuse(route: Route, status: number, code: string, message: string) {
 }
 
 function localCAPanel(page: Page) {
-  return page
-    .locator("[data-slot='panel']")
-    .filter({ has: page.getByRole("heading", { name: "Local CA", exact: true }) })
+  return page.getByRole("region", { name: "Local CA", exact: true })
 }
 
 async function openMenu(page: Page) {

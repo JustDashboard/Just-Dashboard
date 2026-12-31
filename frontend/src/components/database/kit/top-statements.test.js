@@ -36,7 +36,9 @@ describe("topStatementItems", () => {
 
   test("draws the first word in the hue of what it does, on one line", () => {
     const [row] = topStatementItems(7, [statement()])
-    expect(html(row.label)).toMatch(/^<span style="color:[^"]+">SELECT<\/span> \* FROM orders/)
+    expect(html(row.label)).toMatch(
+      /^<span class="font-mono"><span style="color:[^"]+">SELECT<\/span> \* FROM orders/,
+    )
   })
 
   test("says in amber when reads miss the cache", () => {

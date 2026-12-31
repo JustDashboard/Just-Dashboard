@@ -398,7 +398,7 @@ function Generators({ beside }: { beside: boolean }) {
     <div
       className={cn(
         "grid min-w-0 items-start gap-x-8 gap-y-5 [&>*]:min-w-0",
-        beside && "grid-cols-[21rem_minmax(0,1fr)]",
+        beside && "grid-cols-[23rem_minmax(0,1fr)]",
       )}
     >
       {beside && generators}
@@ -465,7 +465,7 @@ function Generators({ beside }: { beside: boolean }) {
               />
             ) : (
               <>
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pointer-coarse:gap-y-4 pointer-coarse:pb-2">
                   {schemaChips}
                   <TablePicker
                     names={tableNames}
@@ -548,7 +548,7 @@ function OptionFold({
     >
       <div className="@container space-y-4">
         {others.length > 0 && (
-          <div className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+          <div className="grid gap-x-10 gap-y-4 @xl:grid-cols-2 @4xl:grid-cols-3">
             {others.map((option) => {
               const value = String(values[option.id] ?? option.default)
               return option.type === "select" ? (
@@ -642,7 +642,7 @@ function Output({
         title="Nothing written yet"
         description={problem}
         action={
-          <Button size="sm" variant="outline" disabled={Boolean(problem)} onClick={onRetry}>
+          <Button size="sm" disabled={Boolean(problem)} onClick={onRetry}>
             <Sparkles />
             Generate
           </Button>
@@ -766,7 +766,7 @@ function GenerateSilhouette({ beside }: { beside: boolean }) {
     <div
       role="status"
       aria-label="Reading the generators"
-      className={cn("grid min-w-0 items-start gap-8", beside && "grid-cols-[21rem_minmax(0,1fr)]")}
+      className={cn("grid min-w-0 items-start gap-8", beside && "grid-cols-[23rem_minmax(0,1fr)]")}
     >
       {beside && (
         <div aria-hidden className="space-y-5">

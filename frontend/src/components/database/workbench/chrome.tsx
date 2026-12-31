@@ -309,7 +309,7 @@ function FrameHead({
           ref={onSlot}
           data-slot="workbench-verbs"
           className={cn(
-            "order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @4xl:order-none @4xl:flex-nowrap",
+            "order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden max-sm:pl-1 @4xl:order-none @4xl:flex-nowrap",
             // Enlarged text would otherwise stack one command per row,
             // consuming the entire workbench before the first record.
             "@max-2xs:flex-nowrap @max-2xs:overflow-x-auto @max-2xs:[&_[data-verb-label]]:sr-only",
@@ -556,7 +556,7 @@ export function ObjectHead({
     >
       {/* Match the rail beside it: 40px including its hairline for a mouse,
           or a full 44px tap target above the hairline for a finger. */}
-      <div className="flex min-h-[39px] items-stretch px-1.5 @max-xl/object:flex-wrap @max-2xs/object:compact-toolbar pointer-coarse:min-h-11">
+      <div className="flex min-h-[2.4375rem] items-stretch px-1.5 max-sm:pr-3 @max-xl/object:flex-wrap @max-2xs/object:compact-toolbar pointer-coarse:min-h-11">
         <div
           className={cn(
             "flex min-w-0 items-center gap-1.5 py-1 pr-2 pl-1.5",
@@ -587,7 +587,7 @@ export function ObjectHead({
           {kind && <span className="flex shrink-0 items-center">{kind}</span>}
         </div>
         {views && (
-          <div className="flex max-w-full min-w-0 shrink-0 items-stretch [&_[data-slot=view-tabs]]:max-w-full [&_[role=tab]]:h-[39px] pointer-coarse:[&_[role=tab]]:h-11">
+          <div className="flex max-w-full min-w-0 shrink-0 items-stretch [&_[data-slot=view-tabs]]:max-w-full [&_[role=tab]]:h-[2.4375rem] pointer-coarse:[&_[role=tab]]:h-11">
             {views}
           </div>
         )}

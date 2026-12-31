@@ -69,7 +69,7 @@ export function ContainerSettings({
     <>
       {loadingFile && (
         // The bone is the file's name and lines, which take a phone's head to a second line.
-        <Section title="Compose" count={<Bone className="w-30" />} actions={actions}>
+        <Section title="Compose" count={<Bone className="w-36" />} actions={actions}>
           {/* Reserve a typical service excerpt, allowing for wrapped lines
               on phones. The settings below it are already usable. */}
           <Well

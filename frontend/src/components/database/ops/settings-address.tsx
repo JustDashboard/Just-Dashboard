@@ -11,6 +11,7 @@ import { CopyValue } from "@/components/copy"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Field, FieldRow, FormNote } from "@/components/form"
 import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
@@ -589,7 +590,7 @@ function AddressFacts() {
       stackOnNarrow
       aria-label="How the dashboard reaches it"
       data-slot="address-facts"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       <Detail label="Signs in as">
         {conn.user ? (
@@ -615,7 +616,8 @@ function AddressFacts() {
             "Unavailable"
           )}
           <span className={cn("text-muted-foreground", broken && "text-destructive")}>
-            {version} · {file ? "a file on this server" : answer}
+            {version} ·{" "}
+            <span className="whitespace-nowrap">{file ? "a file on this server" : answer}</span>
           </span>
         </span>
       </Detail>

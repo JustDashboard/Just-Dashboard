@@ -10,9 +10,9 @@ import type {
 } from "@/lib/types"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Bone } from "@/components/bone"
-import { Panel, PanelHeader } from "@/components/panel"
 import { BOUNDARY_STATE, boundaryQuery, judgeable } from "@/components/security/boundary"
 import { RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { Notice } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
@@ -112,66 +112,68 @@ export function BoundaryPanel({
   return (
     // Rows lay out by the panel's width (the column beside an open sidebar is
     // a phone's), so the evidence is never cut to a word.
-    <Panel framed data-section="access-boundary" className="@container/boundary">
-      <PanelHeader
+    <div data-section="access-boundary" className="@container/boundary min-w-0">
+      <Section
         title="Access boundary"
         count={data ? `${held} of ${data.checks.length} held` : undefined}
         actions={<Stale error={data ? error : undefined} />}
-      />
-      {closed && !data ? (
-        <p className="flex items-center gap-3 px-5 pt-1 pb-4 text-body">
-          <Status tone="unknown" label="administrators only" />
-        </p>
-      ) : error && !data ? (
-        <p className="flex items-center gap-3 px-5 pt-1 pb-4 text-body">
-          <Status tone="warning" label="unreadable" />
-          <Button
-            size="xs"
-            variant="outline"
-            aria-label="Retry Access boundary"
-            onClick={() => {
-              pressed("boundary")
-              refresh()
-            }}
-          >
-            Retry
-          </Button>
-        </p>
-      ) : (
-        <RowList
-          aria-label="Access boundary"
-          tabIndex={-1}
-          className="rounded-b-group pt-0! focus-ring-inset"
-        >
-          {(data?.checks ?? BOUNDARY_WAITING).map((check) => (
-            <li
-              key={check.id}
-              data-check={check.id}
-              data-state={data ? check.state : undefined}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 px-5 py-2.5 @3xl/boundary:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_7rem]"
+        grouped
+      >
+        {closed && !data ? (
+          <p className="flex items-center gap-3 px-5 py-3.5 text-body">
+            <Status tone="unknown" label="administrators only" />
+          </p>
+        ) : error && !data ? (
+          <p className="flex items-center gap-3 px-5 py-3.5 text-body">
+            <Status tone="warning" label="unreadable" />
+            <Button
+              size="xs"
+              variant="outline"
+              aria-label="Retry Access boundary"
+              onClick={() => {
+                pressed("boundary")
+                refresh()
+              }}
             >
-              <span className="min-w-0 text-body font-medium text-foreground">
-                {data ? check.title : <Bone className="w-52" />}
-              </span>
-              <span className="col-span-2 col-start-1 row-start-2 min-w-0 text-hint wrap-anywhere text-muted-foreground @3xl/boundary:col-span-1 @3xl/boundary:col-start-2 @3xl/boundary:row-start-1">
-                {data ? check.detail : <Bone className="w-64 max-w-full" />}
-              </span>
-              <span className="col-start-2 row-start-1 justify-self-end @3xl/boundary:col-start-3">
-                {data ? (
-                  <Status
-                    className="flex"
-                    verdict={BOUNDARY_STATE[check.state].verdict}
-                    label={BOUNDARY_STATE[check.state].label}
-                  />
-                ) : (
-                  <Bone className="w-12 text-xs" />
-                )}
-              </span>
-            </li>
-          ))}
-        </RowList>
-      )}
-    </Panel>
+              Retry
+            </Button>
+          </p>
+        ) : (
+          <RowList
+            aria-label="Access boundary"
+            tabIndex={-1}
+            className="rounded-group focus-ring-inset"
+          >
+            {(data?.checks ?? BOUNDARY_WAITING).map((check) => (
+              <li
+                key={check.id}
+                data-check={check.id}
+                data-state={data ? check.state : undefined}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 px-5 py-2.5 @3xl/boundary:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_7rem]"
+              >
+                <span className="min-w-0 text-body font-medium text-foreground">
+                  {data ? check.title : <Bone className="w-52" />}
+                </span>
+                <span className="col-span-2 col-start-1 row-start-2 min-w-0 text-hint wrap-anywhere text-muted-foreground @3xl/boundary:col-span-1 @3xl/boundary:col-start-2 @3xl/boundary:row-start-1">
+                  {data ? check.detail : <Bone className="w-64 max-w-full" />}
+                </span>
+                <span className="col-start-2 row-start-1 justify-self-end @3xl/boundary:col-start-3">
+                  {data ? (
+                    <Status
+                      className="flex"
+                      verdict={BOUNDARY_STATE[check.state].verdict}
+                      label={BOUNDARY_STATE[check.state].label}
+                    />
+                  ) : (
+                    <Bone className="w-12 text-xs" />
+                  )}
+                </span>
+              </li>
+            ))}
+          </RowList>
+        )}
+      </Section>
+    </div>
   )
 }
 

@@ -1,4 +1,3 @@
-import { plural } from "@/lib/format"
 import type { SecretStore, SecretStoreOutcome } from "@/lib/types"
 import { shortAge } from "@/components/deploy/short-age"
 
@@ -6,8 +5,8 @@ import { shortAge } from "@/components/deploy/short-age"
  * What a store's row and the section say about it, kept apart
  * from the page so it is tested in `bun test src`. The sentence a store's
  * popover reads out is `storeHealth`'s in `secret-stores.ts`; this is the one
- * word beside the dot, who reads the stores, and the count on the section's
- * head.
+ * word beside the dot, who reads the stores, and the state beside the page's
+ * name.
  */
 
 type Tried = Pick<SecretStore, "test" | "lastRead">
@@ -38,12 +37,20 @@ export function storeStateWord(
   return { tone: "warning", label: `Refused ${shortAge(latest.at, now)} ago` }
 }
 
-/** The section head's count: "3 stores · 1 refused". */
-export function storesCount(stores: Tried[]): string {
-  const refused = stores.filter((store) => storeState(store) === "refused").length
-  return [plural(stores.length, "store"), refused > 0 && `${refused} refused`]
-    .filter(Boolean)
-    .join(" · ")
+/** The page's one state, beside its name: what refused, or how many answer. */
+export function storesState(stores: Tried[]): {
+  tone: "running" | "warning" | "unknown"
+  label: string
+} {
+  const count = (state: StoreState) => stores.filter((store) => storeState(store) === state).length
+  const refused = count("refused")
+  if (refused > 0) return { tone: "warning", label: `${refused} refused` }
+  const answering = count("answering")
+  if (answering === 0) return { tone: "unknown", label: "Not tested" }
+  return {
+    tone: "running",
+    label: answering === stores.length ? "All answering" : `${answering} answering`,
+  }
 }
 
 export type StoreReader = {

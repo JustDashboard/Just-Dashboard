@@ -47,10 +47,11 @@ import { IconAction } from "@/components/icon-action"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { FindingList } from "@/components/finding-list"
 import { Field, OptionList, OptionRow } from "@/components/form"
-import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo } from "@/components/product-logo"
 import { Meter } from "@/components/meter"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { CertLife, ExpiryStatus } from "@/components/proxy/expiry-status"
 import { dnsProviderProduct } from "@/components/proxy/marks"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -284,72 +285,74 @@ export function CertbotLineages({
   }
   return (
     <>
-      {admin && running && <CertbotBusy onOpen={onOpenJob} className="pt-3 pb-1" />}
-      <ul aria-label="certbot lineages" className="animate-rise divide-y divide-hairline">
-        {state.certs.map((cert) => {
-          const activity = lineageActivity(job, cert) ?? (busy === cert.name ? "Renewing…" : "")
-          return (
-            <li key={cert.name} className="space-y-3 py-4 first:pt-1">
-              <div className="flex min-w-0 items-center gap-3">
-                <ProductLogo
-                  id={cert.staging ? undefined : "lets-encrypt"}
-                  size="sm"
-                  fallback={ShieldOff}
-                />
-                <div className="min-w-0 flex-1 basis-40">
-                  <p className="truncate text-body font-medium" title={cert.name}>
-                    {cert.name}
-                  </p>
-                  <p
-                    className={cn(
-                      "text-hint text-muted-foreground",
-                      cert.error ? "break-words" : "break-all",
-                    )}
-                  >
-                    {cert.error || cert.domains.join(", ")}
-                  </p>
+      {admin && running && <CertbotBusy onOpen={onOpenJob} />}
+      <Panel framed className="animate-rise">
+        <RowList aria-label="certbot lineages">
+          {state.certs.map((cert) => {
+            const activity = lineageActivity(job, cert) ?? (busy === cert.name ? "Renewing…" : "")
+            return (
+              <li key={cert.name} className="space-y-3 px-5 py-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <ProductLogo
+                    id={cert.staging ? undefined : "lets-encrypt"}
+                    size="sm"
+                    fallback={ShieldOff}
+                  />
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="truncate text-body font-medium" title={cert.name}>
+                      {cert.name}
+                    </p>
+                    <p
+                      className={cn(
+                        "text-hint text-muted-foreground",
+                        cert.error ? "break-words" : "break-all",
+                      )}
+                    >
+                      {cert.error || cert.domains.join(", ")}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <RenewalMethod cert={cert} />
-              {!cert.error && <LineageLife cert={cert} />}
-              {cert.lastFailure && (
-                <p className="text-hint break-words text-destructive">
-                  Last renewal failed: {cert.lastFailure.reason}
-                </p>
-              )}
-              {cert.willFail && cert.willFail.length > 0 && (
-                <Notice tone="warning" icon={Warning} title="The next renewal will fail">
-                  <ul className="space-y-1">
-                    {cert.willFail.map((reason) => (
-                      <li key={reason} className="break-words">
-                        {reason}
-                      </li>
-                    ))}
-                  </ul>
-                </Notice>
-              )}
-              {cert.staging && (
-                <p className="text-hint text-muted-foreground">
-                  A staging authority signed it, so browsers refuse it. A real issuance for the same
-                  names replaces it.
-                </p>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {/* The inventory's own words for the same certificate: its
+                <RenewalMethod cert={cert} />
+                {!cert.error && <LineageLife cert={cert} />}
+                {cert.lastFailure && (
+                  <p className="text-hint break-words text-destructive">
+                    Last renewal failed: {cert.lastFailure.reason}
+                  </p>
+                )}
+                {cert.willFail && cert.willFail.length > 0 && (
+                  <Notice tone="warning" icon={Warning} title="The next renewal will fail">
+                    <ul className="space-y-1">
+                      {cert.willFail.map((reason) => (
+                        <li key={reason} className="break-words">
+                          {reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </Notice>
+                )}
+                {cert.staging && (
+                  <p className="text-hint text-muted-foreground">
+                    A staging authority signed it, so browsers refuse it. A real issuance for the
+                    same names replaces it.
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {/* The inventory's own words for the same certificate: its
                     last day in hours, not "0d left". */}
-                {activity ? (
-                  <Status state="activating" label={activity} />
-                ) : (
-                  <ExpiryStatus cert={lineageFacts(cert)} />
-                )}
-                {admin && (
-                  <VerbBar verbs={verbsFor(cert)} menuLabel={`More actions for ${cert.name}`} />
-                )}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+                  {activity ? (
+                    <Status state="activating" label={activity} />
+                  ) : (
+                    <ExpiryStatus cert={lineageFacts(cert)} />
+                  )}
+                  {admin && (
+                    <VerbBar verbs={verbsFor(cert)} menuLabel={`More actions for ${cert.name}`} />
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </RowList>
+      </Panel>
       {dialog}
     </>
   )
@@ -533,10 +536,9 @@ export function DnsProvidersPanel({
     p.hasCredentials || certs.some((c) => c.dnsProvider === p.name)
   const ranked = [...providers].sort((a, b) => Number(inUseOf(b)) - Number(inUseOf(a)))
   return (
-    <Panel>
-      <PanelHeader title="DNS challenge providers" />
-      <PanelBody flush>
-        <ul className="divide-y divide-hairline">
+    <Section title="DNS challenge providers">
+      <Panel framed>
+        <RowList>
           {ranked.map((p) => {
             const users = certs.filter((c) => c.dnsProvider === p.name).map((c) => c.name)
             const route = installs?.[p.plugin]
@@ -690,8 +692,8 @@ export function DnsProvidersPanel({
               </li>
             )
           })}
-        </ul>
-      </PanelBody>
+        </RowList>
+      </Panel>
       {editing && (
         <DnsCredentialsModal
           provider={editing}
@@ -708,7 +710,7 @@ export function DnsProvidersPanel({
         />
       )}
       {dialog}
-    </Panel>
+    </Section>
   )
 }
 
@@ -737,19 +739,18 @@ export function AcmeAccountsPanel({
   // The panel and, beside it, the marker that keeps what follows it in the
   // column off the page until the accounts are counted: a line for each.
   return [
-    <Panel key="accounts">
-      <PanelHeader title="ACME accounts" />
-      <PanelBody flush>
-        {accounts.error ? (
-          <ErrorState error={accounts.error} onRetry={accounts.refresh} />
-        ) : accounts.data && list.length === 0 ? (
-          <EmptyState
-            icon={Key}
-            title="No account yet"
-            description="certbot registers one with the authority on the first issuance, with the contact email typed then."
-          />
-        ) : (
-          <ul className="divide-y divide-hairline">
+    <Section key="accounts" title="ACME accounts">
+      {accounts.error ? (
+        <ErrorState error={accounts.error} onRetry={accounts.refresh} />
+      ) : accounts.data && list.length === 0 ? (
+        <EmptyState
+          icon={Key}
+          title="No account yet"
+          description="certbot registers one with the authority on the first issuance, with the contact email typed then."
+        />
+      ) : (
+        <Panel framed>
+          <RowList>
             {list.map((a) => (
               <li key={`${a.server} ${a.id}`}>
                 <div
@@ -798,9 +799,9 @@ export function AcmeAccountsPanel({
                 </div>
               </li>
             ))}
-          </ul>
-        )}
-      </PanelBody>
+          </RowList>
+        </Panel>
+      )}
       {editing && (
         <AccountEmailModal
           account={editing}
@@ -809,7 +810,7 @@ export function AcmeAccountsPanel({
           onStarted={onJob}
         />
       )}
-    </Panel>,
+    </Section>,
     <Hold key="hold" until={!accounts.loading} />,
   ]
 }
@@ -1005,7 +1006,7 @@ function DnsTestModal({
       footer={
         <>
           {certbotBusy && (
-            <span className="mr-auto text-hint text-muted-foreground">
+            <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
               certbot is running. Wait for it to finish.
             </span>
           )}
@@ -1101,6 +1102,15 @@ export function IssueDialog({
       onStarted={onStarted}
     />
   )
+}
+
+/** What pressing Issue asks, and of which authority. */
+function issueWords(testing: boolean, authority: string | undefined) {
+  if (testing)
+    return `${authority ?? "Let's Encrypt's staging authority"} checks you control the domain, then signs a test certificate that browsers refuse. JD_ACME_DIRECTORY names a staging authority.`
+  return authority
+    ? `${authority} checks you control the domain, then signs a certificate. The renewal is automatic once the first one works.`
+    : "Let's Encrypt proves you control the domain, then signs a certificate for ninety days. The renewal is automatic once the first one works."
 }
 
 function IssueDialogBody({
@@ -1377,20 +1387,17 @@ function IssueDialogBody({
       open={open}
       onOpenChange={onOpenChange}
       title="Issue a certificate"
-      description={
-        testing
-          ? `${authority ?? "Let's Encrypt's staging authority"} checks you control the domain, then signs a test certificate that browsers refuse. JD_ACME_DIRECTORY names a staging authority.`
-          : authority
-            ? `${authority} checks you control the domain, then signs a certificate. The renewal is automatic once the first one works.`
-            : "Let's Encrypt proves you control the domain, then signs a certificate for ninety days. The renewal is automatic once the first one works."
-      }
+      description={issueWords(testing, authority)}
       footer={
         <>
           {certbotBusy && (
-            <span className="mr-auto text-hint text-muted-foreground">
+            <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
               certbot is running. Wait for it to finish.
             </span>
           )}
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             onClick={submit}
             disabled={

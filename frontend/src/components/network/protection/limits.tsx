@@ -418,7 +418,7 @@ export function LimitModal({
                 autoComplete="off"
               />
             </Field>
-            <FieldRow>
+            <FieldRow className="sm:grid-cols-[3fr_2fr]">
               <Field label="Protocol">
                 <Segments
                   label="Protocol"

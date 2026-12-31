@@ -151,7 +151,7 @@ export function FlowsTable({
             title="Day (UTC)"
             value={draft.day}
             onChange={(event) => onDraft({ ...draft, day: event.target.value })}
-            className="min-w-40 flex-1 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
+            className="min-w-36 flex-1 sm:h-8 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
           />
           <Button
             type="submit"
@@ -160,7 +160,10 @@ export function FlowsTable({
             aria-label="Read period"
             disabled={!flowDateRange(draft.day)}
           >
-            Read<span className="hidden sm:inline"> period</span>
+            {/* One child, or the button's own gap would stand between the two words. */}
+            <span>
+              Read<span className="hidden sm:inline"> period</span>
+            </span>
           </Button>
           <IconAction
             type="button"
@@ -275,7 +278,7 @@ export function FlowsTable({
                   <TableHead className="w-16">
                     Hour<span className="sr-only"> (UTC)</span>
                   </TableHead>
-                  <TableHead className="w-38 @5xl/sockets:w-48">Owner</TableHead>
+                  <TableHead className="w-38 @4xl/sockets:w-48">Owner</TableHead>
                   <TableHead className="w-30">Socket</TableHead>
                   <TableHead>Local → observed peer</TableHead>
                   <TableHead className="w-27 @max-4xl/sockets:hidden">Measured by</TableHead>
@@ -371,14 +374,14 @@ export function FlowsTable({
                   <li
                     key={key}
                     data-state={chosen ? "selected" : undefined}
-                    className="flex h-20 min-w-0 px-2 py-1 @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
+                    className="flex h-20 min-w-0 @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
                   >
                     <button
                       type="button"
                       aria-pressed={chosen}
                       onClick={() => onSelect(key)}
                       className={cn(
-                        "flex min-w-0 flex-1 flex-col justify-center gap-1 rounded-lg px-3 text-left focus-ring-inset @max-3xs/sockets:py-1",
+                        "flex min-w-0 flex-1 flex-col justify-center gap-1 px-5 text-left focus-ring-inset @max-3xs/sockets:py-2",
                         chosen && rowChosen,
                       )}
                     >

@@ -152,7 +152,9 @@ export function LoginsPanels() {
                   <button
                     type="button"
                     // Its words end where the views' do, which keep a scrollbar's room.
-                    className="ml-auto min-h-11 min-w-0 flex-1 rounded-md text-right text-hint text-balance wrap-anywhere text-muted-foreground focus-ring hover:underline md:[scrollbar-gutter:stable] md:overflow-hidden"
+                    // At large text the picker leaves a column one word wide, so the
+                    // reading takes the line under it and starts where the picker does.
+                    className="ml-auto min-h-11 min-w-0 flex-[1_1_9rem] rounded-md text-right text-hint text-balance wrap-anywhere text-muted-foreground focus-ring hover:underline md:[scrollbar-gutter:stable] md:overflow-hidden @max-2xs/view-controls:text-left"
                     onClick={() => setTab("failed")}
                   >
                     <FailedSummary summary={summary} />

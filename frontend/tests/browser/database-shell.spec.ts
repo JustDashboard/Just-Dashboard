@@ -722,6 +722,9 @@ const UNDER_THE_HEADER = [
   "/databases/1/no-such-page",
 ]
 
+/** The pages with a blue command of their own: the header's steps back to grey, so one is blue. */
+const OWN_COMMAND = ["/databases/1/assistant", "/databases/1/search", "/databases/1/generate"]
+
 const LABELLED = { rows: { 1: { environment: "production", readOnly: true } } }
 
 for (const [width, height] of [
@@ -748,7 +751,7 @@ for (const [width, height] of [
       await expect(open).toHaveAttribute("href", "/databases/1/data")
       await expect(open).toHaveAttribute(
         "data-variant",
-        path === "/databases/1/assistant" || path === "/databases/1/search" ? "outline" : "default",
+        OWN_COMMAND.includes(path) ? "outline" : "default",
       )
       await expect(line(page).getByRole("button", { name: "Connect" })).toBeVisible()
       await expect(line(page).getByRole("button", { name: "Actions for shop" })).toBeVisible()

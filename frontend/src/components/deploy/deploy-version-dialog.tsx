@@ -234,7 +234,7 @@ export function DeployVersionDialog({
                   chosen={trimmed === branch}
                   leading={<ProductLogo size="sm" fallback={SourceBranch} />}
                   title={<span className="font-id">{branch}</span>}
-                  description="The branch it follows · builds its newest commit"
+                  description="Its branch · builds the newest commit"
                 />
               )}
               {picks.map(({ commit, run, release }) => {

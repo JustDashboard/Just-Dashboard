@@ -482,36 +482,44 @@ export default function AuditPage() {
                               data-workspace-item={String(entry.id)}
                               data-workspace-name={entry.action}
                               className={cn(
-                                "flex min-w-0 items-center gap-3 py-2.5 @max-3xs/trail:flex-wrap @max-3xs/trail:gap-y-1",
-                                ROW_BLEED,
+                                "min-w-0",
                                 arrived.has(String(entry.id)) && "animate-rise",
                               )}
                             >
-                              <EntryButton
-                                entry={entry}
-                                className="flex-1 @max-3xs/trail:grid @max-3xs/trail:basis-full @max-3xs/trail:grid-cols-start-main @max-3xs/trail:gap-y-1"
+                              {/* The row's face, apart from its line: a hairline on a box
+                                with rounded corners bends at both ends. */}
+                              <div
+                                className={cn(
+                                  "flex min-w-0 items-center gap-3 py-2.5 @max-3xs/trail:flex-wrap @max-3xs/trail:gap-y-1",
+                                  ROW_BLEED,
+                                )}
                               >
-                                <ActionMark action={entry.action} />
-                                <span className="block min-w-0 flex-1 @max-3xs/trail:contents">
-                                  <span className="flex min-w-0 items-baseline gap-2 @max-3xs/trail:contents">
-                                    <ActionName
-                                      action={entry.action}
-                                      className={cn(
-                                        NAME,
-                                        "font-medium @max-3xs/trail:col-span-full @max-3xs/trail:row-start-2 @max-3xs/trail:wrap-anywhere @max-3xs/trail:whitespace-normal",
-                                      )}
-                                    />
-                                    <span className="numeric shrink-0 text-hint text-muted-foreground">
-                                      {clock(entry.ts)}
+                                <EntryButton
+                                  entry={entry}
+                                  className="flex-1 @max-3xs/trail:grid @max-3xs/trail:basis-full @max-3xs/trail:grid-cols-start-main @max-3xs/trail:gap-y-1"
+                                >
+                                  <ActionMark action={entry.action} />
+                                  <span className="block min-w-0 flex-1 @max-3xs/trail:contents">
+                                    <span className="flex min-w-0 items-baseline gap-2 @max-3xs/trail:contents">
+                                      <ActionName
+                                        action={entry.action}
+                                        className={cn(
+                                          NAME,
+                                          "font-medium @max-3xs/trail:col-span-full @max-3xs/trail:row-start-2 @max-3xs/trail:wrap-anywhere @max-3xs/trail:whitespace-normal",
+                                        )}
+                                      />
+                                      <span className="numeric shrink-0 text-hint text-muted-foreground">
+                                        {clock(entry.ts)}
+                                      </span>
                                     </span>
+                                    <CompactActor entry={entry} />
                                   </span>
-                                  <CompactActor entry={entry} />
-                                </span>
-                              </EntryButton>
-                              <EntryResult
-                                entry={entry}
-                                className="shrink-0 @max-3xs/trail:max-w-full @max-3xs/trail:[&_.truncate]:wrap-anywhere @max-3xs/trail:[&_.truncate]:whitespace-normal"
-                              />
+                                </EntryButton>
+                                <EntryResult
+                                  entry={entry}
+                                  className="shrink-0 @max-3xs/trail:max-w-full @max-3xs/trail:[&_.truncate]:wrap-anywhere @max-3xs/trail:[&_.truncate]:whitespace-normal"
+                                />
+                              </div>
                             </li>
                           ))}
                         </RowList>

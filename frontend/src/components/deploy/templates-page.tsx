@@ -65,6 +65,9 @@ function useTemplateViewer(list: UserTemplate[] | undefined) {
   const detail = phone && !!selected
   const page = useRef<HTMLDivElement>(null)
   const place = useRef<{ top: number; id: string } | null>(null)
+  // Only a press moves the focus. A link that arrives on a template would
+  // focus Back under no finger and open its tooltip over the first row.
+  const pressed = useRef(false)
   const choose = (id: string) => {
     const url = new URL(window.location.href)
     url.searchParams.set("template", id)
@@ -72,6 +75,7 @@ function useTemplateViewer(list: UserTemplate[] | undefined) {
       const shell = page.current?.closest("[data-workspace-shell-scroll]")
       // A tap on the card outside its title opens it without focusing the button.
       place.current = { top: shell?.scrollTop ?? 0, id }
+      pressed.current = true
       window.history.pushState({ jdWorkspace: "template" }, "", url)
     } else {
       window.history.replaceState(null, "", url)
@@ -91,9 +95,10 @@ function useTemplateViewer(list: UserTemplate[] | undefined) {
     const shell = page.current?.closest("[data-workspace-shell-scroll]")
     if (detail) {
       shell?.scrollTo({ top: 0 })
-      page.current
-        ?.querySelector<HTMLElement>("[data-template-navigation] button")
-        ?.focus({ preventScroll: true })
+      if (pressed.current)
+        page.current
+          ?.querySelector<HTMLElement>("[data-template-navigation] button")
+          ?.focus({ preventScroll: true })
     } else if (place.current) {
       shell?.scrollTo({ top: place.current.top })
       page.current
@@ -226,15 +231,12 @@ export function TemplatesPage() {
 
   return (
     <Page ref={page}>
-      <PageContext
-        back={detail ? undefined : { href: "/deploy", label: "Deployments" }}
-        title={detail ? selected?.name : "Templates"}
-      />
+      <PageContext title={detail ? selected?.name : "Templates"} />
       {!detail && (
         <IdentityHeader
           slot="panel-header"
           label="About templates"
-          title="Your templates"
+          title="Templates"
           fallback={Layers}
           oneLine
           loading={loading}

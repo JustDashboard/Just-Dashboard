@@ -521,9 +521,12 @@ function ConnectSheet({
       bodyClassName="flex min-h-0 flex-1 flex-col gap-4 p-4"
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">
+          <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
             Tested with nginx&rsquo;s own parser first, and put back as it was if the test fails.
           </span>
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             size="sm"
             onClick={connect}

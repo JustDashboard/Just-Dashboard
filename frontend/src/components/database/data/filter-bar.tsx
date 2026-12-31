@@ -31,10 +31,11 @@ import {
 } from "@/components/database/data/filters"
 import type { Filter, FilterOp, SortKey } from "@/components/database/data/types"
 
-// Both halves need their own space. Expanding one over the seam would
-// turn a tap to edit a condition into a tap to remove it.
+// Both halves need their own width. Expanding one over the seam would turn a
+// tap to edit a condition into a tap to remove it, so a finger's room is only
+// above and below the 28px every chip of the row has.
 const CHIP_FACE =
-  "flex h-6 min-w-6 items-center gap-1 rounded-l-sm pr-1 pl-2 text-hint font-medium focus-ring-inset pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:rounded-l-full pointer-coarse:pl-3.5"
+  "flex h-6 min-w-6 items-center gap-1 rounded-l-sm pr-1 pl-2 text-hint font-medium focus-ring-inset hit-area pointer-coarse:h-7 pointer-coarse:min-w-11 pointer-coarse:rounded-l-full pointer-coarse:pl-3"
 
 function ConditionChip({
   label,
@@ -58,7 +59,7 @@ function ConditionChip({
         type="button"
         size="icon-xs"
         label={remove}
-        className="text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+        className="text-muted-foreground hover:text-foreground pointer-coarse:h-7 pointer-coarse:w-11"
         onClick={onRemove}
       >
         <Cross />
@@ -111,7 +112,7 @@ export function FilterBar({
     // is one line that scrolls sideways and fades at the edge it runs past.
     // Give the scroller the header's vertical padding on touch. Otherwise
     // overflow-x clips the part of each press box outside the 32px control.
-    <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap max-sm:pointer-coarse:-my-1.5 max-sm:pointer-coarse:min-h-11 [&::-webkit-scrollbar]:hidden">
+    <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap max-sm:pointer-coarse:-my-1.5 max-sm:pointer-coarse:min-h-11 sm:pointer-coarse:gap-y-4 [&::-webkit-scrollbar]:hidden">
       {filters.map((filter, index) => (
         <FilterEntry
           key={`${index}:${filter.column}:${filter.op}`}
@@ -139,14 +140,14 @@ export function FilterBar({
         <div role="group" aria-label="Rows match" className="flex shrink-0 items-center gap-0.5">
           <FilterChip
             selected={match === "all"}
-            className="h-8 px-2 sm:h-6"
+            className="h-6 px-2 pointer-coarse:h-7"
             onClick={() => onMatchChange("all")}
           >
             All
           </FilterChip>
           <FilterChip
             selected={match === "any"}
-            className="h-8 px-2 sm:h-6"
+            className="h-6 px-2 pointer-coarse:h-7"
             onClick={() => onMatchChange("any")}
           >
             Any
@@ -159,7 +160,7 @@ export function FilterBar({
       <div
         role="group"
         aria-label="Order of the rows"
-        className="flex min-w-0 shrink-0 items-center gap-1.5 sm:shrink sm:flex-wrap"
+        className="flex min-w-0 shrink-0 items-center gap-1.5 sm:shrink sm:flex-wrap sm:pointer-coarse:gap-y-4"
       >
         {sort.map((key, index) => (
           <ConditionChip
@@ -201,7 +202,7 @@ export function FilterBar({
                   size="icon-xs"
                   variant="ghost"
                   aria-label="Then sort by another column"
-                  className="shrink-0 text-muted-foreground max-sm:size-8 [&_svg:not([class*='size-'])]:size-3"
+                  className="shrink-0 text-muted-foreground pointer-coarse:size-7 [&_svg:not([class*='size-'])]:size-3"
                 >
                   <Plus />
                 </Button>

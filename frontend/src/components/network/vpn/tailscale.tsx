@@ -57,7 +57,7 @@ export function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
       title="Tailscale is not installed"
       step={
         known === "asking" ? (
-          <Skeleton className="h-(--control-compact) w-44 rounded-md" />
+          <Skeleton className="h-(--control-compact) w-44 rounded-full" />
         ) : (
           <Button size="sm" variant="outline" asChild>
             <a href="https://tailscale.com/download/linux" target="_blank" rel="noreferrer">
@@ -69,7 +69,7 @@ export function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
       }
     >
       {known === "unknown"
-        ? `${TAILSCALE_PITCH} This server's package manager does not carry it: add Tailscale's repository, install it, then sign in once; its peers, exit node and subnet routes appear here.`
+        ? `${TAILSCALE_PITCH} This server's package manager does not carry it: add Tailscale's repository, install it, then sign in once.`
         : `${TAILSCALE_PITCH} Install it, then sign in once; its peers, exit node and subnet routes appear here.`}
     </MissingThing>
   )
@@ -180,8 +180,10 @@ export function TailscaleBlock({
         </Notice>
       )}
 
-      {/* Alone in its box, so the form takes no section padding among the page's blocks. */}
-      <div className="min-w-0">
+      {/* Alone in its box, so the form takes no section padding among the page's
+          blocks, and as wide as they are: a settings page's narrower column
+          would leave its edge short of the notice above and the list below. */}
+      <div className="min-w-0 [&>form>div]:max-w-none">
         <TailscaleOffers tailscale={tailscale} onChanged={onChanged} />
       </div>
       {/* A daemon that is not running knows no machine; an empty list would say the tailnet has none. */}

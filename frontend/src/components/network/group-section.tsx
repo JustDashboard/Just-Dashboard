@@ -11,6 +11,7 @@ export function GroupSection({
   title,
   count,
   actions,
+  level,
   notice,
   flush,
   className,
@@ -18,7 +19,7 @@ export function GroupSection({
   children,
   ...props
 }: Omit<React.ComponentProps<"section">, "title"> &
-  Pick<React.ComponentProps<typeof PanelHeader>, "title" | "count" | "actions"> & {
+  Pick<React.ComponentProps<typeof PanelHeader>, "title" | "count" | "actions" | "level"> & {
     /** What the reader needs before the group, between the head and it. */
     notice?: React.ReactNode
     flush?: boolean
@@ -31,7 +32,14 @@ export function GroupSection({
       className={cn("flex min-w-0 flex-col gap-3", className)}
       {...props}
     >
-      <PanelHeader plain title={title} count={count} actions={actions} className="pb-0" />
+      <PanelHeader
+        plain
+        level={level}
+        title={title}
+        count={count}
+        actions={actions}
+        className="pb-0"
+      />
       {notice}
       <Panel framed>
         <PanelBody flush={flush} className={bodyClassName}>

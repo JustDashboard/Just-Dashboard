@@ -256,7 +256,7 @@ export function ObjectView({
           <ErrorState retryable error={read.error} onRetry={read.refresh} />
         </div>
       ) : !data ? (
-        <div aria-hidden className="space-y-5 p-4">
+        <div aria-hidden className="space-y-5 px-3 py-4">
           <div className="flex gap-8">
             {["w-16", "w-12", "w-20"].map((width) => (
               <div key={width} className="space-y-2">
@@ -274,17 +274,19 @@ export function ObjectView({
       ) : (
         <div className="flex min-h-0 flex-1 animate-rise flex-col">
           {mayAuthor && !editable.data && editable.error && (
-            <p className="shrink-0 border-b border-hairline px-4 py-2 text-hint text-muted-foreground">
+            <p className="shrink-0 border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
               This {kindWord(selected.kind)} could not be read for editing: {editable.error.message}
             </p>
           )}
           {mayAuthor && editable.data && !editable.data.editable && (
-            <p className="shrink-0 border-b border-hairline px-4 py-2 text-hint text-muted-foreground">
-              Not editable here: {editable.data.reason}. Change it in Query.
+            <p className="shrink-0 border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
+              Not editable here
+              {editable.data.reason ? `: ${editable.data.reason.replace(/\.$/, "")}` : ""}. Change
+              it in Query.
             </p>
           )}
           {(facts.length > 0 || data.comment || data.table) && (
-            <div className="shrink-0 space-y-3 border-b border-hairline px-4 py-3">
+            <div className="shrink-0 space-y-3 border-b border-hairline p-3">
               {data.comment && (
                 <p className="max-w-3xl text-body text-muted-foreground">{data.comment}</p>
               )}
@@ -312,7 +314,7 @@ export function ObjectView({
             </div>
           )}
           {data.values && data.values.length > 0 && (
-            <div className="shrink-0 border-b border-hairline px-4 py-3">
+            <div className="shrink-0 border-b border-hairline p-3">
               <p className="eyebrow pb-1.5">Labels, in their order</p>
               <ol className="flex flex-wrap gap-x-3 gap-y-1.5">
                 {data.values.map((label, index) => (
@@ -352,7 +354,7 @@ export function ObjectView({
             </div>
           )}
           {data.definition && data.note && (
-            <p className="shrink-0 border-t border-hairline px-4 py-2 text-hint text-muted-foreground">
+            <p className="shrink-0 border-t border-hairline px-3 py-2 text-hint text-muted-foreground">
               {data.note}
             </p>
           )}

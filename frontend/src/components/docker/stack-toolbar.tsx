@@ -95,12 +95,8 @@ export function StackToolbar({
       onQuery={onQuery}
       sort={sort}
       onClear={narrowed ? onClear : undefined}
-      actions={
-        <div className="flex min-w-0 flex-wrap items-center gap-4">
-          <InventoryCount inventory="stacks" shown={shown} total={total} visible={said} />
-          <InventoryStream connection={connection} stale={stale} />
-        </div>
-      }
+      stream={<InventoryStream connection={connection} stale={stale} />}
+      actions={<InventoryCount inventory="stacks" shown={shown} total={total} visible={said} />}
     >
       <FilterChoices<StackBucket | "">
         all={{ value: "", label: "All stacks", count: loaded ? total : undefined }}

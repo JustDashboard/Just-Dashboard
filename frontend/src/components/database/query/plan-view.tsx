@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Copy, Route, Sparkles } from "@/components/i
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { rowChosen } from "@/components/row-list"
+import { IconAction } from "@/components/icon-action"
 import { RowPopover } from "@/components/row-popover"
 import { Segments } from "@/components/segments"
 import { Well } from "@/components/panel"
@@ -100,9 +101,9 @@ export function PlanView({
 
   if (!explained) {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
+      <div className="flex min-h-0 flex-1 overflow-auto p-6">
         <EmptyState
-          className="py-6"
+          className="m-auto py-6"
           icon={Route}
           title="No plan yet"
           description={
@@ -130,61 +131,77 @@ export function PlanView({
   }
 
   const head = (
-    <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-2.5 py-1">
-      <StatementLine sql={explained.sql} className="flex-1 basis-40" />
+    // Two groups: the statement with what can be done to its plan, and what the
+    // plan measured with how it is drawn. They share a line where both fit, and
+    // take one each where they do not, rather than leave one button on its own.
+    <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-2.5 py-1 max-sm:px-3">
+      <div className="flex min-w-0 grow-999 basis-60 items-center gap-1.5">
+        <StatementLine sql={explained.sql} className="flex-1 basis-40" />
+        {explained.phase === "done" && answer && (
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+            {raw && (
+              <IconAction
+                label="Copy the plan"
+                size="icon-xs"
+                onClick={() => void copyText(raw, "Plan copied")}
+              >
+                <Copy />
+              </IconAction>
+            )}
+            <IndexAdvice sql={explained.sql} onOpenStatement={onOpenStatement} />
+            {onAsk && (
+              <Button size="xs" variant="ghost" onClick={onAsk}>
+                <Sparkles />
+                Ask the assistant
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       {explained.phase === "done" && answer && (
-        <>
+        <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">
           <Tag>{answer.analyzed ? "measured" : "estimated"}</Tag>
           {answer.rolledBack && <Tag>changes undone</Tag>}
           {plan?.planningMs !== undefined && (
-            <span className="numeric text-hint text-muted-foreground">
+            <span className="numeric text-hint whitespace-nowrap text-muted-foreground">
               planned in {spanText(plan.planningMs)}
             </span>
           )}
           {plan?.executionMs !== undefined && (
-            <span className="numeric text-hint text-muted-foreground">
+            <span className="numeric text-hint whitespace-nowrap text-muted-foreground">
               ran in {spanText(plan.executionMs)}
             </span>
           )}
-          {plan && timed && form === "tree" && (
-            <div data-plan-order="" className="min-w-0">
-              <Segments
-                scrollable
-                label="Order of the steps"
-                value={order}
-                onChange={setOrder}
-                options={[
-                  { value: "plan", label: "Plan order" },
-                  { value: "slowest", label: "Slowest first" },
-                ]}
-              />
+          {plan && (timed || raw) && (
+            <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center gap-2">
+              {timed && form === "tree" && (
+                <div data-plan-order="" className="min-w-0">
+                  <Segments
+                    scrollable
+                    label="Order of the steps"
+                    value={order}
+                    onChange={setOrder}
+                    options={[
+                      { value: "plan", label: "Plan order" },
+                      { value: "slowest", label: "Slowest first" },
+                    ]}
+                  />
+                </div>
+              )}
+              {raw && (
+                <Segments
+                  label="Plan as"
+                  value={form}
+                  onChange={setForm}
+                  options={[
+                    { value: "tree", label: "Tree" },
+                    { value: "text", label: "Text" },
+                  ]}
+                />
+              )}
             </div>
           )}
-          {plan && raw && (
-            <Segments
-              label="Plan as"
-              value={form}
-              onChange={setForm}
-              options={[
-                { value: "tree", label: "Tree" },
-                { value: "text", label: "Text" },
-              ]}
-            />
-          )}
-          {raw && (
-            <Button size="xs" variant="ghost" onClick={() => void copyText(raw, "Plan copied")}>
-              <Copy />
-              Copy
-            </Button>
-          )}
-          <IndexAdvice sql={explained.sql} onOpenStatement={onOpenStatement} />
-          {onAsk && (
-            <Button size="xs" variant="ghost" onClick={onAsk}>
-              <Sparkles />
-              Ask the assistant
-            </Button>
-          )}
-        </>
+        </div>
       )}
     </div>
   )
@@ -194,7 +211,7 @@ export function PlanView({
     body = (
       <div role="status" className="flex min-h-0 flex-1 flex-col">
         <Sweep className="h-0.5 shrink-0" />
-        <p className="p-4 text-body">
+        <p className="px-3 py-4 text-body">
           <TextShimmer>
             {explained.analyze ? "Running the statement to measure it…" : "Asking for the plan…"}
           </TextShimmer>
@@ -258,8 +275,8 @@ function PlanTree({ rows }: { rows: PlanRow[] }) {
       className="@container min-h-[min(35svh,9rem)] flex-1 scroll-pt-8 overflow-auto"
     >
       <div className="min-w-0">
-        <div className="sticky top-0 z-raised flex h-8 items-center gap-3 border-b border-hairline bg-card px-2.5 text-hint font-medium text-muted-foreground @max-sm:gap-1">
-          <span className="min-w-0 flex-1 @max-sm:sr-only">Step</span>
+        <div className="sticky top-0 z-raised flex h-8 items-center gap-3 border-b border-hairline bg-card px-2.5 text-hint font-medium text-muted-foreground max-sm:px-3 @max-md:gap-1">
+          <span className="min-w-0 flex-1 @max-md:sr-only">Step</span>
           {costed && <MeasureHead measure="cost" />}
           {counted && <MeasureHead measure="rows" wide />}
           {timed && <MeasureHead measure="time" />}
@@ -286,7 +303,7 @@ function PlanTree({ rows }: { rows: PlanRow[] }) {
 
 /** A measure's column: a figure on a narrow pane, its bar beside it from a wide one. */
 const measureWidth = (wide?: boolean) =>
-  cn("shrink-0", wide ? "w-16" : "w-14", "@max-sm:min-w-0 @max-sm:flex-1 @2xl:w-32 @5xl:w-52")
+  cn("shrink-0", wide ? "w-16" : "w-14", "@max-md:min-w-0 @max-md:flex-1 @2xl:w-32 @5xl:w-52")
 
 function MeasureHead({ measure, wide }: { measure: keyof typeof MEASURES; wide?: boolean }) {
   const spec = MEASURES[measure]
@@ -320,11 +337,11 @@ function PlanLine({
     <li data-plan-step={row.id} className="border-b border-hairline last:border-b-0">
       <div
         className={cn(
-          "flex gap-3 px-2.5 hover:bg-row-hover @max-sm:flex-col @max-sm:gap-0",
+          "mx-1.5 flex gap-3 rounded-lg px-1 hover:bg-row-hover max-sm:px-1.5 @max-md:flex-col @max-md:gap-0",
           open && rowChosen,
         )}
       >
-        <div className="flex min-w-0 flex-1 @max-sm:flex-auto">
+        <div className="flex min-w-0 flex-1 @max-md:flex-auto">
           {/* The tree's rules: a line down through each level that still has
               steps to come, and an elbow into this one at its name's line. */}
           {row.rails.map((runs, index) => (
@@ -332,7 +349,7 @@ function PlanLine({
               key={index}
               aria-hidden
               className={cn(
-                "w-4 max-w-[8%] shrink @max-sm:w-2",
+                "w-4 max-w-[8%] shrink @max-md:w-2",
                 runs && "border-l border-hairline",
               )}
             />
@@ -341,13 +358,13 @@ function PlanLine({
             <span
               aria-hidden
               className={cn(
-                "relative w-4 shrink-0 @max-sm:w-2",
+                "relative w-4 shrink-0 @max-md:w-2",
                 !row.last && "border-l border-hairline",
               )}
             >
               <span
                 className={cn(
-                  "absolute top-0 h-4 w-3 border-b border-hairline @max-sm:w-1.5 pointer-coarse:min-h-[22px]",
+                  "absolute top-0 h-4 w-3 border-b border-hairline @max-md:w-1.5 pointer-coarse:min-h-[22px]",
                   row.last ? "left-0 rounded-bl-sm border-l" : "-left-px",
                 )}
               />
@@ -399,7 +416,7 @@ function PlanLine({
             )}
           </div>
         </div>
-        <div className="flex h-8 shrink-0 items-center gap-3 @max-sm:h-auto @max-sm:gap-1 @max-sm:pb-1.5 pointer-coarse:min-h-[44px] @max-sm:pointer-coarse:min-h-0">
+        <div className="flex h-8 shrink-0 items-center gap-3 @max-md:h-auto @max-md:gap-1 @max-md:pb-1.5 pointer-coarse:min-h-[44px] @max-md:pointer-coarse:min-h-0">
           {costed && (
             <Measure
               measure="cost"
@@ -455,7 +472,7 @@ function StepDetail({ row, readings }: { row: PlanRow; readings: [string, string
   if (row.selfMs !== undefined && row.timeShare === undefined)
     facts.push(["Time in this step", spanText(row.selfMs)])
   return (
-    <div className="space-y-2 px-3 py-2 text-hint wrap-anywhere">
+    <div className="space-y-2 px-4 pt-1.5 pb-3.5 text-hint wrap-anywhere">
       {row.node.target && <p className="font-id">{row.node.target}</p>}
       {row.never && <p>Never ran</p>}
       {row.node.notes.map((note, index) => (

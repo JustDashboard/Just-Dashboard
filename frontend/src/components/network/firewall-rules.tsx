@@ -19,7 +19,7 @@ import {
   Warning,
 } from "@/components/icons"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
+import { GROUP, Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ProductLogo, portProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { SearchInput } from "@/components/search-input"
@@ -252,7 +252,7 @@ export function FirewallRules({
                   }
                   trailing={
                     <Tag hue={actionHue(inbound)} className="mr-1 max-w-24 truncate">
-                      {inbound}
+                      {actionWord(inbound)}
                     </Tag>
                   }
                   className="h-16 @max-3xs/rows:h-auto @max-3xs/rows:min-h-16"
@@ -535,33 +535,40 @@ function PhoneRule({
                       Removing a rule requires destructive access.
                     </p>
                   )}
-                  <div className="flex flex-col">
-                    {history && (
-                      <Button
-                        variant="ghost"
-                        className="h-11 justify-start"
-                        onClick={() => setOpen("history")}
-                      >
-                        Rule history
-                      </Button>
-                    )}
-                    {verbs.map((verb) => (
-                      <Button
-                        key={verb.key}
-                        variant="ghost"
-                        className={cn(
-                          "h-11 justify-start",
-                          verb.danger && "text-destructive hover:text-destructive",
-                        )}
-                        onClick={() => {
-                          setOpen(null)
-                          verb.run()
-                        }}
-                      >
-                        {verb.label}
-                      </Button>
-                    ))}
-                  </div>
+                  {(history || verbs.length > 0) && (
+                    <div
+                      className={cn(
+                        GROUP,
+                        "flex flex-col divide-y divide-hairline overflow-hidden",
+                      )}
+                    >
+                      {history && (
+                        <Button
+                          variant="ghost"
+                          className="h-11 justify-start rounded-none px-4"
+                          onClick={() => setOpen("history")}
+                        >
+                          Rule history
+                        </Button>
+                      )}
+                      {verbs.map((verb) => (
+                        <Button
+                          key={verb.key}
+                          variant="ghost"
+                          className={cn(
+                            "h-11 justify-start rounded-none px-4",
+                            verb.danger && "text-destructive hover:text-destructive",
+                          )}
+                          onClick={() => {
+                            setOpen(null)
+                            verb.run()
+                          }}
+                        >
+                          {verb.label}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
             </Modal>

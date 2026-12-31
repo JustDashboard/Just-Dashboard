@@ -238,7 +238,7 @@ function StreamMain({
           title={
             <span className="inline-flex max-w-full min-w-0 items-baseline gap-2">
               <span className="truncate">{name}</span>
-              <Bone className="w-10 shrink-0 text-body" />
+              <Bone className="w-9 shrink-0 text-body" />
             </span>
           }
           facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}

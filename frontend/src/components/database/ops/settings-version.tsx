@@ -24,6 +24,7 @@ import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { SettingSection } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Segments } from "@/components/segments"
 import { FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
@@ -464,7 +465,7 @@ function VersionFacts({
 
   return (
     <div data-slot="version-facts" className="space-y-4">
-      <DetailList stackOnNarrow aria-label="The server and its releases" className="gap-y-2.5">
+      <DetailList stackOnNarrow aria-label="The server and its releases" className={SETTING_FACTS}>
         {kept && (
           <Detail label="Kept, stopped">
             <span data-slot="kept-server">

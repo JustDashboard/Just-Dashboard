@@ -320,20 +320,25 @@ function PrivateCertificateBody({
         result ? (
           <Button onClick={() => onOpenChange(false)}>Done</Button>
         ) : (
-          <Button
-            variant={existing ? "destructive" : undefined}
-            onClick={submit}
-            disabled={busy || names.names.length === 0 || !names.name || Boolean(names.problem)}
-            pending={busy}
-          >
-            {existing
-              ? "Replace it"
-              : creating
-                ? "Create the CA and issue"
-                : localCA
-                  ? "Issue"
-                  : "Make the certificate"}
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant={existing ? "destructive" : undefined}
+              onClick={submit}
+              disabled={busy || names.names.length === 0 || !names.name || Boolean(names.problem)}
+              pending={busy}
+            >
+              {existing
+                ? "Replace it"
+                : creating
+                  ? "Create the CA and issue"
+                  : localCA
+                    ? "Issue"
+                    : "Make the certificate"}
+            </Button>
+          </>
         )
       }
     >

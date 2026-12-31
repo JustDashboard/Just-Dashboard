@@ -252,7 +252,7 @@ export function TrafficAlerts({
           <Button variant="link" size="xs" asChild className="h-auto px-0 text-xs">
             <Link href="/deploy/notifications">
               {allChannels && enabled?.length
-                ? plural(enabled.length, "notification channel")
+                ? plural(enabled.length, "channel")
                 : "Notification channels"}
             </Link>
           </Button>
