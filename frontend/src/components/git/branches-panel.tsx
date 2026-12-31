@@ -1081,10 +1081,10 @@ function CreateBranchRow({
           </SelectItem>
         ))}
       </Select>
-      <Button type="submit" size="xs" disabled={busy || !name.trim()}>
+      <Button type="submit" size="xs" variant="outline" disabled={busy || !name.trim()}>
         Create
       </Button>
-      <Button type="button" size="xs" variant="outline" onClick={onCancel}>
+      <Button type="button" size="xs" variant="ghost" onClick={onCancel}>
         Cancel
       </Button>
     </form>
@@ -1132,10 +1132,10 @@ function CreateTagRow({
         aria-label="Tag message"
         className="h-7 min-w-0 flex-1 text-xs sm:h-7"
       />
-      <Button type="submit" size="xs" disabled={busy || !name.trim()}>
+      <Button type="submit" size="xs" variant="outline" disabled={busy || !name.trim()}>
         Tag HEAD
       </Button>
-      <Button type="button" size="xs" variant="outline" onClick={onCancel}>
+      <Button type="button" size="xs" variant="ghost" onClick={onCancel}>
         Cancel
       </Button>
     </form>
