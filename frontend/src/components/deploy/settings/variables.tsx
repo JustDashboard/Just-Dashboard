@@ -1310,7 +1310,6 @@ function ValueLine({
       {reference?.kind === "database" ? (
         link ? (
           <>
-            <ProductGlyph id={link.driver} className="inline-block align-[-2px]" />{" "}
             {!href ? (
               <span className="text-foreground">{link.name}</span>
             ) : (

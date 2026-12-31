@@ -57,7 +57,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Segments } from "@/components/segments"
 import {
-  ContainerIdentity,
+  ContainerId,
   CpuReading,
   MemoryReading,
   stateWord,
@@ -916,15 +916,41 @@ function ServiceCard({
   // keeps the common card to a single band; more go under it.
   const portsInline = wide && ports.length > 0 && ports.length <= 2
   const identity = container ? (
-    // A bare digest names nothing, so it is left out rather than truncated.
-    // At large type the image and the Compose service both lose their
-    // endings. Put each on its own line and drop the separator between them.
-    <span className="contents @max-3xs/choice:[&_.truncate]:wrap-anywhere @max-3xs/choice:[&_.truncate]:whitespace-normal @max-3xs/choice:[&>span]:flex-col @max-3xs/choice:[&>span]:items-start @max-3xs/choice:[&>span]:gap-0.5 @max-3xs/choice:[&>span>span[aria-hidden]]:hidden">
-      <ContainerIdentity
-        container={container}
-        id={widest}
-        image={!isImageDigest(container.image)}
-      />
+    // The page is the stack's own, so its name is not said again on each row:
+    // the service alone leaves the image its whole reference. A narrow card
+    // gives each a line and needs no separator between them.
+    <span
+      className={cn(
+        "flex min-w-0 gap-x-1.5",
+        wide ? "items-center" : "flex-col items-start gap-y-0.5",
+      )}
+    >
+      {/* A bare digest names nothing, so it is left out rather than truncated. */}
+      {!isImageDigest(container.image) && (
+        <>
+          <span
+            className={cn("min-w-0 font-id", wide ? "truncate" : "wrap-anywhere whitespace-normal")}
+          >
+            {container.image}
+          </span>
+          {wide && container.composeService && <span aria-hidden>·</span>}
+        </>
+      )}
+      {container.composeService && (
+        <span
+          title={`${container.composeStack}/${container.composeService}`}
+          className="flex shrink-0 items-center gap-1"
+        >
+          <Layers aria-hidden className="size-3 shrink-0" />
+          {container.composeService}
+        </span>
+      )}
+      {widest && (
+        <>
+          <span aria-hidden>·</span>
+          <ContainerId container={container} />
+        </>
+      )}
     </span>
   ) : (
     <span className="flex min-w-0 items-center gap-1.5">
@@ -1251,7 +1277,7 @@ function MountCard({
       leading={<MountMark source={mount.source} product={product} />}
       title={mount.kind === "bind" ? <span className="font-id">{mount.source}</span> : mount.source}
       description={
-        <>
+        <span className={cn((!wide || mount.detail) && "wrap-anywhere whitespace-normal")}>
           mounted at <span className="font-id">{mount.target}</span>
           {keeper && (
             <>
@@ -1274,7 +1300,7 @@ function MountCard({
               </span>
             </>
           )}
-        </>
+        </span>
       }
       trailing={
         <>
@@ -1469,7 +1495,7 @@ function DependencyCard({
             {facts} · {note}
           </>
         ) : (
-          facts
+          <span className={cn(!wide && "wrap-anywhere whitespace-normal")}>{facts}</span>
         )
       }
       trailing={wide && state}

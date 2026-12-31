@@ -293,7 +293,7 @@ function StorageForm({
                     }
                     title={<span className="font-id">{mount.target}</span>}
                     description={
-                      <>
+                      <span className={cn(!wide && "wrap-anywhere whitespace-normal")}>
                         <span className="font-id">{mount.source}</span>
                         {/* The editor's word for the same thing, not the engine's "bind". */}
                         {" · "}
@@ -302,7 +302,7 @@ function StorageForm({
                         {size ? <span className="numeric"> · {bytes(size)}</span> : null}
                         <span> · {mount.ownership}</span>
                         {wide && mount.detail && ` · ${mount.detail}`}
-                      </>
+                      </span>
                     }
                     trailing={wide && state}
                   >
