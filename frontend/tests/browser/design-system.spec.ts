@@ -1996,7 +1996,8 @@ for (const [path, mock] of FULL_WIDTH_DETAILS) {
         sheet.clientWidth -
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight) -
-        el.getBoundingClientRect().width
+        // Its scrollbar stands in the page's gutter, not in the reading's width.
+        el.clientWidth
       )
     })
     expect(Math.abs(unused)).toBeLessThanOrEqual(1)
