@@ -56,6 +56,13 @@ test("the Unknown hosts link leaves the full phone screen available for reading"
   await check()
   await page.reload()
   await check()
+  await section.getByRole("button", { name: "Redirect", exact: true }).click()
+  const destination = section.getByLabel("Send them to")
+  await expect(destination).toHaveAttribute("required", "")
+  await expect(page.getByText(/Enter a redirect destination to save/)).toBeVisible()
+  await destination.fill("https://example.org")
+  await expect(section.getByText(/A 301 to https:\/\/example.org/)).toBeVisible()
+  await expect(page.getByText(/Enter a redirect destination to save/)).toHaveCount(0)
 })
 
 for (const width of [1280, 390]) {

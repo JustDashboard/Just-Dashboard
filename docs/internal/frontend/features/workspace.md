@@ -1131,7 +1131,10 @@ shortcuts, fields, units and search options. In the journal, **Unit** opens **Fi
 on its own screen. Search by name or description. Closing returns to Filters with the
 same selection. Choosing a different unit opens its journal. **View** opens a full screen on
 phones for time and display choices, **Copy all lines** and **Clear lines**. On phones this
-workbench and stack logs wrap lines by default and fold History's **Timeline**. An explicit **Wrap** choice
+workbench and stack logs wrap lines by default and fold History's **Timeline**.
+An embedded History measures its own pane. Below 32rem wide or 28rem tall, **Timeline**
+opens the chart from the results toolbar and the console keeps at least 10rem for its rows
+and controls. Below 32rem wide it also wraps lines by default. An explicit **Wrap** choice
 applies across panes.
 
 In Requests and Queries, the visible Back control and supported device Back return to the

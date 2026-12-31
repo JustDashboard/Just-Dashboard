@@ -40,7 +40,9 @@ certbot or not, Renewal opens on Caddy's certificates (`CaddyRenewals`) without 
 certbot's read. It uses the same row with an estimated renewal date or **no renewal** for an unused
 certificate. For certbot, Renewal combines a missing schedule with the latest failed outcome
 and distinguishes the system scheduler from an individual retry or **Renew all**. **Renewal
-diagnostics** keeps the current log source next to its views. The certificate page's **Files**
+diagnostics** keeps the current log source next to its views. In a short or narrow History
+pane, **Timeline** opens the chart from the toolbar so the matches remain readable.
+The certificate page's **Files**
 view groups public artifacts. **Export key…** is in the certificate menu for administrators
 after a successful detail read confirms a matching key. It still requires an explicit export.
 
@@ -137,7 +139,9 @@ search and shows include sources, file counts, read status and protected folders
 (`config-reach.tsx`, `config-files.tsx`). Password files and links to missing targets or outside
 the directory stay closed. Administrators also have **Test config** and the views **What nginx
 loads**, **Settings** (including Unknown hosts, one save bar and a reload switch), **Lint** and
-**History** under `?tab=`. A file's revisions and
+**History** under `?tab=`. When **Redirect** has no destination, the Unknown hosts preview
+and save bar both name the missing address. Saving is disabled until it is provided.
+A file's revisions and
 restore are the config editor's History view (`?view=history`, the old `?history=` link lands
 there). Review above a write names the file, validation status and reload effect. Returning
 to editing restores the editor and caret. Revision comparison names both endpoints above a

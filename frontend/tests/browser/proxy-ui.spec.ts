@@ -1293,6 +1293,44 @@ test("/proxy reads the engine's own log files in its Logs pane", async ({ page }
   await expect(page.getByRole("menuitem", { name: "Service details" })).toBeVisible()
 })
 
+test("renewal history leaves room for matches on a phone in both orientations", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  await mockLogs(page)
+  await page.route("**/api/v1/logs/search**", (route) =>
+    json(route, {
+      lines: [{ text: "Renewed certificate", timestamp: minuteAgo(10), level: "info" }],
+      matched: 1,
+      scanned: 1,
+      truncated: false,
+      complete: true,
+      files: [],
+      histogram: [{ start: minuteAgo(10), total: 1, counts: { info: 1 } }],
+      bucketSeconds: 60,
+      tookMillis: 3,
+    }),
+  )
+  await page.goto("/proxy/certificates?tab=renewal")
+  await page.getByLabel("Log mode").getByText("History", { exact: true }).click()
+  const lines = page.getByRole("group", { name: "Log lines" })
+  const timeline = page.getByRole("button", { name: "Timeline", exact: true })
+  for (const [width, height] of [
+    [390, 844],
+    [320, 700],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(lines.getByText("Renewed certificate")).toBeVisible()
+    await expect.poll(() => lines.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
+    await timeline.click()
+    await expect(page.getByText("Matches over time", { exact: true })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(timeline).toBeFocused()
+  }
+})
+
 test("/proxy/certificates reads every renewal certbot ran", async ({ page }) => {
   await mockProxy(page, { included: true })
   const logs = await mockLogs(page)

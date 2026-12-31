@@ -355,6 +355,8 @@ On phones the usage count can wrap beside the marks. The credential picker keeps
 44px touch row for the link to manage or add credentials. The GitHub App panel shows setup steps
 while the App still needs to be created or installed. A failed read shows the error and *Try again*.
 Once installed, the panel lists the accounts and their access (`github-app-card.tsx`).
+The `#github-app` link waits for the App's first response independently of the credential
+list. This places the heading and account actions together even when the list loads first.
 Below 16rem, the App name and repository scope wrap and the project count moves below the account.
 
 Traffic rules in Automation and Logs open the same form in `settings/traffic-alerts.tsx`.

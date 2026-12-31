@@ -178,6 +178,32 @@ test("at 200% text the GitHub App name and repository scope stay readable", asyn
   }
 })
 
+test("the GitHub App link waits for the account actions before placing the phone screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProject(page, { showcase: true })
+  const app = Promise.withResolvers<void>()
+  await page.route("**/api/v1/deploy/github-app/", async (route) => {
+    await app.promise
+    await route.fallback()
+  })
+  const panel = page.locator("#github-app")
+  const heading = panel.getByRole("heading", { name: "GitHub App", exact: true })
+  try {
+    await page.goto("/deploy/credentials#github-app")
+    await expect(heading).toBeVisible()
+    await expect(heading).not.toBeFocused()
+  } finally {
+    app.resolve()
+  }
+  await expect(heading).toBeFocused()
+  await expect(panel.getByRole("link", { name: "Import a repository" })).toBeInViewport({
+    ratio: 1,
+  })
+  await expect(panel).toBeInViewport({ ratio: 1 })
+})
+
 test("an installed GitHub App keeps its scope and projects without setup on a phone", async ({
   page,
 }) => {

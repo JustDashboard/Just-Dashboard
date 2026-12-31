@@ -473,7 +473,11 @@ export function GitHubAppPanel({
   }
 
   return (
-    <Panel id="github-app" className="@container scroll-mt-6">
+    <Panel
+      id="github-app"
+      data-section-pending={status.loading || undefined}
+      className="@container scroll-mt-6"
+    >
       <PanelHeader
         title="GitHub App"
         actions={

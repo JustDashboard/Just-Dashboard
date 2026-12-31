@@ -34,7 +34,9 @@ function outcome(choice: DefaultChoice, redirectTo: string, pageDir: string) {
     case "not_found":
       return "404 Not Found."
     case "redirect":
-      return `A 301 to ${redirectTo.trim() || "the address below"}, keeping the path asked for.`
+      return redirectTo.trim()
+        ? `A 301 to ${redirectTo.trim()}, keeping the path asked for.`
+        : "Enter a destination for the 301 redirect."
     case "page":
       return `${pageDir}/index.html, for every path. A plain one is written if there is none.`
   }
@@ -126,7 +128,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
     (choice !== "redirect" || redirectTo === data.redirectTo)
   const blocked = !data || Boolean(data.error) || data.others.length > 0
   const dirty = Boolean(data) && (draft !== undefined || redirectDraft !== undefined) && !unchanged
-  const invalid = blocked || (choice === "redirect" && !redirectTo.trim())
+  const missingAddress = choice === "redirect" && !redirectTo.trim()
 
   const apply = async (): Promise<boolean> => {
     setBusy(true)
@@ -158,7 +160,15 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
 
   useSaveBarEntry(
     admin,
-    { name: "Unknown hosts", dirty, changes: 1, saving: busy, invalid, applies: "immediately" },
+    {
+      name: "Unknown hosts",
+      dirty,
+      changes: 1,
+      saving: busy,
+      invalid: blocked || missingAddress,
+      note: missingAddress ? "Enter a redirect destination to save" : undefined,
+      applies: "immediately",
+    },
     {
       save: apply,
       discard: () => {
@@ -264,10 +274,11 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
                   <Field
                     label="Send them to"
                     htmlFor="default-site-redirect"
-                    hint="A scheme and host only; the path asked for is added to it."
+                    hint="Enter the scheme and host. The requested path is added automatically."
                   >
                     <Input
                       id="default-site-redirect"
+                      required
                       className="font-mono text-xs"
                       placeholder="https://example.com"
                       value={redirectTo}

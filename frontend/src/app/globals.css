@@ -1016,6 +1016,15 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* An absolute input or a screen reader label at the end of a long pane
+     belongs to that pane. Measuring it against the shell instead lets a
+     second swipe move the entire page past the end of its content. Leave
+     explicit positioning (including sticky headers) to the utilities. */
+  :where([data-workspace-shell-scroll])
+    :where(.overflow-auto, .overflow-y-auto, .overflow-scroll, .overflow-y-scroll) {
+    position: relative;
+  }
+
   /* A scroll that reaches the end of a working region stops there, rather
      than carrying on into the page behind it (or into the browser's
      pull-to-refresh): a pane of a workbench, a sheet, and the shell's own

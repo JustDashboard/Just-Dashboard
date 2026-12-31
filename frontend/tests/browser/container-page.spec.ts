@@ -355,6 +355,24 @@ test("a standalone container's configuration keeps the manual specification", as
   await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeVisible()
 })
 
+for (const width of [390, 1440]) {
+  test(`scrolling through Usage stops at the last chart at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockContainerPage(page)
+    await page.goto(`/docker/containers/${N8N}?tab=usage`)
+    await expect(page.getByRole("heading", { name: "Utilisation", exact: true })).toBeVisible()
+    const usage = page.locator('[data-slot="tabs-content"][data-state="active"]')
+    await expect(usage.getByText("Series", { exact: true }).first()).toBeAttached()
+    const pane = page.locator("[data-workspace-shell-scroll]")
+    await usage.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect.poll(() => usage.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    // A hidden chart heading used to create a second, empty page below the tab.
+    await pane.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect(pane).toHaveJSProperty("scrollTop", 0)
+    await expect(usage).toBeInViewport({ ratio: 1 })
+  })
+}
+
 test("usage marks the restart loop on the runner's charts and says it is not running", async ({
   page,
 }) => {

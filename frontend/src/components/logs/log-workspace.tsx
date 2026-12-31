@@ -210,10 +210,16 @@ export function LogWorkspace(props: WorkspaceProps) {
   const { source, sourceId, mode, filter, onFilterChange, onModeChange, short = false } = props
   const stack = source.kind === "stack"
   const narrow = useBelow("md")
-  const { width, measure } = useLogSize()
+  const { width, height, measure } = useLogSize()
   const phone = (narrow || short || (width > 0 && width < 32)) && Boolean(props.workbench)
   const oneLine = short && width >= 32
   const compact = phone || (narrow && stack)
+  // A service log can be much shorter than the screen. Keep History's
+  // matches in the pane and open the plot from its toolbar when the plot
+  // and controls together would leave no room for the lines.
+  const tightHistory =
+    !props.workbench && mode === "search" && height > 0 && (width < 32 || height < 28)
+  const narrowHistory = tightHistory && width < 32
   const paneId = useId()
   const forced = props.lens ?? ""
   const modes = props.modes ?? ["live", "search", "insights"]
@@ -501,7 +507,13 @@ export function LogWorkspace(props: WorkspaceProps) {
   )
 
   const chart = mode === "search" && (
-    <HistoryChart search={search} lens={lensId} compact={compact} short={short} onZoom={pickSpan} />
+    <HistoryChart
+      search={search}
+      lens={lensId}
+      compact={compact || tightHistory}
+      short={short || tightHistory}
+      onZoom={pickSpan}
+    />
   )
   const renderDetail = (line: LogLine, head: LogLine | undefined) => (
     <LineDetail
@@ -523,7 +535,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       // it showed as a dark block after each chip row on a Security page.
       className={cn(
         "@container/logs min-h-0 flex-1 [--panel-ground:var(--card)] max-sm:overflow-y-auto",
-        stack && "overflow-y-auto",
+        (stack || tightHistory) && "overflow-y-auto",
         props.className,
       )}
       onKeyDown={(event) => returnToView(event, props.historyBack)}
@@ -621,10 +633,11 @@ export function LogWorkspace(props: WorkspaceProps) {
         </div>
       ) : (
         <>
-          {!short && chart}
+          {!short && !tightHistory && chart}
 
           <LogConsole
-            phone={phone}
+            className={tightHistory ? "min-h-40" : undefined}
+            phone={phone || narrowHistory}
             short={short}
             // The place is the question's as asked, not as the live tail
             // trails it: keyed on the debounced filter, a run's question
@@ -638,14 +651,15 @@ export function LogWorkspace(props: WorkspaceProps) {
                 <LiveState live={live} />
               ) : (
                 <>
+                  {tightHistory && chart}
                   <SearchSummary result={search.result} loading={search.loading} />
-                  {short && chart}
+                  {short && !tightHistory && chart}
                 </>
               )
             }
             showLineNumbers={mode === "search"}
             stack={stack}
-            wrapByDefault={compact}
+            wrapByDefault={compact || narrowHistory}
             showSource={namesSource(source.kind, sourceId)}
             showFile={mode === "search" && (search.result?.files.length ?? 0) > 1}
             paused={mode === "live" ? live.paused : undefined}

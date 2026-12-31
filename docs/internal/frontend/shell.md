@@ -41,6 +41,11 @@ sessions. Recovery for the same account keeps those mounts and their drafts.
 (`<Page fill>`). Keep `data-workspace-shell-scroll` positioned. It contains absolutely positioned
 form inputs and screen reader text so they scroll with their rows. If they extend the outer
 `main`, a section link can move both containers and leave part of the phone screen blank.
+For the same reason, the vertical scrolling utilities inside the shell establish a local
+positioning context in the base layer of `globals.css`. Explicit positioning still wins.
+At the last row of a tall database page or container tab the shell must stay in place, even
+if a chart has a visually hidden table at the bottom. The Usage checks in
+`tests/browser/container-page.spec.ts` cover both widths.
 
 **The first Tab on every page is "Skip to content"** (`SkipToContent` in
 `(dashboard)/layout.tsx`). It stands above the window until it has the focus. Enter moves the
