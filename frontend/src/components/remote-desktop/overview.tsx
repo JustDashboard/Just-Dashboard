@@ -288,7 +288,15 @@ function Marks({ overview }: { overview: RdOverview }) {
   if (ids.length === 0) ids.push("guacamole")
   return (
     <span className="flex h-10 shrink-0 items-center">
-      <ProductLogos ids={ids} size="md" />
+      {/* On a phone the page's name takes the room of the second mark: with
+          both it was too long for its size, and shrank as the computers
+          landed. */}
+      <span className="contents sm:hidden">
+        <ProductLogos ids={ids.slice(0, 1)} size="md" />
+      </span>
+      <span className="contents max-sm:hidden">
+        <ProductLogos ids={ids} size="md" />
+      </span>
     </span>
   )
 }
