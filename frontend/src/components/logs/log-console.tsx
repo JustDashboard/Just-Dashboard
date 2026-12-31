@@ -60,7 +60,7 @@ import { PaneFooter } from "@/components/panel"
 import { rowChosen } from "@/components/row-list"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import { LOG_SEGMENT, ToolbarToggle } from "./toolbar-toggle"
+import { logSegment, ToolbarToggle } from "./toolbar-toggle"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   DropdownMenu,
@@ -1102,7 +1102,7 @@ function TimeMenu({ time }: { time: LogTime }) {
               size="sm"
               variant="ghost"
               aria-label="Time"
-              className={cn(LOG_SEGMENT, time !== "off" && "bg-chosen text-foreground")}
+              className={cn(logSegment, time !== "off" && "bg-chosen text-foreground")}
             >
               <Clock className="size-3" />
               <span className="hidden @3xl:inline">Time</span>

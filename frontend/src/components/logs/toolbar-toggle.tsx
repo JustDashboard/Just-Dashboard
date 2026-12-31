@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 /** A control of the view group: a part of its `JoinedBar`, its word quiet until it is on. */
-export const LOG_SEGMENT = cn(
+export const logSegment = cn(
   JOINED_PART,
   "gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground",
 )
@@ -46,7 +46,7 @@ export function ToolbarToggle({
           variant="ghost"
           className={
             grouped
-              ? LOG_SEGMENT
+              ? logSegment
               : cn(
                   "h-7 rounded-sm px-2 text-xs text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11",
                   phone && "h-11 min-w-11 rounded-full [&_svg]:size-4",
