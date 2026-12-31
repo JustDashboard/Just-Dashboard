@@ -401,7 +401,7 @@ export function PruneDialog({
         {plan && (
           <>
             <section className="space-y-1.5">
-              <p className="eyebrow">Removed</p>
+              <p className="eyebrow">Will be removed</p>
               {plan.removed.length === 0 ? (
                 <FormNote>No network is unused by every container and every deployment.</FormNote>
               ) : (
@@ -422,7 +422,7 @@ export function PruneDialog({
             </section>
             {plan.kept.length > 0 && (
               <section className="space-y-1.5">
-                <p className="eyebrow">Kept</p>
+                <p className="eyebrow">Will be kept</p>
                 <ul aria-label="Networks kept" className="space-y-1.5">
                   {plan.kept.map((c) => (
                     <li key={c.id} className="text-hint leading-relaxed">
