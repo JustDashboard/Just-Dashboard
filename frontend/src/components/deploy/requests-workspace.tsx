@@ -878,9 +878,9 @@ function RequestFilterBar({
   // The window's methods are counted after the filter, so choosing POST
   // leaves only POST — and the chosen chip is the one way back. The chosen
   // ones stay drawn whatever the window now holds, as the class chips do.
-  // The label is plain: in a row of chips a blue POST read as the chosen one
-  // (§3 — selection is the chip's fill, never a hue), and the method's hue
-  // belongs to the rows it describes.
+  // The label is plain: in a row of chips an emphasised POST read as the
+  // chosen one (§3 — selection is the chip's fill), and the emphasis belongs
+  // to the rows it describes.
   const methodList = [...new Set([...query.methods, ...methods])]
   const methodChips =
     methodList.length > 1 || query.methods.length > 0
