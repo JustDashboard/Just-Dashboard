@@ -1102,7 +1102,6 @@ function Canvas({
         <div
           ref={canvas}
           onKeyDownCapture={onArrow}
-          data-glass={wide ? undefined : "solid"}
           inert={!wide && inspector}
           className={cn(
             "relative min-h-0 min-w-0 bg-background",
