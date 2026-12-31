@@ -669,7 +669,7 @@ export function OptionRow({
       </label>
       {/* What the switch reveals rises into place (§11's *arrived*) rather
           than snapping in under the reader's pointer. */}
-      {children && checked && <div className="mt-2 animate-rise pl-5">{children}</div>}
+      {children && checked && <div className="mt-2 animate-rise pb-2.5 pl-5">{children}</div>}
     </div>
   )
 }

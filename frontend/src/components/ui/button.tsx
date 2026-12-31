@@ -79,7 +79,7 @@ const buttonVariants = cva(
       size: {
         default:
           "px-4 py-2 [--control-h:2.25rem] has-[>svg]:px-3 pointer-coarse:[--control-h:2.75rem]",
-        xs: `gap-1 rounded-sm px-2 text-xs [--control-h:1.5rem] has-[>svg]:px-1.5 pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
+        xs: `gap-1 rounded-sm px-2 text-xs [--control-h:1.5rem] has-[>svg]:px-1.5 pointer-coarse:rounded-full pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
         sm: `gap-1.5 px-3 [--control-h:2rem] has-[>svg]:px-2.5 pointer-coarse:[--control-h:2.5rem] [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,
         lg: "px-6 [--control-h:2.5rem] has-[>svg]:px-4 pointer-coarse:[--control-h:3rem]",
         icon: "size-(--control-h) [--control-h:2.25rem] pointer-coarse:[--control-h:2.75rem]",

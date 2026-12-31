@@ -151,7 +151,7 @@ export function FlowSteps({
               key={step.key}
               // The current step is the one worth room on a phone; the rest
               // keep their rule and let their name shrink.
-              className={cn("flex min-w-0 flex-col gap-1.5", here ? "flex-[2]" : "flex-1")}
+              className={cn("flex min-w-0 flex-col gap-1.5", here ? "flex-[1.4]" : "flex-1")}
               aria-current={here ? "step" : undefined}
             >
               {label}

@@ -352,7 +352,7 @@ function ProjectLine({
           ref={titleRef}
           data-long={long || undefined}
           className={cn(
-            "tracking-tight flex max-w-full min-w-0 text-page font-bold max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible",
+            "flex max-w-full min-w-0 text-page font-bold max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible",
             long &&
               "max-sm:text-name max-sm:wrap-break-word max-sm:text-clip max-sm:whitespace-normal max-sm:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:text-sm @max-3xs/identity:wrap-anywhere max-sm:[&_.truncate]:whitespace-normal",
           )}
@@ -363,11 +363,12 @@ function ProjectLine({
       </div>
       <div
         className={cn(
-          // On a phone a verb's 32px even with no verb in it, so the row is a
-          // control's height whatever the line holds: a loading line has no
-          // verbs yet, and a tile smaller than 32px (an account's mark) left
-          // its row 3px short of the loaded one's.
-          "flex shrink-0 items-center gap-2 max-sm:min-h-[32px] sm:row-span-2",
+          // On a phone the name's own 34px even with no verb in it, so the row
+          // is one height whatever the line holds: a loading line has no
+          // verbs yet, a tile smaller than that (an account's mark) left its
+          // row short of the loaded one's, and a long name that steps down a
+          // size moved the page by two.
+          "flex shrink-0 items-center gap-2 max-sm:min-h-[34px] sm:row-span-2",
           COMMAND_ROW,
           PHONE_VERBS,
           ownRow && "max-sm:col-start-3 max-sm:row-start-1",
@@ -416,7 +417,7 @@ function ProjectLine({
  * among them, has a face like the button beside it. In a row or a section's
  * head it has none until the pointer is on it.
  */
-const COMMAND_ROW = cn(
+export const COMMAND_ROW = cn(
   "[--control-rim:inset_0_0.5px_0_var(--line-strong),inset_0_0_0_0.5px_var(--line-strong)]",
   "[&_[data-variant=ghost]:is([data-size=icon],[data-size=icon-sm])]:shadow-rim [&_[data-variant=ghost]:is([data-size=icon],[data-size=icon-sm]):not(:hover,:active,[aria-expanded=true])]:bg-fill",
 )

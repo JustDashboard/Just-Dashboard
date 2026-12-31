@@ -16,6 +16,7 @@ import { get, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { COMMAND_ROW } from "@/components/identity-header"
 import { useAuth } from "@/hooks/use-auth"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
@@ -302,7 +303,12 @@ function Fleet() {
       <FleetHead>
         {phone && (
           // The size, the rim and the space of an identity line's verbs on a phone.
-          <div className="flex items-center gap-3.5 [--control-rim:inset_0_0.5px_0_var(--line-strong),inset_0_0_0_0.5px_var(--line-strong)] pointer-coarse:[&_[data-size]]:[--control-h:2rem]">
+          <div
+            className={cn(
+              COMMAND_ROW,
+              "flex items-center gap-3.5 pointer-coarse:[&_[data-size]]:[--control-h:2rem]",
+            )}
+          >
             {/* With no project the empty page's own command is the one. */}
             {admin && !empty && (
               <Button size="icon-sm" asChild>

@@ -70,8 +70,9 @@ export const SeriesLegend = memo(function SeriesLegend({
   // Keep the current reading at the plot's right edge even when the
   // history needs more room. The panel may be plain or framed.
   const latest = cn(
-    "sticky right-0 [background-color:var(--panel-ground,var(--background))]",
-    scrollable && "border-l border-hairline",
+    "sticky right-0",
+    scrollable &&
+      "border-l border-hairline [background-color:var(--panel-ground,var(--background))]",
   )
 
   return (
@@ -128,7 +129,7 @@ export const SeriesLegend = memo(function SeriesLegend({
             const trailing = cursor ? numberAt(cursor, s.key) : stat.last
             return (
               <tr key={s.key} className="group/legend">
-                <td className="py-px pr-2">
+                <td className="py-px pr-2 @max-sm/legend:whitespace-normal">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span
                       aria-hidden

@@ -178,8 +178,9 @@ export function CopyValue({
     >
       <code
         className={cn(
-          "min-w-0 flex-1 font-mono text-hint",
-          wrap === "all" ? "break-all" : "wrap-anywhere",
+          "min-w-0 flex-1 text-hint",
+          // A path or an address is a name, in the interface's face.
+          wrap === "all" ? "font-mono break-all" : "font-id wrap-anywhere",
         )}
       >
         {value}

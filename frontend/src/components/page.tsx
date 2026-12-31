@@ -230,10 +230,16 @@ export function PageContext({
     eyebrow
   )
 
-  return (
+  const name = (
     <>
       <h1 className={cn("sr-only", PHONE_TITLE)}>{title}</h1>
       <TabHeading title={title} />
+    </>
+  )
+  // On a phone the way back stands over the name, as it does over an identity line.
+  return (
+    <>
+      {!link && name}
       {(link || actions) && (
         <div
           data-slot="page-context"
@@ -252,6 +258,7 @@ export function PageContext({
           )}
         </div>
       )}
+      {link && name}
     </>
   )
 }
