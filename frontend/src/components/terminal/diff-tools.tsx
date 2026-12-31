@@ -126,7 +126,7 @@ export function DiffTools({
         )
       ) : (
         <>
-          <div className="flex min-h-9 shrink-0 items-center gap-3 border-b border-hairline px-3 pointer-coarse:py-2">
+          <div className="flex min-h-9 shrink-0 items-center gap-3 px-3 pointer-coarse:py-2">
             <span className="numeric text-xs text-foreground">{plural(files.length, "file")}</span>
             <span className="numeric text-xs font-medium text-success">+{totals.additions}</span>
             <span className="numeric text-xs font-medium text-destructive">
@@ -236,7 +236,7 @@ function FileSection({
         )}
       </button>
       {open && (
-        <div className="min-w-0 border-t border-hairline bg-surface-sunken">
+        <div className="min-w-0 bg-surface-sunken">
           {loading ? (
             <LoadingRows className="p-3" rows={3} />
           ) : !staged && !unstaged ? (

@@ -750,7 +750,7 @@ test("the rail, emulator and companion strips end on one rule, and only the emul
     const rail = document.querySelector('[aria-label="Terminal sessions"] [data-slot=pane-header]')
     const emulator = document
       .querySelector('[aria-label="Hide the sessions rail"]')
-      ?.closest(".border-b")
+      ?.closest("[data-slot=pane-header]")
     const tools = [...document.querySelectorAll("[data-slot=pane-header]")].find((el) =>
       el.textContent?.startsWith("Files"),
     )

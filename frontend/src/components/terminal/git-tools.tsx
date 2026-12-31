@@ -104,13 +104,13 @@ export function GitTools({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2 py-1.5 pointer-coarse:min-h-12">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 px-2 py-1.5 pointer-coarse:min-h-12">
         <button
           type="button"
           title={`${repo.path} — switch branch`}
           aria-label={`On ${branch || "a detached HEAD"}, switch branch`}
           onClick={() => setView("branches")}
-          className="hit-area flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 focus-ring transition-colors hover:bg-row-hover"
+          className="hit-area flex min-w-0 items-center gap-1.5 rounded-sm px-1.5 py-1 focus-ring transition-colors hover:bg-fill"
         >
           <ProductGlyph id="git" />
           <span className="min-w-0 truncate font-id text-xs text-foreground">
@@ -131,7 +131,7 @@ export function GitTools({
       <div
         role="group"
         aria-label="Git view"
-        className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2"
+        className="flex shrink-0 flex-wrap items-center gap-1 px-2 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2"
       >
         <FilterChip selected={view === "changes"} onClick={() => setView("changes")}>
           Changes
@@ -238,7 +238,7 @@ function BranchList({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {local.length + remote.length > 6 && (
-        <div className="shrink-0 border-b border-hairline px-2 py-1.5">
+        <div className="shrink-0 px-2 py-1.5">
           <SearchInput
             dense
             value={filter}
@@ -251,7 +251,7 @@ function BranchList({
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <ul aria-label="Local branches" className="py-1">
+        <ul aria-label="Local branches" className="px-1.5 py-1">
           {shownLocal.map((b) => (
             <BranchRow
               key={b.name}
@@ -282,7 +282,7 @@ function BranchList({
         {shownRemote.length > 0 && (
           <>
             <p className="eyebrow px-3 pt-2 pb-1">Remote</p>
-            <ul aria-label="Remote branches" className="pb-1">
+            <ul aria-label="Remote branches" className="px-1.5 pb-1">
               {shownRemote.map((b) => (
                 <BranchRow
                   key={b.name}
@@ -341,7 +341,7 @@ function BranchRow({
     <li
       data-branch={branch.name}
       data-current={current || undefined}
-      className="flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover"
+      className="flex min-w-0 items-center gap-2 rounded-lg py-1.5 pl-1.5 transition-colors hover:bg-row-hover"
     >
       <span className="flex w-3.5 shrink-0 justify-center">
         {current && <Check aria-label="Current branch" className="size-3.5 text-success" />}
@@ -426,14 +426,14 @@ function PullList({
   }
 
   return (
-    <ul aria-label="Open pull requests" className="min-h-0 flex-1 overflow-y-auto py-1">
+    <ul aria-label="Open pull requests" className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
       {pulls.data.map((p) => {
         const here = p.head === current
         return (
           <li
             key={p.number}
             data-pull={p.number}
-            className="group flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover"
+            className="group flex min-w-0 items-center gap-2 rounded-lg py-1.5 pl-1.5 transition-colors hover:bg-row-hover"
           >
             <SourcePull
               aria-hidden

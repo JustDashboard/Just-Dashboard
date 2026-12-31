@@ -189,7 +189,7 @@ function ShortcutRow({
   }
 
   return (
-    <div className="group flex flex-wrap items-center gap-1 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-row-hover">
+    <div className="group flex flex-wrap items-center gap-1 rounded-lg px-1.5 py-1 text-xs transition-colors hover:bg-row-hover">
       <span className="min-w-20 flex-1 wrap-anywhere">{spec.label}</span>
       <div className="ml-auto flex max-w-full items-center gap-1">
         {isCustomised(spec.action) && !recording && (
