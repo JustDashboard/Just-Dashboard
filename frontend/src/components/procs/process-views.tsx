@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Cpu, FileText, FolderOpen, Globe, NetworkDevice, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { bytes, duration, percent, plural } from "@/lib/format"
 import { dockerSource, journalSource, pm2Source } from "@/lib/log/sources"
 import type {
@@ -51,6 +52,7 @@ import {
   type SignalSpec,
 } from "@/components/procs/process-facts"
 import type { SignalFn } from "@/components/procs/process-actions"
+import { SignalRow } from "@/components/procs/signal-row"
 import { usePM2Control, usePM2Verbs } from "@/components/procs/pm2-actions"
 import { useUnitControl, useUnitVerbs } from "@/components/procs/unit-actions"
 import { managerHref, ownerName, reach, uncontrollable } from "@/components/procs/shared"
@@ -284,51 +286,16 @@ export function ProcessControl({
           </p>
         )}
         <ul aria-label="Signals" className="@container/signals -mx-2 flex min-w-0 flex-col">
-          {SIGNALS.map((spec) => {
-            const effect = signalEffect(spec, row.name, inspect?.signals)
-            return (
-              <li
-                key={spec.signal}
-                className="flex min-h-14 min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-row-hover @max-sm/signals:items-start @max-3xs/signals:compact-toolbar @max-3xs/signals:flex-col"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="text-body font-medium">{spec.label}</span>
-                    <span className="shrink-0 font-id text-hint text-muted-foreground">
-                      {spec.signal}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-hint font-medium",
-                        effect.tone === "success" && "text-success",
-                        effect.tone === "warning" && "text-warning",
-                        effect.tone === "danger" && "text-destructive",
-                        effect.tone === "muted" && "text-muted-foreground",
-                      )}
-                    >
-                      {effect.word}
-                    </span>
-                  </p>
-                  <p
-                    className="text-hint wrap-anywhere text-muted-foreground"
-                    title={effect.sentence}
-                  >
-                    {effect.tone === "success" ? spec.usual : effect.sentence}
-                  </p>
-                </div>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={!signalling || Boolean(pending)}
-                  className={cn(spec.danger && "text-destructive")}
-                  aria-label={`Send ${spec.signal} to ${row.name} (PID ${row.pid})`}
-                  onClick={() => send(spec)}
-                >
-                  Send
-                </Button>
-              </li>
-            )
-          })}
+          {SIGNALS.map((spec) => (
+            <SignalRow
+              key={spec.signal}
+              spec={spec}
+              effect={signalEffect(spec, row.name, inspect?.signals)}
+              target={`${row.name} (PID ${row.pid})`}
+              disabled={!signalling || Boolean(pending)}
+              onSend={() => send(spec)}
+            />
+          ))}
         </ul>
       </Section>
 
@@ -605,6 +572,30 @@ export function ProcessThreads({ inspect }: { inspect?: ProcessInspect }) {
   )
 }
 
+const PHONE_PAGE = 40
+
+/**
+ * A long table's rows, all of them in its own scrolling box on a desk. A phone
+ * has one scroll, the page's: a process that holds a thousand sockets shows
+ * them forty at a time there, and what stands under the table stays in reach.
+ */
+function usePhoneRows() {
+  const phone = useBelow("md")
+  const [limit, setLimit] = useState(PHONE_PAGE)
+  return {
+    limit: phone ? limit : Infinity,
+    more: (total: number) =>
+      phone &&
+      total > limit && (
+        <div className="flex justify-center py-3">
+          <Button size="sm" variant="outline" onClick={() => setLimit(limit + PHONE_PAGE)}>
+            Show {Math.min(PHONE_PAGE, total - limit)} more
+          </Button>
+        </div>
+      ),
+  }
+}
+
 type FileKind = "file" | "socket" | "pipe" | "device" | "other" | "deleted"
 
 export type DescriptorFilter = { query?: string; kind?: FileKind }
@@ -630,6 +621,7 @@ export function ProcessFiles({
 }) {
   const { query = "", kind: only } = filter
   const setOnly = (kind?: FileKind) => onFilter({ ...filter, kind })
+  const phone = usePhoneRows()
   if (!inspect) return <EmptyNote>Reading its open files…</EmptyNote>
   const files = inspect.files
   if (!files.ready) {
@@ -703,7 +695,7 @@ export function ProcessFiles({
         <Table
           aria-label="Open descriptors"
           className={INSPECTION_TABLE}
-          containerClassName="@container/inspection max-h-[32rem]"
+          containerClassName="@container/inspection md:max-h-[32rem]"
         >
           <TableHeader className={stickyTableHeader}>
             <TableRow>
@@ -713,7 +705,7 @@ export function ProcessFiles({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((entry) => (
+            {shown.slice(0, phone.limit).map((entry) => (
               <TableRow
                 key={entry.fd}
                 data-workspace-item={
@@ -750,6 +742,7 @@ export function ProcessFiles({
             ))}
           </TableBody>
         </Table>
+        {phone.more(shown.length)}
         {shown.length === 0 && <EmptyNote className="px-5 py-4">No descriptor matches.</EmptyNote>}
       </Section>
 
@@ -820,6 +813,7 @@ export function ProcessNetwork({
 }) {
   const listening = row.listening ?? []
   const connections = inspect?.connections ?? []
+  const phone = usePhoneRows()
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
       {/* Each socket table keeps its own scroll area. Empty sections are plain. */}
@@ -897,44 +891,47 @@ export function ProcessNetwork({
         ) : connections.length === 0 ? (
           <EmptyNote>It holds no connection open.</EmptyNote>
         ) : (
-          <Table
-            aria-label="Connections"
-            className={INSPECTION_TABLE}
-            containerClassName="@container/inspection max-h-[32rem]"
-          >
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead className="w-24 pl-5">Protocol</TableHead>
-                <TableHead>Local</TableHead>
-                <TableHead>Remote</TableHead>
-                <TableHead className="w-32 pr-5">State</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {connections.map((conn, index) => (
-                <TableRow key={`${conn.local}-${conn.remote}-${index}`}>
-                  <TableCell className="py-2 pl-5 font-id text-xs text-muted-foreground uppercase @max-3xl/inspection:order-first">
-                    {conn.proto}
-                  </TableCell>
-                  <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
-                    <InspectionLabel>Local</InspectionLabel>
-                    {conn.local}
-                  </TableCell>
-                  <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
-                    <InspectionLabel>Remote</InspectionLabel>
-                    {conn.remote || "—"}
-                  </TableCell>
-                  <TableCell className="py-2 pr-5 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
-                    <Status
-                      className="whitespace-normal"
-                      state={conn.state === "established" ? "running" : "inactive"}
-                      label={conn.state?.replaceAll("_", " ") || "open"}
-                    />
-                  </TableCell>
+          <>
+            <Table
+              aria-label="Connections"
+              className={INSPECTION_TABLE}
+              containerClassName="@container/inspection md:max-h-[32rem]"
+            >
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead className="w-24 pl-5">Protocol</TableHead>
+                  <TableHead>Local</TableHead>
+                  <TableHead>Remote</TableHead>
+                  <TableHead className="w-32 pr-5">State</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {connections.slice(0, phone.limit).map((conn, index) => (
+                  <TableRow key={`${conn.local}-${conn.remote}-${index}`}>
+                    <TableCell className="py-2 pl-5 font-id text-xs text-muted-foreground uppercase @max-3xl/inspection:order-first">
+                      {conn.proto}
+                    </TableCell>
+                    <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
+                      <InspectionLabel>Local</InspectionLabel>
+                      {conn.local}
+                    </TableCell>
+                    <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
+                      <InspectionLabel>Remote</InspectionLabel>
+                      {conn.remote || "—"}
+                    </TableCell>
+                    <TableCell className="py-2 pr-5 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
+                      <Status
+                        className="whitespace-normal"
+                        state={conn.state === "established" ? "running" : "inactive"}
+                        label={conn.state?.replaceAll("_", " ") || "open"}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {phone.more(connections.length)}
+          </>
         )}
       </Section>
     </div>

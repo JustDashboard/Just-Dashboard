@@ -90,9 +90,13 @@ function useLogLayout(pane: PhonePane) {
   const short = useShortTouch() || (screenHeight > 0 && screenHeight < (width < 28 ? 37 : 32))
   const shown = (name: PhonePane) =>
     short && pane !== name ? "hidden" : paneShown(pane === name, "md")
+  // A phone on its side has 320px for everything. The switch beside the name
+  // gives its row to the lines, which otherwise kept less than two of theirs.
+  const seated = short && width >= 32
   const log = shown("log")
   return {
     short,
+    seated,
     measure,
     until: short ? "measured" : "md",
     log,
@@ -575,6 +579,7 @@ function LogsScreen() {
       {showRail ? <SidebarLeftClose /> : <SidebarLeftOpen />}
     </IconAction>
   )
+  const paneSwitch = <PaneSwitch layout={layout} active={phonePane} onPick={setPhonePane} />
   // Equivalent URLs can reorder fields when a restored question is written back.
   const questionParams = new URLSearchParams(params.toString())
   questionParams.sort()
@@ -597,7 +602,9 @@ function LogsScreen() {
             a row of its own (16 Nov): with no line drawn — no source read
             yet, or a window that failed — the `?` key still opens them. */}
         <PageContext title="Logs" />
-        {identity && <div className={cn("contents", layout.log)}>{identity}</div>}
+        <LogHead layout={layout} paneSwitch={paneSwitch}>
+          {identity}
+        </LogHead>
 
         {/* The whole workbench is one group. The rail and the lines are
           parted by a hairline: with a gap between them they read as two
@@ -775,16 +782,53 @@ function LogsScreen() {
               />
             </Blank>
           )}
-          <PaneBar
-            label="Logs"
-            until={layout.until}
-            stops={PHONE_STOPS}
-            active={phonePane}
-            onPick={setPhonePane}
-          />
+          {!layout.seated && paneSwitch}
         </div>
       </Page>
     </Workspace>
+  )
+}
+
+type LogLayout = ReturnType<typeof useLogLayout>
+
+function PaneSwitch({
+  layout,
+  active,
+  onPick,
+}: {
+  layout: LogLayout
+  active: PhonePane
+  onPick: (pane: PhonePane) => void
+}) {
+  return (
+    <PaneBar
+      label="Logs"
+      until={layout.until}
+      stops={PHONE_STOPS}
+      active={active}
+      onPick={onPick}
+      className={layout.seated ? "px-0" : undefined}
+    />
+  )
+}
+
+/** The source's name over the workbench, with the pane switch beside it where the screen is short. */
+function LogHead({
+  layout,
+  paneSwitch,
+  children,
+}: {
+  layout: LogLayout
+  paneSwitch: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div className={layout.seated ? "flex shrink-0 items-center gap-2 pr-3" : "contents"}>
+      <div className={layout.seated ? "min-w-0 flex-1" : cn("contents", layout.log)}>
+        {children}
+      </div>
+      {layout.seated && <div className="w-48 shrink-0">{paneSwitch}</div>}
+    </div>
   )
 }
 

@@ -558,7 +558,8 @@ test.describe("network row touch targets", () => {
       }, scale)
       // A name is body text: 15px on a phone.
       await expect(title).toHaveCSS("font-size", `${(15 * scale) / 100}px`)
-      await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      // The row is taller than the screen at 200%: its name is what is pressed.
+      await title.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       await expectPressBoxes(title.or(menu))
       const cut = await row.evaluate((el) =>
         [el, ...el.querySelectorAll("a, div, span, p")]

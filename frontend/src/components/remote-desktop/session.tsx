@@ -630,8 +630,9 @@ export function RemoteSession({
   // The session's own bar: over its screen beside the other columns, and over the
   // switcher where one pane is the whole page, so the name comes first on every pane.
   // Only enlarged type in a narrow pane moves the commands under the name.
+  // A phone's strip is at most 44px: its commands and 4px between them and the edge.
   const strip = (
-    <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5 max-sm:pt-1.5 @max-2xs/remote:compact-toolbar @max-2xs/remote:flex-wrap">
+    <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5 max-sm:pt-1 max-sm:pb-0 @max-2xs/remote:compact-toolbar @max-2xs/remote:flex-wrap">
       {!immersive && railFits && (
         <IconAction
           label={rail ? "Hide the computers" : "Show the computers"}

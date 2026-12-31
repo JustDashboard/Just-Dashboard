@@ -3558,14 +3558,18 @@ test.describe("Files on a phone", () => {
     await page.getByRole("button", { name: "Crop", exact: true }).tap()
 
     // A native Tab can stop with the end of the next tool outside the strip.
+    // Apply stands beside Cancel, so the ratio is the stop between it and the next tool.
     const apply = page.getByRole("button", { name: /^Apply \d+×\d+$/ })
+    const ratio = page.getByRole("combobox", { name: "Crop aspect ratio" })
     const open = page.getByRole("button", { name: "Open full editor" })
     const original = page.getByRole("button", { name: "Original", exact: true })
     await apply.focus()
     for (const [key, target] of [
+      ["Tab", ratio],
       ["Tab", open],
       ["Tab", original],
       ["Shift+Tab", open],
+      ["Shift+Tab", ratio],
       ["Shift+Tab", apply],
     ] as const) {
       await page.keyboard.press(key)

@@ -334,12 +334,23 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
   )
 }
 
-function DecisionDetail({ decision, children }: { decision: Decision; children: React.ReactNode }) {
+function DecisionDetail({
+  decision,
+  className,
+  children,
+}: {
+  decision: Decision
+  className?: string
+  children: React.ReactNode
+}) {
   return (
     <Explain
       face="term"
       label={`CrowdSec decision #${decision.id} for ${decision.value}`}
-      className="flex w-full min-w-0 items-center text-left decoration-muted-foreground pointer-coarse:min-h-11"
+      className={cn(
+        "flex w-full min-w-0 items-center text-left decoration-muted-foreground pointer-coarse:min-h-11",
+        className,
+      )}
       entry={{
         title: (
           <span className="font-id wrap-anywhere">
@@ -375,7 +386,9 @@ function DecisionMarks({
 }) {
   return (
     <span className="block min-w-0 @3xl/decisions:hidden">
-      <DecisionDetail decision={decision}>
+      {/* Each word is a box of its own, which a line under the trigger's text
+          would pass over: the words carry the line themselves. */}
+      <DecisionDetail decision={decision} className={cn(words.length > 0 && "no-underline")}>
         <span
           data-slot="decision-marks"
           className="block font-sans text-hint wrap-anywhere text-muted-foreground"
@@ -392,7 +405,7 @@ function DecisionMarks({
                     ))}
                   <span
                     className={cn(
-                      "inline-block max-w-full",
+                      "inline-block max-w-full underline decoration-muted-foreground decoration-dotted underline-offset-4",
                       yours && index === 0 && "text-destructive @max-sm/decisions:block",
                     )}
                   >

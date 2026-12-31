@@ -209,8 +209,9 @@ export function DeviceIdentityLoading({ name }: { name: string }) {
       title={<span className="truncate font-id">{name}</span>}
       // What the line is doing is said, as a state word, until it has one.
       state={<TextShimmer className="text-xs font-medium">Reading…</TextShimmer>}
-      // The device's verbs are the line's foot on a phone; their place is kept.
-      menu={false}
+      // The menu's place: a bridge's long name breaks where it leaves off on a
+      // narrow phone, and one that broke when it arrived moved the page.
+      menu
     />
   )
 }

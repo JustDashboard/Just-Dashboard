@@ -606,24 +606,32 @@ function FileEditorPanel({
       )}
 
       {file && !file.binary && !reviewing && (
-        <CodeEditor
-          filePath={path ?? undefined}
-          tabSize={Number(indent)}
-          revealLine={revealLine}
-          onReady={setCommands}
-          // A file is read on an opaque ground, as its diff is: a sheet is glass.
-          className={cn("flex-1 pointer-coarse:min-h-16", !destination && "bg-surface-sunken")}
-          value={draft}
-          onChange={setDraft}
-          language={language ?? file.language}
-          readOnly={!canEdit}
-          wordWrap={wrap}
-          minimap={minimap}
-          fontSize={fontSize}
-          onSave={() => dirty && void save()}
-          onCursorChange={setCursor}
-          onFormat={(fn) => setFormat(() => fn)}
-        />
+        // A file is read on an opaque ground, as its diff is: a sheet is glass, and
+        // the editor paints nothing of its own.
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 flex-col pointer-coarse:min-h-16",
+            !destination && "bg-surface-sunken",
+          )}
+        >
+          <CodeEditor
+            filePath={path ?? undefined}
+            tabSize={Number(indent)}
+            revealLine={revealLine}
+            onReady={setCommands}
+            className="flex-1"
+            value={draft}
+            onChange={setDraft}
+            language={language ?? file.language}
+            readOnly={!canEdit}
+            wordWrap={wrap}
+            minimap={minimap}
+            fontSize={fontSize}
+            onSave={() => dirty && void save()}
+            onCursorChange={setCursor}
+            onFormat={(fn) => setFormat(() => fn)}
+          />
+        </div>
       )}
       {dialog}
     </EditorSurface>

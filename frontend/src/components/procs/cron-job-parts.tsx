@@ -119,7 +119,7 @@ export function CronJobOverview({
         // When it next runs and how often, said as reading lines: they were
         // two `StatTile`s, a figure over its unit, and a schedule's page
         // carries no row of tiles (§15 pass 2).
-        <ReadingLines data-testid="schedule-readings">
+        <ReadingLines reflow data-testid="schedule-readings">
           <ReadingLine
             mark={<ReadingMark glyph={Clock} hue={color} />}
             name="Next run"

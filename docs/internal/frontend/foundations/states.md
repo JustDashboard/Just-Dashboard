@@ -50,7 +50,8 @@ A group that is a destination steps its ground up. A menu's highlight lands at o
 The ring is an outline, not a shadow. It follows the corner, works on a `<tr>`, and no `shadow-*`
 utility can replace it. At rest it is a transparent line, so nothing moves when it comes.
 `outline-hidden` and `outline-none` in the same list remove it, and `components/ui/focus-ring.test.js`
-fails on a list that has both.
+fails on a list that has both. A thing with none of these utilities, such as a heading a link leads
+to, gets the same blue ring from the base layer in place of the browser's white box.
 
 A field shows focus with the ring and its full edge. The assistant's composer shows none, because it
 is the one place to type on its page and the caret says it.

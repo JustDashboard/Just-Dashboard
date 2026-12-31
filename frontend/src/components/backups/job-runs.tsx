@@ -30,6 +30,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { PickSurface } from "@/components/pick-surface"
 import { engineProduct } from "@/components/backups/marks"
 import { backupLines, runPage, runTime } from "@/components/backups/run-model"
+import { useLogSize } from "@/components/logs/use-log-size"
 
 /**
  * Deploy's path, with a segment per recorded attempt. Backups have no step
@@ -49,10 +50,15 @@ export function RunHistory({
 }) {
   // Leave room for the run number beside its status when the sidebar is open.
   const compact = useBelow("xl")
-  const { start, visible, newer, older } = runPage(runs, selectedId, compact ? 3 : 5)
+  // Large text needs the same room on any screen: five cards at double size
+  // read "Ru…" and "Dec 30, 2026 …".
+  const { width, measure: ruler } = useLogSize()
+  const few = compact || (width > 0 && width < 56)
+  const { start, visible, newer, older } = runPage(runs, selectedId, few ? 3 : 5)
   const failed = runs.filter((run) => run.status === "failed").length
   return (
-    <section className="min-w-0 space-y-3">
+    <section className="relative min-w-0 space-y-3">
+      {ruler}
       <header className="flex min-h-6 items-center justify-between gap-2">
         <h2 className="text-title font-semibold">Runs</h2>
         <div className="flex items-center gap-2 text-hint text-muted-foreground">
@@ -94,7 +100,11 @@ export function RunHistory({
         aria-label="Runs"
         className={cn(
           "grid min-w-0 gap-2 lg:gap-3",
-          newer || older ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:auto-cols-fr lg:grid-flow-col",
+          !(newer || older)
+            ? "lg:auto-cols-fr lg:grid-flow-col"
+            : few
+              ? "lg:grid-cols-3"
+              : "lg:grid-cols-5",
         )}
       >
         {(phone ? runs : visible).map((run) => {

@@ -33,6 +33,7 @@ import { CreateIndexDialog } from "@/components/database/mongo/schema/index-dial
 import type { MongoIndex } from "@/components/database/mongo/types"
 import type { Workbench } from "@/components/database/mongo/workbench"
 import { ShareCell } from "@/components/database/ops/performance-words"
+import { TABLE_EDGE } from "@/components/database/workbench/table-edge"
 
 const KEY_MARK: Record<string, string> = { asc: "↑", desc: "↓" }
 
@@ -294,7 +295,7 @@ export function IndexesView({
               </FormNote>
             )}
             {wide ? (
-              <Table>
+              <Table className={TABLE_EDGE}>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>Name and keys</TableHead>

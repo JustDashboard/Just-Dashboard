@@ -363,7 +363,7 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
   const stopped = <NoReading>Not running</NoReading>
   return (
     <Section title="What it takes">
-      <ReadingLines data-testid="pm2-readings">
+      <ReadingLines reflow data-testid="pm2-readings">
         <ReadingLine
           mark={
             <ReadingMark tone={live ? cpu : "default"} hue={HUE.cpu}>

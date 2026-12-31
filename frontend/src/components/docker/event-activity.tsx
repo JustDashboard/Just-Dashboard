@@ -628,7 +628,7 @@ function Who({ row }: { row: ContainerActivity }) {
   const others = row.actors.filter((actor) => actor !== row.last.trigger?.actor)
   const outside = row.last.source === "docker" && !row.last.trigger ? row.outside - 1 : row.outside
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 @3xs/activity:flex @3xs/activity:items-center @3xs/activity:gap-2">
       <EventSource event={row.last} />
       {(others.length > 0 || outside > 0) && (
         <p className="truncate text-hint text-muted-foreground">

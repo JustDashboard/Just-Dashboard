@@ -6,7 +6,7 @@ import {
   Link as LinkIcon,
   MagnifyingGlassMinus,
 } from "@/components/icons"
-import { timestamp } from "@/lib/format"
+import { clockAt, dayAt, minuteAt } from "@/lib/format"
 import { copyText } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
 import { RANGES, windowLabel, type MetricsWindow, type RangeSpec } from "@/lib/metrics/range"
@@ -100,10 +100,17 @@ async function copyWindowLink() {
     notify.success("Link copied", { description: "It opens the charts on this exact span." })
 }
 
-/** The exact span on screen, for the caption under a zoomed set of charts. */
+/**
+ * The span on screen, for the caption under a zoomed set of charts, on the
+ * charts' own clock. A day named once is not named again, and the seconds are
+ * there while the span is short enough for them to tell its ends apart.
+ */
 export function windowSpanNote(win: MetricsWindow): string | null {
   if (win.from === undefined || win.to === undefined) return null
-  return `${timestamp(new Date(win.from).toISOString())} → ${timestamp(new Date(win.to).toISOString())}`
+  const [from, to] = [new Date(win.from), new Date(win.to)]
+  const at = win.to - win.from < 5 * 60_000 ? clockAt : minuteAt
+  const sameDay = from.toDateString() === to.toDateString()
+  return `${dayAt(from)}, ${at(from)} → ${sameDay ? "" : `${dayAt(to)}, `}${at(to)}`
 }
 
 /** A zoomed window names both ends beside the duration in the picker. */

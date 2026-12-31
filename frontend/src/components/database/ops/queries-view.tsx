@@ -260,7 +260,7 @@ export function DatabaseQueries({
           aria-label="Which statements"
           bleed={false}
           oneLine
-          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem] @max-sm/queries:flex-none pointer-coarse:min-h-[44px]"
+          className="scroll-affordance min-w-0 flex-1 px-(--strip-edge) py-1 [--strip-edge:var(--tool-inset,0.75rem)] @max-sm/queries:flex-none pointer-coarse:min-h-[44px]"
         >
           <FilterChip selected={shown === "latest"} onClick={() => setReading("latest")}>
             Latest
@@ -279,7 +279,7 @@ export function DatabaseQueries({
             aria-label="Window"
             bleed={false}
             oneLine
-            className="shrink-0 border-l border-hairline px-1 [--strip-edge:0.25rem] [--strip-gap:0.125rem] @max-sm/queries:border-l-0 @max-sm/queries:px-2 @max-sm/queries:[--strip-edge:0.5rem] pointer-coarse:min-h-[44px]"
+            className="shrink-0 border-l border-hairline pr-[var(--tool-inset,0.75rem)] pl-1 [--strip-edge:0.25rem] [--strip-gap:0.125rem] @max-sm/queries:border-l-0 @max-sm/queries:pl-(--strip-edge) @max-sm/queries:[--strip-edge:var(--tool-inset,0.75rem)] pointer-coarse:min-h-[44px]"
           >
             {QUERY_RANGES.map((r) => (
               <FilterChip
