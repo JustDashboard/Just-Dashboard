@@ -305,7 +305,8 @@ test("on a phone the first route follows the reply path and the jump reaches ord
   await expect(policy).toBeInViewport()
   const rows = policy.locator('[data-routing-row="rule"]')
   await expect(rows).toHaveCount(8)
-  await expect(rows.filter({ hasText: "IPv6" }).locator(":scope > :first-child")).toHaveText([
+  // A row's first word is its priority, inside the ground a chosen row takes.
+  await expect(rows.filter({ hasText: "IPv6" }).locator(":scope > div > :first-child")).toHaveText([
     "0",
     "5270",
     "32766",
@@ -343,8 +344,9 @@ test.describe("Compact routes", () => {
     const face = await box(scope)
     const press = await box(help)
     expect(face.y).toBeGreaterThanOrEqual(press.y + press.height / 2 + 22)
+    // The top of its press area at its far end, clear of the field's round corner.
     await page.touchscreen.tap(
-      Math.floor(face.x + face.width) - 4,
+      Math.floor(face.x + face.width) - 16,
       Math.floor(face.y + face.height / 2) - 21,
     )
     const office = page.getByRole("option", { name: /^office/ })

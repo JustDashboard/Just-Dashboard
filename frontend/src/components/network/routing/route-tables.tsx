@@ -251,11 +251,11 @@ export function RoutesTable({
           >
             <TableHeader className={stickyTableHeader}>
               <TableRow>
-                <TableHead className="w-[22%]">Destination</TableHead>
-                <TableHead className="w-[14%]">Via</TableHead>
+                <TableHead className="w-[20%]">Destination</TableHead>
+                <TableHead className="w-[13%]">Via</TableHead>
                 <TableHead>Device</TableHead>
-                <TableHead className="w-[10%]">Table</TableHead>
-                <TableHead className="w-[13%]">From</TableHead>
+                <TableHead className="w-[12%]">Table</TableHead>
+                <TableHead className="w-[19%]">From</TableHead>
                 <TableHead className="w-16 text-right">Metric</TableHead>
                 <TableHead className="w-[4.5rem] pointer-coarse:w-28">
                   <span className="sr-only">Actions</span>
@@ -441,11 +441,18 @@ function Device({ route, compact }: { route: NetworkRoute; compact?: boolean }) 
     <span
       className={cn(
         "flex min-w-0 flex-1 items-baseline gap-x-2 font-id whitespace-nowrap",
-        compact ? "@max-lg/routing:flex-col" : "@max-5xl/routes:flex-col",
+        compact ? "@max-3xs/routing:flex-col" : "@max-5xl/routes:flex-col",
       )}
       title={[route.device, route.source && `source ${route.source}`].filter(Boolean).join(" · ")}
     >
-      <span className="max-w-full shrink-0 truncate">{route.device ?? "—"}</span>
+      <span
+        className={cn(
+          "shrink-0 truncate",
+          compact && route.source ? "max-w-2/3 @max-3xs/routing:max-w-full" : "max-w-full",
+        )}
+      >
+        {route.device ?? "—"}
+      </span>
       {route.source && (
         <span className="max-w-full min-w-0 truncate text-muted-foreground">
           <span className={compact ? "sr-only" : undefined}>source </span>
