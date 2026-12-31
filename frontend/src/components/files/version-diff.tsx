@@ -11,6 +11,15 @@ const DiffEditor = dynamic(() => loadEditorModule().then((mod) => mod.DiffEditor
 })
 
 /**
+ * Monaco's own red and olive are not the two colours every other diff here
+ * uses. A line takes the wash `DiffView` gives it, and what changed inside it
+ * the same colour once more. Monaco writes these on its own elements, so they
+ * are set there rather than on the host.
+ */
+const DIFF_COLOURS =
+  "[&_:is(.monaco-editor,.monaco-diff-editor)]:[--vscode-diffEditor-insertedLineBackground:color-mix(in_oklab,var(--git-added)_9%,transparent)] [&_:is(.monaco-editor,.monaco-diff-editor)]:[--vscode-diffEditor-insertedTextBackground:color-mix(in_oklab,var(--git-added)_18%,transparent)] [&_:is(.monaco-editor,.monaco-diff-editor)]:[--vscode-diffEditor-removedLineBackground:color-mix(in_oklab,var(--git-deleted)_9%,transparent)] [&_:is(.monaco-editor,.monaco-diff-editor)]:[--vscode-diffEditor-removedTextBackground:color-mix(in_oklab,var(--git-deleted)_18%,transparent)]"
+
+/**
  * Two contents of one file side by side, the older on the left, read-only.
  * Below the width a side-by-side diff needs, Monaco folds it into one column
  * of its own accord.
@@ -27,7 +36,7 @@ export function VersionDiff({
   className?: string
 }) {
   return (
-    <div data-version-diff className={cn("monaco-host min-h-0 flex-1", className)}>
+    <div data-version-diff className={cn("monaco-host min-h-0 flex-1", DIFF_COLOURS, className)}>
       <DiffEditor
         loading={<EditorLoading />}
         height="100%"

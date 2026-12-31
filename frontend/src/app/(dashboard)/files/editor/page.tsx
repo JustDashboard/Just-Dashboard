@@ -361,7 +361,7 @@ export default function FileEditorPage() {
               path={path}
               versionId={version}
               against={against}
-              pane={shown === "compare" ? "compare" : "versions"}
+              pane={shown === "versions" || shown === "compare" ? shown : null}
               hrefFor={(id) => historySearch(params, id, against)}
               onPick={(id) => router.replace(historySearch(params, id, against), { scroll: false })}
               onAgainst={(next) =>
