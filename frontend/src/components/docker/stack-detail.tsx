@@ -87,7 +87,10 @@ import { Workspace } from "@/components/workspace/workspace"
 import { decodeSegment } from "@/lib/route-params"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
-const loading = () => <LoadingRows rows={4} />
+// In a tool the rows stand off its corner by the tool's own inset; a view made of groups has none.
+const loading = () => (
+  <LoadingRows rows={4} className="px-[var(--tool-inset,0px)] pt-[var(--tool-inset,0px)]" />
+)
 const StackComposeTab = dynamic(
   () => import("@/components/docker/stack-compose-tab").then((m) => m.StackComposeTab),
   { ssr: false, loading },

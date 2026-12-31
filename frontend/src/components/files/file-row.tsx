@@ -215,7 +215,7 @@ export const FileRow = memo(function FileRow({
         className="py-0 @max-xl:px-1"
         onClick={entry.isDir ? undefined : (e) => e.stopPropagation()}
       >
-        <RowActions className="justify-end pointer-coarse:gap-1 pointer-coarse:pr-0.5">
+        <RowActions className="justify-end pointer-coarse:gap-1 pointer-coarse:pr-0.75">
           {!entry.isDir && (
             <>
               {fullControls ? (

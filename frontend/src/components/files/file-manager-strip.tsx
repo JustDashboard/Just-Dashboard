@@ -115,9 +115,9 @@ export type StripProps = {
  */
 export function FileManagerStrip(props: StripProps) {
   return (
-    // Held in a place, the strip stands on that page's inset, and breaks by
-    // what the inset leaves it.
-    <div className={cn("@container/strip shrink-0", props.root && "px-[var(--tool-inset,0.5rem)]")}>
+    // On a page with an inset of its own the strip stands on that, and breaks by
+    // what it leaves.
+    <div className="@container/strip shrink-0 px-[var(--tool-inset,0px)]">
       <StripControls {...props} />
     </div>
   )
@@ -129,14 +129,11 @@ function StripControls(props: StripProps) {
   return (
     <PaneHeader
       className={cn(
-        "gap-x-2 gap-y-1.5 py-1.5",
-        root ? "px-0" : "px-2",
+        // The strip's own 8px, less the inset it already stands on.
+        "gap-x-2 gap-y-1.5 px-[max(0px,0.5rem-var(--tool-inset,0px))] py-1.5",
         // A path must still have room for a folder and its menu after text grows.
         compact
-          ? cn(
-              "@max-xs/strip:grid @max-xs/strip:compact-toolbar @max-xs/strip:grid-cols-start-main-end @max-xs/strip:[--control-compact:max(44px,1.5rem)] pointer-coarse:gap-x-1",
-              !root && "pointer-coarse:px-1.5",
-            )
+          ? "@max-xs/strip:grid @max-xs/strip:compact-toolbar @max-xs/strip:grid-cols-start-main-end @max-xs/strip:[--control-compact:max(44px,1.5rem)] pointer-coarse:gap-x-1 pointer-coarse:px-[max(0px,0.375rem-var(--tool-inset,0px))]"
           : "flex-wrap",
       )}
     >

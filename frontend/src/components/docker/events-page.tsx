@@ -26,7 +26,7 @@ import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
 import { socketReading } from "@/components/deploy/request-marks"
 
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { ListToolbar } from "@/components/toolbar"
 import { SearchInput } from "@/components/search-input"
@@ -568,28 +568,30 @@ export function EventsPage() {
                   </div>
                 )}
               </PanelBody>
-              <PanelFooter className="gap-x-2 gap-y-1 text-hint text-muted-foreground">
-                <Status {...socketReading(socket.state)} className="text-hint" />
-                <span className="text-faint">·</span>
-                <span className="numeric">{win.words}</span>
-                {meta?.since && (
-                  <>
-                    <span className="text-faint">·</span>
-                    <span className="whitespace-nowrap" title={timestamp(meta.since)}>
+              <PanelFooter className="text-hint text-muted-foreground">
+                {/* Clipped at its sides alone, so the button in it keeps its full press height. */}
+                <FactLine className="overflow-visible overflow-x-clip [&>span]:gap-y-1">
+                  <Fact>
+                    <Status {...socketReading(socket.state)} className="text-hint" />
+                  </Fact>
+                  <Fact className="numeric">{win.words}</Fact>
+                  {meta?.since && (
+                    <Fact className="whitespace-nowrap" title={timestamp(meta.since)}>
                       kept since <span className="numeric">{clock(meta.since)}</span>
+                    </Fact>
+                  )}
+                  <Fact className="whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1">
+                      in memory
+                      <Explain label="How long this record is kept">
+                        Docker keeps no record of what it did. The dashboard listens and keeps the
+                        newest 2,000 events in its own memory, so a restart of the dashboard starts
+                        the record again. Everything the dashboard itself did is also in the audit
+                        log, which survives a restart.
+                      </Explain>
                     </span>
-                  </>
-                )}
-                <span className="text-faint">·</span>
-                <span className="flex items-center gap-1 whitespace-nowrap">
-                  in memory
-                  <Explain label="How long this record is kept">
-                    Docker keeps no record of what it did. The dashboard listens and keeps the
-                    newest 2,000 events in its own memory, so a restart of the dashboard starts the
-                    record again. Everything the dashboard itself did is also in the audit log,
-                    which survives a restart.
-                  </Explain>
-                </span>
+                  </Fact>
+                </FactLine>
               </PanelFooter>
             </Panel>
           </>
