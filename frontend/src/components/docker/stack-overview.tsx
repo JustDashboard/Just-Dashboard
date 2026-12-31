@@ -91,7 +91,7 @@ const LIVE_WAIT_MS = 5_000
  * It replaced the Services view (0.9.22): the `StackUsageBand` of
  * `BarReading`s, retired with them, is two reading lines; the wiring picture
  * of ports, services and networks (`StackMap`) is the Ports and Networks
- * tables, no illustrations being wanted; the framed table lost its footer.
+ * tables, no illustrations being wanted; the services table lost its footer.
  * Recent stands last, after the tables, since it is read from its own feed
  * and drawn only when there is something: at the foot its arrival moves
  * nothing under it. The Networks table, the host-network line and Recent

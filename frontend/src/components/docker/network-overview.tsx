@@ -504,10 +504,7 @@ function Leads({
         </p>
       )}
       {rows.length > 0 && (
-        <Panel
-          // Framed: a table: the frame is the edge of its scroll (§2).
-          framed
-        >
+        <Panel framed>
           <Table aria-label="Joined to" className="max-sm:table-fixed">
             <TableHeader>
               <TableRow>

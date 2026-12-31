@@ -7,6 +7,7 @@ import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Row, RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { EmptyNote, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type MenuVerb } from "@/components/verbs"
@@ -59,65 +60,61 @@ export function MachineOverview({ machine, controls }: Details) {
       </Panel>
     )
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-8">
       {machine.note && <Notice tone="warning" title={machine.note} />}
-      <Panel framed>
-        <PanelHeader
-          title="Resources"
-          actions={
-            controls.allowed(machine, "resize") && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={controls.busy(machine)}
-                onClick={() => setEditing(true)}
-              >
-                Edit resources
-              </Button>
-            )
-          }
-        />
-        <PanelBody flush>
-          <ReadingLines reflow>
-            <ReadingLine name="CPUs" mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} />}>
-              {cpus ? plural(cpus, "virtual CPU") : <NoReading>Not reported</NoReading>}
-            </ReadingLine>
-            <ReadingLine name="Memory" mark={<ReadingMark glyph={Layers} hue={HUE.mem} />}>
-              {memoryMiB ? memorySize(memoryMiB) : <NoReading>Not reported</NoReading>}
-            </ReadingLine>
-            <ReadingLine
-              name="Storage"
-              mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
-              hint={diskGiB && disks?.length ? plural(disks.length, "disk") : undefined}
+      <Section
+        title="Resources"
+        actions={
+          controls.allowed(machine, "resize") && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={controls.busy(machine)}
+              onClick={() => setEditing(true)}
             >
-              {diskGiB ? (
-                diskSize(diskGiB)
-              ) : disks?.length ? (
-                plural(disks.length, "disk")
-              ) : (
-                <NoReading>Not reported</NoReading>
-              )}
-            </ReadingLine>
-            <ReadingLine
-              name="Network"
-              mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
-              hint={networks?.length ? plural(networks.length, "interface") : undefined}
-            >
-              {addresses.length ? (
-                <span className="font-id">{addresses[0]}</span>
-              ) : (
-                <NoReading>No address reported</NoReading>
-              )}
-            </ReadingLine>
-          </ReadingLines>
-        </PanelBody>
-      </Panel>
-      <Panel framed>
-        <PanelHeader
-          title="Configuration"
-          link={{ label: provider, href: providerHref(machine.provider) }}
-        />
-        <PanelBody flush>
+              Edit resources
+            </Button>
+          )
+        }
+      >
+        <ReadingLines reflow>
+          <ReadingLine name="CPUs" mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} />}>
+            {cpus ? plural(cpus, "virtual CPU") : <NoReading>Not reported</NoReading>}
+          </ReadingLine>
+          <ReadingLine name="Memory" mark={<ReadingMark glyph={Layers} hue={HUE.mem} />}>
+            {memoryMiB ? memorySize(memoryMiB) : <NoReading>Not reported</NoReading>}
+          </ReadingLine>
+          <ReadingLine
+            name="Storage"
+            mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
+            hint={diskGiB && disks?.length ? plural(disks.length, "disk") : undefined}
+          >
+            {diskGiB ? (
+              diskSize(diskGiB)
+            ) : disks?.length ? (
+              plural(disks.length, "disk")
+            ) : (
+              <NoReading>Not reported</NoReading>
+            )}
+          </ReadingLine>
+          <ReadingLine
+            name="Network"
+            mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
+            hint={networks?.length ? plural(networks.length, "interface") : undefined}
+          >
+            {addresses.length ? (
+              <span className="font-id">{addresses[0]}</span>
+            ) : (
+              <NoReading>No address reported</NoReading>
+            )}
+          </ReadingLine>
+        </ReadingLines>
+      </Section>
+      <Section
+        title="Configuration"
+        link={{ label: provider, href: providerHref(machine.provider) }}
+      >
+        <Panel framed>
           <RowList reflow>
             {machine.os && (
               <Row
@@ -144,12 +141,11 @@ export function MachineOverview({ machine, controls }: Details) {
             )}
             <BootPolicy machine={machine} controls={controls} />
           </RowList>
-        </PanelBody>
-      </Panel>
+        </Panel>
+      </Section>
       {!!disks?.length && (
-        <Panel framed>
-          <PanelHeader title="Disks" count={disks.length} />
-          <PanelBody flush>
+        <Section title="Disks" count={disks.length}>
+          <Panel framed>
             <RowList reflow>
               {disks.map((disk, index) => (
                 <Row
@@ -161,13 +157,12 @@ export function MachineOverview({ machine, controls }: Details) {
                 />
               ))}
             </RowList>
-          </PanelBody>
-        </Panel>
+          </Panel>
+        </Section>
       )}
       {(!!networks?.length || addresses.length > 0) && (
-        <Panel framed>
-          <PanelHeader title="Network" />
-          <PanelBody flush>
+        <Section title="Network">
+          <Panel framed>
             <RowList reflow>
               {networks?.map((network, index) => (
                 <Row
@@ -203,8 +198,8 @@ export function MachineOverview({ machine, controls }: Details) {
                 )
               })}
             </RowList>
-          </PanelBody>
-        </Panel>
+          </Panel>
+        </Section>
       )}
       {editing && (
         <ResizeVM machine={machine} controls={controls} close={() => setEditing(false)} />
@@ -264,27 +259,24 @@ export function MachineSnapshots({ machine, controls }: Details) {
   for (const { name } of snapshots) counts.set(name, (counts.get(name) ?? 0) + 1)
   const canCreate = controls.allowed(machine, "snapshot")
   return (
-    <Panel framed={snapshots.length > 0}>
-      <PanelHeader
-        title="Snapshots"
-        actions={
-          canCreate && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={controls.busy(machine)}
-              onClick={() => controls.snapshot(machine)}
-            >
-              Create snapshot
-            </Button>
-          )
-        }
-      />
-      <PanelBody flush>
-        {machine.note && (
-          <Notice tone="warning" title={machine.note} className="group-data-[framed]/panel:mx-5" />
-        )}
-        {snapshots.length ? (
+    <Section
+      title="Snapshots"
+      actions={
+        canCreate && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={controls.busy(machine)}
+            onClick={() => controls.snapshot(machine)}
+          >
+            Create snapshot
+          </Button>
+        )
+      }
+    >
+      {machine.note && <Notice tone="warning" title={machine.note} />}
+      {snapshots.length ? (
+        <Panel framed>
           <RowList reflow>
             {snapshots.map((snapshot) => {
               const duplicate = (counts.get(snapshot.name) ?? 0) > 1
@@ -316,14 +308,14 @@ export function MachineSnapshots({ machine, controls }: Details) {
               )
             })}
           </RowList>
-        ) : (
-          <EmptyNote>
-            {machine.provider === "vultr"
-              ? "No automatic backups are available. Manage manual snapshots in Vultr."
-              : "The provider reported no snapshots for this machine."}
-          </EmptyNote>
-        )}
-      </PanelBody>
-    </Panel>
+        </Panel>
+      ) : (
+        <EmptyNote>
+          {machine.provider === "vultr"
+            ? "No automatic backups are available. Manage manual snapshots in Vultr."
+            : "The provider reported no snapshots for this machine."}
+        </EmptyNote>
+      )}
+    </Section>
   )
 }

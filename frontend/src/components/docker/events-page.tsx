@@ -30,6 +30,7 @@ import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { ListToolbar } from "@/components/toolbar"
 import { SearchInput } from "@/components/search-input"
+import { GroupSection } from "@/components/docker/group-section"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -401,35 +402,35 @@ export function EventsPage() {
           <EmptyState {...quietReading(since, to, listening)} />
         ) : (
           <>
-            {/* Framed, because it is a table: the grid owns a scroll region and
-                the edge is what says so (§2). */}
-            <Panel
-              // Framed: a table: the frame is the edge of its scroll (§2).
-              framed
+            <GroupSection
               ref={timelineRef}
-              aria-label="Containers"
-            >
-              <PanelHeader
-                title="Containers"
-                count={rows.length}
-                link={
-                  !wide && rows.length >= 4
-                    ? { href: "#docker-events", label: "Jump to events" }
-                    : undefined
-                }
-                actions={
-                  <WindowPicker
-                    label="Window"
-                    windows={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
-                    value={win.value}
-                    onChange={setRange}
+              label="Containers"
+              title="Containers"
+              count={rows.length}
+              link={
+                !wide && rows.length >= 4
+                  ? { href: "#docker-events", label: "Jump to events" }
+                  : undefined
+              }
+              actions={
+                <WindowPicker
+                  label="Window"
+                  windows={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
+                  value={win.value}
+                  onChange={setRange}
+                />
+              }
+              toolbar={
+                <PanelToolbar className="gap-x-4 p-0 max-md:has-[ul:only-child]:hidden">
+                  <ReadingChips
+                    counts={readingCounts}
+                    reading={reading}
+                    onReading={toggleReading}
                   />
-                }
-              />
-              <PanelToolbar className="gap-x-4 px-5 max-md:has-[ul:only-child]:hidden">
-                <ReadingChips counts={readingCounts} reading={reading} onReading={toggleReading} />
-                <OutcomeKey className="max-md:hidden" />
-              </PanelToolbar>
+                  <OutcomeKey className="max-md:hidden" />
+                </PanelToolbar>
+              }
+            >
               <PanelBody flush>
                 {rows.length === 0 ? (
                   <EmptyState
@@ -452,7 +453,7 @@ export function EventsPage() {
                   />
                 )}
               </PanelBody>
-            </Panel>
+            </GroupSection>
 
             {/* The feed scrolls with the page, so only its rows need dividers. */}
             <Panel aria-label="Events" id="docker-events" tabIndex={-1} className="scroll-mt-4">

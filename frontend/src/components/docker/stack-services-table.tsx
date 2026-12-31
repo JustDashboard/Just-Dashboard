@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils"
 import { HUE } from "@/components/live-figure"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct, imageProduct } from "@/components/product-logo"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/docker/group-section"
+import { PanelBody } from "@/components/panel"
 import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -69,8 +70,8 @@ export type ServiceRowsProps = {
 
 /**
  * The stack's services, the reason the page is opened: which of them is in
- * trouble. A framed table, as a table that is a block on a reading page is
- * (D7), the container page's Ports beside it in the family.
+ * trouble. A table in a group of its own under its head, as the container
+ * page's Ports are.
  *
  * The head counts them, and the state chips stand on it only while the
  * services are in more than one state: a stack whose six services all run
@@ -95,13 +96,12 @@ export function ServicesPanel({
   const present = STATES.filter(({ value }) => counts[value] > 0)
   const chips = present.length > 1 || state !== ""
   return (
-    <Panel
-      // Framed: a table that is a block on a reading page (D7).
-      framed
-      aria-label="Services"
-    >
-      <PanelHeader title="Services" count={all}>
-        {chips && (
+    <GroupSection
+      label="Services"
+      title="Services"
+      count={all}
+      strip={
+        chips && (
           // On a phone the strip scrolls rather than wraps, on a line of its
           // own under the title, and its box stops short of the header's width
           // so the count stays beside it (its bleed margins give back 2.5rem):
@@ -143,8 +143,9 @@ export function ServicesPanel({
               </FilterChip>
             )}
           </ChipStrip>
-        )}
-      </PanelHeader>
+        )
+      }
+    >
       <PanelBody flush>
         {readings.length === 0 ? (
           <EmptyNote
@@ -157,7 +158,7 @@ export function ServicesPanel({
           <ServiceRows rows={readings} {...rows} />
         )}
       </PanelBody>
-    </Panel>
+    </GroupSection>
   )
 }
 

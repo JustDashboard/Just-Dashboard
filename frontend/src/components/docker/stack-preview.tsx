@@ -179,11 +179,11 @@ export function StackPreviewView({
                       {/* Shares, not widths: beside the rail the table is narrow, and
                           fixed widths left Why a few letters. Change is the one
                           with a longest word, which it always holds whole. */}
-                      <TableHead className="w-[17%]">Service</TableHead>
+                      <TableHead className="w-[16%]">Service</TableHead>
                       <TableHead className="w-28">Change</TableHead>
                       <TableHead>Why</TableHead>
-                      <TableHead className="w-[27%]">Image</TableHead>
-                      <TableHead className="w-[17%]">Now</TableHead>
+                      <TableHead className="w-[30%]">Image</TableHead>
+                      <TableHead className="w-[16%]">Now</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

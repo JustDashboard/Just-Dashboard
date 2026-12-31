@@ -9,7 +9,7 @@ import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
-import { Panel, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/docker/group-section"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import {
@@ -46,15 +46,15 @@ import { bytes, percent } from "@/lib/format"
  * containers table reads, so the database's restart loop is on screen beside
  * the container that depends on it.
  *
- * A table, framed, because its body is one (§2): readings in columns, read
- * down. The container the page is about is the selected row and is not a
- * link; every other name opens its own page, keeping the tab the reader is
- * on, so stepping through a project's containers is one press each.
+ * A table in a group: readings in columns, read down. The container the page
+ * is about is the selected row and is not a link; every other name opens its
+ * own page, keeping the tab the reader is on, so stepping through a project's
+ * containers is one press each.
  *
  * On a phone the table is the containers list's phone rows instead: the name,
- * then its state, CPU and memory on one line under it, in a section with no
- * frame. The table kept a 40rem floor and scrolled sideways in a 350px box,
- * so the state was cut mid-word and CPU and memory were off the screen.
+ * then its state, CPU and memory on one line under it. The table kept a 40rem
+ * floor and scrolled sideways in a 350px box, so the state was cut mid-word and
+ * CPU and memory were off the screen.
  */
 export function ContainerCompany({
   container,
@@ -91,26 +91,21 @@ export function ContainerCompany({
     `/docker/containers/${encodeURIComponent(id)}?tab=${encodeURIComponent(tab)}`
 
   return (
-    <Panel
-      // Framed around a table: the frame is the edge of its scroll (§2). A
-      // phone list needs only its section title.
-      framed={!phone}
+    <GroupSection
+      label="Containers beside it"
       className="animate-rise"
-      aria-label="Containers beside it"
+      eyebrow={company.kind === "stack" ? "Compose project" : "On its network"}
+      title={<span className="inline-flex items-center gap-2">{company.name}</span>}
+      count={`${running} of ${company.containers.length} running`}
+      link={
+        company.kind === "stack"
+          ? {
+              href: `/docker/stacks/${encodeURIComponent(company.name)}`,
+              label: "Open the stack",
+            }
+          : undefined
+      }
     >
-      <PanelHeader
-        eyebrow={company.kind === "stack" ? "Compose project" : "On its network"}
-        title={<span className="inline-flex items-center gap-2">{company.name}</span>}
-        count={`${running} of ${company.containers.length} running`}
-        link={
-          company.kind === "stack"
-            ? {
-                href: `/docker/stacks/${encodeURIComponent(company.name)}`,
-                label: "Open the stack",
-              }
-            : undefined
-        }
-      />
       {phone ? (
         <ul className={BLED_LINES}>
           {company.containers.map((one) => (
@@ -202,7 +197,7 @@ export function ContainerCompany({
           </TableBody>
         </Table>
       )}
-    </Panel>
+    </GroupSection>
   )
 }
 

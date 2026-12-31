@@ -36,8 +36,8 @@ export const ROW_PRESS = "h-6 min-w-6 pointer-coarse:h-11 pointer-coarse:min-w-1
 /** The line between two rows. The last row keeps the room for it and draws none. */
 const LINE = "row-line last:after:hidden"
 
-/** The same line in a list whose rows take `ROW_BLEED` themselves. */
-export const BLED_LINES = "*:not-last:row-line"
+/** The same line in a list whose rows take `ROW_BLEED` themselves, and the room a `RowList` keeps in a group. */
+export const BLED_LINES = "group-data-[framed]/panel:py-2 *:not-last:row-line"
 
 export const ROW = cn("grid min-h-14.25 items-center gap-x-3 py-2", LINE)
 

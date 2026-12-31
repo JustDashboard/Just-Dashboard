@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/use-auth"
 import type { ContainerDetail, PortRoute, PortSite } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Explain } from "@/components/explain"
-import { Panel, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/docker/group-section"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -74,11 +74,7 @@ export function PortsTable({
   const skippable = rows.some(({ route }) => route?.reach === "external" && route.vhost)
   return (
     <div className="@container/ports flex min-w-0 flex-col gap-3">
-      <Panel
-        // Framed: a table in the flow of a reading page (D7).
-        framed
-      >
-        <PanelHeader title={<Definition name="port">Ports</Definition>} count={rows.length} />
+      <GroupSection title={<Definition name="port">Ports</Definition>} count={rows.length}>
         {/* At large type put Trace below the mapping so the binding stays pressable. */}
         <Table aria-label="Published ports" className="table-fixed @max-3xs/ports:block">
           <TableHeader className="@max-3xs/ports:sr-only">
@@ -180,7 +176,7 @@ export function PortsTable({
             })}
           </TableBody>
         </Table>
-      </Panel>
+      </GroupSection>
       {bypassed && (
         <p className="text-hint text-warning">
           <Warning aria-hidden className="message-mark" />
@@ -287,12 +283,11 @@ export function NetworksTable({
   const gateway = rows.some((row) => row.gateway)
   const aliases = rows.some((row) => row.aliases.length)
   return (
-    <Panel
-      // Framed: a table in the flow of a reading page (D7).
-      framed
+    <GroupSection
       className="@container/networks"
+      title={<Definition name="network">Networks</Definition>}
+      count={rows.length}
     >
-      <PanelHeader title={<Definition name="network">Networks</Definition>} count={rows.length} />
       <Table aria-label="Networks" className="table-fixed">
         <TableHeader>
           <TableRow>
@@ -354,7 +349,7 @@ export function NetworksTable({
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </GroupSection>
   )
 }
 

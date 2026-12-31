@@ -25,7 +25,7 @@ import {
   verbHue,
 } from "@/components/docker/image-page-model"
 
-import { Panel, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/docker/group-section"
 import { ProductGlyph, hasProductLogo, hostProduct } from "@/components/product-logo"
 import { RankList } from "@/components/rank-list"
 import { Section } from "@/components/section"
@@ -270,17 +270,12 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
     )
   }
   return (
-    <Panel
-      // Framed: a table: the frame is the edge of its scroll (§2).
-      framed
-      data-slot="image-containers"
-      className="in-data-[slot=page]:max-sm:mx-0"
-      aria-label="Containers made from it"
+    <GroupSection
+      label="Containers made from it"
+      slot="image-containers"
+      title="Containers"
+      count={`${runningCount(users)} of ${plural(users.length, "container")} running`}
     >
-      <PanelHeader
-        title="Containers"
-        count={`${runningCount(users)} of ${plural(users.length, "container")} running`}
-      />
       {/* The state can take most of the table at large type. Keep both links in reach. */}
       <Table className="table-fixed @max-3xs/reading:block" containerClassName="@container/reading">
         <TableHeader className="@max-3xs/reading:sr-only">
@@ -340,7 +335,7 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </GroupSection>
   )
 }
 
