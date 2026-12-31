@@ -330,7 +330,7 @@ function ContainerCard({
       }
       trailing={
         <span className="flex items-center gap-4 @3xs/choice:max-md:hidden">
-          <span className="w-36 min-w-0 @max-3xs/choice:hidden" data-container-state>
+          <span className="w-40 min-w-0 @max-3xs/choice:hidden" data-container-state>
             {/* The word on a row of 20px and the line under it at 16, so the
                 column is as tall as the name over its image and the card
                 stands at its ghost's height. Inline, the word's line box

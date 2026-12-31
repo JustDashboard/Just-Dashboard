@@ -291,7 +291,7 @@ function StackReadings({
               <span className={near ? "text-warning" : undefined}>
                 {usage.heaviest.key} the heaviest
                 {usage.heaviest.limit
-                  ? `, ${percent(usage.heaviest.share ?? 0, 0)} of its ${bytes(usage.heaviest.limit, 0)} limit`
+                  ? `, ${percent(usage.heaviest.share ?? 0, 0)} of ${bytes(usage.heaviest.limit, 0)}`
                   : `, ${bytes(usage.heaviest.memory)}`}
               </span>
             ) : undefined

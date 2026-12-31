@@ -318,7 +318,7 @@ function PageViewControls<T extends string>({
   const [open, setOpen] = useState(false)
   const list = useRef<HTMLElement>(null)
   // In a menu the current view is a row of that menu, not a track's segment.
-  const face = useChosenFace(list, CURRENT_VIEW, { on: !layout.compact })
+  const face = useChosenFace(list, CURRENT_VIEW, { on: !layout.compact, className: "rounded-lg" })
   const chooserFocused = useRef(false)
   const current = views.find((view) => view.key === value)
   const { compact, workbench, pickerId, focused, setFocused } = layout
@@ -370,7 +370,9 @@ function PageViewControls<T extends string>({
   }
   const itemClass = cn(
     "min-h-9 w-full justify-start border-0 px-3 py-1.5 text-left whitespace-normal pointer-coarse:min-h-11",
-    compact && "min-h-11 rounded-concentric",
+    // Down a page's side these are rows, as the sidebar's are, and take the
+    // sidebar's corner. A capsule is for choices side by side in a track.
+    compact ? "min-h-11 rounded-concentric" : "rounded-lg",
     mono && "font-id",
   )
   const choices = links ? (

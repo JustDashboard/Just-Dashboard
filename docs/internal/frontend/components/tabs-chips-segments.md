@@ -89,6 +89,8 @@ assistive activation go through the same page checks.
 The active name, count and attention dot stay
 visible when closed. `PageViewContext` carries this decision only as far as the next tabs
 root. `PageViewsWaiting` reserves the controls and takes the loading body as its children.
+Its choices are rows with the sidebar's corner (`rounded-lg`): a capsule is for choices side by side in a
+track.
 
 For tabs, Up and Down move focus. Home and End reach the ends. Enter or Space activates the choice.
 Escape dismisses the picker and restores focus to its button. When resizing replaces a

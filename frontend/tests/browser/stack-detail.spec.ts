@@ -106,7 +106,7 @@ test("the stack's share of the server is said in words, not drawn as a band", as
   await expect(processor).toContainText(/api the busiest, \d+\.\d% of a core/)
   await expect(memory).toContainText(/% of the server/)
   // Amber, as the service is near its limit.
-  await expect(memory.getByText(/^db the heaviest, 9\d% of its 512 MB limit$/)).toHaveClass(
+  await expect(memory.getByText(/^db the heaviest, 9\d% of 512 MB$/)).toHaveClass(
     /text-warning/,
   )
   await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)

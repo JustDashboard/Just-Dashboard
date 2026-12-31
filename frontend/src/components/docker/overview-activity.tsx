@@ -156,7 +156,7 @@ export function ContainerActivity({
                 // Cap the event only while it shares the name's line. Its two
                 // lines stand as tall as the name over its image.
                 trailing={
-                  <span className="flex max-w-44 min-w-0 flex-col items-end gap-1 @max-3xs:w-full @max-3xs:max-w-none @max-3xs:flex-row @max-3xs:flex-wrap @max-3xs:items-baseline @max-3xs:justify-between phone-screen:gap-0.5">
+                  <span className="flex max-w-52 min-w-0 flex-col items-end gap-1 @max-3xs:w-full @max-3xs:max-w-none @max-3xs:flex-row @max-3xs:flex-wrap @max-3xs:items-baseline @max-3xs:justify-between phone-screen:gap-0.5">
                     <Status
                       tone={change.tone}
                       label={
