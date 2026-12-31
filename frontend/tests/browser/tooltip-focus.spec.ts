@@ -168,6 +168,38 @@ test("tabbing to an info mark below the fold shows its tooltip, and it stays", a
   await expect(mark).toHaveAttribute("data-state", "closed")
 })
 
+test("Tab pressed as an explanation leaves still loops inside the dialog", async ({ page }) => {
+  await mockProject(page)
+  await page.goto("/deploy/7/settings/domains")
+  await page.getByRole("button", { name: "Add domain", exact: true }).press("Enter")
+  const task = page.getByRole("dialog", { name: "Add domain", exact: true })
+  const mark = task.getByRole("button", { name: "What this setting does" }).first()
+  await expect(task.locator(':scope > [tabindex="-1"]')).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(mark).toBeFocused()
+  await expect(page.getByRole("tooltip")).toBeVisible()
+
+  // The dialog's own loop resumes in a timeout after the tip has gone. An
+  // observer's callback runs before any timeout, so this Tab always lands
+  // where a fast typist's only sometimes does.
+  const watch = await page.evaluateHandle(() => ({
+    tab: new Promise<{ from: string | null; kept: boolean }>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (document.querySelector('[data-slot="explain-content"]')) return
+        observer.disconnect()
+        const from = document.activeElement
+        const press = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
+        from?.dispatchEvent(press)
+        resolve({ from: from?.textContent ?? null, kept: press.defaultPrevented })
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    }),
+  }))
+  await page.keyboard.press("Shift+Tab")
+  expect(await watch.evaluate(({ tab }) => tab)).toEqual({ from: "Close", kept: true })
+  await expect(mark).toBeFocused()
+})
+
 for (const width of [390, 1440]) {
   test.describe(`field help at ${width}`, () => {
     test.use({ hasTouch: width === 390, viewport: { width, height: 844 } })
