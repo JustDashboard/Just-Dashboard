@@ -80,7 +80,7 @@ export function NewAccountSummary({
       <DetailList
         ruled
         size="body"
-        className="pt-2 @max-3xs/summary:grid-cols-1 @max-3xs/summary:wrap-anywhere @max-3xs/summary:[&>dd]:border-0 @max-3xs/summary:[&>dd]:pt-0"
+        className="@max-3xs/summary:grid-cols-1 @max-3xs/summary:wrap-anywhere @max-3xs/summary:[&>dd]:border-0 @max-3xs/summary:[&>dd]:pt-0"
       >
         <Detail label="Signs in with">
           {service ? "Nobody" : WAY[way].title}

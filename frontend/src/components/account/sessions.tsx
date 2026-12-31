@@ -11,7 +11,8 @@ import type { SessionInfo } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { DimActions } from "@/components/icon-action"
 import { IdentityHeader } from "@/components/identity-header"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ClientMark, NetworkFact } from "@/components/client-mark"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -56,9 +57,9 @@ export function CurrentSession({ session }: { session: SessionInfo }) {
 
 /**
  * Every session but this one, most recently seen first. A reading, not a
- * destination — a session has no page of its own — so these are rows with a
- * hairline between them rather than cards with an edge (§16), each drawn as
- * the browser and system that hold it.
+ * destination — a session has no page of its own — so these are the rows of one
+ * group with a hairline between them rather than a card each (§16), each drawn
+ * as the browser and system that hold it.
  */
 export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSessions> }) {
   const { data, refresh } = sessions
@@ -69,17 +70,18 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
     .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
 
   return (
-    <Panel ref={measure} className="@container/sessions">
-      <PanelHeader
-        title="Other sessions"
-        count={others.length > 0 && plural(others.length, "session")}
-        actions={others.length > 0 && <SignOutOthersButton sessions={sessions} />}
-      />
-      <PanelBody flush>
-        {others.length === 0 ? (
-          <EmptyNote className="py-4">Signed in nowhere else.</EmptyNote>
-        ) : (
-          <RowList reflow className="animate-rise">
+    <Section
+      ref={measure}
+      title="Other sessions"
+      count={others.length > 0 && plural(others.length, "session")}
+      actions={others.length > 0 && <SignOutOthersButton sessions={sessions} />}
+      className="@container/sessions"
+    >
+      {others.length === 0 ? (
+        <EmptyNote className="py-4">Signed in nowhere else.</EmptyNote>
+      ) : (
+        <Panel framed className="animate-rise">
+          <RowList reflow>
             {others.map((session) => {
               const signedIn = `signed in ${relativeTime(session.createdAt)}`
               const seen = activeNow(session, now) ? (
@@ -92,7 +94,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
               return (
                 <Row
                   key={session.id}
-                  className="group flex-wrap gap-y-2 @max-3xs/sessions:mx-0! @max-3xs/sessions:px-0!"
+                  className="group flex-wrap gap-y-2 @max-3xs/sessions:mx-0! @max-3xs/sessions:px-4!"
                   leading={<ClientMark userAgent={session.userAgent} />}
                   title={<span title={session.userAgent}>{describeClient(session.userAgent)}</span>}
                   subtitle={
@@ -149,9 +151,9 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
               )
             })}
           </RowList>
-        )}
-      </PanelBody>
-    </Panel>
+        </Panel>
+      )}
+    </Section>
   )
 }
 

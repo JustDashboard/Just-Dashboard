@@ -7,9 +7,9 @@ import { Inspect, NetworkDevice } from "@/components/icons"
 import { errorMessage, post } from "@/lib/api"
 import { plural, timestamp } from "@/lib/format"
 import type { PortIdentification } from "@/lib/types"
-import { Field, FormSection } from "@/components/form"
+import { Field } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import {
   ownerLabel,
   ownerLinks,
@@ -23,6 +23,7 @@ import { ProxyWords, proxyWords } from "@/components/proxy/ports-proxy"
 import { siteHref } from "@/components/proxy/site-tabs"
 import { DockerPath, ExternalProof } from "@/components/proxy/port-reachability"
 import { reachNotes, ReachWord } from "@/components/proxy/port-marks"
+import { Section } from "@/components/section"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -57,10 +58,9 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
   const notes = reachNotes(socket)
   return (
     <div className="space-y-8">
-      <Panel>
-        <PanelHeader title="Where it answers" />
-        <PanelBody className="@container/port space-y-3">
-          <DetailList stackOnNarrow>
+      <Section title="Where it answers" className="@container/port">
+        <Panel framed>
+          <DetailList ruled stackOnNarrow size="body" labelWidth="fixed" className="px-5 py-2">
             <Detail label={socketAddresses(socket).length > 1 ? "Addresses" : "Address"}>
               <span className="font-id">{socketAddresses(socket).join(", ")}</span>
             </Detail>
@@ -100,23 +100,23 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
               </Detail>
             )}
           </DetailList>
-          {(socket.routes ?? []).length > 1 && (
-            <ul aria-label="Sites routing to it" className="space-y-1 text-xs">
-              {(socket.routes ?? []).map((route) => (
-                <li key={route.site} className="flex items-center gap-2">
-                  <Link
-                    href={siteHref(route.site)}
-                    className="rounded-sm font-id focus-ring hover:underline"
-                  >
-                    {route.serverName || route.site}
-                  </Link>
-                  {route.tls && <Tag>TLS</Tag>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </PanelBody>
-      </Panel>
+        </Panel>
+        {(socket.routes ?? []).length > 1 && (
+          <ul aria-label="Sites routing to it" className="space-y-1 text-body">
+            {(socket.routes ?? []).map((route) => (
+              <li key={route.site} className="flex items-center gap-2">
+                <Link
+                  href={siteHref(route.site)}
+                  className="rounded-sm font-id focus-ring hover:underline"
+                >
+                  {route.serverName || route.site}
+                </Link>
+                {route.tls && <Tag>TLS</Tag>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
 
       {admin && socket.exposed && <ExternalProof socket={socket} />}
 
@@ -139,19 +139,18 @@ export function PortOwner({ socket }: { socket: Socket }) {
   const links = ownerLinks(socket)
   return (
     <div className="space-y-8">
-      <Panel>
-        <PanelHeader title="Command" />
-        <PanelBody className="space-y-3">
-          {nat ? (
-            <p className="text-body text-muted-foreground">
-              Forwarded by Docker&apos;s NAT rules; no process listens.
-            </p>
-          ) : (
-            <>
-              <Well className="px-4 break-all whitespace-pre-wrap">
-                {socket.cmdline || "No command reported"}
-              </Well>
-              <DetailList>
+      <Section title="Command">
+        {nat ? (
+          <p className="text-body text-muted-foreground">
+            Forwarded by Docker&apos;s NAT rules; no process listens.
+          </p>
+        ) : (
+          <>
+            <Well className="px-4 break-all whitespace-pre-wrap">
+              {socket.cmdline || "No command reported"}
+            </Well>
+            <Panel framed>
+              <DetailList ruled stackOnNarrow size="body" labelWidth="fixed" className="px-5 py-2">
                 <Detail label="User">{socket.user || "unknown"}</Detail>
                 <Detail label={holders.length === 1 ? "Process" : "Processes"}>
                   {holders.length === 0 ? (
@@ -173,70 +172,67 @@ export function PortOwner({ socket }: { socket: Socket }) {
                 </Detail>
                 {socket.startedAt && <Detail label="Started">{timestamp(socket.startedAt)}</Detail>}
               </DetailList>
-            </>
-          )}
-        </PanelBody>
-      </Panel>
+            </Panel>
+          </>
+        )}
+      </Section>
 
-      <Panel>
-        <PanelHeader title="Who runs it" />
-        <PanelBody className="space-y-3">
-          <ol className="space-y-1.5 text-xs">
-            {!nat && socket.pid > 0 && (
-              <li>
-                <span className="text-muted-foreground">Process </span>
-                {socket.displayName || socket.process}{" "}
-                <span className="numeric font-id text-muted-foreground">PID {socket.pid}</span>
-              </li>
-            )}
-            {!nat && socket.ppid !== undefined && socket.ppid > 0 && (
-              <li>
-                <span className="text-muted-foreground">started by </span>
-                <Link
-                  href={processHref(socket.ppid)}
-                  className="numeric rounded-sm font-id underline-offset-2 focus-ring hover:underline"
-                >
-                  PID {socket.ppid}
-                </Link>
-              </li>
-            )}
-            {socket.manager && (
-              <li>
-                <span className="text-muted-foreground">supervised by </span>
-                {MANAGER_WORDS[socket.manager]}
-                {socket.managerName && <span className="font-id"> {socket.managerName}</span>}
-              </li>
-            )}
-            {socket.socketUnit && (
-              <li>
-                <span className="text-muted-foreground">socket unit </span>
-                <span className="font-id">{socket.socketUnit}</span>
-                {socket.activates && (
-                  <>
-                    <span className="text-muted-foreground"> starts </span>
-                    <span className="font-id">{socket.activates}</span>
-                  </>
-                )}
-              </li>
-            )}
-            {label && (
-              <li>
-                <span className="text-muted-foreground">answers for </span>
-                {label}
-              </li>
-            )}
-          </ol>
-          {links.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {links.map((link) => (
-                <Button key={link.key} asChild variant="outline" size="xs">
-                  <Link href={link.href}>{link.label}</Link>
-                </Button>
-              ))}
-            </div>
+      <Section title="Who runs it">
+        <ol className="space-y-1.5 text-body">
+          {!nat && socket.pid > 0 && (
+            <li>
+              <span className="text-muted-foreground">Process </span>
+              {socket.displayName || socket.process}{" "}
+              <span className="numeric font-id text-muted-foreground">PID {socket.pid}</span>
+            </li>
           )}
-        </PanelBody>
-      </Panel>
+          {!nat && socket.ppid !== undefined && socket.ppid > 0 && (
+            <li>
+              <span className="text-muted-foreground">started by </span>
+              <Link
+                href={processHref(socket.ppid)}
+                className="numeric rounded-sm font-id underline-offset-2 focus-ring hover:underline"
+              >
+                PID {socket.ppid}
+              </Link>
+            </li>
+          )}
+          {socket.manager && (
+            <li>
+              <span className="text-muted-foreground">supervised by </span>
+              {MANAGER_WORDS[socket.manager]}
+              {socket.managerName && <span className="font-id"> {socket.managerName}</span>}
+            </li>
+          )}
+          {socket.socketUnit && (
+            <li>
+              <span className="text-muted-foreground">socket unit </span>
+              <span className="font-id">{socket.socketUnit}</span>
+              {socket.activates && (
+                <>
+                  <span className="text-muted-foreground"> starts </span>
+                  <span className="font-id">{socket.activates}</span>
+                </>
+              )}
+            </li>
+          )}
+          {label && (
+            <li>
+              <span className="text-muted-foreground">answers for </span>
+              {label}
+            </li>
+          )}
+        </ol>
+        {links.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {links.map((link) => (
+              <Button key={link.key} asChild variant="outline" size="xs">
+                <Link href={link.href}>{link.label}</Link>
+              </Button>
+            ))}
+          </div>
+        )}
+      </Section>
     </div>
   )
 }
@@ -245,60 +241,57 @@ export function PortOwner({ socket }: { socket: Socket }) {
 export function PortClients({ socket }: { socket: Socket }) {
   const clients = socketClients(socket)
   return (
-    <Panel>
-      <PanelHeader
-        title="Connected now"
-        actions={
-          <Button asChild variant="outline" size="xs">
-            <Link href={`/network/connections?q=${socket.port}`}>
-              <NetworkDevice />
-              Open in Connections
-            </Link>
-          </Button>
-        }
-      />
-      <PanelBody flush>
-        {!clients ? (
-          <p className="text-body text-muted-foreground">
-            {socket.protocol === "udp"
-              ? "A UDP socket keeps no connections to count."
-              : "The listing did not count this socket's connections."}
+    <Section
+      title="Connected now"
+      actions={
+        <Button asChild variant="outline" size="xs">
+          <Link href={`/network/connections?q=${socket.port}`}>
+            <NetworkDevice />
+            Open in Connections
+          </Link>
+        </Button>
+      }
+    >
+      {!clients ? (
+        <p className="text-body text-muted-foreground">
+          {socket.protocol === "udp"
+            ? "A UDP socket keeps no connections to count."
+            : "The listing did not count this socket's connections."}
+        </p>
+      ) : clients.count === 0 ? (
+        <p className="text-body text-muted-foreground">
+          No connection was open when it was listed.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-body">
+            <span className="numeric">{plural(clients.count, "connection")}</span>
+            {/* Only the busiest five arrive, so a sixth caller is not counted here. */}
+            {clients.peers.length < CLIENT_PEERS_SENT && (
+              <span className="text-muted-foreground">
+                {" "}
+                from {plural(clients.peers.length, "address", "addresses")}
+              </span>
+            )}
           </p>
-        ) : clients.count === 0 ? (
-          <p className="text-body text-muted-foreground">
-            No connection was open when it was listed.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-body">
-              <span className="numeric">{plural(clients.count, "connection")}</span>
-              {/* Only the busiest five arrive, so a sixth caller is not counted here. */}
-              {clients.peers.length < CLIENT_PEERS_SENT && (
-                <span className="text-muted-foreground">
-                  {" "}
-                  from {plural(clients.peers.length, "address", "addresses")}
+          <ul aria-label="Top peers" className="divide-y divide-hairline">
+            {clients.peers.map((peer) => (
+              <li key={peer.address} className="flex h-9 items-center justify-between gap-3">
+                <Link
+                  href={`/network/connections?q=${encodeURIComponent(peer.address)}`}
+                  className="truncate rounded-sm font-id text-xs underline-offset-2 focus-ring hover:underline"
+                >
+                  {peer.address}
+                </Link>
+                <span className="numeric shrink-0 text-hint text-muted-foreground">
+                  {peer.count}
                 </span>
-              )}
-            </p>
-            <ul aria-label="Top peers" className="divide-y divide-hairline">
-              {clients.peers.map((peer) => (
-                <li key={peer.address} className="flex h-9 items-center justify-between gap-3">
-                  <Link
-                    href={`/network/connections?q=${encodeURIComponent(peer.address)}`}
-                    className="truncate rounded-sm font-id text-xs underline-offset-2 focus-ring hover:underline"
-                  >
-                    {peer.address}
-                  </Link>
-                  <span className="numeric shrink-0 text-hint text-muted-foreground">
-                    {peer.count}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </PanelBody>
-    </Panel>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Section>
   )
 }
 
@@ -338,7 +331,7 @@ function Identify({ socket }: { socket: Socket }) {
   }
 
   return (
-    <FormSection title="Identify">
+    <Section title="Identify">
       <form
         className="space-y-3"
         onSubmit={(event) => {
@@ -366,7 +359,7 @@ function Identify({ socket }: { socket: Socket }) {
       </form>
       {error && <p className="text-hint text-destructive">{error}</p>}
       {result && <Identification result={result} port={socket.port} />}
-    </FormSection>
+    </Section>
   )
 }
 

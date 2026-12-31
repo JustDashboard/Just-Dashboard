@@ -420,14 +420,14 @@ function CertificateOverview({
             )}
           </Detail>
           <Detail label={cert.source === "caddy" ? "File in the Caddy container" : "File"}>
-            <span className="font-id text-hint wrap-anywhere">{cert.path}</span>
+            <span className="font-id wrap-anywhere">{cert.path}</span>
           </Detail>
           {cert.evidence?.length ? (
             <Detail label="Release copies">
               <span className="flex flex-col gap-2">
                 {cert.evidence.map((copy) => (
                   <span key={copy.name} className="min-w-0">
-                    <span className="font-id text-hint wrap-anywhere">{copy.path}</span>
+                    <span className="font-id wrap-anywhere">{copy.path}</span>
                     <span className="block text-hint text-muted-foreground">
                       kept when a deployment was activated · valid until{" "}
                       {calendarDate(copy.notAfter)}

@@ -8,7 +8,8 @@ import { get, post } from "@/lib/api"
 import { timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { PortsExternal } from "@/lib/types"
-import { FormNote, FormSection } from "@/components/form"
+import { FormNote } from "@/components/form"
+import { Section } from "@/components/section"
 import { bindingFamily } from "@/components/docker/published-binding"
 import { PublishedPathReport } from "@/components/docker/published-path"
 import type { Socket } from "@/components/proxy/ports"
@@ -68,7 +69,7 @@ export function ExternalProof({ socket }: { socket: Socket }) {
   }
 
   return (
-    <FormSection
+    <Section
       title="From outside"
       actions={
         <Button asChild variant="outline" size="xs">
@@ -138,7 +139,7 @@ export function ExternalProof({ socket }: { socket: Socket }) {
           </div>
         )
       )}
-    </FormSection>
+    </Section>
   )
 }
 
@@ -152,7 +153,7 @@ export function DockerPath({ socket }: { socket: Socket }) {
   const container = socket.container
   if (!container?.published) return null
   return (
-    <FormSection title="Path from outside">
+    <Section title="Path from outside">
       {shown ? (
         <PublishedPathReport
           container={container.id}
@@ -173,6 +174,6 @@ export function DockerPath({ socket }: { socket: Socket }) {
           Trace the path
         </Button>
       )}
-    </FormSection>
+    </Section>
   )
 }
