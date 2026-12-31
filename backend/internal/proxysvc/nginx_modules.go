@@ -369,6 +369,10 @@ func (s *Service) NginxModules(ctx context.Context, fresh bool) (*NginxModules, 
 	if ok && !fresh && time.Since(kept.at) < moduleReportTTL {
 		return kept.report, nil
 	}
+	if fresh {
+		// Nor from what another read of the page was told a moment ago.
+		hostexec.ForgetReads()
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if !hostexec.Available("nginx") {

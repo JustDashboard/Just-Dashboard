@@ -558,7 +558,9 @@ esac
 		strings.Contains(rec.Body.String(), "description") || strings.Contains(rec.Body.String(), "manager") {
 		t.Fatalf("summary: %d %s", rec.Code, rec.Body.String())
 	}
-	if log := shimLog(t, bin, "systemctl"); strings.Contains(log, "show") {
+	// Which folders hold the units is asked once and is no unit's reading.
+	log := strings.ReplaceAll(shimLog(t, bin, "systemctl"), "show -p UnitPath --value", "")
+	if strings.Contains(log, "show") {
 		t.Fatalf("summary asked for live readings: %s", log)
 	}
 }

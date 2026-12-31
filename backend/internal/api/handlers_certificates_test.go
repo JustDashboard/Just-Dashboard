@@ -843,9 +843,15 @@ func fakeRenewalService(t *testing.T) string {
 d=%q
 echo "systemctl $*" >> "$d/argv.log"
 case "$1" in
-is-active) [ "$2" = certbot.timer ] && { echo active; exit 0; }; echo inactive; exit 3 ;;
 show)
-	[ "$2" = "-p" ] && { echo not-found; exit 0; }
+	if [ "$2" = "-p" ]; then
+		shift 3
+		for unit; do
+			if [ "$unit" = certbot.timer ]; then printf 'LoadState=loaded\nActiveState=active\n\n'
+			else printf 'LoadState=not-found\nActiveState=inactive\n\n'; fi
+		done
+		exit 0
+	fi
 	[ "$2" = certbot.timer ] && { printf 'Unit=certbot.service\nNextElapseUSecRealtime=Mon 2026-09-28 09:12:44 UTC\n'; exit 0; }
 	[ "$2" = certbot.service ] && cat "$d/service"
 	exit 0 ;;

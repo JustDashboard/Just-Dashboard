@@ -305,9 +305,10 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   loop and a job never get a shared answer. What is shared is decided by `sharedRead`, a list of commands
   known to be plain questions; a command that measures (`ss -i`, `ip -s`, `iptables -v`) is never on it,
   because asking twice is the point. Every request that is not a GET drops what was kept before its
-  handler, before its answer and after it, and so does any other command run outside a read. Each request
-  still passes its own capability check and is answered by its own handler: what is shared is a tool's
-  output, never an answer. A reader that keeps something it worked out from a command for longer asks
+  handler, before its answer and after it, and so does any other command run outside a read. A read asked
+  for anew (`?fresh=1`) calls `ForgetReads` first, and so does a test's server, whose tools stand in through
+  `PATH`. Each request still passes its own capability check and is answered by its own handler: what is
+  shared is a tool's output, never an answer. A reader that keeps something it worked out from a command for longer asks
   `SharesReads(ctx)` first (ufw's listings do, `netsec/ufw_listing.go`).
 - **A read that asks several questions begins them at once** (`Ahead`). A network page's reading is a chain
   of a dozen `ip`, `ss`, `nft` and `wg` calls that do not need each other's answers. `hostexec.Ahead(ctx,
