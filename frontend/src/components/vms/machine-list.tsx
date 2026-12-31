@@ -1,9 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChipStrip } from "@/components/chips"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Fact, FactLine } from "@/components/fact-line"
+import { FilterChoices } from "@/components/filter-choices"
 import { Layers, MagnifyingGlass, Plus } from "@/components/icons"
 import { SearchInput } from "@/components/search-input"
 import { EmptyState } from "@/components/state"
@@ -93,7 +94,6 @@ export function MachineList({
       />
     )
   }
-  const all = { all: total, ...counts }
   const toolbar = !provider || machines?.length !== 1 || !!filters.q || state !== "all"
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -129,21 +129,20 @@ export function MachineList({
           }
           chips={
             !observations && (
-              <ChipStrip role="group" aria-label="Filter machines by state" oneLine>
-                {Object.entries(all).map(([key, count]) =>
-                  key === "all" || key === state || count ? (
-                    <FilterChip
-                      key={key}
-                      selected={state === key}
-                      onClick={() =>
-                        change({ ...filters, state: state === key ? "all" : key }, true)
-                      }
-                    >
-                      {key === "all" ? "All" : VM_STATES[key as VMMachine["state"]]}
-                      <ChipCount>{machines ? count : null}</ChipCount>
-                    </FilterChip>
-                  ) : null,
-                )}
+              <ChipStrip role="group" aria-label="Filter machines by state">
+                <FilterChoices
+                  all={{ value: "all", label: "All", count: machines && total }}
+                  showAll
+                  options={Object.entries(counts)
+                    .filter(([key, count]) => key === state || count)
+                    .map(([key, count]) => ({
+                      value: key,
+                      label: VM_STATES[key as VMMachine["state"]],
+                      count: machines && count,
+                    }))}
+                  value={state}
+                  onChange={(next) => change({ ...filters, state: next }, true)}
+                />
               </ChipStrip>
             )
           }

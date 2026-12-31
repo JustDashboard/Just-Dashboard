@@ -180,7 +180,7 @@ function MountedBy({
             }
             description={
               <span className="flex items-center gap-2">
-                <span className="truncate font-id" title={user.destination}>
+                <span className="truncate" title={user.destination}>
                   {user.destination}
                 </span>
                 {user.readOnly && <span className="shrink-0">read-only</span>}

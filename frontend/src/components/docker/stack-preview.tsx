@@ -263,7 +263,8 @@ function Headline({
     <section aria-label="What Deploy will do" className="flex min-h-14 min-w-0 flex-col gap-1.5">
       <h2
         className={cn(
-          "flex min-w-0 items-center gap-2 text-title font-semibold",
+          // The mark's press area ends on the page's edge, not past it.
+          "flex min-w-0 items-center gap-2 text-title font-semibold pointer-coarse:pr-4",
           danger && "text-destructive",
         )}
       >
