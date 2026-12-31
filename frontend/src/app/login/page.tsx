@@ -17,6 +17,7 @@ import { revealDelta, REVEAL_MARGIN } from "@/lib/scroll-reveal"
 import { returnAfterSignIn } from "@/lib/sign-in-return"
 import type { AuthStatus } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Notice } from "@/components/state"
@@ -299,7 +300,7 @@ export default function LoginPage() {
                   <p className="eyebrow">
                     {steps.length > 1 ? `Step ${here + 1} of ${steps.length}` : "Welcome"}
                   </p>
-                  <h1 className="text-page font-bold tracking-tight text-balance">
+                  <h1 className="text-page font-bold text-balance">
                     {recoveryCodes ? "Save your recovery codes" : HEADINGS[step]}
                   </h1>
                   {hint && (
@@ -488,7 +489,7 @@ export default function LoginPage() {
             <ProductOrbit className="mx-auto max-w-[22rem]" />
             <div className="space-y-2">
               <p className="eyebrow">Just Dashboard</p>
-              <p className="max-w-[22rem] text-page font-bold tracking-tight text-balance">
+              <p className="max-w-[26rem] text-page font-bold text-balance">
                 Apps, databases, containers and the network, on one screen.
               </p>
             </div>
@@ -674,7 +675,7 @@ function ForgotPassword({ username }: { username: string }) {
   const { copy, copied } = useCopy()
   const command = `sudo ./scripts/reset-password.sh ${username.trim().toLowerCase() || "USER"}`
   return (
-    <div className="space-y-2 rounded-lg bg-surface-sunken p-3">
+    <Well plain className="space-y-2">
       <p className="text-hint leading-relaxed text-muted-foreground">
         Reset it from a shell on the server, in the dashboard&apos;s folder. The password you set
         there is the one you sign in with.
@@ -693,7 +694,7 @@ function ForgotPassword({ username }: { username: string }) {
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </IconAction>
       </div>
-    </div>
+    </Well>
   )
 }
 

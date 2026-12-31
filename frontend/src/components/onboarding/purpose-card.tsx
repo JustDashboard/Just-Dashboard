@@ -1,9 +1,8 @@
 "use client"
 
-import { Check } from "@/components/icons"
 import type { PURPOSES } from "@/lib/sidebar-sections"
 import { cn } from "@/lib/utils"
-import { ChoiceCard } from "@/components/choice-card"
+import { ChoiceCard, ChoiceMark } from "@/components/choice-card"
 import { ProductLogo } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 
@@ -68,7 +67,7 @@ export function PurposeCard({
           ))}
         </span>
         <span className="grid min-w-0 gap-1 @max-3xs/purpose:col-span-full @max-3xs/purpose:row-start-2">
-          <span className="truncate text-title leading-tight font-semibold @max-3xs/purpose:wrap-anywhere @max-3xs/purpose:whitespace-normal">
+          <span className="truncate text-title font-semibold @max-3xs/purpose:wrap-anywhere @max-3xs/purpose:whitespace-normal">
             {purpose.title}
           </span>
           <span className="grid min-w-0">
@@ -83,13 +82,7 @@ export function PurposeCard({
             </span>
           </span>
         </span>
-        <Check
-          aria-hidden
-          className={cn(
-            "size-4 text-brand transition-opacity",
-            selected ? "opacity-100" : "opacity-0",
-          )}
-        />
+        <ChoiceMark className={cn("transition-opacity", !selected && "opacity-0")} />
       </span>
     </ChoiceCard>
   )
