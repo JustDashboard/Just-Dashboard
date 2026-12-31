@@ -308,8 +308,11 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   handler, before its answer and after it, and so does any other command run outside a read. A read asked
   for anew (`?fresh=1`) calls `ForgetReads` first, and so does a test's server, whose tools stand in through
   `PATH`. Each request still passes its own capability check and is answered by its own handler: what is
-  shared is a tool's output, never an answer. A reader that keeps something it worked out from a command for longer asks
-  `SharesReads(ctx)` first (ufw's listings do, `netsec/ufw_listing.go`).
+  shared is a tool's output, never an answer. **A reader that keeps something it worked out from a command for
+  longer than those three seconds runs that command with `WithoutSharedReads(ctx)`.** A shared run may have begun
+  before the state, the moment or the change the answer is filed under, and the reader would go on believing it for as
+  long as it keeps it. One that must keep nothing where a change asks looks at `SharesReads(ctx)` first (ufw's
+  listings do both, `netsec/ufw_listing.go`).
 - **A read that asks several questions begins them at once** (`Ahead`). A network page's reading is a chain
   of a dozen `ip`, `ss`, `nft` and `wg` calls that do not need each other's answers. `hostexec.Ahead(ctx,
   questions…)` starts the ones the reading is sure to ask as shared runs and returns; the code that asks

@@ -13,7 +13,12 @@ import (
 
 func TestAPageIsGivenTheListingUntilUFWsStateMoves(t *testing.T) {
 	state, runs, fail := "one", 0, error(nil)
-	l := &ufwListings{kept: map[string]ufwListing{}, state: func(context.Context, commandRunner) string { return state }}
+	l := &ufwListings{state: func(context.Context, commandRunner) string {
+		if state == "" {
+			return ""
+		}
+		return state + ufwChainsLoaded
+	}}
 	run := func(context.Context, string, ...string) (string, error) {
 		runs++
 		return "Status: active", fail

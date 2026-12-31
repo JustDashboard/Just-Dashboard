@@ -26,7 +26,8 @@ const statusReadTimeout = 30 * time.Second
 // statusCache is the last firewall read and the one in flight. gen moves on
 // every change the dashboard makes, so a read begun before a change is never
 // kept or handed to a caller who asked after it. at is when the kept read
-// began: what it says is no older than that.
+// began: what it says is older than that by at most the few seconds for which
+// a command's answer is shared (hostexec.WithSharedReads).
 type statusCache struct {
 	mu     sync.Mutex
 	gen    uint64
@@ -125,10 +126,15 @@ func (s *Service) readStatus(flight *statusFlight) {
 // table's included.
 func (s *Service) FirewallChanged() { s.firewallChanged() }
 
-// firewallChanged forgets the kept read. Every method that changes the
-// firewall defers it, so it runs once the change is made, whether or not the
-// change succeeded: a half-applied plan is still a change.
+// firewallChanged forgets the kept read, ufw's kept listings and what the
+// host's tools were last heard to say. Every method that changes the firewall
+// defers it, so it runs once the change is made, whether or not the change
+// succeeded: a half-applied plan is still a change. The commands' answers go
+// first, so a status read begun after this one is of the server after it, a
+// recovery that ran outside any request included.
 func (s *Service) firewallChanged() {
+	hostexec.ForgetReads()
+	listings.forget()
 	s.status.mu.Lock()
 	s.status.gen++
 	s.status.value = nil

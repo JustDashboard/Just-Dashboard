@@ -46,6 +46,17 @@ func WithSharedReads(ctx context.Context) context.Context {
 	return context.WithValue(ctx, sharedReadsKey{}, true)
 }
 
+// WithoutSharedReads takes the mark off again: whoever has it runs its commands
+// itself. A reader that keeps what it worked out for longer than readsKept asks
+// this way. A shared run may have begun before the moment the answer is filed
+// under, and would be believed for as long as the reader keeps it.
+func WithoutSharedReads(ctx context.Context) context.Context {
+	if !SharesReads(ctx) {
+		return ctx
+	}
+	return context.WithValue(ctx, sharedReadsKey{}, false)
+}
+
 // SharesReads reports whether ctx is a read request's, for a reader that keeps
 // what it worked out from a command and must not where a change asks.
 func SharesReads(ctx context.Context) bool {

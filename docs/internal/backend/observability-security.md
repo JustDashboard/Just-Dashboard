@@ -1137,7 +1137,11 @@ Cross-cutting:
   files (`/etc/ufw`, `/lib/ufw`, `/etc/default/ufw`), the forwarding settings and the loaded chains with
   what they were, and asks ufw again when any differs or after five minutes. Only a GET is answered that
   way; a change, its preview and its check afterwards ask ufw itself. The network module reads ufw through
-  the same function.
+  the same function. A listing says which number a rule has, so one that is older than the state it is filed
+  under would name the wrong rule for minutes: the state is read again and ufw is run after it, neither from a
+  run another page began (`hostexec.WithoutSharedReads`); pages that find the same state wait for one run; a
+  listing that says "inactive" while the state has ufw's chains loaded, or the reverse, was printed in the
+  middle of a reload and is not kept; and `firewallChanged` drops them all, with every shared read.
 - **`ReplaceRule` order is the safety property.** Neither ufw nor firewalld has an edit, so the
   replacement goes in **first**; deleting first and failing to add leaves a hole in the firewall, the one
   outcome an edit must never produce. The rule is read before anything is added and found again by what
