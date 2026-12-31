@@ -124,15 +124,21 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
         head={head}
         identity={
           named && !stats.data && !stats.error ? (
-            // The loaded line's form, with a place for its command and verbs
-            // (empty until they are known), so nothing under it moves when it is read.
+            // The loaded line's form, with the room its command and its menu take
+            // on a phone: a long name steps down beside them, and steps down before
+            // they are known too, so nothing under it moves when it is read.
             <IdentityHeader
               loading
               logo={<TableTile />}
               title={<ObjectName schema={named.schema || undefined} name={named.name} />}
               state={<TextShimmer className="text-xs">Reading its figures…</TextShimmer>}
               command
-              menu={false}
+              menu={
+                <span aria-hidden className="flex gap-[14px] sm:hidden">
+                  <span className="size-[32px]" />
+                  <span className="size-[32px]" />
+                </span>
+              }
             />
           ) : undefined
         }

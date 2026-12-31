@@ -547,7 +547,10 @@ function FoundRow({
             <Status state={instance.state} label={instanceState(instance)} className="sm:hidden" />
           )}
           {instance.kind === "file" ? (
-            <FolderOf path={where.text} className={why ? "max-w-[45%] shrink-0" : undefined} />
+            <FolderOf
+              path={where.text}
+              className={why ? "sm:max-w-[45%] sm:shrink-0" : undefined}
+            />
           ) : (
             // What the title already says is not said again: a container
             // named as the server it runs was its title twice.
