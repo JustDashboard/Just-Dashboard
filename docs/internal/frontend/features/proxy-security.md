@@ -526,10 +526,10 @@ that route returning (see the decisions page).
   (`ssh-overview.tsx`), most important first: **Needs attention** (`NeedsAttention`; Change opens
   the directive in Settings, Add a key goes to the Users page; not drawn when nothing is wrong), the
   auth log's **Last 24 hours** as four counted filters (`day-counts.tsx`) or one explanation if
-  the log cannot be read. Each `FilterChip` keeps the name with its `ChipCount`. An em dash
-  means no reading yet and a measured zero stays neutral. The section fits two filters across
-  from 16rem and four from 42rem. Below 16rem they stack. A count can wrap below its label.
-  Choose a filter to open the matching Log lines. Choose the checked filter again to see every
+  the log cannot be read. They are one group of label and figure, with no edge round any. An em dash
+  means no reading yet and a measured zero stays neutral. The section fits two counts across
+  from 16rem and four from 42rem. Below 16rem they stack. A figure can wrap below its label.
+  Press a count to open the matching Log lines. Press the checked one again to see every
   line. The selection follows the Log's
   filter (`security.ssh.log.filter`), including changes made in the Log and reloads in that tab.
   For counts that select the same lines, prefer the one pressed while that filter still matches,
@@ -723,7 +723,7 @@ that route returning (see the decisions page).
   would open first, each asked after with `GET /logs/source` rather than out of the whole log index,
   and fall back to the journal's reading of the same program, saying in the pane's facts whether the
   file is missing or outside `JD_LOG_ROOTS` (`host-logs.ts`, `log-section.tsx`). The day's counts
-  from the log are filter chips on SSH and on fail2ban's view (`DayCounts`) and are Firewall's two
+  from the log are one group of four on SSH and on fail2ban's view (`DayCounts`) and are Firewall's two
   reading lines, refused and rate-limited, each a press that opens the log narrowed to it.
   The client of a line takes the same address verbs as a peer anywhere else in the section, but the
   block only where the line is an attack a deny answers — a failed or invalid login, a strike or a

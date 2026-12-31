@@ -176,7 +176,7 @@ export function MergePullDialog({
             GitHub may refuse the merge, or the base may end up broken. Its page says which check.
           </Notice>
         )}
-        <Field label="Method" hint={chosen.hint}>
+        <Field label="Merge method" hint={chosen.hint}>
           <Select value={method} onValueChange={setMethod} className="w-full">
             {METHODS.map((m) => (
               <SelectItem key={m.value} value={m.value}>

@@ -37,16 +37,19 @@ test("the parts are named once each", () => {
 
 test("a form's own note is its line, for why it cannot be saved too", () => {
   const listener = [{ name: "Listener", applies: "immediately", note: "Restarts the dashboard" }]
-  expect(pendingLine(listener, false)).toBe("Listener · Restarts the dashboard")
+  expect(pendingLine(listener)).toBe("Listener · Restarts the dashboard")
   // The account's password form says what is missing in its note.
   const password = [
     { name: "Password", applies: "immediately", note: "The new passwords do not match yet" },
   ]
-  expect(pendingLine(password, true)).toBe("Password · The new passwords do not match yet")
+  expect(pendingLine(password, "New password")).toBe(
+    "Password · The new passwords do not match yet",
+  )
 })
 
-test("without a note, a value that cannot be saved is said in the bar's words", () => {
+test("without a note, the field that cannot be saved is named", () => {
   const resolver = [{ name: "Resolver", applies: "immediately" }]
-  expect(pendingLine(resolver, true)).toBe("A value is out of range — fix it to save")
-  expect(pendingLine(resolver, false)).toBe("Resolver · Applies immediately")
+  // The line used to say that a value was out of range, and not which.
+  expect(pendingLine(resolver, "Cache size")).toBe("Fix “Cache size” before saving")
+  expect(pendingLine(resolver)).toBe("Resolver · Applies immediately")
 })

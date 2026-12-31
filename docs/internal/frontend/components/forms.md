@@ -343,7 +343,14 @@ so the forms no longer toast their own success. What the bar says is one rule
 reloads, when the server restarts, on the next deployment), a page holding several is told which is
 soonest and what the rest wait for, a form whose save does something none of them says gives the
 line and the command in its own words (`note`, `verb`; the note is also where it says why it cannot
-be saved), and a form without one gets the bar's words for a value that cannot be saved.
+be saved). Without a note, the bar names the first field in the way by its label (*Fix “Restore limit”
+before saving*), and pressing that moves the focus to the field and scrolls it into view. It used to
+say only that a value was out of range, on pages whose fields run to several screens. The bar reads this
+from the form (`components/settings/save-bar-fault.ts`): the first control with `aria-invalid`, which
+`Field`'s `error` sets, or with `data-fault`. Use `data-fault` for a problem no control is drawn with:
+`true` keeps the control's own name, and words name something that has none (*Rule 2*, *Password for
+api.example.com*). A `<details>` it is folded in opens first. A form that sets `invalid` marks what is
+wrong in one of those two ways, or the bar can only name the form.
 `SettingForm`'s `held` is that note for a Save held while no field is wrong: a backup job's edit holds
 it while "changed while you were editing" is up, since the save could only be refused again. A column beside a rail asks for the bar `inline`, at the foot of that column. A proxy
 site's form keeps a bar of its own, since it is one draft with two saves. A clean page has nothing to save and no button:
@@ -526,10 +533,11 @@ Hovering another mark cannot replace a pinned explanation, even if the page scro
 under the pointer. Escape returns focus to its mark without reopening the tip. If the pointer
 has already opened a neighbouring tip during the fade, that tip stays open when focus returns.
 Tabbing away and back opens the original tip again. In a dialog, Tab and Shift+Tab stay inside
-even when the first or last control opens an explanation. When focus moves on, the unpinned tip
-closes without a fade so a single Escape reaches the dialog. A reader who has moved to another
-control keeps focus there (`tooltip-focus.spec.ts`). A long explanation wraps and scrolls on the available
-side of its trigger. Pinning it gives the overflowing text keyboard focus for Page Down
+even when the first or last control opens an explanation. The loop is held for 100ms after the
+explanation has gone, because the dialog resumes its own only a moment later. When focus moves
+on, the unpinned tip closes without a fade so a single Escape reaches the dialog. A reader who
+has moved to another control keeps focus there (`tooltip-focus.spec.ts`). A long explanation wraps
+and scrolls on the available side of its trigger. Pinning it gives the overflowing text keyboard focus for Page Down
 and End. Keep the pointer outside the scroll area so it stays aligned with the trigger.
 
 An icon beside a button, a segment or a field takes `layout="control"` when its row needs to

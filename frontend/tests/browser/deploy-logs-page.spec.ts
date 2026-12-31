@@ -400,6 +400,15 @@ test.describe("touch request controls", () => {
     await expectPressBox(page.getByRole("button", { name: "Live", exact: true }))
   })
 
+  test("the record's help and the views under it each keep a full tap", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/logs?view=events")
+    await expectPressBox(page.getByRole("button", { name: "How long this record is kept" }))
+    await expectPressBox(
+      page.getByRole("navigation", { name: "Log view" }).getByRole("button", { name: "Events" }),
+    )
+  })
+
   test("filters, rows and the inspector stay usable on a rotated phone", async ({ page }) => {
     await mockProject(page)
     await page.goto("/deploy/7/logs")

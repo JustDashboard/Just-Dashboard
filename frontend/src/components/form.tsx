@@ -178,6 +178,8 @@ export function Field({
         role={group ? "group" : undefined}
         aria-labelledby={group ? ids.label : undefined}
         aria-describedby={group ? describedBy : undefined}
+        // The phone overlay brings the whole field above the keyboard by it.
+        data-slot="field"
         className={cn("min-w-0 space-y-1.5", className)}
       >
         <div

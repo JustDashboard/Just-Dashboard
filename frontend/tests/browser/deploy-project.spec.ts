@@ -2366,6 +2366,7 @@ test("merging from the overview posts to the project's route, pins the head and 
   await list.getByRole("button", { name: "More actions for #42" }).click()
   await page.getByRole("menuitem", { name: /^Merge/ }).click()
   const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog.getByRole("combobox", { name: "Merge method" })).toBeVisible()
   await dialog.getByRole("button", { name: "Merge on GitHub" }).click()
 
   await expect

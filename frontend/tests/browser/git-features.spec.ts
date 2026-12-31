@@ -2251,6 +2251,16 @@ test.describe("local checkout destinations on touch", () => {
       await page.setViewportSize({ width, height: 844 })
       await expectPressBox(open)
       await expectPressBox(menu)
+      // The entry stands on the pane's own edge, so it keeps the side space
+      // every other list in the pane has.
+      const inset = await page
+        .getByRole("listitem")
+        .filter({ hasText: "vendor/lib" })
+        .evaluate((el) => {
+          const { paddingLeft, paddingRight } = getComputedStyle(el)
+          return [paddingLeft, paddingRight]
+        })
+      expect(inset, `submodule entry at ${width}`).toEqual(["12px", "12px"])
     }
     await menu.tap()
     await page.getByRole("menuitem", { name: "Remove", exact: true }).tap()

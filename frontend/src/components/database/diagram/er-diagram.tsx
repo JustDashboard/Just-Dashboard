@@ -121,6 +121,12 @@ const MORE = 400
 
 /** The grid a table snaps to, when the layout snaps: by a drag and by the arrows. */
 const GRID = 16
+/**
+ * The canvas under a phone's inspector. React Flow writes `visibility: visible`
+ * on each table it has measured, which wins over a hidden parent: the tables
+ * stayed drawn through the inspector that covers them.
+ */
+const COVERED = "invisible [&_*]:invisible!"
 
 /** How many tables the address asks for; 0 is the server's own default. */
 function readLimit(raw: string): number {
@@ -1103,7 +1109,7 @@ function Canvas({
           className={cn(
             "relative min-h-0 min-w-0",
             !wide && "col-start-1 row-start-1",
-            !wide && inspector && "invisible",
+            !wide && inspector && COVERED,
           )}
         >
           <ReactFlow

@@ -160,7 +160,7 @@ line has one is a page that means nothing by it.
 - The same things can be both. `/docker/containers` is a table of every container, and the Docker
   overview names five of them as `ChoiceRow`s, because five are entered rather than read down columns.
 - A **figure** belongs in a `ReadingLine` or a sentence (§15 pass 2) in either register.
-  Security's *Last 24 hours* pairs each `FilterChip` with a `ChipCount`.
+  Security's *Last 24 hours* is one group of labels and figures (`DayCounts`), pressed for their lines.
 
 The deployment section is the widest application of it, and it draws the line in both
 directions on one page. Everything there that opens something is a `ChoiceRow`: a project, a run, a

@@ -114,6 +114,8 @@ Below `sm` or with a coarse pointer, `usePhoneOverlay(open, onBack, body?)` trac
 viewport and its offset. Attach its ref to the portalled surface. Inset surfaces use
 `--overlay-top` and `--overlay-height` to clear the safe edges and the keyboard. Pass the form
 body's ref so only that region scrolls to uncover a focused field after a resize or validation.
+The whole `Field` comes into view with its input (`data-slot="field"`): its label, and the hint or
+error under it. Where that does not fit above the keyboard the last lines go first, then the label.
 The title and commands stay put while a field fits between them. Below 18rem of form
 width both strips use compact spacing. If less than the larger of 72px and 3.5rem is
 left for the body, the whole form scrolls as one, including the commands. This keeps
@@ -190,7 +192,12 @@ specific choice, such as leaving a drawing.
 
 `useDiscardGuard` gives a dialog or sheet one `dismiss` handler for its close button, outside
 press, Escape and supported Back gestures. While a request is busy, it stays open. For an
-unsaved draft, `dirty` puts Keep editing and Discard below the question. For a one-time
+unsaved draft, `dirty` puts Keep editing and Discard below the question. `useMoved(...values)`
+is that `dirty` for a form mounted when its dialog opens: true once a value differs from the one it
+opened with, so a form nobody touched closes at once and a value put back does not ask. Keep a
+submit handler from running while `asking`, since Return still reaches the form behind the question.
+Protection's four editors (limit, blocklist, exception, kept address) and an SSH key's two forms use
+it. **Cancel** closes without asking: it says what it does. For a one-time
 result, pass only its kind as `oneTime` and keep its value in the owning component. Database
 passwords, webhook signing secrets, generated SSH private keys and one-time API keys share this
 guard.
@@ -203,7 +210,7 @@ replaced its confirmation, give the keyboard to its launcher or use `focusHeadin
 section heading. The temporary tab stop leaves on blur.
 
 The password, SSH and webhook paths run in `database-operate.spec.ts`, `system-users.spec.ts`
-and `deploy-settings-b.spec.ts`.
+and `deploy-settings-b.spec.ts`, and Protection's drafts in `network-protection.spec.ts`.
 
 ```tsx
 <Modal open={open} onOpenChange={setOpen} title="Rename volume" size="sm" footer={footer}>

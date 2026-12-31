@@ -252,8 +252,9 @@ with no matches and uses danger ink for a non-zero failed count. Use `<ChipCount
 menu to keep the count clear of the check mark as a long name wraps.
 
 [`DayCounts`](readings.md#daycounts-and-daycountswaiting) keeps all four log filters visible,
-including measured zeros. Each chip provides its own touch height. The group wraps according
-to its width so every count can be read without scrolling sideways.
+including measured zeros, and draws them without the chip's edge, as one group. Each count
+provides its own touch height. The group wraps according to its width so every count can be read
+without scrolling sideways.
 
 `ChipStrip` is the run the chips sit in. The links between a proxy site's settings use the same
 strip with their own routes and markers. On a phone it scrolls sideways and bleeds to the page's

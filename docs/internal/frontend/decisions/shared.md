@@ -141,7 +141,8 @@ at the time.
 
 SSH and fail2ban were the last pages with a grid of figures. Each count opens the lines
 behind it, so it now sits on a `FilterChip` as a `ChipCount`. This retired the Security
-exception to the `stat-grid` lint check.
+exception to the `stat-grid` lint check. The chips lost their edges on 31 Dec 2026, since four
+boxed counts in a grid still read as tiles ([Security](proxy-security.md)).
 
 Log Insights and `LensReadingLine` now pass `pressed` to `ReadingLine`. One button names
 the filter and reports its state. Hover used to cover the selection, and forced colours

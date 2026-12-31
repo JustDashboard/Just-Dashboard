@@ -79,6 +79,11 @@ At 16rem of card width the name reserves 4rem, at 24rem it reserves 6rem and at 
 reserves 8rem (14rem for two columns). Groups with their own fixed-width children still
 need a compact arrangement for those children. The action slot remains independent of
 the title press when it wraps.
+Between 16rem and 20rem, a list's width on a 320px phone, that reserve is a third of a name. There
+the mark and the name ask for the width of the name's own words: a trailing group that would cut
+them moves below, and a card whose name fits beside it keeps one line. A name longer than the card
+wraps. The description asks for no width and is cut as elsewhere. `wrapTitle` cards keep their own
+second line instead.
 Every card narrower than 16rem gives the name and description the full width below
 the mark and actions. There the name wraps onto as many lines as it needs.
 A trailing reading sits below the action on the right, as on a deployment's clock below Cancel.

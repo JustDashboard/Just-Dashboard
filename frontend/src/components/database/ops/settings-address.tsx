@@ -436,6 +436,7 @@ function AddressForm() {
             <Input
               id={`${field}-database`}
               value={value("database")}
+              data-fault={draft.empty || undefined}
               onChange={(event) => set({ database: event.target.value })}
               className="font-id"
               autoComplete="off"
@@ -459,6 +460,7 @@ function AddressForm() {
                   <Input
                     id={`${field}-host`}
                     value={value("host")}
+                    data-fault={draft.empty || undefined}
                     onChange={(event) => set({ host: event.target.value })}
                     className="font-id"
                     autoComplete="off"

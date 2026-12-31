@@ -576,9 +576,9 @@ function MergeDialog({
           login={login}
         />
         {pull.mergeMethods.length === 1 ? (
-          <p className="text-hint text-muted-foreground">Method · {MERGE_LABEL[method]}</p>
+          <p className="text-hint text-muted-foreground">Merge method · {MERGE_LABEL[method]}</p>
         ) : (
-          <Field label="Method">
+          <Field label="Merge method">
             <Segments
               value={method}
               options={pull.mergeMethods.map((m) => ({ value: m, label: MERGE_LABEL[m] }))}

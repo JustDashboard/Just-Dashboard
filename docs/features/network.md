@@ -15,6 +15,7 @@ See what the server's links and tunnels carry, what the firewall admits and wher
 - A link or **Search** asks before you leave the firewall with staged rules or changes to
   **Defaults**. **Keep editing** keeps both. You get the same choice for unsaved changes to
   forwarding, Tailscale routes, DNS resolvers and host records
+- Closing a rate limit, blocklist, exception or trusted address asks before losing what you entered
 - WireGuard and Tailscale, DNS and ad-blocking. Connected DNS engines show whether access is read-only or allows reviewed changes
 - Egress groups with failover. Review the members, traffic, probes and recovery settings before creation. A new group measures its paths and leaves traffic on its current route until you enable the group
 - Reserve subnets for Docker networks and WireGuard in **Address planning**. **Coverage unknown** warns that an unread allocation may overlap a block shown as free

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { watchPhoneBack } from "@/hooks/use-phone-overlay"
@@ -73,6 +73,14 @@ export function DiscardDialog({
   )
 }
 
+/** Whether a form's values have moved from the ones it opened with: the
+ * guard's `dirty`, for a dialog that is mounted when it opens. */
+export function useMoved(...values: unknown[]) {
+  const now = JSON.stringify(values)
+  const [opened] = useState(now)
+  return now !== opened
+}
+
 /**
  * A slip asks in the footer, keeping the subject and its copy controls in
  * place. Another slip keeps the work. The guard only needs to know the kind
@@ -129,7 +137,10 @@ export function useDiscardGuard({
   }, [oneTime])
 
   const footer = asking ? (
-    <>
+    // Keyed, so its buttons are never the form's own with new words on them.
+    // Keep editing became Save in place while it was still being pressed, and
+    // the browser went on to submit the form with it.
+    <Fragment key="discard-guard">
       <p role="alert" className="min-w-0 basis-full text-body wrap-anywhere">
         {oneTime ? `Close? The ${oneTime} is not shown again.` : question}
       </p>
@@ -151,7 +162,7 @@ export function useDiscardGuard({
       >
         {oneTime ? "Close" : "Discard"}
       </Button>
-    </>
+    </Fragment>
   ) : oneTime ? (
     <Button type="button" className={DIALOG_ACTION} disabled={busy} onClick={onClose}>
       {acknowledge}

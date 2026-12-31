@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import type { ProtectionBlocklist, ProtectionException } from "@/lib/types"
 import { LockOpen, Plus, Trash } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { Field, FieldRow } from "@/components/form"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
@@ -179,6 +180,11 @@ export function ExceptionModal({
   const [expiry, setExpiry] = useState<string>("24h")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(address, scope, reason, expiry),
+    busy,
+    onClose: () => onOpenChange(false),
+  })
   const ready = address.trim() && reason.trim()
   const submit = async () => {
     setBusy(true)
@@ -202,23 +208,25 @@ export function ExceptionModal({
   return (
     <Modal
       open
-      onOpenChange={(next) => !busy && onOpenChange(next)}
+      onOpenChange={dismiss}
       title="New exception"
       description="Let a network past the drops for a reason, until a time"
       footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="exception-form"
-            disabled={!can("destructive") || !ready || busy}
-            pending={busy}
-          >
-            Make exception
-          </Button>
-        </>
+        footer ?? (
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="exception-form"
+              disabled={!can("destructive") || !ready || busy}
+              pending={busy}
+            >
+              Make exception
+            </Button>
+          </>
+        )
       }
     >
       <form
@@ -226,7 +234,7 @@ export function ExceptionModal({
         className="flex min-w-0 flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (can("destructive") && ready && !busy) void submit()
+          if (can("destructive") && ready && !busy && !asking) void submit()
         }}
       >
         <FieldRow>

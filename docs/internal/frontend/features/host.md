@@ -1268,6 +1268,8 @@ Press an SSH key's name or **No label** to inspect its full fingerprint, source 
 weak-key warning and restrictions. The read-only details include source ranges, the forced command,
 exact expiry when recorded and extra options, even for a key the page cannot edit. Copy and
 permitted changes stay in the key's menu. **Revoke** confirms the fingerprint and account.
+**Label and restrictions** opens on the key's label, account and fingerprint, since one key can open
+several accounts. Closing it, or **Add key**, with something entered asks first.
 **Give to other accounts** identifies the key and its source before the choices, marks root
 access, and leaves only refused accounts selected after a partial copy. Each successful
 recipient is disabled for the rest of that operation.

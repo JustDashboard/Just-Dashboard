@@ -101,6 +101,7 @@ export function StreamTLS({
           >
             <Select
               value={spec.certPath ?? ""}
+              data-fault={!spec.certPath || undefined}
               onValueChange={pickCert}
               className="w-full"
               aria-label="Certificate"
@@ -126,6 +127,7 @@ export function StreamTLS({
             <Input
               id="stream-key"
               value={spec.keyPath ?? ""}
+              data-fault={!spec.keyPath || undefined}
               onChange={(e) => onChange({ keyPath: e.target.value })}
               placeholder="/etc/ssl/private/app.key"
               className="font-id text-xs"

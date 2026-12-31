@@ -179,6 +179,7 @@ export function PreviewBranchesForm({
                         placeholder={"users.email\nusers.phone"}
                         value={entry.columns}
                         readOnly={!canEdit}
+                        data-fault={parseMaskedColumns(entry.columns).length === 0 || undefined}
                         onChange={(event) => set({ columns: event.target.value })}
                       />
                     )}

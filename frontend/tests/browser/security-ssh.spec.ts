@@ -1197,8 +1197,16 @@ for (const width of [640, 820]) {
     }
     const rows = await boxes(page.locator("[data-slot=day-counts] [data-slot=day-count]"))
     expect(new Set(rows.map((row) => Math.round(row.y))).size).toBe(
-      (await page.locator("[data-slot=day-filters]").boundingBox())!.width >= 672 ? 1 : 2,
+      (await page.locator("[data-slot=day-counts]").boundingBox())!.width >= 672 ? 1 : 2,
     )
+    // One reading of the day, not a grid of tiles: no count has an edge or a
+    // fill of its own, and each is still a control.
+    const counts = page.locator("[data-slot=day-counts] [data-slot=day-count] button")
+    await expect(counts).toHaveCount(4)
+    for (const count of await counts.all()) {
+      await expect(count).toHaveCSS("border-top-width", "0px")
+      await expect(count).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    }
   })
 }
 

@@ -140,6 +140,7 @@ export function StreamListen({
             <Input
               id="stream-listen-end"
               value={spec.listenEnd || ""}
+              data-fault={spec.listenEnd === 0 || undefined}
               inputMode="numeric"
               onChange={(e) => onChange({ listenEnd: Number(e.target.value) || 0 }, "spec.listen")}
               placeholder={spec.listen ? String(spec.listen + 15) : "27030"}
@@ -183,6 +184,7 @@ export function StreamListen({
             <Textarea
               id="stream-trusted-proxies"
               value={(spec.trustedProxies ?? []).join("\n")}
+              data-fault={!spec.trustedProxies?.some((entry) => entry.trim()) || undefined}
               onChange={(e) => onChange({ trustedProxies: e.target.value.split("\n") })}
               rows={3}
               placeholder="10.0.0.2"

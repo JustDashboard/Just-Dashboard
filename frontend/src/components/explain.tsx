@@ -94,6 +94,9 @@ type Opened = "hover" | "focus" | "press"
 /** How long a resting mouse waits before it opens, and how long it is away before it closes. */
 const OPEN_MS = 80
 const CLOSE_MS = 150
+/** How long the Tab loop outlives the popover: Radix hands the dialog its own
+ * loop back in a timeout after the unmount has settled. */
+const LOOP_HANDOVER_MS = 100
 const DIALOG = '[role="dialog"], [role="alertdialog"]'
 
 /** A deliberate press holds its place across incidental pointer movement. */
@@ -255,7 +258,13 @@ export function Explain(props: ExplainProps) {
     // A second explanation can open before the first has finished fading.
     const loop = (event: KeyboardEvent) => keepDialogLoop(dialog, event)
     dialog.addEventListener("keydown", loop)
-    return () => dialog.removeEventListener("keydown", loop)
+    // Taken away with the popover, it left a gap: a Tab pressed before Radix
+    // resumed the dialog's scope walked out of the dialog. For as long as both
+    // listen this one runs first and moves the focus, so Radix finds it off the
+    // edge and does nothing.
+    return () => {
+      setTimeout(() => dialog.removeEventListener("keydown", loop), LOOP_HANDOVER_MS)
+    }
   }, [])
 
   // A press can pin an already open tooltip without mounting a new focus scope.

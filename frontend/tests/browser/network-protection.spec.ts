@@ -467,6 +467,7 @@ test("the kernel's settings are one column of rows at one height, saved by one b
   expect((await box(page, retries)).height).toBe(retriesAt.height)
   expect(await gap(retries, tableSize)).toBe(tableSizeAt)
   await expect(bar.getByRole("button", { name: "Save" })).toBeDisabled()
+  await expect(bar).toContainText("Fix “SYN-ACK retries” before saving")
   await page.getByLabel("SYN-ACK retries", { exact: true }).fill("3")
   await expect(bar).toContainText("2 unsaved changes")
   await expect(bar).toContainText("Applies immediately")
@@ -641,6 +642,49 @@ test("saving a kept address's note leaves the end it already has", async ({ page
     path: "/network/protection/trusted",
     body: { address: "198.51.100.23", reason: "Branch office", expiresAt: until, confirm: true },
   })
+})
+
+test("what was typed in any of the four editors is asked about before it is lost", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/protection", { mutations })
+  const dialog = page.getByRole("dialog")
+  const question = dialog.getByText("Close and lose what you entered?")
+  const editors = [
+    { show: () => page.getByRole("button", { name: "New blocklist" }).click(), field: "Name" },
+    { show: () => page.getByRole("button", { name: "New limit" }).click(), field: "Ports" },
+    { show: () => page.getByRole("button", { name: "New exception" }).click(), field: "Why" },
+    {
+      show: async () => {
+        await page.getByRole("button", { name: "198.51.100.23 actions" }).click()
+        await page.getByRole("menuitem", { name: "Edit why and until when" }).click()
+      },
+      field: "Why",
+    },
+  ]
+  for (const { show, field } of editors) {
+    // Nothing typed, nothing to lose: it closes at once.
+    await show()
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+
+    await show()
+    const input = dialog.getByRole("textbox", { name: field, exact: true })
+    await input.fill("8443")
+    await page.keyboard.press("Escape")
+    await expect(question).toBeVisible()
+    // Return in the form behind the question sends nothing.
+    await input.press("Enter")
+    await expect(question).toBeVisible()
+    await dialog.getByRole("button", { name: "Keep editing" }).click()
+    await expect(input).toHaveValue("8443")
+    await page.keyboard.press("Escape")
+    await dialog.getByRole("button", { name: "Discard" }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  expect(mutations).toEqual([])
 })
 
 test("a reader is shown no control it cannot use", async ({ page }) => {

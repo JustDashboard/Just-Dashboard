@@ -151,7 +151,8 @@ function ResourcesForm({
     "memoryMb" in changes && data.running ? data.usedBytes : undefined,
   )
   const held = replaces && !data.running ? "stopped" : replaces && !can("destructive") ? "role" : ""
-  const invalid = Object.keys(problems).length > 0 || held !== ""
+  const wrong = Object.keys(problems).length > 0
+  const invalid = wrong || held !== ""
   const set = (patch: Partial<LimitsDraft>) => {
     setEdits((kept) => ({ ...kept, ...patch }))
     setRefusal(undefined)
@@ -235,7 +236,14 @@ function ResourcesForm({
       dirty={count > 0}
       changes={count}
       saving={saving}
-      invalid={invalid}
+      invalid={wrong}
+      held={
+        wrong || held === ""
+          ? undefined
+          : held === "stopped"
+            ? "start it before lifting a limit"
+            : "your role may not replace the container"
+      }
       canEdit
       applies="immediately"
       onDiscard={() => {

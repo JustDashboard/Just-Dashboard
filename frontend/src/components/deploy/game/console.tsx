@@ -336,7 +336,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
             )
           )}
 
-          <PaneFooter className="justify-between gap-x-4 text-hint text-muted-foreground">
+          <PaneFooter className="justify-between gap-x-4 text-hint text-muted-foreground pointer-coarse:py-3.5">
             <span className="numeric shrink-0">
               {plural(lines.length, "command")}
               {failed > 0 && <span className="text-warning"> · {failed} failed</span>}

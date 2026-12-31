@@ -102,6 +102,7 @@ export function StreamServers({
                     <Input
                       id={i === 0 ? "stream-upstream" : undefined}
                       value={server.address}
+                      data-fault={!server.address.trim() || undefined}
                       onChange={(e) => update(i, { address: e.target.value })}
                       placeholder={placeholder}
                       aria-label={pooled ? `Server ${i + 1}` : undefined}

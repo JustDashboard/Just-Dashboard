@@ -660,6 +660,7 @@ function AllowedAddresses({
             id="reach-allow-add"
             value={adding}
             placeholder="203.0.113.7 or 198.51.100.0/24"
+            data-fault={list.length === 0 || undefined}
             onChange={(event) => setAdding(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return

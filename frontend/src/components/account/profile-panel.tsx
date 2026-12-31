@@ -72,6 +72,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const [form, setForm] = useState<HTMLFormElement | null>(null)
 
   const nameChanged = displayName.trim() !== displayNameOf(user)
   const usernameChanged = username.trim() !== user.username
@@ -87,6 +88,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
       saving,
       invalid,
       applies: "immediately",
+      form,
     },
     {
       save: async () => {
@@ -189,6 +191,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
     >
       {/* A form, so Enter in either field is the bar's Save. */}
       <form
+        ref={setForm}
         aria-label="Profile"
         onSubmit={(event) => {
           event.preventDefault()
@@ -205,6 +208,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
               id="profile-name"
               value={displayName}
               maxLength={64}
+              data-fault={!displayName.trim() || undefined}
               onChange={(e) => setDisplayName(e.target.value)}
             />
           </Field>
@@ -220,6 +224,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
+              data-fault={!username.trim() || undefined}
               onChange={(e) => setUsername(e.target.value)}
             />
           </Field>

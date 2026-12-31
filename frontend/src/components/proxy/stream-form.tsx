@@ -520,6 +520,7 @@ function StreamFields({
         <Input
           id="stream-name"
           value={spec.name}
+          data-fault={!spec.name || undefined}
           onChange={(e) => edit({ name: e.target.value }, "spec.name")}
           placeholder="postgres-replica"
           className="font-id text-xs"
@@ -547,6 +548,7 @@ function StreamFields({
           <Input
             id="stream-listen"
             value={spec.listen || ""}
+            data-fault={!spec.listen || undefined}
             inputMode="numeric"
             onChange={(e) => edit({ listen: Number(e.target.value) || 0 }, "spec.listen")}
             placeholder="5432"
@@ -569,7 +571,12 @@ function StreamFields({
       </FieldRow>
 
       {draft.tcpOnly && (
-        <Notice tone="warning" title="This draft uses TCP-only settings">
+        <Notice
+          tone="warning"
+          title="This draft uses TCP-only settings"
+          data-fault="Protocol"
+          tabIndex={-1}
+        >
           Switch back to TCP or turn off the following before saving:{" "}
           {[
             spec.tls && "serving TLS",

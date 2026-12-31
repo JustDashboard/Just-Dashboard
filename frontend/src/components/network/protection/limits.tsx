@@ -10,6 +10,7 @@ import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow, OptionRow } from "@/components/form"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { ProductLogo } from "@/components/product-logo"
@@ -257,6 +258,23 @@ export function LimitModal({
   const [action, setAction] = useState<ProtectionLimit["action"]>(limit?.action ?? "drop")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(
+      profile,
+      name,
+      protocol,
+      ports,
+      rate,
+      per,
+      burst,
+      perSource,
+      max,
+      global,
+      action,
+    ),
+    busy,
+    onClose: () => onOpenChange(false),
+  })
 
   const applyProfile = (p: LimitProfile) => {
     const f = limitFromProfile(p)
@@ -318,7 +336,7 @@ export function LimitModal({
     <>
       <Modal
         open
-        onOpenChange={(next) => !busy && onOpenChange(next)}
+        onOpenChange={dismiss}
         title={limit ? limit.name : "New rate limit"}
         description="Slow down or cap the connections to a port"
         actions={
@@ -331,7 +349,8 @@ export function LimitModal({
           )
         }
         footer={
-          writable ? (
+          footer ??
+          (writable ? (
             <>
               <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
                 Cancel
@@ -344,14 +363,14 @@ export function LimitModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-          )
+          ))
         }
       >
         <form
           id="limit-form"
           onSubmit={(event) => {
             event.preventDefault()
-            if (writable && ready && !busy) void submit()
+            if (writable && ready && !busy && !asking) void submit()
           }}
         >
           {/* One fieldset, so a reader's copy of the form is switched off in

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { N8N, STANDALONE } from "./container-page-fixture"
 import { BIND, BIND_REAL, mockContainerStorage, OUTSIDE, VOLUME } from "./container-storage-fixture"
 import { expectPressBox } from "./press-box"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
 
 /**
@@ -16,6 +16,9 @@ const STORAGE = `/docker/containers/${N8N}?tab=mounts`
 const row = (page: Page, path: string) =>
   page.locator(`[data-file-listing] [data-entry-path="${path}"]`)
 const mounts = (page: Page) => page.getByRole("navigation", { name: "Mounts" })
+
+/** Longer than the time in which the browser counts a second tap as the first one's pair. */
+const DOUBLE_TAP_MS = 500
 
 async function openStorage(page: Page, width = 1440) {
   const mock = await mockContainerStorage(page)
@@ -761,12 +764,20 @@ for (const touch of [false, true]) {
       await expect(page).toHaveURL(here)
       expect([...listed]).toEqual([root])
       const name = item.locator("[data-file-name]")
+      const open = row(page, folder).locator("[data-file-name]")
+      // The list still moves after a reload, as the blocks over it land, and a
+      // finger that comes down meanwhile is on the row beside the one meant.
+      await stillFrame(page)
       if (touch) await name.tap()
       else await name.click()
       await expect(item).toHaveAttribute("tabindex", "0")
-      const open = row(page, folder).locator("[data-file-name]")
-      if (touch) await open.tap()
-      else await open.dblclick()
+      if (touch) {
+        // Choosing a file brings its commands, so the list is waited for again;
+        // and two taps this close in place and time are one double tap.
+        await stillFrame(page)
+        await page.waitForTimeout(DOUBLE_TAP_MS)
+        await open.tap()
+      } else await open.dblclick()
       await expect(row(page, `${folder}/package.json`)).toBeVisible()
       expect([...listed]).toEqual([root, folder])
       await expect(page).toHaveURL(here)

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { keyTokens, mockKeys } from "./api-keys-fixture"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
@@ -525,6 +525,19 @@ test("a failed record deletion leaves the record and confirmation available", as
   await expect(page.locator("[data-slot=choice-row]", { hasText: "old-laptop" })).toBeAttached()
 })
 
+/** Between the page's edges once it has arrived: a phone's sheet slides in from
+ * the right, so a box read on the way is past the edge it comes to rest at. */
+async function expectInside(dialog: Locator, width: number) {
+  const box = async () => (await dialog.boundingBox())!
+  await expect
+    .poll(async () => {
+      const { x, width: across } = await box()
+      return x + across
+    })
+    .toBeLessThanOrEqual(width)
+  expect((await box()).x).toBeGreaterThanOrEqual(0)
+}
+
 for (const width of [390, 1280, 1720]) {
   test(`key management fits at ${width} with reachable actions and dialogs`, async ({ page }) => {
     await mockKeys(
@@ -548,9 +561,7 @@ for (const width of [390, 1280, 1720]) {
     await action(page, "github-actions", "Replace key")
     const modal = page.getByRole("dialog", { name: "Replace API key" })
     await expect(modal.getByRole("button", { name: "Create replacement" })).toBeInViewport()
-    const bounds = await modal.boundingBox()
-    expect(bounds!.x).toBeGreaterThanOrEqual(0)
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
+    await expectInside(modal, width)
     await page.keyboard.press("Escape")
     // The deploy key's form — two kinds, a checklist and two lists — fits too.
     await page.getByRole("button", { name: "New key" }).click()
@@ -558,9 +569,7 @@ for (const width of [390, 1280, 1720]) {
     await creating.getByRole("radio", { name: /^Deploy key/ }).click()
     await creating.getByRole("radio", { name: "Only these" }).click()
     await expect(creating.getByRole("checkbox", { name: /status-page/ })).toBeVisible()
-    const deployBounds = await creating.boundingBox()
-    expect(deployBounds!.x).toBeGreaterThanOrEqual(0)
-    expect(deployBounds!.x + deployBounds!.width).toBeLessThanOrEqual(width)
+    await expectInside(creating, width)
     expect(
       await creating.evaluate((node) =>
         [...node.querySelectorAll("*")].some(

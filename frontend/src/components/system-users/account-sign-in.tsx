@@ -39,7 +39,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CredentialValue } from "@/components/credential-value"
-import { useDiscardGuard } from "@/components/discard-guard"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { Textarea } from "@/components/ui/textarea"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
@@ -495,7 +495,12 @@ function AddKeyDialog({
   const [restrictions, setRestrictions] = useState<KeyRestrictions>(() => readRestrictions(""))
   const [busy, setBusy] = useState(false)
   const [privateKey, setPrivateKey] = useState("")
-  const guard = useDiscardGuard({ oneTime: privateKey ? "private key" : undefined, busy, onClose })
+  const guard = useDiscardGuard({
+    dirty: useMoved(key, label, github, passphrase, restrictions),
+    oneTime: privateKey ? "private key" : undefined,
+    busy,
+    onClose,
+  })
 
   const ready =
     mode === "paste" ? key.trim() !== "" : mode === "github" ? github.trim() !== "" : true
@@ -580,9 +585,11 @@ function AddKeyDialog({
       onOpenChange={guard.dismiss}
       title={`Add a key to ${user.username}`}
       footer={
-        <AccountActions busy={busy} onCancel={onClose} onSubmit={add} disabled={!ready}>
-          {mode === "generate" ? "Generate" : mode === "github" ? "Import" : "Add key"}
-        </AccountActions>
+        guard.footer ?? (
+          <AccountActions busy={busy} onCancel={onClose} onSubmit={add} disabled={!ready}>
+            {mode === "generate" ? "Generate" : mode === "github" ? "Import" : "Add key"}
+          </AccountActions>
+        )
       }
     >
       <div className="@container/choices grid min-w-0 gap-4" inert={busy}>
@@ -735,6 +742,19 @@ function RestrictionFields({
   )
 }
 
+/** Which key a dialog is about, and whose: one key can open several accounts. */
+function KeySubject({ sshKey }: { sshKey: SSHKey }) {
+  const { user } = useAccount()
+  return (
+    <div className="min-w-0 wrap-anywhere">
+      <p className="font-medium">
+        {sshKey.comment || "No label"} · {user.username}
+      </p>
+      <p className="font-mono text-hint text-muted-foreground select-text">{sshKey.fingerprint}</p>
+    </div>
+  )
+}
+
 function EditKeyDialog({
   sshKey,
   onClose,
@@ -748,8 +768,13 @@ function EditKeyDialog({
   const [label, setLabel] = useState(sshKey.comment)
   const [restrictions, setRestrictions] = useState(() => readRestrictions(sshKey.options))
   const [busy, setBusy] = useState(false)
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(label, restrictions),
+    busy,
+    onClose,
+  })
   const save = async () => {
-    if (busy) return
+    if (busy || asking) return
     setBusy(true)
     try {
       const options = writeRestrictions(restrictions)
@@ -774,20 +799,19 @@ function EditKeyDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && !busy && onClose()}
+      onOpenChange={dismiss}
       title="Label and restrictions"
       footer={
-        <AccountActions busy={busy} onCancel={onClose} onSubmit={save}>
-          Save
-        </AccountActions>
+        footer ?? (
+          <AccountActions busy={busy} onCancel={onClose} onSubmit={save}>
+            Save
+          </AccountActions>
+        )
       }
     >
       <div className="grid min-w-0 gap-4" inert={busy}>
-        <Field
-          label="Label"
-          htmlFor="edit-key-label"
-          hint={<span className="font-mono wrap-anywhere">{sshKey.fingerprint}</span>}
-        >
+        <KeySubject sshKey={sshKey} />
+        <Field label="Label" htmlFor="edit-key-label">
           <Input id="edit-key-label" value={label} onChange={(e) => setLabel(e.target.value)} />
         </Field>
         <RestrictionFields value={restrictions} onChange={setRestrictions} />
@@ -862,14 +886,7 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
       }
     >
       <div className="grid min-w-0 gap-3 wrap-anywhere">
-        <div>
-          <p className="font-medium">
-            {sshKey.comment || "No label"} · {user.username}
-          </p>
-          <p className="font-mono text-hint text-muted-foreground select-text">
-            {sshKey.fingerprint}
-          </p>
-        </div>
+        <KeySubject sshKey={sshKey} />
         {Object.keys(failures).length > 0 && (
           <Notice live="alert" tone="danger" title="Some accounts did not receive the key">
             {given.length > 0 && <p>Already given to {given.join(", ")}.</p>}

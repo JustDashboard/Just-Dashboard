@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { FormNote, FormSection, FormSections } from "@/components/form"
 import { Status } from "@/components/status-dot"
 import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save-bar"
@@ -62,7 +63,11 @@ export function SettingForm({
   dirty?: boolean
   changes?: number
   saving?: boolean
-  /** Holds the bar's Save while a field is out of range. */
+  /**
+   * Holds the bar's Save while a field cannot be saved. The bar names the
+   * first control the form marks as wrong (`Field`'s `error`, or `data-fault`
+   * where the control is not drawn as wrong) and goes to it when pressed.
+   */
   invalid?: boolean
   canEdit: boolean
   onDiscard?: () => void
@@ -71,19 +76,21 @@ export function SettingForm({
   /** A refusal that belongs to the whole form rather than to one field. */
   error?: React.ReactNode
   /**
-   * Why the bar's Save is held while nothing in the form is wrong: said in
-   * the bar in place of "a value is out of range".
+   * Why the bar's Save is held while no field in the form is wrong: said in
+   * the bar in place of the field to fix.
    */
   held?: string
   children: React.ReactNode
 }) {
+  const [form, setForm] = useState<HTMLFormElement | null>(null)
   const saveAll = useSaveBarEntry(
     canEdit,
-    { name, dirty, changes, saving, invalid: invalid || Boolean(held), applies, note: held },
+    { name, dirty, changes, saving, invalid: invalid || Boolean(held), applies, note: held, form },
     { save: onSave, discard: onDiscard },
   )
   return (
     <form
+      ref={setForm}
       aria-label={name}
       onSubmit={(event) => {
         event.preventDefault()

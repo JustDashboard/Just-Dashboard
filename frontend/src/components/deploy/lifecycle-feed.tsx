@@ -336,7 +336,9 @@ export function LifecycleFeed({
       </div>
 
       {data && (
-        <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2">
+        // Under a finger the help's press box is 44px around one line of text,
+        // and a pane's bar of views may follow this strip directly.
+        <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2 pointer-coarse:py-3.5">
           {following ? (
             <Status {...socketReading(socket.state)} className="text-hint" />
           ) : (

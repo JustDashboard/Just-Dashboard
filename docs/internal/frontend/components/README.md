@@ -206,7 +206,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription` | [Overlays](overlays-confirm.md) | `components/ui/sheet.tsx` | Radix sheet used by `SidePanel` and sidebar navigation. Navigation fills the phone screen. | keep |
 | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` | [Overlays](overlays-confirm.md) | `components/ui/tooltip.tsx` | A label for an icon-only control; an explanation is an `Explain`. | keep |
 | `useFocusReturn`, `firstReachable`, `claimFocusReturn`, `focusHeading` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | Return focus to a surviving launcher or give it to a heading for one visit. | keep |
-| `DiscardDialog`, `useDiscardGuard`, `DIALOG_ACTION` | [Overlays](overlays-confirm.md) | `components/discard-guard.tsx` | Ask before discarding a draft or the only copy of a result. Keep the question and complete actions in the footer. | keep |
+| `DiscardDialog`, `useDiscardGuard`, `useMoved`, `DIALOG_ACTION` | [Overlays](overlays-confirm.md) | `components/discard-guard.tsx` | Ask before discarding a draft or the only copy of a result. Keep the question and complete actions in the footer. `useMoved` is the `dirty` of a form that is mounted when its dialog opens. | keep |
 | `usePhonePaneBack` | [Overlays](overlays-confirm.md) | `hooks/use-phone-pane-back.ts` | A phone Back step for a local detail only while its pane or return control is visible. | keep |
 | `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`, `holdTraversal`, `CONFIRMED_TRAVERSAL` | [Overlays](overlays-confirm.md) | `hooks/use-phone-overlay.ts` | Fit the overlay above the keyboard, give the top layer first chance at Back and let page guards resume a confirmed move. | keep |
 | `menuOpener`, `openerOf` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | The one walk from a menu item back to the control that opened its menu, and the control a press came from. | keep |
@@ -246,6 +246,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `DangerRow`, `DangerRows` | [Forms and settings](forms.md) | `components/settings/danger-row.tsx` | One destructive verb in a settings page's danger zone, with its sentence, and the run that parts them with hairlines. | keep |
 | `PendingStrip`, `PendingItem` (type) | [Forms and settings](forms.md) | `components/settings/pending-strip.tsx` | What is saved and not in force yet, at the head of a settings column. | keep |
 | `appliesLine`, `namesLine`, `pendingLine`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar-words.ts` | The save bar's second line in words. | keep |
+| `useFaultName`, `showFault` | [Forms and settings](forms.md) | `components/settings/save-bar-fault.ts` | The first field in a form that holds its save, by its label (`aria-invalid` or `data-fault`), and going to it. The save bar's own. | keep |
 | `SaveBarProvider`, `SettingsExit`, `useSaveBarEntry`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | The page's floating save bar and its forms. Use `SettingsExit` at the draft owner when the bar unmounts between views. `guardEdits` adds section names with separate commands to one leave question. `showBar={false}` keeps the guard and disables the bar and Save shortcut. In SSH Settings, `inline` keeps the bar at the foot of the form beneath the Jump to menu. `saveShortcut` in `floating-bar.tsx` supplies the shortcut text. | keep |
 | `useSaveBarHost` | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | Where the save bar is drawn; `useFloatingBarHost` is. | retired (0.9.0) |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/settings-page.tsx` | A deployment's settings page: its configuration read, what is saved but not live, and its forms, in the one settings column. | keep |
@@ -438,7 +439,7 @@ where they are used); a page in that area takes them instead of drawing a copy.
 | `RoleTag`, `ROLE_NAME` | [Workspace](../features/workspace.md) | `components/account/role.tsx` | An account's role as a tag, and the name each role is said by. | keep |
 | `ViewHead`, `ViewBody`, `ReadingView`, `WorkbenchView`, `LogPaneWaiting`, `ViewInstead`, `VIEW_SCROLL`, `PANEL_INSET` | [Proxy and Security](../features/proxy-security.md) | `components/security/view-frame.tsx` | A stable header, content column and scrollbar allowance for Packages and Security. | keep |
 | `SettingsIndex`, `IndexedSection` (type) | [Forms and settings](forms.md) | `components/security/settings-index.tsx` | Jump to a section of the SSH settings form with the current section, directive counts and draft marks. | keep |
-| `DayCounts`, `DayCountsWaiting` | [Readings](readings.md#daycounts-and-daycountswaiting) | `components/security/day-counts.tsx` | Four filter chips open the matching logs. SSH marks the active filter and a second press clears it. Loading holds four places in the same layout. | keep |
+| `DayCounts`, `DayCountsWaiting` | [Readings](readings.md#daycounts-and-daycountswaiting) | `components/security/day-counts.tsx` | One group of four labels and figures, each a press into the matching log lines, with no edge round any. SSH marks the active filter and a second press clears it. Loading holds four places in the same layout. | keep |
 | `LensReadingLine` | [Readings](readings.md) | `components/logs/lens-reading-line.tsx` | A log lens's reading as a `ReadingLine` whose press narrows the log to the lines it counts. | keep |
 | `lineDiff`, `diffCounts`, `unifiedBody` | [Values](values.md) | `lib/line-diff.ts` | Two texts as a line diff, its added and removed counts, and a unified body `DiffView` can draw. `exact` (a drift repair's file change) treats an empty file as no lines and keeps trailing whitespace and a missing final newline as changes. | keep |
 | `useAddressTab`, `ViewTabs`, `StepArrows`, `View` (type) | [Rail](rail.md) | `components/system-users/detail-shell.tsx` | System users now use `useDetailTab`, `ViewTabList` and `TabView`. The stepping arrows were removed. | retired (0.9.0) |
@@ -576,8 +577,9 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   never a page's approximation of it.
 - `components/explain.tsx` — `Explain`, the one toggletip for an explanation (ⓘ, dotted term, or
   wrapped control), opened by hover, focus, press or tap.
-- `components/security/day-counts.tsx` — `DayCounts` pairs each `FilterChip` with a `ChipCount`
-  under **Last 24 hours**. All four filters stay visible as the available width changes.
+- `components/security/day-counts.tsx` — `DayCounts` is the day's four counts under **Last 24
+  hours**, each a `FilterChip` with a `ChipCount` drawn without its edge. All four stay visible as
+  the available width changes.
   Use `DetailList` for static label and value pairs, such as a remote session's frame rates.
 - `components/outcome-strip.tsx` — `OutcomeStrip`, the last few attempts at something as a square per
   attempt in the colour of how it ended, oldest first: a backup job's runs, a project's runs, a
