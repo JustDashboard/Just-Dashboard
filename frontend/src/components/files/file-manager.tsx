@@ -302,15 +302,23 @@ function useFocusAfterBack(
   useEffect(() => {
     // A stable listener survives the synchronous traversal render. It uses
     // only the persistent listing region, never an outgoing render's rows.
-    const onPop = () => {
+    const note = () => {
       wanted.current =
         document.activeElement === document.body ||
         !!listing.current?.contains(document.activeElement)
     }
-    // Ahead of the listener that draws the folder: one the tab remembers is
-    // there within that very event, and looks for this as it is drawn.
-    window.addEventListener("popstate", onPop, true)
-    return () => window.removeEventListener("popstate", onPop, true)
+    // A folder the tab remembers is drawn at the first render that sees the new
+    // address, and that can come before popstate. The entry changes ahead of both.
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation
+    if (!navigation) {
+      window.addEventListener("popstate", note, true)
+      return () => window.removeEventListener("popstate", note, true)
+    }
+    const onEntry = (event: Event) => {
+      if ((event as Event & { navigationType?: string }).navigationType === "traverse") note()
+    }
+    navigation.addEventListener("currententrychange", onEntry)
+    return () => navigation.removeEventListener("currententrychange", onEntry)
   }, [listing, wanted])
 }
 
