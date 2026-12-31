@@ -54,6 +54,9 @@ for (const width of [320, 390, 430]) {
     const search = page.getByLabel("Filter the stream").locator("xpath=ancestor::form[1]")
     expect(await span(search)).toEqual(edges)
     expect(await span(page.locator("[data-slot=pane-bar] > div").last())).toEqual(edges)
+    const download = page.getByRole("button", { name: "Export", exact: true })
+    expect((await span(download.locator("svg")))[1]).toBe(width - INSET)
+    expect((await span(download))[1]).toBeLessThanOrEqual(width)
   })
 
   test(`an image's layers start and end on the page's edge at ${width}px`, async ({ page }) => {
