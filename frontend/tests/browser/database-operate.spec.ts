@@ -1,3 +1,5 @@
+import { navigationButton } from "./navigation-button"
+import { tabBar } from "./phone-frame"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
@@ -6,8 +8,6 @@ import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 import { tallShot } from "./database-settings-shots"
-import { navigationButton } from "./navigation-button"
-import { tabBar } from "./phone-frame"
 
 /**
  * A database's Access, Backups and Settings pages, and the verbs its menu

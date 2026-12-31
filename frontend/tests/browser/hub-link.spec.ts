@@ -1,10 +1,10 @@
+import { navigationButton } from "./navigation-button"
 import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
 import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
-import { navigationButton } from "./navigation-button"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 

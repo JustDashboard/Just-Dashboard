@@ -1,13 +1,13 @@
+import { expectPane } from "./phone-frame"
+import { navigationButton } from "./navigation-button"
 import { replaceEditorDocument } from "./monaco-document"
 import { expect, test, type Page, type Route } from "@playwright/test"
-import { expectPane } from "./phone-frame"
 import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectOnlyPane, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
-import { navigationButton } from "./navigation-button"
 
 /**
  * Redis — and Valkey, KeyDB, Dragonfly: the key browser, the console and the

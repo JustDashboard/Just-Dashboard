@@ -86,7 +86,7 @@ for (const [width, height, touch] of [
         action,
       ]) {
         await expect(words).toHaveCSS("font-family", font)
-        // The product's body size, which is a step larger on a phone.
+        // The body size: a phone's, on its side too, is a step larger.
         await expect(words).toHaveCSS("font-size", touch ? "15px" : "14px")
         await expect(words).toHaveCSS("line-height", "20px")
       }
