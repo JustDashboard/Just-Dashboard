@@ -70,8 +70,9 @@ from it as the Engine's filters would, and an age still said in seconds (`Up 5 s
 `MarkGETs` marks every GET of the feature routes and takes the mark off every other request, and the feed
 and the server map mark their own; a deployment's checks, a mutation's preconditions and anything else
 unmarked ask the Engine for the listing and for each inspection, `InspectRunning` and `HostPortBindings`
-included. A background loop that only shows or records what it lists may mark its own context. Never
-mark a read a change is decided on.
+included. A GET that makes a change takes its mark off: the stack runner, which is a socket. A background
+loop that only shows or records what it lists may mark its own context. Never mark a read a change is
+decided on.
 
 The same transport gives a plain read (a container, network or volume list or inspection, `info`,
 `version`) one minute to be answered (`plainRead`), after which the page is told `504 timeout`. A daemon

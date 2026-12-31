@@ -3,11 +3,13 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +33,13 @@ type ownStackContainer struct {
 
 func ownStackEngine(t *testing.T, containers []ownStackContainer) *httptest.Server {
 	t.Helper()
+	return ownStackEngineNow(t, func() []ownStackContainer { return containers })
+}
+
+// ownStackEngineNow is ownStackEngine whose containers are asked for at each
+// listing.
+func ownStackEngineNow(t *testing.T, containers func() []ownStackContainer) *httptest.Server {
+	t.Helper()
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -38,7 +47,7 @@ func ownStackEngine(t *testing.T, containers []ownStackContainer) *httptest.Serv
 			w.Header().Set("API-Version", "1.47")
 		case strings.HasSuffix(r.URL.Path, "/containers/json"):
 			list := []map[string]any{}
-			for _, c := range containers {
+			for _, c := range containers() {
 				labels := map[string]string{
 					"com.docker.compose.project":              c.Project,
 					"com.docker.compose.service":              c.Service,
@@ -287,6 +296,65 @@ func TestTheDashboardRunUnderAnotherNameIsRefusedToo(t *testing.T) {
 	rec := gwDo(r, http.MethodPost, "/docker/stacks/ops-panel/restart", "")
 	if code, message := gwErr(rec); rec.Code != http.StatusConflict || code != "own_stack" || !strings.HasPrefix(message, "ops-panel is the dashboard's own stack") {
 		t.Fatalf("restart = %d %s", rec.Code, rec.Body.String())
+	}
+	if raw, err := os.ReadFile(capture); err == nil {
+		t.Fatalf("compose ran: %s", raw)
+	}
+}
+
+// The runner is a GET, as every socket is, and a change: a stack that became
+// the dashboard's own since the last listing a page was shown, its event not
+// heard yet, is refused.
+func TestTheRunnerDecidesOnTheEnginesListingOfNow(t *testing.T) {
+	root := t.TempDir()
+	capture := fakeDockerOnPath(t)
+	s, _ := ownStackRouter(t, root, func(*Server) []ownStackContainer { return nil })
+	both := dashboardAndShop(t, s, root, "just-dashboard")
+	shop := both[2]
+	var listings atomic.Int32
+	var now atomic.Pointer[ownStackContainer]
+	now.Store(&shop)
+	engine := ownStackEngineNow(t, func() []ownStackContainer {
+		listings.Add(1)
+		return []ownStackContainer{*now.Load()}
+	})
+	s.modules.docker = dockerx.New(engine.URL)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	s.modules.docker.NewEventLog(slog.New(slog.DiscardHandler)).Start(ctx)
+
+	admin := &httpx.Principal{User: &auth.User{ID: 1, Username: "tester"}, Role: auth.RoleAdmin, Kind: "session", IP: "127.0.0.1"}
+	r := chi.NewRouter()
+	r.Use(dockerx.MarkGETs, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(httpx.WithPrincipal(req.Context(), admin)))
+		})
+	}, httpx.AuditMutations(s.Audit))
+	s.mountDockerRoutes(r)
+
+	// The listing is kept from a second after the event stream connects.
+	shown := func() {
+		t.Helper()
+		if rec := gwDo(r, http.MethodGet, "/docker/containers", ""); rec.Code != http.StatusOK {
+			t.Fatalf("containers = %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		shown()
+		before := listings.Load()
+		if shown(); listings.Load() == before {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no listing was kept")
+		}
+	}
+	own := shop
+	own.Labels = map[string]string{dashboardRoleLabel: "dashboard"}
+	now.Store(&own)
+	rec := gwDo(r, http.MethodGet, "/docker/stacks/shop/run?action=up", "")
+	if code, _ := gwErr(rec); rec.Code != http.StatusConflict || code != "own_stack" {
+		t.Fatalf("run = %d %s", rec.Code, rec.Body.String())
 	}
 	if raw, err := os.ReadFile(capture); err == nil {
 		t.Fatalf("compose ran: %s", raw)
