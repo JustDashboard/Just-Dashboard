@@ -203,7 +203,7 @@ function quarters(top: number): Scale {
 /**
  * A byte or byte-rate axis that ends on a round figure above the peak.
  *
- * Fitted to the data, recharts split a 3.1 MB/s peak into 781.3 KB/s steps —
+ * Fitted to the data, the axis split a 3.1 MB/s peak into 781.3 KB/s steps —
  * a scale nobody can read a value off — and an idle interface's zero-height
  * series into ticks of fractions of a byte. The headroom keeps the peak off
  * the top rule, where it read as a line clipped by the frame.

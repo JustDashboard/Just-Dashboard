@@ -1,7 +1,6 @@
 "use client"
 
 import { useMemo } from "react"
-import type { ChartConfig } from "@/components/ui/chart"
 import { ChipStrip } from "@/components/chips"
 import { MetricChart, type Series } from "@/components/metrics/metric-chart"
 import { MomentInspector } from "@/components/metrics/moment-inspector"
@@ -129,13 +128,12 @@ export function ActivityPicture({
   }, [live, series, polls])
 
   const capacity = spec.capacity(snapshot)
-  const { chartSeries, config } = useMemo(() => {
-    // Every slot from the first render, in stack order. Recharts stacks its
-    // areas in the order they first mounted, not the order they are written:
-    // Live mounts on the rest alone before its seed lands, and the rest then
-    // stayed the floor. An empty slot draws nothing; the key lists layers.
+  const chartSeries = useMemo<Series[]>(() => {
+    // Every slot, in stack order, so a layer that arrives later takes its own
+    // place and moves none of the others. An empty slot draws nothing; the key
+    // lists layers.
     const byId = new Map(stack.layers.map((layer) => [layer.id, layer]))
-    const chartSeries: Series[] = STACK_SLOTS.map((slot) => {
+    return STACK_SLOTS.map((slot) => {
       const layer = byId.get(slot.id)
       return {
         key: slot.id,
@@ -144,10 +142,6 @@ export function ActivityPicture({
         stack: "workloads",
       }
     })
-    const config: ChartConfig = Object.fromEntries(
-      chartSeries.map((s) => [s.key, { label: s.label, color: s.color }]),
-    )
-    return { chartSeries, config }
   }, [stack.layers])
   const peak = useMemo(
     () =>
@@ -161,6 +155,15 @@ export function ActivityPicture({
       ),
     [stack],
   )
+  // The same arrays while the figures are: a new one is a reason to draw the plot.
+  const limit = capacity?.value
+  const limitLabel = capacity?.label
+  const thresholds = useMemo(
+    () => (limit && limitLabel ? [{ value: limit, label: limitLabel }] : undefined),
+    [limit, limitLabel],
+  )
+  const ceiling = limit && peak <= limit ? limit : "auto"
+  const domain = useMemo<[number, number | "auto"]>(() => [0, ceiling], [ceiling])
   const reading = !series && history.loading
   // D10's Min / Mean / Max / Now, for what the layers add up to. Each layer's
   // mean is on the key already; a row for each layer would add six lines whose
@@ -215,15 +218,14 @@ export function ActivityPicture({
         <MetricChart
           rows={stack.rows}
           series={chartSeries}
-          config={config}
           height={0}
           stacked
           stackStyle="edge"
           showPeaks={false}
           format={spec.format}
           axisFormat={spec.axisFormat}
-          domain={capacity && peak <= capacity.value ? [0, capacity.value] : [0, "auto"]}
-          thresholds={capacity ? [{ value: capacity.value, label: capacity.label }] : undefined}
+          domain={domain}
+          thresholds={thresholds}
         />
       </div>
       <WorkloadKey

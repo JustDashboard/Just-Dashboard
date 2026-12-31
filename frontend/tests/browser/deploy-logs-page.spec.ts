@@ -103,7 +103,7 @@ test.describe("at a desk", () => {
     // its chart are Insights'.
     await expect(page.getByRole("button").filter({ hasText: "/api/checkout" })).toBeVisible()
     await expect(headline(page)).toHaveCount(0)
-    await expect(page.locator(".recharts-wrapper")).toHaveCount(0)
+    await expect(page.locator("[data-slot=metric-plot]")).toHaveCount(0)
 
     // Held to the window: the page does not scroll, the rows do.
     await risen(page)
@@ -611,7 +611,7 @@ test.describe("on a phone", () => {
     await page.goto("/deploy/7/logs")
     await expect(page.getByRole("button").filter({ hasText: "/api/checkout" })).toBeVisible()
     await expect(headline(page)).toHaveCount(0)
-    await expect(page.locator(".recharts-wrapper")).toHaveCount(0)
+    await expect(page.locator("[data-slot=metric-plot]")).toHaveCount(0)
     await page
       .getByRole("navigation", { name: "Log view" })
       .and(page.locator("[data-slot=pane-bar]"))

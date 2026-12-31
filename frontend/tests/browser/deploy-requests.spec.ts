@@ -677,10 +677,10 @@ test.describe("a deployment's traffic", () => {
     await expect(page.getByText("5xx server error").first()).toBeVisible()
     // Both charts are Insights'; Requests is the rows alone.
     await expect(page.getByText("Response time", { exact: true })).toHaveCount(1)
-    await expect.poll(() => page.locator(".recharts-reference-line").count()).toBeGreaterThan(0)
+    await expect.poll(() => page.locator("[data-slot=plot-mark]").count()).toBeGreaterThan(0)
     await page.getByRole("tab", { name: "Requests", exact: true }).click()
     await expect(page.getByText("Response time", { exact: true })).toHaveCount(0)
-    await expect(page.locator(".recharts-wrapper")).toHaveCount(0)
+    await expect(page.locator("[data-slot=metric-plot]")).toHaveCount(0)
   })
 
   test("Insights says how many people came, on what, and who they were", async ({ page }) => {

@@ -15,7 +15,7 @@ whole: it drops neither the exports a route never names nor what they import. So
 re-exports several pages, or one file that holds several, hands every one of them to each route that
 names one. The database section did both until 0.8.6 (`ops/index.tsx` over thirteen pages, the eight
 settings pages in one `ops/settings.tsx`, `mongo/index.tsx` and `redis/index.tsx` over the engines'
-pages): a settings page loaded 2.2 MB of entry JavaScript, half of it other pages and recharts. Each
+pages): a settings page loaded 2.2 MB of entry JavaScript, half of it other pages and a chart library. Each
 route now names its page's own file (`ops/settings-version-page.tsx`), what the settings pages share
 is `ops/settings-frame.tsx`, and `ops/page-modules.test.js` walks every database route's imports and
 fails when two routes share a page module or one reaches another's. An index over small shared parts

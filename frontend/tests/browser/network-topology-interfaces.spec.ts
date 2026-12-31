@@ -255,7 +255,7 @@ test("the throughput lines and the chart drill into the devices under them", asy
     "href",
     "/network/interfaces/wg0",
   )
-  const plot = chart.locator(".recharts-wrapper").first()
+  const plot = chart.locator("[data-slot=metric-plot]").first()
   await plot.scrollIntoViewIfNeeded()
   const box = await plot.boundingBox()
   if (!box) throw new Error("the chart has no box")

@@ -3,7 +3,6 @@
 import { memo, useMemo } from "react"
 import { cn } from "@/lib/utils"
 import type { MetricEvent } from "@/lib/types"
-import type { ChartConfig } from "@/components/ui/chart"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { MetricChart, type ChartRowLike, type Series } from "@/components/metrics/metric-chart"
 import { SeriesLegend } from "@/components/metrics/series-legend"
@@ -15,7 +14,7 @@ import { SeriesLegend } from "@/components/metrics/series-legend"
  * and assembling it in one place is what stops the next chart from arriving
  * with its own tooltip format, its own empty state and its own idea of how
  * tall a chart is. Adding a measurement to the product should be a matter of
- * naming its series, not of rebuilding a recharts tree.
+ * naming its series, not of rebuilding a drawing.
  */
 /**
  * Memoised, and the call sites depend on it.
@@ -84,11 +83,6 @@ export const ChartPanel = memo(function ChartPanel({
   className?: string
   footer?: React.ReactNode
 }) {
-  const config = useMemo<ChartConfig>(
-    () => Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])),
-    [series],
-  )
-
   // A series with no numbers anywhere in the window is treated as absent
   // rather than drawn flat at zero. That distinction is the whole point on a
   // kernel without PSI, or a host whose disks report no latency counters.
@@ -122,7 +116,6 @@ export const ChartPanel = memo(function ChartPanel({
             <MetricChart
               rows={rows}
               series={present}
-              config={config}
               height={height}
               domain={domain}
               yTicks={yTicks}

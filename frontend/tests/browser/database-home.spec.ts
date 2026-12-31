@@ -672,7 +672,7 @@ test("every view of saved activity is a line of words and the range is kept afte
   // Sessions, throughput, rows and the cache are read at once, not one behind a strip of tabs,
   // and as lines: the charts are Performance's, which the block and every line open.
   await expect(activity.getByRole("tablist")).toHaveCount(0)
-  await expect(activity.locator(".recharts-wrapper")).toHaveCount(0)
+  await expect(activity.locator("[data-slot=metric-plot]")).toHaveCount(0)
   const lines = activity.locator("[data-slot=reading-line]")
   await expect(lines).toHaveCount(4)
   await expect(lines.locator("svg[role=img]")).toHaveCount(0)
@@ -931,11 +931,7 @@ test("a few sessions are said as they are, and a stopped server's chart counts t
   await expect(page.getByText("blog is stopped")).toBeVisible()
   // A scale fitted to three put ticks at 2.25 and 1.5 and printed "3, 2, 2, 1, 0".
   await expect
-    .poll(() =>
-      chart(page, "Sessions")
-        .locator(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value")
-        .allTextContents(),
-    )
+    .poll(() => chart(page, "Sessions").locator("[data-slot=plot-values] text").allTextContents())
     .toEqual(["0", "1", "2", "3"])
 })
 
@@ -1428,10 +1424,9 @@ test("a stopped database keeps its home, is asked nothing, and Start brings it b
   await expect(block(page, "Reachable from")).toContainText("This server only")
   await expect(block(page, "Backups")).toContainText("one can be taken once the server answers")
   await expect(block(page, "Activity")).toContainText(/recorded, kept for 7 days/)
-  await expect(block(page, "Activity").locator(".recharts-area-curve").first()).toHaveAttribute(
-    "d",
-    /^M/,
-  )
+  await expect(
+    block(page, "Activity").locator("[data-slot=plot-area] [data-slot=plot-line]").first(),
+  ).toHaveAttribute("d", /^M/)
   // Nothing opens what cannot be opened, or dumps what cannot be dialled.
   await expect(page.getByRole("link", { name: "Open data" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Back up now" })).toHaveCount(0)

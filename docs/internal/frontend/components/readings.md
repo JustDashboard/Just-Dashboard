@@ -293,7 +293,7 @@ A meter can show a share of a known limit. Use `components/metrics/` for the cha
   saw-tooth beside recorded ranges that drew a mean and its peaks, and the operator read the two
   as two kinds of chart. Bucketing within one source is not splicing, and the one-second spike
   survives as its bucket's peak.
-- **An axis ends on a round figure and ticks at its quarters.** Fitted to the data, recharts split a
+- **An axis ends on a round figure and ticks at its quarters.** Fitted to the data, the axis split a
   3.1 MB/s peak into 781.3 KB/s steps, and a container idling at 0.2% drew five ticks that all read
   "0%". A container's charts take `byteScale` and `cpuScale` (`lib/container-usage.ts`): byte
   tops whose quarters print as whole figures, a processor axis of at least 1% that grows by the
@@ -315,27 +315,34 @@ A meter can show a share of a known limit. Use `components/metrics/` for the cha
   which puts a chart's plot wherever its widest label ends; `axisWidth` on `ChartPanel` fixes it
   instead, so the four charts of a statement's history (a statement's page under Performance, its
   History view) start their plots on one line. Fitted there, the gutter came out narrower than its
-  labels and clipped them. `ChartContainer` waits for the actual frame size before drawing the
-  first SVG. A guessed size scales the first measurement and can leave the widest labels clipped
+  labels and clipped them. `MetricPlot` waits for the actual frame size before drawing the
+  first SVG: a guessed size is a second drawing, and can leave the widest labels clipped
   until a resize. `proxy-traffic.spec.ts` checks the first load and refresh at both widths.
 - A chart's `height` is a **floor**, not a fixed size. Panels in a row stretch to the tallest of
   them, and a fixed plot puts the surplus between the chart and its legend as a band of nothing.
-- **A chart is a frame and a plot, and only the plot is recharts.** The frame (`MetricChart`) is in
-  the page from the first render at the chart's height, with the keyboard, the pinned reading and
-  the crosshair. The plot is drawn when the reader comes within 600px of it (`useNearViewport`),
+- **A chart is a frame and a plot.** The frame (`MetricChart`) is in the page from the first render
+  at the chart's height, with the keyboard, the pinned reading and what the readout says. The plot
+  (`MetricPlot`) is drawn when the reader comes within 600px of it (`useNearViewport`),
   stays drawn once it is, holds the frame it last drew while it is out of reach
   (`metrics/plot-held.ts`), and is memoised with its legend, so a panel re-rendered for the live
-  figure in its head does not reconcile a tree whose rows are the same array. A page therefore
+  figure in its head does not redraw a plot whose rows are the same array. A page therefore
   hands a chart **one array per reading, not one per render**: rows built in the render body redraw
-  every chart on every frame of the socket. Opening Metrics drew eleven recharts trees in one
-  blocked stretch and redrew them every two seconds; it now draws the first screen's.
+  every chart on every frame of the socket. Opening Metrics drew eleven charts in one blocked
+  stretch and redrew them every two seconds; it now draws the first screen's.
+- **A plot is written in one pass, by this dashboard.** `MetricPlot` works out where everything
+  stands from the box and the rows (`lib/metrics/plot-scale.ts` for the scales and the labels that
+  have room, `plot-path.ts` for the curves, `plot-text.ts` for how wide a label prints) and then
+  writes a dozen SVG elements. It never asks the page to lay itself out to find a width, and what
+  follows the pointer is state of the face alone, so moving it redraws no curve. It replaced a chart
+  library that took 90 KB of the page and several passes with a layout measurement per label for
+  each of them, and it stands on the same pixels: the scale's round steps, the labels' places and
+  the curve are the ones the library drew, which `plot-scale.test.js` and `plot-path.test.js` hold.
 - **A stack is solid blocks unless it says otherwise.** `stacked` draws each series as a block of its
   colour, where the block is the quantity read (Metrics' CPU breakdown). `stackStyle="edge"` draws a
   line along each layer's top over a faint tint instead, for a stack that sits above other content
-  and should not be the loudest thing on the page (Processes' workloads). Recharts stacks areas in
-  the order they **first mounted**, not the order they are written, so a stack whose layers arrive
-  later passes every slot from its first render (`STACK_SLOTS` in `procs/activity-picture.tsx`)
-  rather than remounting: a `MetricChart` releases the pinned moment when it unmounts.
+  and should not be the loudest thing on the page (Processes' workloads). Series stack in the order
+  they are written. A stack whose layers arrive later passes every slot from its first render
+  (`STACK_SLOTS` in `procs/activity-picture.tsx`), so a layer takes its own place when it comes.
 - **A scale fitted a little above a limit splits into unround steps** (143 / 286 / 429 MB), so
   `yTicks` on `MetricChart` and `ChartPanel` names the ticks. A container's memory chart is scaled to
   its limit and ticks at the limit's quarters, so the top tick names the limit — on Docker's
@@ -379,7 +386,7 @@ The order that holds a ranked list still between polls is `settleOrder` in
 ## Charts
 
 `components/metrics/` is a third design-system file in all but name: every chart goes through it rather
-than assembling its own recharts tree, which is how the old Overview page ended up with three tooltip
+than assembling its own, which is how the old Overview page ended up with three tooltip
 formats and no way to compare a moment across four charts. Adding a measurement should mean naming a
 series.
 
@@ -390,9 +397,10 @@ series.
   instant; Left/Right and Home/End inspect samples, Escape releases it, and pinned overlays show
   each chart's values without pointer movement changing the instant. The Metrics page adds sample
   controls and a journal History link for the surrounding two-minute window.
-  The component is the chart's frame, in the page at its height from the first render; the recharts
-  tree is `Plot` inside it, drawn once the chart is within 600px of the view, memoised, and held
-  still while out of reach (`plot-held.ts`), so a page of charts pays for the ones on screen.
+  The component is the chart's frame, in the page at its height from the first render; the drawing
+  is `MetricPlot` (`metric-plot.tsx`) inside it, drawn once the chart is within 600px of the view,
+  memoised, and held still while out of reach (`plot-held.ts`), so a page of charts pays for the
+  ones on screen.
 - `chart-panel.tsx` — the header/chart/legend shape and the empty state. A series with no numbers anywhere
   in the window is **dropped rather than drawn flat at zero**, which is what makes a kernel without PSI
   say so instead of reporting three healthy zeroes.
@@ -418,8 +426,8 @@ not share a row array.
 
 **A date is printed through a format built once**, on an axis and everywhere else. `toLocaleString`,
 `toLocaleDateString` and `toLocaleTimeString` build a fresh `Intl.DateTimeFormat` on every call that
-carries options (about 75 µs, against 2 µs to ask one that exists), and recharts asks for a label for
-every candidate tick of every render: on Metrics that construction was the largest single cost of the
+carries options (about 75 µs, against 2 µs to ask one that exists), and a chart asks for a label for
+every candidate tick of every drawing: on Metrics that construction was the largest single cost of the
 page while nobody touched it. `dateFormatter(options)` in `lib/format.ts` builds the format on first
 use and keeps it, rebuilding only when the zone's offset moves under an open tab; the shapes several
 modules print are exported beside it (`clockAt`, `minuteAt`, `dayAt`, `weekdayAt`, `dayMinuteAt`), and

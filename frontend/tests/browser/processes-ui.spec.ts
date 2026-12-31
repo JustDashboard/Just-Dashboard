@@ -1171,7 +1171,7 @@ test("the picture opens on recorded minutes and a range reads the record", async
 
   await picture.getByRole("radio", { name: "24h", exact: true }).click()
   await expect.poll(() => drawn.at(-1)?.get("range")).toBe("24h")
-  await expect(picture.locator(".recharts-area").first()).toBeVisible()
+  await expect(picture.locator("[data-slot=plot-area]").first()).toBeVisible()
   await expect.poll(() => restOnTop(page)).toBe(true)
   // The table under it is still now.
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
@@ -1181,9 +1181,9 @@ test("the picture opens on recorded minutes and a range reads the record", async
 async function restOnTop(page: Page) {
   return page.locator("[data-slot='activity']").evaluate((root) => {
     // An empty slot (fewer workloads than layers) draws a path with no box.
-    const areas = Array.from(root.querySelectorAll<SVGPathElement>(".recharts-area-area")).filter(
-      (a) => a.getBoundingClientRect().height > 0,
-    )
+    const areas = Array.from(
+      root.querySelectorAll<SVGPathElement>("[data-slot=plot-area] > :first-child"),
+    ).filter((a) => a.getBoundingClientRect().height > 0)
     const rest = areas.find((a) => a.getAttribute("fill") === "var(--faint)")
     if (!rest || areas.length < 2) return false
     const top = (a: SVGPathElement) => a.getBoundingClientRect().top
