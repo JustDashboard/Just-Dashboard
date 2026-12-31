@@ -79,11 +79,13 @@ function ScrollButton() {
           key="latest"
           type="button"
           data-slot="conversation-latest"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 8 }}
+          // Slides from under the column's foot, which clips it: an element
+          // that is fading is one its own blur has stopped looking through.
+          initial={{ y: "calc(100% + 0.75rem)" }}
+          animate={{ y: 0 }}
+          exit={{ y: "calc(100% + 0.75rem)" }}
           transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          className="absolute bottom-3 left-1/2 z-raised inline-flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-md border border-border-strong bg-popover px-3 text-hint font-medium text-popover-foreground shadow-md focus-ring transition-colors hover:bg-control-hover"
+          className="glass-bar absolute bottom-3 left-1/2 z-raised inline-flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full px-3.5 text-hint font-medium focus-ring transition-colors hover:bg-fill"
           onClick={() => void scrollToBottom()}
         >
           <ArrowDown aria-hidden className="size-3.5" />

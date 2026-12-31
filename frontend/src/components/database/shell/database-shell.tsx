@@ -18,7 +18,7 @@ import { databasePlace } from "@/components/database/shell/routes"
 import { DatabaseStatusMark } from "@/components/database/shell/status"
 
 /** Pages under the full header that carry their own brand-faced primary action. */
-const PAGE_COMMAND: readonly SectionId[] = ["assistant", "search"]
+const PAGE_COMMAND: readonly SectionId[] = ["assistant", "search", "generate"]
 
 /**
  * The frame around every page of one database.

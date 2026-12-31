@@ -336,7 +336,7 @@ function Verdict({
       className="min-w-0 scroll-mt-4 space-y-3 rounded-sm wrap-anywhere focus-ring"
     >
       <div role="status" aria-atomic="true" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 className="flex items-center gap-2 text-title font-semibold tracking-tight">
+        <h2 className="flex items-center gap-2 text-title font-semibold">
           <StatusDot tone={tone} />
           {checking ? <TextShimmer>Checking the plan…</TextShimmer> : headline}
         </h2>

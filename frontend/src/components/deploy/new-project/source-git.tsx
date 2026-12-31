@@ -498,7 +498,7 @@ export function SourceGit({
               ))}
           </div>
           {/* Keep the first Import target clear before any scroll on short phones. */}
-          <StickyFlowFooter className="border-t border-hairline px-4 py-2 [@media(height<40rem)]:static!">
+          <StickyFlowFooter className="px-4 py-2 [@media(height<40rem)]:static!">
             <Disclosure
               quiet
               className="pointer-coarse:[&>summary]:min-h-11"

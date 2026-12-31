@@ -217,7 +217,7 @@ export function ObjectView({
           )}
         </HeadVerbs>
       )}
-      <div className="flex min-h-10 shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-header pr-1.5 pl-3">
+      <div className="flex min-h-10 shrink-0 items-center gap-1.5 border-b border-hairline pr-1.5 pl-3">
         <GroupGlyph group={group} />
         <h2
           aria-label={routine ? `${full}(${selected.signature})` : full}
@@ -240,7 +240,6 @@ export function ObjectView({
       {missing ? (
         <div className="flex min-h-0 flex-1 items-center justify-center p-6">
           <EmptyState
-            className="border-0"
             title={`No ${kindWord(selected.kind)} called ${selected.name}`}
             description={`${selected.schema || `This ${engine.nouns.container}`} has nothing of that name and kind. It may have been dropped or replaced since the link was made.`}
             action={
@@ -334,7 +333,7 @@ export function ObjectView({
               filename={`${selected.name}.sql`}
               label={
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-mono">{selected.name}.sql</span>
+                  <span className="truncate font-id">{selected.name}.sql</span>
                   {data.source === "generated" && (
                     <Tag title="Assembled by the dashboard from the catalogue: the engine keeps no CREATE text">
                       generated
@@ -342,7 +341,7 @@ export function ObjectView({
                   )}
                 </span>
               }
-              className="h-auto min-h-0 flex-1 rounded-none border-0"
+              className="h-auto min-h-0 flex-1 rounded-none"
             />
           ) : (
             <div className="flex min-h-0 flex-1 items-center justify-center p-6">

@@ -231,7 +231,7 @@ export function DeployVersionDialog({
                 <ChoiceRow
                   verb={trimmed === branch ? `Use ${branch}, selected` : `Use ${branch}`}
                   onSelect={() => pick(branch)}
-                  className={cn(trimmed === branch && "bg-accent")}
+                  chosen={trimmed === branch}
                   leading={<ProductLogo size="sm" fallback={SourceBranch} />}
                   title={<span className="font-id">{branch}</span>}
                   description="The branch it follows · builds its newest commit"
@@ -253,7 +253,7 @@ export function DeployVersionDialog({
                     key={commit.sha}
                     verb={trimmed === commit.sha ? `${verb}, selected` : verb}
                     onSelect={() => pick(commit.sha)}
-                    className={cn(trimmed === commit.sha && "bg-accent")}
+                    chosen={trimmed === commit.sha}
                     leading={
                       commit.author ? (
                         <InitialsMark name={commit.author} size="sm" className="size-8" />

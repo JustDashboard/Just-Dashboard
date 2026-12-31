@@ -135,9 +135,9 @@ export function BlamePreview({
                 title={`${line.subject} · ${timestamp(line.at)}`}
                 onClick={() => ctx.onSelect({ kind: "commit", sha: line.sha, file })}
               >
-                {line.sha.slice(0, 7)} · {line.author}
+                <span className="font-mono">{line.sha.slice(0, 7)}</span> · {line.author}
               </button>
-              <span className="whitespace-pre">{line.content || " "}</span>
+              <span className="font-mono whitespace-pre">{line.content || " "}</span>
             </li>
           ))}
         </ol>
@@ -173,7 +173,7 @@ export function HistoryPaging({
   onNext: () => void
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-3 py-2">
+    <div className="flex shrink-0 items-center gap-2 px-3 py-2">
       <span className="numeric min-w-0 flex-1 text-hint text-muted-foreground">
         {count ? `${start + 1}–${start + count}` : "0"} {unit}
       </span>

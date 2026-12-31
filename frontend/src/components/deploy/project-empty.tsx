@@ -46,7 +46,7 @@ export function ProjectEmpty({
           <div className="flex flex-wrap items-center justify-center gap-2">{children}</div>
         )
       }
-      className={cn("border-0 py-10", className)}
+      className={cn("py-10", className)}
     />
   )
 }

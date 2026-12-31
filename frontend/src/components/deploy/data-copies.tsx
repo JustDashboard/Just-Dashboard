@@ -543,7 +543,7 @@ function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
         {copy.name}: copy and live
       </p>
       {result.error ? (
-        <ErrorState error={result.error} />
+        <ErrorState what="the comparison" error={result.error} onRetry={result.refresh} />
       ) : !comparison ? (
         <LoadingRows />
       ) : (

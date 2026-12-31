@@ -17,6 +17,7 @@ import type {
   DeploymentTrigger,
 } from "@/lib/types"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { Modal } from "@/components/modal"
@@ -34,7 +35,14 @@ import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { VariablesPanel } from "@/components/deploy/settings/variables"
 import { DeploymentRuns } from "@/components/deploy/run-marks"
-import { RunStatus, hostOf, humanize, isActiveRun } from "@/components/deploy/vocabulary"
+import {
+  RunStatus,
+  hostOf,
+  humanize,
+  isActiveRun,
+  MENU_ROW,
+  rowVerbs,
+} from "@/components/deploy/vocabulary"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import type { SourceHint } from "@/components/deploy/settings/automation/webhooks"
 import { PROVIDERS } from "@/components/deploy/settings/automation/marks"
@@ -299,7 +307,11 @@ export function Previews({
     >
       <div ref={column} className="min-w-0 space-y-5">
         {approvals.error && !approvals.data && (
-          <ErrorState error={approvals.error} onRetry={approvals.refresh} />
+          <ErrorState
+            what="the pull requests waiting for review"
+            error={approvals.error}
+            onRetry={approvals.refresh}
+          />
         )}
         {pending.length > 0 && (
           <section className="space-y-2">
@@ -327,7 +339,11 @@ export function Previews({
         {previews.loading && !previews.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : previews.error && !previews.data ? (
-          <ErrorState error={previews.error} onRetry={previews.refresh} />
+          <ErrorState
+            what="the preview environments"
+            error={previews.error}
+            onRetry={previews.refresh}
+          />
         ) : list.length === 0 ? (
           // The head says whether a webhook creates them; this says when one
           // appears, which is the question an empty list leaves.
@@ -448,19 +464,20 @@ function ApprovalCard({
         <span className={cn(rejected && "text-muted-foreground")}>PR {approval.providerRef}</span>
       }
       description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          {approval.author || "unknown author"} ·{" "}
-          <span className="font-id">{approval.headRepository || approval.repository}</span>
+        <FactLine nowrap={wide}>
+          <Fact>{approval.author || "unknown author"}</Fact>
+          <Fact mono>{approval.headRepository || approval.repository}</Fact>
           {approval.headRef && (
-            <>
-              <SourceBranch aria-hidden className="mx-1 glyph-inline size-3" />
-              <span className="font-id">{approval.headRef}</span>
-            </>
+            <Fact mono>
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                <SourceBranch aria-hidden className="size-3 shrink-0" />
+                <span className="truncate">{approval.headRef}</span>
+              </span>
+            </Fact>
           )}
-          {" · "}
-          <span className="font-mono">{approval.revision.slice(0, 7)}</span>
-          {` · ${relativeTime(approval.updatedAt)}`}
-        </span>
+          <Fact code>{approval.revision.slice(0, 7)}</Fact>
+          <Fact>{relativeTime(approval.updatedAt)}</Fact>
+        </FactLine>
       }
       trailing={
         wide && (
@@ -712,6 +729,7 @@ function PreviewCard({
   return (
     <ChoiceRow
       verb={`Open ${preview.environmentSlug}`}
+      className={MENU_ROW}
       index={index}
       href={previewHref(projectId, preview.id)}
       busy={deploying || Boolean(active)}
@@ -723,23 +741,19 @@ function PreviewCard({
         </span>
       }
       description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          PR #{preview.providerRef}
+        <FactLine>
+          <Fact>PR #{preview.providerRef}</Fact>
           {address && (
-            <>
-              {" · "}
+            <Fact>
               <AddressLine url={address} published={preview.address?.published ?? true} />
-            </>
+            </Fact>
           )}
-          {preview.title && ` · ${preview.title}`}
-          {author && ` · ${author}`}
-          {revision && (
-            <>
-              {" · "}
-              <span className="font-mono">{revision.slice(0, 7)}</span>
-            </>
+          {preview.title && (
+            <Fact className="wrap-anywhere whitespace-normal">{preview.title}</Fact>
           )}
-        </span>
+          {author && <Fact>{author}</Fact>}
+          {revision && <Fact code>{revision.slice(0, 7)}</Fact>}
+        </FactLine>
       }
       trailing={
         wide && (
@@ -751,7 +765,11 @@ function PreviewCard({
       }
       actions={
         verbs.length > 0 && (
-          <VerbActions dim verbs={verbs} menuLabel={`Actions for ${preview.environmentSlug}`} />
+          <VerbActions
+            dim
+            verbs={rowVerbs(verbs, wide)}
+            menuLabel={`Actions for ${preview.environmentSlug}`}
+          />
         )
       }
     >

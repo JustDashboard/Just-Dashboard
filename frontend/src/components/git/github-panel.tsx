@@ -52,6 +52,7 @@ import type { GitRun } from "@/components/git/run"
 import { TestCheckoutPull } from "@/components/git/test-pull-dialog"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { CreatePullDialog } from "@/components/git/request-dialog"
@@ -85,7 +86,7 @@ function PullControls({
   onCreate: () => void
 }) {
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
+    <div className="flex shrink-0 flex-wrap items-center gap-1 px-2 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
       {(["open", "merged", "closed"] as const).map((key) => (
         <FilterChip key={key} selected={state === key} onClick={() => setState(key)}>
           {key === "open" ? "Open" : key === "merged" ? "Merged" : "Closed"}
@@ -125,6 +126,11 @@ function PullControls({
     </div>
   )
 }
+
+// One pull request or issue. The rule between two rows is the list item's, so the
+// wash and the chosen fill can round their corners inside it.
+const ROW =
+  "group flex min-w-0 items-start gap-2.5 rounded-lg py-2.5 pl-1.5 transition-colors hover:bg-row-hover"
 
 /**
  * What GitHub knows about this repository: its pull requests, with their
@@ -472,12 +478,12 @@ export function GitHubPanel({
       {/* The projects built from this repository, as the way across to them:
           the Overview links back here the same way. */}
       {section === "pulls" && deployments.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-hairline px-3 py-1.5 pointer-coarse:py-0">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-1.5 pointer-coarse:gap-y-7 pointer-coarse:py-3.5">
           {deployments.map((d) => (
             <Tag key={d.projectId} asChild>
               <Link
                 href={`/deploy/${d.projectId}`}
-                className="hit-area inline-flex min-w-0 items-center wrap-anywhere whitespace-normal hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                className="hit-area inline-flex min-w-0 items-center wrap-anywhere whitespace-normal hover:text-foreground"
               >
                 deployed as {d.name}
               </Link>
@@ -507,70 +513,67 @@ export function GitHubPanel({
               />
             )}
             {list.length > 0 && (
-              <ul ref={listRef} className="animate-rise divide-y divide-hairline">
+              <ul ref={listRef} className="animate-rise divide-y divide-hairline px-1.5">
                 {list.map((p) => {
                   const reading = previewStatus(previewOf(p.number))
                   const selected = active === `pull:${p.number}`
                   const when = p.updatedAt ?? p.createdAt
                   return (
-                    <li
-                      key={p.number}
-                      data-pull={p.number}
-                      className={cn(
-                        "group flex min-w-0 items-start gap-2.5 py-2.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover",
-                        selected && "bg-accent",
-                      )}
-                    >
-                      <PullStateMark pull={p} className="mt-px" />
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => onSelect({ kind: "pull", number: p.number, title: p.title })}
-                        className="min-w-0 flex-1 text-left focus-ring-inset pointer-coarse:min-h-11"
-                      >
-                        <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">
-                          {p.title}
+                    <li key={p.number} data-pull={p.number} className="min-w-0">
+                      <div className={cn(ROW, selected && rowChosen)}>
+                        <PullStateMark pull={p} className="mt-px" />
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() =>
+                            onSelect({ kind: "pull", number: p.number, title: p.title })
+                          }
+                          className="min-w-0 flex-1 text-left focus-ring-inset pointer-coarse:min-h-11"
+                        >
+                          <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">
+                            {p.title}
+                          </span>
+                          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
+                            <ForgeFace login={p.author} provider="github" size="xs" />
+                            <span className="min-w-0 truncate">{p.author}</span>
+                            {when && (
+                              <>
+                                <span aria-hidden>·</span>
+                                <span className="shrink-0">{relativeTime(when)}</span>
+                              </>
+                            )}
+                            <span aria-hidden>·</span>
+                            <span className="numeric shrink-0">#{p.number}</span>
+                            {fromCheckout(p) && <Tag>this branch</Tag>}
+                            {defaultBranch && p.base !== defaultBranch && (
+                              <span
+                                className="min-w-0 truncate font-id text-micro"
+                                title={`Merges into ${p.base}`}
+                              >
+                                → {p.base}
+                              </span>
+                            )}
+                            {p.review === "approved" && (
+                              <span className="text-success">approved</span>
+                            )}
+                            {p.review === "changes_requested" && (
+                              <span className="text-destructive">changes requested</span>
+                            )}
+                            {reading && (
+                              <Status
+                                className="text-hint"
+                                tone={reading.tone}
+                                label={`preview ${reading.label.toLowerCase()}`}
+                              />
+                            )}
+                          </span>
+                        </button>
+                        <span className="mt-px flex shrink-0 items-center gap-2 pl-1">
+                          <CommentCount count={p.comments} />
+                          <ChecksMark checks={p.checks} />
                         </span>
-                        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
-                          <ForgeFace login={p.author} provider="github" size="xs" />
-                          <span className="min-w-0 truncate">{p.author}</span>
-                          {when && (
-                            <>
-                              <span aria-hidden>·</span>
-                              <span className="shrink-0">{relativeTime(when)}</span>
-                            </>
-                          )}
-                          <span aria-hidden>·</span>
-                          <span className="numeric shrink-0">#{p.number}</span>
-                          {fromCheckout(p) && <Tag>this branch</Tag>}
-                          {defaultBranch && p.base !== defaultBranch && (
-                            <span
-                              className="min-w-0 truncate font-id text-micro"
-                              title={`Merges into ${p.base}`}
-                            >
-                              → {p.base}
-                            </span>
-                          )}
-                          {p.review === "approved" && (
-                            <span className="text-success">approved</span>
-                          )}
-                          {p.review === "changes_requested" && (
-                            <span className="text-destructive">changes requested</span>
-                          )}
-                          {reading && (
-                            <Status
-                              className="text-hint"
-                              tone={reading.tone}
-                              label={`preview ${reading.label.toLowerCase()}`}
-                            />
-                          )}
-                        </span>
-                      </button>
-                      <span className="mt-px flex shrink-0 items-center gap-2 pl-1">
-                        <CommentCount count={p.comments} />
-                        <ChecksMark checks={p.checks} />
-                      </span>
-                      <VerbActions verbs={verbsFor(p)} reveal />
+                        <VerbActions verbs={verbsFor(p)} reveal />
+                      </div>
                     </li>
                   )
                 })}
@@ -591,57 +594,56 @@ export function GitHubPanel({
               <EmptyState className="m-3" icon={IssueMark} title="No open issues" />
             )}
             {issues.data && issues.data.length > 0 && (
-              <ul className="animate-rise divide-y divide-hairline">
+              <ul className="animate-rise divide-y divide-hairline px-1.5">
                 {issues.data.map((issue) => (
-                  <li
-                    key={issue.number}
-                    className="group flex min-w-0 items-start gap-2.5 py-2.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover"
-                  >
-                    <IssueMark aria-hidden className="mt-px size-4 shrink-0 text-pull-open" />
-                    <div className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">
-                        {issue.title}
+                  <li key={issue.number} className="min-w-0">
+                    <div className={ROW}>
+                      <IssueMark aria-hidden className="mt-px size-4 shrink-0 text-pull-open" />
+                      <div className="min-w-0 flex-1">
+                        <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">
+                          {issue.title}
+                        </span>
+                        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
+                          <ForgeFace login={issue.author} provider="github" size="xs" />
+                          <span className="min-w-0 truncate">{issue.author}</span>
+                          {issue.updatedAt && (
+                            <>
+                              <span aria-hidden>·</span>
+                              <span>{relativeTime(issue.updatedAt)}</span>
+                            </>
+                          )}
+                          <span aria-hidden>·</span>
+                          <span className="numeric">#{issue.number}</span>
+                        </span>
+                      </div>
+                      <span className="mt-px shrink-0">
+                        <CommentCount count={issue.comments} />
                       </span>
-                      <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
-                        <ForgeFace login={issue.author} provider="github" size="xs" />
-                        <span className="min-w-0 truncate">{issue.author}</span>
-                        {issue.updatedAt && (
-                          <>
-                            <span aria-hidden>·</span>
-                            <span>{relativeTime(issue.updatedAt)}</span>
-                          </>
-                        )}
-                        <span aria-hidden>·</span>
-                        <span className="numeric">#{issue.number}</span>
-                      </span>
+                      <VerbActions
+                        verbs={[
+                          ...(canControl
+                            ? [
+                                {
+                                  key: "comment",
+                                  label: "Comment",
+                                  icon: PaperAirplane,
+                                  inline: true,
+                                  run: () =>
+                                    setCommenting({ number: issue.number, title: issue.title }),
+                                } satisfies Verb,
+                              ]
+                            : []),
+                          {
+                            key: "open",
+                            label: "Open on GitHub",
+                            icon: External,
+                            inline: true,
+                            run: () => window.open(issue.url, "_blank", "noopener"),
+                          },
+                        ]}
+                        reveal
+                      />
                     </div>
-                    <span className="mt-px shrink-0">
-                      <CommentCount count={issue.comments} />
-                    </span>
-                    <VerbActions
-                      verbs={[
-                        ...(canControl
-                          ? [
-                              {
-                                key: "comment",
-                                label: "Comment",
-                                icon: PaperAirplane,
-                                inline: true,
-                                run: () =>
-                                  setCommenting({ number: issue.number, title: issue.title }),
-                              } satisfies Verb,
-                            ]
-                          : []),
-                        {
-                          key: "open",
-                          label: "Open on GitHub",
-                          icon: External,
-                          inline: true,
-                          run: () => window.open(issue.url, "_blank", "noopener"),
-                        },
-                      ]}
-                      reveal
-                    />
                   </li>
                 ))}
               </ul>
@@ -661,7 +663,7 @@ export function GitHubPanel({
               <EmptyState className="m-3" icon={Play} title={`No Actions runs on ${branch}`} />
             )}
             {runs.data && runs.data.length > 0 && (
-              <ul className="animate-rise divide-y divide-hairline">
+              <ul className="animate-rise divide-y divide-hairline px-1.5">
                 {runs.data.map((r) => (
                   <li key={r.id} className="min-w-0">
                     <button
@@ -669,8 +671,8 @@ export function GitHubPanel({
                       onClick={() => onSelect({ kind: "workflow", id: r.id })}
                       aria-pressed={active === `workflow:${r.id}`}
                       className={cn(
-                        "flex w-full min-w-0 items-start gap-2.5 px-3 py-2.5 text-left focus-ring-inset transition-colors hover:bg-row-hover",
-                        active === `workflow:${r.id}` && "bg-accent",
+                        "flex w-full min-w-0 items-start gap-2.5 rounded-lg px-1.5 py-2.5 text-left focus-ring-inset transition-colors hover:bg-row-hover",
+                        active === `workflow:${r.id}` && rowChosen,
                       )}
                     >
                       <RunMark run={r} />

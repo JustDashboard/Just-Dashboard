@@ -124,7 +124,7 @@ export function PullPreview({
         {pull.error && <ErrorState error={pull.error} className="m-3" />}
         {pull.loading && !p && <LoadingRows className="p-3" rows={5} />}
         {p && (
-          <div className="animate-rise space-y-3 px-4 py-3">
+          <div className="animate-rise space-y-3 p-3">
             {/* Who wants what. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-hint text-muted-foreground">
               <PullStateWord pull={p} />
@@ -210,7 +210,7 @@ export function PullPreview({
               </Button>
             </div>
 
-            <div className="border-t border-hairline pt-3">
+            <div className="pt-1">
               {p.body?.trim() ? (
                 <Markdown source={p.body} repoUrl={repoUrl} />
               ) : (
@@ -350,13 +350,13 @@ function ChecksSection({
   const [pressed, setPressed] = useState<boolean>()
   const open = pressed ?? needsReading
   return (
-    <section className="border-t border-hairline">
+    <section>
       <button
         type="button"
         aria-expanded={open}
         disabled={rows.length === 0}
         onClick={() => setPressed(!open)}
-        className="flex min-h-9 w-full items-center gap-2 px-4 text-left focus-ring-inset enabled:hover:bg-row-hover pointer-coarse:min-h-11"
+        className="mx-1.5 flex min-h-9 w-[calc(100%-0.75rem)] items-center gap-2 rounded-lg px-1.5 text-left focus-ring-inset enabled:hover:bg-row-hover pointer-coarse:min-h-11"
       >
         {rows.length > 0 && (
           <ChevronRight
@@ -390,13 +390,13 @@ function ChecksSection({
         <EmptyNote dense>No checks on this commit.</EmptyNote>
       )}
       {open && rows.length > 0 && (
-        <ul className="divide-y divide-hairline border-t border-hairline">
+        <ul className="divide-y divide-hairline px-3">
           {rows.map((check, i) => {
             const mark = checkMark(check)
             return (
               <li
                 key={`${check.app ?? ""}:${check.name}:${i}`}
-                className="group flex min-w-0 items-center gap-2 px-4 py-1.5"
+                className="group flex min-w-0 items-center gap-2 py-1.5"
               >
                 <mark.Glyph aria-hidden className={cn("size-4 shrink-0", mark.tone)} />
                 <span className="min-w-0 flex-1 truncate text-xs">{check.name}</span>

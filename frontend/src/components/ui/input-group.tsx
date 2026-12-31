@@ -78,8 +78,10 @@ const addonVariants = cva(
     variants: {
       align: {
         // A hairline, not a gap: the addon is inside the field's edge, and
-        // what separates two things inside one surface is a rule (§2).
-        "inline-start": "order-first border-r border-hairline",
+        // what separates two things inside one surface is a rule (§2). A
+        // glyph alone is the field's own mark and stands without one.
+        "inline-start":
+          "order-first border-r border-hairline has-[>svg:only-child]:border-r-0 has-[>svg:only-child]:pr-0",
         "inline-end": [
           "order-last border-l border-hairline",
           "@max-3xs/input-actions:border-t @max-3xs/input-actions:border-l-0 @max-3xs/input-actions:*:min-w-0 @max-3xs/input-actions:*:flex-1 @max-3xs/input-actions:*:px-0!",

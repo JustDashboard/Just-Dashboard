@@ -1,6 +1,7 @@
 "use client"
 
 import { bytes, duration, relativeTime } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Meter } from "@/components/meter"
@@ -21,6 +22,7 @@ import { mongoReplication } from "@/components/database/mongo/api"
 import { uptimeWords } from "@/components/database/mongo/performance/samples"
 import type { MongoMember } from "@/components/database/mongo/types"
 import type { Mongo } from "@/components/database/mongo/use-mongo"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Fig, FigureLine } from "@/components/database/ops/performance-words"
 
 /** How far behind the primary a member is before the figure is a reading worth a hue. */
@@ -109,11 +111,15 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
             )
           }
         />
-        <PanelBody flush className="group-data-[plain]/panel:-mx-4">
+        <PanelBody flush className={cn(wide && "group-data-[plain]/panel:-mx-4")}>
           {!wide ? (
-            <ul className="divide-y divide-hairline">
+            <CompactList>
               {data.members.map((member) => (
-                <li key={member.id} data-slot="mongo-member" className="space-y-1 px-4 py-2.5">
+                <li
+                  key={member.id}
+                  data-slot="mongo-member"
+                  className={cn(COMPACT_ROW, "space-y-1 py-2.5")}
+                >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="min-w-0 truncate font-id text-xs font-medium">
                       {member.name}
@@ -142,7 +148,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
                   </p>
                 </li>
               ))}
-            </ul>
+            </CompactList>
           ) : (
             <Table>
               <TableHeader>

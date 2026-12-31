@@ -18,7 +18,7 @@
       "ImportDialog": 706
     },
     "src/components/database/data/workbench.tsx": {
-      "TableWorkbench": 884
+      "TableWorkbench": 878
     },
     "src/components/database/diagram/er-diagram.tsx": {
       "Canvas": 987
@@ -27,13 +27,13 @@
       "DataGrid": 1512
     },
     "src/components/database/mongo/documents/index.tsx": {
-      "Documents": 710
+      "Documents": 709
     },
     "src/components/database/query/index.tsx": {
       "SqlQuery": 858
     },
     "src/components/database/schema/table-view.tsx": {
-      "TableView": 625
+      "TableView": 611
     },
     "src/components/deploy/new-project/configure.tsx": {
       "Configure": 883
@@ -42,19 +42,19 @@
       "StepProject": 987
     },
     "src/components/deploy/run-page.tsx": {
-      "RunPage": 738
+      "RunPage": 717
     },
     "src/components/deploy/settings/build.tsx": {
-      "BuildForm": 1045
+      "BuildForm": 1043
     },
     "src/components/deploy/settings/databases.tsx": {
-      "DatabasesBody": 928
+      "DatabasesBody": 926
     },
     "src/components/deploy/settings/runtime.tsx": {
       "RuntimeForm": 1137
     },
     "src/components/deploy/settings/variables.tsx": {
-      "VariablesBody": 811
+      "VariablesBody": 808
     },
     "src/components/files/file-manager.tsx": {
       "ManagerBody": 869

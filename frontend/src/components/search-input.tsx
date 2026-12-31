@@ -22,7 +22,7 @@ import { useDeferredSearch } from "@/hooks/use-deferred-search"
 const BOX = "w-full min-w-0 sm:w-72"
 const BOX_PAGE = "max-sm:basis-full"
 const FIELD_PAGE = "h-11 sm:h-8 pointer-coarse:h-11"
-const FIELD_DENSE = "h-7 pointer-coarse:h-11"
+const FIELD_DENSE = "h-7 sm:h-7 pointer-coarse:h-11"
 
 /**
  * The filter box, which appeared in six pages as the same three elements

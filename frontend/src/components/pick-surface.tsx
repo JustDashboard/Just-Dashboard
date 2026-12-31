@@ -1,5 +1,6 @@
 "use client"
 
+import { Check } from "@/components/icons"
 import { useGrouped } from "@/components/panel"
 import { cn } from "@/lib/utils"
 
@@ -37,6 +38,17 @@ export function PickSurface({
         className,
       )}
       {...props}
+    />
+  )
+}
+
+/** The tick of a chosen card or row: what says it is chosen where the blue edge is not seen. */
+export function ChoiceMark({ className }: { className?: string }) {
+  return (
+    <Check
+      aria-hidden
+      data-slot="choice-mark"
+      className={cn("size-4 shrink-0 text-brand forced-colors:text-[Highlight]", className)}
     />
   )
 }

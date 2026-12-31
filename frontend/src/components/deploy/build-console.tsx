@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils"
 import { useNow } from "@/hooks/use-now"
 import type { DeploymentRunState, DeploymentStep, DeploymentSummary } from "@/lib/types"
 import { StepTile } from "@/components/deploy/run-evidence"
-import { WireMark } from "@/components/wire/wire"
+import { Tile } from "@/components/tile"
 import { saveText } from "@/lib/download"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { elapsed, stampColumnCh } from "./build-stamp"
@@ -419,7 +419,8 @@ export const BuildConsole = memo(function BuildConsole({
       {waiting && (
         // Working, and it cannot say how far along (§11 *sweep*): the build
         // has a slot and has not written its first line.
-        <Sweep track={false} className="h-0.5 shrink-0 bg-plot-brand" />
+        // Held still it would read as a rule under the toolbar.
+        <Sweep track={false} className="h-0.5 shrink-0 bg-plot-brand motion-reduce:hidden" />
       )}
 
       <div className="flex min-h-0 flex-1 @max-2xs/build:min-h-[min(28svh,8rem)]">
@@ -450,7 +451,7 @@ export const BuildConsole = memo(function BuildConsole({
               ref={content}
               role="group"
               aria-label="Deployment transcript"
-              className={cn("pb-3 font-id text-xs leading-6", !wrap && "min-w-max")}
+              className={cn("pb-3 font-mono text-xs leading-6", !wrap && "min-w-max")}
             >
               {groups.map((group) => (
                 // One step's lines, in a box of their own so its rule stays
@@ -740,9 +741,9 @@ function Waiting({
         {working ? (
           <StepTile step={working} state="running" deployment={deployment} size="md" />
         ) : (
-          <WireMark size="md">
-            <Logs aria-hidden className="text-muted-foreground" />
-          </WireMark>
+          <Tile>
+            <Logs aria-hidden />
+          </Tile>
         )}
       </span>
       <div className="space-y-1">
@@ -777,7 +778,7 @@ function StepRule({
   return (
     <div
       aria-hidden
-      className="sticky top-0 z-raised mb-1 flex min-w-0 items-center gap-2 border-b border-hairline bg-surface-sunken px-3 py-1 font-sans text-hint sm:px-4 sm:text-xs"
+      className="sticky top-0 z-raised mb-1 flex min-w-0 items-center gap-2 bg-surface-sunken px-3 py-1 font-sans text-hint sm:px-4 sm:text-xs"
     >
       <StepMark state={step.state} />
       <span

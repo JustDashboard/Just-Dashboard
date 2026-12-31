@@ -188,7 +188,6 @@ function Explain({
             mode="buttons"
             size="sm"
             label="Explain views"
-            className="flex gap-1 border-b border-hairline"
             value={view}
             onValueChange={setView}
             views={(["tree", "raw"] as const).map((entry) => ({

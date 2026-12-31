@@ -6,7 +6,7 @@ export function Instructions({ steps }: { steps: Instruction[] }) {
     <ol className="flex min-w-0 flex-col gap-4 text-body">
       {steps.map((item, index) => (
         <li key={index} className="flex min-w-0 gap-3">
-          <span className="numeric flex size-6 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface-sunken text-hint font-medium">
+          <span className="numeric flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-hint font-medium">
             {index + 1}
           </span>
           <div className="min-w-0 space-y-1 pt-0.5">

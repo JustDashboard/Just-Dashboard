@@ -123,9 +123,10 @@ for (const [path, query, id, name, mock] of [
     await page.locator(`.react-flow__node[data-id="${id}"]`).tap()
     const open = page.getByRole("link", { name: `Open ${name}`, exact: true })
     await expect(open).toBeInViewport({ ratio: 1 })
-    const action = (await open.boundingBox())!
+    const actions = page.locator(".glass-bar").filter({ has: open })
+    const action = (await actions.boundingBox())!
     expect(action.y + action.height).toBeLessThan(tabs.y)
-    // Toasts and docks must clear the action, then reclaim its space on the other panes.
+    // Toasts and docks must clear the actions, then reclaim their space on the other panes.
     const occupied = () =>
       page.evaluate(() =>
         parseFloat(

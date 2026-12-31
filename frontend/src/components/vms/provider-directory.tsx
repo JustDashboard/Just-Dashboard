@@ -1,7 +1,8 @@
 "use client"
 
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChipStrip } from "@/components/chips"
 import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { FilterChoices } from "@/components/filter-choices"
 import { Layers, MagnifyingGlass } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
 import { SearchInput } from "@/components/search-input"
@@ -13,7 +14,7 @@ import type { VMInventory } from "@/lib/types"
 import { filterProviders, PROVIDER_FILTERS, providerHref } from "@/lib/vms"
 import { providerLogo, ProviderState } from "./shared"
 
-const GROUPS = { all: "All", ready: "Ready", setup: "Set up", unavailable: "Unavailable" }
+const GROUPS = { ready: "Ready", setup: "Set up", unavailable: "Unavailable" }
 
 export function ProviderDirectory({
   inventory,
@@ -47,25 +48,24 @@ export function ProviderDirectory({
           />
         }
         chips={
-          <ChipStrip oneLine role="group" aria-label="Filter providers by availability">
-            {Object.entries(GROUPS).map(([key, label]) => (
-              <FilterChip
-                key={key}
-                selected={key === status}
-                onClick={() =>
-                  change({ ...filters, availability: key === status ? "all" : key }, true)
-                }
-              >
-                {label}
-                <ChipCount>{counts[key as keyof typeof counts]}</ChipCount>
-              </FilterChip>
-            ))}
+          <ChipStrip role="group" aria-label="Filter providers by availability">
+            <FilterChoices<string>
+              all={{ value: "all", label: "All", count: counts.all }}
+              showAll
+              options={Object.entries(GROUPS).map(([value, label]) => ({
+                value,
+                label,
+                count: counts[value as keyof typeof GROUPS],
+              }))}
+              value={status}
+              onChange={(availability) => change({ ...filters, availability }, true)}
+            />
           </ChipStrip>
         }
       />
       {!shown.length && (
         <EmptyState
-          className="border-0 py-6"
+          className="py-6"
           icon={MagnifyingGlass}
           title="No providers match"
           action={

@@ -2,6 +2,7 @@
 
 import { memo } from "react"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import type { FileEntry } from "@/lib/types"
 import { FileSelection } from "@/components/files/file-selection"
 import { useNearViewport } from "@/hooks/use-near-viewport"
@@ -125,10 +126,9 @@ const Tile = memo(function Tile({
         }
       }}
       className={cn(
-        "group relative flex cursor-pointer flex-col items-center gap-1 rounded-md border border-transparent px-1.5 py-1.5 text-center transition-[background-color,border-color,opacity] duration-150 select-none",
+        "group relative flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-transparent px-1.5 py-1.5 text-center transition-[background-color,border-color,opacity] duration-150 select-none",
         "focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-24",
-        (active || selected) && "bg-accent",
-        active && "border-rule-brand",
+        (active || selected) && rowChosen,
         dimmed && "opacity-50",
         dragging && "opacity-40",
         drop.over && "border-rule-brand bg-wash-brand",
@@ -148,7 +148,7 @@ const Tile = memo(function Tile({
           checked={selected}
           onCheckedChange={(v) => handlers.onToggle(entry, v === true)}
           aria-label={`Select ${entry.name}`}
-          className="bg-card"
+          className="bg-card data-[state=checked]:bg-command"
         />
       </span>
       <TileContextMark path={entry.path} />

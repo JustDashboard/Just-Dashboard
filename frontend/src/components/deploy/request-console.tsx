@@ -19,6 +19,7 @@ import {
 } from "@/lib/requests"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { PaneFooter } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
 import { ToolbarToggle } from "@/components/logs/toolbar-toggle"
 import { ClientCell, MethodWord, RequestPath, StatusCode } from "@/components/deploy/request-marks"
@@ -34,15 +35,14 @@ import { ClientCell, MethodWord, RequestPath, StatusCode } from "@/components/de
  * table also draw a filled colour chip per HTTP verb, which turns a column of
  * GETs into a column of rectangles competing with the status for attention.
  *
- * Each part of a row is coloured by the rules the host's log console colours
- * the same request by (`request-marks.tsx`): the code in its family's hue, so
- * a column of 200s scans as all green and the 500 and the 404 in it are found
- * by colour; a write in the method hue; the path in the path hue; the address
- * in the address hue, after the browser or program that sent it drawn as
- * itself. A failed request's row is washed the way the log console washes an
- * error line, and a response past a second takes amber on its figure. The
- * Colour switch beside Copy is the log console's own setting, so one switch
- * governs both consoles, and off shows every row as it was written.
+ * A row is ink, and its colour is its state (`request-marks.tsx`): the code
+ * in its family's hue, so a column of 200s scans as all green and the 500 and
+ * the 404 in it are found by colour; a write a step heavier than a read; the
+ * address muted, after the browser or program that sent it drawn as itself. A
+ * failed request's row is washed the way the log console washes an error line,
+ * and a response past a second takes amber on its figure. The Colour switch
+ * beside Copy is the log console's own setting, so one switch governs both
+ * consoles, and off shows every row as it was written.
  *
  * On a phone a row is two lines rather than eight squeezed columns: the code,
  * the path and the time it took, then when, how, how big and from whom under
@@ -161,13 +161,13 @@ export function RequestConsole({
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Two regions: the chips scroll sideways inside their own, and the
-          controls keep a column of their own past a rule, so on a phone the
-          last chip can run off the edge but Copy cannot. */}
-      <div className="flex min-h-9 min-w-0 shrink-0 items-stretch border-b border-hairline @max-3xs:compact-toolbar pointer-coarse:min-h-11">
+          controls keep a column of their own, so on a phone the last chip can
+          run off the edge but Copy cannot. */}
+      <div className="flex min-h-9 min-w-0 shrink-0 items-stretch @max-3xs:compact-toolbar pointer-coarse:min-h-11">
         <div className="scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto px-2 py-1 [&::-webkit-scrollbar]:hidden">
           {leading}
         </div>
-        <div className="scroll-affordance flex max-w-[62%] shrink-0 items-center gap-0.5 overflow-x-auto border-l border-hairline px-1">
+        <div className="scroll-affordance flex max-w-[62%] shrink-0 items-center gap-0.5 overflow-x-auto px-1">
           {away && (
             <ToolbarToggle
               icon={ChevronDoubleUp}
@@ -199,7 +199,7 @@ export function RequestConsole({
             onClick={() => setLogView({ highlight: !highlight })}
             icon={BlendMode}
             label="Colour"
-            hint="Colour each request by what is in it — the code by its family, the path, the method and the address as the log console does. Off shows every row as it was written."
+            hint="Colour each code by its family and tint the requests that failed. Off shows every row as it was written."
           />
           <ToolbarToggle
             onClick={copyAll}
@@ -252,7 +252,7 @@ export function RequestConsole({
               const key = keys[i]
               const klass = statusClass(entry.status)
               const face = cn(
-                "flex min-h-6 cursor-default transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
+                "mx-1 flex min-h-6 w-[calc(100%-0.5rem)] cursor-default rounded-sm transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
                 // In a short pane even a centred row can sit partly under
                 // the column labels. Protect the entire press before and
                 // after selection, including when walking with ↑ and ↓.
@@ -262,7 +262,7 @@ export function RequestConsole({
                 // caller's, and a scanner's forty refusals washed amber would
                 // bury the one 500 among them.
                 klass === "5xx" && !plain && "bg-wash-danger",
-                selected === i && "bg-accent hover:bg-accent",
+                selected === i && cn(rowChosen, "rounded-sm"),
                 rising && arrived.has(key) && "animate-rise",
               )
               const opener = {
@@ -285,7 +285,7 @@ export function RequestConsole({
                       {...opener}
                       className={cn(
                         face,
-                        "w-full items-center gap-3 py-px pr-4 pl-3 text-left focus-ring-inset",
+                        "items-center gap-3 py-px pr-3 pl-2 text-left focus-ring-inset",
                       )}
                     >
                       <span
@@ -331,7 +331,7 @@ export function RequestConsole({
                   ) : (
                     <button
                       {...opener}
-                      className={cn(face, "w-full gap-3 pr-3 pl-3 text-left focus-ring-inset")}
+                      className={cn(face, "gap-3 px-2 text-left focus-ring-inset")}
                     >
                       <span className="block min-w-0 flex-1 py-1">
                         <span className="flex min-w-0 items-center gap-3 @max-3xs:flex-wrap @max-3xs:gap-y-0">

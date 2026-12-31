@@ -202,7 +202,8 @@ for (const size of WIDTHS) {
       const catalogue = await box(page, grid)
       expect(details.y).toBeCloseTo(catalogue.y, 0)
       expect((await box(page, add)).x).toBeGreaterThan(catalogue.x + catalogue.width)
-      await expect(facts(page)).toHaveCSS("border-left-width", "1px")
+      // Space parts the two columns, not a rule.
+      await expect(facts(page)).toHaveCSS("border-left-width", "0px")
     }
     await expect(facts(page).getByText("user-shop-front · v1.0.0")).toBeVisible()
     await expect(facts(page).getByText("2 deployments use it")).toBeVisible()

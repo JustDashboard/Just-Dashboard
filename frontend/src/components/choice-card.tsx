@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Check, type Icon } from "@/components/icons"
 import { useChoicePress } from "@/components/choice-row"
 import { useGrouped } from "@/components/panel"
-import { PickSurface } from "@/components/pick-surface"
+import { ChoiceMark, PickSurface } from "@/components/pick-surface"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { ProductLogo } from "@/components/product-logo"
@@ -176,7 +176,9 @@ export function ChoiceCard({
                 // the card say no twice. The card stays drawn and keeps its
                 // sentence, because the reader needs to know it exists and why
                 // they cannot have it.
-                <span className="min-w-0 flex-1 truncate text-body font-medium">{title}</span>
+                <span className="line-clamp-2 min-w-0 flex-1 text-body font-medium wrap-break-word">
+                  {title}
+                </span>
               ) : href ? (
                 <Link
                   href={href}
@@ -184,7 +186,7 @@ export function ChoiceCard({
                   // The card around it already navigates on the pointer; the
                   // link is the keyboard's way in and must not go twice.
                   onClick={(event) => event.stopPropagation()}
-                  className="min-w-0 flex-1 truncate rounded-sm text-body font-medium focus-ring"
+                  className="line-clamp-2 min-w-0 flex-1 rounded-sm text-body font-medium wrap-break-word focus-ring"
                 >
                   {title}
                 </Link>
@@ -199,7 +201,7 @@ export function ChoiceCard({
                     event.stopPropagation()
                     press.go()
                   }}
-                  className="min-w-0 flex-1 truncate rounded-sm text-left text-body font-medium focus-ring"
+                  className="line-clamp-2 min-w-0 flex-1 rounded-sm text-left text-body font-medium wrap-break-word focus-ring"
                 >
                   {title}
                 </button>
@@ -221,16 +223,7 @@ export function ChoiceCard({
   )
 }
 
-/** The tick of a chosen card: what says it is chosen where the blue edge is not seen. */
-export function ChoiceMark({ className }: { className?: string }) {
-  return (
-    <Check
-      aria-hidden
-      data-slot="choice-mark"
-      className={cn("size-4 shrink-0 text-brand forced-colors:text-[Highlight]", className)}
-    />
-  )
-}
+export { ChoiceMark }
 
 /** Whether the cards inside are one choice out of the set, read by `ChoiceCard`. */
 type Join = "always" | "narrow"

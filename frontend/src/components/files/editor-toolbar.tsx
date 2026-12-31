@@ -20,7 +20,8 @@ import {
 import type { EditorCommands } from "@/components/code-editor"
 import { IconAction } from "@/components/icon-action"
 import { VerbMenu } from "@/components/verbs"
-import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
+import { StripGroup } from "@/components/files/strip"
+import { JOINED_PART } from "@/components/joined-bar"
 import { Button } from "@/components/ui/button"
 import { MenuItemText } from "@/components/ui/menu-item-text"
 import {
@@ -135,13 +136,14 @@ export function EditorToolbar({
         ))}
       </Select>
 
-      <StripGroup aria-label="Find in this file">
+      <StripGroup label="Find in this file">
         <Button
           size="sm"
           variant="ghost"
           aria-label="Find"
           disabled={!commands}
-          className="h-full rounded-none px-2.5 focus-ring-inset max-lg:w-(--control-compact) max-lg:has-[>svg]:px-0"
+          // Its word on a phone, and only its glyph where even that has no room.
+          className="h-full rounded-none px-2.5 focus-ring-inset @max-xs/editor:w-(--control-compact) @max-xs/editor:has-[>svg]:px-0 max-lg:@min-xs/editor:has-[>svg]:px-3"
           onClick={() => commands?.run("actions.find")}
         >
           <MagnifyingGlass className="size-3.5 max-lg:hidden @max-xs/editor:inline!" />
@@ -162,10 +164,10 @@ export function EditorToolbar({
 
       {/* A reader has nothing to take back, so is not shown two dead arrows. */}
       {canEdit && (
-        <StripGroup aria-label="History">
+        <StripGroup label="History">
           <IconAction
             label="Undo"
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             disabled={!commands}
             onClick={() => commands?.undo()}
           >
@@ -173,7 +175,7 @@ export function EditorToolbar({
           </IconAction>
           <IconAction
             label="Redo"
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             disabled={!commands}
             onClick={() => commands?.redo()}
           >
@@ -183,11 +185,11 @@ export function EditorToolbar({
       )}
 
       {!compact && (
-        <StripGroup aria-label="How the text is drawn">
+        <StripGroup label="How the text is drawn">
           <IconAction
             label="Wrap long lines"
             aria-pressed={wrap}
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             onClick={() => onWrap(!wrap)}
           >
             <CodeWrap />
@@ -195,7 +197,7 @@ export function EditorToolbar({
           <IconAction
             label="Minimap"
             aria-pressed={minimap}
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             onClick={() => onMinimap(!minimap)}
           >
             <Location />
@@ -204,10 +206,10 @@ export function EditorToolbar({
       )}
 
       {canEdit && !compact && (
-        <StripGroup aria-label="Your changes">
+        <StripGroup label="Your changes">
           <IconAction
             label="Format this document"
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             disabled={!commands}
             onClick={onFormat}
           >
@@ -216,7 +218,7 @@ export function EditorToolbar({
           <IconAction
             label={reviewing ? "Back to editing" : "Review the changes before saving"}
             aria-pressed={reviewing}
-            className={cn(STRIP_SEGMENT, reviewing && onOpenFull && "phone-screen:hidden")}
+            className={cn(JOINED_PART, reviewing && onOpenFull && "phone-screen:hidden")}
             disabled={!dirty}
             onClick={() => onReview(!reviewing)}
           >
@@ -224,7 +226,7 @@ export function EditorToolbar({
           </IconAction>
           <IconAction
             label="Discard changes and reload from disk"
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             disabled={!dirty}
             onClick={onRevert}
           >

@@ -171,7 +171,7 @@ export function LifecycleFeed({
   if (feed.error && !data) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-        <ErrorState error={feed.error} onRetry={feed.refresh} />
+        <ErrorState what="the container events" error={feed.error} onRetry={feed.refresh} />
       </div>
     )
   }
@@ -197,7 +197,7 @@ export function LifecycleFeed({
 
   return (
     <div className="@container/record flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-2 py-1.5 @max-2xs/record:compact-toolbar @max-2xs/record:gap-y-3 pointer-coarse:gap-y-3 pointer-coarse:pb-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @max-2xs/record:compact-toolbar @max-2xs/record:gap-y-3 pointer-coarse:gap-y-3 pointer-coarse:pb-2">
         <InputGroup className="h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0">
           <InputGroupAddon className="border-r-0 pr-0">
             <MagnifyingGlass />
@@ -250,10 +250,10 @@ export function LifecycleFeed({
 
         {/* The dot is a claim about the socket (§11), in the tones the
             footer's words take. On a phone the chips scroll beside it, so it
-            keeps a column of its own past a rule, as the request console's
-            controls do — the chip cut off at the edge is the affordance, and
+            keeps a column of its own, as the request console's controls
+            do — the chip cut off at the edge is the affordance, and
             it never runs under Live. */}
-        <div className="ml-auto flex shrink-0 items-center max-sm:border-l max-sm:border-hairline max-sm:pl-1.5">
+        <div className="ml-auto flex shrink-0 items-center max-sm:pl-1.5">
           <FilterChip
             selected={following}
             onClick={() => setFollowing(!following)}

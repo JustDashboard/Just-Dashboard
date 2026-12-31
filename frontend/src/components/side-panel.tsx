@@ -161,7 +161,7 @@ export function SidePanel({
               <SheetTitle
                 ref={heading}
                 tabIndex={initialFocus === "heading" ? -1 : undefined}
-                className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight"
+                className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight outline-none"
               >
                 {title}
               </SheetTitle>

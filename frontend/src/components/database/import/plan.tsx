@@ -101,7 +101,7 @@ export function PlanStep({
               {(sourceLine || holds) && (
                 <span
                   data-slot="import-source"
-                  className="text-hint font-normal tracking-normal text-pretty whitespace-normal text-muted-foreground"
+                  className="text-hint font-normal text-pretty whitespace-normal text-muted-foreground"
                 >
                   {[sourceLine, inspection.source.user && `as ${inspection.source.user}`, holds]
                     .filter(Boolean)

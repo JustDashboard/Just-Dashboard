@@ -239,6 +239,7 @@ export const ViewChart = memo(function ViewChart({
       className={cn("min-w-0", wide && "lg:col-span-2", className)}
     >
       <ChartPanel
+        level={3}
         title={view.label}
         lastLabel={lastLabel}
         actions={reading}

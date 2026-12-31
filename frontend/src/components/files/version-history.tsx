@@ -77,8 +77,8 @@ export function VersionHistory({
   hrefFor: (version: string) => string
   versionId: string | null
   against: HistoryAgainst
-  /** Which of the two panes a phone shows. */
-  pane: HistoryPane
+  /** Which of the two panes a phone shows: neither while it shows the tree. */
+  pane: HistoryPane | null
   onPick: (version: string) => void
   onAgainst: (against: HistoryAgainst) => void
   onPane: (pane: HistoryPane) => void

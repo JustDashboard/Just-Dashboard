@@ -207,7 +207,7 @@ export function OperationsView({
                         </span>
                       </span>
                     </TableCell>
-                    <TableCell className="max-w-48 truncate font-id text-muted-foreground max-lg:hidden">
+                    <TableCell className="max-w-48 truncate font-mono text-muted-foreground max-lg:hidden">
                       {operation.planSummary || "—"}
                     </TableCell>
                     <TableCell>

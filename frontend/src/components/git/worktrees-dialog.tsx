@@ -108,7 +108,7 @@ export function WorktreesDialog({
       title="Worktrees"
       size="lg"
       footer={
-        <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
+        <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
           Close
         </Button>
       }
@@ -191,7 +191,7 @@ export function WorktreesDialog({
         </ul>
         {canControl && (
           <form
-            className="space-y-3 border-t border-hairline pt-3"
+            className="space-y-3 pt-2"
             onSubmit={(e) => {
               e.preventDefault()
               void add()

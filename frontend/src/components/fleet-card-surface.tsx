@@ -25,7 +25,7 @@ export function FleetCardSurface({
   return (
     <PickSurface className="h-full rounded-group">
       {busy && (
-        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
+        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={80} duration={4} />
         </span>
       )}

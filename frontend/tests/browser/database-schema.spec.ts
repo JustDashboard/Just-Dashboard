@@ -2730,7 +2730,8 @@ test.describe("touch schema actions", () => {
 
     // The wrapped action used to reach into the bottom right of the last tab.
     const box = (await statistics.boundingBox())!
-    const x = Math.floor(box.x + box.width) - 10
+    // A tab is a capsule: twenty pixels in is where its bottom edge is still the tab.
+    const x = Math.floor(box.x + box.width) - 20
     await page.touchscreen.tap(x, Math.floor(box.y + box.height) - 1)
     await expect(statistics).toHaveAttribute("aria-selected", "true")
     await expect(page.getByRole("dialog", { name: "Add column" })).toHaveCount(0)

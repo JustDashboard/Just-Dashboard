@@ -8,6 +8,7 @@ import { Clock, Database, GridMasonry, Monorepo, Trash } from "@/components/icon
 import { ApiError, get } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { forgetSessionState, useMemoryState, useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentDraftSummary } from "@/lib/types"
@@ -421,12 +422,11 @@ export function NewProject({
                 )
               }
             />
-            <div className="flex min-w-0 shrink-0 flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:border-b xl:border-hairline">
+            <div className="flex min-w-0 shrink-0 flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-4">
               <ViewTabs
                 mode="buttons"
                 size="lg"
                 label="Project source"
-                className="gap-1 max-xl:border-b max-xl:border-hairline max-sm:-mx-(--page-inset) max-sm:px-(--page-inset)"
                 value={tab}
                 onValueChange={setTab}
                 views={TABS.map((option) => ({
@@ -435,11 +435,7 @@ export function NewProject({
                     <>
                       <option.icon
                         aria-hidden
-                        className={
-                          tab === option.key
-                            ? "size-3.5 text-brand"
-                            : "size-3.5 text-muted-foreground"
-                        }
+                        className={cn("size-3.5", tab !== option.key && "text-muted-foreground")}
                       />
                       {option.label}
                     </>
@@ -557,9 +553,7 @@ function UnfinishedSetups({
           resume?.focus()
         }}
       >
-        <h2 className="px-1 text-title leading-tight font-medium tracking-tight phone-screen:hidden">
-          Unfinished setups
-        </h2>
+        <h2 className="px-1 text-title font-semibold phone-screen:hidden">Unfinished setups</h2>
         <ChoiceList
           aria-label="Unfinished setups"
           className="max-h-[min(20rem,50dvh)] overflow-y-auto phone-screen:max-h-none phone-screen:overflow-visible"

@@ -284,7 +284,7 @@ export function EventSource({ event, className }: { event: DockerEvent; classNam
           </p>
           <Link
             href={`/audit?action=${encodeURIComponent(event.trigger.action)}`}
-            className="inline-block rounded-sm text-primary focus-ring hover:underline"
+            className="inline-block rounded-sm focus-ring hover:underline"
           >
             Open the audit log
           </Link>

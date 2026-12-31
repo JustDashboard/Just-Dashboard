@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { useParams } from "next/navigation"
 import { Warning } from "@/components/icons"
 import { SourcePull } from "@/components/git/glyphs"
@@ -72,7 +72,12 @@ export function PreviewPage() {
           </span>
         </div>
         {previews.error && !previews.data ? (
-          <ErrorState error={previews.error} onRetry={previews.refresh} retryable />
+          <ErrorState
+            what="this preview"
+            error={previews.error}
+            onRetry={previews.refresh}
+            retryable
+          />
         ) : !previews.data ? (
           <ChoiceListSkeleton rows={3} />
         ) : !preview ? (
@@ -81,12 +86,9 @@ export function PreviewPage() {
             title="No such preview"
             description="It was removed when its pull request closed, or the link names one this project never had."
             action={
-              <Link
-                href={back}
-                className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
-              >
+              <TextLink href={back} className="text-body font-medium">
                 Back to Automation
-              </Link>
+              </TextLink>
             }
           />
         ) : (
@@ -134,7 +136,7 @@ function PreviewDetail({
       >
         <AuthorFace login={author} trigger={trigger} className="size-10" />
         <div className="min-w-0 flex-1 space-y-1 @max-3xl/preview:contents">
-          <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-lg/6 font-semibold tracking-tight">
+          <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-title font-semibold">
             <span className={cn("font-id", preview.state !== "open" && "text-muted-foreground")}>
               {preview.environmentSlug}
             </span>
@@ -185,7 +187,11 @@ function PreviewDetail({
         </Notice>
       )}
       {runs.error && !runs.data ? (
-        <ErrorState error={runs.error} onRetry={runs.refresh} />
+        <ErrorState
+          what="the deployments of this preview"
+          error={runs.error}
+          onRetry={runs.refresh}
+        />
       ) : runs.loading && !runs.data ? (
         <ChoiceListSkeleton rows={3} />
       ) : list.length === 0 ? (

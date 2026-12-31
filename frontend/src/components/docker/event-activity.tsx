@@ -16,7 +16,8 @@ import {
 import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerEvent } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { ROW_BLEED } from "@/components/row-list"
+import { BLED_LINES } from "@/components/docker/owned-row"
+import { ROW_BLEED, rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -321,10 +322,10 @@ export function ActivityTable({
 
   if (wide) {
     return (
-      <Table className="table-fixed" containerClassName="max-h-rail">
+      <Table className="table-fixed" containerClassName="@container/lanes max-h-rail">
         <TableHeader className={stickyTableHeader}>
           <TableRow>
-            <TableHead className="w-56">Container</TableHead>
+            <TableHead className="w-56 @5xl/lanes:w-60">Container</TableHead>
             <TableHead className="w-44 px-2">State</TableHead>
             <TableHead>
               <span className="sr-only">Activity</span>
@@ -333,7 +334,7 @@ export function ActivityTable({
             <TableHead className="w-16 text-right">Failed</TableHead>
             <TableHead className="w-20 text-right">Restarts</TableHead>
             <TableHead className="w-24 px-2 text-right">Last</TableHead>
-            <TableHead className="w-32 2xl:w-36">Who</TableHead>
+            <TableHead className="w-32 xl:w-40">Who</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -377,10 +378,10 @@ export function ActivityTable({
   }
 
   return (
-    <div className="@container/activity px-4">
+    <div className="@container/activity">
       {/* One axis over every lane, where the table puts it in its head. */}
-      <LaneAxis span={span} className="mt-3 @3xs/activity:ml-11" />
-      <ul className="divide-y divide-hairline">
+      <LaneAxis span={span} className="mx-5 mt-3 @3xs/activity:ml-16" />
+      <ul className={BLED_LINES}>
         {rows.map((row) => (
           // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row takes the keyboard itself: Enter on it does what a press does
           <li
@@ -389,8 +390,9 @@ export function ActivityTable({
             tabIndex={0}
             data-state={selected === row.key ? "selected" : undefined}
             className={cn(
-              "group min-w-0 cursor-pointer py-3 focus-ring-inset transition-colors hover:bg-row-hover data-[state=selected]:bg-accent",
+              "group min-w-0 cursor-pointer py-3 focus-ring-inset transition-colors hover:bg-row-hover",
               ROW_BLEED,
+              selected === row.key && rowChosen,
               arrived.has(row.key) && "animate-rise",
             )}
             onClick={(event) => surfacePress(event, () => onSelect(row.key))}

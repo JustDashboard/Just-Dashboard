@@ -97,7 +97,10 @@ export function Fact({
       {...props}
     >
       {(!lead || dotted) && (
-        <span aria-hidden className="absolute inset-y-0 left-0 w-4 text-center text-faint">
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 flex w-4 items-center justify-center text-faint"
+        >
           {" · "}
         </span>
       )}

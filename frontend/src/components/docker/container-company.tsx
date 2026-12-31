@@ -9,7 +9,7 @@ import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import {
@@ -29,7 +29,8 @@ import {
   statusWord,
 } from "@/components/docker/container-cells"
 import { companyOf } from "@/components/docker/container"
-import { ROW_BLEED } from "@/components/row-list"
+import { BLED_LINES } from "@/components/docker/owned-row"
+import { ROW_BLEED, rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { BREAKPOINTS } from "@/lib/breakpoints"
 import { bytes, percent } from "@/lib/format"
@@ -45,15 +46,15 @@ import { bytes, percent } from "@/lib/format"
  * containers table reads, so the database's restart loop is on screen beside
  * the container that depends on it.
  *
- * A table, framed, because its body is one (§2): readings in columns, read
- * down. The container the page is about is the selected row and is not a
- * link; every other name opens its own page, keeping the tab the reader is
- * on, so stepping through a project's containers is one press each.
+ * A table in a group: readings in columns, read down. The container the page
+ * is about is the selected row and is not a link; every other name opens its
+ * own page, keeping the tab the reader is on, so stepping through a project's
+ * containers is one press each.
  *
  * On a phone the table is the containers list's phone rows instead: the name,
- * then its state, CPU and memory on one line under it, in a section with no
- * frame. The table kept a 40rem floor and scrolled sideways in a 350px box,
- * so the state was cut mid-word and CPU and memory were off the screen.
+ * then its state, CPU and memory on one line under it. The table kept a 40rem
+ * floor and scrolled sideways in a 350px box, so the state was cut mid-word and
+ * CPU and memory were off the screen.
  */
 export function ContainerCompany({
   container,
@@ -90,28 +91,24 @@ export function ContainerCompany({
     `/docker/containers/${encodeURIComponent(id)}?tab=${encodeURIComponent(tab)}`
 
   return (
-    <Panel
-      // Framed around a table: the frame is the edge of its scroll (§2). A
-      // phone list needs only its section title.
-      framed={!phone}
+    <Section
+      grouped
+      label="Containers beside it"
       className="animate-rise"
-      aria-label="Containers beside it"
+      eyebrow={company.kind === "stack" ? "Compose project" : "On its network"}
+      title={<span className="inline-flex items-center gap-2">{company.name}</span>}
+      count={`${running} of ${company.containers.length} running`}
+      link={
+        company.kind === "stack"
+          ? {
+              href: `/docker/stacks/${encodeURIComponent(company.name)}`,
+              label: "Open the stack",
+            }
+          : undefined
+      }
     >
-      <PanelHeader
-        eyebrow={company.kind === "stack" ? "Compose project" : "On its network"}
-        title={<span className="inline-flex items-center gap-2">{company.name}</span>}
-        count={`${running} of ${company.containers.length} running`}
-        link={
-          company.kind === "stack"
-            ? {
-                href: `/docker/stacks/${encodeURIComponent(company.name)}`,
-                label: "Open the stack",
-              }
-            : undefined
-        }
-      />
       {phone ? (
-        <ul className="divide-y divide-hairline">
+        <ul className={BLED_LINES}>
           {company.containers.map((one) => (
             <CompanyRow
               key={one.id}
@@ -145,11 +142,7 @@ export function ContainerCompany({
                   data-state={self ? "selected" : undefined}
                   aria-current={self ? "page" : undefined}
                   onActivate={self ? undefined : () => router.push(href(one.id))}
-                  className={cn(
-                    "transition-colors",
-                    self ? "bg-accent hover:bg-accent" : "cursor-pointer hover:bg-row-hover",
-                    arrived.has(one.id) && "animate-rise",
-                  )}
+                  className={arrived.has(one.id) ? "animate-rise" : undefined}
                 >
                   <TableCell className="py-2.5 pr-2 pl-5">
                     <div className="flex min-w-0 items-center gap-3">
@@ -205,7 +198,7 @@ export function ContainerCompany({
           </TableBody>
         </Table>
       )}
-    </Panel>
+    </Section>
   )
 }
 
@@ -237,7 +230,7 @@ function CompanyRow({
       className={cn(
         "flex min-w-0 items-center gap-3 py-2.5 transition-colors",
         ROW_BLEED,
-        self ? "bg-accent" : "cursor-pointer hover:bg-row-hover",
+        self ? rowChosen : "cursor-pointer hover:bg-row-hover",
         arrived && "animate-rise",
       )}
       onClick={onClick}

@@ -3,6 +3,7 @@
 import { Check } from "@/components/icons"
 import { ChoiceGrid } from "@/components/choice-card"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import {
   FOLDER_COLOURS,
   FOLDER_COLOUR_NAMES,
@@ -20,8 +21,8 @@ import {
 
 /**
  * A folder's colour, picked by looking: each choice is the folder as it would
- * be drawn. The chosen one is `bg-accent`, which is what a selection is
- * everywhere (§3), rather than a ring in the colour it already is.
+ * be drawn. The chosen one takes a chosen row's fill, which is what a
+ * selection is everywhere (§3), rather than a ring in the colour it already is.
  */
 export function FolderColourSwatches({
   value,
@@ -52,8 +53,8 @@ export function FolderColourSwatches({
               aria-label={FOLDER_COLOUR_NAMES[colour]}
               onClick={() => value !== colour && onPick(colour)}
               className={cn(
-                "grid size-7 place-items-center rounded-md focus-ring transition-colors hover:bg-row-hover max-sm:size-11 pointer-coarse:size-11",
-                value === colour && "bg-accent hover:bg-accent",
+                "grid size-7 place-items-center rounded-lg focus-ring transition-colors hover:bg-row-hover max-sm:size-11 pointer-coarse:size-11",
+                value === colour && rowChosen,
               )}
             >
               <FolderSwatch colour={colour} className="size-5" />
@@ -82,7 +83,7 @@ export function FolderColourMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-44">
-        <DropdownMenuLabel className="eyebrow py-1">{label}</DropdownMenuLabel>
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
         {FOLDER_COLOURS.map((colour) => (
           <DropdownMenuItem key={colour} onSelect={() => onPick(colour)}>
             <FolderSwatch colour={colour} className="size-3.5" />

@@ -138,6 +138,15 @@ export function FileManagerListing(props: ListingProps) {
     observer.observe(foot)
     return () => observer.disconnect()
   }, [])
+  // The bars slide in from the foot at full opacity: an element that is fading
+  // is one its own blur has stopped looking through.
+  const away = { y: reducedMotion ? 0 : "calc(100% + 0.5rem)" }
+  const rise = {
+    initial: away,
+    animate: { y: 0 },
+    exit: away,
+    transition: { duration: reducedMotion ? 0 : 0.16 },
+  }
   // On a short phone, put transfers beside the rows so the folder still scrolls.
   const beside = props.landscape && uploads.items.length > 0
   const parent = props.up
@@ -169,10 +178,7 @@ export function FileManagerListing(props: ListingProps) {
           {selected.size > 0 ? (
             <motion.div
               key="selection"
-              initial={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
-              transition={{ duration: reducedMotion ? 0 : 0.16 }}
+              {...rise}
               className="pointer-events-auto max-w-full @max-2xs/actions:compact-toolbar"
             >
               <SelectionBar
@@ -190,11 +196,8 @@ export function FileManagerListing(props: ListingProps) {
             clip && (
               <motion.div
                 key="clipboard"
-                initial={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
-                transition={{ duration: reducedMotion ? 0 : 0.16 }}
-                className="pointer-events-auto flex max-w-full items-center gap-2 rounded-md border border-hairline bg-popover px-3 py-2 text-xs @max-2xs/actions:compact-toolbar pointer-coarse:py-1.5"
+                {...rise}
+                className="glass-bar pointer-events-auto flex max-w-full items-center gap-2 py-2 pr-2.5 pl-4 text-xs @max-2xs/actions:compact-toolbar pointer-coarse:py-1.5"
               >
                 {clip.mode === "cut" ? (
                   <ArrowMove className="size-3.5 text-muted-foreground" />
@@ -207,7 +210,7 @@ export function FileManagerListing(props: ListingProps) {
                 </span>
                 <span className="flex-1" />
                 {canWrite && (
-                  <Button size="xs" onClick={() => void paste()}>
+                  <Button size="xs" variant="outline" onClick={() => void paste()}>
                     <Clipboard className="size-3.5" />
                     Paste here
                   </Button>
@@ -253,7 +256,7 @@ export function FileManagerListing(props: ListingProps) {
         >
           {dropZone.over && (
             <div className="pointer-events-none absolute inset-0 z-raised flex items-center justify-center bg-wash-brand">
-              <span className="rounded-lg border border-dashed border-rule-brand bg-card px-4 py-2 text-body font-medium">
+              <span className="rounded-lg bg-popover px-4 py-2 text-body font-medium shadow-md">
                 Drop to upload to {truncateMiddle(props.where ?? "/", 40)}
               </span>
             </div>
@@ -399,8 +402,9 @@ export function FileManagerListing(props: ListingProps) {
         </div>
       </ListingContextMenu>
 
-      {/* The pane bar already has its own space. Reserve just the docks
-          above it so a held session cannot take the Files shortcuts tap. */}
+      {/* Whatever stands at the foot of the screen already has its own space.
+          Reserve just the docks above it, so a held session cannot take the
+          Files shortcuts tap. */}
       <div
         ref={watchFoot}
         className="shrink-0 max-xl:pb-[calc(var(--bottom-stack,0px)-var(--bottom-occupied,0px))]"

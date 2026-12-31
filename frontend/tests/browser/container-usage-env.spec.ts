@@ -61,8 +61,8 @@ for (const width of [1280, 390]) {
     const plain = row("DB_POSTGRESDB_USER")
     const next = row("N8N_ENCRYPTION_KEY")
     await expect(secret).toBeVisible()
-    await expect(plain.locator("td").first()).toHaveCSS("padding-left", "16px")
-    await expect(plain.locator("td").last()).toHaveCSS("padding-right", "16px")
+    await expect(plain.locator("td").first()).toHaveCSS("padding-left", "20px")
+    await expect(plain.locator("td").last()).toHaveCSS("padding-right", "20px")
     const before = {
       secret: await secret.boundingBox(),
       plain: await plain.boundingBox(),

@@ -54,6 +54,14 @@ export const COLUMN = {
  * click moves `active` on two rows and those two are drawn; the other five
  * hundred of a large folder are not.
  */
+/**
+ * The row the details are showing wears the fill of a ticked one (`TableRow`),
+ * and not its state: what is ticked is what the commands act on.
+ */
+const OPEN_ROW =
+  // eslint-disable-next-line design-system/tokens -- under the cell's own words, inside its `isolate`: not a layer of the page
+  "*:relative *:isolate *:before:pointer-events-none *:before:absolute *:before:inset-0 *:before:-z-10 *:before:border-y *:before:border-transparent *:before:bg-accent *:first:before:left-2 *:first:before:rounded-l-lg *:first:before:border-l *:last:before:right-2 *:last:before:rounded-r-lg *:last:before:border-r"
+
 export const FileRow = memo(function FileRow({
   entry,
   selected,
@@ -124,7 +132,7 @@ export const FileRow = memo(function FileRow({
         "group cursor-pointer focus-ring-inset transition-opacity duration-150 select-none pointer-coarse:h-11",
         dimmed && "opacity-50",
         dragging && "opacity-40",
-        active && "bg-accent",
+        active && OPEN_ROW,
         drop.over && "bg-wash-brand",
       )}
       // A roving tab stop: the active row is the one the keyboard lands on,
