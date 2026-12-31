@@ -847,7 +847,7 @@ function CronJobForm({
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="font-mono"
+                className="numeric"
               />
             </Field>
             {preset === "weekly" && (
@@ -876,7 +876,7 @@ function CronJobForm({
                   max={31}
                   value={monthDay}
                   onChange={(e) => setMonthDay(e.target.value)}
-                  className="font-mono"
+                  className="numeric"
                 />
               </Field>
             )}
