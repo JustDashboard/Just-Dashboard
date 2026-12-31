@@ -2492,6 +2492,8 @@ test.describe("Pull requests and Issues", () => {
     await expect(dialog).toContainText(HEAD_SHA)
     await expect(dialog).toContainText("northwind/api")
     await expect(dialog).toContainText("feature/invoices into main")
+    // The same choice has the same name here and in a project's own dialog.
+    await expect(dialog.getByRole("radiogroup", { name: "Merge method" })).toBeVisible()
     await dialog.getByRole("button", { name: "Merge", exact: true }).click()
     await expect(dialog).toBeHidden()
     expect(mock.calls.find((c) => c.path === "/pulls/42/merge")?.body).toEqual({
