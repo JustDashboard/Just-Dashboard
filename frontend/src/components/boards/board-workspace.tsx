@@ -791,8 +791,7 @@ function LoadedBoard({ board }: { board: Board }) {
             />
           }
           state={!ownLine && status}
-          // Its dot stands under the arrow of Back.
-          tools={ownLine && <div className="min-w-0 pl-3.5">{status}</div>}
+          tools={ownLine && status}
           command={
             // Nothing added to a drawing another tab changed could be saved,
             // so until it is read again the one verb is to read it again.
@@ -935,8 +934,9 @@ function DrawingStatus({
   const said = SAVE_WORDS[saveState]
   return (
     // The narrow toolbar reserves a full control even with a mouse. Keep
-    // the canvas still when a failed save adds the retry button.
-    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 @max-lg:min-h-[max(44px,1.5rem)] pointer-coarse:min-h-11">
+    // the canvas still when a failed save adds the retry button. On a line of
+    // its own there, its dot stands under the arrow of Back.
+    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 @max-lg:min-h-[max(44px,1.5rem)] @max-lg:pl-3.5 pointer-coarse:min-h-11">
       <span role="status" className="flex min-w-0">
         <Status
           tone={said.tone}
