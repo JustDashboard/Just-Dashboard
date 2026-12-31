@@ -1485,7 +1485,16 @@ function SiteRow({
           ·
         </span>
       )}
-      <span className={cn("min-w-0 truncate", !linkOnly && "max-w-1/2", kindHidden)} title={kind}>
+      {/* Half the line where a file or the phone's width wants the rest, more where
+          only the destination follows: a leftover's reason was cut beside room. */}
+      <span
+        className={cn(
+          "min-w-0 truncate",
+          !linkOnly && (beside || phone ? "max-w-1/2" : "max-w-2/3"),
+          kindHidden,
+        )}
+        title={kind}
+      >
         {kind}
       </span>
       {linkOnly && phone && <span className="truncate font-id">{vhost.linkTarget || kind}</span>}
