@@ -237,7 +237,9 @@ export function StackComposeTab({
             }
           >
             {historyOpen && (
-              <Panel framed className="h-[clamp(20rem,60dvh,42rem)]">
+              // A phone's page scrolls the records and the one opened; beside each
+              // other they scroll in themselves.
+              <Panel framed className="h-[clamp(20rem,60dvh,42rem)] max-md:h-auto">
                 <StackHistoryView
                   stack={stack.name}
                   epoch={epoch}
