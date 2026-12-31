@@ -118,7 +118,13 @@ const HEIGHT = { md: "h-10", sm: "h-9", lg: "h-11" } as const
 // A horizontal scroller would clip a hit-area outside the button. Let these
 // strips grow, while standalone controls still fit their own toolbars.
 // Honour a pane with a fixed height rather than scroll its tabs vertically.
-const STRIP_TARGET = "pointer-coarse:h-11 pointer-coarse:max-h-full pointer-coarse:min-w-11"
+const STRIP_TARGET =
+  "-my-0.5 first-of-type:-ml-0.5 last-of-type:-mr-0.5 pointer-coarse:h-11 pointer-coarse:max-h-full pointer-coarse:min-w-11"
+
+// A strip fills the bar it stands in, so its track is painted 2px short of it
+// and never touches the bar's lines. The choices reach back over that gap, and
+// all of the strip's height can still be pressed.
+const STRIP_TRACK = `${trackClasses} bg-clip-content p-0.5`
 
 /** One view in the strip. */
 export type TabView<T extends string> = {
@@ -606,6 +612,8 @@ function HorizontalViews<T extends string>({
       data-slot="view-tabs"
       className={cn(
         "flex min-w-0 shrink-0 items-stretch",
+        // The small strip is a pane's own head, ruled off as its neighbours' are.
+        size === "sm" && "border-b border-hairline",
         sticky && "sticky top-0 z-sticky [background-color:var(--panel-ground,var(--background))]",
         className,
       )}
@@ -616,7 +624,7 @@ function HorizontalViews<T extends string>({
         onScroll={measure}
         className={cn(
           "flex min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
-          trackClasses,
+          STRIP_TRACK,
           FADE[fade],
         )}
       >
@@ -700,7 +708,7 @@ function ModeStrip<T extends string>({
         {...edge}
         className={cn(
           "flex min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
-          trackClasses,
+          STRIP_TRACK,
           edge.className,
         )}
       >
