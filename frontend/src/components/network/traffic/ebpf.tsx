@@ -263,7 +263,7 @@ export function EBPFPrograms() {
               </Table>
             </PanelBody>
           </Panel>
-          <p className="text-hint text-pretty text-muted-foreground">
+          <p className="max-w-3xl text-hint text-pretty text-muted-foreground">
             Read with bpftool. The dashboard loads programs only when its kernel observer is on in{" "}
             <TextLink href="/network/flows">Socket history</TextLink>.
             {!stats && " Run counts are off: kernel.bpf_stats_enabled is 0."}

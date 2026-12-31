@@ -227,7 +227,7 @@ function Groups({
                       {plural(g.sockets, "socket")}
                     </span>
                   </span>
-                  <span className="numeric text-hint">
+                  <span className="numeric text-hint text-balance">
                     round trips {latencyWords("p50", millis(g.medianRttMs))},{" "}
                     {latencyWords("p90", millis(g.p90RttMs))}
                   </span>

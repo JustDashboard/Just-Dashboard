@@ -107,7 +107,7 @@ function Family({
     <li
       className={cn(
         "flex min-h-14 min-w-0 items-center gap-3 py-2 sm:gap-4",
-        state ? "max-sm:min-h-24" : "max-sm:min-h-[4.5rem]",
+        state ? "max-sm:min-h-27" : "max-sm:min-h-[4.5rem]",
       )}
     >
       <span className="eyebrow w-9 shrink-0">{label}</span>
@@ -120,11 +120,11 @@ function Family({
             <span className="font-normal text-muted-foreground"> · {reading.runtime}</span>
           )}
         </span>
-        {/* Two lines on a phone, with the verdict under them: beside the
-            switch the three had half a row, and the network's own line was
+        {/* Three lines on a phone, with the verdict under them: beside the
+            switch they had half a row, and the network's own line was
             cut for it. The row is that tall in every state there. */}
         <span
-          className="block text-hint text-muted-foreground max-sm:line-clamp-2 sm:truncate"
+          className="block text-hint text-muted-foreground max-sm:line-clamp-3 sm:truncate"
           title={exit}
         >
           {exit}
