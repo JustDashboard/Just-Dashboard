@@ -347,8 +347,12 @@ export function FileManagerListing(props: ListingProps) {
                 <TableBody>
                   {parent && (
                     <TableRow className="select-none" onActivate={() => navigate(parent)}>
-                      <TableCell />
-                      <TableCell colSpan={6}>
+                      <TableCell className="py-0" />
+                      {/* As tall as a file's row: 28px of mark, or a finger's 44. */}
+                      <TableCell
+                        colSpan={6}
+                        className="py-2.5 pointer-coarse:h-11 pointer-coarse:py-0"
+                      >
                         {/* The row's one control, so the keyboard reaches it by
                                     name, and the row is no second stop beside it. */}
                         <button
