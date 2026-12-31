@@ -2676,7 +2676,7 @@ test.describe("A domain row", () => {
       })
       await expect(expired).toBeVisible()
       // The line cuts what does not fit at its end, so a danger is not left
-      // there: it is inside the line whole, and the redirect follows it.
+      // there: it is inside the line whole, and nothing else is on its line.
       const cut = await expired.evaluate((word) => {
         let line = word.parentElement!
         while (getComputedStyle(line).overflowX !== "clip") line = line.parentElement!
@@ -2684,7 +2684,7 @@ test.describe("A domain row", () => {
       })
       expect(cut).toBeLessThanOrEqual(0.5)
       const [danger, target] = [(await expired.boundingBox())!, (await sends.boundingBox())!]
-      expect(target.x).toBeGreaterThan(danger.x + danger.width)
+      expect(target.y + target.height).toBeLessThanOrEqual(danger.y)
       // And the row is still the height of the plain one before it.
       const [plain, full] = [(await rows.nth(0).boundingBox())!, (await row.boundingBox())!]
       // The first row has no padding above it; the rest of a row is the same.
