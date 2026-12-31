@@ -335,7 +335,7 @@ function RevisionDiff({
   }
   if (!diff) return <EmptyNote>{empty}</EmptyNote>
   return (
-    <Pane className={cn("min-h-0 overflow-hidden", className)}>
+    <Pane className={cn("min-h-0 overflow-hidden rounded-lg", className)}>
       <ConfigDiff body={diff} />
     </Pane>
   )

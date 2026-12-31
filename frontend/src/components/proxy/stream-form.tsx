@@ -937,7 +937,9 @@ export function StreamForm({
         </fieldset>
         <PreviewWarnings draft={draft} />
       </div>
-      {!draft.readOnly && <StreamPreviewPane draft={draft} className="min-h-48 flex-1" />}
+      {!draft.readOnly && (
+        <StreamPreviewPane draft={draft} className="min-h-48 flex-1 rounded-lg" />
+      )}
     </SidePanel>
   )
 }

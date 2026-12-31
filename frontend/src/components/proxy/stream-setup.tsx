@@ -611,7 +611,7 @@ function ConnectSheet({
             )}
           </div>
           {/* The file itself, with the added line marked: what nginx will read. */}
-          <Pane className="min-h-48 flex-1">
+          <Pane className="min-h-48 flex-1 rounded-lg">
             <CodeEditor
               key={view}
               className="h-full"

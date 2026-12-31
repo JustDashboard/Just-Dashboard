@@ -398,7 +398,7 @@ function SiteFixBody({
           </p>
         </Notice>
       ) : (
-        <Pane className="min-h-64 flex-1">
+        <Pane className="min-h-64 flex-1 rounded-lg">
           <ConfigDiff body={diff} />
         </Pane>
       )}

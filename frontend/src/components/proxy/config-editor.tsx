@@ -420,7 +420,7 @@ function ConfigEditorBody({
           {/* Keep the editor mounted under the diff so Back to editing
               preserves its undo history, caret and scroll position. */}
           <Pane
-            className={cn("min-h-0 flex-1", review && "hidden")}
+            className={cn("min-h-0 flex-1 rounded-lg", review && "hidden")}
             aria-busy={!loaded || undefined}
             onFocusCapture={(event) => {
               editorFocusRef.current = event.target
@@ -555,7 +555,7 @@ function ConfigEditorBody({
           >
             <ViewTabs
               size="sm"
-              className="-mt-1"
+              className="-mt-1 border-b-0"
               label={`Views of ${name}`}
               views={[
                 { key: "file", label: "File" },
@@ -676,7 +676,7 @@ function ConfigReview({
           The last line gains or loses its line feed. Every line reads as it did.
         </Notice>
       ) : (
-        <Pane className="min-h-[min(12rem,34dvh)] flex-1 overflow-hidden">
+        <Pane className="min-h-[min(12rem,34dvh)] flex-1 overflow-hidden rounded-lg">
           <ConfigDiff body={diff ?? ""} />
         </Pane>
       )}
