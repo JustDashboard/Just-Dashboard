@@ -153,7 +153,7 @@ export function RestartProgress({
       <div className={cn("min-w-0 space-y-4", className)}>
         <div className="flex min-w-0 items-start gap-3">
           <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
-            <p className="text-sm leading-tight font-semibold tracking-tight">
+            <p className="text-sm font-semibold">
               {running && <Spinner className="message-mark text-primary" />}
               {run.status === "failed" && (
                 <CrossCircle aria-hidden className="message-mark text-destructive" />

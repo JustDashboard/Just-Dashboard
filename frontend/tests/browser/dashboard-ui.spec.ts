@@ -261,14 +261,13 @@ async function mockApi(page: Page, report: unknown = update) {
 
 /**
  * Every `Panel` on the page is plain: the redesign's one structural promise.
- * The danger rule is the exception the design system makes on every page,
- * around the acts that cannot be undone.
+ * The danger zone's acts are rows of its section, so they are no exception.
  */
 async function framedPanels(page: Page) {
   return page.evaluate(() =>
-    Array.from(
-      document.querySelectorAll("[data-slot=panel]:not([data-plain]):not(.border-rule-danger)"),
-    ).map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(document.querySelectorAll("[data-slot=panel]:not([data-plain])")).map((el) =>
+      el.outerHTML.slice(0, 120),
+    ),
   )
 }
 

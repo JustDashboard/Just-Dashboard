@@ -18,6 +18,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
 import { Layout } from "@/components/icons"
+import { INLINE_LINK } from "@/components/inline-link"
 import { DashboardMark } from "@/components/logo"
 import { Explain } from "@/components/explain"
 import { Fact } from "@/components/fact-line"
@@ -36,6 +37,7 @@ import {
 import { hideableSections } from "@/components/shell/nav"
 import { Status } from "@/components/status-dot"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 
 export default function FeaturesPage() {
   const defaults = usePoll(
@@ -234,7 +236,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
             ))}
           </SwitchRows>
           {!server && (
-            <Link className="text-body text-brand hover:underline" href="/account/workspace">
+            <Link className={cn("self-start text-body", INLINE_LINK)} href="/account/workspace">
               Customize the entire sidebar
             </Link>
           )}
@@ -264,7 +266,10 @@ function Editor({ initial }: { initial: ServerFeatures }) {
               {[...tools, "zsh"].map((tool) => (
                 <Link
                   key={tool}
-                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-sm text-body text-brand focus-ring hover:underline pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]"
+                  className={cn(
+                    "inline-flex min-h-6 min-w-6 items-center justify-center text-body pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]",
+                    INLINE_LINK,
+                  )}
                   href={`/packages?q=${tool}`}
                 >
                   {tool}

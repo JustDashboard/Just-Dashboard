@@ -35,12 +35,14 @@ import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Disclosure, Field, FormFact, FormFacts, OptionList, OptionRow } from "@/components/form"
 import { LogoGlyph } from "@/components/logo"
 import { Modal } from "@/components/modal"
-import { Panel, Well } from "@/components/panel"
+import { Well } from "@/components/panel"
 import { RunPhases, phaseStates } from "@/components/run-phases"
 import { RunTranscript } from "@/components/run-transcript"
+import { DangerRow } from "@/components/settings/danger-row"
 import { ErrorState } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Tag } from "@/components/tag"
+import { Tile } from "@/components/tile"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -49,30 +51,23 @@ import { Skeleton } from "@/components/ui/skeleton"
  * The one act on the Configuration page that does not come back: taking the
  * dashboard off the server.
  *
- * A row in the danger rule, the way the deployment and database settings draw
- * their acts that end something — one red edge saying "careful" once. The
- * question that matters is asked in the dialog it opens, not here: whether
- * what the dashboard made stays for a reinstall or goes with it.
+ * One act of the page's danger zone, drawn as the deployment and database
+ * settings draw theirs. The question that matters is asked in the dialog it
+ * opens, not here: whether what the dashboard made stays for a reinstall or
+ * goes with it.
  */
 export function UninstallRow({ onUninstall }: { onUninstall: () => void }) {
   return (
-    <Panel framed className="border-rule-danger">
-      <div className="grid min-w-0 gap-x-8 gap-y-3 px-5 py-4 sm:grid-cols-main-end sm:items-center">
-        <div className="min-w-0 space-y-1">
-          <h4 className="text-sm font-medium">Uninstall Just Dashboard</h4>
-          <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">
-            Takes the dashboard off this server. You choose whether its deployments and data stay
-            for a reinstall or go with it.
-          </p>
-        </div>
-        <div className="flex max-sm:[&>*]:w-full">
-          <Button variant="destructive" size="sm" onClick={onUninstall}>
-            <Trash />
-            Uninstall…
-          </Button>
-        </div>
-      </div>
-    </Panel>
+    <DangerRow
+      title="Uninstall Just Dashboard"
+      sentence="Takes the dashboard off this server. You choose whether its deployments and data stay for a reinstall or go with it."
+      action={
+        <Button variant="destructive" size="sm" onClick={onUninstall}>
+          <Trash />
+          Uninstall…
+        </Button>
+      }
+    />
   )
 }
 
@@ -170,12 +165,9 @@ export function UninstallDialog({
       ) : (
         <div className="space-y-5">
           <div className="flex min-w-0 items-center gap-3">
-            <span
-              aria-hidden
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-            >
+            <Tile aria-hidden size="sm">
               <LogoGlyph small className="h-4 w-auto text-brand" />
-            </span>
+            </Tile>
             <div className="min-w-0 space-y-0.5">
               <p className="text-body font-medium wrap-anywhere">Just Dashboard on {plan.phrase}</p>
               <FormFacts>
@@ -496,7 +488,7 @@ export function UninstallProgress({
     <div className={cn("min-w-0 space-y-4", className)}>
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
-          <p className="text-sm leading-tight font-semibold tracking-tight">
+          <p className="text-sm font-semibold">
             {live && !gone && <Spinner className="message-mark text-primary" />}
             {gone && <Information aria-hidden className="message-mark text-muted-foreground" />}
             {run.status === "success" && (

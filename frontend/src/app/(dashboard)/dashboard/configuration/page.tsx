@@ -40,6 +40,7 @@ import {
 } from "@/components/settings/settings-column"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { Tile } from "@/components/tile"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -246,8 +247,8 @@ function Configuration() {
         skeleton={
           <>
             <ConfigurationIdentity />
-            <Skeleton className="settings-column h-64 rounded-xl" />
-            <Skeleton className="settings-column h-96 rounded-xl" />
+            <Skeleton className="settings-column h-64 rounded-group" />
+            <Skeleton className="settings-column h-96 rounded-group" />
           </>
         }
       />
@@ -751,12 +752,9 @@ function ConfigurationIdentity({
       label="About configuration"
       title="Configuration"
       logo={
-        <span
-          aria-hidden
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-        >
+        <Tile aria-hidden>
           <LogoGlyph className="h-5 w-auto text-brand" />
-        </span>
+        </Tile>
       }
       state={report ? state : true}
       facts={

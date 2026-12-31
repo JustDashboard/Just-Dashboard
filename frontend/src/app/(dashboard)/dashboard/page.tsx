@@ -16,6 +16,7 @@ import { LogoGlyph } from "@/components/logo"
 import { IdentityHeader } from "@/components/identity-header"
 import { ProductGlyph } from "@/components/product-logo"
 import { NoticeLine, NoticeLines } from "@/components/settings/settings-column"
+import { Tile } from "@/components/tile"
 import { ReleaseTimeline } from "@/components/update/release-timeline"
 import { useUpdateDialog } from "@/components/update/update-dialog"
 import { UpdateProgress } from "@/components/update/update-progress"
@@ -50,8 +51,8 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  *
  * The three readings that once stood between the header and the history
  * now appear where each is used (§15 pass 2). *Installed* is the version
- * beside the mark on the identity line and the filled mark on
- * the timeline. *Latest* is the line's state beside the version ("0.7.0
+ * beside the mark on the identity line and the tag on its release
+ * in the history. *Latest* is the line's state beside the version ("0.7.0
  * available", with how many releases ahead as the last of its facts) and the
  * first entry of the history, tagged. *Checked* is those same last words, and
  * a failed check turns the state itself amber. The same words say whether what is
@@ -104,7 +105,7 @@ export default function DashboardVersionPage() {
         skeleton={
           <>
             <ChoiceListSkeleton rows={1} mark={false} aside={false} />
-            <Skeleton className="h-96 rounded-xl" />
+            <Skeleton className="h-96 rounded-group" />
           </>
         }
       />
@@ -205,7 +206,7 @@ export default function DashboardVersionPage() {
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 space-y-2 text-xs">
                   <p className="font-id wrap-anywhere sm:hidden">{report.install.dir}</p>
-                  <ul className="space-y-0.5 font-mono text-hint">
+                  <ul className="space-y-0.5 font-id text-hint">
                     {dirty.slice(0, 6).map((line) => (
                       <li key={line} className="wrap-anywhere">
                         {line}
@@ -251,7 +252,7 @@ export default function DashboardVersionPage() {
             />
           }
         />
-        <PanelBody className="pt-8">
+        <PanelBody>
           {visible.length > 0 ? (
             <ReleaseTimeline
               releases={visible}
@@ -260,7 +261,7 @@ export default function DashboardVersionPage() {
               expanded={Boolean(filter.trim())}
             />
           ) : history === undefined ? (
-            <Skeleton className="h-96 rounded-xl" />
+            <Skeleton className="h-96 rounded-group" />
           ) : filter ? (
             <EmptyNote>
               Nothing matches that. The notes are searched by version, title and every line of every
@@ -314,12 +315,9 @@ function Identity({ report, command }: { report: SelfUpdateReport; command: Reac
   return (
     <IdentityHeader
       logo={
-        <span
-          aria-hidden
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-        >
+        <Tile aria-hidden>
           <LogoGlyph className="h-5 w-auto text-brand" />
-        </span>
+        </Tile>
       }
       title={
         <span className="flex min-w-0 items-baseline gap-2 @max-3xs/identity:flex-wrap @max-3xs/identity:gap-y-0">
@@ -375,10 +373,9 @@ function Identity({ report, command }: { report: SelfUpdateReport; command: Reac
           <Fact>
             tracking <span className="font-id text-foreground">{report.check.ref}</span>
           </Fact>
-          <Fact>
-            {report.install.supported ? (
-              <span>updates in place</span>
-            ) : (
+          {/* Said only when it is not so: the Update button says the rest. */}
+          {!report.install.supported && (
+            <Fact>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span
@@ -394,8 +391,8 @@ function Identity({ report, command }: { report: SelfUpdateReport; command: Reac
                   one-click update does not.
                 </TooltipContent>
               </Tooltip>
-            )}
-          </Fact>
+            </Fact>
+          )}
           {hint && <Fact>{hint}</Fact>}
         </>
       }
