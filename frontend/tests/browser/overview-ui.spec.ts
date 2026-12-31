@@ -180,8 +180,9 @@ test("a dashboard in working order says nothing of itself", async ({ page }) => 
 })
 
 test("a reading several components need is asked for once on load", async ({ page }) => {
-  // The rail, the dock and the page each read the assistant's settings; they
-  // share one keyed poll, where the load used to ask three times within 12 ms.
+  // The components that show a reading share one keyed poll, where the load used
+  // to ask three times within 12 ms. The assistant's settings are its dock's, and
+  // no conversation is running here to bring that.
   const asked: string[] = []
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname
@@ -194,7 +195,7 @@ test("a reading several components need is asked for once on load", async ({ pag
   await expect.poll(() => asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
   // Fixed wait for a non-event: nothing is asked a second time.
   await page.waitForTimeout(1000)
-  expect(asked.filter((path) => path.endsWith("/assistant"))).toHaveLength(1)
+  expect(asked.filter((path) => path.endsWith("/assistant"))).toHaveLength(0)
   expect(asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
   // Activity needs events. The five live readings need no recorded series.
   expect(asked).toContain("/api/v1/system/metrics/events")
