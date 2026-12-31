@@ -115,9 +115,12 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
               <ul aria-hidden className="divide-y divide-hairline">
                 {Array.from({ length: Math.max(1, remembered) }, (_, i) => (
                   <li key={i} className={ROW}>
-                    <div className="flex h-9 items-center gap-3">
-                      <Skeleton className="size-8 rounded-lg" />
-                      <Skeleton className="h-3.5 w-48" />
+                    <div>
+                      <div className="flex h-9 items-center gap-3">
+                        <Skeleton className="size-8 rounded-lg" />
+                        <Skeleton className="h-3.5 w-48" />
+                      </div>
+                      <Skeleton className="mt-1.5 mb-0.5 h-3.5 w-56 sm:hidden" />
                     </div>
                     <Skeleton className="h-1.5 w-full rounded-full" />
                     <Skeleton className="my-0.5 h-3 w-64" />
@@ -191,7 +194,11 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
   )
 }
 
-/** One height in every state: a budget's three lines, and the ghost that waits for them. */
+/**
+ * A budget and the ghost that waits for it: one height in every state on a
+ * desk, where the last line is cut to fit. A phone has no way to read a cut
+ * line, so there it wraps.
+ */
 const ROW = "mx-5 flex min-w-0 flex-col gap-2.5 py-4"
 
 function BudgetRow({
@@ -207,20 +214,31 @@ function BudgetRow({
   const words = budgetWords(q)
   return (
     <li data-slot="budget-row" aria-label={`${q.iface} budget`} className={ROW}>
-      <div className="flex h-9 min-w-0 items-center gap-3">
+      {/* On a phone the reading has a line of its own under the name, the
+          state and the menu: between a mark and a menu it was cut. */}
+      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 max-sm:grid-rows-[2.25rem_auto] sm:h-9 sm:content-center">
         <ProductLogo
           id={link ? linkProduct(link) : undefined}
           size="sm"
           fallback={linkGlyph(link?.kind ?? "")}
+          className="row-start-1 sm:row-end-3"
         />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-id text-body font-medium">{q.iface}</span>
-          <span className="numeric block truncate text-hint text-muted-foreground">
-            {words.reading}
-          </span>
+        <span className="col-start-2 row-start-1 truncate font-id text-body font-medium">
+          {q.iface}
         </span>
-        <Status tone={reading.tone} label={reading.label} className="shrink-0" />
-        {verbs.length > 0 && <VerbMenu verbs={verbs} label={`Budget on ${q.iface}`} />}
+        <span className="numeric truncate text-hint text-muted-foreground max-sm:col-span-full max-sm:mt-1 sm:col-start-2 sm:row-start-2">
+          {words.reading}
+        </span>
+        <Status
+          tone={reading.tone}
+          label={reading.label}
+          className="col-start-3 row-start-1 sm:row-end-3"
+        />
+        {verbs.length > 0 && (
+          <span className="col-start-4 row-start-1 flex sm:row-end-3">
+            <VerbMenu verbs={verbs} label={`Budget on ${q.iface}`} />
+          </span>
+        )}
       </div>
       <Meter
         value={reading.percent}
@@ -228,7 +246,7 @@ function BudgetRow({
         mark={80}
         label={`${q.iface} budget used`}
       />
-      <p className="truncate text-hint text-muted-foreground" title={words.hint}>
+      <p className="text-hint text-pretty text-muted-foreground sm:truncate" title={words.hint}>
         {words.hint}
       </p>
     </li>
@@ -305,7 +323,7 @@ function BudgetSheet({
       footer={
         <>
           {replaces && (
-            <FormNote className="mr-auto">
+            <FormNote className="mr-auto @max-md/overlay:basis-full">
               Replaces the budget <span className="font-id">{chosen}</span> has.
             </FormNote>
           )}

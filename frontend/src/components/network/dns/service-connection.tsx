@@ -196,7 +196,7 @@ function ConnectionEditor({
       >
         <FormSection title={connection ? "Replace connection settings" : "Native DNS engine"}>
           {connection ? (
-            <p className="text-body">
+            <p className="-mt-2 pb-1 text-body">
               {dnsEngineName(connection.engine)} ·{" "}
               <span className="font-id wrap-anywhere">{connection.endpoint}</span>
             </p>
@@ -231,7 +231,7 @@ function ConnectionEditor({
           </FieldRow>
         </FormSection>
         <FormSection title="Native credentials">
-          <p className="text-body text-muted-foreground">
+          <p className="-mt-2 pb-1 text-body text-muted-foreground">
             {connection
               ? "Re-enter the complete native credential for this replacement."
               : "Credentials are sealed by the server and are never returned or exported."}

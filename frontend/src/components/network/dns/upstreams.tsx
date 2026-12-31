@@ -606,7 +606,8 @@ function Choice({
         options={options}
         onChange={onChange}
         disabled={disabled}
-        fill
+        // "When supported" is three times "Off": even shares ran it into its neighbour on a phone.
+        fill="auto"
         className="sm:max-w-md"
       />
       {/* The one line changes its words, never its height. */}
