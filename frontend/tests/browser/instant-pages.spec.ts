@@ -345,9 +345,9 @@ test("an outage the dashboard names takes the place of the old rows, and nothing
 
   await page.clock.setFixedTime(Date.now() + 10 * 60_000)
   list.status = 503
-  list.says = { code: "docker_unavailable", message: "The daemon is not running" }
+  list.says = { code: "docker_unavailable", message: "Docker is not reachable" }
   await link(page, "Volumes").click()
-  await slowly(page.getByText("The daemon is not running").first()).toBeVisible()
+  await slowly(page.getByText("Docker is not answering", { exact: true })).toBeVisible()
   await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
   // A confirmation waits for as long as this is said.
   await expect(page.getByText("Not updating", { exact: true })).toHaveCount(0)
@@ -366,9 +366,9 @@ test("a daemon that was stopped the last time is not called unreachable before i
   const unreachable = page.getByText(/^Docker is (not answering|stopped|not installed)/)
   await page.goto("/docker/volumes")
   await slowly(unreachable.first()).toBeVisible()
-  await page.waitForTimeout(FRESH_MS)
   await open(page, "/account/sessions")
   await slowly(page).toHaveURL(/\/account\/sessions$/)
+  await page.waitForTimeout(FRESH_MS)
 
   available = true
   let answer = () => {}

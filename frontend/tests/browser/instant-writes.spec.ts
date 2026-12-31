@@ -287,7 +287,7 @@ const open = (page: Page, path: string) =>
   }, path)
 
 /**
- * Leaves the page, once its answers are old enough to be asked for again, and lets a read say
+ * Leaves the page until its answers are old enough to be asked for again, and lets a read say
  * something else from here on. It is held back until what this returns is called.
  */
 async function leaveAndChange(
@@ -296,9 +296,10 @@ async function leaveAndChange(
   change: (answer: Answer) => void,
   elsewhere = "/account/sessions",
 ) {
-  await page.waitForTimeout(FRESH_MS)
   await open(page, elsewhere)
   await slowly(page).toHaveURL(new RegExp(`${elsewhere}$`))
+  // Counted from here: a page that is still open may have read it again a moment ago.
+  await page.waitForTimeout(FRESH_MS)
   const address = `/api/v1${read}`
   const said = await page.evaluate((url) => fetch(url).then((res) => res.json()), address)
   change(said)
