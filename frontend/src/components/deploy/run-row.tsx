@@ -154,11 +154,21 @@ export function RunRow({
       trailing={
         wide ? (
           <>
-            {stage}
-            {tags}
-            <span className="flex w-28 min-w-0 flex-col">
+            {(stage || tags) && (
+              // Further from the state than the columns are from each other:
+              // "2 to fix" beside a green dot reads as one reading.
+              <span className="mr-2 flex items-center gap-2 empty:hidden">
+                {stage}
+                {tags}
+              </span>
+            )}
+            <span className="flex w-36 min-w-0 flex-col">
               {state}
-              {failure && <span className="truncate text-hint text-destructive">{failure}</span>}
+              {failure && (
+                <span title={failure} className="truncate text-hint text-destructive">
+                  {failure}
+                </span>
+              )}
             </span>
             <span
               title={slow ? SLOW : undefined}
@@ -169,7 +179,7 @@ export function RunRow({
             >
               {elapsed}
             </span>
-            <span className="numeric w-20 truncate text-right text-hint text-muted-foreground">
+            <span className="numeric w-22 text-right text-hint whitespace-nowrap text-muted-foreground">
               {when}
             </span>
           </>

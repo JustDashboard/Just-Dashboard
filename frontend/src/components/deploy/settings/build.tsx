@@ -25,10 +25,8 @@ import { ChoiceGrid, ProductCard } from "@/components/choice-card"
 import { Disclosure, Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import {
   ProductGlyph,
-  ProductGlyphs,
   ProductLogo,
   imageProduct,
-  imageProducts,
   recipeProduct,
   variableProduct,
 } from "@/components/product-logo"
@@ -730,7 +728,10 @@ function BuildForm({
           .filter(Boolean)
           .join(" · ")
       : undefined
-  const baseImages = evidence?.prepared?.baseImages?.map((base) => base.reference) ?? []
+  // By name: a digest after it is the build log's to say.
+  const baseImages = [
+    ...new Set(evidence?.prepared?.baseImages?.map((base) => base.reference.split("@")[0])),
+  ]
   // What Railpack decided for the last build, while the draft still builds with it.
   const lastRailpack = asLastBuilt ? evidence?.prepared?.railpack : undefined
   const reaching = buildVariables.length - installOnly.length
@@ -1430,9 +1431,17 @@ function BuildForm({
           // right under it, and was its second line.
           state={
             baseImages.length > 0 && (
-              <span className="flex min-w-0 animate-rise items-center gap-1.5">
+              <span className="flex min-w-0 animate-rise flex-wrap items-center gap-x-1.5">
                 last image from
-                <ProductGlyphs ids={imageProducts(baseImages)} />
+                {baseImages.map((base) => (
+                  <span
+                    key={base}
+                    className="inline-flex min-w-0 items-center gap-1 text-foreground"
+                  >
+                    <ProductGlyph id={imageProduct(base)} />
+                    <span className="min-w-0 font-id wrap-anywhere">{base}</span>
+                  </span>
+                ))}
               </span>
             )
           }
