@@ -35,13 +35,16 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 /** Whose answers a session's reads are: who is signed in, how far, and what they may do. */
-export const whoseAnswers = (status: AuthStatus | null): string =>
-  JSON.stringify([
+export function whoseAnswers(status: AuthStatus | null): string {
+  const may: unknown = status?.capabilities
+  return JSON.stringify([
     status?.user?.id,
     status?.user?.role,
     status?.authenticated,
-    [...(status?.capabilities ?? [])].sort(),
+    // An answer that is not a list is for whatever draws it to stumble over, not for this.
+    Array.isArray(may) ? may.toSorted() : may,
   ])
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AuthStatus | null>(null)

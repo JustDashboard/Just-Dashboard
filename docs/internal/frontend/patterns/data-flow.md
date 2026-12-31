@@ -34,6 +34,7 @@ now kept under the hooks, by address (`lib/answers.ts`), and no page has to ask 
 | The store | `lib/answers.ts` | the last answer to each address, for 30 minutes, 12 million characters of JSON in all, oldest used first out |
 | Recall | `lib/recall.ts` | what a poll's fetcher would have said, found by running that fetcher against the store: nothing is sent. An `async` fetcher cannot be run in place, so what it made of its answers is kept instead, under the addresses it asked for |
 | One request for one question | `lib/shared-reads.ts` | two polls that ask one address at the same moment are one request, and an answer under two seconds old serves a page that has just opened |
+| A list that comes over a socket | `hooks/use-socket.ts` (`SNAPSHOTS`) | a stream that opens by sending the whole of what it watches (the containers') has its last whole frame drawn while it opens. Never a stream of samples: a chart would take an old one for new |
 | An answer that did not change | `lib/shared-reads.ts` (`sameAsBefore`), `lib/api.ts` | a poll whose answer says letter for letter what it said a round ago hands out the same object, and draws nothing unless the component reads `lastSuccess`. An answer the server names (`ETag`) is asked for again by that name, and a 304 is that answer |
 | Asking ahead | `lib/read-ahead.ts` | what a page asks for first (`lib/read-ahead-pages.ts`) is asked when the hand rests on its link or presses it: at most 24 reads in ten seconds, and none when the account's rate limit is nearly used up |
 | Asking with the document | `lib/early-reads.ts` | a page that is loaded has the same reads sent by a script in `<head>`, beside the session's, instead of after it |
@@ -52,6 +53,7 @@ the time a request takes, and never wrong about what this person just did or may
   permissions went with it is not known. A 404 drops the address.
 - *For another account.* Signing out, another account and a changed role or capability drop
   everything (`use-auth.tsx`).
+- *After a page failed to draw.* The error pages drop everything, or Try again would draw what threw.
 - *In another tab.* The tabs of a browser share its session, so each tells the others what it changed
   and when it signed out, over a `BroadcastChannel`: a path, never an answer.
 - *To decide with.* Plans, previews, approvals and pending confirmations, shells, screens and log

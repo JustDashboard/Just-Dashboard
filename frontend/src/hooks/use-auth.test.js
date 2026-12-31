@@ -21,6 +21,8 @@ test("what the tab remembers belongs to an account with what it may do", () => {
     status({ capabilities: ["read"] }),
     status({ capabilities: ["read", "docker", "system.admin"] }),
     status({ authenticated: false }),
+    status({ capabilities: 5 }),
+    status({ capabilities: undefined }),
     null,
   ])
     expect(whoseAnswers(other)).not.toBe(mine)
