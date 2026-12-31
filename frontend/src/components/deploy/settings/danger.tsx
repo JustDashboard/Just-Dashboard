@@ -64,9 +64,9 @@ import { archiveRequest, purgeRequest, useProjectVerbs } from "@/components/depl
  * what it runs, in the order a deployment's life takes them: stop it, archive
  * it (or bring it back), remove what it made on the server, forget it.
  *
- * One frame, in the danger rule, around all of them: it is the page's only
- * block, and everything inside it changes what the deployment is, so the
- * edge says "careful" once instead of four red cards saying it four times.
+ * One group around all of them: it is the page's only block, and everything
+ * inside it changes what the deployment is, so its red title says "careful"
+ * once instead of four red cards saying it four times.
  * Each act is one row — its name, what it costs in a sentence, what exactly
  * it touches as data, and its one button beside them — so the button is
  * never a thousand pixels from the sentence that explains it. An act the

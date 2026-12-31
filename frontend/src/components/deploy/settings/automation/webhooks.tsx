@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useGitHubApp } from "@/hooks/use-github"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import type {
   DeploymentDraftSource,
@@ -844,6 +845,7 @@ function DeliveriesSheet({
  */
 function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTriggerDelivery[] }) {
   const project = useProject()
+  const phone = useIsPhone()
   const [filter, setFilter] = useState<DecisionFilter>("all")
   const arrived = useArrivals(log.map((delivery) => delivery.deliveryId))
   const zone = browserZone()
@@ -875,6 +877,7 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
           {(delivery) => {
             const event = eventOf(delivery.event)
             const decision = deliveryDecision(delivery.decision)
+            const state = <Status tone={decision.tone} label={decision.label} />
             const run = project.runs.find((one) => one.id === delivery.runId)
             const ref = shortRef(delivery.ref)
             return (
@@ -887,7 +890,7 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
                   <span className="flex min-w-0 flex-wrap items-center gap-x-3 wrap-anywhere whitespace-normal">
                     {/* Beside a phone's button the decision took the end of
                         the event's name, so there it stands under it. */}
-                    <Status tone={decision.tone} label={decision.label} className="sm:hidden" />
+                    {phone && state}
                     <span>
                       {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
                         .filter(Boolean)
@@ -897,7 +900,7 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
                 }
                 trailing={
                   <>
-                    <Status tone={decision.tone} label={decision.label} className="max-sm:hidden" />
+                    {!phone && state}
                     {/* From sm, a slot of its own whether or not there is a
                               run, so the decisions stand in one column. */}
                     <span className="flex w-28 justify-end max-sm:w-auto">

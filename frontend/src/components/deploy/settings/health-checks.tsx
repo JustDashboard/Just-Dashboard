@@ -5,6 +5,7 @@ import { useState } from "react"
 import { Connection, Globe, Heart, Plus, Terminal, Trash } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { DeploymentConfiguration } from "@/lib/types"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { DimActions, IconAction } from "@/components/icon-action"
@@ -217,6 +218,7 @@ export function HealthChecks({
   /** The application's port, which a check with no port of its own probes. */
   port?: number
 }) {
+  const phone = useIsPhone()
   // The check whose form is open, by its place in the list.
   const [open, setOpen] = useState<number>()
   const update = (index: number, patch: Partial<Check>) =>
@@ -277,7 +279,7 @@ export function HealthChecks({
                               {checkSummary(check, port)}
                             </span>
                             {/* A phone's line has no end to stand it at. */}
-                            <span className="mt-0.5 flex sm:hidden">{state}</span>
+                            {phone && <span className="mt-0.5 flex">{state}</span>}
                           </>
                         )
                       }
@@ -286,9 +288,7 @@ export function HealthChecks({
                           <span className="numeric w-28 text-right text-hint whitespace-nowrap text-muted-foreground max-sm:hidden">
                             gives up ~{duration(Math.max(0, Math.round(givesUpAfter(check))))}
                           </span>
-                          <span className={cn("flex sm:w-20", !error && "max-sm:hidden")}>
-                            {state}
-                          </span>
+                          {(!phone || error) && <span className="flex sm:w-20">{state}</span>}
                         </>
                       }
                       actions={

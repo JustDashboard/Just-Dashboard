@@ -2367,7 +2367,7 @@ test.describe("Danger zone", () => {
     await page.goto("/deploy/7/settings/danger")
 
     const card = page
-      .locator('[data-slot="panel"]')
+      .locator('[data-slot="setting"]')
       .filter({ has: page.getByRole("heading", { name: "Start the application" }) })
     await expect(card).toBeVisible()
     await card.getByRole("button", { name: "Start", exact: true }).click()
@@ -2799,13 +2799,19 @@ for (const width of [390, 1440]) {
         const owner = detail
           ? page.getByRole("region", { name: "About pr-42" })
           : page.getByRole("list", { name: "Preview environments" })
-        const variables = owner.getByRole("button", { name: "Variables", exact: true })
-        await expect(variables).toBeVisible()
+        // A phone's row keeps its verbs in its one menu.
+        const inMenu = touch && !detail
+        const opener = owner.getByRole("button", {
+          name: inMenu ? "Actions for pr-42" : "Variables",
+          exact: true,
+        })
+        await expect(opener).toBeVisible()
         await expect(page.getByRole("dialog")).toHaveCount(0)
         await expect(page).toHaveURL(address)
         expect(reads).toBe(0)
-        if (touch) await variables.tap()
-        else await variables.click()
+        if (touch) await opener.tap()
+        else await opener.click()
+        if (inMenu) await page.getByRole("menuitem", { name: "Variables", exact: true }).tap()
 
         const sheet = page.getByRole("dialog", { name: "Preview 42 variables" })
         await expect(sheet.getByLabel("Variable name", { exact: true })).toHaveValue("")
