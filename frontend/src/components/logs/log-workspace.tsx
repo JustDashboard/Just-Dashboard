@@ -951,7 +951,7 @@ function HistoryChart({
     return (
       <Popover phoneTitle="Timeline">
         <PopoverTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-11">
+          <Button size="sm" variant="ghost" className="h-11 first:pr-2 first:pl-1">
             Timeline
           </Button>
         </PopoverTrigger>

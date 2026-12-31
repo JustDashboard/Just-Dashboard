@@ -65,9 +65,8 @@ import {
 import { localInputValue } from "@/lib/format"
 
 const RAIL = { min: 208, max: 420, base: 272 }
-
-/** The rail's toggle: its glyph stands on the edge of the lines under it, so its box starts that much sooner. */
-const RAIL_TOGGLE = "mr-1 -ml-1.5 size-7 shrink-0 pointer-coarse:-ml-3 pointer-coarse:size-11"
+/** The rail's toggle. Its own margin parts it from the views, so nothing stays before them where it is hidden. */
+const RAIL_TOGGLE = "mr-1 size-7 shrink-0 pointer-coarse:size-11"
 
 /** The readings every source offers; a page view's id — events, runs, queries — joins them where the source has it. */
 const MODES = ["live", "search", "insights"]
