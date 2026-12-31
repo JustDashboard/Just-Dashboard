@@ -288,13 +288,18 @@ export function EventRow({ event, ruleGone }: { event: DbAlertEvent; ruleGone: b
           className="shrink-0"
         />
         <span className="min-w-0 font-medium wrap-anywhere">{rule}</span>
-        {subject && <span className="min-w-0 wrap-anywhere text-muted-foreground">{subject}</span>}
-        {event.failed === 0 && event.detail && (
-          <Explain
-            label={`Details for ${rule} on ${event.label}`}
-            entry={{ title: event.label, body: event.detail }}
-          />
-        )}
+        {/* The details stay beside the words they explain, never alone on a line. */}
+        <span className="flex min-w-0 items-center gap-x-1.5">
+          {subject && (
+            <span className="min-w-0 wrap-anywhere text-muted-foreground">{subject}</span>
+          )}
+          {event.failed === 0 && event.detail && (
+            <Explain
+              label={`Details for ${rule} on ${event.label}`}
+              entry={{ title: event.label, body: event.detail }}
+            />
+          )}
+        </span>
       </p>
       {event.failed > 0 && event.detail && (
         <p className="text-hint wrap-anywhere">{event.detail}</p>

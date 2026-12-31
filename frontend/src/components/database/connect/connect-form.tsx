@@ -221,7 +221,7 @@ export function ConnectExisting({
       <Panel
         id={`${id}-catalogue`}
         tabIndex={-1}
-        className="min-w-0 scroll-mt-4 max-xl:[overflow-anchor:none] xl:min-h-0 xl:only:col-span-full"
+        className="min-w-0 scroll-mt-4 focus-ring max-xl:[overflow-anchor:none] xl:min-h-0 xl:only:col-span-full"
       >
         <PanelHeader title="Engines" />
         <PanelBody className="flex min-h-0 flex-1 flex-col gap-3">
@@ -268,7 +268,7 @@ export function ConnectExisting({
           aria-label={`${info.label} connection`}
           aria-busy={saving}
           tabIndex={-1}
-          className="order-first min-w-0 scroll-mt-4 xl:order-last xl:max-h-full xl:min-h-0 xl:self-start"
+          className="order-first min-w-0 scroll-mt-4 focus-ring-inset xl:order-last xl:max-h-full xl:min-h-0 xl:self-start"
         >
           <FlowPanelHeader
             title={
@@ -432,13 +432,16 @@ export function ConnectExisting({
               <>
                 <Button
                   variant="ghost"
-                  className="h-11 xl:hidden"
+                  // A phone's row holds the two commands, side by side, and
+                  // the way back to the engines stands under them.
+                  className="h-11 max-sm:order-last max-sm:w-full xl:hidden"
                   onClick={() => reveal(`${id}-catalogue`)}
                 >
                   Another engine
                 </Button>
                 <Button
                   variant="outline"
+                  className="max-sm:flex-1"
                   disabled={!dsn || saving}
                   pending={testing}
                   onClick={() => void test()}
@@ -449,7 +452,12 @@ export function ConnectExisting({
               </>
             }
           >
-            <Button disabled={!ready || testing} pending={saving} onClick={() => void save()}>
+            <Button
+              className="max-sm:flex-1"
+              disabled={!ready || testing}
+              pending={saving}
+              onClick={() => void save()}
+            >
               <Linked />
               Connect
             </Button>

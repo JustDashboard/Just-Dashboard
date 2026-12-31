@@ -140,7 +140,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
                           setChannel(name)
                           setPublishing(true)
                         }}
-                        className="h-7 w-full min-w-0 px-1.5 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
+                        className="h-7 w-full min-w-0 rounded-lg px-1.5 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
                       >
                         <span className="min-w-0 flex-1 truncate font-id">{name}</span>
                         <span className="numeric shrink-0 text-hint text-muted-foreground">
