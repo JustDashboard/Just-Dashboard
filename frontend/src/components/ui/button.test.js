@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test"
-import { createElement as h } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
-import { Button, buttonVariants, hitAreaClasses } from "./button"
-import { ButtonGroup } from "./button-group"
+import { buttonVariants, hitAreaClasses } from "./button"
 import { cn } from "@/lib/utils"
 
 /**
@@ -109,7 +106,11 @@ test("a press settles the button under a finger only, and not for who asked for 
   const scale = buttonVariants()
     .split(" ")
     .filter((c) => c.includes("scale-"))
-  expect(scale).toEqual(["motion-safe:pointer-coarse:active:scale-97"])
+  expect(scale).toEqual([
+    "motion-safe:pointer-coarse:active:scale-97",
+    // A part of a joined control would shrink away from its neighbour.
+    "[:is([data-slot=joined-bar],[data-slot^=input-group])>&]:active:scale-100!",
+  ])
 })
 
 test("quiet commands follow aria-pressed without switching button variants", () => {
@@ -125,16 +126,6 @@ test("quiet commands follow aria-pressed without switching button variants", () 
   const ghost = buttonVariants({ variant: "ghost" }).split(" ")
   expect(ghost).toContain("hover:bg-fill")
   expect(ghost).toContain("active:bg-fill-active")
-})
-
-test("a button group squares the corners between its members and leaves the ends alone", () => {
-  const html = renderToStaticMarkup(
-    h(ButtonGroup, { "aria-label": "Run" }, h(Button, {}, "Run"), h(Button, { size: "icon" }, "v")),
-  )
-  expect(html).toContain('role="group"')
-  expect(html).toContain("[&amp;&gt;:not(:first-child)]:rounded-l-none")
-  expect(html).toContain("[&amp;&gt;:not(:last-child)]:rounded-r-none")
-  expect(html.match(/rounded-full/g)).toHaveLength(2)
 })
 
 test("no face hand-mixes an opacity step or keeps a dark: pair", () => {

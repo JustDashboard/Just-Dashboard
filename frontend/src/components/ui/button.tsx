@@ -37,11 +37,13 @@ const buttonVariants = cva(
   //
   // What you press is a capsule at 32px and up, a rounded rectangle under
   // that, and round when it holds one glyph. Buttons that are one control
-  // stand in a `ButtonGroup`, which squares the corners between them.
+  // stand in a `JoinedBar`, which squares the corners between them.
   //
   // A press dims the face. Under a finger, which covers the face, the button
-  // also settles by 3%; the reduced-motion reader gets the dimming alone.
-  "inline-flex h-(--control-h) shrink-0 items-center justify-center gap-2 rounded-full text-body font-medium whitespace-nowrap focus-ring transition-[background-color,border-color,color,box-shadow,scale] duration-fast ease-snappy disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive motion-safe:pointer-coarse:active:scale-97 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  // also settles by 3%; the reduced-motion reader gets the dimming alone, and
+  // so does a part of a joined control, which would shrink away from its
+  // neighbour.
+  "inline-flex h-(--control-h) shrink-0 items-center justify-center gap-2 rounded-full text-body font-medium whitespace-nowrap focus-ring transition-[background-color,border-color,color,box-shadow,scale] duration-fast ease-snappy disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive motion-safe:pointer-coarse:active:scale-97 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [:is([data-slot=joined-bar],[data-slot^=input-group])>&]:active:scale-100!",
   {
     variants: {
       // A button is a flat face: no line, no lift and no glass. Hover steps
