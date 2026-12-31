@@ -611,11 +611,11 @@ export function CredentialsPage() {
               label={neverUsed > 0 ? `${neverUsed} never used` : "All used"}
             />
           ) : (
-            credentials.loading
+            credentials.loading && !credentials.data
           )
         }
         facts={
-          !credentials.loading ? (
+          !credentials.loading || credentials.data ? (
             <>
               {!admin ? (
                 <Fact>Read only</Fact>

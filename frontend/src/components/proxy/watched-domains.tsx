@@ -458,7 +458,7 @@ export function WatchedDomains({
       </div>
       {/* A row for each watched name: the page's blocks under this one wait
           to know how many. */}
-      <Hold until={!watched.loading} />
+      <Hold until={!watched.loading || watched.data !== undefined} />
     </Section>
   )
 }
