@@ -175,7 +175,7 @@ function SignOutOthersButton({ sessions }: { sessions: ReturnType<typeof useSess
   return (
     <Button
       size="sm"
-      variant="outline"
+      variant="danger"
       className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
       onClick={async () => {
         try {

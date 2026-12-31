@@ -1453,8 +1453,8 @@
  * fade and the words take the faint ink, so a resting verb still reads at
  * 4.5:1 and gets its own colour back with the row's hover, its focus, or an
  * open menu. A filled button is left as it is, and so are red words on grey:
- * faint words on a filled face would be the unreadable thing. Without a pointer to hover with, nothing is
- * dimmed. */
+ * faint words on a filled face would be the unreadable thing. Without a
+ * pointer to hover with, nothing is dimmed. */
 @utility row-dim {
   &:is(svg),
   & svg {
