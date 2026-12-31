@@ -94,7 +94,7 @@ export function EmptyMark({
         >
           <span
             className={cn(
-              "flex size-full items-center justify-center rounded-[inherit]",
+              "flex size-full items-center justify-center rounded-inherit",
               tone === "warning" && "bg-wash-warning",
               tone === "success" && "bg-wash-success",
               tone === "danger" && "bg-wash-danger",

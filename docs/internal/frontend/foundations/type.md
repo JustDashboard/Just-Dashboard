@@ -9,6 +9,7 @@ its own.
 | Role | Utility | Desk, size/line | Phone, size/line | Weight | For |
 | --- | --- | --- | --- | --- | --- |
 | page name | `text-page` | 26/32 | 28/34 | 700 | the page's name, a flow's question |
+| long name | `text-name` | none | 22/28 | 700 | a page's name that does not fit a phone at 28 |
 | title | `text-title` | 17/22 | 20/25 | 600 | a section's head, a dialog's name |
 | sm | `text-sm` | 15/20 | 16/21 | 500 | the title of an option or a card you pick |
 | body | `text-body` | 14/20 | 15/20 | 400, a name 500 | a row's title, a field, a menu's row, a button |
@@ -16,7 +17,8 @@ its own.
 | micro | `text-micro` | 12/14 | 12/16 | 500 | a tag, an axis, a chip's count |
 
 The phone's sizes are in the tokens. A call site writes `text-body` once and never
-`max-sm:text-…`. A page's name that does not fit on one line of a phone steps down in size and wraps.
+`max-sm:text-…`. A page's name that does not fit on one line of a phone steps down to 22px and wraps:
+still larger than the 20px of the section heads under it.
 It is never cut.
 
 ```tsx
@@ -43,7 +45,10 @@ inside the page. A name inside a sentence is 500, never 600.
 is `.caps`: 12px, 500, in the third ink. Despite the names of the classes, both are written as a
 sentence is, with one capital at the start.
 
-**Tracking.** The body is at −0.006em and heads at −0.015em. `tracking-code` spaces a one-time code.
+**Tracking.** Each size brings its own letter spacing with it (`--track-*`): none at 12px and a little
+closer at every step up, to −0.016em at the page's name. On an Apple device San Francisco spaces its own
+letters, so there every step is nothing. A call site never sets it: there is no `tracking-tight`.
+`tracking-code` spaces a one-time code.
 
 ## Code and names
 
