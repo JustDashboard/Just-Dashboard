@@ -645,7 +645,7 @@ function ConfigReview({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="shrink-0 space-y-1 text-hint wrap-anywhere">
         <p>
-          <span className="font-id">{name}</span>{" "}
+          <span className="font-id font-medium">{name}</span>{" "}
           {stat && (stat.added > 0 || stat.removed > 0) && (
             <>
               <span className="numeric font-medium text-success">+{stat.added}</span>{" "}
