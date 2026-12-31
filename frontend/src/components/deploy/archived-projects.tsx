@@ -215,7 +215,10 @@ export function ArchivedProjects() {
                           </span>
                         </span>
                       ) : (
-                        <span title={`Created ${calendarDate(project.createdAt)}`}>
+                        <span
+                          title={`Created ${calendarDate(project.createdAt)}`}
+                          className="whitespace-normal"
+                        >
                           Archived {relativeTime(project.archivedAt)}
                         </span>
                       )

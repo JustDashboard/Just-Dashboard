@@ -419,7 +419,8 @@ export const BuildConsole = memo(function BuildConsole({
       {waiting && (
         // Working, and it cannot say how far along (§11 *sweep*): the build
         // has a slot and has not written its first line.
-        <Sweep track={false} className="h-0.5 shrink-0 bg-plot-brand" />
+        // Held still it would read as a rule under the toolbar.
+        <Sweep track={false} className="h-0.5 shrink-0 bg-plot-brand motion-reduce:hidden" />
       )}
 
       <div className="flex min-h-0 flex-1 @max-2xs/build:min-h-[min(28svh,8rem)]">

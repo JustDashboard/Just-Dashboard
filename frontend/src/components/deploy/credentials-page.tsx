@@ -78,6 +78,7 @@ import {
   GitHubAppPanel,
   projectsUsing,
 } from "@/components/deploy/github-app-card"
+import { MENU_ROW, rowVerbs } from "@/components/deploy/vocabulary"
 import { SourceBranch } from "@/components/git/glyphs"
 import { ProjectMark } from "@/components/project-mark"
 import { useGitHubApp } from "@/hooks/use-github"
@@ -901,7 +902,14 @@ function CredentialCard({
           </span>
         )
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${credential.name}`} />}
+      actions={
+        <VerbActions
+          dim
+          verbs={rowVerbs(verbs, wide)}
+          menuLabel={`Actions for ${credential.name}`}
+        />
+      }
+      className={MENU_ROW}
     >
       {!wide && (
         <div className="space-y-2 text-hint text-muted-foreground">
