@@ -304,6 +304,8 @@ func parseIPRules(out string) ([]ipRule, error) {
 // Routing reads every table and rule. client is the address the request came
 // from, whose path the page names.
 func (s *Service) Routing(ctx context.Context, client string) (*RoutingView, error) {
+	aheadOfPath(ctx)
+	ahead(ctx, []string{"ip", "-j", "-d", "link", "show", "type", "vrf"})
 	view, err := s.readRouting(ctx)
 	if err != nil {
 		return nil, err
@@ -318,6 +320,9 @@ func (s *Service) Routing(ctx context.Context, client string) (*RoutingView, err
 
 // readRouting is the inventory alone, which previews model changes against.
 func (s *Service) readRouting(ctx context.Context) (*RoutingView, error) {
+	ahead(ctx,
+		[]string{"ip", "-j", "route", "show", "table", "all"}, []string{"ip", "-j", "-6", "route", "show", "table", "all"},
+		[]string{"ip", "-j", "rule", "show"}, []string{"ip", "-j", "-6", "rule", "show"})
 	v4, err := run(ctx, "ip", "-j", "route", "show", "table", "all")
 	if err != nil {
 		return nil, err

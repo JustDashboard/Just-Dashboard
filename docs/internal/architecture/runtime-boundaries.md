@@ -309,6 +309,12 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   still passes its own capability check and is answered by its own handler: what is shared is a tool's
   output, never an answer. A reader that keeps something it worked out from a command for longer asks
   `SharesReads(ctx)` first (ufw's listings do, `netsec/ufw_listing.go`).
+- **A read that asks several questions begins them at once** (`Ahead`). A network page's reading is a chain
+  of a dozen `ip`, `ss`, `nft` and `wg` calls that do not need each other's answers. `hostexec.Ahead(ctx,
+  questions…)` starts the ones the reading is sure to ask as shared runs and returns; the code that asks
+  stays a plain sequence and finds each run under way. It does nothing outside a read request, for a
+  command `sharedRead` does not know, or for a tool the host does not have, so a change still asks one
+  thing at a time. `netx/ahead.go` and `aheadOfSSHD` are where to add a question a reading has gained.
 - `ExistsOnHost` and `Available` look on the host through `/proc/1/root` with `openat2`, without starting
   a process.
 - `AsOwner(cmd)` drops to the UID/GID owning `cmd.Dir`, so a `git pull` does not leave root-owned files.

@@ -106,6 +106,7 @@ func ufwState(ctx context.Context, run commandRunner) string {
 		value, err := os.ReadFile("/proc/sys/" + key)
 		fmt.Fprintf(&b, "%s=%s %t\n", key, strings.TrimSpace(string(value)), err == nil)
 	}
+	hostexec.Ahead(ctx, hostexec.Question("iptables-save", "-t", "filter"), hostexec.Question("ip6tables-save", "-t", "filter"))
 	for _, save := range []string{"iptables-save", "ip6tables-save"} {
 		out, err := run(ctx, save, "-t", "filter")
 		if err != nil {

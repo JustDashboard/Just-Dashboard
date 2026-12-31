@@ -1237,6 +1237,8 @@ func (s *Service) Gateway(ctx context.Context) (*GatewayView, error) {
 	if err != nil {
 		return nil, err
 	}
+	ahead(ctx, []string{"nft", "-t", "-j", "list", "ruleset"}, []string{"nft", "-t", "-j", "list", "table", "inet", gatewayTable},
+		[]string{"iptables", "-S", "DOCKER-USER"}, []string{"ip", "-j", "addr", "show"})
 	live := readLiveCounters(ctx)
 	capability := s.GatewayCapability(ctx)
 	admission := s.admissionState(ctx, sp)

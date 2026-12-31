@@ -36,6 +36,7 @@ func (s *Service) OperatorAddress(ctx context.Context, client string) string {
 var tunnelPeers = readTunnelPeers
 
 func readTunnelPeers(ctx context.Context) []string {
+	ahead(ctx, []string{"ss", "-Htnp", "state", "established"}, []string{"ss", "-Htln"})
 	established, err := run(ctx, "ss", "-Htnp", "state", "established")
 	if err != nil {
 		return nil

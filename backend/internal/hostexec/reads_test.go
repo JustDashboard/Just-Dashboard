@@ -166,6 +166,43 @@ func TestAFailedReadIsNotKeptAndALeavingCallerEndsNobodyElses(t *testing.T) {
 	})
 }
 
+// A chain of questions begun ahead takes as long as its slowest, asks each once
+// and leaves alone what is not a read request's or not a question.
+func TestAChainBegunAheadRunsTogether(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		share, ran := recorded(func(context.Context, string) (string, error) {
+			time.Sleep(time.Second)
+			return "", nil
+		})
+		old := reads
+		reads = share
+		defer func() { reads = old }()
+		chain := []Read{Question("ip", "-j", "addr", "show"), Question("ip", "-j", "rule", "show"), Question("ip", "-j", "route", "show")}
+		for i := range chain {
+			chain[i].Near = true
+		}
+		ask := func(ctx context.Context) time.Duration {
+			began := time.Now()
+			Ahead(ctx, chain...)
+			Ahead(ctx, Read{Near: true, Name: "ip", Args: []string{"link", "del", "x"}, merged: true})
+			for _, r := range chain {
+				_, _, _ = r.Run(ctx)
+			}
+			return time.Since(began)
+		}
+		if took := ask(WithSharedReads(t.Context())); took != time.Second || ran("ip -j rule show") != 1 {
+			t.Fatalf("three questions of a second took %s and ran one %d times", took, ran("ip -j rule show"))
+		}
+		share.forget()
+		if took := ask(t.Context()); took != 3*time.Second || ran("ip -j rule show") != 2 {
+			t.Fatalf("a change's questions took %s and ran one %d times", took, ran("ip -j rule show"))
+		}
+		if ran("ip link del x") != 0 {
+			t.Fatal("began a change ahead")
+		}
+	})
+}
+
 // "No such table" is an answer, and pages ask for tables that are not there.
 func TestAToolSayingNoHasAnswered(t *testing.T) {
 	no := exec.Command("sh", "-c", "exit 1").Run()

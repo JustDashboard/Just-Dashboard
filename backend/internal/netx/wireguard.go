@@ -212,6 +212,15 @@ func (s *Service) readWireGuard(ctx context.Context, only string, withStore bool
 		}
 	}
 
+	if v.Systemd {
+		var units [][]string
+		for _, name := range sorted {
+			if confs[name] != nil {
+				units = append(units, []string{"systemctl", "is-enabled", "wg-quick@" + name}, []string{"systemctl", "is-active", "wg-quick@" + name})
+			}
+		}
+		ahead(ctx, units...)
+	}
 	for _, name := range sorted {
 		ifc := WGInterface{Name: name, Addresses: []string{}, DNS: []string{}, Peers: []WGPeer{}, Alerts: []WGAlert{}}
 		var clients map[string]VPNClient

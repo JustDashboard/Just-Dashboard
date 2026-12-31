@@ -174,6 +174,7 @@ func (s *Server) readNetworkOverview(ctx context.Context, client string) (networ
 	do(func() { out.Identity = s.modules.network.EgressIdentities(ctx) })
 
 	do(func() {
+		netx.BeginLinks(ctx)
 		inv = s.networkInventory(ctx)
 		out.Links, linksErr = s.modules.network.ReadLinks(ctx, inv, client)
 	})

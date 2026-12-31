@@ -112,6 +112,25 @@ func CombinedOnHost(ctx context.Context, name string, args ...string) (string, e
 	return out, err
 }
 
+// Question is what CombinedOnHost asks, for Ahead.
+func Question(name string, args ...string) Read { return Read{Name: name, Args: args, merged: true} }
+
+// Ahead begins what a read request is about to ask one after another, and does
+// not wait: each question then finds its own run under way, so a page takes as
+// long as its slowest command and not as all of them. It is a hint alone. Not
+// in a read request, for a command that is not shared, or for a tool the
+// server does not have, nothing is begun and whoever asks runs it as ever.
+func Ahead(ctx context.Context, questions ...Read) {
+	if !SharesReads(ctx) || ctx.Err() != nil {
+		return
+	}
+	for _, r := range questions {
+		if sharedRead(r.Name, r.Args) && (r.Near || AvailableOnHost(r.Name)) {
+			reads.flight(r)
+		}
+	}
+}
+
 // ForgetReads drops every shared answer, and keeps the runs under way from
 // being handed to anyone who asks from now on. The API calls it around every
 // request that is not a read, and before such a request is answered, so what a
@@ -135,8 +154,21 @@ func (s *readShare) ask(ctx context.Context, r Read) (string, string, error) {
 	if !sharedRead(r.Name, r.Args) {
 		return s.run(ctx, r)
 	}
+	flight := s.flight(r)
+	select {
+	case <-flight.done:
+		return flight.out, flight.errOut, flight.err
+	case <-ctx.Done():
+		return "", "", ctx.Err()
+	}
+}
+
+// flight is the run that answers r: the one under way or just over, or a new
+// one.
+func (s *readShare) flight(r Read) *readFlight {
 	key := r.key()
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := s.now()
 	flight := s.flights[key]
 	if flight == nil || now.Sub(flight.started) >= readsKept {
@@ -149,13 +181,7 @@ func (s *readShare) ask(ctx context.Context, r Read) (string, string, error) {
 		s.flights[key] = flight
 		go s.fly(key, flight, r)
 	}
-	s.mu.Unlock()
-	select {
-	case <-flight.done:
-		return flight.out, flight.errOut, flight.err
-	case <-ctx.Done():
-		return "", "", ctx.Err()
-	}
+	return flight
 }
 
 // fly runs a command for everyone waiting on flight. It is detached from the

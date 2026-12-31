@@ -317,6 +317,7 @@ func (s *Service) readResolved(ctx context.Context, stats bool) ResolvedView {
 	if !v.Installed {
 		return v
 	}
+	ahead(ctx, []string{"systemctl", "is-active", resolvedUnit}, []string{"resolvectl", "status", "--no-pager"})
 	v.Active = resolvedActive(ctx)
 	if !v.Active {
 		return v
