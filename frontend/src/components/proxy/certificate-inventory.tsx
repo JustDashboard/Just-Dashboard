@@ -348,22 +348,19 @@ export function CertificateRow({
         // at a larger text size, the columns outgrew the row and stood outside it.
         <span className="flex shrink-0 items-center gap-4 text-hint text-muted-foreground">
           {!renewal && (
-            <span className="w-20 truncate @max-[40rem]/choice:hidden" data-slot="cert-origin">
+            <span className="w-20 truncate @max-2xl/choice:hidden" data-slot="cert-origin">
               {originWord(cert)}
             </span>
           )}
           <span
-            className={cn(
-              "w-40",
-              renewal ? "@max-[39rem]/choice:hidden" : "@max-[34rem]/choice:hidden",
-            )}
+            className={cn("w-40", renewal ? "@max-2xl/choice:hidden" : "@max-xl/choice:hidden")}
           >
             {!unused && <UsedBy cert={cert} besideName />}
           </span>
           <span
             className={cn(
               "numeric w-24",
-              renewal ? "@max-md/choice:hidden" : "@max-[47rem]/choice:hidden",
+              renewal ? "@max-md/choice:hidden" : "@max-3xl/choice:hidden",
             )}
           >
             {cert.error || !cert.notAfter ? "—" : calendarDate(cert.notAfter)}
