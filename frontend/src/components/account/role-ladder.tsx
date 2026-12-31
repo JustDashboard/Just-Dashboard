@@ -44,7 +44,7 @@ export function RoleLadder({ role, can }: { role: Role; can: (key: Capability) =
                   {ROLE_NAME[rung]}
                 </span>
               </Explained>
-              {rung === role && <Tag className="text-brand">your role</Tag>}
+              {rung === role && <Tag>your role</Tag>}
             </div>
             <ul className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
               {adds.map((cap) => {

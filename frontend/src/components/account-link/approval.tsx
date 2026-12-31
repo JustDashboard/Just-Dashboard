@@ -94,7 +94,7 @@ export function Approval({
               {!left.expired && <BorderBeam duration={6} />}
               <span
                 data-slot={codeSlot}
-                className="min-w-0 font-mono text-2xl font-semibold tracking-widest wrap-anywhere select-all"
+                className="min-w-0 font-mono text-2xl font-semibold wrap-anywhere select-all"
               >
                 {code}
               </span>

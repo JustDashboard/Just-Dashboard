@@ -365,7 +365,7 @@ export function TwoFactorSection() {
             <OneTimeCodeInput id="enrol-code" value={code} onChange={setCode} />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" disabled={busy} onClick={cancel}>
+            <Button size="sm" variant="outline" disabled={busy} onClick={cancel}>
               Cancel
             </Button>
             <Button
@@ -417,7 +417,7 @@ export function TwoFactorSection() {
             />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" disabled={busy} onClick={cancel}>
+            <Button size="sm" variant="outline" disabled={busy} onClick={cancel}>
               Cancel
             </Button>
             <Button

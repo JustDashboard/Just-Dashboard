@@ -187,7 +187,7 @@ export function SharedFields({
 function Withheld({ peer }: { peer: "site" | "hub" }) {
   const heading = useId()
   return (
-    <div className="min-w-0 space-y-3 border-t border-hairline pt-5">
+    <div className="min-w-0 space-y-3">
       <p id={heading} className="eyebrow">
         {peer === "hub" ? "Never sent in the heartbeat" : "Never sent"}
       </p>

@@ -80,7 +80,7 @@ export function OneTimeCodeInput({
       pattern="[0-9]*"
       placeholder="000000"
       spellCheck={false}
-      className={cn("text-center indent-[0.4em] font-id tracking-[0.4em]", SIZE[size], className)}
+      className={cn("numeric text-center font-id", SIZE[size], className)}
       value={value}
       onChange={(event) => onChange(codeDigits(event.target.value))}
     />
@@ -131,7 +131,7 @@ export function RecoveryCodes({
       )}
       <Well className="grid max-w-md grid-cols-1 gap-x-4 gap-y-1.5 @xs/codes:grid-cols-2">
         {codes.map((code) => (
-          <span key={code} className="tracking-wider wrap-anywhere">
+          <span key={code} className="wrap-anywhere">
             {code}
           </span>
         ))}

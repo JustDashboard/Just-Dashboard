@@ -76,7 +76,7 @@ export function NewAccountSummary({
       data-slot="new-account-summary"
       className="@container/summary min-w-0"
     >
-      <h2 className="pb-3 text-title font-semibold tracking-tight">Account summary</h2>
+      <h2 className="pb-3 text-title font-semibold">Account summary</h2>
       <DetailList
         ruled
         size="body"

@@ -61,10 +61,7 @@ function Profile() {
         title={
           <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2.5 align-middle">
             <span className="truncate font-id">@{user.username}</span>
-            <RoleTag
-              role={user.role}
-              className="@max-3xs/identity:tracking-normal @max-3xs/identity:normal-case"
-            />
+            <RoleTag role={user.role} />
           </span>
         }
         facts={

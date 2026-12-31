@@ -172,7 +172,7 @@ function ScriptReview({
       }}
       footer={
         <>
-          <Button variant="ghost" disabled={!!busy} onClick={onClose}>
+          <Button variant="outline" disabled={!!busy} onClick={onClose}>
             Cancel
           </Button>
           {saved && (

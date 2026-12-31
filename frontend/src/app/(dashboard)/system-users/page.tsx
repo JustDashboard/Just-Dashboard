@@ -438,7 +438,7 @@ function SystemUsers() {
               </>
             )}
           </PanelToolbar>
-          <PanelBody ref={measure} flush className="pt-3">
+          <PanelBody ref={measure} flush>
             {loading && !data && <ChoiceRowsWaiting rows={5} />}
             {data && rows.length === 0 && (
               <EmptyState

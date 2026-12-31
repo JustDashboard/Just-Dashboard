@@ -215,7 +215,7 @@ function KeyRow({
           {usage}
         </span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 @max-3xs/choice:flex-col @max-3xs/choice:items-start @3xl/choice:flex-col @3xl/choice:items-start @3xl/choice:gap-y-0 @3xl/choice:border-0 @3xl/choice:pt-0">
+      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @max-3xs/choice:flex-col @max-3xs/choice:items-start @3xl/choice:flex-col @3xl/choice:items-start @3xl/choice:gap-y-0">
         {job ? (
           <Tag className={accessClass} hue={ROLE_HUE[token.role]}>
             {job}
@@ -682,7 +682,7 @@ export function ApiKeysView({
               ) : shown.length === 0 ? (
                 <EmptyNote className="py-4">No active key matches these filters.</EmptyNote>
               ) : (
-                <ChoiceList className="mt-3 animate-rise">{shown.map(row)}</ChoiceList>
+                <ChoiceList className="animate-rise">{shown.map(row)}</ChoiceList>
               )}
             </PanelBody>
           </Panel>
@@ -725,7 +725,7 @@ export function ApiKeysView({
                 <CollapsibleContent>
                   <PanelBody flush>
                     {inactive.length > 0 ? (
-                      <ChoiceList className="pt-3">{inactive.map(row)}</ChoiceList>
+                      <ChoiceList>{inactive.map(row)}</ChoiceList>
                     ) : (
                       <EmptyNote className="py-4">No inactive key matches this search.</EmptyNote>
                     )}
@@ -1216,7 +1216,7 @@ export function DeploymentChoice({
               )}
               <ul
                 aria-label="Deployments"
-                className="max-h-64 divide-y divide-hairline overflow-y-auto rounded-lg border"
+                className="max-h-64 divide-y divide-hairline overflow-y-auto rounded-lg bg-surface-sunken"
               >
                 {shown.map((deployment) => {
                   const id = `${idPrefix}-${deployment.id}`

@@ -202,7 +202,7 @@ function SystemGroups() {
               System groups
             </FilterChip>
           </PanelToolbar>
-          <PanelBody ref={measure} flush className="pt-3">
+          <PanelBody ref={measure} flush>
             {loading && !data && <ChoiceRowsWaiting />}
             {data && rows.length === 0 && (
               <EmptyState
