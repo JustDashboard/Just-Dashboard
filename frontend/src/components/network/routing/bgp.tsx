@@ -10,7 +10,8 @@ import type { BGPPolicy, BGPRoutesView, BGPView } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 
-import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { MissingThing } from "@/components/missing-thing"
 import { InstallHandoff, usePackageKnown } from "@/components/install-handoff"
@@ -170,8 +171,7 @@ function peerTone(state: string) {
 function Neighbours({ peers }: { peers: Peer[] }) {
   const [body, width] = useColumnWidth()
   return (
-    <Panel framed aria-label="BGP neighbours">
-      <PanelHeader title="Neighbours" count={peers.length} />
+    <Section grouped label="BGP neighbours" title="Neighbours" count={peers.length}>
       <PanelBody ref={body} flush>
         {width >= BREAKPOINTS.md ? (
           <Table
@@ -246,14 +246,13 @@ function Neighbours({ peers }: { peers: Peer[] }) {
           </ul>
         )}
       </PanelBody>
-    </Panel>
+    </Section>
   )
 }
 
 function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> }) {
   return (
-    <Panel framed aria-label="OSPF neighbours">
-      <PanelHeader title="OSPF neighbours" count={neighbours.length} />
+    <Section grouped label="OSPF neighbours" title="OSPF neighbours" count={neighbours.length}>
       <PanelBody flush>
         <ul aria-label="OSPF neighbours" className="divide-y divide-hairline">
           {neighbours.map((n) => (
@@ -275,7 +274,7 @@ function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> 
           ))}
         </ul>
       </PanelBody>
-    </Panel>
+    </Section>
   )
 }
 
@@ -356,9 +355,12 @@ function RouteBrowser({ families }: { families: string[] }) {
     }
   }
   return (
-    <Panel framed aria-label="BGP routes">
-      <PanelHeader title="Routes" count={view && !view.error ? view.routes.length : undefined} />
-      <PanelToolbar>
+    <Section
+      grouped
+      label="BGP routes"
+      title="Routes"
+      count={view && !view.error ? view.routes.length : undefined}
+      toolbar={
         <form
           className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
           onSubmit={(event) => {
@@ -390,7 +392,8 @@ function RouteBrowser({ families }: { families: string[] }) {
             Read routes
           </Button>
         </form>
-      </PanelToolbar>
+      }
+    >
       <PanelBody flush>
         {error ? (
           <p role="alert" className="px-5 py-4 text-body text-destructive">
@@ -462,6 +465,6 @@ function RouteBrowser({ families }: { families: string[] }) {
           </Table>
         )}
       </PanelBody>
-    </Panel>
+    </Section>
   )
 }

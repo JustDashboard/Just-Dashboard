@@ -71,19 +71,15 @@ export function FirewallAccessPanel({ visible }: { visible: boolean }) {
         lastSuccess={access.lastSuccess}
         reading="preserved access"
       />
-      {checks.length > 0 &&
-        (phone ? (
-          <GroupSection title="Preserved access" bodyClassName="px-5 py-2">
-            <AccessTable checks={checks} />
-          </GroupSection>
-        ) : (
-          <Panel framed>
-            <PanelHeader title="Preserved access" />
-            <PanelBody flush>
-              <AccessTable checks={checks} />
-            </PanelBody>
-          </Panel>
-        ))}
+      {checks.length > 0 && (
+        <GroupSection
+          title="Preserved access"
+          flush={!phone}
+          bodyClassName={phone ? "px-5 py-2" : undefined}
+        >
+          <AccessTable checks={checks} />
+        </GroupSection>
+      )}
       {hold}
     </>
   )
