@@ -31,13 +31,17 @@ rules keep the figures where they are:
 
 - **The shell carries what every page draws.** What a few pages need arrives with them. The motion
   library comes through `lib/motion-library.ts`, which only a component that moves something imports;
-  the docks of a held remote session and of a running conversation are read when there is one
-  (`remote-desktop/held-dock.tsx`, `assistant/agent/dock-slot.tsx`); the shell reads the colours of
+  a remote session, its dock, the dock of a running conversation and the update notice are read when
+  there is one (`remote-desktop/held-sessions.tsx`, `remote-desktop/held-dock.tsx`,
+  `assistant/agent/dock-slot.tsx`, `update/update-notice-slot.tsx`); the shell reads the colours of
   folders from `components/folder-colours.tsx` and leaves the file drawings to the pages with files.
   The shell stands above the page's error screen, so a part of it that throws takes the window and a
   live session with it. Such a part is read with `useLatePart` (`hooks/use-late-part.ts`), not
   `next/dynamic`: a tab left open over an update asks for files that are gone, and there the part is
-  only missing until the next page, the line or the reader's *Try again* asks once more.
+  only missing until the next page, the line or the reader's *Try again* asks once more. What the
+  reader asked for says that it could not be loaded, with *Try again*: a session's page, the held
+  sessions, the update notice. A session whose code never came was never connected, so it is let go
+  when its page is left.
 - **A page is fetched when its link is about to be pressed.** `components/link.tsx` is Next's link
   without its prefetch of every link in view, which cost up to 46 requests a page and saved the press
   nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer that rests on a link,

@@ -1,21 +1,20 @@
 "use client"
 
-import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
-import { createContext, useCallback, useContext, useMemo, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { dockOffset, firstDock, useBottomStack, useStackOccupant } from "@/components/dock"
 import Link from "@/components/link"
 import { LoadingPanel } from "@/components/loading"
+import { Page, PageContext } from "@/components/page"
+import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { useLatePart } from "@/hooks/use-late-part"
-import { sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
+import { REMOTE_DESKTOP_HREF, sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
 
 // The Guacamole client draws into the page's own DOM and reads the window's
 // size and keyboard; there is nothing of it to render on the server.
-const RemoteSession = dynamic(
-  () => import("@/components/remote-desktop/session").then((mod) => mod.RemoteSession),
-  { ssr: false, loading: () => <LoadingPanel /> },
-)
+const loadSession = () =>
+  import("@/components/remote-desktop/session").then((session) => session.RemoteSession)
 
 const loadDock = () =>
   import("@/components/remote-desktop/held-dock").then((dock) => dock.HeldSessionsDock)
@@ -125,41 +124,85 @@ export function HeldSessionsHost() {
   // screen, and the dock then stays: it sinks away when the last one ends.
   const [used, setUsed] = useState(false)
   if (held.length > 0 && !used) setUsed(true)
-  const { part: HeldSessionsDock, failed, again } = useLatePart(loadDock, used)
+  const session = useLatePart(loadSession, used)
+  const RemoteSession = session.part
+  const dock = useLatePart(loadDock, used)
+  const HeldSessionsDock = dock.part
   const behind = !shown && held.length > 0
+  // Without its code a session was never connected. One the reader has left is let go, so that no
+  // panel speaks of it and it does not connect behind another page once the code can be had.
+  useEffect(() => {
+    if (!session.failed) return
+    for (const { id } of held) if (id !== shown?.id) release(id)
+  }, [session.failed, held, shown?.id, release])
   return (
     <>
-      {held.map((session) => {
-        const visible = session === shown
+      {held.map((open) => {
+        const visible = open === shown
         return (
           <div
-            key={session.id}
+            key={open.id}
             data-slot="held-session"
-            data-computer={session.id}
+            data-computer={open.id}
             hidden={!visible}
             className="h-full"
           >
-            <RemoteSession
-              id={session.id}
-              mode={session.mode}
-              modeChosen={session.chosen}
-              visible={visible}
-              onMode={(next) => {
-                hold(session.id, next)
-                router.replace(`${sessionHref(session.id)}?mode=${next}`, { scroll: false })
-              }}
-              onDisconnect={() => release(session.id)}
-              onState={(state) => describe(session.id, state)}
-            />
+            {RemoteSession ? (
+              <RemoteSession
+                id={open.id}
+                mode={open.mode}
+                modeChosen={open.chosen}
+                visible={visible}
+                onMode={(next) => {
+                  hold(open.id, next)
+                  router.replace(`${sessionHref(open.id)}?mode=${next}`, { scroll: false })
+                }}
+                onDisconnect={() => release(open.id)}
+                onState={(state) => describe(open.id, state)}
+              />
+            ) : session.failed ? (
+              <SessionWithoutCode onRetry={session.again} />
+            ) : (
+              <LoadingPanel />
+            )}
           </div>
         )
       })}
       {HeldSessionsDock ? (
         <HeldSessionsDock open={behind} held={held} onRelease={release} />
       ) : (
-        behind && failed && <HeldWithoutDock held={held} onRetry={again} />
+        behind &&
+        dock.failed &&
+        RemoteSession && <HeldWithoutDock held={held} onRetry={dock.again} />
       )}
     </>
+  )
+}
+
+/**
+ * The session's page while its code cannot be had: nothing is connected yet, and nothing is lost.
+ * The rail's Remote Desktop leads back into a session that is open, so the way out is said here.
+ */
+function SessionWithoutCode({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Page rise>
+      <PageContext title="Remote Desktop" />
+      <Notice
+        live="alert"
+        tone="danger"
+        title="The remote session could not be loaded"
+        action={
+          <span className="flex flex-wrap gap-2">
+            <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+              Try again
+            </Button>
+            <Button asChild size="xs" variant="outline">
+              <Link href={REMOTE_DESKTOP_HREF}>Back to the computers</Link>
+            </Button>
+          </span>
+        }
+      />
+    </Page>
   )
 }
 

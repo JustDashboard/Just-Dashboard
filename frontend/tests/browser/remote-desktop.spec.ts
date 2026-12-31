@@ -1208,6 +1208,61 @@ test("a session outlives a dock whose code cannot be had, and the reader has a w
   expect(closed).toBe(0)
 })
 
+test("a computer opened while the session's code cannot be had leaves the page standing", async ({
+  page,
+}) => {
+  await mockRemoteDesktop(page)
+  const code = await forgetCode(page, "This computer is not in Remote Desktop")
+  let opened = 0
+  await page.routeWebSocket(
+    /\/api\/v1\/remote-desktop\/computers\/[0-9a-f]+\/session/,
+    (socket) => {
+      opened += 1
+      socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
+      socket.send(
+        instruction("size", "0", "1280", "720") +
+          instruction("rect", "0", "0", "0", "1280", "720") +
+          instruction("sync", "1"),
+      )
+    },
+  )
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const said = page.getByRole("alert").filter({ hasText: "The remote session could not be loaded" })
+  await expect(said).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Remote Desktop")
+
+  await code.givenUp()
+  const before = code.asked()
+  await said.getByRole("button", { name: "Try again" }).click()
+  await expect.poll(code.asked).toBeGreaterThan(before)
+  await code.givenUp()
+  await expect(said).toBeVisible()
+
+  // Left, it is over: no panel calls it connected, the rail leads to the
+  // computers again, and it does not connect by itself once the code is back.
+  await said.getByRole("link", { name: "Back to the computers" }).click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  await expect(page.getByRole("link", { name: "Remote Desktop", exact: true })).toHaveAttribute(
+    "href",
+    "/remote-desktop",
+  )
+  await code.givenUp()
+  code.back()
+  const rows = page.getByRole("link", { name: "Connect to office-pc" })
+  await page.getByRole("link", { name: "Add a computer" }).first().click()
+  await expect(page).toHaveURL(/\/remote-desktop\/new$/)
+  // Fixed wait for a non-event: the code is here by now, and nothing connects.
+  await page.waitForTimeout(600)
+  await expect(page.getByRole("complementary", { name: "Remote sessions" })).toHaveCount(0)
+  expect(opened).toBe(0)
+
+  await page.goBack()
+  await rows.first().click()
+  await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+  expect(opened).toBe(1)
+})
+
 test("a stream keeps playing while another page is up, with only the computer's own pointer", async ({
   page,
 }) => {
