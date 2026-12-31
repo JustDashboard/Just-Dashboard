@@ -127,6 +127,11 @@ function PullControls({
   )
 }
 
+// One pull request or issue. The rule between two rows is the list item's, so the
+// wash and the chosen fill can round their corners inside it.
+const ROW =
+  "group flex min-w-0 items-start gap-2.5 rounded-lg py-2.5 pl-1.5 transition-colors hover:bg-row-hover"
+
 /**
  * What GitHub knows about this repository: its pull requests, with their
  * review and check state on the row and, where a deploy project builds
@@ -515,12 +520,7 @@ export function GitHubPanel({
                   const when = p.updatedAt ?? p.createdAt
                   return (
                     <li key={p.number} data-pull={p.number} className="min-w-0">
-                      <div
-                        className={cn(
-                          "group flex min-w-0 items-start gap-2.5 rounded-lg py-2.5 pl-1.5 transition-colors hover:bg-row-hover",
-                          selected && rowChosen,
-                        )}
-                      >
+                      <div className={cn(ROW, selected && rowChosen)}>
                         <PullStateMark pull={p} className="mt-px" />
                         <button
                           type="button"
@@ -597,7 +597,7 @@ export function GitHubPanel({
               <ul className="animate-rise divide-y divide-hairline px-1.5">
                 {issues.data.map((issue) => (
                   <li key={issue.number} className="min-w-0">
-                    <div className="group flex min-w-0 items-start gap-2.5 rounded-lg py-2.5 pl-1.5 transition-colors hover:bg-row-hover">
+                    <div className={ROW}>
                       <IssueMark aria-hidden className="mt-px size-4 shrink-0 text-pull-open" />
                       <div className="min-w-0 flex-1">
                         <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">

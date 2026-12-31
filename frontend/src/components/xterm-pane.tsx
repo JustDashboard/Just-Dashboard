@@ -1724,13 +1724,7 @@ export function XtermPane({
             }}
           />
         )}
-        {imageDrag && (
-          <div className="pointer-events-none absolute inset-2 z-raised flex items-center justify-center rounded-lg border-2 border-ring bg-wash-brand p-2">
-            <span className="rounded-lg bg-popover px-3 py-2 text-center text-xs font-medium text-popover-foreground shadow-md">
-              Drop image to upload and paste its path
-            </span>
-          </div>
-        )}
+        {imageDrag && <ImageDropHint />}
         {(!atBottom || scrolledBack) && (
           <Button
             size="xs"
@@ -1775,6 +1769,17 @@ export function XtermPane({
 
       <ShortcutsDialog open={active && shortcuts} onOpenChange={setShortcuts} />
     </Pane>
+  )
+}
+
+/** Where a dragged image lands, over the whole of the terminal. */
+function ImageDropHint() {
+  return (
+    <div className="pointer-events-none absolute inset-2 z-raised flex items-center justify-center rounded-lg border-2 border-ring bg-wash-brand p-2">
+      <span className="rounded-lg bg-popover px-3 py-2 text-center text-xs font-medium text-popover-foreground shadow-md">
+        Drop image to upload and paste its path
+      </span>
+    </div>
   )
 }
 
