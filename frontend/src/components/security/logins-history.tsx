@@ -276,7 +276,7 @@ function RecordMark({ record }: { record: LoginRecord }) {
 }
 
 function Lasted({ record }: { record: LoginRecord }) {
-  if (record.active) return <Status state="active" label="still open" />
+  if (record.active) return <Status state="active" label="still open" className="flex" />
   const words = lastedWords(record)
   return (
     <span
@@ -355,11 +355,11 @@ function HistoryLine({ row }: { row: HistoryRow }) {
         <RecordMark record={record} />
         <span className="truncate font-id text-body text-foreground">{record.user}</span>
       </div>
-      <div role="cell" className="min-w-0 truncate [&>*]:align-top">
+      <div role="cell" className="flex min-w-0 items-center">
         {record.from ? (
           <Address ip={record.from} className="max-w-full" />
         ) : (
-          <span className="text-muted-foreground">console</span>
+          <span className="truncate text-muted-foreground">console</span>
         )}
       </div>
       <div role="cell" className="min-w-0 truncate font-id text-muted-foreground">

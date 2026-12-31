@@ -19,10 +19,17 @@ export const HISTORY_PAGE = 200
  * past its words while the words keep the column's left edge.
  */
 
+/**
+ * The hairline under a row and under the column names. An image, so it starts
+ * and stops at the row's text while the row's wash reaches past it.
+ */
+const ROW_LINE =
+  "rounded-lg border-b border-hairline [border-image:linear-gradient(to_right,transparent_0.75rem,var(--hairline)_0.75rem,var(--hairline)_calc(100%_-_0.75rem),transparent_calc(100%_-_0.75rem))_1]"
+
 /** A row of a table: one height, set by the caller, in every state. */
 // A cell reads at the size every other table on the section does (`text-body`):
 // without it a row took the page's own size, a step larger than its neighbours'.
-export const TABLE_ROW = "grid items-center gap-x-4 border-b border-hairline px-3 text-body"
+export const TABLE_ROW = cn("grid items-center gap-x-4 px-3 text-body", ROW_LINE)
 
 export function LoginTable({
   label,
@@ -114,7 +121,8 @@ export function NothingRow({
         role="row"
         data-slot="nothing-row"
         className={cn(
-          "flex items-center gap-3 border-b border-hairline px-3 text-body text-muted-foreground",
+          "flex items-center gap-3 px-3 text-body text-muted-foreground",
+          ROW_LINE,
           height,
         )}
       >

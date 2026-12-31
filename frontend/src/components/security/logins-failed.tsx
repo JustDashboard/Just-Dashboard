@@ -314,7 +314,7 @@ function AddressRow({
         "hover:bg-row-hover has-aria-expanded:bg-row-hover",
       )}
     >
-      <div role="cell" className="min-w-0 truncate [&>*]:align-top">
+      <div role="cell" className="flex min-w-0 items-center">
         <Address ip={attacker.address} className="max-w-full text-foreground" />
       </div>
       <div role="cell" className="min-w-0 truncate text-muted-foreground">

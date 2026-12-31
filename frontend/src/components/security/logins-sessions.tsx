@@ -281,7 +281,7 @@ function SessionRow({
       <div role="cell" className="min-w-0">
         <Account session={session} />
       </div>
-      <div role="cell" className="min-w-0 truncate [&>*]:align-top">
+      <div role="cell" className="flex min-w-0 items-center">
         <From session={session} />
       </div>
       <div role="cell" className="min-w-0 truncate font-id text-muted-foreground">
