@@ -152,7 +152,7 @@ function FrrMissing({ onInstalled }: { onInstalled: () => void }) {
       title="FRR is not installed"
       step={
         known === "asking" ? (
-          <Skeleton className="h-(--control-compact) w-28 rounded-md" />
+          <Skeleton className="h-(--control-compact) w-28 rounded-full" />
         ) : (
           <Button asChild size="sm" variant="outline">
             <Link href="/packages?q=frr">Find FRR in Packages</Link>

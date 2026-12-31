@@ -151,7 +151,7 @@ export function FlowsTable({
             title="Day (UTC)"
             value={draft.day}
             onChange={(event) => onDraft({ ...draft, day: event.target.value })}
-            className="min-w-40 flex-1 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
+            className="min-w-40 flex-1 sm:h-8 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
           />
           <Button
             type="submit"
@@ -275,7 +275,7 @@ export function FlowsTable({
                   <TableHead className="w-16">
                     Hour<span className="sr-only"> (UTC)</span>
                   </TableHead>
-                  <TableHead className="w-38 @5xl/sockets:w-48">Owner</TableHead>
+                  <TableHead className="w-38 @4xl/sockets:w-48">Owner</TableHead>
                   <TableHead className="w-30">Socket</TableHead>
                   <TableHead>Local → observed peer</TableHead>
                   <TableHead className="w-27 @max-4xl/sockets:hidden">Measured by</TableHead>
@@ -357,7 +357,10 @@ export function FlowsTable({
             </Table>
             {/* On a phone the hour stays beside the owner, leaving a full
               line for the endpoints and one for the socket and its readings. */}
-            <ul aria-label="Socket hours" className="divide-y divide-hairline @3xl/sockets:hidden">
+            <ul
+              aria-label="Socket hours"
+              className="divide-y divide-hairline py-1 @3xl/sockets:hidden"
+            >
               {loading &&
                 [0, 1, 2].map((i) => (
                   <li key={i} aria-hidden className="flex h-20 items-center px-5">

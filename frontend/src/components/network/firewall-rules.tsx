@@ -252,7 +252,7 @@ export function FirewallRules({
                   }
                   trailing={
                     <Tag hue={actionHue(inbound)} className="mr-1 max-w-24 truncate">
-                      {inbound}
+                      {actionWord(inbound)}
                     </Tag>
                   }
                   className="h-16 @max-3xs/rows:h-auto @max-3xs/rows:min-h-16"
