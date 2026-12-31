@@ -534,7 +534,7 @@ export function JailTuning({
       ) : !data ? (
         <LoadingRows rows={4} hold />
       ) : (
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-7">
           <div className="flex items-center gap-3">
             <ProductLogo
               id={jailProduct(jail)}

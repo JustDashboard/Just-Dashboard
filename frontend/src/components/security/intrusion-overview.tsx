@@ -186,7 +186,7 @@ function EngineCard({
           <div className="flex min-w-0 items-start gap-3 px-3.5 pt-3.5 @max-3xs/open-card:flex-col @max-3xs/open-card:gap-1 @max-3xs/open-card:px-2 @max-3xs/open-card:pt-2">
             {mark}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-title leading-5 font-semibold @max-3xs/open-card:whitespace-normal">
+              <p className="truncate text-title font-semibold @max-3xs/open-card:whitespace-normal">
                 {engine.name}
               </p>
               {reads}

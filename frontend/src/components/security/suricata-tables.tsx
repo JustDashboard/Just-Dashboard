@@ -433,7 +433,9 @@ function EventsTable({
                     <span className="line-clamp-2 wrap-anywhere">{a.signature}</span>
                   </Explain>
                 </TableCell>
-                <TableCell className={cn("hidden py-2.5 font-id @2xl/alerts:table-cell", ONE_LINE)}>
+                <TableCell
+                  className={cn("hidden w-1/3 py-2.5 font-id @2xl/alerts:table-cell", ONE_LINE)}
+                >
                   {endpoint(a.srcIp, a.srcPort)} <span className="text-faint">→</span>{" "}
                   {endpoint(a.destIp, a.destPort)}
                 </TableCell>
