@@ -62,7 +62,8 @@ switches the target of F5.
   takes 176px and leaves 24px before the panel. In less space the 44px picker sits 16px
   above the panel. When the available views are still loading, `PageViewsWaiting` reserves
   the same space.
-- Use `READING` inside each reading panel and `WORKBENCH_PANE` on each tool panel. Both start
+- Use `READING` inside each reading panel and `WORKBENCH_PANE` on each tool panel, or
+  `WORKBENCH_GROUP` where the tool stands on the page in a fill of its own. Both start
   at the same left edge. Centre narrow forms inside that panel, up to 48rem (D8).
 - Use `READING_SCROLL` on a scrolling tab that contains plain rows, including VM, container
   and stack details. It reserves the row margins. Check the tab panel's own scroll width
