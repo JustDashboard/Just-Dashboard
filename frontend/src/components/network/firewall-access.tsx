@@ -243,7 +243,7 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
                     key={d.backend}
                     className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-5 py-2.5"
                   >
-                    <span className="w-24 shrink-0 font-id text-xs">{d.backend}</span>
+                    <span className="w-24 shrink-0 font-id text-body">{d.backend}</span>
                     <Status
                       tone={
                         d.active === "active"

@@ -296,7 +296,7 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
           <li key={source.archivePath} className="flex min-w-0 items-center gap-3 py-2">
             <ProductLogo size="sm" fallback={FolderOpen} />
             <span className="min-w-0 flex-1">
-              <span className="block font-id text-xs wrap-anywhere">{source.path}</span>
+              <span className="block font-id text-body wrap-anywhere">{source.path}</span>
               <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
                 {source.archivePath}
               </span>

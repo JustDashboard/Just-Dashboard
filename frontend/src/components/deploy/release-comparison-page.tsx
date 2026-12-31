@@ -318,7 +318,7 @@ function ChangeRow({ change }: { change: Change }) {
         <span
           className={cn(
             "min-w-0 flex-1 truncate @max-3xs/comparison:basis-1/2 @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal",
-            change.mono ? "font-id text-xs" : "text-body font-medium",
+            change.mono ? "font-id text-body" : "text-body font-medium",
           )}
         >
           {change.name}
@@ -367,7 +367,7 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
       <ProductLogo id={update.reference ? imageProduct(update.reference) : undefined} size="sm" />
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="min-w-0 truncate font-id text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
+          <span className="min-w-0 truncate font-id text-body @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
             {update.reference ?? "Upstream image"}
           </span>
           {update.status !== "available" || !status ? (
@@ -425,7 +425,7 @@ function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse
               <ProductLogo id={imageProduct(artifact.reference)} size="sm" />
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="min-w-0 truncate font-id text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
+                  <span className="min-w-0 truncate font-id text-body @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
                     {artifact.reference}
                   </span>
                   <Tag>{artifact.kind}</Tag>

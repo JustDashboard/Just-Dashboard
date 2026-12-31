@@ -204,7 +204,7 @@ export function StageCard({
             <SelectGroup>
               <SelectLabel>In this pipeline</SelectLabel>
               {foreign.map((op) => (
-                <SelectItem key={op} value={op} className="font-id text-xs">
+                <SelectItem key={op} value={op} className="font-id">
                   {op}
                 </SelectItem>
               ))}
@@ -217,7 +217,7 @@ export function StageCard({
                 <SelectItem
                   key={entry.op}
                   value={entry.op}
-                  className="font-id text-xs"
+                  className="font-id"
                   style={{ color: stageColor(kind) }}
                   hint={<span className="font-sans">{entry.hint}</span>}
                 >

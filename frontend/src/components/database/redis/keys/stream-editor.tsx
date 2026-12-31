@@ -674,8 +674,8 @@ function Groups({
                   </Fact>
                 )}
                 <Fact title="First and last entry">
-                  <span className="font-id text-xs text-foreground">{stream.firstId ?? "—"}</span>{" "}
-                  to <span className="font-id text-xs text-foreground">{stream.lastId ?? "—"}</span>
+                  <span className="font-id text-foreground">{stream.firstId ?? "—"}</span> to{" "}
+                  <span className="font-id text-foreground">{stream.lastId ?? "—"}</span>
                 </Fact>
               </FactLine>
             </p>
@@ -721,7 +721,7 @@ function Groups({
                 return (
                   <section key={bytesId(group.name)} className="space-y-2">
                     <div className="flex min-w-0 items-center gap-2 pb-1.5">
-                      <h3 className="min-w-0 truncate font-id text-xs font-medium">{label}</h3>
+                      <h3 className="min-w-0 truncate font-id text-body font-medium">{label}</h3>
                       <span className="min-w-0 flex-1" />
                       {verbs.length > 0 && (
                         <VerbActions verbs={verbs} menuLabel={`Actions for group ${label}`} />
@@ -731,9 +731,7 @@ function Groups({
                       <FactLine>
                         <Fact>
                           read up to{" "}
-                          <span className="font-id text-xs text-foreground">
-                            {group.lastDeliveredId}
-                          </span>
+                          <span className="font-id text-foreground">{group.lastDeliveredId}</span>
                         </Fact>
                         <Fact>
                           <span className="numeric text-foreground">{grouped(group.pending)}</span>{" "}

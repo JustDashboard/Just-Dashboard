@@ -393,7 +393,7 @@ export function ConsoleView({
                 contentClassName="[--menu-limit:--spacing(72)]"
               >
                 {listedDatabases.map((name) => (
-                  <SelectItem key={name} value={name} className="font-id text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     <NameMark name={name} />
                     {name}
                   </SelectItem>

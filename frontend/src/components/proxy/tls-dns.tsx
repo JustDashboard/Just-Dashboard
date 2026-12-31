@@ -81,7 +81,7 @@ export function TLSDNSPanel({ domain, openAtFirst }: { domain: string; openAtFir
                     {dns.cnameChain.map((alias) => (
                       <Row
                         key={`cname-${alias.name}`}
-                        title={<span className="font-id text-xs wrap-anywhere">{alias.name}</span>}
+                        title={<span className="font-id wrap-anywhere">{alias.name}</span>}
                         subtitle={`CNAME to ${alias.value} · TTL ${duration(alias.ttl)}`}
                         mono
                         className="py-2"
@@ -90,7 +90,7 @@ export function TLSDNSPanel({ domain, openAtFirst }: { domain: string; openAtFir
                     {dns.addresses.map((address) => (
                       <Row
                         key={`${address.type}-${address.address}`}
-                        title={<span className="font-id text-xs">{address.address}</span>}
+                        title={<span className="font-id">{address.address}</span>}
                         subtitle={`${address.type} · TTL ${duration(address.ttl)}`}
                         trailing={
                           <Tag tone={OWNER[address.owner].tone}>{OWNER[address.owner].label}</Tag>

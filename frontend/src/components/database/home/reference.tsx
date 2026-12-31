@@ -779,7 +779,7 @@ export function ServerDatabases() {
                           <EngineMark engine={goes ? engineFor(goes) : engine} size="sm" />
                         </span>
                       }
-                      title={<span className="font-id text-xs">{database.name}</span>}
+                      title={<span className="font-id">{database.name}</span>}
                       description={
                         <SiblingFacts
                           size={database.size}
@@ -1019,7 +1019,7 @@ export function Keyspaces({ server }: { server: PollState<RedisServer> }) {
                     key={space.db}
                     href={href("data", { db: String(space.db) })}
                     verb={`Browse the keys of database ${space.db}`}
-                    title={<span className="font-id text-xs">db {space.db}</span>}
+                    title={<span className="font-id">db {space.db}</span>}
                     description={`${plural(space.keys, "key")} · ${compactCount(space.expires, { exactBelow: 10_000 })} with an expiry`}
                     trailing={space.db === data.db ? <Tag>this one</Tag> : undefined}
                   />

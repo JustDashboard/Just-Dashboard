@@ -27,7 +27,7 @@ export function AccountName({
   className?: string
 }) {
   return (
-    <span className={cn("font-id text-xs", className)}>
+    <span className={cn("font-id", className)}>
       <NameAt name={name} host={host} />
     </span>
   )

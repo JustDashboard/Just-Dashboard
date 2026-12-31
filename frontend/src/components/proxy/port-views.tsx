@@ -281,7 +281,7 @@ export function PortClients({ socket }: { socket: Socket }) {
               <li key={peer.address} className="flex h-9 items-center justify-between gap-3">
                 <Link
                   href={`/network/connections?q=${encodeURIComponent(peer.address)}`}
-                  className="truncate rounded-sm font-id text-xs underline-offset-2 focus-ring hover:underline"
+                  className="truncate rounded-sm font-id text-body underline-offset-2 focus-ring hover:underline"
                 >
                   {peer.address}
                 </Link>

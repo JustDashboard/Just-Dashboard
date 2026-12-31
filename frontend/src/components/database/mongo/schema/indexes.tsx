@@ -379,7 +379,7 @@ export function IndexesView({
                     >
                       <div className="flex min-w-0 items-start gap-2">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-id text-xs font-medium">{index.name}</p>
+                          <p className="truncate font-id text-body font-medium">{index.name}</p>
                           <IndexKeys index={index} />
                         </div>
                         <VerbActions

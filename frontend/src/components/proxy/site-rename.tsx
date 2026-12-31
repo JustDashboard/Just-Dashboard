@@ -92,14 +92,7 @@ function SiteRenameBody({
           void submit()
         }}
       >
-        {vhost && (
-          <CopyValue
-            label="Copy file path"
-            wrap="anywhere"
-            value={vhost.path}
-            className="[&_code]:font-id"
-          />
-        )}
+        {vhost && <CopyValue label="Copy file path" wrap="anywhere" value={vhost.path} />}
         {error && (
           <Notice title="Not renamed" tone="danger">
             <span className="break-words whitespace-pre-wrap">{error}</span>

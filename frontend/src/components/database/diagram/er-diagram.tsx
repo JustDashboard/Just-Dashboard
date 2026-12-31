@@ -1012,7 +1012,7 @@ function Canvas({
                   <DropdownMenuItem
                     key={table.id}
                     onSelect={() => show([table.id])}
-                    className="font-id text-xs"
+                    className="font-id"
                   >
                     {nameOf(table)}
                   </DropdownMenuItem>
@@ -1302,7 +1302,7 @@ function Canvas({
               menuButton(menuFor.current)?.focus()
             }}
           >
-            <DropdownMenuLabel className="truncate font-id text-xs phone-screen:hidden">
+            <DropdownMenuLabel className="truncate font-id phone-screen:hidden">
               {nameOf(menu.table)}
             </DropdownMenuLabel>
             <DropdownMenuItem

@@ -786,7 +786,7 @@ function HowItRuns({
           </Detail>
         )}
         {(p.Slice || p.ControlGroup) && (
-          <Detail label="Cgroup" className="font-id text-xs break-all">
+          <Detail label="Cgroup" className="font-id break-all">
             {p.ControlGroup || p.Slice}
           </Detail>
         )}

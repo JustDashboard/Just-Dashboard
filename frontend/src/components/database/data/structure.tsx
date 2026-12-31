@@ -178,7 +178,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
                     className="flex min-h-8 items-center gap-2 px-3 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
                   >
                     <KindGlyph kind="table" />
-                    <span className="font-id text-xs font-medium">{reference.table}</span>
+                    <span className="font-id text-body font-medium">{reference.table}</span>
                     <span className="min-w-0 truncate font-id text-xs text-muted-foreground">
                       ({reference.columns.join(", ")}) → ({reference.refColumns.join(", ")})
                     </span>

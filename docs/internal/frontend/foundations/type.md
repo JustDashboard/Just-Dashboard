@@ -69,6 +69,12 @@ with a host, a path and a port in it reads as one line of text.
 `font-id` is the interface face today. The class still says that a machine wrote the text, so it is
 never translated, never put in capitals and never hyphenated.
 
+**A name takes the size of the words around it.** Monospace letters are wide, so a name in them used to
+be written one step smaller to look level. In the interface face the same `text-xs` only makes the name
+look less important than its own label. Write `font-id` alone inside a sentence, a fact, a menu item, a
+select or a shared component's `title`, and `font-id text-body` for the first line of a row you build
+yourself. `text-xs` stays where the whole line is 13px: a table, a rail, a toolbar.
+
 Figures that stand in a column take `.numeric`, which gives every digit one width. A table's cells
 have it already. A figure in a sentence does not need it.
 

@@ -71,7 +71,7 @@ function ImpactRow({ item, unknown }: { item: NetworkImpactItem; unknown: boolea
           <Tag tone={item.kind === "client" ? "danger" : "default"}>
             {KIND_WORD[item.kind] ?? item.kind}
           </Tag>
-          <span className="font-id text-xs wrap-anywhere">{item.address}</span>
+          <span className="font-id text-body wrap-anywhere">{item.address}</span>
         </span>
         <span className="mt-0.5 block text-hint text-muted-foreground">{item.name}</span>
       </div>

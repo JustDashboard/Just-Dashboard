@@ -67,9 +67,7 @@ export function WorktreeSection({
               workspaceItem={{ id: tree.path, name: label }}
               leading={<RepoMark repo={main ?? tree} size="sm" />}
               title={
-                <span className={cn("font-id text-xs", tree.detached && "text-destructive")}>
-                  {label}
-                </span>
+                <span className={cn("font-id", tree.detached && "text-destructive")}>{label}</span>
               }
               verb={`Open the worktree on ${label}`}
               description={

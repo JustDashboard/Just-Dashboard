@@ -90,7 +90,7 @@ export function TypeField({
                 <DropdownMenuItem
                   key={type}
                   aria-current={type === value || undefined}
-                  className={cn("font-id text-xs", type === value && "glass-chosen")}
+                  className={cn("font-id", type === value && "glass-chosen")}
                   onSelect={() => onChange(type)}
                 >
                   {type}

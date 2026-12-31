@@ -121,7 +121,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
                   className={cn(COMPACT_ROW, "space-y-1 py-2.5")}
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 truncate font-id text-xs font-medium">
+                    <span className="min-w-0 truncate font-id text-body font-medium">
                       {member.name}
                     </span>
                     {member.self && <Tag>this server</Tag>}

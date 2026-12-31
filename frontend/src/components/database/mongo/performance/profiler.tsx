@@ -113,7 +113,7 @@ export function ProfilerView({
       contentClassName="[--menu-limit:--spacing(72)]"
     >
       {listed.map((name) => (
-        <SelectItem key={name} value={name} className="font-id text-xs">
+        <SelectItem key={name} value={name} className="font-id">
           <NameMark name={name} />
           {name}
         </SelectItem>

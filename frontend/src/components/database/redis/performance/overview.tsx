@@ -305,7 +305,7 @@ export function OverviewView({
                     `Nothing has taken longer than ${latency.data.thresholdMs ?? 0} ms.`}{" "}
                   {!latency.data.enabled && latency.data.supported && (
                     <>
-                      Set <span className="font-id text-xs">latency-monitor-threshold</span> under{" "}
+                      Set <span className="font-id">latency-monitor-threshold</span> under{" "}
                       <TextLink href={href("settings")}>Settings</TextLink> to record them.
                     </>
                   )}

@@ -768,7 +768,7 @@ function TableGroup({
         <span className="flex shrink-0 items-center">
           <KindGlyph kind="table" />
         </span>
-        <h2 className="flex min-w-0 items-baseline font-id text-xs font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
+        <h2 className="flex min-w-0 items-baseline font-id text-body font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
           {qualified && group.schema && (
             <span className="shrink-0 text-muted-foreground">{group.schema}.</span>
           )}

@@ -217,7 +217,7 @@ export function FilterBar({
                   onSelect={() => onSortChange([...sort, { column: column.name, desc: false }])}
                 >
                   {/* A column as its header names it: the name, then its type. */}
-                  <span className="min-w-0 truncate font-id text-xs">{column.name}</span>
+                  <span className="min-w-0 truncate font-id">{column.name}</span>
                   {column.typeName && (
                     <Tag mono className="min-w-0 shrink-[999]">
                       <span className="truncate">{column.typeName}</span>
@@ -402,10 +402,10 @@ function FilterForm({
           }}
           id={`${ids}-column`}
           size="sm"
-          className="w-full font-id text-xs"
+          className="w-full font-id"
         >
           {columns.map((entry) => (
-            <SelectItem key={entry.key} value={entry.name} className="font-id text-xs">
+            <SelectItem key={entry.key} value={entry.name} className="font-id">
               {entry.name}
             </SelectItem>
           ))}
@@ -451,11 +451,11 @@ function FilterForm({
               onValueChange={setOne}
               id={`${ids}-value`}
               size="sm"
-              className="w-full font-id text-xs"
+              className="w-full font-id"
               placeholder="Pick a label"
             >
               {labels.map((label) => (
-                <SelectItem key={label} value={label} className="font-id text-xs">
+                <SelectItem key={label} value={label} className="font-id">
                   {label}
                 </SelectItem>
               ))}

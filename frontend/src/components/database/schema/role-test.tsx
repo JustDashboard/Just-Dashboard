@@ -100,11 +100,11 @@ export function RoleTester({
               value={role}
               onValueChange={setRole}
               id={`${ids}-role`}
-              className="h-8 w-full font-id text-xs"
+              className="h-8 w-full font-id"
               placeholder="Choose a role"
             >
               {roles.map((name) => (
-                <SelectItem key={name} value={name} className="font-id text-xs">
+                <SelectItem key={name} value={name} className="font-id">
                   {name}
                   {security.exempt.includes(name) ? " · not filtered" : ""}
                 </SelectItem>

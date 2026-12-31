@@ -439,10 +439,10 @@ export function GrantsMatrix({
                 value={chosenTable}
                 onValueChange={setTable}
                 aria-labelledby={`${tablePickerId}-label`}
-                className="w-56 max-w-full font-id text-xs"
+                className="w-56 max-w-full font-id"
               >
                 {tables.map((name) => (
-                  <SelectItem key={name} value={name} className="font-id text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     {name}
                   </SelectItem>
                 ))}

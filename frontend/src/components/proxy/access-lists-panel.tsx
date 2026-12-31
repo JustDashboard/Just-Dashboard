@@ -720,7 +720,7 @@ function AccessListSheet({
             value={authFile || NO_FILE}
             onValueChange={(v) => setAuthFile(v === NO_FILE ? "" : v)}
             id="access-auth"
-            className="w-full font-id text-xs"
+            className="w-full font-id"
           >
             <SelectItem value={NO_FILE}>None</SelectItem>
             {fileNames.map((file) => (

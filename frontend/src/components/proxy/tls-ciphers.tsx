@@ -303,7 +303,7 @@ function VersionGroup({ version }: { version: VersionSuites }) {
   return (
     <section aria-label={version.name} className="min-w-0 space-y-2">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h3 className="font-id text-xs font-medium">{version.name}</h3>
+        <h3 className="font-id text-body font-medium">{version.name}</h3>
         <ReadingStatus reading={reading} />
       </div>
       {reading.detail && (
@@ -318,7 +318,7 @@ function VersionGroup({ version }: { version: VersionSuites }) {
               <DeepRow
                 key={suite.id}
                 title={
-                  <span className="font-id text-xs" title={suite.name}>
+                  <span className="font-id" title={suite.name}>
                     {suite.openssl}
                   </span>
                 }
@@ -352,7 +352,7 @@ function KeyExchangePanel({ deep }: { deep: DeepScan }) {
                 key={group.id}
                 title={
                   <span className="inline-flex flex-wrap items-center gap-2">
-                    <span className="font-id text-xs">{group.name}</span>
+                    <span className="font-id">{group.name}</span>
                     {group.postQuantum && <Tag>post-quantum</Tag>}
                   </span>
                 }

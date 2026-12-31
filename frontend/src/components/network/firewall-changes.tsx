@@ -363,7 +363,9 @@ export function FirewallPlanTray({
                 <Tag tone={change.op === "delete" ? "danger" : "success"}>
                   {change.op === "delete" ? "remove" : "add"}
                 </Tag>
-                <span className="min-w-0 flex-1 font-id text-xs wrap-anywhere">{change.label}</span>
+                <span className="min-w-0 flex-1 font-id text-body wrap-anywhere">
+                  {change.label}
+                </span>
                 <IconAction
                   size="icon-xs"
                   variant="ghost"

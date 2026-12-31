@@ -525,7 +525,7 @@ function DraftSummary({
                   </li>
                 ))}
                 {draft.picks.manual.sources.map((path) => (
-                  <li key={`path:${path}`} className="font-id text-xs wrap-anywhere">
+                  <li key={`path:${path}`} className="font-id wrap-anywhere">
                     {path}
                   </li>
                 ))}

@@ -577,7 +577,7 @@ function TLSReport() {
                   {scan.protocols.map((protocol) => (
                     <ReportRow
                       key={protocol.name}
-                      title={<span className="font-id text-xs">{protocol.name}</span>}
+                      title={<span className="font-id">{protocol.name}</span>}
                       subtitle={protocol.detail}
                       trailing={
                         <Status
@@ -692,7 +692,7 @@ function TLSReport() {
                                   />
                                 )
                               }
-                              title={<span className="font-id text-xs">{header.name}</span>}
+                              title={<span className="font-id">{header.name}</span>}
                               subtitle={header.present ? header.value : header.detail}
                               mono={header.present}
                               trailing={
@@ -774,14 +774,14 @@ function TLSReport() {
                     <CopyDetail
                       label="OCSP"
                       value={scan.ocspServers.join(" ")}
-                      className="font-id text-hint wrap-anywhere"
+                      className="font-id wrap-anywhere"
                     />
                   ) : null}
                   {scan.crlUrls?.length ? (
                     <CopyDetail
                       label="CRL"
                       value={scan.crlUrls.join(" ")}
-                      className="font-id text-hint wrap-anywhere"
+                      className="font-id wrap-anywhere"
                     />
                   ) : null}
                   <CopyDetail code label="SHA-256" value={scan.fingerprint} />
@@ -1690,7 +1690,7 @@ function AddressesPanel({ scan }: { scan: TLSScan }) {
               return (
                 <ReportRow
                   key={address.address}
-                  title={<span className="font-id text-xs">{address.address}</span>}
+                  title={<span className="font-id">{address.address}</span>}
                   subtitle={`${address.family} · ${addressKindLabel(address.kind)} · ${addressAnswer(address)}`}
                   trailing={
                     !address.reachable ? (

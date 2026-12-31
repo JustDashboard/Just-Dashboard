@@ -219,7 +219,7 @@ export function Policies({
             <li key={policy.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-id text-xs font-medium break-all">{policy.name}</span>
+                  <span className="font-id text-body font-medium break-all">{policy.name}</span>
                   <Tag>{policy.permissive ? "permissive" : "restrictive"}</Tag>
                 </div>
                 <p className="text-hint text-muted-foreground">
@@ -587,11 +587,11 @@ export function PolicyDialog({
                   value={template.inputs.column}
                   onValueChange={(column) => fill(chosen.id, { ...template.inputs, column })}
                   aria-label="Column the policy compares"
-                  className="h-8 font-id text-xs"
+                  className="h-8 font-id"
                   placeholder="Choose"
                 >
                   {columns.map((name) => (
-                    <SelectItem key={name} value={name} className="font-id text-xs">
+                    <SelectItem key={name} value={name} className="font-id">
                       {name}
                     </SelectItem>
                   ))}
@@ -618,11 +618,11 @@ export function PolicyDialog({
                   value={template.inputs.role}
                   onValueChange={(role) => fill(chosen.id, { ...template.inputs, role })}
                   aria-label="Role the policy is for"
-                  className="h-8 font-id text-xs"
+                  className="h-8 font-id"
                   placeholder="Choose"
                 >
                   {roles.map((name) => (
-                    <SelectItem key={name} value={name} className="font-id text-xs">
+                    <SelectItem key={name} value={name} className="font-id">
                       {name}
                     </SelectItem>
                   ))}
