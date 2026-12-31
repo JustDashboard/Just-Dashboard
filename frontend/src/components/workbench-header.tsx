@@ -79,6 +79,7 @@ export function WorkbenchHeader({
       <PageContext title={heading} />
       <PaneHeader
         data-workbench-header=""
+        data-identity=""
         className={cn("@container h-auto min-h-12 px-2 py-1.5", className)}
       >
         <div className="grid w-full min-w-0 grid-cols-start-main-end items-center gap-x-2 gap-y-1.5 @max-2xs:compact-toolbar @4xl:flex">
