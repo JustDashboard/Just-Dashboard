@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
@@ -201,7 +200,7 @@ func (s *Server) handleSelfUpdateHistory(w http.ResponseWriter, r *http.Request)
 	h := w.Header()
 	h.Set("ETag", `"`+tag+`"`)
 	h.Set("Cache-Control", "private, no-cache")
-	if etagHolds(r.Header.Get("If-None-Match"), tag) {
+	if httpx.TagHeld(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return nil
 	}
@@ -209,27 +208,6 @@ func (s *Server) handleSelfUpdateHistory(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 	return nil
-}
-
-// etagHolds reports whether an If-None-Match header names tag. A proxy that
-// compresses the answer rewrites the tag on the way out (nginx makes it weak,
-// W/"…"; Caddy appends the encoding, "…-gzip") and not every one undoes that
-// on the way back in, so both spellings are read as the tag they came from.
-func etagHolds(header, tag string) bool {
-	for candidate := range strings.SplitSeq(header, ",") {
-		candidate = strings.TrimSpace(candidate)
-		if candidate == "*" {
-			return true
-		}
-		candidate = strings.Trim(strings.TrimPrefix(candidate, "W/"), `"`)
-		for _, encoding := range []string{"-gzip", "-zstd", "-br"} {
-			candidate = strings.TrimSuffix(candidate, encoding)
-		}
-		if candidate != "" && candidate == tag {
-			return true
-		}
-	}
-	return false
 }
 
 // handleSelfUpdateInstall starts the upgrade and answers before it finishes.
