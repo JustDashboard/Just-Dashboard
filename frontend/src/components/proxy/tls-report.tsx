@@ -339,7 +339,7 @@ function TLSReport() {
           mark={scan?.certificate ? issuerProduct(scan.certificate.issuer) : undefined}
           fallback={Inspect}
           title={
-            <span role="heading" aria-level={2} className="break-all">
+            <span role="heading" aria-level={2} className="wrap-anywhere">
               {scanned || targetKey || "Live TLS report"}
             </span>
           }
@@ -759,7 +759,7 @@ function TLSReport() {
                       }
                     />
                     <CopyDetail label="Signature" value={scan.signatureAlgorithm} />
-                    <CopyDetail label="Serial" value={scan.serial} className="font-id break-all" />
+                    <CopyDetail code label="Serial" value={scan.serial} />
                     <Detail label="OCSP stapled">
                       {scan.ocspStapled
                         ? "yes"
@@ -781,19 +781,11 @@ function TLSReport() {
                       <CopyDetail
                         label="CRL"
                         value={scan.crlUrls.join(" ")}
-                        className="font-mono text-micro wrap-anywhere"
+                        className="font-id text-micro wrap-anywhere"
                       />
                     ) : null}
-                    <CopyDetail
-                      label="SHA-256"
-                      value={scan.fingerprint}
-                      className="font-mono text-micro break-all"
-                    />
-                    <CopyDetail
-                      label="SPKI pin"
-                      value={scan.spkiPin}
-                      className="font-id text-micro break-all"
-                    />
+                    <CopyDetail code label="SHA-256" value={scan.fingerprint} />
+                    <CopyDetail code label="SPKI pin" value={scan.spkiPin} />
                   </DetailList>
                 </PanelBody>
               </Panel>
@@ -803,7 +795,7 @@ function TLSReport() {
                   <ol className="ml-4 border-l border-hairline pl-6">
                     {scan.chain.map((link, index) => (
                       <li key={`${link.subject}-${index}`} className="relative py-3 first:pt-1">
-                        <span className="absolute top-3 -left-10 flex size-8 items-center justify-center bg-background">
+                        <span className="absolute top-3 -left-10 flex size-8 items-center justify-center bg-[var(--panel-ground,var(--background))]">
                           <ProductLogo
                             id={issuerProduct(link.issuer)}
                             size="sm"
@@ -1226,19 +1218,21 @@ function ChainLinkRow({
     <Disclosure
       quiet
       summary={
-        <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="wrap-anywhere">{link.subject}</span>
-          {link.isCa && <Tag>CA</Tag>}
-          {link.selfIssued && <Tag>self-issued</Tag>}
-          {outOfOrder && <Tag tone="warning">next is not its issuer</Tag>}
-          {/^SHA1-|-SHA1$/.test(link.signatureAlgorithm) && !link.selfIssued && (
-            <Tag tone="danger">SHA-1</Tag>
-          )}
-        </span>
-      }
-      facts={
-        <span className="wrap-anywhere">
-          Issued by {link.issuer} · expires {relativeTime(link.notAfter)}
+        // The issuer and the end stand under the name: at the summary's far end
+        // the column cut both.
+        <span className="block min-w-0">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="wrap-anywhere">{link.subject}</span>
+            {link.isCa && <Tag>CA</Tag>}
+            {link.selfIssued && <Tag>self-issued</Tag>}
+            {outOfOrder && <Tag tone="warning">next is not its issuer</Tag>}
+            {/^SHA1-|-SHA1$/.test(link.signatureAlgorithm) && !link.selfIssued && (
+              <Tag tone="danger">SHA-1</Tag>
+            )}
+          </span>{" "}
+          <span className="block text-hint font-normal wrap-anywhere text-muted-foreground">
+            Issued by {link.issuer} · expires {relativeTime(link.notAfter)}
+          </span>
         </span>
       }
     >
@@ -1257,12 +1251,8 @@ function ChainLinkRow({
         {link.extKeyUsage?.length ? (
           <CopyDetail label="Key usage" value={link.extKeyUsage.join(", ")} />
         ) : null}
-        <CopyDetail label="Serial" value={link.serial} className="font-mono break-all" />
-        <CopyDetail
-          label="SHA-256"
-          value={link.fingerprint}
-          className="font-id text-micro break-all"
-        />
+        <CopyDetail code label="Serial" value={link.serial} />
+        <CopyDetail code label="SHA-256" value={link.fingerprint} />
         {!last && (
           <Detail label="Next">{link.issuedByNext ? "its issuer" : "not its issuer"}</Detail>
         )}
@@ -1346,15 +1336,25 @@ function CopyDetail({
   label,
   value,
   shown,
+  code,
   className,
 }: {
   label: string
   value?: string
   shown?: React.ReactNode
+  /** A hash, a key or a serial: the code face, broken anywhere. */
+  code?: boolean
   className?: string
 }) {
   return (
-    <Detail label={label} className={cn("group flex items-start gap-1", className)}>
+    <Detail
+      label={label}
+      className={cn(
+        "group flex items-start gap-1",
+        code && "font-mono text-micro break-all",
+        className,
+      )}
+    >
       <span className="min-w-0 flex-1">{shown ?? (value || "—")}</span>
       {value && (
         // 24 wide, the press box itself: at 20 the box reached 2px past the

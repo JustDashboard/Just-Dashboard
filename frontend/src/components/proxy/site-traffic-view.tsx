@@ -33,7 +33,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { ChartPanel } from "@/components/chart-panel"
 import type { ChartRowLike, Series } from "@/components/metrics/metric-chart"
 import { HUE } from "@/components/live-figure"
-import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { RankList, RankSkeleton, SplitBar } from "@/components/rank-list"
 import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -46,7 +46,6 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { ProductGlyph } from "@/components/product-logo"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { WireMark } from "@/components/wire/wire"
 import { RouteGlyph } from "@/components/proxy/site-marks"
 import { Segments } from "@/components/segments"
 import { EngineSetup } from "@/components/proxy/engine-setup"
@@ -361,7 +360,10 @@ function identityFacts({
       )}
       <Fact>last hour</Fact>
       <Fact>
-        <Link href="/proxy/sites" className="rounded-sm hover:text-foreground hover:underline">
+        <Link
+          href="/proxy/sites"
+          className="rounded-sm focus-ring hover:text-foreground hover:underline"
+        >
           {plural(hour.sites, "site")}
         </Link>
       </Fact>
@@ -400,11 +402,7 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
   return (
     <ReadingLines>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue={HUE.net}>
-            <Globe aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.net} glyph={Globe} />}
         name="Requests"
         hint={
           hour
@@ -427,13 +425,9 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
       <ReadingLine
         mark={
           hour && tone !== "default" ? (
-            <WireMark size="md" tone={tone === "danger" ? "danger" : "warning"}>
-              <Warning aria-hidden />
-            </WireMark>
+            <ReadingMark tone={tone} glyph={Warning} />
           ) : (
-            <WireMark size="md">
-              <CheckCircle aria-hidden className="text-muted-foreground" />
-            </WireMark>
+            <ReadingMark glyph={CheckCircle} />
           )
         }
         name="Failing"
@@ -458,14 +452,11 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
       </ReadingLine>
       <ReadingLine
         mark={
-          <WireMark
-            size="md"
-            {...(latencyTone(slow?.p95) === "warning"
-              ? { tone: "warning" as const }
-              : { hue: "var(--chart-3)" })}
-          >
-            <Stopwatch aria-hidden />
-          </WireMark>
+          <ReadingMark
+            tone={latencyTone(slow?.p95) === "warning" ? "warning" : undefined}
+            hue="var(--chart-3)"
+            glyph={Stopwatch}
+          />
         }
         name="Response time"
         hint={
@@ -489,11 +480,7 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
         )}
       </ReadingLine>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue="var(--chart-2)">
-            <ArrowUp aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue="var(--chart-2)" glyph={ArrowUp} />}
         name="Served"
         hint={
           !hour
@@ -538,7 +525,8 @@ function HourChart({ hour }: { hour: EdgeHour | undefined }) {
               <Fact className={cn(hour.failed > 0 && "text-destructive")}>
                 {hour.failed.toLocaleString()} failed
               </Fact>
-              <Fact>a point a minute, every site</Fact>
+              {/* The first to give way, so the two counts are read whole. */}
+              <Fact className="shrink-[999]!">a point a minute, every site</Fact>
             </FactLine>
           ) : (
             "\u00a0"
@@ -592,7 +580,6 @@ function NothingToCount({
   const one = sites.length === 1 ? sites[0] : undefined
   return (
     <OverviewEmpty
-      tone="warning"
       mark={<EmptyMark product="nginx-static" fallback={Globe} corner={Logs} tone="warning" />}
       title="No access log to read"
       action={

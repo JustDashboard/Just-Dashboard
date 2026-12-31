@@ -290,7 +290,7 @@ function DefaultsForm({
         </FieldRow>
         <div
           data-slot="skel"
-          className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-hairline pt-4"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-1"
         >
           <div className="min-w-0 space-y-1">
             <p className="text-body font-medium">Every new home starts with</p>
@@ -397,6 +397,7 @@ function DefaultsForm({
             >
               <Segments
                 label="Kinds of character a password has to use"
+                size="field"
                 scrollable
                 value={draft.minClasses}
                 onChange={(minClasses) => set({ minClasses })}
@@ -443,7 +444,7 @@ function Templates() {
       },
     })
   return (
-    <FormSections className="border-t border-hairline pt-8">
+    <FormSections>
       <SettingSection
         title="Your templates"
         state={<span className="numeric">{plural(own.length, "template")}</span>}

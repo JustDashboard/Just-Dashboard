@@ -128,8 +128,8 @@ function CsrDialogBody({
       {request ? (
         <div className="space-y-4">
           <Notice tone="success" icon={CheckCircle} title="The key is on this server">
-            Made at <code className="font-mono break-all">{request.keyPath}</code>, readable by root
-            only, and it never leaves. Send the request below to your authority, then add the
+            Made at <code className="font-id wrap-anywhere">{request.keyPath}</code>, readable by
+            root only, and it never leaves. Send the request below to your authority, then add the
             certificate it signs from Signing requests on this page.
           </Notice>
           <SigningRequestView request={request} />
@@ -371,7 +371,7 @@ function CompleteRequestBody({
               <Notice tone="warning" icon={Warning} title="This replaces the certificate kept now">
                 {request.name} covers {request.replaces.domains.join(", ")} and expires{" "}
                 {calendarDate(request.replaces.notAfter)}. It is kept beside the new one as{" "}
-                <code className="font-mono">.bak</code>, and sites serve the new one once nginx
+                <code className="font-id">.bak</code>, and sites serve the new one once nginx
                 reloads.
               </Notice>
             )}
@@ -412,7 +412,7 @@ function CompleteRequestBody({
             {existing && (
               <Notice tone="warning" icon={Warning} title="That name holds a certificate now">
                 {existing} The pair there now is kept beside the new one as{" "}
-                <code className="font-mono">.bak</code>.
+                <code className="font-id">.bak</code>.
               </Notice>
             )}
           </div>

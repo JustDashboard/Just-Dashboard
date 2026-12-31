@@ -13,6 +13,7 @@ import { useCopy } from "@/hooks/use-copy"
 import { Page, PageContext } from "@/components/page"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
@@ -185,7 +186,7 @@ export function RequestTester() {
             <span
               role="heading"
               aria-level={2}
-              className={cn("break-all", (hop || url) && "code-inline")}
+              className={cn("wrap-anywhere", (hop || url) && "font-id")}
             >
               {hop?.url ?? (url || "Request tester")}
             </span>
@@ -210,15 +211,13 @@ export function RequestTester() {
               <Status tone="stopped" label="Nothing sent" />
             )
           }
-          facts={
-            <TesterFacts
-              hop={hop}
-              busy={busy}
-              connectTo={result?.connectTo ?? fields.connectTo}
-              admin={admin}
-              missing={missing}
-            />
-          }
+          facts={testerFacts({
+            hop,
+            busy,
+            connectTo: result?.connectTo ?? fields.connectTo,
+            admin,
+            missing,
+          })}
         />
       }
     >
@@ -261,6 +260,7 @@ export function RequestTester() {
             </Field>
             <Field label="Scheme">
               <Segments
+                size="field"
                 className="pointer-coarse:min-h-11"
                 label="Scheme"
                 value={fields.scheme}
@@ -274,6 +274,7 @@ export function RequestTester() {
             </Field>
             <Field label="Connect to" info="nginx on this machine; DNS is not asked.">
               <Segments
+                size="field"
                 label="Connect to"
                 value={fields.connectTo}
                 onChange={(connectTo) => edit({ connectTo })}
@@ -398,13 +399,13 @@ export function RequestTester() {
                       key={index}
                       verb={`Show ${entry.method} ${entry.url}`}
                       onSelect={() => setSelected(index)}
-                      className={cn(index === selected && "ring-2 ring-ring")}
+                      className={cn(index === selected && rowChosen)}
                       leading={
                         <span className="numeric flex size-8 items-center justify-center text-hint text-muted-foreground">
                           {index + 1}
                         </span>
                       }
-                      title={<span className="code-inline">{entry.url}</span>}
+                      title={<span className="font-id">{entry.url}</span>}
                       description={`${entry.method} · site ${entry.site}`}
                       trailing={<Status verdict={hopVerdict(entry)} label={hopLabel(entry)} />}
                     />
@@ -435,9 +436,10 @@ export function RequestTester() {
 /**
  * The answer on the identity line: its status in its colour, the protocol it
  * came over, how long it took and how much was read. Before a send it says
- * where the request will go.
+ * where the request will go. A list rather than a component, so the line sees
+ * each fact and drops the dot before the first of a row.
  */
-function TesterFacts({
+function testerFacts({
   hop,
   busy,
   connectTo,

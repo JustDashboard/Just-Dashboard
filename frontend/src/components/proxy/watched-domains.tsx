@@ -221,7 +221,8 @@ export function WatchedDomains({
                 : `${rows?.length ?? 0} watched, checked by the server ${intervalLabel(interval)}`}
             </span>
             {admin && (
-              <>
+              // The two go to a line of their own together.
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -244,7 +245,7 @@ export function WatchedDomains({
                     {checking ? "Re-checking…" : "Re-check now"}
                   </Button>
                 )}
-              </>
+              </div>
             )}
           </div>
         }
@@ -278,7 +279,7 @@ export function WatchedDomains({
                   autoCapitalize="none"
                   autoCorrect="off"
                   inputMode="url"
-                  className="min-w-0 flex-1"
+                  className="min-w-0 flex-1 text-ellipsis"
                 />
               </Field>
               <Field label="IP address (optional)" htmlFor="watch-ip">
@@ -294,10 +295,12 @@ export function WatchedDomains({
                   className="min-w-0 font-id"
                 />
               </Field>
+              {/* On the fields' centre line, under the height of their labels. */}
               <Button
-                className="justify-self-start @2xl/watch:mt-6"
+                className="justify-self-start @2xl/watch:mt-6.5 @2xl/watch:pointer-fine:mt-7"
                 type="submit"
                 size="sm"
+                variant="outline"
                 disabled={!domain.trim() || adding}
                 pending={adding}
               >

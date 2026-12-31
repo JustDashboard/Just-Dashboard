@@ -413,7 +413,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
     <TableRow className={HOLD_ROW} data-slot="blocked-row" data-value={entry.value}>
       {/* The reader's own mark leads the second line on a phone. From
           `@3xl` it stands beside the address where they fit together. */}
-      <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[28%] @5xl/blocks:w-[22%]">
+      <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[19%]">
         <span className="flex min-h-[1lh] min-w-0 flex-wrap items-center gap-x-2">
           <AddressLine value={entry.value} />
           {mine && (
@@ -427,7 +427,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           {until.text === "—" ? why : `${until.text} · ${why}`}
         </span>
       </TableCell>
-      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[20%] @5xl/blocks:w-[22%]">
+      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[27%]">
         <Explain
           face="term"
           label={`Block sources for ${entry.value}`}
@@ -457,10 +457,10 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           <span className="sr-only"> holding {entry.value}</span>
         </Explain>
       </TableCell>
-      {/* Why is the widest column: a scenario's name is the longest thing a
-          row says, and the address and holders are short. */}
+      {/* Why is the widest column: a scenario's name is the longest thing a row
+          says. Held by comes next, for two holders and their count. */}
       <TableCell
-        className={cn("max-w-0 py-2.5 text-muted-foreground @3xl/blocks:w-full", OWN_COLUMN)}
+        className={cn("max-w-0 py-2.5 text-muted-foreground @3xl/blocks:w-[34%]", OWN_COLUMN)}
       >
         <span className="block truncate font-id text-hint" title={why}>
           {why}

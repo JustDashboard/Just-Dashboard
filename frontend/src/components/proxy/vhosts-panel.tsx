@@ -37,7 +37,8 @@ import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody } from "@/components/panel"
+import { GROUP, Panel, PanelBody } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { NoticeLine, NoticeLines } from "@/components/settings/settings-column"
 import {
   DropdownMenu,
@@ -62,6 +63,7 @@ import { PlainActions } from "@/components/icon-action"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectItem } from "@/components/ui/select"
+import { HeadMarks } from "@/components/proxy/head-marks"
 import { AuthFilesPanel } from "@/components/proxy/auth-files-panel"
 import { AccessListsPanel } from "@/components/proxy/access-lists-panel"
 import { RouteResolver } from "@/components/proxy/route-resolver"
@@ -72,6 +74,7 @@ import { siteTraffic, sitesVerdict } from "@/components/proxy/site-apps"
 import { useProjects } from "@/hooks/use-projects"
 import { siteBackend, type Backend } from "@/components/proxy/site-backend"
 import { cardAnswering, compactExposure, siteEncryption } from "@/components/proxy/site-card"
+import { errorRateTone } from "@/components/proxy/site-traffic"
 import { SiteRenameDialog } from "@/components/proxy/site-rename"
 import { SiteImportDialog } from "@/components/proxy/site-import"
 import { SiteBackupsPanel } from "@/components/proxy/site-backups"
@@ -565,13 +568,13 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     description:
       vhost.broken === "dangling" ? (
         <p>
-          The link points at <code className="font-mono break-all">{vhost.linkTarget}</code>, which
-          is missing. Removing it is what lets nginx load its configuration again; nothing else is
-          deleted.
+          The link points at <code className="font-id wrap-anywhere">{vhost.linkTarget}</code>,
+          which is missing. Removing it is what lets nginx load its configuration again; nothing
+          else is deleted.
         </p>
       ) : (
         <p>
-          nginx stops reading <code className="font-mono break-all">{vhost.linkTarget}</code> once
+          nginx stops reading <code className="font-id wrap-anywhere">{vhost.linkTarget}</code> once
           it reloads. The file itself stays where it is, but nothing on this page links it back.
         </p>
       ),
@@ -703,7 +706,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       description: usage.exists ? (
         <p>
           {bytes(usage.bytes)} in {plural(usage.files, "file")} under{" "}
-          <code className="font-mono">{usage.path}</code> is removed. Every request then reaches the
+          <code className="font-id">{usage.path}</code> is removed. Every request then reaches the
           application until the cache fills again.
         </p>
       ) : (
@@ -927,7 +930,8 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
         <IdentityHeader
           loading
           fallback={Globe}
-          title={<TextShimmer>Reading the sites…</TextShimmer>}
+          title={host?.hostname}
+          facts={<TextShimmer>Reading the sites…</TextShimmer>}
           state
           command
           menu={false}
@@ -1025,13 +1029,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       {/* One total for the host. Only a filtered list adds a matching count. */}
       <IdentityHeader
         className="animate-rise"
-        logo={
-          tiles.length > 0 ? (
-            <span className="flex h-10 shrink-0 items-center">
-              <ProductLogos ids={tiles} size="md" />
-            </span>
-          ) : undefined
-        }
+        logo={tiles.length > 0 ? <HeadMarks ids={tiles} /> : undefined}
         fallback={Globe}
         title={host?.hostname ?? "This server"}
         // A fact that wants action (a disabled site nginx still serves) comes
@@ -1159,12 +1157,12 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             onSort={setSort}
             hasTraffic={hasTraffic}
           />
-          <PanelBody flush className="flex min-w-0 flex-col gap-3 pt-3">
+          <PanelBody flush className="mt-4 flex min-w-0 flex-col gap-4">
             {chosen.length > 0 && (
               <div
                 role="region"
                 aria-label="Selected sites"
-                className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2"
+                className={cn(GROUP, "flex flex-wrap items-center gap-2 px-3 py-2")}
               >
                 <span className="text-body font-medium">{chosen.length} selected</span>
                 {chosen.length < allChosen.length && (
@@ -1216,7 +1214,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
                   : "No sites match this filter."}
               </EmptyNote>
             ) : (
-              <div ref={listRef} data-site-list className="contents">
+              <div ref={listRef} data-site-list className="flex min-w-0 flex-col gap-5">
                 {groups.map((group) => (
                   <div key={group.key} className="flex min-w-0 flex-col gap-2">
                     {group.label && <GroupRule label={group.label} />}
@@ -1380,9 +1378,8 @@ type CardProps = {
  *
  * The state is one word: an upstream that refuses is what its visitors meet,
  * so it takes the place of "serving"; anything the switch or nginx says about
- * the site itself is said first. On a phone the state shares the name's
- * line, leaving the next for the hour, expiry and route. Below 20rem of
- * inner width, give a refusal its own line so the domain stays readable.
+ * the site itself is said first. A phone's row is the name on a line of its
+ * own and `PhoneSiteLine` under it.
  */
 function SiteRow({
   phone,
@@ -1452,7 +1449,7 @@ function SiteRow({
     />
   )
   const details = (
-    <span className={cn("flex min-w-0 items-center gap-1.5", phone && "min-h-5 flex-wrap gap-y-0")}>
+    <span className="flex min-w-0 items-center gap-1.5">
       {risk && (
         <span
           className={cn(
@@ -1478,16 +1475,23 @@ function SiteRow({
             "shrink-0",
             narrowHour ? "@5xl/choice:hidden" : "@3xl/choice:hidden",
             narrowHour && risk && "@max-2xl/choice:hidden",
-            narrowHour && "@max-xs/site:hidden",
           )}
         >
           ·
         </span>
       )}
-      <span className={cn("min-w-0 truncate", !linkOnly && "max-w-1/2", kindHidden)} title={kind}>
+      {/* Half the line where a file wants the rest, more where only the destination
+          follows: a leftover's reason was cut beside room. */}
+      <span
+        className={cn(
+          "min-w-0 truncate",
+          !linkOnly && (beside ? "max-w-1/2" : "max-w-2/3"),
+          kindHidden,
+        )}
+        title={kind}
+      >
         {kind}
       </span>
-      {linkOnly && phone && <span className="truncate font-id">{vhost.linkTarget || kind}</span>}
       {!linkOnly && (
         <>
           <span aria-hidden className={cn("shrink-0", kindHidden)}>
@@ -1498,7 +1502,6 @@ function SiteRow({
             className={cn(
               "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-id",
               narrowHour && risk && "@max-2xl/choice:hidden",
-              narrowHour && "@max-xs/site:hidden",
             )}
             title={`${beside || names || "Default host"} → ${destination}`}
           >
@@ -1513,12 +1516,10 @@ function SiteRow({
             <span
               className={cn(
                 "max-w-full shrink-0 truncate text-foreground",
-                beside && !phone && "@3xs/route:max-w-3/4",
+                beside && "@3xs/route:max-w-3/4",
               )}
             >
-              {phone && destination.startsWith("http://")
-                ? destination.slice("http://".length)
-                : destination}
+              {destination}
             </span>
           </span>
         </>
@@ -1533,8 +1534,8 @@ function SiteRow({
       busy={Boolean(busy)}
       wrapTitle
       className={cn(
-        phone && "@container/site gap-2 px-2",
-        cursor && "ring-2 ring-ring",
+        phone && "gap-2 px-2",
+        cursor && rowChosen,
         arrived && "animate-rise",
         !vhost.enabled && "opacity-80",
       )}
@@ -1548,23 +1549,31 @@ function SiteRow({
       }
       title={
         phone ? (
-          <span className="flex min-w-0 items-center gap-2 @max-xs/site:flex-col @max-xs/site:items-start @max-xs/site:gap-0">
-            <span
-              aria-hidden
-              className="max-w-full min-w-0 truncate @max-3xs/choice:whitespace-normal"
-              title={title}
-            >
-              {title}
-            </span>
-            <span className="flex max-w-full shrink-0 items-center @max-3xs/choice:*:whitespace-normal">
-              {state}
-            </span>
+          <span
+            aria-hidden
+            className="block max-w-full truncate @max-3xs/choice:whitespace-normal"
+            title={title}
+          >
+            {title}
           </span>
         ) : (
           title
         )
       }
-      description={details}
+      description={
+        phone ? (
+          <PhoneSiteLine
+            state={state}
+            risk={risk}
+            riskTone={encryption.tone}
+            hour={narrowHour}
+            target={linkOnly ? vhost.linkTarget || kind : destination}
+            route={linkOnly ? undefined : `${beside || names || "Default host"} → ${destination}`}
+          />
+        ) : (
+          details
+        )
+      }
       trailing={
         !phone && (
           <>
@@ -1616,6 +1625,80 @@ function SiteRow({
         </PlainActions>
       }
     />
+  )
+}
+
+/**
+ * The line under a site's name on a phone: its state, then a certificate that
+ * needs a hand, its last hour and where its requests go. What does not fit
+ * gives way from the end: the address first, then an hour that went well. A
+ * refusal, its failures and its certificate are kept, on a line more.
+ */
+function PhoneSiteLine({
+  state,
+  risk,
+  riskTone,
+  hour,
+  target,
+  route,
+}: {
+  state: React.ReactNode
+  risk?: string | false
+  riskTone?: "danger" | "warning"
+  hour?: SiteTrafficReading
+  target: string
+  /** The names and the address they reach, for the hover; a link to nothing has none. */
+  route?: string
+}) {
+  const quiet = hour && errorRateTone(hour.errorRate) === "default"
+  return (
+    <span className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-2">
+      <span className="flex max-w-full shrink-0 items-center @max-3xs/choice:*:whitespace-normal">
+        {state}
+      </span>
+      {risk && (
+        <span
+          className={cn(
+            "shrink-0 @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal",
+            riskTone === "danger" && "text-destructive",
+            riskTone === "warning" && "text-warning",
+          )}
+        >
+          {risk}
+        </span>
+      )}
+      {hour && (
+        <HourWords
+          hour={hour}
+          compact
+          className={cn(
+            "min-w-0 truncate @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal",
+            risk && quiet && "@3xs/choice:flex-1 @3xs/choice:@max-xs/choice:hidden",
+          )}
+        />
+      )}
+      {/* It takes the room the others leave and asks for none, the gap before
+          it included, so it never makes a line of its own. Where that is too
+          little to read, the address wraps under the empty box and is clipped. */}
+      <span
+        data-slot={route ? "site-route" : undefined}
+        className={cn(
+          "-ml-2 flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden font-id",
+          hour && risk && "hidden",
+        )}
+        title={route}
+      >
+        <span aria-hidden className="h-5 w-0" />
+        <span className={cn("min-w-20 flex-1 truncate leading-5", hour ? "pl-1.5" : "pl-2")}>
+          {hour && (
+            <span aria-hidden className="mr-1.5">
+              ·
+            </span>
+          )}
+          <span className="text-foreground">{target.replace(/^http:\/\//, "")}</span>
+        </span>
+      </span>
+    </span>
   )
 }
 

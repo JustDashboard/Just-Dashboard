@@ -6,7 +6,7 @@ import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { SuricataRule, SuricataSignature, SuricataView } from "@/lib/types"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Panel, PanelHeader, Well } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { Explain } from "@/components/explain"
 import { EmptyNote } from "@/components/state"
@@ -191,7 +191,7 @@ function SignaturesTable({
                 >
                   <button
                     type="button"
-                    className="block w-full min-w-0 text-left wrap-anywhere focus-ring hover:underline pointer-coarse:min-h-11"
+                    className="flex min-h-[2lh] w-full min-w-0 items-center text-left wrap-anywhere focus-ring hover:underline pointer-coarse:min-h-11"
                     aria-controls={eventsId}
                     aria-describedby={filterHelp}
                     aria-pressed={selected === s.signatureId}
@@ -200,7 +200,7 @@ function SignaturesTable({
                       onSelect(s.signatureId)
                     }}
                   >
-                    <span className="line-clamp-2 min-h-[2lh]">{s.signature}</span>
+                    <span className="line-clamp-2">{s.signature}</span>
                   </button>
                 </TableCell>
                 <TableCell className="py-2.5 whitespace-nowrap">
@@ -292,7 +292,7 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
           <span className="text-hint wrap-anywhere">Current rule · {rule.message}</span>
         )}
         <span className="text-hint text-muted-foreground">
-          <span className="font-mono">
+          <span className="font-id">
             sid {rule.signatureId}
             {rule.rev ? ` rev ${rule.rev}` : ""}
           </span>
@@ -300,9 +300,9 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
           {!rule.enabled && <> · disabled in its file</>}
         </span>
       </div>
-      <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-hint break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
-        {rule.text}
-      </pre>
+      <Well className="max-h-48 in-[[data-screen-content]]:max-h-none">
+        <pre className="break-all whitespace-pre-wrap">{rule.text}</pre>
+      </Well>
       <span className="font-id text-hint wrap-anywhere text-muted-foreground select-text">
         {rule.file}:{rule.line}
       </span>
@@ -413,7 +413,7 @@ function EventsTable({
                   <Explain
                     face="term"
                     label={`Alert ${a.signatureId} details`}
-                    className="block w-full min-w-0 text-left decoration-muted-foreground pointer-coarse:min-h-11"
+                    className="flex min-h-[2lh] w-full min-w-0 items-center text-left decoration-muted-foreground pointer-coarse:min-h-11"
                     entry={{
                       title: <span className="wrap-anywhere">{a.signature}</span>,
                       body: (
@@ -430,10 +430,12 @@ function EventsTable({
                       ),
                     }}
                   >
-                    <span className="line-clamp-2 min-h-[2lh] wrap-anywhere">{a.signature}</span>
+                    <span className="line-clamp-2 wrap-anywhere">{a.signature}</span>
                   </Explain>
                 </TableCell>
-                <TableCell className={cn("hidden py-2.5 font-id @2xl/alerts:table-cell", ONE_LINE)}>
+                <TableCell
+                  className={cn("hidden w-1/3 py-2.5 font-id @2xl/alerts:table-cell", ONE_LINE)}
+                >
                   {endpoint(a.srcIp, a.srcPort)} <span className="text-faint">→</span>{" "}
                   {endpoint(a.destIp, a.destPort)}
                 </TableCell>

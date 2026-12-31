@@ -447,7 +447,7 @@ function StreamNotices({ draft, onRaw }: { draft: StreamDraft; onRaw: () => void
       {stream && !stream.managed && !readOnly && (
         <FormNote>
           Written by hand. Saving rewrites it in the dashboard&rsquo;s layout and keeps the original
-          as <code className="font-mono">{stream.name}.conf.bak</code>.
+          as <code className="font-id">{stream.name}.conf.bak</code>.
         </FormNote>
       )}
     </>
@@ -557,6 +557,7 @@ function StreamFields({
         </Field>
         <Field label="Protocol">
           <Segments
+            size="field"
             label="Protocol"
             fill
             value={spec.protocol}
@@ -936,7 +937,9 @@ export function StreamForm({
         </fieldset>
         <PreviewWarnings draft={draft} />
       </div>
-      {!draft.readOnly && <StreamPreviewPane draft={draft} className="min-h-48 flex-1" />}
+      {!draft.readOnly && (
+        <StreamPreviewPane draft={draft} className="min-h-48 flex-1 rounded-lg" />
+      )}
     </SidePanel>
   )
 }
@@ -972,7 +975,7 @@ export function StreamSettings({
   }
   return (
     <SaveBarProvider>
-      <div data-slot="stream-settings" className="settings-column space-y-8 pb-(--form-foot)">
+      <div data-slot="stream-settings" className="settings-column space-y-3.5 pb-(--form-foot)">
         <div className="space-y-4 empty:hidden">
           <StreamNotices draft={draft} onRaw={onRaw} />
         </div>
@@ -1007,7 +1010,8 @@ export function StreamSettings({
               <span className="font-id">{draft.spec.upstream || "No destination yet"}</span>
             </p>
           )}
-          <fieldset disabled={draft.readOnly} className="contents">
+          {/* The gap between its sections is its own: the form's reaches its children only. */}
+          <fieldset disabled={draft.readOnly} className="min-w-0 space-y-3.5">
             <StreamFields
               draft={draft}
               section={(title, state, children) => (

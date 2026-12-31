@@ -127,7 +127,7 @@ export function ExposureIdentity({
         <span
           data-slot="exposure-grade"
           tabIndex={-1}
-          className="inline-flex min-w-0 items-center gap-2 rounded-sm px-1 py-0.5 focus-ring-inset"
+          className="-mx-1 inline-flex min-w-0 items-center gap-2 rounded-sm px-1 py-0.5 focus-ring-inset"
         >
           <Status verdict={grade.verdict} label={grade.label} />
           <Stale error={stale} />

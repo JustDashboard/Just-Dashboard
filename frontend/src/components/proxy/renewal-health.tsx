@@ -213,14 +213,14 @@ export function useRenewalRuns(enabled: boolean) {
 
 export function RenewalRuns({ id, log }: { id?: string; log: ReturnType<typeof useRenewalRuns> }) {
   return (
-    <Panel id={id} aria-label="Renewal runs" className="scroll-mt-6">
+    <Panel id={id} aria-label="Renewal runs" className="settings-column scroll-mt-6">
       <PanelHeader
         title="Runs"
         actions={
           log.data &&
           log.data.runs.length > 0 && (
             <span className="text-hint text-muted-foreground">
-              <code className="font-mono">{log.data.source}</code>
+              <code className="font-id">{log.data.source}</code>
               {log.data.source.endsWith(".service") ? " · the last fourteen days" : ""}
             </span>
           )
@@ -323,7 +323,7 @@ export function ReloadHookOption({
       confirmLabel: "Remove the hook",
       description: (
         <p>
-          <code className="font-mono break-all">{hook.path}</code> is deleted. certbot keeps
+          <code className="font-id wrap-anywhere">{hook.path}</code> is deleted. certbot keeps
           renewing, but a certificate it renews reaches browsers only once something reloads nginx.
         </p>
       ),
@@ -355,7 +355,7 @@ export function ReloadHookOption({
               : `certbot reloads nginx itself only for certificates issued through nginx.${others}`
 
   return (
-    <div className="pb-3">
+    <div className="pt-3 pb-3">
       <OptionList>
         <OptionRow
           title="Reload nginx after every renewal"

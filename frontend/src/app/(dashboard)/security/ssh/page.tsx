@@ -9,7 +9,7 @@ import { SSHPanel } from "@/components/security/ssh-panel"
 // window so the Log view can take it whole.
 export default function SecuritySSHPage() {
   return (
-    <Page fill="workspace">
+    <Page fill="workspace" under>
       <Suspense>
         <SSHPanel />
       </Suspense>

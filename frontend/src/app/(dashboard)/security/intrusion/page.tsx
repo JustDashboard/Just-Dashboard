@@ -9,7 +9,7 @@ import { IntrusionPanels } from "@/components/security/intrusion-panels"
 // reading views scroll inside it and its Log view takes the window's height.
 export default function SecurityIntrusionPage() {
   return (
-    <Page fill="workspace" rise>
+    <Page fill="workspace" under rise>
       <Suspense>
         <IntrusionPanels />
       </Suspense>

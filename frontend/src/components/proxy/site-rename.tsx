@@ -76,7 +76,7 @@ function SiteRenameBody({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={submit} disabled={busy || !value || invalid || unchanged} pending={busy}>
@@ -92,7 +92,14 @@ function SiteRenameBody({
           void submit()
         }}
       >
-        {vhost && <CopyValue label="Copy file path" wrap="anywhere" value={vhost.path} />}
+        {vhost && (
+          <CopyValue
+            label="Copy file path"
+            wrap="anywhere"
+            value={vhost.path}
+            className="[&_code]:font-id"
+          />
+        )}
         {error && (
           <Notice title="Not renamed" tone="danger">
             <span className="break-words whitespace-pre-wrap">{error}</span>

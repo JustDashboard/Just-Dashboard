@@ -60,7 +60,12 @@ export function Part({
     title
   )
   if (page) return <SettingSection title={named}>{children}</SettingSection>
-  return <FormSection title={named}>{children}</FormSection>
+  // Straight under the step's question, which is the page's heading.
+  return (
+    <FormSection level={2} title={named}>
+      {children}
+    </FormSection>
+  )
 }
 
 /**

@@ -197,7 +197,7 @@ function PortsLoading() {
           }
         />
         <PanelBody flush>
-          <ChoiceListSkeleton rows={7} />
+          <ChoiceListSkeleton rows={7} lines={2} />
         </PanelBody>
       </Panel>
     </Page>
@@ -774,21 +774,22 @@ function SocketRow({
 }) {
   return (
     <ChoiceRow
+      wrapTitle
       workspaceItem={{
         id: `${socket.protocol}-${socket.address}-${socket.port}`,
         name: `${socket.port} ${ownerTitle(socket)}`,
       }}
       href={portHref(socket, all)}
       verb={`Open ${socket.protocol} ${formatEndpoint(socket.address, socket.port)}`}
-      leading={<ProcessMark listener={socket} className="size-8 rounded-lg [&_img]:size-5" />}
+      leading={<ProcessMark listener={socket} />}
       title={
         <span
           data-slot="port-row"
           className="flex min-w-0 items-baseline gap-2 @max-xs/choice:flex-wrap @max-xs/choice:gap-y-0"
         >
-          <span className="numeric shrink-0 font-id font-semibold">{socket.port}</span>
-          <span className="shrink-0 text-hint font-normal text-muted-foreground uppercase">
-            {socket.protocol}
+          <span className="numeric shrink-0 font-id">{socket.port}</span>
+          <span className="shrink-0 text-hint font-normal text-muted-foreground">
+            {socket.protocol.toUpperCase()}
           </span>
           <NewMark socket={socket} now={listedAt} />
           <span className="max-w-[70%] min-w-0 shrink-0 truncate @max-xs/choice:max-w-full @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal">
@@ -945,7 +946,10 @@ function GroupHead({ group }: { group: SocketGroup }) {
       label={group.process}
       count={group.sockets.length}
       leading={
-        <ProcessMark listener={group.sockets[0]} className="size-5 rounded-sm [&_img]:size-3.5" />
+        <ProcessMark
+          listener={group.sockets[0]}
+          className="size-5 rounded-check [&_img]:size-3.5"
+        />
       }
       detail={[
         group.user || "unknown user",

@@ -102,7 +102,7 @@ export function SignedIn({
           )}
         </div>
         {(loading || keys) && (
-          <div role="region" aria-label="API keys" className="border-t border-hairline">
+          <div role="region" aria-label="API keys">
             {loading ? (
               <RowsSkeleton rows={2} />
             ) : usable.length === 0 ? (

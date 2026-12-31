@@ -201,7 +201,7 @@ export function PendingStrip({
         </p>
         {pending.problem && (
           <Notice tone="warning" title="Fix the configuration before reloading">
-            <p className="font-id break-all">{pending.problem}</p>
+            <p className="font-id wrap-anywhere">{pending.problem}</p>
           </Notice>
         )}
         {count > 0 && (
@@ -228,7 +228,7 @@ export function PendingStrip({
 /** One file nginx has not loaded: where it is, and what happened to it when. */
 function PendingLine({ file, nginxDir }: { file: PendingFile; nginxDir: string | undefined }) {
   return (
-    <li className="min-w-0 break-all">
+    <li className="min-w-0 wrap-anywhere text-muted-foreground">
       <span className="font-id text-foreground">{configName(file.path, nginxDir)}</span>{" "}
       {changeVerb(file)}
       {file.modified && (

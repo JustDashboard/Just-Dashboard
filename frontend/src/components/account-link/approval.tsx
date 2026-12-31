@@ -24,7 +24,7 @@ export function LinkingDisabled({
   return (
     <Notice icon={Slash} title={children}>
       Remove <code className="font-mono">{setting}=false</code> from{" "}
-      <code className="font-mono">.env</code> or set it to <code className="font-mono">true</code>,
+      <code className="font-id">.env</code> or set it to <code className="font-mono">true</code>,
       then restart the dashboard.
     </Notice>
   )
@@ -94,7 +94,7 @@ export function Approval({
               {!left.expired && <BorderBeam duration={6} />}
               <span
                 data-slot={codeSlot}
-                className="min-w-0 font-mono text-2xl font-semibold tracking-widest wrap-anywhere select-all"
+                className="min-w-0 font-mono text-name font-semibold wrap-anywhere select-all"
               >
                 {code}
               </span>
@@ -111,7 +111,7 @@ export function Approval({
             </div>
             <p
               className={cn(
-                "numeric text-2xl font-semibold wrap-anywhere",
+                "numeric text-name font-semibold wrap-anywhere",
                 left.expired && "text-destructive",
               )}
             >

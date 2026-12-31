@@ -136,6 +136,8 @@ export function SettingsIndex({
             const heading = target.querySelector<HTMLElement>("h2, h3")
             if (heading) {
               if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1")
+              // The product's ring for a keyboard, not the browser's own outline.
+              heading.classList.add("rounded-sm", "focus-ring")
               heading.focus({ preventScroll: true })
             }
             scrollIntoViewRespectingMotion(target)
@@ -155,7 +157,7 @@ export function SettingsIndex({
                 key={section.id}
                 aria-label={said}
                 aria-current={on ? "location" : undefined}
-                className="aria-[current=location]:bg-accent"
+                className="aria-[current=location]:glass-chosen"
                 onSelect={() => {
                   held.current = section.id
                   jump.current = section.id

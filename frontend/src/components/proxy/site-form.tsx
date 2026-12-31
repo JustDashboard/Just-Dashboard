@@ -201,6 +201,9 @@ const SAVE_MODES: Record<SaveMode, { reload: boolean; enable?: boolean }> = {
   enable: { reload: true, enable: true },
 }
 
+/** A phone gives the glyph's room to the last tab, so all four are read. */
+const TAB_GLYPH = "size-3.5 max-sm:hidden"
+
 function SiteFormBody({
   view = "general",
   guardRef,
@@ -716,7 +719,7 @@ function SiteFormBody({
     ? {
         note: heldNote ?? (
           <>
-            nginx serves <code className="font-mono">sites-enabled/{spec.name}</code>, a file of its
+            nginx serves <code className="font-id">sites-enabled/{spec.name}</code>, a file of its
             own, not this one. Saving here changes nothing it serves until that file is replaced by
             a link to this one.
           </>
@@ -855,7 +858,7 @@ function SiteFormBody({
                 {!managed && (
                   <>
                     {" "}
-                    The current file is kept as <code className="font-mono">{fileName}.bak</code>.
+                    The current file is kept as <code className="font-id">{fileName}.bak</code>.
                   </>
                 )}
               </p>
@@ -896,13 +899,13 @@ function SiteFormBody({
             <p>
               The form reads every directive in it. Saving rewrites it in the form&rsquo;s own
               layout, without its comments, and keeps the current file as{" "}
-              <code className="font-mono">{fileName}.bak</code>.
+              <code className="font-id">{fileName}.bak</code>.
             </p>
           ) : (
             <p>
               The form has read what it recognises. Saving replaces the file with what the form
               produces, so anything it could not read is lost; the current file is kept as{" "}
-              <code className="font-mono">{fileName}.bak</code>.
+              <code className="font-id">{fileName}.bak</code>.
             </p>
           )}
         </Notice>
@@ -1490,7 +1493,7 @@ function SiteFormBody({
     >
       <TabsList>
         <TabsTrigger value="preview">
-          <Code className="size-3.5" />
+          <Code className={TAB_GLYPH} />
           nginx config
         </TabsTrigger>
         {editing && (
@@ -1526,7 +1529,7 @@ function SiteFormBody({
         </TabsTrigger>
       </TabsList>
       <TabsContent value="preview" className="min-h-0 flex-1">
-        <Pane className="h-full">
+        <Pane className="h-full rounded-lg">
           {previewError ? (
             <EmptyNote className="my-auto text-destructive">{previewError}</EmptyNote>
           ) : preview && !page ? (
@@ -1544,7 +1547,7 @@ function SiteFormBody({
       </TabsContent>
       {editing && (
         <TabsContent value="changes" className="min-h-0 flex-1">
-          <Pane className="h-full">
+          <Pane className="h-full rounded-lg">
             {changes === undefined ? (
               <EmptyNote className={cn("my-auto", previewError && "text-destructive")}>
                 {previewError ||
@@ -1890,7 +1893,7 @@ function SiteFormBody({
             {conflictNotice}
             {file?.path && (
               <FormNote>
-                Save to <code className="wrap-anywhere">{file.path}</code>
+                Save to <span className="font-id wrap-anywhere">{file.path}</span>
               </FormNote>
             )}
             {nameError && <FormNote tone="warning">{nameError}</FormNote>}

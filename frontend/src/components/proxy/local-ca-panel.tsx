@@ -205,8 +205,10 @@ function LeafRow({ leaf, renewBefore }: { leaf: LocalCALeaf; renewBefore: number
           <Status verdict="ok" label={`renews ${calendarDate(leaf.renewsAt)}`} />
         )}
       </div>
-      <p className="font-id text-hint break-all text-muted-foreground">{leaf.domains.join(", ")}</p>
-      <p className="text-hint break-all text-muted-foreground">
+      <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+        {leaf.domains.join(", ")}
+      </p>
+      <p className="text-hint wrap-anywhere text-muted-foreground">
         Used by {leaf.usedBy.join(", ") || "no site"}
       </p>
       {leaf.error && <p className="text-hint break-words text-destructive">{leaf.error}</p>}

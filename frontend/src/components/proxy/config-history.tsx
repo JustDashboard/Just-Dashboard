@@ -237,7 +237,9 @@ function HistoryBody({
               key={revision.id}
               onClick={() => setPicked(revision.id)}
               current={revision.id === selected}
-              className="px-3 py-2"
+              // The editor's sheet is lighter than a group: the usual fill
+              // of a chosen row would not show on it.
+              className={cn("px-3 py-2", revision.id === selected && "bg-chosen hover:bg-chosen")}
               title={actionLabel(revision)}
               subtitle={`${revision.actor ? `${revision.actor} · ` : ""}${when(revision)}${
                 revision.existed ? ` · ${bytes(revision.size)}` : ""
@@ -333,7 +335,7 @@ function RevisionDiff({
   }
   if (!diff) return <EmptyNote>{empty}</EmptyNote>
   return (
-    <Pane className={cn("min-h-0 overflow-hidden", className)}>
+    <Pane className={cn("min-h-0 overflow-hidden rounded-lg", className)}>
       <ConfigDiff body={diff} />
     </Pane>
   )
@@ -418,7 +420,8 @@ function RestoreDialog({
       description={`Writes the revision from ${when(revision)} over the file on disk.`}
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">
+          {/* A line of its own: beside three commands it pushed the last one under the others. */}
+          <span className="w-full text-hint text-muted-foreground">
             The engine tests it first; a file it refuses is left as it was.
           </span>
           <Button

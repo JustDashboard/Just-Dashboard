@@ -68,7 +68,7 @@ export function RouteMark({ vhost, backend }: { vhost: Pick<VHost, "kind">; back
     <span data-slot="site-mark" className="relative flex shrink-0">
       <ProductLogo id={primary} favicon={projectFavicon(deployment)} fallback={Kind} />
       {corner && (
-        <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background">
+        <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]">
           {corner}
         </span>
       )}
@@ -214,7 +214,7 @@ export function ServingStatus({
  */
 export function SiteNotes({ vhost }: { vhost: VHost }) {
   const link = <span className="font-id">sites-enabled/{vhost.name}</span>
-  const target = <span className="font-id break-all">{vhost.linkTarget}</span>
+  const target = <span className="font-id wrap-anywhere">{vhost.linkTarget}</span>
   const lines: { key: string; text: React.ReactNode }[] = []
   if (vhost.broken === "dangling") {
     lines.push({
@@ -250,7 +250,7 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
           {vhost.linkedAs.map((alias, i) => (
             <span key={alias}>
               {i > 0 && " and "}
-              <span className="font-id break-all">sites-enabled/{alias}</span>
+              <span className="font-id wrap-anywhere">sites-enabled/{alias}</span>
             </span>
           ))}
           .
@@ -266,8 +266,8 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
           <span className="font-id">
             {vhost.layout}/{vhost.name}
           </span>{" "}
-          links to <span className="font-id break-all">{vhost.resolvesTo}</span>, outside the nginx
-          directory, so this page does not open it.
+          links to <span className="font-id wrap-anywhere">{vhost.resolvesTo}</span>, outside the
+          nginx directory, so this page does not open it.
         </>
       ),
     })

@@ -19,10 +19,16 @@ export const HISTORY_PAGE = 200
  * past its words while the words keep the column's left edge.
  */
 
+/**
+ * The hairline under a row and under the column names. It starts and stops at
+ * the row's text while the row's wash reaches past it.
+ */
+const ROW_LINE = "row-line rounded-lg"
+
 /** A row of a table: one height, set by the caller, in every state. */
 // A cell reads at the size every other table on the section does (`text-body`):
 // without it a row took the page's own size, a step larger than its neighbours'.
-export const TABLE_ROW = "grid items-center gap-x-4 border-b border-hairline px-3 text-body"
+export const TABLE_ROW = cn("grid items-center gap-x-4 px-3 text-body", ROW_LINE)
 
 export function LoginTable({
   label,
@@ -114,7 +120,8 @@ export function NothingRow({
         role="row"
         data-slot="nothing-row"
         className={cn(
-          "flex items-center gap-3 border-b border-hairline px-3 text-body text-muted-foreground",
+          "flex items-center gap-3 px-3 text-body text-muted-foreground",
+          ROW_LINE,
           height,
         )}
       >
@@ -138,17 +145,13 @@ export function LoginList({
   children: React.ReactNode
 }) {
   return (
-    <ul
-      aria-label={label}
-      data-slot="login-list"
-      className={cn("-mx-3 min-w-0 border-t border-hairline", className)}
-    >
+    <ul aria-label={label} data-slot="login-list" className={cn("min-w-0", className)}>
       {children}
     </ul>
   )
 }
 
-export const LIST_ROW = "flex min-w-0 items-center gap-3 border-b border-hairline px-3"
+export const LIST_ROW = "flex min-w-0 items-center gap-3 border-b border-hairline last:border-b-0"
 
 /** The narrow list's rows while the read is out. */
 export function WaitingItems({ rows, height }: { rows: number; height: string }) {

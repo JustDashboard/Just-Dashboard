@@ -264,7 +264,7 @@ test.describe("the list", () => {
     const release = await hold(page, "/system-users/")
     await page.goto("/system-users")
     const line = page.locator("[data-slot='host-identity']")
-    const waiting = page.locator("[data-slot='choice-rows-waiting'] > li").first()
+    const waiting = page.locator("[data-slot='choice-list-skeleton'] > li").first()
     await expect(waiting).toBeVisible()
     await risen(page)
     const before = {
@@ -1401,7 +1401,7 @@ test.describe("groups", () => {
     const release = await hold(page, "/system-accounts/groups")
     await page.goto("/system-users/groups")
     const line = page.locator("[data-slot='host-identity']")
-    const waiting = page.locator("[data-slot='choice-rows-waiting'] > li").first()
+    const waiting = page.locator("[data-slot='choice-list-skeleton'] > li").first()
     await expect(waiting).toBeVisible()
     await risen(page)
     const before = { line: await box(line), row: await box(waiting) }

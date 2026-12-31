@@ -77,7 +77,7 @@ export function ConfigFilesView({
           <div className="space-y-2">
             <p>
               {problemFile && (
-                <span className="font-id break-all">
+                <span className="font-id wrap-anywhere">
                   {relativePath(problemFile, tree.root)}
                   {problem.line ? `:${problem.line}` : ""}
                 </span>

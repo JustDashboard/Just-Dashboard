@@ -12,6 +12,7 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Bone } from "@/components/bone"
 import { Panel, PanelHeader } from "@/components/panel"
 import { BOUNDARY_STATE, boundaryQuery, judgeable } from "@/components/security/boundary"
+import { RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
@@ -86,8 +87,8 @@ export function BoundaryImpacts({ impacts }: { impacts: BoundaryImpact[] | undef
  * SSH for a tunnel, and previews that stay on the tailnet. The five things
  * every change on these pages is judged against.
  *
- * A section of rows read across: the check, the server's evidence, its
- * state. Plain, not framed: five rows that never scroll need no edge (§2). A broken one is also a
+ * A group of rows read across: the check, the server's evidence, its state,
+ * on the same ground as the protection table over it. A broken one is also a
  * finding at the top of the page, with the button that mends it; here it is
  * the record. While the read is out the five rows stand as bones at their
  * height; a read that failed is one line with Retry.
@@ -111,18 +112,18 @@ export function BoundaryPanel({
   return (
     // Rows lay out by the panel's width (the column beside an open sidebar is
     // a phone's), so the evidence is never cut to a word.
-    <Panel data-section="access-boundary" className="@container/boundary">
+    <Panel framed data-section="access-boundary" className="@container/boundary">
       <PanelHeader
         title="Access boundary"
         count={data ? `${held} of ${data.checks.length} held` : undefined}
         actions={<Stale error={data ? error : undefined} />}
       />
       {closed && !data ? (
-        <p className="flex items-center gap-3 py-3 text-body">
+        <p className="flex items-center gap-3 px-5 pt-1 pb-4 text-body">
           <Status tone="unknown" label="administrators only" />
         </p>
       ) : error && !data ? (
-        <p className="flex items-center gap-3 py-3 text-body">
+        <p className="flex items-center gap-3 px-5 pt-1 pb-4 text-body">
           <Status tone="warning" label="unreadable" />
           <Button
             size="xs"
@@ -137,17 +138,17 @@ export function BoundaryPanel({
           </Button>
         </p>
       ) : (
-        <ul
+        <RowList
           aria-label="Access boundary"
           tabIndex={-1}
-          className="flex flex-col rounded-sm focus-ring"
+          className="rounded-b-group pt-0! focus-ring-inset"
         >
           {(data?.checks ?? BOUNDARY_WAITING).map((check) => (
             <li
               key={check.id}
               data-check={check.id}
               data-state={data ? check.state : undefined}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 border-b border-hairline py-2.5 last:border-b-0 @3xl/boundary:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_7rem]"
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 px-5 py-2.5 @3xl/boundary:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_7rem]"
             >
               <span className="min-w-0 text-body font-medium text-foreground">
                 {data ? check.title : <Bone className="w-52" />}
@@ -158,6 +159,7 @@ export function BoundaryPanel({
               <span className="col-start-2 row-start-1 justify-self-end @3xl/boundary:col-start-3">
                 {data ? (
                   <Status
+                    className="flex"
                     verdict={BOUNDARY_STATE[check.state].verdict}
                     label={BOUNDARY_STATE[check.state].label}
                   />
@@ -167,7 +169,7 @@ export function BoundaryPanel({
               </span>
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
     </Panel>
   )

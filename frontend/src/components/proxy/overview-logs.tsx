@@ -107,7 +107,7 @@ export function OverviewLogs({
   return (
     <Panel aria-label="Logs">
       <PanelHeader title="Logs" />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {!ready ? (
           <>
             <LoadingRows rows={6} hold className={cn("max-md:hidden", PANE_SIZE)} />

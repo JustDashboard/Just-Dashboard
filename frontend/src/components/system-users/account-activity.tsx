@@ -259,7 +259,7 @@ export function HistoryPanel() {
   return (
     <Panel aria-label="History" className="pb-6">
       {events.length > 0 && (
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline pb-3">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-3">
           <ChipStrip aria-label="Show">
             <FilterChip selected={kind === "all"} onClick={() => setKind("all")}>
               All <ChipCount>{events.length}</ChipCount>

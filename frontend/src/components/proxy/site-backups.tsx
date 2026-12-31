@@ -82,7 +82,7 @@ export function SiteBackupsPanel({
             )
           }
         />
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {loading ? (
             <LoadingRows rows={2} />
           ) : error ? (
@@ -222,7 +222,7 @@ function RestoreDialog({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={submit} disabled={busy || !value || invalid || taken} pending={busy}>

@@ -132,13 +132,13 @@ export function ApplyReview({
           })}
         </ul>
         <p>
-          Written to <code className="font-mono">{config.managedFile}</code>, tested with
-          sshd&rsquo;s own parser and put back if the test fails or sshd does not take the value.
+          Written to <code className="font-id">{config.managedFile}</code>, tested with sshd&rsquo;s
+          own parser and put back if the test fails or sshd does not take the value.
         </p>
         {config.legacyFile && (
           <p data-slot="ssh-legacy-fold">
-            The lines of <code className="font-mono">{config.legacyFile}</code> move there too, and
-            it is removed. A line another file was beating moves as a comment.
+            The lines of <code className="font-id">{config.legacyFile}</code> move there too, and it
+            is removed. A line another file was beating moves as a comment.
           </p>
         )}
         {conditional.length > 0 && (
@@ -170,7 +170,7 @@ export function ApplyReview({
         )}
         <BoundaryImpacts impacts={boundary.impacts} />
         {recoverable && (
-          <label className="flex min-h-9 items-center justify-between gap-4 border-y border-hairline py-2 font-medium">
+          <label className="flex min-h-9 items-center justify-between gap-4 py-2 font-medium">
             Restore unless confirmed within 90 seconds
             <Switch
               checked={confirmAfter}

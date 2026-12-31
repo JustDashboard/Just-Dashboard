@@ -377,7 +377,7 @@ export function IntrusionPanels() {
               </Fact>
               {client && (
                 <Fact className="max-sm:hidden">
-                  <span className="inline-flex items-center gap-1 align-top">
+                  <span className="inline-flex items-center gap-1.5 align-top">
                     <span>you</span>
                     <Address ip={client} className="text-foreground" />
                   </span>

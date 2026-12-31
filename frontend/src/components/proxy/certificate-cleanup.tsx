@@ -141,12 +141,13 @@ export function UnusedCleanup({
         className="mt-4"
         data-slot="unused-cleanup"
         title={plural(candidates.length, "unused certificate")}
-      >
-        <Button size="xs" variant="outline" onClick={start}>
-          <Trash className="size-3.5" />
-          Delete unused
-        </Button>
-      </Notice>
+        action={
+          <Button size="xs" variant="outline" onClick={start}>
+            <Trash className="size-3.5" />
+            Delete unused
+          </Button>
+        }
+      />
       <Modal
         open={open}
         onOpenChange={(next) => !pending && setOpen(next)}
@@ -209,9 +210,11 @@ export function UnusedCleanup({
                     onCheckedChange={() => toggle(identity(cert))}
                   />
                   <label htmlFor={id} className="min-w-0 flex-1">
-                    <span className="block text-body font-medium wrap-anywhere">{cert.name}</span>
-                    <Tag>{SOURCE_LABELS[certSource(cert)]}</Tag>
-                    <span className="block text-hint break-all text-muted-foreground">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                      <span className="text-body font-medium wrap-anywhere">{cert.name}</span>
+                      <Tag>{SOURCE_LABELS[certSource(cert)]}</Tag>
+                    </span>
+                    <span className="block text-hint wrap-anywhere text-muted-foreground">
                       {cert.domains.join(", ") || "No names reported"} ·{" "}
                       {cert.expired ? "expired" : "valid until"} {calendarDate(cert.notAfter)}
                     </span>
@@ -238,9 +241,9 @@ export function UnusedCleanup({
                       {review.map((cert) => (
                         <li key={identity(cert)} className="wrap-anywhere">
                           <strong>{cert.name}</strong> · {SOURCE_LABELS[certSource(cert)]}
-                          <code className="block font-mono text-hint">{cert.path}</code>
+                          <code className="block font-id text-hint">{cert.path}</code>
                           {cert.fingerprint && (
-                            <code className="block font-mono text-hint">
+                            <code className="block font-id text-hint">
                               SHA-256 {cert.fingerprint}
                             </code>
                           )}

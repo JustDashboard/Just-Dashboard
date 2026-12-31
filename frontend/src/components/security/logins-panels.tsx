@@ -124,7 +124,7 @@ export function LoginsPanels() {
   const compact = useBelow("lg")
   return (
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
-      <Page fill="workspace">
+      <Page fill="workspace" under>
         {/* Each reading scrolls under the fixed header so table headings stay reachable. */}
         <ViewHead>
           <PageContext title="Logins" />
@@ -151,7 +151,8 @@ export function LoginsPanels() {
                 admin && compact && tab !== "failed" ? (
                   <button
                     type="button"
-                    className="ml-auto min-h-11 min-w-0 flex-1 rounded-md text-right text-hint wrap-anywhere text-muted-foreground focus-ring hover:underline"
+                    // Its words end where the views' do, which keep a scrollbar's room.
+                    className="ml-auto min-h-11 min-w-0 flex-1 rounded-md text-right text-hint text-balance wrap-anywhere text-muted-foreground focus-ring hover:underline md:[scrollbar-gutter:stable] md:overflow-hidden"
                     onClick={() => setTab("failed")}
                   >
                     <FailedSummary summary={summary} />

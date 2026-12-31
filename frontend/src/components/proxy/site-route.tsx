@@ -292,7 +292,7 @@ function Mark({
   return (
     <span className="relative flex">
       {tile}
-      <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background">
+      <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]">
         <StatusDot tone={tone} />
       </span>
     </span>

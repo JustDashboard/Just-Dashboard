@@ -147,7 +147,7 @@ function CertificateMain({
         facts={<TextShimmer>Reading the certificate…</TextShimmer>}
         state
         command
-        menu={false}
+        menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
       />,
       <>
         <Skeleton className="h-10 w-full" />
@@ -289,11 +289,7 @@ function CertificateIdentity({
     <IdentityHeader
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={certificateProduct(cert)}
-            fallback={ShieldCheck}
-            className="size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-          />
+          <ProductLogo id={certificateProduct(cert)} fallback={ShieldCheck} />
           <StatusDot corner="lg" tone={VERDICT_TONE[certificateTone(cert)]} />
         </span>
       }
@@ -383,7 +379,7 @@ function CertificateOverview({
       <Section title="Facts">
         <CertificateDetails>
           <Detail label="Names">
-            <span className="font-id break-all">{cert.domains.join(", ") || "—"}</span>
+            <span className="font-id wrap-anywhere">{cert.domains.join(", ") || "—"}</span>
           </Detail>
           <Detail label="Issued">
             {!cert.error && cert.notBefore ? calendarDate(cert.notBefore) : "—"}
@@ -411,7 +407,7 @@ function CertificateOverview({
                   <TextLink
                     key={user.key}
                     href={user.href}
-                    className="flex items-center break-all text-brand pointer-coarse:min-h-11"
+                    className="flex items-center wrap-anywhere pointer-coarse:min-h-11"
                   >
                     {user.label}
                   </TextLink>
@@ -424,14 +420,14 @@ function CertificateOverview({
             )}
           </Detail>
           <Detail label={cert.source === "caddy" ? "File in the Caddy container" : "File"}>
-            <span className="font-id text-hint break-all">{cert.path}</span>
+            <span className="font-id text-hint wrap-anywhere">{cert.path}</span>
           </Detail>
           {cert.evidence?.length ? (
             <Detail label="Release copies">
               <span className="flex flex-col gap-2">
                 {cert.evidence.map((copy) => (
                   <span key={copy.name} className="min-w-0">
-                    <span className="font-id text-hint break-all">{copy.path}</span>
+                    <span className="font-id text-hint wrap-anywhere">{copy.path}</span>
                     <span className="block text-hint text-muted-foreground">
                       kept when a deployment was activated · valid until{" "}
                       {calendarDate(copy.notAfter)}

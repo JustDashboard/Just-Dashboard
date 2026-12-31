@@ -197,7 +197,7 @@ function Readiness({
       <Notice tone="danger" icon={Warning} title="These files stop every nginx reload">
         <div className="space-y-2">
           <p>
-            nginx.conf includes <code className="font-mono">{status.dir}</code> {place}, where a
+            nginx.conf includes <code className="font-id">{status.dir}</code> {place}, where a
             stream is not allowed, so nginx&rsquo;s configuration test fails on these files and
             every reload is refused — for every site on this host, not only the streams.
           </p>
@@ -231,7 +231,7 @@ function Readiness({
                 configuration test until it does. {moduleRemedy(module)}
               </p>
               <p>
-                nginx.conf includes <code className="font-mono">{status.dir}</code> {place} instead,
+                nginx.conf includes <code className="font-id">{status.dir}</code> {place} instead,
                 where its test refuses any stream file, so nothing can be saved here until that
                 include comes out.
               </p>
@@ -240,7 +240,7 @@ function Readiness({
           ) : (
             <>
               <p>
-                nginx.conf includes <code className="font-mono">{status.dir}</code> {place}, where
+                nginx.conf includes <code className="font-id">{status.dir}</code> {place}, where
                 nginx does not read the files as streams: its test refuses any file there, so
                 nothing can be saved here until the include moves into a stream block of its own at
                 the top level:
@@ -329,14 +329,15 @@ function SetupSteps({
             {missing ? (
               <p>
                 nginx.conf has no stream block including{" "}
-                <code className="font-mono break-all">{status.dir}</code>. Once the module is in,
+                <code className="font-id wrap-anywhere">{status.dir}</code>. Once the module is in,
                 the dashboard can add one; before it, a stream block would stop nginx reloading.
               </p>
             ) : status.includeError ? (
               <>
                 <p>
                   nginx.conf could not be read to tell whether it includes{" "}
-                  <code className="font-mono break-all">{status.dir}</code>: {status.includeError}.
+                  <code className="font-id wrap-anywhere">{status.dir}</code>: {status.includeError}
+                  .
                 </p>
                 <ManualInclude status={status} />
               </>
@@ -344,12 +345,12 @@ function SetupSteps({
               <>
                 <p>
                   nginx.conf has no stream block including{" "}
-                  <code className="font-mono break-all">{status.dir}</code>, so what is saved here
+                  <code className="font-id wrap-anywhere">{status.dir}</code>, so what is saved here
                   is written and ignored.
                 </p>
                 {onConnect ? (
                   <>
-                    <Button size="sm" onClick={onConnect}>
+                    <Button size="sm" variant="outline" onClick={onConnect}>
                       <Linked className="size-4" />
                       Connect
                     </Button>
@@ -406,7 +407,7 @@ function ManualInclude({ status }: { status: StreamStatus }) {
           {status.streamBlock ? (
             <>
               Inside the stream block in{" "}
-              <code className="font-mono break-all">{status.streamBlock}</code> — nginx refuses a
+              <code className="font-id wrap-anywhere">{status.streamBlock}</code> — nginx refuses a
               second one:
             </>
           ) : (
@@ -610,7 +611,7 @@ function ConnectSheet({
             )}
           </div>
           {/* The file itself, with the added line marked: what nginx will read. */}
-          <Pane className="min-h-48 flex-1">
+          <Pane className="min-h-48 flex-1 rounded-lg">
             <CodeEditor
               key={view}
               className="h-full"

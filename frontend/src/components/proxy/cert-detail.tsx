@@ -39,24 +39,30 @@ const CHAIN_VERDICT: Record<ChainVerdict, { label: string; verdict: Verdict }> =
   invalid: { label: "Invalid", verdict: "critical" },
 }
 
+/** Names and addresses, so in the interface face where a hash is in the code one. */
 function CopyValues({ values, label }: { values: string[]; label: string }) {
   if (values.length === 0) return <>—</>
   return (
     <div className="flex flex-col gap-1">
       {values.map((value) => (
-        <CopyValue key={value} value={value} label={`Copy ${label}`} />
+        <CopyValue key={value} value={value} label={`Copy ${label}`} className="[&_code]:font-id" />
       ))}
     </div>
   )
 }
 
-/** A fixed label and its gap take 9rem before the value and its copy button. */
+/**
+ * A fixed label and its gap take 9rem before the value and its copy button.
+ * The label and its value share a baseline, and a row without a copy button is
+ * as tall as one with it, so the list keeps one step. Under a finger the
+ * button is 44px tall, so every row is, with both on its centre.
+ */
 export function CertificateDetails({ children }: { children: React.ReactNode }) {
   return (
     <div className="@container/cert">
       <DetailList
         labelWidth="fixed"
-        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere @max-3xs/cert:[&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
+        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere pointer-coarse:gap-y-0 pointer-coarse:*:min-h-11 pointer-coarse:*:content-center pointer-fine:items-baseline pointer-fine:*:min-h-6 [&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt]:min-h-0 @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
       >
         {children}
       </DetailList>
@@ -69,10 +75,10 @@ export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
   return (
     <CertificateDetails>
       <Detail label="Subject">
-        <CopyValue value={facts.subject || "—"} label="Copy subject" />
+        <CopyValue value={facts.subject || "—"} label="Copy subject" className="[&_code]:font-id" />
       </Detail>
       <Detail label="Issuer">
-        <CopyValue value={facts.issuer} label="Copy issuer" />
+        <CopyValue value={facts.issuer} label="Copy issuer" className="[&_code]:font-id" />
       </Detail>
       <Detail label="Alternative names">
         <CopyValues values={names} label="name" />
@@ -131,7 +137,7 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
       ) : null}
       <CertificateDetails>
         <Detail label="Key file">
-          <CopyValue value={keyInfo.path} label="Copy key path" />
+          <CopyValue value={keyInfo.path} label="Copy key path" className="[&_code]:font-id" />
         </Detail>
         <Detail label="Found from">{keyInfo.from}</Detail>
         {keyInfo.mode && (
@@ -167,11 +173,11 @@ export function ChainView({ chain }: { chain: CertificateChain }) {
         <Status verdict={verdict.verdict} label={verdict.label} />
         <p className="text-xs text-muted-foreground">{chain.note}</p>
       </div>
-      <ol className="space-y-3">
+      <ol className="divide-y divide-hairline">
         {chain.certificates.map((facts, index) => (
-          <li key={facts.sha256} className="min-w-0 space-y-1 border-l border-border pl-3">
+          <li key={facts.sha256} className="min-w-0 space-y-1 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-body font-medium break-all">
+              <span className="text-body font-medium wrap-anywhere">
                 {facts.subject || facts.dnsNames[0] || "—"}
               </span>
               <Tag>{index === 0 ? "leaf" : facts.selfSigned ? "root" : "intermediate"}</Tag>
@@ -179,8 +185,9 @@ export function ChainView({ chain }: { chain: CertificateChain }) {
                 <Tag tone="danger">does not sign the one above</Tag>
               )}
             </div>
-            <p className="text-hint break-all text-muted-foreground">
-              Issued by {facts.issuer} · until {calendarDate(facts.notAfter)}
+            <p className="text-hint wrap-anywhere text-muted-foreground">
+              Issued by {facts.issuer} ·{" "}
+              <span className="whitespace-nowrap">until {calendarDate(facts.notAfter)}</span>
             </p>
             <CopyValue value={facts.sha256} label="Copy SHA-256 fingerprint" />
           </li>
@@ -205,11 +212,11 @@ export function CertificateTimeline({ name }: { name: string }) {
       {events.length === 0 ? (
         <EmptyNote>Nothing recorded for this certificate yet.</EmptyNote>
       ) : (
-        <ol className="space-y-3">
+        <ol className="divide-y divide-hairline">
           {events.map((event, index) => (
             <li
               key={`${event.time}-${event.kind}-${index}`}
-              className="min-w-0 space-y-0.5 border-l border-border pl-3"
+              className="min-w-0 space-y-0.5 py-3 first:pt-0 last:pb-0"
             >
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="text-body font-medium">{event.title}</span>

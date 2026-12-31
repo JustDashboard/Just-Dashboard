@@ -36,8 +36,10 @@ import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { VerbMenu } from "@/components/verbs"
 
+// The address keeps the width an IPv4 one takes with its mark: it is what the
+// row is about, and the words beside it are the ones that may be cut.
 const ADDRESS_COLUMNS =
-  "grid-cols-[minmax(0,1.1fr)_6.5rem_5.5rem_minmax(0,1.4fr)_6.5rem_6.5rem_minmax(0,0.9fr)_6.5rem]"
+  "grid-cols-[minmax(9rem,1.1fr)_5.5rem_4.5rem_minmax(0,1fr)_5.5rem_5.5rem_minmax(0,1.15fr)_6.5rem]"
 const ACCOUNT_COLUMNS = "grid-cols-[minmax(0,1fr)_6rem_6rem_minmax(0,1fr)_7rem]"
 const ROW_HEIGHT = "h-12"
 const ITEM_HEIGHT = "h-16"
@@ -280,7 +282,11 @@ function AddressActions({
 function BlockedWords({ blocked }: { blocked: string[] }) {
   if (blocked.length === 0) return <span className="text-faint">—</span>
   return (
-    <span className="flex min-w-0 items-center gap-1.5" data-slot="blocked">
+    <span
+      className="flex min-w-0 items-center gap-1.5"
+      data-slot="blocked"
+      title={blocked.join(", ")}
+    >
       <span className="text-foreground">blocked</span>
       <span className="truncate text-muted-foreground">{blocked.join(", ")}</span>
     </span>
@@ -308,7 +314,7 @@ function AddressRow({
         "hover:bg-row-hover has-aria-expanded:bg-row-hover",
       )}
     >
-      <div role="cell" className="min-w-0 truncate">
+      <div role="cell" className="flex min-w-0 items-center">
         <Address ip={attacker.address} className="max-w-full text-foreground" />
       </div>
       <div role="cell" className="min-w-0 truncate text-muted-foreground">

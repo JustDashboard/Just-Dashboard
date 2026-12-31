@@ -602,9 +602,8 @@ const PAGES = [
 ] as const
 
 /**
- * §2: a Panel frames a table's scroll region, so a row's offscreen actions
- * remain visibly contained. Findings and forms stay plain; pictures and the
- * Tools panes own their separate edges under §7.
+ * §2: a group holds a table or a list of rows. Findings and forms stay plain;
+ * pictures and the Tools panes own their separate edges under §7.
  *
  * Asserted structurally rather than as a count, so the rule keeps holding as
  * pages gain and lose tables.
@@ -614,7 +613,7 @@ async function framedNonTables(page: Page) {
   // the Panel's own, and hid the one framed block that was not a table.
   return page.evaluate(() =>
     Array.from(document.querySelectorAll("[data-slot=page] [data-framed]"))
-      .filter((el) => !el.querySelector("[data-slot=table-container]"))
+      .filter((el) => !el.querySelector("[data-slot=table-container],[data-slot=row-list]"))
       .map((el) => el.outerHTML.slice(0, 120)),
   )
 }

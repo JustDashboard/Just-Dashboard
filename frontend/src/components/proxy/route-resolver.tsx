@@ -181,7 +181,7 @@ function Resolution({ result }: { result: RouteResolution }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Status tone={result.certain ? outcome.tone : "warning"} label={outcome.label} />
         {!result.certain && <Tag tone="warning">Not certain</Tag>}
-        <span className="min-w-0 font-id text-xs break-all text-muted-foreground">
+        <span className="min-w-0 font-id text-xs wrap-anywhere text-muted-foreground">
           {result.url}
         </span>
         {reaches && (
@@ -253,7 +253,7 @@ function Resolution({ result }: { result: RouteResolution }) {
                 {step.message}
               </p>
               {step.file && (
-                <p className="font-id text-hint break-all text-muted-foreground">
+                <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                   {at(step.file, step.line)}
                 </p>
               )}

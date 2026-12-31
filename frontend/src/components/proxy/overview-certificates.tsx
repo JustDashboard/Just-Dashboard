@@ -84,9 +84,9 @@ export function OverviewCertificates({
       />
       <PanelBody flush>
         {loading ? (
-          <ChoiceListSkeleton rows={waiting} lines={2} className="pt-1" />
+          <ChoiceListSkeleton rows={waiting} lines={2} />
         ) : error ? (
-          <ErrorState error={error} what="the certificates" onRetry={onRetry} className="mt-3" />
+          <ErrorState error={error} what="the certificates" onRetry={onRetry} />
         ) : total === 0 ? (
           <div className="pt-1">
             <EmptyNote as="div" className="flex min-h-15 flex-col items-center justify-center py-3">
@@ -103,7 +103,7 @@ export function OverviewCertificates({
             </EmptyNote>
           </div>
         ) : (
-          <ChoiceList aria-label="Certificates" className="animate-rise pt-1">
+          <ChoiceList aria-label="Certificates" className="animate-rise">
             {digest.shown.map((cert) => {
               const verdict = certificateTone(cert)
               return (

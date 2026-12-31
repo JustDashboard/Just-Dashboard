@@ -155,7 +155,7 @@ function DomainLog({ domain }: { domain: CTDomain }) {
   return (
     <section aria-label={domain.domain} className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-title font-semibold break-all">{domain.domain}</h3>
+        <h3 className="text-title font-semibold wrap-anywhere">{domain.domain}</h3>
         <span className="text-hint text-muted-foreground">
           {domain.error
             ? "not read"
@@ -167,7 +167,7 @@ function DomainLog({ domain }: { domain: CTDomain }) {
       ) : domain.certificates.length === 0 ? (
         <p className="text-body text-muted-foreground">The logs hold no live certificate for it.</p>
       ) : (
-        <ul className="divide-y divide-hairline border-y border-hairline">
+        <ul className="divide-y divide-hairline">
           {domain.certificates.map((c) => (
             <LoggedCertificate key={c.id} cert={c} />
           ))}
@@ -181,7 +181,7 @@ function LoggedCertificate({ cert }: { cert: CTCertificate }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-2">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-body break-all">{cert.names.join(", ")}</span>
+        <span className="text-body wrap-anywhere">{cert.names.join(", ")}</span>
         <span className="text-hint text-muted-foreground">
           {cert.issuerOrg === cert.issuer ? cert.issuer : `${cert.issuerOrg} · ${cert.issuer}`} ·{" "}
           {calendarDate(cert.notBefore)} to {calendarDate(cert.notAfter)} ·{" "}

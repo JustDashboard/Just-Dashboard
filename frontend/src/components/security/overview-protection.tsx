@@ -4,6 +4,7 @@ import Link from "next/link"
 import { Bone } from "@/components/bone"
 import { Panel, PanelHeader } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
+import { RowList } from "@/components/row-list"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -88,13 +89,13 @@ export function OverviewProtection({
           </TableBody>
         </Table>
       </div>
-      <ul aria-label="Protection" className="flex flex-col @3xl/protection:hidden">
+      <RowList aria-label="Protection" className="pt-0! @3xl/protection:hidden">
         {layers.map((layer) => (
           <li
             key={layer.id}
             data-layer={layer.id}
             data-state={layer.state.kind}
-            className="flex min-w-0 flex-col gap-1.5 border-b border-hairline px-5 py-3 last:border-b-0"
+            className="flex min-w-0 flex-col gap-1.5 px-5 py-3"
           >
             <span className="flex min-w-0 items-center justify-between gap-3 @max-3xs/protection:flex-wrap @max-3xs/protection:gap-y-1 @max-3xs/protection:[&_[data-slot=status]]:whitespace-normal">
               <LayerName layer={layer} />
@@ -103,7 +104,7 @@ export function OverviewProtection({
             <CardFacts layer={layer} />
           </li>
         ))}
-      </ul>
+      </RowList>
     </Panel>
   )
 }

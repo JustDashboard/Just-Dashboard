@@ -48,7 +48,7 @@ import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { FindingList } from "@/components/finding-list"
 import { Field, OptionList, OptionRow } from "@/components/form"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
-import { ProductLogo, ProductLogos } from "@/components/product-logo"
+import { ProductLogo } from "@/components/product-logo"
 import { Meter } from "@/components/meter"
 import { ROW_BLEED } from "@/components/row-list"
 import { CertLife, ExpiryStatus } from "@/components/proxy/expiry-status"
@@ -209,7 +209,7 @@ export function CertbotLineages({
   if (state.certs.length === 0) {
     return (
       <EmptyState
-        mark={<ProductLogos ids={["lets-encrypt"]} size="md" />}
+        mark={<ProductLogo id="lets-encrypt" size="md" />}
         title="certbot manages no certificates yet"
         description="Issue one and it appears here with its renewal handled by certbot's own schedule."
         className="mt-2"
@@ -369,7 +369,7 @@ function RenewalMethod({ cert }: { cert: CertbotCert }) {
       {/* A folder is a path of any length: it wraps, where a tag would run
           past the column on a phone. */}
       {method.folders?.map((folder) => (
-        <code key={folder} className="min-w-0 font-mono text-hint break-all">
+        <code key={folder} className="min-w-0 font-id text-hint wrap-anywhere">
           {folder}
         </code>
       ))}
@@ -445,7 +445,7 @@ export function RenewalNotice({
         {unit ? (
           <div className="flex flex-wrap items-center gap-2">
             <span>
-              <code className="font-mono">{unit}</code> is installed but not running.
+              <code className="font-id">{unit}</code> is installed but not running.
             </span>
             {admin && (
               <Button size="xs" variant="outline" onClick={turnOn} pending={busy}>
@@ -455,9 +455,8 @@ export function RenewalNotice({
           </div>
         ) : (
           <p>
-            Install certbot&rsquo;s timer (<code className="font-mono">certbot.timer</code> on
-            Debian and Ubuntu) or a cron entry that runs{" "}
-            <code className="font-mono">certbot renew</code>.
+            Install certbot&rsquo;s timer (<code className="font-id">certbot.timer</code> on Debian
+            and Ubuntu) or a cron entry that runs <code className="font-mono">certbot renew</code>.
           </p>
         )}
       </div>
@@ -626,57 +625,68 @@ export function DnsProvidersPanel({
                 data-in-use={inUse ? "" : undefined}
                 // One line, one height, whatever the provider's state: its
                 // mark and name, where it stands when it is in use, its verbs.
-                className={cn(
-                  "group flex h-12 min-w-0 items-center gap-3 transition-colors hover:bg-row-hover",
-                  ROW_BLEED,
-                )}
+                className="h-12"
               >
-                {/* The provider as itself where it has a mark — Cloudflare,
+                <div
+                  className={cn(
+                    "group flex h-full min-w-0 items-center gap-3 transition-colors hover:bg-row-hover",
+                    ROW_BLEED,
+                  )}
+                >
+                  {/* The provider as itself where it has a mark — Cloudflare,
                     Route 53 as AWS — and a key for the ones that do not. */}
-                <ProductLogo id={dnsProviderProduct(p.key)} size="sm" fallback={Key} />
-                {/* The name is what a row is found by, so it keeps its width:
+                  <ProductLogo id={dnsProviderProduct(p.key)} size="sm" fallback={Key} />
+                  {/* The name is what a row is found by, so it keeps its width:
                     it takes what it needs before anything beside it does (a
                     share of the leftover cut Cloudflare to "Cl…" and OVH to
                     nothing in the narrow column), the plugin's id stands by
                     it only on a row nobody uses, where there is room, and
                     what renews through it gives way first. */}
-                <div
-                  className="flex min-w-0 flex-[1_1_auto] items-baseline gap-2"
-                  // What every provider answers the same way is behind the
-                  // name, with why its plugin cannot be installed from here.
-                  title={[`Plugin ${p.plugin}.`, about, !p.installed && route?.reason]
-                    .filter(Boolean)
-                    .join(" ")}
-                >
-                  <span data-slot="dns-provider-name" className="truncate text-body font-medium">
-                    {p.name}
-                  </span>
-                  {!inUse && (
-                    <Tag mono className="max-sm:hidden">
-                      {p.plugin}
-                    </Tag>
-                  )}
+                  {/* On a phone where it stands goes under the name: beside it, a
+                    narrow one left the name its first letter. */}
+                  <div className="flex min-w-0 flex-1 flex-col sm:contents">
+                    <div
+                      className="flex min-w-0 flex-[1_1_auto] items-baseline gap-2 max-sm:flex-none"
+                      // What every provider answers the same way is behind the
+                      // name, with why its plugin cannot be installed from here.
+                      title={[`Plugin ${p.plugin}.`, about, !p.installed && route?.reason]
+                        .filter(Boolean)
+                        .join(" ")}
+                    >
+                      <span
+                        data-slot="dns-provider-name"
+                        className="truncate text-body font-medium"
+                      >
+                        {p.name}
+                      </span>
+                      {!inUse && (
+                        <Tag mono className="max-sm:hidden">
+                          {p.plugin}
+                        </Tag>
+                      )}
+                    </div>
+                    {users.length > 0 && (
+                      <span
+                        className="min-w-0 shrink-[999] truncate text-hint text-muted-foreground max-sm:hidden"
+                        title={`Renews ${users.join(", ")}`}
+                      >
+                        renews {users.length === 1 ? users[0] : `${users.length} certificates`}
+                      </span>
+                    )}
+                    {inUse &&
+                      (!p.installed ? (
+                        <Status verdict="warning" label="plugin missing" className="shrink-0" />
+                      ) : p.hasCredentials ? (
+                        <Status tone="running" label="credentials saved" className="shrink-0" />
+                      ) : (
+                        // Route 53 without a saved profile reads the machine's role.
+                        p.key !== "route53" && (
+                          <Status verdict="warning" label="no credentials" className="shrink-0" />
+                        )
+                      ))}
+                  </div>
+                  {admin && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${p.name}`} />}
                 </div>
-                {users.length > 0 && (
-                  <span
-                    className="min-w-0 shrink-[999] truncate text-hint text-muted-foreground max-sm:hidden"
-                    title={`Renews ${users.join(", ")}`}
-                  >
-                    renews {users.length === 1 ? users[0] : `${users.length} certificates`}
-                  </span>
-                )}
-                {inUse &&
-                  (!p.installed ? (
-                    <Status verdict="warning" label="plugin missing" className="shrink-0" />
-                  ) : p.hasCredentials ? (
-                    <Status tone="running" label="credentials saved" className="shrink-0" />
-                  ) : (
-                    // Route 53 without a saved profile reads the machine's role.
-                    p.key !== "route53" && (
-                      <Status verdict="warning" label="no credentials" className="shrink-0" />
-                    )
-                  ))}
-                {admin && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${p.name}`} />}
               </li>
             )
           })}
@@ -741,50 +751,51 @@ export function AcmeAccountsPanel({
         ) : (
           <ul className="divide-y divide-hairline">
             {list.map((a) => (
-              <li
-                key={`${a.server} ${a.id}`}
-                className={cn(
-                  "group flex min-w-0 flex-wrap items-center gap-3 py-4 transition-colors hover:bg-row-hover",
-                  ROW_BLEED,
-                )}
-              >
-                <div className="min-w-0 flex-1 basis-40">
-                  <div className="flex min-w-0 flex-wrap items-baseline gap-2">
-                    <span className="text-body font-medium">{a.authority}</span>
-                    {a.staging && <Tag>staging</Tag>}
-                    <Tag mono>{a.id.slice(0, 8)}</Tag>
+              <li key={`${a.server} ${a.id}`}>
+                <div
+                  className={cn(
+                    "group flex min-w-0 flex-wrap items-center gap-3 py-4 transition-colors hover:bg-row-hover",
+                    ROW_BLEED,
+                  )}
+                >
+                  <div className="min-w-0 flex-1 basis-40">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+                      <span className="text-body font-medium">{a.authority}</span>
+                      {a.staging && <Tag>staging</Tag>}
+                      <Tag mono>{a.id.slice(0, 8)}</Tag>
+                    </div>
+                    <p className="text-hint wrap-anywhere text-muted-foreground">{a.server}</p>
                   </div>
-                  <p className="text-hint break-all text-muted-foreground">{a.server}</p>
-                </div>
-                <VerbActions
-                  dim
-                  verbs={[
-                    {
-                      key: "email",
-                      label: "Update email",
-                      icon: Pencil,
-                      inline: true,
-                      disabled: certbotBusy,
-                      run: () => setEditing(a),
-                    },
-                  ]}
-                />
-                <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
-                  <Status
-                    tone={a.email ? "running" : "stopped"}
-                    label={
-                      a.email ?? (a.contacted ? "no contact" : a.error ? "contact unknown" : "…")
-                    }
+                  <VerbActions
+                    dim
+                    verbs={[
+                      {
+                        key: "email",
+                        label: "Update email",
+                        icon: Pencil,
+                        inline: true,
+                        disabled: certbotBusy,
+                        run: () => setEditing(a),
+                      },
+                    ]}
                   />
-                  {a.created && (
-                    <span className="text-hint text-muted-foreground">
-                      registered {relativeTime(a.created)}
-                    </span>
+                  <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
+                    <Status
+                      tone={a.email ? "running" : "stopped"}
+                      label={
+                        a.email ?? (a.contacted ? "no contact" : a.error ? "contact unknown" : "…")
+                      }
+                    />
+                    {a.created && (
+                      <span className="text-hint text-muted-foreground">
+                        registered {relativeTime(a.created)}
+                      </span>
+                    )}
+                  </div>
+                  {a.error && (
+                    <p className="w-full text-hint break-words text-muted-foreground">{a.error}</p>
                   )}
                 </div>
-                {a.error && (
-                  <p className="w-full text-hint break-words text-muted-foreground">{a.error}</p>
-                )}
               </li>
             ))}
           </ul>
@@ -1670,8 +1681,8 @@ function IssueDialogBody({
         )}
         {wantsWildcard && method !== "dns" && (
           <Notice tone="warning" icon={Warning} title="A wildcard needs the DNS challenge">
-            Let&rsquo;s Encrypt will not sign <code className="font-mono">*.example.com</code>{" "}
-            against an HTTP challenge, whatever the web server is doing.
+            Let&rsquo;s Encrypt will not sign <code className="font-id">*.example.com</code> against
+            an HTTP challenge, whatever the web server is doing.
           </Notice>
         )}
 

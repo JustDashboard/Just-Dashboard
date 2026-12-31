@@ -35,14 +35,8 @@ export function EngineHead({
       data-slot="engine-head"
       className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pb-3"
     >
-      <ProductLogo
-        id={id === "suricata" ? undefined : id}
-        fallback={Bug}
-        className="size-8 rounded-lg [&_img]:size-5 [&>svg]:size-4"
-      />
-      <h2 className="min-w-0 truncate text-title leading-tight font-semibold tracking-tight">
-        {title ?? name}
-      </h2>
+      <ProductLogo id={id === "suricata" ? undefined : id} fallback={Bug} size="sm" />
+      <h2 className="min-w-0 truncate text-title font-semibold">{title ?? name}</h2>
       <span className="flex shrink-0 items-center text-xs">{state}</span>
       <span className="min-w-0 flex-[1_1_12rem] text-xs text-muted-foreground">
         <FactLine>{facts}</FactLine>

@@ -73,7 +73,7 @@ function RolePicker({
       value={value}
       onValueChange={(v) => onChange(v as Role)}
       size="sm"
-      className="w-full max-w-44 text-xs @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @5xl/choice:w-36 @5xl/choice:pointer-coarse:w-44"
+      className="w-full max-w-44 text-xs *:data-[slot=select-value]:grow max-sm:gap-1 max-sm:has-[>svg]:px-2 @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @5xl/choice:w-38 @5xl/choice:pointer-coarse:w-44"
       aria-label={label}
       leading={
         <Mark
@@ -140,7 +140,7 @@ function UserCard({
   )
   const signIn = (
     <label
-      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:justify-between"
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground max-sm:gap-1.5 @max-3xs/choice:justify-between"
       htmlFor={`account-sign-in-${user.id}`}
     >
       <span aria-hidden>Sign-in</span>
@@ -155,7 +155,7 @@ function UserCard({
   )
   const security = (
     <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @5xl/choice:gap-x-5">
-      <span className="flex @5xl/choice:w-36">
+      <span className="flex @5xl/choice:w-38">
         <Status
           className="@max-3xs/choice:whitespace-normal"
           tone={user.totpEnabled ? "running" : user.role === "admin" ? "warning" : "notice"}
@@ -164,7 +164,7 @@ function UserCard({
           }
         />
       </span>
-      <span className="text-hint text-muted-foreground @5xl/choice:w-36">
+      <span className="text-hint text-muted-foreground @5xl/choice:w-38">
         {neverSignedIn(user) ? "never signed in" : `signed in ${relativeTime(user.lastLoginAt)}`}
       </span>
     </span>
@@ -220,7 +220,7 @@ function UserCard({
       {!wide && (
         <>
           {security}
-          <div className="flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
+          <div className="flex min-w-0 items-center justify-between gap-2 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
             {access}
             {signIn}
           </div>
@@ -483,7 +483,7 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
           actions={phone ? filters : undefined}
           count={shown.length < data.length && `${shown.length} of ${data.length}`}
         />
-        <PanelBody flush className="space-y-3 pt-3">
+        <PanelBody flush className="space-y-3">
           {!phone && filters}
           <ChoiceList ref={measure} className="animate-rise">
             {shown.map((user) => (

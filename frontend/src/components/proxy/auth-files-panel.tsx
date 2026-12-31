@@ -134,7 +134,7 @@ export function AuthFilesPanel() {
             </>
           }
         />
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {loading ? (
             <LoadingRows rows={2} />
           ) : error ? (

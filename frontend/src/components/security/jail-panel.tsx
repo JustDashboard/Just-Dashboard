@@ -106,6 +106,9 @@ export function useJailRelease(onChanged: () => void) {
 /** Watches, Failing and Total as columns of their own only where the table has the width. */
 const OWN_COLUMN = "hidden @4xl/jails:table-cell"
 const SECOND_LINE = "@4xl/jails:hidden"
+/** On a phone the policy goes under the name: as a column it cut the jail's name to a letter. */
+const POLICY_COLUMN = "hidden @lg/jails:table-cell"
+const POLICY_LINE = "@lg/jails:hidden"
 
 /**
  * The jails, as a table read down its columns (D7): the jail, what it reads
@@ -146,9 +149,11 @@ export function JailsTable({
                   <TableHead className="pl-5">Jail</TableHead>
                   <TableHead className={OWN_COLUMN}>Watches</TableHead>
                   <TableHead className={cn("text-right", OWN_COLUMN)}>Failing</TableHead>
-                  <TableHead className="text-right">Banned</TableHead>
+                  <TableHead className={cn("text-right", !canManage && "@max-lg/jails:pr-5")}>
+                    Banned
+                  </TableHead>
                   <TableHead className={cn("text-right", OWN_COLUMN)}>Total</TableHead>
-                  <TableHead className={cn(!canManage && "pr-5")}>Policy</TableHead>
+                  <TableHead className={cn(POLICY_COLUMN, !canManage && "pr-5")}>Policy</TableHead>
                   {canManage && (
                     <TableHead className="pr-5">
                       <span className="sr-only">Actions</span>
@@ -209,7 +214,7 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
   const watches = (
     <span
       className={cn(
-        "block truncate font-mono text-hint",
+        "block truncate font-id text-hint",
         blind || jail.error ? "text-warning" : "text-muted-foreground",
       )}
       title={watch.text}
@@ -225,11 +230,11 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
   )
   return (
     <TableRow data-slot="jail-row" data-jail={jail.name}>
-      <TableCell className="w-[40%] max-w-0 py-2.5 pl-5 @4xl/jails:w-[22%]">
+      <TableCell className="w-full max-w-0 py-2.5 pl-5 @lg/jails:w-[40%] @4xl/jails:w-[22%]">
         <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden">
           <JailMark
             name={jail.name}
-            className="size-5 rounded-sm [&_img]:size-3.5 [&>svg]:size-3"
+            className="size-5 rounded-check [&_img]:size-3.5 [&>svg]:size-3"
           />
           <Link
             href={jailHref(jail.name)}
@@ -239,6 +244,12 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
           </Link>
         </span>
         <span className={SECOND_LINE}>{watches}</span>
+        <span
+          className={cn("block truncate text-hint text-muted-foreground", POLICY_LINE)}
+          title={policy}
+        >
+          {policy ?? "—"}
+        </span>
       </TableCell>
       <TableCell className={cn("max-w-0 py-2.5 @4xl/jails:w-[30%]", OWN_COLUMN)}>
         {watches}
@@ -251,6 +262,7 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
       <TableCell
         className={cn(
           "numeric py-2.5 text-right",
+          !verbs && "@max-lg/jails:pr-5",
           jail.currentlyBanned > 0 ? "text-warning" : "text-muted-foreground",
         )}
       >
@@ -261,7 +273,13 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
       >
         {jail.totalBanned.toLocaleString()}
       </TableCell>
-      <TableCell className={cn("w-full max-w-0 py-2.5 text-muted-foreground", !verbs && "pr-5")}>
+      <TableCell
+        className={cn(
+          "w-full max-w-0 py-2.5 text-muted-foreground",
+          POLICY_COLUMN,
+          !verbs && "pr-5",
+        )}
+      >
         <span className="block truncate" title={policy}>
           {policy ?? "—"}
         </span>
@@ -368,7 +386,9 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
           label={<span className="block font-id break-words">{action.name}</span>}
           after={<span className="text-hint text-muted-foreground">{action.words}</span>}
         >
+          {/* A block of its own: on the text's baseline it sat under the row's centre. */}
           <Status
+            className="flex"
             verdict={action.enforces ? "ok" : "warning"}
             label={action.enforces ? action.kind : "blocks nothing"}
           />
@@ -514,14 +534,14 @@ export function JailTuning({
       ) : !data ? (
         <LoadingRows rows={4} hold />
       ) : (
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-7">
           <div className="flex items-center gap-3">
             <ProductLogo
               id={jailProduct(jail)}
               fallback={jail === "sshd" ? SecureConnection : Slash}
             />
             <div className="min-w-0 wrap-anywhere">
-              <span className="text-title font-medium">{jail}</span>
+              <span className="text-title font-semibold">{jail}</span>
               <p className="text-hint text-muted-foreground">fail2ban jail</p>
             </div>
           </div>
@@ -620,8 +640,8 @@ export function JailTuning({
 
           <Notice title="Applied now, and kept">
             The change goes to the running fail2ban at once and is written to a drop-in under{" "}
-            <code className="font-mono">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so
-            it survives a restart and the distribution&rsquo;s own jail.conf is left alone.
+            <code className="font-id">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so it
+            survives a restart and the distribution&rsquo;s own jail.conf is left alone.
           </Notice>
         </div>
       )}

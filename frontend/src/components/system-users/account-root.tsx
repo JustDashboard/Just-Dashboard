@@ -149,7 +149,7 @@ export function RootPanel() {
             )
           }
         />
-        <PanelBody className="pt-3">
+        <PanelBody>
           <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-body">
             {user.groups.map((group) => (
               <span

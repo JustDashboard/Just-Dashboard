@@ -148,7 +148,7 @@ function SigningRequestList({
                 <p className="truncate text-body font-medium" title={request.name}>
                   {request.name}
                 </p>
-                <p className="font-id text-hint break-all text-muted-foreground">
+                <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                   {request.domains.join(", ")}
                 </p>
               </div>

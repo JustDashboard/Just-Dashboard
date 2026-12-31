@@ -14,6 +14,7 @@ import {
   viewer,
 } from "./security-logins-fixture"
 import { navigationButton } from "./navigation-button"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The Security overview (`/security`) against the fixtures the Logins page
@@ -137,7 +138,7 @@ test("the overview has no picture: identity, findings, the protection table and 
   await expect(line).not.toContainText("100.64.0.0/10")
 })
 
-test("a Tailscale-only line fits both labelled addresses without repeating the network", async ({
+test("a Tailscale-only line labels both addresses without repeating the network", async ({
   page,
 }) => {
   await mockLogins(page)
@@ -154,7 +155,15 @@ test("a Tailscale-only line fits both labelled addresses without repeating the n
       line.getByText(ip, { exact: true }),
     )
     await page.evaluate(() => document.fonts.ready)
-    expect(new Set(await tops(addresses)).size, `${width}`).toBe(1)
+    if (width > 640) {
+      expect(new Set(await tops(addresses)).size, `${width}`).toBe(1)
+      continue
+    }
+    // A phone's line leads with the state, then this visitor's own address.
+    // The host's is left off whole rather than cut.
+    await expectTextFits(addresses[0])
+    await expect(facts.first()).toBeVisible()
+    await expect(facts.last()).toBeHidden()
   }
 })
 
@@ -908,10 +917,17 @@ test("a failed exposure read says so on the line, with Retry", async ({ page }) 
   const room = await grade.evaluate((el) => {
     const box = el.getBoundingClientRect()
     const words = el.firstElementChild!.getBoundingClientRect()
-    const clip = el.parentElement!.getBoundingClientRect()
+    // Every box round it that cuts what leaves it.
+    let shown = true
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const { overflowX, overflowY } = getComputedStyle(e)
+      const clip = e.getBoundingClientRect()
+      if (overflowX !== "visible") shown &&= box.left >= clip.left && box.right <= clip.right
+      if (overflowY !== "visible") shown &&= box.top >= clip.top && box.bottom <= clip.bottom
+    }
     return {
       inside: words.left - box.left >= 4 && box.bottom - words.bottom >= 2,
-      shown: box.left >= clip.left && box.top >= clip.top,
+      shown,
     }
   })
   expect(room).toEqual({ inside: true, shown: true })

@@ -33,7 +33,7 @@ import {
   writeRestrictions,
   type KeyRestrictions,
 } from "@/components/system-users/access"
-import { ACCOUNT_CHOICES, AccountActions } from "@/components/system-users/form-parts"
+import { AccountActions } from "@/components/system-users/form-parts"
 import { Segments } from "@/components/segments"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -324,6 +324,8 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
         ]),
   ]
 
+  const limits = [...restrictions, sshKey.weak].filter(Boolean).join(" · ")
+
   return (
     <>
       <Row
@@ -357,17 +359,28 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
               .join(" · ")}
             className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap"
           >
-            <span className="min-w-0 shrink-[999] truncate font-mono">{sshKey.fingerprint}</span>
+            <span
+              className={cn(
+                "min-w-0 shrink-[999] truncate font-mono",
+                // Squeezed to nothing it still held its gap, and pushed the limits in.
+                limits && "@max-lg/access:hidden",
+              )}
+            >
+              {sshKey.fingerprint}
+            </span>
             {sshKey.file && (
-              <span className="min-w-0 shrink-[99] truncate font-id">{sshKey.file}</span>
+              <span
+                className={cn(
+                  "min-w-0 shrink-[99] truncate font-id",
+                  limits && "@max-lg/access:hidden",
+                )}
+              >
+                {sshKey.file}
+              </span>
             )}
             {/* One run of words, so a phone cuts the last of them and not
                 the middle of each. */}
-            {(restrictions.length > 0 || sshKey.weak) && (
-              <span className="min-w-0 truncate text-warning">
-                {[...restrictions, sshKey.weak].filter(Boolean).join(" · ")}
-              </span>
-            )}
+            {limits && <span className="min-w-0 truncate text-warning">{limits}</span>}
           </span>
         }
         trailing={
@@ -592,12 +605,12 @@ function AddKeyDialog({
         )
       }
     >
-      <div className="@container/choices grid min-w-0 gap-4" inert={busy}>
+      <div className="grid min-w-0 gap-4" inert={busy}>
         <Segments
           label="Where the key comes from"
           value={mode}
           onChange={setMode}
-          className={ACCOUNT_CHOICES}
+          fill="auto"
           options={[
             { value: "paste", label: "Paste" },
             {
@@ -747,7 +760,7 @@ function KeySubject({ sshKey }: { sshKey: SSHKey }) {
   const { user } = useAccount()
   return (
     <div className="min-w-0 wrap-anywhere">
-      <p className="font-medium">
+      <p className="text-body font-medium">
         {sshKey.comment || "No label"} · {user.username}
       </p>
       <p className="font-mono text-hint text-muted-foreground select-text">{sshKey.fingerprint}</p>

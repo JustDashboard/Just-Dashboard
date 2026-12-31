@@ -30,7 +30,7 @@ export function AccountActions({
     <>
       <Button
         ref={cancelRef}
-        variant="ghost"
+        variant="outline"
         onClick={onCancel}
         disabled={busy}
         className="@max-2xs/overlay:w-full"

@@ -9,7 +9,7 @@ import { plural, timestamp } from "@/lib/format"
 import type { PortIdentification } from "@/lib/types"
 import { Field, FormSection } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import {
   ownerLabel,
   ownerLinks,
@@ -65,7 +65,7 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
               <span className="font-id">{socketAddresses(socket).join(", ")}</span>
             </Detail>
             <Detail label="Reach">
-              <span className="block">
+              <span className="flex">
                 <ReachWord
                   socket={socket}
                   className="@max-3xs/port:max-w-full @max-3xs/port:[&_[data-slot=status]>span:last-child]:whitespace-normal"
@@ -148,9 +148,9 @@ export function PortOwner({ socket }: { socket: Socket }) {
             </p>
           ) : (
             <>
-              <pre className="rounded-lg border bg-card px-4 py-3 font-mono text-xs break-all whitespace-pre-wrap">
+              <Well className="px-4 break-all whitespace-pre-wrap">
                 {socket.cmdline || "No command reported"}
-              </pre>
+              </Well>
               <DetailList>
                 <Detail label="User">{socket.user || "unknown"}</Detail>
                 <Detail label={holders.length === 1 ? "Process" : "Processes"}>
@@ -257,7 +257,7 @@ export function PortClients({ socket }: { socket: Socket }) {
           </Button>
         }
       />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {!clients ? (
           <p className="text-body text-muted-foreground">
             {socket.protocol === "udp"
@@ -390,7 +390,7 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
       </Detail>
       {result.banner !== undefined && (
         <Detail label="Banner">
-          <span className="font-id break-all">{result.banner}</span>
+          <span className="font-id wrap-anywhere">{result.banner}</span>
         </Detail>
       )}
       {!result.banner && (
@@ -405,7 +405,7 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
               </span>
               {tls.subject && <span className="block font-id">{tls.subject}</span>}
               {tls.names && tls.names.length > 0 && (
-                <span className="block font-id break-all text-muted-foreground">
+                <span className="block font-id wrap-anywhere text-muted-foreground">
                   {tls.names.join(", ")}
                 </span>
               )}
@@ -439,7 +439,7 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
                 <span className="text-muted-foreground"> · Server {http.server}</span>
               )}
               {http.location && (
-                <span className="block font-id break-all text-muted-foreground">
+                <span className="block font-id wrap-anywhere text-muted-foreground">
                   to {http.location}
                 </span>
               )}

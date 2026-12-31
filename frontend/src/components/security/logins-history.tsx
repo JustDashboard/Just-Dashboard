@@ -271,12 +271,12 @@ function RecordMark({ record }: { record: LoginRecord }) {
   return record.kind === "login" ? (
     <InitialsMark name={record.user} className="size-6" />
   ) : (
-    <ProductLogo id="linux" size="sm" className="size-6 rounded-md [&_img]:size-4" />
+    <ProductLogo id="linux" size="sm" className="size-6 [&_img]:size-4" />
   )
 }
 
 function Lasted({ record }: { record: LoginRecord }) {
-  if (record.active) return <Status state="active" label="still open" />
+  if (record.active) return <Status state="active" label="still open" className="flex" />
   const words = lastedWords(record)
   return (
     <span
@@ -355,11 +355,11 @@ function HistoryLine({ row }: { row: HistoryRow }) {
         <RecordMark record={record} />
         <span className="truncate font-id text-body text-foreground">{record.user}</span>
       </div>
-      <div role="cell" className="min-w-0 truncate">
+      <div role="cell" className="flex min-w-0 items-center">
         {record.from ? (
           <Address ip={record.from} className="max-w-full" />
         ) : (
-          <span className="text-muted-foreground">console</span>
+          <span className="truncate text-muted-foreground">console</span>
         )}
       </div>
       <div role="cell" className="min-w-0 truncate font-id text-muted-foreground">
@@ -425,7 +425,7 @@ function HistoryItem({ row }: { row: HistoryRow }) {
           </span>
         </span>
         <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 truncate [&>*]:align-top">
             {record.from ? <Address ip={record.from} /> : "console"}
           </span>
           <span className="shrink-0 font-id">{record.tty}</span>

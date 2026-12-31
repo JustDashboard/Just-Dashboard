@@ -1,11 +1,17 @@
 "use client"
 
 import { useId } from "react"
-import { Check, Eye } from "@/components/icons"
+import { Eye } from "@/components/icons"
 import { scopeAllows, scopeName, SCOPES } from "@/lib/account-link"
 import type { AccountLinkScope } from "@/lib/types"
 import { MarkTile, type Mark } from "@/components/account-link/marks"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 
 /**
  * Each scope drawn as what it lets the site touch: Observe only reads, Operate reaches Docker,
@@ -49,7 +55,7 @@ export function ScopeCards({
           <span className="flex w-full min-w-0 flex-col gap-1 wrap-anywhere">
             <span className="flex min-w-0 items-center justify-between gap-2">
               <ChoiceCardTitle>{scopeName(scope)}</ChoiceCardTitle>
-              {scope === value && <Check aria-hidden className="size-4 shrink-0 text-brand" />}
+              {scope === value && <ChoiceMark />}
             </span>
             <ChoiceCardHint id={`${id}-${scope}`}>{scopeAllows(scope)}</ChoiceCardHint>
           </span>

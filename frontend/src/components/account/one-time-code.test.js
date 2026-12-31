@@ -34,7 +34,7 @@ describe("OneTimeCodeInput", () => {
     expect(codeDigits("123 456 789")).toHaveLength(CODE_LENGTH)
   })
 
-  test("one letter spacing in both registers", () => {
+  test("centred digits of one width in both registers, with no spacing of its own", () => {
     const flow = attr(
       input(renderToStaticMarkup(h(OneTimeCodeInput, { value: "", onChange() {}, size: "flow" }))),
       "class",
@@ -43,8 +43,11 @@ describe("OneTimeCodeInput", () => {
       input(renderToStaticMarkup(h(OneTimeCodeInput, { value: "", onChange() {} }))),
       "class",
     )
-    expect(flow).toContain("tracking-[0.4em]")
-    expect(reading).toContain("tracking-[0.4em]")
+    for (const classes of [flow, reading]) {
+      expect(classes).toContain("numeric")
+      expect(classes).toContain("text-center")
+      expect(classes).not.toContain("tracking-")
+    }
     expect(flow).toContain("h-14")
     expect(reading).toContain("h-11")
   })

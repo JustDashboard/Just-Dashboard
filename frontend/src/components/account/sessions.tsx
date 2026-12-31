@@ -49,7 +49,7 @@ export function CurrentSession({ session }: { session: SessionInfo }) {
           <Fact>expires {relativeTime(session.expiresAt)}</Fact>
         </FactLine>
       }
-      aside={<Status tone="running" label="this device" />}
+      state={<Status tone="running" label="this device" />}
     />
   )
 }
@@ -108,7 +108,9 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                       <Fact>{signedIn}</Fact>
                     </FactLine>
                   }
-                  trailing={wide && <span className="flex w-24 justify-end">{seen}</span>}
+                  trailing={
+                    wide && <span className="flex w-28 justify-end whitespace-nowrap">{seen}</span>
+                  }
                 >
                   <DimActions className="@max-3xs/sessions:order-last @max-3xs/sessions:basis-full @max-3xs/sessions:justify-end">
                     <Button

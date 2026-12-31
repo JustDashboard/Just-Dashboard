@@ -260,8 +260,8 @@ function ImportDialogBody({
               void readFiles(e.dataTransfer.files)
             }}
             className={cn(
-              "flex cursor-pointer items-center gap-3 rounded-lg border border-dashed px-4 py-3 transition-colors focus-within:border-border-strong hover:border-border-strong",
-              dragging ? "border-border-strong bg-accent" : "border-border",
+              "flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-4 py-3 focus-ring-within transition-colors contrast-more:border-border",
+              dragging ? "bg-fill-active" : "bg-fill hover:bg-fill-hover",
             )}
           >
             <FileText className="size-4 shrink-0 text-muted-foreground" />
@@ -415,8 +415,8 @@ function ImportPreview({
           <div className="space-y-2">
             <p>
               The certificate says its issuer can be fetched from{" "}
-              <code className="font-mono break-all">{inspection.issuerURL}</code>. Fetching it adds
-              it to the chain only if it really signed this one.
+              <code className="font-id wrap-anywhere">{inspection.issuerURL}</code>. Fetching it
+              adds it to the chain only if it really signed this one.
             </p>
             <Button size="xs" variant="outline" onClick={onFetchIssuer} pending={busy}>
               Fetch it
@@ -443,7 +443,7 @@ function ImportPreview({
             )}
             <label className="flex items-center gap-2">
               <Checkbox checked={replace} onCheckedChange={(v) => onReplaceChange(Boolean(v))} />
-              Replace it, keeping the old pair beside it as <code className="font-mono">.bak</code>
+              Replace it, keeping the old pair beside it as <code className="font-id">.bak</code>
             </label>
           </div>
         </Notice>
@@ -461,7 +461,7 @@ function PathLine({ label, path }: { label: string; path: string }) {
   return (
     <p className="flex min-w-0 items-center gap-1">
       <span className="min-w-0 break-all">
-        {label}: <code className="font-mono">{path}</code>
+        {label}: <code className="font-id">{path}</code>
       </span>
       <CopyAction text={path} label={`Copy ${label.toLowerCase()} path`} />
     </p>
@@ -517,7 +517,7 @@ export function ImportOutcome({ result }: { result: ImportResult }) {
             {result.usedBy?.length
               ? `${result.usedBy.join(", ")} serve the new one now.`
               : "Sites using this certificate serve the new one now."}{" "}
-            The previous pair is kept beside it as <code className="font-mono">.bak</code>.
+            The previous pair is kept beside it as <code className="font-id">.bak</code>.
           </Notice>
         ) : (
           <Notice tone="warning" icon={RefreshClockwise} title="Sites pick it up on a reload">
@@ -527,7 +527,7 @@ export function ImportOutcome({ result }: { result: ImportResult }) {
                   ? `${result.usedBy.join(", ")} keep serving the old one until nginx reloads.`
                   : "A site using this certificate keeps serving the old one until nginx reloads."}{" "}
                 The previous pair is kept beside the new one as{" "}
-                <code className="font-mono">.bak</code>.
+                <code className="font-id">.bak</code>.
               </span>
               {hasNginx && (
                 <Button size="xs" variant="outline" onClick={reload} pending={reloading}>

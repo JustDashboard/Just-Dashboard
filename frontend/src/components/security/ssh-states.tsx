@@ -25,7 +25,7 @@ export function SSHAbsent({ config }: { config?: SSHDConfig }) {
       action={
         install && (
           <span
-            className="inline-flex max-w-full min-w-0 items-center gap-2 rounded-md border border-hairline bg-card py-1 pr-1 pl-3"
+            className="inline-flex max-w-full min-w-0 items-center gap-2 rounded-lg bg-surface-sunken py-1 pr-1 pl-3"
             data-slot="ssh-install"
           >
             <code className="min-w-0 truncate font-mono text-hint">{install.command}</code>
