@@ -61,6 +61,7 @@ const DRAWING = cn(
   "text-title leading-6 tracking-normal focus-ring-inset [--radius:8px] [--spacing:4px]",
   "[--text-micro--line-height:14px] [--text-micro:11px] pointer-coarse:[--text-micro--line-height:15px]",
   "[--text-hint--line-height:16px] [--text-hint:12px]",
+  "[--text-xs--line-height:16px] [--text-xs:12px]",
   "[--text-body:14px] [--text-sm:15px] [--text-title:16px]",
 )
 
