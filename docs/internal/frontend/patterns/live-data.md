@@ -64,7 +64,8 @@ A read waits for another only when it cannot be asked without it (a project's en
 project). One that merely might not apply ("is there an sshd at all") is asked beside the other and
 found empty: every step in a chain is another round trip with a skeleton on screen. What a much used
 page asks for first is listed in `lib/read-ahead-pages.ts`, and is asked while its link is being
-pressed; a read that is audited, dear for the host or somebody else's server is never listed.
+pressed; a read that is audited or somebody else's server is never listed, and one that is dear for
+the host is asked with the page's document and not for a link.
 
 ## Accessibility
 

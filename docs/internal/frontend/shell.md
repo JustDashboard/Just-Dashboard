@@ -36,8 +36,9 @@ rules keep the figures where they are:
   folders from `components/folder-colours.tsx` and leaves the file drawings to the pages with files.
 - **A page is fetched when its link is about to be pressed.** `components/link.tsx` is Next's link
   without its prefetch of every link in view, which cost up to 46 requests a page and saved the press
-  nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer that rests on a link,
-  a finger that lands or the focus that arrives fetches the page's code. The router keeps it for an
+  nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer or the focus that rests
+  on a link, a mouse button that goes down, or a finger that is lifted where it came down (not one that
+  scrolls) fetches the page's code. The router keeps it for an
   hour (`staleTimes` in `next.config.ts`), so a page opened again asks the frontend's server for
   nothing. It is the names of a page's scripts, the same for every account; the readings are not in it.
   The same listener asks for what the page reads first (`readAhead`,

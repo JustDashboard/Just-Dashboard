@@ -63,3 +63,18 @@ export const READS: [page: string, reads: Read[]][] = [
   ["/packages", ["/packages/"]],
   ["/system-users", [["/system-users/?system=false", "system.admin"]]],
 ]
+
+/**
+ * Of those, the ones that make the host work: every process's descriptors walked for the sockets
+ * they hold, several git commands in every checkout, the package manager or pm2 started. The
+ * document asks for them, since it is the page being opened. A link does not: it may be one that
+ * the hand, the finger or the Tab key only comes past.
+ */
+export const DEAR: ReadonlySet<string> = new Set([
+  "/ports",
+  "/connections",
+  "/network/overview",
+  "/git/",
+  "/packages/",
+  "/pm2/",
+])

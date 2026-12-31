@@ -1,6 +1,6 @@
 import { answers } from "@/lib/answers"
 import { get } from "@/lib/api"
-import { READS } from "@/lib/read-ahead-pages"
+import { DEAR, READS } from "@/lib/read-ahead-pages"
 import { allowanceLeft, readerSignal } from "@/lib/shared-reads"
 import type { Capability } from "@/lib/types"
 
@@ -14,8 +14,8 @@ import type { Capability } from "@/lib/types"
  * its way, or takes the answer that has just landed (`lib/shared-reads.ts`): nothing is asked
  * twice, and a page nobody opened after all cost its few reads.
  *
- * Only what `read-ahead-pages.ts` lists: cheap reads of the most used pages, none that is
- * audited, costs the host work, or asks somebody else's server.
+ * Only what `read-ahead-pages.ts` lists: reads of the most used pages, none that is audited or
+ * asks somebody else's server, and of those none that costs the host work (`DEAR`).
  */
 
 /** Reads set off for pages nobody has opened yet, at most, in `WINDOW_MS`. */
@@ -66,6 +66,7 @@ export function createReadAhead({
     if (allowance() < SPARE) return
     asked = asked.filter((at) => now() - at < WINDOW_MS)
     for (const address of readsOf(href, can)) {
+      if (DEAR.has(address)) continue
       if (asked.length >= AT_MOST) return
       if (answers.fresh(address)) continue
       asked.push(now())

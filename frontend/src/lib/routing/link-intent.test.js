@@ -15,7 +15,7 @@ function doc() {
   return {
     addEventListener: (type, listener) => listeners.set(type, listener),
     removeEventListener: (type) => listeners.delete(type),
-    send: (type, target) => listeners.get(type)?.({ target }),
+    send: (type, target, event) => listeners.get(type)?.({ target, ...event }),
     count: () => listeners.size,
   }
 }
@@ -57,7 +57,7 @@ test("a pointer that rests on a link asks for its page once, and one passing ove
   expect(asked).toEqual(["/logs"])
 })
 
-test("a finger and a key do not wait, and nothing is asked for after it is stopped", () => {
+test("a mouse that presses does not wait, and nothing is asked for after it is stopped", () => {
   const page = doc()
   const asked = []
   const stop = watchLinkIntent(
@@ -65,12 +65,62 @@ test("a finger and a key do not wait, and nothing is asked for after it is stopp
     (href) => asked.push(href),
     () => here,
   )
-  page.send("pointerdown", link("/files"))
-  page.send("focusin", link("/logs"))
-  expect(asked).toEqual(["/files", "/logs"])
+  page.send("pointerdown", link("/files"), { pointerType: "mouse" })
+  expect(asked).toEqual(["/files"])
   page.send("pointerover", link("/git"))
   stop()
   jest.advanceTimersByTime(REST_MS * 4)
-  expect(asked).toEqual(["/files", "/logs"])
+  expect(asked).toEqual(["/files"])
   expect(page.count()).toBe(0)
+})
+
+test("a finger asks once it is lifted from the link it pressed, and not when it scrolls", () => {
+  const page = doc()
+  const asked = []
+  watchLinkIntent(
+    page,
+    (href) => asked.push(href),
+    () => here,
+  )
+  const at = (clientY) => ({ pointerType: "touch", clientX: 10, clientY })
+  const files = link("/files")
+  // The list is scrolled by a finger that came down on a row: the browser takes the pointer.
+  page.send("pointerover", files, at(100))
+  page.send("pointerdown", files, at(100))
+  jest.advanceTimersByTime(REST_MS * 4)
+  page.send("pointercancel", files, at(60))
+  page.send("pointerup", files, at(60))
+  // Something is dragged, where the page moves things itself.
+  page.send("pointerdown", files, at(100))
+  page.send("pointerup", files, at(140))
+  // The finger is lifted beside it.
+  page.send("pointerdown", files, at(100))
+  page.send("pointerup", plain, at(104))
+  expect(asked).toEqual([])
+  page.send("pointerover", files, at(100))
+  page.send("pointerdown", files, at(100))
+  page.send("pointerup", files, at(104))
+  expect(asked).toEqual(["/files"])
+  jest.advanceTimersByTime(REST_MS * 4)
+  expect(asked).toEqual(["/files"])
+})
+
+test("the keyboard asks for the link it stops at, not for each it passes", () => {
+  const page = doc()
+  const asked = []
+  watchLinkIntent(
+    page,
+    (href) => asked.push(href),
+    () => here,
+  )
+  for (const href of ["/files", "/git", "/map"]) {
+    page.send("focusin", link(href))
+    jest.advanceTimersByTime(REST_MS - 1)
+  }
+  page.send("focusin", plain)
+  jest.advanceTimersByTime(REST_MS * 4)
+  expect(asked).toEqual([])
+  page.send("focusin", link("/logs"))
+  jest.advanceTimersByTime(REST_MS)
+  expect(asked).toEqual(["/logs"])
 })

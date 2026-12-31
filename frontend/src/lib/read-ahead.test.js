@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { answers } from "./answers"
 import { AT_MOST, createReadAhead, readsOf } from "./read-ahead"
-import { READS } from "./read-ahead-pages"
+import { DEAR, READS } from "./read-ahead-pages"
 
 const admin = () => true
 const reader = (capability) => capability === "read"
@@ -46,6 +46,19 @@ test("no read listed is audited, dear, or somebody else's server", () => {
     /\/(audit|history|reveal|export|download|search|url|imports|updates|disk-usage|exposure|coverage|resources|usage|scan|probe)(\/|\?|$)|^\/(github|git\/github|certificates\/(watched|transparency))/
   for (const [, reads] of READS)
     for (const read of reads) expect(typeof read === "string" ? read : read[0]).not.toMatch(never)
+})
+
+test("a link asks for nothing that makes the host work", () => {
+  const { go, asked } = ahead()
+  go("/proxy", admin)
+  expect(asked).toContain("/proxy/vhosts")
+  expect(asked).not.toContain("/ports")
+  for (const page of ["/network/connections", "/network", "/git", "/packages", "/processes/pm2"])
+    go(page, admin)
+  expect(asked.filter((address) => DEAR.has(address))).toEqual([])
+  // Each is still on the list of a page, whose document asks for it.
+  const listed = new Set(READS.flatMap(([, reads]) => reads.map((read) => [read].flat()[0])))
+  for (const address of DEAR) expect(listed).toContain(address)
 })
 
 test("hovering down a rail asks for a handful of pages and then stops, for a while", () => {
