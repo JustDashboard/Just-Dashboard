@@ -4,6 +4,7 @@ import Link from "next/link"
 import { plural } from "@/lib/format"
 import { Eye, EyeOff } from "@/components/icons"
 import { DETAIL_SCROLL } from "@/components/detail-frame"
+import { PAGE_FOOT } from "@/components/page"
 import { Section } from "@/components/section"
 import { DetailList } from "@/components/detail-list"
 import { Panel, Well } from "@/components/panel"
@@ -22,8 +23,7 @@ import { yamlPieces } from "@/components/docker/container-settings"
 export const CONFIGURATION_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:0px]`
 
 /** Centred D8 reading column inside a Docker resource's Configuration view. */
-export const CONFIGURATION_COLUMN =
-  "settings-column flex flex-col gap-8 px-(--focus-inset) pt-0 pb-16"
+export const CONFIGURATION_COLUMN = `settings-column flex flex-col gap-8 px-(--focus-inset) ${PAGE_FOOT}`
 
 /** What a section of the column says, as one group under its head. */
 export function ConfigurationGroup({ className, ...props }: React.ComponentProps<typeof Panel>) {
@@ -33,7 +33,8 @@ export function ConfigurationGroup({ className, ...props }: React.ComponentProps
 /**
  * A group's facts, the labels in one column so that every section's values
  * start on the same line. The space between the two belongs to the label, which
- * keeps the hairline between rows whole.
+ * keeps the hairline between rows whole. A value with a copy button beside it
+ * wraps: this is where a long one is read whole.
  */
 export function ConfigurationFacts(props: React.ComponentProps<typeof DetailList>) {
   return (
@@ -41,7 +42,7 @@ export function ConfigurationFacts(props: React.ComponentProps<typeof DetailList
       ruled
       stackOnNarrow
       size="body"
-      className="grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-0 max-sm:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] pointer-coarse:*:py-3 [&>dt]:pr-4"
+      className="grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-0 max-sm:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] pointer-coarse:*:py-3 [&>dd>.truncate]:whitespace-normal [&>dt]:pr-4"
       {...props}
     />
   )

@@ -3,12 +3,11 @@
 import { useMemo, useState } from "react"
 import { ArrowLeft } from "@/components/icons"
 import { get } from "@/lib/api"
-import { cn } from "@/lib/utils"
 import type { ContainerDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { PaneHeader } from "@/components/panel"
-import { CONFIGURATION_HEADER, TOOL_GROUND } from "./detail-views"
+import { CONFIGURATION_HEADER, DOCKER_TOOL } from "./detail-views"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -117,10 +116,7 @@ export function ContainerConfiguration({
 
   if (editingView) {
     return (
-      <div
-        data-slot="container-configuration"
-        className={cn("flex min-h-0 min-w-0 flex-1 flex-col", TOOL_GROUND)}
-      >
+      <div data-slot="container-configuration" className={DOCKER_TOOL}>
         <PaneHeader className={CONFIGURATION_HEADER}>
           <Button
             size="xs"
