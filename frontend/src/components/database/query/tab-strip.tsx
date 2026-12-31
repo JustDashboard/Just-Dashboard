@@ -136,8 +136,7 @@ export function TabStrip({
       <div
         ref={scroller}
         data-slot="query-tabs"
-        // The shade at an edge the tabs run under is cast on the strip's own ground.
-        className="scroll-affordance flex min-w-0 [scrollbar-width:none] items-stretch overflow-x-auto [--panel-ground:var(--surface-header)] [&::-webkit-scrollbar]:hidden"
+        className="scroll-affordance flex min-w-0 [scrollbar-width:none] items-stretch overflow-x-auto [&::-webkit-scrollbar]:hidden"
       >
         {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a composite that moves focus among its own items: it hears their arrow keys and is never focused itself */}
         <div role="tablist" aria-label="Open statements" className="contents" onKeyDown={onKey}>
@@ -145,7 +144,12 @@ export function TabStrip({
             const selected = tab.id === active
             if (renaming === tab.id) return null
             return (
-              <ViewControl selected={selected} size="md" key={tab.id} className={TAB_TARGET}>
+              <ViewControl
+                selected={selected}
+                size="md"
+                key={tab.id}
+                className={cn("rounded-r-none border-r-0 pr-1", TAB_TARGET)}
+              >
                 <button
                   type="button"
                   role="tab"
@@ -184,7 +188,13 @@ export function TabStrip({
               key={tab.id}
               data-front={selected || undefined}
               style={{ order: index * 2 + 1 }}
-              className="flex shrink-0 items-center border-r border-hairline"
+              // The front tab's face runs on under its close, so the two are one capsule.
+              className={cn(
+                "flex shrink-0 items-center rounded-r-full border-4 border-l-0 border-transparent bg-clip-padding",
+                selected &&
+                  renaming !== tab.id &&
+                  "bg-chosen forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none",
+              )}
             >
               {renaming === tab.id ? (
                 <input
@@ -212,7 +222,7 @@ export function TabStrip({
                   aria-label={`Close ${tab.title}`}
                   tabIndex={selected ? 0 : -1}
                   className={cn(
-                    "mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground max-sm:size-8 pointer-coarse:mr-0",
+                    "mr-1 flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground max-sm:size-8 forced-colors:text-inherit pointer-coarse:mr-0",
                     TAB_TARGET,
                   )}
                   onClick={() => close(tab.id)}
@@ -245,7 +255,8 @@ export function TabStrip({
             {tabs.map((tab) => (
               <DropdownMenuItem
                 key={tab.id}
-                className={cn(tab.id === active && "bg-accent")}
+                aria-current={tab.id === active || undefined}
+                className={cn(tab.id === active && "glass-chosen")}
                 onSelect={() => {
                   onShow(tab.id)
                   focusFront()

@@ -183,7 +183,7 @@ export function Results({
     body = (
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
         <EmptyState
-          className="border-0 py-6"
+          className="py-6"
           mark={<EngineMark engine={engine} />}
           title={checking ? "Checking the statement…" : "Nothing has been run in this tab"}
           description={
@@ -274,7 +274,7 @@ export function Results({
       body = (
         <div className="flex min-h-0 flex-1 flex-col">
           {chips && (
-            <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-surface-header px-2.5 py-1.5">
+            <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline px-2.5 py-1.5">
               {chips}
             </div>
           )}
@@ -349,7 +349,7 @@ export function Results({
       data-slot="query-results"
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
     >
-      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:h-auto">
+      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline pr-1.5 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:h-auto">
         <ViewTabList
           label="What the statement returned"
           size="sm"
