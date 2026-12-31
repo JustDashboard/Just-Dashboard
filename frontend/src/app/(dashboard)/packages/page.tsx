@@ -274,6 +274,9 @@ function PackagesPage({ asked }: { asked: string | null }) {
       className={cn(
         "flex min-w-0 flex-col gap-6",
         showViews && "pb-8",
+        // The views' scroll box clips, so the first field's focus ring needs
+        // the 4px it stands out by inside it. The box itself has no padding.
+        showViews && !log && "pt-1",
         log &&
           "min-h-[22rem] flex-1 max-sm:min-h-80 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none",
       )}
@@ -464,9 +467,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
                     VIEW_SCROLL,
                     PANEL_INSET,
                     "flex flex-col",
-                    // The scroll box clips, so the first field's focus ring
-                    // needs the 4px it stands out by inside it.
-                    log ? "max-sm:-ml-(--page-inset) max-sm:px-0" : "-mt-1 pt-1",
+                    log ? "max-sm:-ml-(--page-inset) max-sm:px-0" : "-mt-1",
                   )}
                 >
                   {content}
