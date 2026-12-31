@@ -64,7 +64,7 @@ import {
   tailBuffer,
   unitJournalLens,
 } from "@/components/logs/logs-model"
-import { paneHeadInset } from "@/components/logs/pane-head"
+import { paneHeadInset, stripInset } from "@/components/logs/pane-head"
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
@@ -725,7 +725,7 @@ function logFields(lens: LogLens | undefined, kind: LogSource["kind"], compact?:
 }
 
 /** The mode, the search and the window share this line on a rotated phone. */
-const ONE_LINE = "flex min-h-11.5 shrink-0 items-center gap-2 px-2"
+const ONE_LINE = "flex min-h-11.5 shrink-0 items-center gap-2 px-3"
 
 /**
  * Whether the head has anything to say before the views: the page's picker,
@@ -864,7 +864,7 @@ function LogModes({
     <div
       className={cn(
         "scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11",
-        joined ? "flex-nowrap pr-1" : named ? paneHeadInset(Boolean(props.name)) : "pr-1 pl-2",
+        joined ? "flex-nowrap pr-1" : named ? paneHeadInset(Boolean(props.name)) : "pr-1 pl-2.5",
       )}
     >
       {back}
@@ -888,7 +888,9 @@ function LogModes({
       <div
         className={cn(
           "flex max-w-full min-w-0 items-stretch",
-          named ? "ml-auto @max-lg/logs:w-full @max-3xs/logs:w-auto" : "flex-1",
+          named
+            ? ["ml-auto @max-lg/logs:w-full @max-3xs/logs:w-auto", stripInset(Boolean(props.name))]
+            : "flex-1",
         )}
       >
         <ViewTabs
@@ -901,7 +903,12 @@ function LogModes({
           views={views}
         />
         {props.actions && (
-          <div className="flex shrink-0 items-center gap-1 pl-1">{props.actions}</div>
+          // Under a finger the last glyph's box is wider than the glyph. The
+          // glyph moves out to the search field's right edge inside it, and
+          // the box stays whole on the screen.
+          <div className="flex shrink-0 items-center gap-1 pl-1 pointer-coarse:-mr-0.5 pointer-coarse:[&>[data-size=icon-sm]:last-child>svg]:translate-x-[3px]">
+            {props.actions}
+          </div>
         )}
       </div>
     </div>

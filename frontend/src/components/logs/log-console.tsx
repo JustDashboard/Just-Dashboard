@@ -802,7 +802,9 @@ export const LogRow = memo(function LogRow({
       onClick={rowKey === undefined || !onPress ? undefined : () => onPress(rowKey)}
       className={cn(
         "relative flex items-start gap-x-3 py-px pr-4 pl-3.5 transition-colors [contain-intrinsic-size:auto_20px] [content-visibility:auto]",
-        stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-2.5",
+        stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-3",
+        // A phone's lines stand on the edges the head's controls have.
+        phone && "pr-3 pl-3",
         phone && !cont && "min-h-11 border-t border-hairline py-1 first:border-t-0",
         onPress ? "cursor-pointer focus-ring-inset" : "cursor-default",
         loud && "bg-wash-danger",
