@@ -136,6 +136,8 @@ export function SettingsIndex({
             const heading = target.querySelector<HTMLElement>("h2, h3")
             if (heading) {
               if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1")
+              // The product's ring for a keyboard, not the browser's own outline.
+              heading.classList.add("rounded-sm", "focus-ring")
               heading.focus({ preventScroll: true })
             }
             scrollIntoViewRespectingMotion(target)
