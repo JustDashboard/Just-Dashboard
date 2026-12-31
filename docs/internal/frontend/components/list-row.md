@@ -31,9 +31,12 @@ and each line merely links to its detail, as an activity feed does.
 - `trailing`: the state at the right edge (a `Status`, a `Tag`, a figure, a menu).
 - `children`: anything else, drawn after the trailing slot inside the same face.
 - The face is `px-5 py-3`: 44px with one line, 60px with a second line or a 32px mark and a second
-  line. Inside a plain `Panel` it takes `ROW_BLEED`, so its wash reaches a step past the words.
-  The negative margin and inner padding share one measure capped at the page inset.
-  This keeps the text aligned and the row inside the panel at 200% text.
+  line.
+- **The lines between rows are inset.** Each hairline starts and stops at the rows' words, not at the
+  edges of the group, and the last row has none.
+- **The hover is a rounded fill set in from the group's sides.** `ROW_BLEED` gives it that inset. In a
+  plain `Panel` the fill reaches a step past the words instead, never further than the page's inset, so
+  the text stays aligned and the row stays inside the page at 200% text.
 
 When the list can give a row more room, `<RowList reflow>` lets the title and subtitle wrap
 below 16rem of list width. The trailing slot takes the full line underneath. Recent activity,
@@ -48,7 +51,7 @@ Keep fixed and virtual lists on their usual pitch.
 | `href` | The whole row is a `Link` with no trailing arrow, including on hover and touch |
 | `onClick` | The row is a `<button>` spanning the row |
 | neither | The row is inert and takes no hover |
-| `current` | The one row open beside the list (a revision in the editor, the finding a link pointed at): `aria-current` (`page` on a link, `true` otherwise) and the selection ground `bg-accent` (§3). Never type `bg-accent` on a row by hand |
+| `current` | The one row open beside the list (a revision in the editor, the finding a link pointed at): `aria-current` (`page` on a link, `true` otherwise) and the chosen row's rounded fill (§3). Every list, rail and tree uses the same one. Never type it by hand |
 | `className` | Goes on the **face**, not the `<li>` |
 | anything else | `id`, `data-*`, `aria-*`, `style` go on the row's `<li>`, so an anchor or a spec hook needs no wrapper |
 
@@ -114,7 +117,7 @@ A phone gives it a full **Finding details** screen with Back. At a desk it opens
 - An action with `reveal: true` opens the same evidence.
 - `showLevel` prints the severity beside the source, as in nginx lint. The title and the
   visible label share one accessible description. Leave severity out of `meta`.
-- `emphasize` gives the first remedy the command face, for an attention list.
+- `emphasize` gives the first remedy the blue command's face, for an attention list.
 
 ## Neighbours
 

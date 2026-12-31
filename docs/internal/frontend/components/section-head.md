@@ -10,10 +10,13 @@ inspector pane, is in [`surfaces.md`](surfaces.md#panesection).
 ## One head
 
 Use `PanelHeader` for plain and framed panels. `Section` and `FormSection` reuse it.
-The title uses `text-title`, weight 600 and `tracking-tight`. Keep the 12px bottom padding
-and the body's own spacing. A flush plain body adds 8px and a `Section` adds 16px.
-Leave the gap clear, including in loading states and custom heads. Row dividers belong
-between rows.
+The title uses `text-title` at weight 600, 17px and 20px on a phone. It stands closer to what it names
+than to what is above it. A flush plain body adds 8px and a `Section` adds 16px. Leave the gap clear,
+including in loading states and custom heads. Hairlines belong between rows.
+
+**Where it stands.** The head of a plain `Panel` or a `Section` stands on the window, above the group it
+names. The head of a framed `Panel` and of a settings section stands inside the group, at its top,
+because the group is the section.
 
 ```
 Resources                                    4   [Refresh]   All metrics →
@@ -33,7 +36,7 @@ narrow screen it wraps under the title rather than pushing the page sideways.
 | one block of content on a page: a list, a reading, a table | `Panel` with `PanelHeader`, adding `framed` for a scrolling table | a `Section` around one panel |
 | a group of several panels or blocks that belong together (account, a certificate's facts, a unit's views) | `Section` | a `Panel` holding panels |
 | a part of a dialog's or sheet's form | `FormSection` | a bold `<p>` over the fields |
-| a part of a page that is a form (settings) | `FormSection aside` in `FormSections`. The rule between sections is the one `FormSections` draws, so this head draws none under itself | `Section` |
+| a part of a page that is a form (settings) | `FormSection aside` in `FormSections`. Each section is a group with its head at the top of it | `Section` |
 | a titled group inside an inspector pane | `PaneSection` | `PanelHeader` (too loud for a column of facts) |
 | the strip of a workspace pane | `PaneHeader` | `PanelHeader` |
 
@@ -49,9 +52,9 @@ under it.
 | `level` | `2` (default) or `3`. Only the element changes: an h3 looks exactly like an h2. |
 | `count` | How many there are: a number or a short node. It is drawn tabular at `text-hint` in the muted ink, at the end before the actions. It sits outside the heading, so the heading's accessible name is the name alone. `0` is drawn; `undefined`, `null` and `false` are not. |
 | `link` | `{ href, label }`, the way on to the page the block stands for, drawn with `SectionLink`, last on the line. |
-| `actions` | The section's verbs. One verb is a small outline button (D6); a brand button belongs to the page header, not to a section. |
-| `eyebrow` | A caps label above the title. Rare: a section's name is its title. |
-| `advanced` | Marks a panel that assumes the reader administers the thing directly (`caps`, after the title). |
+| `actions` | The section's verbs. One verb is a small grey button (D6). The blue command belongs to the page header, not to a section. |
+| `eyebrow` | A small muted label above the title, written as a sentence is. Rare: a section's name is its title. |
+| `advanced` | Marks a panel that assumes the reader administers the thing directly, with a small word after the title. |
 | `plain` | For a head drawn outside a `Panel` (`Section`, `FormSection`). Inside a panel, the panel decides. |
 | `children` | Content on the head's own line between the title and the end: chips, a segment. |
 | `hint` | Deprecated. `FormSection`'s old line under the title, drawn in the title's column so it holds still when the actions land. WP-39 deletes it with `FormSection hint`. |
@@ -80,7 +83,7 @@ group around it.
 
 The way on: "All metrics →", "Audit log →". The label is `text-hint` medium in the muted ink, and
 the foreground on hover, with `ArrowRight` at `size-3`, `whitespace-nowrap` and the focus ring
-(`rounded-md`). The line is 17px, too small to press, so it takes `hit-area`. That gives a 24px
+(`rounded-md`). The line is 16px, too small to press, so it takes `hit-area`. That gives a 24px
 target under a mouse and 44px under a finger, without growing the head.
 
 Use `PanelHeader`'s `link` where the link ends a head. Use `SectionLink` alone only where the head

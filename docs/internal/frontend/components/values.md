@@ -186,7 +186,7 @@ Import `InOut`, `RX` and `TX` from `components/in-out`. Use the stacked rate lay
 
 ## Keyboard shortcuts
 
-`Keycaps` in `components/keycaps.tsx` draws one cap per key. Write `Ctrl/⌘+F` once for
+`Keycaps` in `components/keycaps.tsx` draws one small filled cap per key, with no edge. Write `Ctrl/⌘+F` once for
 both keyboards. Use ` · ` for alternatives and ` / ` for pairs of keys. Words such as
 “click” stay outside the caps. `useLauncherKeys` supplies Search's platform shortcut.
 Use `KEYCAP` for individual keys such as Enter and the remote session's keyboard legend.
@@ -222,14 +222,14 @@ For the usual tick or toast, `useCopy().copy` and `copyText` also accept a funct
 `copyPending` when the browser supports it and fall back to a plain text write when that is
 all it offers. Return `null` from the function to cancel a stale copy silently.
 
-- `CopyButton({ text, label, size, onRefusalChange })`: an outline button, the word Copy turning into Copied with a
+- `CopyButton({ text, label, size, onRefusalChange })`: a grey button, the word Copy turning into Copied with a
   tick. For a command, a code or a URL a dialog hands the reader, where the button is the next
   thing to press. Supply `onRefusalChange` when the owner shows the clipboard advice inline.
   Only the latest attempt updates it, with the message on refusal or null on success.
 - `CopyAction({ text, label, reveal })`: the copy icon as an `IconAction`, whose icon becomes a tick.
   For a row's or a value's action.
-- `CopyValue({ value, label, framed, wrap })`: a mono value with its `CopyAction`. `framed` draws the
-  hairline card box for a value that is the block's subject. Inline values keep the action beside
+- `CopyValue({ value, label, framed, wrap })`: a value with its `CopyAction`. `framed` puts it on the
+  sunken ground, for a value that is the block's subject. Inline values keep the action beside
   the text. Each action has 44px of height on touch screens, including adjacent certificate
   fingerprints. `wrap="all"` breaks a hash anywhere. `"anywhere"` breaks a path or a URL at a
   break opportunity first.

@@ -28,20 +28,21 @@ tick `useCopy` ([Values](values.md)).
 takes the error itself and unwraps it (`failureReason`), so a toast never reads "ApiError: …" or
 "Could not save" with no reason.
 
-**Anatomy.** The `Toaster` draws on the popover ground. Say the result in the title.
+**Anatomy.** A toast floats, so it is glass, the same sheet as a menu with the same 20px corner. Say
+the result in the title.
 `notify` uses `toastTitle` to place one decorative `message-mark` on the first line. Leave the
 Sonner icon slot empty. Wrapped lines, the reason and the action start at the left edge under
 the mark. A long message scrolls with its mark. The toast stands above the bottom stack
 ([overlays-confirm.md](overlays-confirm.md#the-bottom-stack-save-bar-and-docks)): its bottom edge
 is `--bottom-stack` and a 12px gap, never under sonner's own 24px (16px on a phone) counted from
 the top of a phone's home indicator (`safe-area-inset-bottom`), so a failure left standing never
-covers a save bar's Save, a phone's pane bar, a dock or the indicator. When the stack's top
+covers a save bar's Save, a phone's tab bar, a dock or the indicator. When the stack's top
 moves under a toast that is up (the save bar going after *Saved*), the toast slides with it over
 `duration-base`, as the docks do.
 
 **The phone.** Keep the toast inside the safe edges, including in landscape. The first-line mark
 sits beside the title. Title, reason and action use `text-body`. Only the message scrolls.
-Close stays at the top right and an outline action has its own line. Both have a 44px minimum,
+Close stays at the top right and a grey action has its own line. Both have a 44px minimum,
 32px under a fine pointer from `sm` up. Sonner keeps the stack, live region and keyboard handling.
 
 **Props.** `notify.success(title, options)`, `info`, `warning`, `error(title, cause, options)`,
@@ -60,8 +61,8 @@ an `ErrorState` on the page, not only a toast.
 
 ## OperationProgress
 
-**Purpose.** A dialog's action in flight, drawn as part of `Modal`'s footer: the words take the
-footer's free side beside the buttons, and the footer's top hairline becomes the track. A wait is
+**Purpose.** A dialog's action in flight, drawn at the foot of a `Modal`: the words take the free side
+beside the buttons, and a thin track stands above them. A wait is
 not a percentage: only a measured count fills the track; otherwise it sweeps.
 
 **Use when** a dialog's verb runs for more than a moment (a restore, a bulk change). **Not** for a

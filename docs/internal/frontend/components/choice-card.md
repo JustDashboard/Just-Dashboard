@@ -11,7 +11,8 @@ One thing you pick out of several kinds, by its mark.
 
 A block you **pick**: a deployment source, a template, a database engine, an alert's kind, what the
 server is for. It is not a `Panel` (content that happens to be framed) and not a `ChoiceRow` (a thing
-you open): it is a button that happens to be large, and its selection is its edge.
+you open): it is a button that happens to be large. It stands on the same ground as a
+[row you open](card-row.md#the-ground), and a blue edge and a tick say which one is picked.
 
 ## Anatomy and shapes
 
@@ -21,7 +22,7 @@ you open): it is a button that happens to be large, and its selection is its edg
   `href`, the link. The whole card takes the same press through
   [`useChoicePress`](card-row.md#the-press). `mark` is a kind's glyph and `logo` the product
   itself beside the words. `description` holds one or two lines and `trailing` a reading.
-- The edge lights on hover (§3, §6). Neither shape draws an arrow, even when choosing advances
+- The ground steps up on hover (§3, §6). Neither shape draws an arrow, even when choosing advances
   the flow or opens another page.
 
 ## ChoiceGrid
@@ -47,14 +48,15 @@ When enlarged type leaves less than 16rem for the whole group, keep the name and
 and use the width beneath them for the hint. Measure the group so a five-column desktop grid
 keeps its normal layout.
 The chosen row has a check at the end and a distinct ground. Wide template grids keep the
-check alongside the selected border. In forced colours it uses the system highlight colours.
+check beside the blue edge. In forced colours it uses the system highlight colours.
 A disabled group keeps the selected option legible and quiets the others.
 
 ## States
 
-- **Selected** cards use the accent ground and brand edge. The `verb` shape adds a `Check`
-  after the name. Joined choices use the check and accent ground. With `join="narrow"`,
-  they separate into cards with their own edges from `xl`. A disabled selection stays legible.
+- **Selected** cards use a lighter ground, the blue edge and a `Check`. The `verb` shape puts the check
+  after the name. A compact card puts it where its contents leave room. Joined choices use the check and
+  the ground without the edge. With `join="narrow"`, they separate into cards from `xl`. A disabled
+  selection stays legible.
 - **Disabled** choices use faint ink unless selected. Joined choices keep a disabled radio.
   A disabled sentence card omits its button.
 - **Working** (`ProductCard working`): a light round the edge while the thing picked is made.

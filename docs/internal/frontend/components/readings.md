@@ -36,7 +36,8 @@ under “Traffic”.
 Pair a `mark` (a `ReadingMark`) with the measure's `name`, its current value and unit as
 `children`, and an optional `hint`. Give the time window in words when it matters. Put
 history in a [chart](#charts) of its own. `ReadingLines` draws two columns from `xl` and
-offsets the lines' inset so their marks align with the page's edge.
+offsets the lines' inset so their marks align with the page's edge. A set of readings is one group on
+one ground, not a run of boxes.
 
 Use a `ReadingLine` for a measure the reader wants in words, a `SplitBar` for the parts of
 one whole and a `RankList` for a ranked set.
@@ -124,7 +125,7 @@ The count can wrap below its label at enlarged text sizes. Each chip is at least
 under a finger. `DayCountsWaiting` holds four places in the same layout.
 
 Pass `pressed={activeId ?? null}` on SSH. A check and `aria-pressed` identify the active
-filter. Its count inherits the label's ink, including HighlightText in forced colours.
+filter. Its count inherits the label's ink, under forced colours too.
 A second press shows every log line again. On fail2ban, omit `pressed` so each chip opens
 the matching log lines as an action. `onPick` receives the reading in both cases.
 

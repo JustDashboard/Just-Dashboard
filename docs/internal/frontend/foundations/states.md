@@ -57,7 +57,7 @@ is the one place to type on its page and the caret says it.
 ### Under forced colours
 
 Fills disappear when a reader's system sets the colours. A chosen tab, segment, chip or row becomes
-the system's `Highlight`, and focus is a line round it with a gap. A group and a field draw the
+the system's selection colour, and focus is a line round it with a gap. A group and a field draw the
 transparent border they already have. The focus utilities draw no outline until there is focus, or
 every control would wear one. `forced-colours.spec.ts` and `app/focus-ring.test.js` check it.
 

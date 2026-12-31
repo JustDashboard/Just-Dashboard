@@ -34,11 +34,38 @@ a small add or edit form, a question, a name, a picture.
 | a reason a reader needs explained | `Explain` ([`forms.md`](forms.md)) | a tooltip or a hover card |
 
 Pages use `Modal`, `PaletteModal`, `StageModal` and `SidePanel`. `eslint.config.mjs` keeps raw
-`Dialog` and `Sheet` imports out of features. The dialog and sheet share `OVERLAY_GROUND` for
-the dim ground and `OVERLAY_CLOSE` for the cross. Both live in `ui/overlay-styles.ts` so the
-toaster can use the same close button without loading the dialog implementation.
-`OVERLAY_FORM`, `OVERLAY_BODY` and `OVERLAY_FOOTER` keep the same scroll behavior and
-command layout for forms in both surfaces.
+`Dialog` and `Sheet` imports out of features.
+
+## What an overlay is made of
+
+Each one is a single sheet of glass. The table in
+[`surfaces.md`](../foundations/surfaces.md#2-nothing-lifts) says which.
+
+| Overlay | Surface | Corner | Behind it |
+| --- | --- | --- | --- |
+| a dialog, a side sheet, a confirmation, the command palette | `glass-sheet` | 20px | the scrim, black at 42% |
+| a popover, a row's popover, a hover card, an `Explain`, a toast, a dock | `glass-menu` | 20px | the page, not dimmed |
+| the save bar, a bar over a selection, a phone's tab bar | `glass-bar` | 28px | the page, not dimmed |
+| a tip | `bg-popover`, solid | 8px | whatever the control stands on |
+| any task on a phone | the page's own ground, solid | none | nothing |
+
+- **One sheet, no strips.** The title and the commands stand on the sheet itself. They have no fill
+  and no rule of their own. Space keeps them apart from the body.
+- **A dialog is clearer than a menu** because the scrim has already darkened what is behind it.
+  `glass-sheet` is used over the scrim and nowhere else.
+- **Commands stand at the trailing end.** Cancel comes first and the command that does the work comes
+  last. A destructive command is red and never blue.
+- **What it holds is not glass.** A field, a group or a code box in a dialog is a flat fill. A menu
+  opened from inside a dialog is the one second sheet, and it closes before the dialog does.
+- **It grows out of what opened it.** A menu and a popover open from the corner nearest their control
+  in 220ms and leave in half that time. A dialog comes up a little from 96% of its size. With reduced
+  motion each one only fades.
+- **On a phone a task is a page.** It fills the screen and nothing shows behind it, so it is solid.
+
+The dialog and the sheet share their surface, ground and cross in `ui/overlay-styles.ts`
+(`OVERLAY_GROUND`, `OVERLAY_CLOSE`). The toaster can take the same close button from there without
+loading the dialog. `OVERLAY_FORM`, `OVERLAY_BODY` and `OVERLAY_FOOTER` keep the same scrolling and
+the same place for the commands in both.
 
 ## Size: one vocabulary
 
@@ -124,10 +151,11 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
 
 ## Modal
 
-- **Anatomy.** A title on a tinted strip with a hairline under it (`actions` beside the close
-  button), a body that normally scrolls on its own, and a footer strip with the buttons, Cancel
-  (outline or ghost) and then the one command on the right. `progress` draws the action in flight
-  in the footer: its words beside the buttons and its track along the footer's top edge.
+- **Anatomy.** A title at the top with `actions` beside the close button, a body that normally
+  scrolls on its own, and the buttons at the foot. Cancel comes first (`outline` or `ghost`) and the
+  one command stands at the trailing end. The three stand on the same sheet of glass with no strip
+  and no rule between them. `progress` draws the action in flight at the foot, its words beside the
+  buttons and its track above them.
 - **Body, in order.** The subject first (`DialogSubject`), kinds as `ChoiceCard`s, groups as
   `FormSection`s, options as an `OptionList`. The order is written once, at
   `SidePanel`'s doc comment, and holds for both.
@@ -313,10 +341,11 @@ handles the handoff.
 
 ## Tooltips, hover cards and explanations
 
-A `Tooltip` gives an icon control its name. A pointer can move onto the bubble (WCAG 1.4.13).
+A `Tooltip` gives an icon control its name. It is a small solid tip and never glass, because it lies
+on glass as often as on the page. It has no beak and no title. A pointer can move onto the bubble (WCAG 1.4.13).
 Keyboard focus opens the tip via `:focus-visible`. A tap can focus the control after the finger
 lifts in WebKit. Opening the tip then can intercept the click, especially above a short keyboard.
-The default 8px offset keeps the arrow clear of the press area around a compact icon, including
+The default 8px offset keeps the tip clear of the press area around a compact icon, including
 when a reader switches from keyboard to touch with the hint still open.
 `navigation.spec.ts` checks Pin at the moment the tap becomes a click, then tabs back to read its tip.
 A strip the pointer scrubs, such as the deploy insights day strip, passes
@@ -328,45 +357,53 @@ describing its mark; pinned by a press or a tap it is a small `dialog` named by 
 ## The bottom stack: save bar and docks
 
 What floats at the foot of the window is one stack, in the float layer (`z-float`), and nothing in
-it covers anything else.
+it covers anything else. Each part is one capsule or rounded sheet of glass, inset from the edge of the
+window, and the page scrolls on under it.
 
-- **Bars** span the foot: `FloatingBar` (the settings save bar, a proxy site's two-save bar) and a
-  pane page's [bottom bar](tabs-chips-segments.md#panebar) on a phone. Each bar reports how
+A glass bar arrives by sliding up and never by fading in. A blur reads only as far as the nearest
+element below full opacity, so a bar that fades shows the page through itself unblurred until the
+fade is over.
+
+- **Bars** stand along the foot: the phone's [tab bar](../foundations/layout-phone.md#the-tab-bar)
+  and `FloatingBar` (the settings save bar, a proxy site's two-save bar). The switch between a phone's
+  panes is not one of them. It stands under the page's title
+  ([`PaneBar`](tabs-chips-segments.md#panebar)). Each bar reports how
   far it reaches up from the window's edge, including any extra height for enlarged labels
   (`useStackOccupant(element, "bar")`). A bar of a higher
-  `order` stands above the ones under it, lifted by how far they reach: the save bar is order 1 and
-  a `PaneBar` order 0, so the two on one phone page stand one above the other rather than one on
-  the other's stops. The stack takes the tallest reach, which is the upper bar's: a bar is measured
+  `order` stands above the ones under it, lifted by how far they reach. The tab bar is under every other
+  bar, so on a phone the save bar stands above it and never on it. The stack takes the tallest reach, which is the upper bar's: a bar is measured
   again when its size changes and when its `style` does, since a lift moves its reach without
   changing its size (`watchOccupant`, `lib/stack-occupant.ts`).
   A bar anchored inside a pane, such as the Files selection and clipboard controls, passes
   `{ nested: true }`. Its reach runs from the top of the bar to the bottom of the viewport.
-  This includes the pane switcher and any space below an embedded file manager. Nested bars
+  This includes the tab bar and any space below an embedded file manager. Nested bars
   also measure on a visual viewport resize or pan. The keyboard can lift the Terminal editor's
   actions without changing the size of the strip.
 - **Docks** sit in the bottom-right corner above every bar, and on each other in `order`, each
   lifted by the measured height of the ones below: Remote Desktop's held sessions (`order` 0, the
-  corner first), then the assistant's conversations (`order` 1). `Dock` is the frame: a popover's
-  surface, 22rem wide and the window less its gutters on a phone, rising in and sinking away.
+  corner first), then the assistant's conversations (`order` 1). `Dock` is the frame. It is one sheet
+  of glass 22rem wide, or the window less its gutters on a phone, and it slides in and out.
   Each dock scrolls above 30% of the small viewport height, or sooner if the stack reaches
   the top safe edge. `DockRow` makes the subject and its status one return link. Disconnect
   and Hide stay separate. If a keyboard user closes a row, focus goes to the next link or
   the preceding one. On a narrow dock, keep the name and action ahead of the decorative mark.
-  Below `xl`, a floating action bar or a touch screen under 30rem tall moves the session
-  controls into the app strip beside Search. Each button opens the same links and actions,
-  on a full screen with a return control on a phone.
-  Assistant chat and the Files listing reserve room for docks above the pane bar.
+  Below `xl`, a floating action bar or a touch screen under 30rem tall folds the dock into round
+  buttons. On a tablet they stand in the strip at the top beside Search. On a phone they stand in a
+  small glass capsule above the tab bar, or in the head of a page that takes the whole screen. Each
+  button opens the same links and actions, on a full screen with a return control on a phone.
+  Assistant chat and the Files listing reserve room for docks above the tab bar.
   In Files the footer holds the shortcuts control, and selection and clipboard actions
-  count as floating bars so a held session moves to the app strip. Measure the border box
+  count as floating bars so a held session folds into its button. Measure the border box
   so a rotation that changes only the safe-area padding also updates the stack.
   On a floating bar, put any remaining inset in the measured frame's padding. A CSS change
   to its bottom offset alone would move Save without telling other views to make room.
-- **Safe area.** Count the home indicator once. A pane bar already includes it in its measured
+- **Safe area.** Count the home indicator once. The tab bar already includes it in its measured
   height. A floating bar above an empty edge leaves its usual gap above the inset. With only
   docks, both their bottom offsets and the top reported to the toaster include the inset.
   Docks keep their right gutter inside the safe edge and their width clears both side insets.
 - **What the page gets.** The stack publishes `--bottom-occupied` (what the bars cover) and
-  `--bottom-stack` (the top of everything, docks included) on the root. The `Toaster`
+  `--bottom-stack` (the top of everything, docks included) on the root. The tab bar's own height is
+  published by itself as well, so a page held to the window can end above it. The `Toaster`
   (`ui/sonner.tsx`) stands 12px above the whole stack. The shell and any scroller marked
   `data-detail-scroll` use `--focus-scroll-padding` in `globals.css`. This reserves 0.5rem
   with an empty stack and up to 1.25rem above the stack when a bar or dock is present.
@@ -427,8 +464,8 @@ Use `RailNotice` for news that stays above the sidebar account across pages. A t
 confirmation belongs in a toast. Render the 16px mark passed to `head` inside the first line.
 Keep attribution before the news and let the dismiss control wrap when type is enlarged.
 Versions, links and details get the whole width below. Use `RAIL_NOTICE_LINK` for the next step.
-Keep the account card’s neutral surface for every outcome. The shape, ink and words identify
-a warning or failure.
+A notice is a plain rounded fill on the sidebar's glass and never a second sheet of glass. Its fill
+stays neutral for every outcome. The shape, ink and words identify a warning or failure.
 
 The phone screen and the wider drawer both use the expanded layout. The navigation scroller
 keeps 4px of scroll padding at both ends so

@@ -27,10 +27,11 @@ and a screen reader hears its hint and its error wherever it is.
 
 ## Anatomy
 
-- `fieldSurface` gives `Input`, `Textarea`, `InputGroup` and the editable Files path the same
-  background (`--field`) and border (`--field-edge`, `--field-edge-hover` on hover) in both
-  themes. The group draws the edge and focus ring once around the field and its controls.
-  A `Select` trigger keeps the outline button face.
+- `fieldSurface` gives `Input`, `Textarea`, `InputGroup`, a closed `Select` and the editable Files path
+  the same ground (`--field`), a 12px corner and a soft edge (`--field-edge`). The edge reaches 3:1 on
+  hover (`--field-edge-hover`), on focus and when the reader asks for more contrast. The group draws the
+  edge and the focus ring once around the field and its controls. A search field is the same surface as a
+  capsule ([`search-toolbar.md`](search-toolbar.md)).
 - **`Field`**: the label (`text-body`, medium), an optional ⓘ (`info`) beside it, an optional
   `trailing` control at the label row's far end, the control, then the hint or the error
   (`role="alert"`). The warning glyph starts the first line. Later lines use the full field width.
@@ -45,25 +46,43 @@ and a screen reader hears its hint and its error wherever it is.
   `role="group"` named by its label (`aria-labelledby`) and described by its hint and error, and its
   controls take neither its id nor its description; the error still marks each one invalid. Without
   it every control took the field's one id and the label's `for` named the first.
+- **A switch** is a 40 by 22px track with a white oval thumb. It is blue when it is on. When it is off its
+  track keeps 3:1 against the group it stands on. **A checkbox** is 16px and blue with a white mark.
 - **`SettingsColumn`** centres the pending strip and `FormSections` on the same 48rem measure.
   Leave 5rem at the foot. At any width the column reserves more when needed to scroll the last
   field 8px clear of the measured [bottom stack](overlays-confirm.md#the-bottom-stack-save-bar-and-docks).
-- **`SettingSection`**: a `FormSection aside`: an h2, under it what the section currently is as data
-  (`state`), at its far end one `settingStatus` and the section's small outline buttons.
+- **`SettingSection`**: a `FormSection aside`: one group, and at the top of it an h2, under it what the
+  section currently is as data (`state`), at its far end one `settingStatus` and the section's small
+  grey buttons.
   Both components accept `sectionPending` alongside `id` for a [link to a section](../shell.md#links-to-a-section).
   Set it only while the initial reads can still move the heading or change the section's height.
   A later refresh leaves the reader where they are.
-- **`DangerRows` and `DangerRow`**: the danger zone's one frame in `border-rule-danger`, a hairline
-  between acts; each act is an optional mark (what it is done to, drawn as itself), an h3 title, one
+- **`DangerRows` and `DangerRow`**: the danger zone, one group like any other with a hairline between
+  acts. Its red is in the words and the buttons, not round the group; each act is an optional mark (what it is done to, drawn as itself), an h3 title, one
   sentence, its facts, and its one button beside them.
 
 ## Button
 
-Keep the command face (`default`) for the step that advances. Use `outline` for a quieter button,
-`ghost` for a control without a face, `link` for a word in a line and `destructive` for the final
-destructive command. A toggle keeps its `ghost` or `outline` variant and sets `aria-pressed`.
-The selected wash follows that state, including on `IconAction`. See the Match case and regular
-expression buttons in `files/quick-open.tsx`.
+A button is a flat fill with no line, no shadow and no glass.
+
+| `variant` | Looks like | For |
+| --- | --- | --- |
+| `default` | the blue command, white words | the one step that advances. One on a page |
+| `outline` | a grey fill | every other command |
+| `ghost` | no fill until the pointer is on it | a control inside a row, a menu's trigger |
+| `link` | a word, underlined on hover | a word in a line |
+| `destructive` | a red fill, white words | the last step of a destructive act, in its confirmation |
+
+- **The shape follows the size.** At 32px and up a button with words is a capsule. A button that holds one
+  glyph is a circle. At 24px a button with words is a rounded rectangle with an 8px corner, because a
+  capsule that small reads as a tag.
+- **Joined buttons are one control**: a command and the menu of its variants, or fetch, pull and push. The
+  outer ends keep their shape and the corners between them are square. The shared component does it. Never
+  square a corner by hand.
+- **Hover steps the fill up and a press takes it down.** Under a finger, which covers the fill, the button
+  also settles to 97%.
+- **A toggle keeps its variant and sets `aria-pressed`.** The chosen fill follows that state, including on
+  `IconAction`. See the Match case and regular expression buttons in `files/quick-open.tsx`.
 
 `pending` disables the button and sets `aria-busy`. A button with its own label replaces its
 glyph with the spinner while it waits. `asChild` keeps the child's contents. Small buttons use
@@ -75,7 +94,7 @@ glyph with the spinner while it waits. `asChild` keeps the child's contents. Sma
 | --- | --- | --- |
 | A labelled control | `Field` around the control | `Label` + `Input` in a `space-y-1.5` div |
 | Two or three short fields on one line | `FieldRow` | a hand grid |
-| A rule the value must meet, lit as it is met | `FieldChecks` of `FieldCheck`s, inside the `Field` | a hand `aria-live` paragraph |
+| A rule the value must meet, ticked as it is met | `FieldChecks` of `FieldCheck`s, inside the `Field` | a hand `aria-live` paragraph |
 | A password the dashboard makes or the reader types | `SecretField` (show, generate, copy) | an `InputGroup` built again |
 | A password made in code | `generatePassword()` from `lib/password.ts` | a second generator |
 | Values added one at a time | `ListField`, with `parse` for a value that can be refused | a field and a tag list built again |
@@ -159,9 +178,9 @@ check these dependencies, keyboard access, previews and pending or refused saves
 ## States
 
 - **A field:** empty, typed, invalid (the error replaces the hint, the edge turns red through
-  `aria-invalid`), disabled. Checks lit one by one while typing.
+  `aria-invalid`), disabled. Checks are ticked one by one while typing.
 - **A settings column:** loading (the page's skeleton, final shape), clean (no bar), dirty (the bar
-  rises with the count and what applies when), saving, refused (the form keeps its edits and says
+  slides up with the count and what applies when), saving, refused (the form keeps its edits and says
   why under the field), saved.
 - **A danger act:** open (its button), held (no button, quiet title, the sentence says why),
   not drawn (the role cannot take it). Stop turning into Start, or a held act getting its button,
@@ -257,17 +276,12 @@ already above it; a change that destroys goes through `useConfirm` with the subj
 statement from one preview. A row edit is reviewed the same way (`kit/sql-review.tsx`): the
 statements a change set will run are the server's dry run of it.
 
-**A page that is a form stacks each section's head over its fields, in one column.** `FormSection
-aside`, run in `FormSections`, sets the title over the fields with the section's current state under
-it as data — the address it answers at, the certificate on disk — and holds the whole section to
-`max-w-3xl`, the 48rem the fields already had. `FormSections` keeps to the same width, so the
-hairline between two sections, and between two of a settings page's forms, stops where the fields
-stop. The heads used to sit in a rail, a 15rem column beside the fields from `lg` (from `xl` inside
-a project's settings), made for `/dashboard/configuration`, whose five sections with their heads
-over their fields had read as one long run in which a head was as far from the fields above it as
-from its own. The rail spent a third of the width on a few words a section and set each head on the
-line of the first field label beside it, so a section read as two labels side by side. `aside`
-keeps its name from that column, and now means a section of the page rather than of a dialog.
+**A page that is a form is a column of groups.** Each `FormSection aside` in a `FormSections` is one
+group no wider than 48rem. Its head stands inside the group at the top, with the section's current state
+under it as data, such as the address it answers at or the certificate on disk. The fields follow in the
+same group. This is the one place where a heading stands inside its group instead of above it, because
+here the group is the section. In a surface that is a group already, such as a dialog, the sections are
+parted by a hairline instead.
 
 **Centre the form in its page or active view.** `SettingsColumn` uses the shared
 `settings-column` class in `globals.css` and leaves room for the save bar. Use the same class
@@ -282,14 +296,12 @@ once. The `READING` surface in a fixed workspace does the same. Declare the form
 where the surface adds its padding so the column only contributes its share. A stand-alone
 form inside a fixed frame gets the full allowance.
 
-**Spacing does what the rail was for, and type keeps the ranks apart.** The space is asymmetric on
-purpose: 32px above and below every section, so 64px and a hairline between one section and the
-next, against 16px from a head to its own fields, which stand 20px apart — a head is always nearer
-its own fields than the ones above it. The title is the section head, `PanelHeader` plain at
-16/600, an h2 on a page and an h3 inside a dialog. `FormSections` draws the rule between sections.
-The state under the head takes `text-xs` (13px), between the 16px title and 12px field hints.
-`actions` and `settingStatus` share the far end of the head's row, so "Unsaved changes" takes no
-line of its own and pushes no field down.
+**Space and type keep the ranks apart.** The groups stand 14px apart, so a run of them reads as one form.
+Inside a group the head stands 16px above its fields and the fields stand 20px apart. The title is the
+section head, `PanelHeader` plain at `text-title`, an h2 on a page and an h3 inside a dialog. The run reads
+in four steps: section, option (`text-sm`), field (`text-body`), hint (`text-hint`). `actions` and
+`settingStatus` share the far end of the head's row, so "Unsaved changes" takes no line of its own and
+pushes no field down.
 
 **A strip at the head of a settings column arrives for what is stored, never for what is typed.**
 A database's settings draw `PendingStrip` for the one thing a server holds that is not in force: a
@@ -302,28 +314,23 @@ that arrived with the first keystroke would push the field being typed in down a
 a field like any other and is saved by the bar, which asks first (`database/ops/settings-ask.tsx`):
 Save waits on the confirmation, and a cancelled or refused change leaves the draft as it was chosen.
 
-**The deployment settings are that shape, and they were the last pages in the product that were
-all containers.** Each of the nine was a stack of framed cards — a title strip, the form, a footer
-holding Save — on the argument that things filled in one at a time read best as bordered boxes,
-which is the wrong shape for a page that *is* a form. `components/settings/setting-card.tsx` and
-`settings-page.tsx` draw them now. `SettingsPage` reads the configuration, then, in the same
-`SettingsColumn` the account and Configuration pages use, draws what is saved but not live yet (a strip with no
-button: the project context row already carries the one "Deploy changes", and a second brand face a
-hundred and fifty pixels under it was two commands on one surface; `PendingStrip` in
+**The deployment settings are that shape.** `components/settings/setting-card.tsx` and `settings-page.tsx`
+draw them. `SettingsPage` reads the configuration, then, in the same `SettingsColumn` the account and
+Configuration pages use, draws what is saved but not live yet. That strip has no button, because the
+project's own header carries the one "Deploy changes" and a second blue command under it would be two
+commands on one page (`PendingStrip` in
 `components/settings/pending-strip.tsx` draws it from a headline and a list of items — a mark, a name, a word for
 what happened to it, where it is changed — and `pending-changes.tsx` feeds it the deployment's, so any
-settings form can say what it holds that is not in force yet), the page's readings, and its
+settings form can say what it holds that is not in force yet). Then come the page's readings and its
 forms in one run of sections. `SettingForm` is one `<form>` and one write, and may span several
 sections, because what one PUT writes is one form — Runtime is five. `SettingSection`
 is a section's head carrying what the section currently is as data (the host and branch it builds
 from, the port it answers on) and, at its far end, at most one `settingStatus`: *Not saved*,
-*Unsaved changes* or *Saved · not live yet*. A form draws no Save of its own. Each one ended on
-its own button at the fields' right edge, so a page of three forms carried three Saves in three
-places and none of them was where the eye was after an edit two screens up. The page has one Save
-instead (`components/settings/save-bar.tsx`): `SettingsPage` mounts a `SaveBarProvider`, every `SettingForm`
+*Unsaved changes* or *Saved · not live yet*. A form draws no Save of its own. The page has one Save
+(`components/settings/save-bar.tsx`): `SettingsPage` mounts a `SaveBarProvider`, every `SettingForm`
 puts itself on it with its dirty state, its count and its `onSave` (which resolves true when the
-write went through), and while any form holds an edit a bar floats at the foot of the content area. It is the one thing on a settings page that floats, so it takes a
-popover's surface and shadow (§2), and it rises in (§11). It counts the edits across the page,
+write went through), and while any form holds an edit a bar floats at the foot of the content area. It is
+the one thing on a settings page that floats, so it is glass (§2), and it slides in from the foot (§11). It counts the edits across the page,
 names the parts they are in and when they apply, and carries Discard and Save; ⌘S (Ctrl+S) and
 Enter in a field are the same Save. Save writes each dirty form in page order, one after another,
 because two forms on one page write the same configuration: `useConfiguration.save` sends the
@@ -360,7 +367,7 @@ with the changed section names in `edits`. Leave the provider's guard off in tha
 page that otherwise reports, and stood mid-page as two half-width blocks with a sentence and
 footnotes each. It is a view of that page now (`network/routing/forwarding.tsx`): one centred
 `SettingSection` saying in words what the setting carries and for whom, then a switch row a
-family on hairlines, in a `SettingForm` on a `SaveBarProvider` the page mounts itself, with
+family with a hairline between them, in a `SettingForm` on a `SaveBarProvider` the page mounts itself, with
 `applies="immediately"`. A switch pressed is a draft; Save turns a family on at once and asks
 before it turns one off, the bar waiting on the answer (`onSave` resolves when the confirmation
 closes). What was a footnote (how Docker was counted, the kernel's forwarded count, why a switch is
@@ -376,9 +383,8 @@ that line (`components/settings/facts-line.tsx`, `FactsLine`; `components/explai
 hover, a keyboard's focus or a press opens, and a tap on a phone): there rather than on a field the switch reveals,
 because those fields are not on the page while the switch is off, which is when the question is
 asked. **A list inside a settings form is one line per thing, and the line opens its small form.**
-Health checks and release tasks were framed boxes of fields, open all the time, so two of either
-made the foot of the page a stack of forms. Each is a `ChoiceRow` now (`settings/health-checks.tsx`,
-`settings/release-tasks.tsx`): what it is drawn as, its name over what it does in mono, its
+A health check and a release task are each a `ChoiceRow` (`settings/health-checks.tsx`,
+`settings/release-tasks.tsx`): what it is drawn as, its name over the command it runs, its
 readings in columns (how long a check keeps trying and whether it is required; how a task last
 went and its timeout), and the row opens a `SidePanel` holding the same labelled fields. The sheet
 edits the page's draft and has no Save of its own — its foot is Remove, *Saved with the page* and
@@ -443,9 +449,7 @@ the newest dump's age in the colour of how recent it is. Each of these four was 
 parameter search `?q=`) is sent on to the page that holds it.
 
 **A sheet is the same anatomy wherever it opens**, which is `SidePanel`'s doc comment and `Modal`'s
-too. The deployment section's sheets each put a different body in the one frame — a `Select` for a
-kind, an eyebrow `<legend>` over a group, Cancel on one and not the next — so a sheet was
-recognisable by which page opened it. A sheet that edits is titled `Edit {name}`, one that adds
+too. A sheet that edits is titled `Edit {name}`, one that adds
 `Add {kind}`, and a read-only history sheet `{name} · history`, waiting on the skeleton of its
 list. In order: a sheet that edits a thing that exists opens on
 that thing, its mark, its name and its `FormFacts`, so the subject is recognised before a field is
@@ -453,18 +457,16 @@ read; a choice between kinds — a credential kind, a channel's service, a webho
 alert's measure, a schedule's action — is a `ChoiceGrid` of cards carrying their marks (a
 service's own logo where it has one), never a `Select`, because a kind is picked by its mark;
 groups of fields use `FormSection` with a clear title, never a legend quieter than the labels
-it heads (§8); options are an `OptionList`; and the footer is Cancel, then the one command,
-right-aligned, with a line about what the command will do first and pushed to the left. A body that brings its own command — the traffic-alert form,
+it heads (§8); options are an `OptionList`; and the foot is Cancel, then the one command at the
+trailing end, with a line about what the command will do first and pushed to the left. A body that brings its own command — the traffic-alert form,
 which opens both on Automation and on Logs — hands it to the sheet's footer through
 `SidePanelFooter` rather than drawing a second foot inside the body.
 
 **A field and the controls that belong to it are one box.** `ui/input-group.tsx` — shadcn's
 `InputGroup`, re-sized onto this product's control ladder — holds an `InputGroupInput` with
-`InputGroupAddon`s at either end, separated from the field by a hairline rather than by a gap. It
-exists because of the shape the deployment forms had in four places: an `Input`, a 14px `Switch` and
-a 36px `Button` standing in one wrapping flex, so a single decision — *this host, over HTTPS, check
-it* — was three boxes at three heights, and the smallest of them was the one that decides whether
-the site answers on 443. Inside a group there is one border, one height and one focus ring: the
+`InputGroupAddon`s at either end, separated from the field by a hairline rather than by a gap. One
+decision, such as *this host, over HTTPS, check it*, is one box and not three at three heights.
+Inside a group there is one border, one height and one focus ring: the
 group takes `focus-ring-within` and the field drops its own, because the border it would hang a ring
 on now belongs to the group. On a touch screen the group paints its border over the field so both
 the field and the buttons receive all 44px, including their edges.
@@ -477,7 +479,7 @@ way to the icons. The secret, hostname, connection string and variable fields us
 
 A binary inside a group is a
 `Toggle` the height of the field (pressed
-is `bg-accent` and a `text-brand` mark, which is §3's selection), never a `Switch` — a switch is the
+is the chosen fill and a blue mark, §3's selection), never a `Switch` — a switch is the
 control for an option in a list of options, where a sentence names it and it answers. That toggle is
 `InputGroupToggle`, in the same file: it began as `/deploy/new`'s HTTPS segment, and the settings
 pages wanted the same control for two more fields — *Read only* on a container path, *Reference* on
@@ -488,10 +490,8 @@ does ("Serve this hostname over HTTPS") at every width. The requests page's path
 reference for a field that holds its own binary: *Pages only* inside the path's group, and the
 narrowings already applied beside it as chips that each clear themselves. A group sits
 *inside* a `Field` and takes its label, its hint and its error; it does not replace one.
-**Every rule inside a group is the addon's**, drawn for each child after the first — a call site
-adding its own `border-l` to the button it puts there gets two pixels where §2 asked for one, which
-is what the environment rows shipped with while the hostname field a section above them drew the
-same divider correctly.
+**Every line inside a group is the addon's**, drawn for each child after the first. A call site that adds
+its own `border-l` to the button it puts there gets two pixels in place of one.
 
 **Use one segmented control for a fixed set of short options.** `components/segments.tsx`
 uses a single-choice `ToggleGroup` for choices such as Secret or Config, a health check's kind
@@ -508,7 +508,7 @@ the username. The three variable editors take `secretValueField` and `NOT_A_SIGN
 `lib/secret-field.ts`, a text field drawn as dots with `-webkit-text-security`, and it stays a text
 field while masked because Chrome remembers a field that has ever been a password one.
 
-**A rule a value has to meet is lit as it is met.** `FieldCheck` (`form.tsx`) sits under the field
+**A rule a value has to meet is ticked as it is met.** `FieldCheck` (`form.tsx`) sits under the field
 it belongs to — a credential's name rules, a Telegram channel's token and chat id, a password's
 length and mix — so an error is
 never the first the reader hears of a rule; a run of them is a `FieldChecks`, the polite live
@@ -545,9 +545,8 @@ Give a short term used as a standalone label enough width for touch, as the imag
 
 For filters in a strip use `ChipStrip` (`chips.tsx`). It scrolls sideways to the page's
 edge on a phone and wraps from `sm` by default. For a single choice that needs a menu on
-phones use [`FilterChoices`](tabs-chips-segments.md#filterchoices). A chip at rest takes an `--input` edge,
-so it reads as a control beside a search field. A chosen chip takes the chosen fill
-(`bg-chosen`). A legend chip can colour its count to identify a series.
+phones use [`FilterChoices`](tabs-chips-segments.md#filterchoices). A chip is a capsule on the grey fill
+of a button, with no edge. A chosen chip takes the chosen fill (`bg-chosen`). A legend chip can colour its count to identify a series.
 
 Keep 16px between wrapped rows of 28px controls on touch screens. Each press area reaches
 8px above and below its face. `PanelToolbar`, `Toolbar` and the filter row in `ListToolbar` reserve
@@ -564,29 +563,12 @@ whose mark at the end answers the typing: the phrase is right, and the button un
 **A fold is a section whose head is a button.** `Disclosure` is a native `<details>`, so a page can
 open one from outside by setting `.open` (which is how a preflight finding reaches a control folded
 away inside one) and find-in-page can reveal it; the platform triangle is replaced by the chevron
-the rest of the product draws. It exists because one screen had four of these in three spellings:
-two bare `<summary>`s at different sizes, and — on Configure's Advanced — a full-width framed strip
-in `bg-surface-header`, a ground this file reserves for a `Pane`'s chrome, carrying a glyph §14 does
-not allow a header and the word "Show" at the far end. It was the only block on that screen still
-drawing a box around itself.
+the rest of the product draws.
 
-Unifying those three left the opposite defect: a left chevron in front of a 13px word, in a column
-of sections that each began with a title and a rule, so the two largest parts of Configure — the
-build settings and Advanced — read as stray lines of text. Giving it a section's anatomy instead —
-the title at a section's rank, a chevron at the far end — fixed the rank and not the affordance, and
-made the affordance worse: the fold was then *indistinguishable* from the `FormSection` heads above
-and below it, and the only thing saying otherwise was a 16px chevron a thousand pixels from the word
-it belonged to. Nothing on it said "press me" until the pointer was already on it, which is no use,
-because the reader has to decide to go there first.
-
-**So a section fold is drawn as what it is: a wide button.** `--control` over `--input` at
-`rounded-lg`, which is the resting anatomy of every other control on the screen — the outline
-button, the select, the field — with the chevron anchored to that edge and the body below it needing
-no rule, because the head has its own. §2 allows a control a face; what it refuses is a block
-pretending to be one, and the framed strip this descends from was refused for its ground
-(`--surface-header`, a `Pane`'s chrome), a glyph §14 bans and the word "Show", never for having an
-edge. `quiet` is the other rank, for a fold *inside* a section — a pasted block, a clone option, an
-effective plan: no face, a hover wash, and its chevron **leading**, because at the far end of a line
+**A section fold is drawn as what it is: a wide button.** It has a control's grey fill, a 12px corner and a
+chevron at its far end. Drawn like a section's head it would read as one, and nothing on it would say that
+it opens. `quiet` is the other rank, for a fold *inside* a section — a pasted block, a clone option, an
+effective plan: no face until the pointer is on it, and its chevron **leading**, because at the far end of a line
 of body text a marker reads as unrelated punctuation.
 
 `facts` says what is inside while it is shut, because "Advanced" tells the reader nothing about
@@ -605,8 +587,7 @@ Both fold styles reserve at least 44px for a finger, including on a landscape ph
 Only a fine pointer at `sm` or wider gets the shorter summary.
 
 The summary carries `role="button"` and `aria-expanded`: a native `<summary>` is a disclosure widget
-the platform knows about but exposes no readable expanded state, and the framed strip this replaced
-was a real `<button aria-expanded>` that did. `aria-expanded` is seeded from `open` and thereafter
+the platform knows about but exposes no readable expanded state. `aria-expanded` is seeded from `open` and thereafter
 fed by the element's own `toggle` event rather than derived from the prop — a caller may pass `open`
 without `onOpenChange` (the build fold computes its initial state from detection and has nowhere to
 store the operator's later answer), and React writes the `open` property only when the prop changes,
@@ -614,22 +595,13 @@ so a prop-derived value went on announcing "collapsed" over fields that were pla
 one thing `role="button"` costs is the heading outline: a button's descendants are presentational,
 so a fold cannot also be a heading the way a `FormSection` is (an `<h2>`), and the standard
 `<h3><button aria-expanded>` shape is not available inside `<details>`, whose first child must be
-the `<summary>`. That is the same as it was before the unification — the framed strip was not a
-heading either — and the widget semantics are worth more here than the outline entry. A caller that
+the `<summary>`. The widget semantics are worth more here than the outline entry. A caller that
 has to open one from outside passes `open`/`onOpenChange`; the rest pass neither.
 
-**An option is one control, not a sentence with a switch at the end of it.** Three things had come
-apart in `OptionRow`. Its switch was `size="sm"` — 14px, shorter than the 13px line of text naming
-it, and the only place in the product drawing that size while every other switch was the default 18.
-Its text ran the full measure of a 1200px panel, so the switch was not at the end of a sentence but
-across a void from one. And what the switch *revealed* was a sibling of it at the same rank: on
-Configure, "Hostname" sat directly under "Publish on a public hostname" in the same 13px medium,
-with nothing saying the field existed *because* the switch was on. It is now the product's own
-switch, a label row that washes under the pointer so both ends light as one target, a measure that
-stops where a line stops being readable, and children indented behind a rule — the containment §7
-gives a `Group`, drawn as one line rather than four sides because this fence already has a head.
-The switch is centred on the row rather than hung off the title's line: a two-line option put it
-against the top edge of a box it was nowhere near the middle of, and it read as having slipped.
+**An option is one control, not a sentence with a switch at the end of it.** `OptionRow` has the product's
+one switch, a label row that fills faintly under the pointer so that both ends read as one target, and a
+measure that stops where a line stops being readable. What the switch reveals is indented under it, which
+says that a field exists because the switch is on. The switch is centred on the row.
 The minimum gap between text and switch grows with the available width, from two spacing
 steps to six. This keeps the label in the normal flow when a new choice changes several
 hints and dependent settings at once, as it does when a stream changes transport.
