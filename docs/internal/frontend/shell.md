@@ -164,8 +164,8 @@ throw.
 A render that throws under `(dashboard)` keeps the shell (`(dashboard)/error.tsx`). One from the dashboard's
 own layout, or the login and welcome pages, takes the window (`app/error.tsx`); one from the root layout
 replaces it (`app/global-error.tsx`), which brings its own document, stylesheet and font and has no inline
-script, because a client component cannot read the CSP nonce. `RenderFailure` shows the message
-and optional digest. **Try again** resets the affected segment. Within the shell the rail stays
+script, because a client component cannot read the CSP nonce. `RenderDiagnostic` shows the message
+and optional digest in both. **Try again** resets the affected segment. Within the shell the rail stays
 available. The standalone version also offers a full load of the Overview.
 
 ### The document proxy and the build configuration

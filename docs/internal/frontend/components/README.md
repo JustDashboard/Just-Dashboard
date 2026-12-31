@@ -119,7 +119,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `InstallHandoff`, `InstallFollowUp`, `HandoffPhases`, `usePackageKnown`, `PackageKnown` (type) | [States](states.md) | `components/install-handoff.tsx` | A section whose tool is not installed: what it would do, drawn through `MissingThing`, its install streaming under the button, and the phases after. | keep |
 | `Stale`, `agoFrom` | [States](states.md) | `components/stale.tsx` | A reading that stopped updating: a mark beside it or a strip with Try again; `agoFrom` says how long ago. | keep |
 | `StaleNotice` | [States](states.md) | `components/stale.tsx` | The last good reading's age and a refresh, over a page whose read now fails. | keep |
-| `StandaloneState`, `RenderFailure` | [States](states.md) | `components/standalone-state.tsx` | A whole window without the shell, and a render error with a retry inside or outside it. | keep |
+| `StandaloneState`, `RenderFailure`, `RENDER_FAILURE_TITLE`, `RenderDiagnostic`, `RenderRetry` | [States](states.md) | `components/standalone-state.tsx` | A whole window without the shell, a render error drawn in it, and that error's title, message and retry for the page that keeps the shell. | keep |
 | `EmptyState` | [States](states.md) | `components/state.tsx` | An empty list, drawn as what it would hold, with the next step. | keep |
 | `EmptyNote` | [States](states.md) | `components/state.tsx` | "Nothing here" inside something already: a rail, a filtered body; takes an `action` and `dense`. | keep |
 | `ErrorState` | [States](states.md) | `components/state.tsx` | A failed read, said calmly when it is an absence; `what` names the thing, `every` the cadence, and the retry shows it is pending. | keep |

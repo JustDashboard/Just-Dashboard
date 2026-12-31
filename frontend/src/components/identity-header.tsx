@@ -450,6 +450,11 @@ const PHONE_VERBS = cn(
   "max-sm:[&_[data-size]:has(:is(svg,img))]:w-(--control-h) max-sm:[&_[data-size]:has(:is(svg,img))]:gap-0 max-sm:[&_[data-size]:has(:is(svg,img))]:px-0 max-sm:[&_[data-size]:has(:is(svg,img))]:[font-size:0]",
 )
 
+const widthOf = (element: Element | null | undefined) => element?.getBoundingClientRect().width ?? 0
+
+/** The step the browser lays boxes out in, so equal widths are never told apart by it. */
+const LAYOUT_UNIT = 1 / 64
+
 /**
  * How a phone's row holds the name: whether the state leads the facts line
  * rather than following it (the name at its full size, the gap and the state
@@ -484,15 +489,17 @@ function usePhoneName(
     // The facts are always the whole line, so what is left between the tile and
     // the verbs is the same answer whichever row the name is on now. A short
     // screen does not draw them, and there the row itself is the line.
-    const line = factsRef.current?.clientWidth || (cell.parentElement?.clientWidth ?? 0)
+    // Read to the fraction: a name a quarter of a pixel wider than its room is
+    // cut with an ellipsis, three letters short, and has to count as too long.
+    const line = widthOf(factsRef.current) || widthOf(cell.parentElement)
     const beside = [cell.previousElementSibling, cell.nextElementSibling].reduce(
-      (room, side) => room - PHONE_GAP - (side?.getBoundingClientRect().width ?? 0),
+      (room, side) => room - PHONE_GAP - widthOf(side),
       line,
     )
-    const own = naturalWidth(words, "min-content", "var(--text-name)") > beside + 0.5
-    const room = (own ? line : beside) + 0.5
+    const own = naturalWidth(words, "min-content", "var(--text-name)") > beside + LAYOUT_UNIT
+    const room = (own ? line : beside) + LAYOUT_UNIT
     const name = naturalWidth(words)
-    const state = stateRef.current?.getBoundingClientRect().width ?? 0
+    const state = widthOf(stateRef.current)
     setOwnRow(own)
     setLong(name > room)
     setLeads(name > 0 && state > 0 && name + PHONE_GAP + state > room)

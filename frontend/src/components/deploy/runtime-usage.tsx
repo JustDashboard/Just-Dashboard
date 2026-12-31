@@ -253,7 +253,6 @@ export function RuntimeUsage({
                   Export CSV
                 </Button>
               ) : null}
-              <RangePicker controls={controls} ranges={usage.ranges} />
               {!roomy && (
                 <VerbMenu
                   label="More resource actions"
@@ -268,6 +267,7 @@ export function RuntimeUsage({
                   ]}
                 />
               )}
+              <RangePicker controls={controls} ranges={usage.ranges} />
             </div>
           </div>
         }
