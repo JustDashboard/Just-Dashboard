@@ -92,6 +92,7 @@ import {
   ROUTE_LABEL,
   ROUTE_TONE,
   humanize,
+  rowVerbs,
 } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
 
@@ -748,8 +749,9 @@ function verbOf({ key, label, icon, run, progressive, danger }: ContainerVerb): 
  * its figure, in a fixed measure so a column of cards reads down like a table.
  * The measures stay while a new container's readings are on their way, so its
  * release and state do not stand a column to the right of everyone else's.
- * The id joins the line at `2xl`. Under `xl` the facts are one line under the
- * name and the readings the next, and the state stays beside the name.
+ * The id joins the line at `2xl`. Under `xl` the state leads the facts on the
+ * line under the name and the readings are the next, so the name keeps the
+ * row's whole width.
  *
  * An image that is only a digest is left out of the line, since it names
  * nothing, and "no health check" is the container page's to say. One or two published
@@ -988,13 +990,11 @@ function ServiceCard({
               {runLink}
             </span>
             <span className="w-24">{cpu}</span>
-            <span className="w-40">{memory}</span>
+            <span className="w-48">{memory}</span>
           </span>
-        ) : (
-          state
-        )
+        ) : undefined
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${name}`} />}
+      actions={<VerbActions dim verbs={rowVerbs(verbs, wide)} menuLabel={`Actions for ${name}`} />}
     >
       {below && (
         <>
@@ -1003,6 +1003,7 @@ function ServiceCard({
             // each, so a narrow card never breaks between CPU and memory.
             <div className="flex min-w-0 flex-col gap-1.5 sm:pl-11">
               <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
+                {state}
                 <ReleaseCell service={service} release={release} />
                 {detail && <span className="min-w-0 truncate">{detail}</span>}
                 {runLink}
@@ -1191,7 +1192,13 @@ function DomainCard({
           </>
         )
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${domain.hostname}`} />}
+      actions={
+        <VerbActions
+          dim
+          verbs={rowVerbs(verbs, wide)}
+          menuLabel={`Actions for ${domain.hostname}`}
+        />
+      }
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 sm:pl-11">
