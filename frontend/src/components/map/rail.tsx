@@ -76,7 +76,7 @@ export function SystemRail({
           <span className="text-body font-semibold text-foreground">{head.title}</span>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 max-sm:px-3">
         {systems.length === 0 && <EmptyNote dense>{board.rail.empty}</EmptyNote>}
         {board.rail.group(systems).map((group, index) => {
           const here = group.systems
