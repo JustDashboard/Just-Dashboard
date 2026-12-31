@@ -986,6 +986,6 @@ test("the workbenches have no extra frame and expand in Focus", async ({ page })
       return [style.borderTopWidth, style.borderLeftWidth, style.borderRadius]
     })
     expect(frame, slot).toEqual(["0px", "0px", "0px"])
-    await expectToolFrame(page, view)
+    await expectToolFrame(page, view, { group: tab === "layers" })
   }
 })
