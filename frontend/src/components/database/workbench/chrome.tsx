@@ -68,7 +68,7 @@ type Chrome = {
 
 const ChromeContext = createContext<Chrome | null>(null)
 
-/** The workbench's frame: the head, the columns under it, and a phone's bar at the foot. */
+/** The workbench's frame: the head, a phone's row of panes, and the columns under them. */
 export function WorkbenchFrame({
   ref,
   section,
@@ -106,9 +106,8 @@ export function WorkbenchFrame({
         ref={ref}
         data-slot={slot}
         style={style}
-        // Edge to edge at every width, as the Git workspace is: the sheet is
-        // its frame from `md` up, and a phone's bar at the foot is the
-        // screen's, not a card's.
+        // Edge to edge at every width, as the Git workspace is: the panes
+        // are the page, and one hairline is all that stands between two.
         className={cn(
           "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
           // A rotated phone can still fit one row of commands when large text
@@ -138,8 +137,8 @@ export function WorkbenchFrame({
 
 /**
  * The class list of a `Notice` standing above a `WorkbenchFrame`: in from the
- * sheet's edges, on its ground. The page has no gutter, so a notice with none
- * of its own laid its border along the sheet's edge, a frame in a frame.
+ * page's edges. The page has no gutter, and a rounded group needs ground on
+ * every side of it.
  */
 export const NOTICE_ON_A_WORKBENCH = "m-3 shrink-0"
 
@@ -191,7 +190,7 @@ function FrameHead({
     <div
       data-slot="database-strip"
       data-head="workbench"
-      className="@container shrink-0 border-b border-hairline bg-surface-header"
+      className="@container shrink-0 border-b border-hairline"
     >
       {/* Narrower than one row holds it folds on purpose, as the Git head
           does: who, with the menu at its end, then the page's verbs on a line
@@ -492,11 +491,11 @@ export function WorkbenchSide({
 /* ------------------------------------------------------------ object head */
 
 /**
- * The object head's band alone — its ground, hairline and 40px — for a strip
+ * The object head's band alone — its hairline and 40px — for a strip
  * that lays out its own contents (`WorkbenchHead`, a pipeline's head).
  */
 export const OBJECT_HEAD =
-  "flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-surface-header px-3 py-1"
+  "flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-3 py-1"
 
 /**
  * The strip at the top of the work: the object that is open — a table, a
@@ -505,9 +504,9 @@ export const OBJECT_HEAD =
  * Six of these were built by hand across Data, Schema, MongoDB and Redis, the
  * same 40px band with three grounds (the pipeline's and the key's had none),
  * two name sizes and two ways of offering the views (a tablist on SQL, a row
- * of pressed buttons on MongoDB). One band: the header ground with a hairline
- * under it, 40px with the hairline so it lines up with the rail's head beside
- * it; the kind's mark, the name in mono at the body size (the schema before
+ * of pressed buttons on MongoDB). One band: the pane's own ground with a
+ * hairline under it, 40px with the hairline so it lines up with the rail's
+ * head beside it; the kind's mark, the name in mono at the body size (the schema before
  * it giving way by truncating, never leaving), one kind tag, the views as a
  * tablist (`ViewTabList` inside the caller's `Tabs`), then the verbs at the
  * end. `facts` is a second line under it, for an object whose facts are what
@@ -546,10 +545,7 @@ export function ObjectHead({
   return (
     <div
       data-slot="object-head"
-      className={cn(
-        "@container/object shrink-0 border-b border-hairline bg-surface-header",
-        className,
-      )}
+      className={cn("@container/object shrink-0 border-b border-hairline", className)}
       {...props}
     >
       {/* Match the rail beside it: 40px including its hairline for a mouse,

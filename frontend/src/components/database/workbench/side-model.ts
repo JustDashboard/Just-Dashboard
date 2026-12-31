@@ -9,8 +9,14 @@
  * and the engines laid theirs over it. One width scale and one rule now.
  */
 
-/** Every database workbench's rail: the width it opens at, and how far it is dragged. */
-export const RAIL_SIZE = { base: 256, min: 200, max: 520 } as const
+/**
+ * Every database workbench's rail: the width it opens at, where its head still
+ * stands in one row (`RailHead` stacks at 16rem), and how far it is dragged.
+ */
+export const RAIL_SIZE = { base: 264, min: 200, max: 520 } as const
+
+/** Query's rail opens a step wider, so its four lists are named in one row. */
+export const QUERY_RAIL_SIZE = { ...RAIL_SIZE, base: 288 } as const
 
 /** The least the work keeps beside a side column: under it, the column lies over the work. */
 export const WORK_BESIDE_SIDE = 480
