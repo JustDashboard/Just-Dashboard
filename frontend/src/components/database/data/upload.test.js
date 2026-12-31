@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { answers } from "@/lib/answers"
 import { uploadForm } from "./upload"
 
 const originalXHR = globalThis.XMLHttpRequest
@@ -15,7 +16,7 @@ function fixture(status, code) {
   globalThis.window = new EventTarget()
   window.addEventListener("jd:authentication-lost", () => events.push("authentication-lost"))
   const requests = []
-  globalThis.XMLHttpRequest = class {
+  globalThis.XMLHttpRequest = class extends EventTarget {
     status = status
     statusText = "Refused"
     responseText = JSON.stringify({ error: { code, message: "Request refused" } })
@@ -32,11 +33,15 @@ function fixture(status, code) {
     send(body) {
       this.body = body
       this.upload.onprogress?.({ lengthComputable: true, loaded: 50, total: 100 })
-      queueMicrotask(() => !this.aborted && this.onload())
+      queueMicrotask(() => !this.aborted && this.end("load"))
     }
     abort() {
       this.aborted = true
-      this.onabort()
+      this.end("abort")
+    }
+    end(kind) {
+      this.dispatchEvent(new Event(kind))
+      this[`on${kind}`]()
     }
   }
   return { events, request: () => requests.at(-1) }
@@ -79,4 +84,17 @@ test("cancelling an XHR import aborts the real request without session recovery"
   await expect(result).rejects.toMatchObject({ name: "AbortError" })
   expect(request().aborted).toBe(true)
   expect(events).toEqual([])
+})
+
+test("what was read before an import, or while it ran, is not drawn after it", async () => {
+  fixture(503, "not_available")
+  const read = () => answers.keep("/databases/1/tables", { text: "[]", size: 2 }, answers.mark())
+  const known = () => answers.recall("/databases/1/tables") !== undefined
+  read()
+  const result = uploadForm("/databases/1/import", new FormData())
+  expect(known()).toBe(false)
+  read()
+  expect(known()).toBe(true)
+  await expect(result).rejects.toMatchObject({ code: "not_available" })
+  expect(known()).toBe(false)
 })

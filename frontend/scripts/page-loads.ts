@@ -332,6 +332,7 @@ function middle(results: Result[]): Result {
       ready: of("ready"),
       asked: all[0].asked,
       waited: all[0].waited,
+      grey: all[0].grey,
     }
   }
   return { path: good[0].path, visits }
