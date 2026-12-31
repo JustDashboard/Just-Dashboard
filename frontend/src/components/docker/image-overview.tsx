@@ -143,6 +143,7 @@ function Source({
       <ConfigurationGroup>
         <DetailList
           ruled
+          stackOnNarrow
           labelWidth="fixed"
           size="body"
           className="grid-cols-[6rem_minmax(0,1fr)] wrap-anywhere"

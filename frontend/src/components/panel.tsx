@@ -409,8 +409,8 @@ export function PaneSection({
       aria-label={title}
       className={cn("min-w-0 space-y-2.5 px-4 py-3.5", className)}
     >
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <Heading className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <Heading className="flex max-w-full min-w-0 items-center gap-2">
           <span className="eyebrow truncate">{title}</span>
           {count !== undefined && (
             <span className="numeric text-hint text-muted-foreground">{count}</span>

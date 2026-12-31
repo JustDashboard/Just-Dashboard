@@ -25,8 +25,11 @@ export const PICKER_PAD = "has-[>svg]:px-2"
 /**
  * The views' strip on a line of its own, as a narrow pane has it. The strip
  * paints its track 2px inside its box, so the box starts 2px before the edge
- * the pane's other lines have.
+ * the pane's other lines have, and is that much wider than its line: Export
+ * at its end keeps the edge the field under it ends on.
  */
 export function stripInset(picker: boolean) {
-  return picker ? "@max-lg/logs:ml-1.5" : "@max-lg/logs:-ml-0.5"
+  return picker
+    ? "@max-lg/logs:ml-1.5"
+    : "@max-lg/logs:-ml-0.5 @max-lg/logs:w-[calc(100%+0.125rem)] @max-lg/logs:max-w-none"
 }

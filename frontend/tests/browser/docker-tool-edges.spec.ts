@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test"
 import { mockContainerStorage, VOLUME } from "./container-storage-fixture"
 import { N8N } from "./container-page-fixture"
+import { mockImages } from "./docker-images-fixture"
 import { risen } from "./risen"
 import { mockStackDetail } from "./stack-detail-fixture"
 
@@ -11,6 +12,8 @@ import { mockStackDetail } from "./stack-detail-fixture"
  * page's own name and picker (`--tool-inset`).
  */
 const INSET = 20
+
+const NGINX = "a1".repeat(32)
 
 test.use({ hasTouch: true, isMobile: true })
 
@@ -51,5 +54,28 @@ for (const width of [320, 390, 430]) {
     const search = page.getByLabel("Filter the stream").locator("xpath=ancestor::form[1]")
     expect(await span(search)).toEqual(edges)
     expect(await span(page.locator("[data-slot=pane-bar] > div").last())).toEqual(edges)
+    const download = page.getByRole("button", { name: "Export", exact: true })
+    expect((await span(download.locator("svg")))[1]).toBe(width - INSET)
+    expect((await span(download))[1]).toBeLessThanOrEqual(width)
+  })
+
+  test(`an image's layers start and end on the page's edge at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockImages(page)
+    await page.goto(`/docker/images/${NGINX}?tab=layers`)
+    const rows = page.locator("[data-slot=image-layers] tbody tr")
+    await expect(rows.first()).toBeVisible()
+    await risen(page)
+    // Where the words of the first and the last cell drawn begin and end.
+    const words = await rows.first().evaluate((row) => {
+      const drawn = [...row.children].filter((cell) => cell.getClientRects().length > 0)
+      const range = document.createRange()
+      const box = (cell: Element) => {
+        range.selectNodeContents(cell)
+        return range.getBoundingClientRect()
+      }
+      return [box(drawn[0]).left, box(drawn[drawn.length - 1]).right].map(Math.round)
+    })
+    expect(words).toEqual(edges)
   })
 }

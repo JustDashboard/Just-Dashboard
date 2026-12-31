@@ -142,7 +142,9 @@ export function CleanupPanel({
       title="Docker cleanup"
       className={cn("animate-rise", className)}
     >
-      <PanelBody flush>
+      {/* Where the group is narrow a row's name has a line of its own, as in the
+          Images page's review of the same rows. */}
+      <PanelBody flush className="@container/reclaim">
         {loading && !data ? (
           <LoadingRows rows={4} className="px-5 py-3" />
         ) : error && !data ? (

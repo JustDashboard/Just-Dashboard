@@ -801,7 +801,15 @@ export function AcmeAccountsPanel({
                     <Status
                       tone={a.email ? "running" : "stopped"}
                       label={
-                        a.email ?? (a.contacted ? "no contact" : a.error ? "contact unknown" : "…")
+                        a.email ? (
+                          <span className="font-id">{a.email}</span>
+                        ) : a.contacted ? (
+                          "no contact"
+                        ) : a.error ? (
+                          "contact unknown"
+                        ) : (
+                          "…"
+                        )
                       }
                     />
                     {a.created && (

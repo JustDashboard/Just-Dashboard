@@ -190,7 +190,8 @@ function Entries({
     {
       id: "at",
       label: "Added",
-      width: "10rem",
+      // The whole moment, seconds and AM or PM included.
+      width: "12rem",
       lead: true,
       cell: (row) => {
         const at = entryMoment(row.id ?? "")
@@ -223,14 +224,16 @@ function Entries({
     <>
       <EditorStrip className="py-0">
         {tabs}
-        <div role="group" aria-label="Order of the entries" className="flex gap-0.5">
-          <FilterChip selected={order === "desc"} onClick={() => setOrder("desc")}>
-            Newest first
-          </FilterChip>
-          <FilterChip selected={order === "asc"} onClick={() => setOrder("asc")}>
-            Oldest first
-          </FilterChip>
-        </div>
+        <Segments
+          label="Order of the entries"
+          size="inline"
+          value={order}
+          onChange={setOrder}
+          options={[
+            { value: "desc", label: "Newest first" },
+            { value: "asc", label: "Oldest first" },
+          ]}
+        />
         {/* One group, so the commands wrap together and stay on the right edge. */}
         <div className="ml-auto flex items-center gap-2 py-1.5">
           {canDestroy && (
@@ -266,7 +269,7 @@ function Entries({
         empty={<EmptyNote>The stream holds no entries.</EmptyNote>}
         actionsWidth="5rem"
         // An id, a time and the pairs: three columns need more room than two.
-        fits={656}
+        fits={688}
         actions={(row) => {
           const label = `entry ${row.id}`
           const verbs: Verb[] = [

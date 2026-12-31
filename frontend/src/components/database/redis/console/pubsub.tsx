@@ -97,7 +97,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
               </Button>
             )}
           </div>
-          <div className="shrink-0 border-b border-hairline p-2">
+          <div className="shrink-0 border-b border-hairline p-2 max-sm:px-3">
             <Input
               aria-label="Channel pattern"
               placeholder="Pattern — orders.*"

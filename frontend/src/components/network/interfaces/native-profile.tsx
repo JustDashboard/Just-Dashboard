@@ -174,7 +174,14 @@ export function NativeProfileEditor({
             </Explain>
           </span>
         }
-        status={view && <Status tone={view.editable ? "running" : "warning"} label={view.owner} />}
+        status={
+          view && (
+            <Status
+              tone={view.editable ? "running" : "warning"}
+              label={<span className="font-id">{view.owner}</span>}
+            />
+          )
+        }
         actions={
           view &&
           !draft &&

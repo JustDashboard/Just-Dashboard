@@ -85,7 +85,7 @@ import { nothingListening, upstreamOptions } from "@/components/proxy/upstream-o
 import { UpstreamPicker } from "@/components/proxy/upstream-picker"
 import { PageLayout, SiteField, Part } from "@/components/proxy/site-form/fields"
 import { LocationsField } from "@/components/proxy/site-form/locations"
-import { UpstreamAdvanced, poolFrom, PoolField } from "@/components/proxy/site-form/upstream"
+import { PoolField, ServerCount, UpstreamAdvanced } from "@/components/proxy/site-form/upstream"
 import { RealIPSection, LimitsSection, CachingSection } from "@/components/proxy/site-form/limits"
 import { HeadersSection } from "@/components/proxy/site-form/headers"
 import { AccessSection } from "@/components/proxy/site-form/access"
@@ -974,23 +974,7 @@ function SiteFormBody({
   const kindChoice = <KindChoice kind={spec.kind} onChoose={chooseKind} />
   const kindFields = (
     <>
-      {spec.kind === "proxy" && (
-        <Segments
-          activation="manual"
-          label="How many servers"
-          fill
-          scrollable
-          value={spec.pool ? "pool" : "one"}
-          options={[
-            { value: "one", label: "One server" },
-            { value: "pool", label: "Several servers" },
-          ]}
-          onChange={(v) => {
-            if (v === "pool" && !spec.pool) set("pool", poolFrom(spec.upstream))
-            if (v === "one") set("pool", undefined)
-          }}
-        />
-      )}
+      {spec.kind === "proxy" && <ServerCount spec={spec} set={set} />}
       {spec.kind === "proxy" && spec.pool && (
         <PoolField pool={spec.pool} onChange={(pool) => set("pool", pool)} />
       )}

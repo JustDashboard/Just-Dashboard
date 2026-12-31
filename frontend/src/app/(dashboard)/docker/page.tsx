@@ -455,6 +455,7 @@ export default function DockerOverviewPage() {
               <Section
                 grouped
                 className="animate-rise"
+                label="Disk"
                 title="Disk"
                 link={{ href: "/docker/images", label: "Images" }}
               >
