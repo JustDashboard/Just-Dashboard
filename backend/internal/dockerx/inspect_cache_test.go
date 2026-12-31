@@ -192,7 +192,7 @@ func TestInspectionsAreBoundedByAgeAndByTheListing(t *testing.T) {
 	now := time.Now()
 	k.follow(true, now.Add(-2*followingSettles))
 	keep := func(id string) {
-		k.keep(id, k.begin(id, now), now, container.InspectResponse{ContainerJSONBase: &container.ContainerJSONBase{ID: id}}, nil)
+		k.keep(id, k.begin(id, now), now, container.InspectResponse{ContainerJSONBase: &container.ContainerJSONBase{ID: id}}, nil, nil)
 	}
 	keep("a")
 	keep("b")
@@ -207,8 +207,34 @@ func TestInspectionsAreBoundedByAgeAndByTheListing(t *testing.T) {
 		t.Fatal("a removed container's inspection was kept")
 	}
 	// Asked for by name: events would never say so.
-	k.keep("web", k.begin("web", now), now, container.InspectResponse{ContainerJSONBase: &container.ContainerJSONBase{ID: "c"}}, nil)
+	k.keep("web", k.begin("web", now), now, container.InspectResponse{ContainerJSONBase: &container.ContainerJSONBase{ID: "c"}}, nil, nil)
 	if _, ok := k.get("web", now); ok {
 		t.Fatal("an inspection was kept under a name")
 	}
+}
+
+// The proxy's lookup of its ingress reads what the listings keep, as the bytes
+// the daemon wrote, and asks again when the listing says something else.
+func TestInspectRunningUsesWhatIsKept(t *testing.T) {
+	c, h := newInspectHost(t)
+	connected(c)
+	read := func() string {
+		t.Helper()
+		raw, err := c.InspectRunning(cacheTestContext(t))
+		if err != nil || !strings.HasPrefix(string(raw), `[{"Config":`) {
+			t.Fatalf("inspect running: %s, %v", raw, err)
+		}
+		return string(raw)
+	}
+	first := read()
+	if again := read(); again != first {
+		t.Fatalf("the kept bytes differ:\n%s\n%s", first, again)
+	}
+	listOne(t, c)
+	h.expect(t, 1, "two lookups and a listing")
+	h.set(func(h *inspectHost) { h.status, h.started = "Up 2 seconds (healthy)", time.Now().Add(-2*time.Second) })
+	if restarted := read(); restarted == first {
+		t.Fatal("a restarted container was answered from before its restart")
+	}
+	h.expect(t, 2, "after a restart whose event is still on the way")
 }

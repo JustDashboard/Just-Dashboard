@@ -22,6 +22,7 @@ import (
 type networkEngine struct {
 	mu        sync.Mutex
 	mutations []string
+	reads     []string
 	listFails bool
 }
 
@@ -64,6 +65,9 @@ func (e *networkEngine) serve(t *testing.T, dataDir string, environment int64) h
 		path := r.URL.Path[strings.Index(r.URL.Path[1:], "/")+1:]
 		e.mu.Lock()
 		defer e.mu.Unlock()
+		if r.Method == http.MethodGet {
+			e.reads = append(e.reads, path)
+		}
 		switch {
 		case r.Method == http.MethodGet && path == "/containers/json":
 			if e.listFails {
@@ -131,6 +135,50 @@ func networkDependencyRouter(t *testing.T) (*Server, *networkEngine, http.Handle
 	t.Cleanup(func() { _ = s.modules.docker.Close(); s.modules.docker = original })
 	s.mountDockerRoutes(router)
 	return s, fake, router, environmentID
+}
+
+// The list and a network's page name the dashboard's own project from the
+// plain listing: neither inspects the running containers for it (the page
+// reads its own members only), and both still answer when the listing fails.
+func TestNetworkReadsInspectNoContainer(t *testing.T) {
+	_, fake, router, _ := networkDependencyRouter(t)
+	owner := func(path string) string {
+		t.Helper()
+		rec := gwDo(router, http.MethodGet, path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		var one dockerx.NetworkDetail
+		if json.Unmarshal(rec.Body.Bytes(), &one) == nil {
+			return one.Owner.Kind
+		}
+		var list []dockerx.Network
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range list {
+			if n.Name == "jd_internal" {
+				return n.Owner.Kind
+			}
+		}
+		return ""
+	}
+	for _, path := range []string{"/docker/networks/", "/docker/networks/jd_internal"} {
+		if kind := owner(path); kind != dockerx.NetworkOwnerDashboard {
+			t.Fatalf("%s: the dashboard's own network is owned by %q", path, kind)
+		}
+	}
+	fake.mu.Lock()
+	for _, read := range fake.reads {
+		if strings.HasPrefix(read, "/containers/") && read != "/containers/json" && read != "/containers/frontend/json" {
+			t.Errorf("a network read inspected a container that is not its member: %s", read)
+		}
+	}
+	fake.listFails = true
+	fake.mu.Unlock()
+	if kind := owner("/docker/networks/jd_internal"); kind == dockerx.NetworkOwnerDashboard {
+		t.Fatal("without a listing the dashboard's project is unknown")
+	}
 }
 
 func TestNetworkMutationsRefuseWhatTheirPreviewBlocks(t *testing.T) {

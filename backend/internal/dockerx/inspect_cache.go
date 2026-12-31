@@ -51,6 +51,8 @@ type keptInspection struct {
 	// at is when the inspection was asked for; zero while it is still out.
 	at       time.Time
 	response container.InspectResponse
+	// raw is the answer as the daemon wrote it, for InspectRunning.
+	raw []byte
 }
 
 const (
@@ -100,14 +102,14 @@ func (k *inspectCache) forget(id string) {
 }
 
 // get is the inspection kept for a container.
-func (k *inspectCache) get(id string, now time.Time) (container.InspectResponse, bool) {
+func (k *inspectCache) get(id string, now time.Time) (keptInspection, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	entry := k.kept[id]
 	if entry == nil || entry.at.IsZero() || now.Sub(entry.at) >= inspectionAge {
-		return container.InspectResponse{}, false
+		return keptInspection{}, false
 	}
-	return entry.response, true
+	return *entry, true
 }
 
 // begin is called before an inspection is asked for, and returns the place
@@ -132,7 +134,7 @@ func (k *inspectCache) begin(id string, now time.Time) *keptInspection {
 // keep stores an answer in the place begin gave it, unless that place has
 // gone: an event, a change made here or the stream ending came between. A
 // container asked for by its name is not kept, because events name the id.
-func (k *inspectCache) keep(id string, entry *keptInspection, asked time.Time, response container.InspectResponse, err error) {
+func (k *inspectCache) keep(id string, entry *keptInspection, asked time.Time, response container.InspectResponse, raw []byte, err error) {
 	if entry == nil {
 		return
 	}
@@ -145,7 +147,7 @@ func (k *inspectCache) keep(id string, entry *keptInspection, asked time.Time, r
 		delete(k.kept, id)
 		return
 	}
-	entry.at, entry.response = asked, response
+	entry.at, entry.response, entry.raw = asked, response, raw
 }
 
 // keepListed drops the containers a complete listing no longer has.
@@ -166,29 +168,38 @@ func (k *inspectCache) keepListed(list []Container) {
 	}
 }
 
-// inspectListed is a listed container's inspection: the kept one while it
-// says what the listing says, else the Engine's.
-func (c *Client) inspectListed(ctx context.Context, ct *Container, now time.Time) (container.InspectResponse, error) {
-	if kept, ok := c.inspections.get(ct.ID, now); ok {
-		if agrees(ct, kept, now) {
-			return kept, nil
-		}
+// keptFor is the inspection kept for a listed container while it says what the
+// listing says; one that does not is dropped.
+func (c *Client) keptFor(ct *Container, now time.Time) (keptInspection, bool) {
+	kept, ok := c.inspections.get(ct.ID, now)
+	if ok && !agrees(ct, kept.response, now) {
 		c.inspections.forget(ct.ID)
+		return keptInspection{}, false
+	}
+	return kept, ok
+}
+
+// inspectListed is a listed container's inspection: the kept one, else the
+// Engine's.
+func (c *Client) inspectListed(ctx context.Context, ct *Container, now time.Time) (container.InspectResponse, error) {
+	if kept, ok := c.keptFor(ct, now); ok {
+		return kept.response, nil
 	}
 	return c.inspectContainer(ctx, ct.ID)
 }
 
-// inspectNow asks the Engine, and keeps the answer for the next listing.
-func (c *Client) inspectNow(ctx context.Context, id string) (container.InspectResponse, error) {
+// inspectNow asks the Engine, and keeps the answer for the next listing. The
+// bytes are the answer as the daemon wrote it.
+func (c *Client) inspectNow(ctx context.Context, id string) (container.InspectResponse, []byte, error) {
 	cli, err := c.api(ctx)
 	if err != nil {
-		return container.InspectResponse{}, err
+		return container.InspectResponse{}, nil, err
 	}
 	asked := time.Now()
 	entry := c.inspections.begin(id, asked)
-	response, err := cli.ContainerInspect(ctx, id)
-	c.inspections.keep(id, entry, asked, response, err)
-	return response, err
+	response, raw, err := cli.ContainerInspectWithRaw(ctx, id, false)
+	c.inspections.keep(id, entry, asked, response, raw, err)
+	return response, raw, err
 }
 
 // agrees says whether a kept inspection is still the run the listing

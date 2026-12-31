@@ -7,7 +7,7 @@ import (
 )
 
 // ListRunning is the running containers as the daemon's listing names them:
-// id, name, image, labels, published ports and mounts, and nothing that
+// id, name, image, state, labels, published ports and mounts, and nothing that
 // needs an inspect. ListContainers inspects every running container for its
 // uptime and limits, which the ports page, asking which container a socket
 // belongs to every fifteen seconds, has no use for.
@@ -27,6 +27,7 @@ func (c *Client) ListRunning(ctx context.Context) ([]Container, error) {
 			Names:        trimNames(it.Names),
 			Image:        it.Image,
 			State:        it.State,
+			Status:       it.Status,
 			Labels:       it.Labels,
 			Ports:        make([]Port, 0, len(it.Ports)),
 			ComposeStack: it.Labels["com.docker.compose.project"],

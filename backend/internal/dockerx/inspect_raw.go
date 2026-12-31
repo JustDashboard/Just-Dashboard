@@ -3,9 +3,9 @@ package dockerx
 import (
 	"bytes"
 	"context"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
-	"github.com/docker/docker/api/types/container"
 )
 
 // InspectRunning is every running container as the daemon describes it, in
@@ -18,26 +18,32 @@ import (
 // looking. The answer is the same bytes, so the code that reads it did not
 // change.
 //
+// The running containers are listed every time and an inspection already kept
+// for one (inspect_cache.go) is used again while it agrees with the listing: a
+// page that asks about twelve domains looked the ingress up twelve times, and
+// every container was inspected for each of them.
+//
 // A container that went away between the listing and its inspect is left
 // out. The CLI failed the whole command for it, and the lookup with it.
 func (c *Client) InspectRunning(ctx context.Context) ([]byte, error) {
-	cli, err := c.api(ctx)
+	list, err := c.ListRunning(ctx)
 	if err != nil {
 		return nil, err
 	}
-	items, err := cli.ContainerList(ctx, container.ListOptions{})
-	if err != nil {
-		return nil, err
-	}
+	now := time.Now()
 	var out bytes.Buffer
 	out.WriteByte('[')
-	for _, item := range items {
-		_, raw, err := cli.ContainerInspectWithRaw(ctx, item.ID, false)
-		if cerrdefs.IsNotFound(err) {
-			continue
-		}
-		if err != nil {
-			return nil, err
+	for i := range list {
+		kept, ok := c.keptFor(&list[i], now)
+		raw := kept.raw
+		if !ok {
+			_, raw, err = c.inspectNow(ctx, list[i].ID)
+			if cerrdefs.IsNotFound(err) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 		if out.Len() > 1 {
 			out.WriteByte(',')

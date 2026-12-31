@@ -12,6 +12,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // networkDependencyTimeout bounds a dependency reading: a network inspect,
@@ -48,6 +49,19 @@ func (s *Server) selfProject(containers []dockerx.Container) string {
 		}
 	}
 	return proxysvc.SelfProject(runningContainers(running), s.Cfg.DataDir)
+}
+
+// runningSelfProject is selfProject for a read that has no listing of its
+// own: labels and mounts are in the daemon's plain listing, so nothing is
+// inspected for it. With no listing the project is unknown, and its networks
+// are labelled as the Compose networks they also are.
+func (s *Server) runningSelfProject(ctx context.Context) string {
+	defer safego.Recover(s.Log, "own compose project")
+	containers, err := s.modules.docker.ListRunning(ctx)
+	if err != nil {
+		return ""
+	}
+	return s.selfProject(containers)
 }
 
 // deploymentEnvironments names the deployment environments that still exist

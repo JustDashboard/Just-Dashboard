@@ -169,7 +169,8 @@ func (c *Client) snapshot(ctx context.Context) *readSnapshot {
 func (c *Client) inspectContainer(ctx context.Context, id string) (container.InspectResponse, error) {
 	snapshot := c.snapshot(ctx)
 	if snapshot == nil {
-		return c.inspectNow(ctx, id)
+		response, _, err := c.inspectNow(ctx, id)
+		return response, err
 	}
 	snapshot.mu.Lock()
 	result := snapshot.inspections[id]
@@ -180,8 +181,9 @@ func (c *Client) inspectContainer(ctx context.Context, id string) (container.Ins
 	snapshot.mu.Unlock()
 	return result.get(ctx, snapshot.ctx, func(ctx context.Context) (container.InspectResponse, error) {
 		if kept, ok := c.inspections.get(id, time.Now()); ok {
-			return kept, nil
+			return kept.response, nil
 		}
-		return c.inspectNow(ctx, id)
+		response, _, err := c.inspectNow(ctx, id)
+		return response, err
 	})
 }
