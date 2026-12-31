@@ -62,7 +62,9 @@ const buttonVariants = cva(
         // clear, so forced colours draw an edge; a reader who asks for more
         // contrast gets it in ink. The rim is the thin light edge of a control
         // in a bar or a page's command row, whose parent sets `--control-rim`.
-        outline: `border border-transparent bg-fill shadow-rim hover:bg-fill-hover active:bg-fill-active contrast-more:border-border ${pressed}`,
+        // The ink is its own: a notice hands its muted ink down, and that is
+        // 4.35:1 on this grey over the notice's red.
+        outline: `border border-transparent bg-fill text-foreground shadow-rim hover:bg-fill-hover active:bg-fill-active contrast-more:border-border ${pressed}`,
         ghost: `hover:bg-fill active:bg-fill-active ${pressed}`,
         // Press steps the ink down to the muted one rather than fading it:
         // text never takes an opacity.

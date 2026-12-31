@@ -768,6 +768,11 @@ for (const touch of [false, true]) {
       // The list still moves after a reload, as the blocks over it land, and a
       // finger that comes down meanwhile is on the row beside the one meant.
       await stillFrame(page)
+      // The page also holds the place it was left at for two seconds, or until
+      // the reader's own press (`workspace.tsx`). Playwright scrolls a row into
+      // sight before it presses, so the page put the row back from under each
+      // try, and two of the tries made a double tap.
+      await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown")))
       if (touch) await name.tap()
       else await name.click()
       await expect(item).toHaveAttribute("tabindex", "0")

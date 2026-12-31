@@ -38,7 +38,17 @@ const CONTROL = ["control-dense", "control-compact", "control-regular", "control
 const twMerge = extendTailwindMerge<"glass">({
   extend: {
     theme: {
-      radius: ["tile-md", "tile-lg", "check", "choice", "menu", "panel", "group", "concentric"],
+      radius: [
+        "tile-md",
+        "tile-lg",
+        "check",
+        "choice",
+        "menu",
+        "panel",
+        "group",
+        "concentric",
+        "inherit",
+      ],
       ease: ["arrive", "standard", "snappy"],
       tracking: ["code"],
       shadow: ["rim", "float"],
@@ -47,7 +57,7 @@ const twMerge = extendTailwindMerge<"glass">({
       "font-family": [{ font: ["id"] }],
       // One material to an element: the last one asked for.
       glass: ["glass-bar", "glass-menu", "glass-sheet", "glass-panel"],
-      "font-size": [{ text: ["micro", "hint", "body", "title", "page"] }],
+      "font-size": [{ text: ["micro", "hint", "body", "title", "name", "page"] }],
       z: [{ z: ["raised", "sticky", "pane", "float", "immersive", "overlay", "tooltip"] }],
       duration: [{ duration: ["fast", "base", "slow", "fill"] }],
       transition: [{ transition: ["fill"] }],
