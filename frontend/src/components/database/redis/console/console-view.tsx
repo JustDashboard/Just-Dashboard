@@ -336,7 +336,7 @@ export function ConsoleView({
                     key={example}
                     size="xs"
                     variant="outline"
-                    className="font-id pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    className="font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     onClick={() => {
                       onLine(example)
                       input.current?.focus()
@@ -383,7 +383,7 @@ export function ConsoleView({
                   at === active && "glass-hover",
                 )}
               >
-                <span className="shrink-0 font-id text-xs font-medium">{option.name}</span>
+                <span className="shrink-0 font-mono text-xs font-medium">{option.name}</span>
                 <span className="min-w-0 flex-1 truncate text-hint text-muted-foreground">
                   {option.summary ?? option.group}
                 </span>

@@ -114,7 +114,7 @@ export function StatementLine({ text, className }: { text: string; className?: s
   const line = oneLine(text)
   const verb = statementVerb(line)
   return (
-    <span className={cn("block min-w-0 truncate font-id", className)} title={line}>
+    <span className={cn("block min-w-0 truncate font-mono", className)} title={line}>
       {verb ? (
         <>
           <span style={{ color: verb.color }}>{verb.word}</span>

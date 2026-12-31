@@ -353,7 +353,7 @@ function PatternBox({ pattern, onApply }: { pattern: string; onApply: (next: str
       clearLabel="Clear the pattern"
       spellCheck={false}
       autoComplete="off"
-      className="font-mono sm:h-7"
+      className="font-id sm:h-7"
       containerClassName="flex-1 sm:w-auto"
     />
   )

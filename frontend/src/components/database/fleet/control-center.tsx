@@ -46,6 +46,7 @@ import {
   Sparkles,
 } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Page, PageContext } from "@/components/page"
 import { GROUP } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
@@ -442,7 +443,7 @@ export function ControlCenter() {
           <Link
             href={DATABASES_MAP_HREF}
             title="View what uses these databases on the map"
-            className="rounded-sm underline decoration-border underline-offset-2 focus-ring transition-colors hover:text-foreground hover:decoration-foreground"
+            className={INLINE_LINK}
           >
             used by {plural(reading.count, reading.nouns.one, reading.nouns.many)}
           </Link>

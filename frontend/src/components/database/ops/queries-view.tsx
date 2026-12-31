@@ -602,7 +602,7 @@ function QueryRows({
   }
 
   return (
-    <div className="animate-rise py-1 font-id text-xs leading-relaxed">
+    <div className="animate-rise py-1 font-mono text-xs leading-relaxed">
       {wide && (
         <div className="sticky top-0 z-raised flex items-center gap-3 border-b border-hairline bg-surface-sunken pr-4 pb-1 pl-3 font-sans text-hint font-medium text-muted-foreground">
           <span className="w-16 shrink-0">Time</span>

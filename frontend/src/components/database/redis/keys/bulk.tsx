@@ -267,7 +267,7 @@ export function BulkDialog({
             spellCheck={false}
             autoComplete="off"
             placeholder="session:*"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => setPattern(event.target.value)}
           />
         </Field>
