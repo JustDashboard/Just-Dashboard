@@ -262,9 +262,7 @@ function PortTitle({ port, protocol }: { port: number; protocol: string }) {
   return (
     <span className="inline-flex max-w-full shrink-0 items-baseline gap-2 @max-3xs/identity:flex-wrap @max-3xs/identity:gap-x-1 @max-3xs/identity:gap-y-0 @max-3xs/identity:whitespace-nowrap">
       <span className="numeric font-id">{port}</span>
-      <span className="text-body font-normal tracking-normal text-muted-foreground uppercase">
-        {protocol}
-      </span>
+      <span className="text-body font-normal text-muted-foreground">{protocol.toUpperCase()}</span>
     </span>
   )
 }

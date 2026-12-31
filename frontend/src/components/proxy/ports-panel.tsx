@@ -787,8 +787,8 @@ function SocketRow({
           className="flex min-w-0 items-baseline gap-2 @max-xs/choice:flex-wrap @max-xs/choice:gap-y-0"
         >
           <span className="numeric shrink-0 font-id font-semibold">{socket.port}</span>
-          <span className="shrink-0 text-hint font-normal text-muted-foreground uppercase">
-            {socket.protocol}
+          <span className="shrink-0 text-hint font-normal text-muted-foreground">
+            {socket.protocol.toUpperCase()}
           </span>
           <NewMark socket={socket} now={listedAt} />
           <span className="max-w-[70%] min-w-0 shrink-0 truncate @max-xs/choice:max-w-full @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal">
