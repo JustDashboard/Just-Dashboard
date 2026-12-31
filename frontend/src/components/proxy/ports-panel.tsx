@@ -774,6 +774,7 @@ function SocketRow({
 }) {
   return (
     <ChoiceRow
+      wrapTitle
       workspaceItem={{
         id: `${socket.protocol}-${socket.address}-${socket.port}`,
         name: `${socket.port} ${ownerTitle(socket)}`,

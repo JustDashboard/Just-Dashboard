@@ -642,42 +642,49 @@ export function DnsProvidersPanel({
                     nothing in the narrow column), the plugin's id stands by
                     it only on a row nobody uses, where there is room, and
                     what renews through it gives way first. */}
-                  <div
-                    className="flex min-w-0 flex-[1_1_auto] items-baseline gap-2"
-                    // What every provider answers the same way is behind the
-                    // name, with why its plugin cannot be installed from here.
-                    title={[`Plugin ${p.plugin}.`, about, !p.installed && route?.reason]
-                      .filter(Boolean)
-                      .join(" ")}
-                  >
-                    <span data-slot="dns-provider-name" className="truncate text-body font-medium">
-                      {p.name}
-                    </span>
-                    {!inUse && (
-                      <Tag mono className="max-sm:hidden">
-                        {p.plugin}
-                      </Tag>
-                    )}
-                  </div>
-                  {users.length > 0 && (
-                    <span
-                      className="min-w-0 shrink-[999] truncate text-hint text-muted-foreground max-sm:hidden"
-                      title={`Renews ${users.join(", ")}`}
+                  {/* On a phone where it stands goes under the name: beside it, a
+                    narrow one left the name its first letter. */}
+                  <div className="flex min-w-0 flex-1 flex-col sm:contents">
+                    <div
+                      className="flex min-w-0 flex-[1_1_auto] items-baseline gap-2 max-sm:flex-none"
+                      // What every provider answers the same way is behind the
+                      // name, with why its plugin cannot be installed from here.
+                      title={[`Plugin ${p.plugin}.`, about, !p.installed && route?.reason]
+                        .filter(Boolean)
+                        .join(" ")}
                     >
-                      renews {users.length === 1 ? users[0] : `${users.length} certificates`}
-                    </span>
-                  )}
-                  {inUse &&
-                    (!p.installed ? (
-                      <Status verdict="warning" label="plugin missing" className="shrink-0" />
-                    ) : p.hasCredentials ? (
-                      <Status tone="running" label="credentials saved" className="shrink-0" />
-                    ) : (
-                      // Route 53 without a saved profile reads the machine's role.
-                      p.key !== "route53" && (
-                        <Status verdict="warning" label="no credentials" className="shrink-0" />
-                      )
-                    ))}
+                      <span
+                        data-slot="dns-provider-name"
+                        className="truncate text-body font-medium"
+                      >
+                        {p.name}
+                      </span>
+                      {!inUse && (
+                        <Tag mono className="max-sm:hidden">
+                          {p.plugin}
+                        </Tag>
+                      )}
+                    </div>
+                    {users.length > 0 && (
+                      <span
+                        className="min-w-0 shrink-[999] truncate text-hint text-muted-foreground max-sm:hidden"
+                        title={`Renews ${users.join(", ")}`}
+                      >
+                        renews {users.length === 1 ? users[0] : `${users.length} certificates`}
+                      </span>
+                    )}
+                    {inUse &&
+                      (!p.installed ? (
+                        <Status verdict="warning" label="plugin missing" className="shrink-0" />
+                      ) : p.hasCredentials ? (
+                        <Status tone="running" label="credentials saved" className="shrink-0" />
+                      ) : (
+                        // Route 53 without a saved profile reads the machine's role.
+                        p.key !== "route53" && (
+                          <Status verdict="warning" label="no credentials" className="shrink-0" />
+                        )
+                      ))}
+                  </div>
                   {admin && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${p.name}`} />}
                 </div>
               </li>

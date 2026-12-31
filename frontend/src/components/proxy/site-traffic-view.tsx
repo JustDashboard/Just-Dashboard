@@ -522,7 +522,8 @@ function HourChart({ hour }: { hour: EdgeHour | undefined }) {
               <Fact className={cn(hour.failed > 0 && "text-destructive")}>
                 {hour.failed.toLocaleString()} failed
               </Fact>
-              <Fact>a point a minute, every site</Fact>
+              {/* The first to give way, so the two counts are read whole. */}
+              <Fact className="shrink-[999]!">a point a minute, every site</Fact>
             </FactLine>
           ) : (
             "\u00a0"

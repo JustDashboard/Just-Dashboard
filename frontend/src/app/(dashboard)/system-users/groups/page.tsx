@@ -274,7 +274,14 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
         wide || !reach.label ? (
           <span className="numeric block truncate">gid {group.gid}</span>
         ) : (
-          <span className={cn("block wrap-anywhere", REACH_INK[reach.tone])}>{reach.label}</span>
+          <span
+            className={cn(
+              "block truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal",
+              REACH_INK[reach.tone],
+            )}
+          >
+            {reach.label}
+          </span>
         )
       }
       trailing={
