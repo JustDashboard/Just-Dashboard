@@ -28,7 +28,7 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
         // In landscape the first 24px line needs 10px above it for a 44px
         // press area. The final 16px line needs 14px clear of the picker.
         short &&
-          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:gap-2 [&>[data-page-views]:not([data-reserve-stack])]:min-h-44",
+          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:gap-2 [&>[data-page-views]:not([data-reserve-stack])]:min-h-[calc(11.5rem+var(--bottom-stack,0px))]",
       )}
     >
       {children}

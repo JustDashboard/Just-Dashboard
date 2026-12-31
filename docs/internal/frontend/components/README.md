@@ -63,7 +63,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FindingList`, `FindingAction` (type), `Finding` (type) | [List row](list-row.md) | `components/finding-list.tsx` | Results of a diagnostic tool: the problem, its consequence and the next step, the evidence in a popover off the title (rows never grow). | keep |
 | `RowLink` | [List row](list-row.md) | `components/row-link.tsx` | A table cell's primary column as the row's way into its detail page. | keep |
 | `RowList`, `Row` | [List row](list-row.md) | `components/row-list.tsx` | The list of rows you read: a mark, a title, a second line and the right edge, one height in every state. | keep |
-| `rowChosen` | [List row](list-row.md) | `components/row-list.tsx` | The rounded fill of a chosen row in any list. | new (0.10.4, the groups) |
+| `rowChosen` | [List row](list-row.md) | `components/row-list.tsx` | The rounded fill of a chosen row in any list, and the quiet ink that reads on it. | new (0.10.4, the groups) |
 | `Neighbours`, `NeighbourNode` (type), `NeighbourLane` (type) | [List row](list-row.md) | `components/neighbours.tsx` | What stands on either side of a thing, as two `RowList`s side by side under one `Section`: a process's supervisor and what it started, a package's needs and what it gives. Each row says what it is to the subject. | new (0.9.22) |
 | `ROW_BLEED` | [List row](list-row.md) | `components/row-list.tsx` | The bleed a row takes inside a plain panel, for a list laid out by hand. | keep |
 | `RowsSkeleton` | [List row](list-row.md) | `components/row-list.tsx` | Rows that have not arrived, at a `Row`'s own pitch, so a list is as tall loading as loaded. | keep |
@@ -76,7 +76,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ChoiceListSkeleton` | [Card row](card-row.md) | `components/choice-row.tsx` | Card rows that have not arrived, at the card's own box. | keep |
 | `useChoicePress` | [Card row](card-row.md) | `components/choice-row.tsx` | A card skips inner controls and text selection and opens a new tab on a modified click. Rows use the same rule from `lib/choice-press.ts`. | keep |
 | `CHOICE_ROW_BOX` | [Card row](card-row.md) | `components/choice-row.tsx` | A `ChoiceRow`'s box, shared with its skeleton so both are 58px. | keep |
-| `ChoiceGrid`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
+| `ChoiceGrid`, `ChoiceField`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
 | `ChoiceMark` | [Choice card](choice-card.md) | `components/choice-card.tsx` | The tick of the choice that was made. | new (0.10.4, the groups) |
 | `ProductCard` | [Choice card](choice-card.md) | `components/choice-card.tsx` | One product as a picker of products draws it: its logo, name and a line. | keep |
 | `PurposeCard`, `ExperimentalMark` | [Choice card](choice-card.md) | `components/onboarding/purpose-card.tsx` | One purpose the server is for, as a card pressed to take or leave it, and what an experimental one says on it. | keep |

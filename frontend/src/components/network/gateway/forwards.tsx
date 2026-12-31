@@ -5,7 +5,13 @@ import { ApiError, del, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayForward, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
@@ -400,14 +406,10 @@ export function ForwardSheet({
           </Field>
         </FieldRow>
 
-        <fieldset className="min-w-0 space-y-1.5">
-          {/* Floated for Chromium's sake, as the kind of an API key is. */}
-          <legend className="float-left mb-1.5 w-full text-body font-medium">
-            The visitor&rsquo;s address
-          </legend>
+        <ChoiceField label="The visitor’s address">
           <ChoiceGrid
             columns="fill"
-            className="clear-both grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
+            className="grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
           >
             {SOURCE_NAT.map((option) => (
               <ChoiceCard
@@ -420,7 +422,7 @@ export function ForwardSheet({
               </ChoiceCard>
             ))}
           </ChoiceGrid>
-        </fieldset>
+        </ChoiceField>
 
         <GatewayAddress
           label="Allowed sources"

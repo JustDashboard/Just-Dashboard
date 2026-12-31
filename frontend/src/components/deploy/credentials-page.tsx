@@ -46,7 +46,13 @@ import { SidePanel } from "@/components/side-panel"
 import { TILE } from "@/components/tile"
 import { Tag } from "@/components/tag"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
 import {
   Field,
@@ -1051,10 +1057,8 @@ function CredentialForm({
           </FormFact>
         </FormFacts>
       ) : (
-        <fieldset className="min-w-0">
-          {/* Floated for Chromium's sake, as the kind of an API key is. */}
-          <legend className="float-left mb-1.5 w-full text-body font-medium">Kind</legend>
-          <ChoiceGrid columns={2} className="clear-both auto-rows-fr grid-cols-2 gap-2">
+        <ChoiceField label="Kind">
+          <ChoiceGrid columns={2} className="auto-rows-fr grid-cols-2 gap-2">
             {KIND_OPTIONS.map((option) => {
               const Glyph = KIND_GLYPH[option.kind]
               const selected = draft.kind === option.kind
@@ -1082,7 +1086,7 @@ function CredentialForm({
               )
             })}
           </ChoiceGrid>
-        </fieldset>
+        </ChoiceField>
       )}
 
       <FormSection title="Connection">
