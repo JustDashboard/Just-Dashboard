@@ -68,7 +68,9 @@ const GLYPHS: Record<Exclude<RunActor["kind"], "person">, Icon> = {
  * `remote` is the project's source remote (`DeploymentSummary.sourceRemote`),
  * which names the host a push or a preview came from. `sm` is `ProductLogo`'s
  * small tile, a row's leading mark; `xs` is the twenty-pixel tile a mark takes
- * inside a line of facts.
+ * inside a line of facts. Without a `run` it is a plain tile: a release whose
+ * run is older than the list read has no known starter, and still lines up
+ * with the releases that do.
  */
 export function RunActorMark({
   run,
@@ -76,12 +78,14 @@ export function RunActorMark({
   size = "sm",
   className,
 }: {
-  run: Starter
+  run?: Starter
   remote?: string
   size?: "xs" | "sm"
   className?: string
 }) {
   const { status } = useAuth()
+  const tile = cn(size === "xs" && "size-5 rounded-sm [&_img]:size-3.5 [&_svg]:size-3", className)
+  if (!run) return <ProductLogo size="sm" className={tile} />
   const actor = runActor(run)
   if (actor.kind === "person") {
     // A face takes the tile's box, so a column of runs started by people and
@@ -99,10 +103,7 @@ export function RunActorMark({
       id={runActorProduct(run, remote)}
       size="sm"
       fallback={GLYPHS[actor.kind]}
-      className={cn(
-        size === "xs" && "size-5 rounded-sm [&_img]:size-3.5 [&_svg]:size-3",
-        className,
-      )}
+      className={tile}
     />
   )
 }

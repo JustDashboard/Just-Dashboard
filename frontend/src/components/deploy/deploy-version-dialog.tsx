@@ -28,7 +28,7 @@ import { useProject } from "@/components/deploy/project-context"
 import { runCommit } from "@/components/deploy/vocabulary"
 
 /** The picked row takes the list's chosen fill, out to the corners of its own ground. */
-const PICKED = cn(rowChosen, "rounded-[inherit]")
+const PICKED = cn(rowChosen, "rounded-inherit")
 
 /** A full Git object id; anything else is a name the remote is asked about. */
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i

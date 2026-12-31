@@ -116,7 +116,7 @@ export function SitePreview({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Open ${hostOf(url)} in a new tab · Open site`}
-          className="absolute inset-0 z-raised rounded-[inherit] focus-ring-inset"
+          className="absolute inset-0 z-raised rounded-inherit focus-ring-inset"
         />
       )}
       {url && (

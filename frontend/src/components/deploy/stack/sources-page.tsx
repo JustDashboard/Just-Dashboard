@@ -248,7 +248,12 @@ function CatalogueList({
             href={definitionHref(base, row.definition, filter)}
             leading={<ProductLogo size="sm" fallback={Rss} />}
             title={row.name}
-            description={row.description || definitionLine(row)}
+            // What a source holds is why one is chosen: a phone says all of it.
+            description={
+              <span className="max-sm:whitespace-normal">
+                {row.description || definitionLine(row)}
+              </span>
+            }
             trailing={
               <span className="flex items-center gap-2 max-sm:hidden">
                 {row.needsInput && <Tag>Asks for your account</Tag>}

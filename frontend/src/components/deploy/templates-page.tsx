@@ -526,9 +526,25 @@ function TemplateFacts({
       aria-label={`Details for ${template.name}`}
       className="animate-rise md:sticky md:top-6"
     >
-      <div data-template-navigation="" className="flex items-start gap-2">
+      {/* On a phone these facts are the whole screen, so this line names the
+          page and the page draws no title over it. */}
+      <div
+        data-template-navigation=""
+        data-identity={back ? "" : undefined}
+        className="flex items-start gap-2"
+      >
         {back && <PaneBack label="Back to templates" until="md" onClick={back} />}
-        <PanelHeader title={template.name} actions={actions} className="min-w-0 flex-1" />
+        <PanelHeader
+          title={
+            back ? (
+              <span className="text-name wrap-anywhere whitespace-normal">{template.name}</span>
+            ) : (
+              template.name
+            )
+          }
+          actions={actions}
+          className="min-w-0 flex-1"
+        />
       </div>
       <PanelBody className="space-y-5 wrap-anywhere">
         <DetailList size="body">
