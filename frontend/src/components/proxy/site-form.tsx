@@ -1526,7 +1526,7 @@ function SiteFormBody({
         </TabsTrigger>
       </TabsList>
       <TabsContent value="preview" className="min-h-0 flex-1">
-        <Pane className="h-full">
+        <Pane className="h-full rounded-lg">
           {previewError ? (
             <EmptyNote className="my-auto text-destructive">{previewError}</EmptyNote>
           ) : preview && !page ? (
@@ -1544,7 +1544,7 @@ function SiteFormBody({
       </TabsContent>
       {editing && (
         <TabsContent value="changes" className="min-h-0 flex-1">
-          <Pane className="h-full">
+          <Pane className="h-full rounded-lg">
             {changes === undefined ? (
               <EmptyNote className={cn("my-auto", previewError && "text-destructive")}>
                 {previewError ||

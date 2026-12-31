@@ -328,7 +328,7 @@ export function SiteSaveBar({
         </section>
       ) : (
         <FloatingBar
-          width="lg"
+          width="xl"
           state={saving ? "saving" : "dirty"}
           headline={saving ? "Saving…" : headline}
           note={note}

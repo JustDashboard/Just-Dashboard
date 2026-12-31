@@ -65,7 +65,7 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
               <span className="font-id">{socketAddresses(socket).join(", ")}</span>
             </Detail>
             <Detail label="Reach">
-              <span className="block">
+              <span className="flex">
                 <ReachWord
                   socket={socket}
                   className="@max-3xs/port:max-w-full @max-3xs/port:[&_[data-slot=status]>span:last-child]:whitespace-normal"
