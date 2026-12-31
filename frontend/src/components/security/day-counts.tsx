@@ -66,7 +66,7 @@ export function DayCounts({ readings, pressed, onPick, actions }: Props) {
                   >
                     <span
                       data-slot="day-count-figure"
-                      className="underline decoration-1 underline-offset-2"
+                      className={cn(figure && "underline decoration-1 underline-offset-2")}
                     >
                       {count}
                     </span>

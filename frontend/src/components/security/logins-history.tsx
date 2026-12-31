@@ -355,7 +355,7 @@ function HistoryLine({ row }: { row: HistoryRow }) {
         <RecordMark record={record} />
         <span className="truncate font-id text-body text-foreground">{record.user}</span>
       </div>
-      <div role="cell" className="min-w-0 truncate">
+      <div role="cell" className="min-w-0 truncate [&>*]:align-top">
         {record.from ? (
           <Address ip={record.from} className="max-w-full" />
         ) : (
@@ -425,7 +425,7 @@ function HistoryItem({ row }: { row: HistoryRow }) {
           </span>
         </span>
         <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 truncate [&>*]:align-top">
             {record.from ? <Address ip={record.from} /> : "console"}
           </span>
           <span className="shrink-0 font-id">{record.tty}</span>
