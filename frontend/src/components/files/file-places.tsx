@@ -1,6 +1,6 @@
 "use client"
 
-import { FolderColourProvider } from "@/components/file-icon"
+import { FolderColourProvider } from "@/components/folder-colours"
 import { get } from "@/lib/api"
 import type { FilePlaces } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"

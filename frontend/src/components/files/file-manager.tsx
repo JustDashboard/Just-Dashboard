@@ -30,13 +30,12 @@ import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Page } from "@/components/page"
 import { FileEditorSheet } from "@/components/files/file-editor"
+import { defaultFolderColour, folderColourOf } from "@/components/file-icon"
 import {
-  defaultFolderColour,
-  folderColourOf,
   FolderColourProvider,
   validFolderColour,
   type FolderColour,
-} from "@/components/file-icon"
+} from "@/components/folder-colours"
 import { useEntryHandlers } from "@/components/files/entry-handlers"
 import { FilesSidebar } from "@/components/files/files-sidebar"
 import type { TileSize } from "@/components/files/grid-view"
