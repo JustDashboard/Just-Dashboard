@@ -14,11 +14,16 @@ import { mockContextFiles } from "../tests/browser/files-context-fixture"
 import { mockGitHubPage } from "../tests/browser/github-fixture"
 import { mockGitHubRepo } from "../tests/browser/github-repo-fixture"
 import { mockHost } from "../tests/browser/host-fixture"
+import { overrides as dnsReadings } from "../tests/browser/network-dns-fixture"
 import { mockNetwork } from "../tests/browser/network-fixture"
 import { mockOverview } from "../tests/browser/overview-fixture"
 import { mockHost as mockPackages } from "../tests/browser/packages-fixture"
 import { mockPM2 } from "../tests/browser/pm2-fixture"
-import { mockOverview as mockProxyOverview, mockProxy } from "../tests/browser/proxy-fixtures"
+import {
+  mockOverview as mockProxyOverview,
+  mockProxy,
+  mockShowcase,
+} from "../tests/browser/proxy-fixtures"
 import { mockRemoteDesktop } from "../tests/browser/remote-desktop-fixture"
 import { mockIntrusion } from "../tests/browser/security-intrusion-fixture"
 import { mockLogins } from "../tests/browser/security-logins-fixture"
@@ -32,9 +37,54 @@ import { mockWorkbench } from "../tests/browser/workbench-fixture"
 
 export type Measured = { path: string; mock: (page: Page) => Promise<unknown> }
 
-const project = (page: Page) => mockProject(page, { showcase: true })
+/**
+ * Answers a fixture leaves out. A read that only ever fails has no last answer, so its page
+ * waits anew each time it is opened, which says nothing about how it opens on a real server.
+ */
+async function answered(page: Page, answers: Record<string, unknown>) {
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
+    return route.request().method() === "GET" && path in answers
+      ? route.fulfill({ json: answers[path] })
+      : route.fallback()
+  })
+}
+
+const project = async (page: Page) => {
+  await mockProject(page, { showcase: true })
+  await answered(page, {
+    "/deploy/templates": [],
+    "/deploy/7/environments": [
+      {
+        id: 12,
+        name: "Production",
+        slug: "production",
+        kind: "production",
+        desiredRevision: 3,
+        createdAt: "2026-08-01T00:00:00Z",
+      },
+    ],
+  })
+}
 const proxy = (page: Page) => mockProxy(page, { included: true })
-const database = (page: Page) => mockDatabases(page)
+const database = async (page: Page) => {
+  await mockDatabases(page)
+  await answered(page, {
+    "/databases/1/activity": {
+      supported: true,
+      sessions: [
+        { pid: "4101", user: "shop", state: "active", status: "active", seconds: 2, client: "api" },
+        { pid: "4102", user: "shop", state: "idle", status: "idle", seconds: 0, client: "worker" },
+      ],
+    },
+  })
+}
+// Without its own readings the page is handed an empty list, and draws its error page.
+const dns = (page: Page) => mockNetwork(page, [], { overrides: dnsReadings })
+const scheduled = async (page: Page) => {
+  await mockServices(page)
+  await answered(page, { "/systemd/timers": { available: true, timers: [] } })
+}
 
 /** The pages `page-loads.ts` measures: every section's own, and the item pages opened most. */
 export const PAGES: Measured[] = (
@@ -44,7 +94,7 @@ export const PAGES: Measured[] = (
     ["/processes", mockServices],
     ["/processes/services", mockServices],
     ["/processes/pm2", mockPM2],
-    ["/processes/scheduled", mockServices],
+    ["/processes/scheduled", scheduled],
     ["/logs", mockServices],
     ["/map", mockServerMap],
     ["/deploy", project],
@@ -84,14 +134,14 @@ export const PAGES: Measured[] = (
     ["/network/routing", mockNetwork],
     ["/network/firewall", mockNetwork],
     ["/network/vpn", mockNetwork],
-    ["/network/dns", mockNetwork],
+    ["/network/dns", dns],
     ["/network/traffic", mockNetwork],
     ["/network/connections", mockNetwork],
     ["/proxy", mockProxyOverview],
     ["/proxy/sites", proxy],
     ["/proxy/certificates", proxy],
     ["/proxy/ports", proxy],
-    ["/proxy/traffic", proxy],
+    ["/proxy/traffic", mockShowcase],
     ["/security", mockLogins],
     ["/security/ssh", mockIntrusion],
     ["/security/intrusion", mockIntrusion],

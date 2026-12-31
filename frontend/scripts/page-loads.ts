@@ -246,6 +246,11 @@ async function measure(browser: Browser, { path, mock }: Measured): Promise<Resu
   // A page that never comes to rest must not hold up the ones after it.
   const watchdog = setTimeout(() => void context.close(), 150_000 + 60 * latency)
   const visits: Result["visits"] = {}
+  // An error page has no skeleton either, and would count as a page that is quick to draw.
+  let broken = false
+  page.on("console", (said) => {
+    if (said.text().startsWith("dashboard render failed")) broken = true
+  })
   try {
     await page.addInitScript(watch)
     await mock(page)
@@ -303,7 +308,7 @@ async function measure(browser: Browser, { path, mock }: Measured): Promise<Resu
     visits.back = await collect(back)
     await page.goto(path)
     visits.load = await collect({ pointed: 0, pressed: 0 })
-    return { path, visits }
+    return broken ? { path, visits: {}, failed: "drew its error page" } : { path, visits }
   } catch (error) {
     return { path, visits, failed: error instanceof Error ? error.message.split("\n")[0] : "?" }
   } finally {
