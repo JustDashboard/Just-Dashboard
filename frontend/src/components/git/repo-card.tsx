@@ -282,6 +282,8 @@ export function RepoCard({
                 >
                   <PullRequestRow
                     compact
+                    // On the edge the card's other lines stand on, its fill reaching past it.
+                    className="px-[5px]"
                     pull={first}
                     verbs={verbsFor(first)}
                     onOpen={onOpenPull ? () => onOpenPull(repo.path, first.number) : undefined}
