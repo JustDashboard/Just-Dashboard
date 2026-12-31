@@ -124,6 +124,9 @@ function Guide({ account, admin }: { account: number; admin: boolean }) {
     const heading = panel.current?.closest('[data-register="flow"]')?.querySelector("h1")
     if (heading) {
       heading.tabIndex = -1
+      // Focus moves so a screen reader reads the step's question; a heading
+      // takes no key, so it draws no ring.
+      heading.style.outline = "none"
       heading.focus()
     }
   }, [step])

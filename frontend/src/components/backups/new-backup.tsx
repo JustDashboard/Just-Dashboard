@@ -287,7 +287,13 @@ export function NewBackup() {
         steps={<FlowSteps steps={[...STEPS]} current={at} />}
         actions={
           touched && (
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={startOver}>
+            // Its word on the page's edge on a phone, on whichever line it lands.
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground max-sm:-mx-3"
+              onClick={startOver}
+            >
               Start over
             </Button>
           )
