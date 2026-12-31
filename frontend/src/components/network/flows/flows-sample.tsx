@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table"
 import type { FlowCycle } from "@/lib/network/flows"
 import { UTCTime } from "@/components/network/flows/marks"
+import { GroupSection } from "@/components/network/group-section"
 
 /**
  * The newest sample the recorder took: when, how long the read took, the
@@ -153,28 +154,29 @@ export function FlowsSample({ cycle }: { cycle: FlowCycle | null }) {
  */
 export function FlowsBoundaries({ coverage }: { coverage: string[] }) {
   return (
-    <Panel aria-label="Measurement boundaries">
-      <PanelHeader title="Measurement boundaries" />
-      <PanelBody className="space-y-3 text-body">
-        <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
-          <li>
-            Native snapshots leave UDP bytes and dropped-event counts unknown, and miss connections
-            that open and close between reads.
-          </li>
-          <li>
-            Kernel packet observations retain separate subtotals and coverage gaps. The two channels
-            are never added together.
-          </li>
-          <li>Empty results do not prove no contact or zero bandwidth.</li>
+    <GroupSection
+      aria-label="Measurement boundaries"
+      title="Measurement boundaries"
+      bodyClassName="space-y-3 text-body"
+    >
+      <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
+        <li>
+          Native snapshots leave UDP bytes and dropped-event counts unknown, and miss connections
+          that open and close between reads.
+        </li>
+        <li>
+          Kernel packet observations retain separate subtotals and coverage gaps. The two channels
+          are never added together.
+        </li>
+        <li>Empty results do not prove no contact or zero bandwidth.</li>
+      </ul>
+      <Disclosure quiet summary="Native source and counter coverage">
+        <ul className="list-disc space-y-2 pl-5 text-muted-foreground">
+          {coverage.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
         </ul>
-        <Disclosure quiet summary="Native source and counter coverage">
-          <ul className="list-disc space-y-2 pl-5 text-muted-foreground">
-            {coverage.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </Disclosure>
-      </PanelBody>
-    </Panel>
+      </Disclosure>
+    </GroupSection>
   )
 }

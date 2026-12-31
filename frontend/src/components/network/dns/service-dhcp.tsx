@@ -1,6 +1,6 @@
 "use client"
 
-import { Panel, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { useState } from "react"
 import { get } from "@/lib/api"
 import { readDNSDHCPView, type DNSDHCPView } from "@/lib/network/dns-dhcp"
@@ -90,44 +90,48 @@ export function DNSServiceDHCP({
       )}
       {inventory && (
         <div className="min-w-0 space-y-4">
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            {inventory.enabled !== undefined && (
-              <Status
-                tone={inventory.enabled ? "running" : "stopped"}
-                label={inventory.enabled ? "DHCP server enabled" : "DHCP server disabled"}
-              />
-            )}
-            <span className="text-hint text-muted-foreground">
-              Native version {inventory.nativeVersion} · {view.state} · observed{" "}
-              <time dateTime={inventory.observedAt}>
-                {new Date(inventory.observedAt).toLocaleString()}
-              </time>
-            </span>
-          </div>
-          <p className="text-body text-muted-foreground">{inventory.configuration.summary}</p>
-          {inventory.interface && (
-            <p className="text-body">
-              Interface <span className="font-id">{inventory.interface}</span>
-            </p>
-          )}
-          {inventory.ranges.length === 0 && view.state === "available" && (
-            <EmptyNote>No address ranges reported.</EmptyNote>
-          )}
-          {inventory.ranges.length > 0 && (
-            <ul aria-label="DHCP ranges" className="space-y-1 text-body">
-              {inventory.ranges.map((range, index) => (
-                <li key={`${range.name ?? ""}:${index}`} className="font-id wrap-anywhere">
-                  {range.name && <span className="font-sans">{range.name}: </span>}
-                  {range.start || "unset"} – {range.end || "unset"}
-                  {range.enabled !== undefined && (
-                    <span className="font-sans text-muted-foreground">
-                      {range.enabled ? " · enabled" : " · disabled"}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+          <Panel framed>
+            <PanelBody className="space-y-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-3">
+                {inventory.enabled !== undefined && (
+                  <Status
+                    tone={inventory.enabled ? "running" : "stopped"}
+                    label={inventory.enabled ? "DHCP server enabled" : "DHCP server disabled"}
+                  />
+                )}
+                <span className="text-hint text-muted-foreground">
+                  Native version {inventory.nativeVersion} · {view.state} · observed{" "}
+                  <time dateTime={inventory.observedAt}>
+                    {new Date(inventory.observedAt).toLocaleString()}
+                  </time>
+                </span>
+              </div>
+              <p className="text-body text-muted-foreground">{inventory.configuration.summary}</p>
+              {inventory.interface && (
+                <p className="text-body">
+                  Interface <span className="font-id">{inventory.interface}</span>
+                </p>
+              )}
+              {inventory.ranges.length === 0 && view.state === "available" && (
+                <EmptyNote>No address ranges reported.</EmptyNote>
+              )}
+              {inventory.ranges.length > 0 && (
+                <ul aria-label="DHCP ranges" className="space-y-1 text-body">
+                  {inventory.ranges.map((range, index) => (
+                    <li key={`${range.name ?? ""}:${index}`} className="font-id wrap-anywhere">
+                      {range.name && <span className="font-sans">{range.name}: </span>}
+                      {range.start || "unset"} – {range.end || "unset"}
+                      {range.enabled !== undefined && (
+                        <span className="font-sans text-muted-foreground">
+                          {range.enabled ? " · enabled" : " · disabled"}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </PanelBody>
+          </Panel>
           <div className="space-y-2">
             <p className="text-body font-medium">
               {inventory.leaseEvidence.state === "reported"

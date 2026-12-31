@@ -151,7 +151,7 @@ export function FlowsTable({
             title="Day (UTC)"
             value={draft.day}
             onChange={(event) => onDraft({ ...draft, day: event.target.value })}
-            className="min-w-40 flex-1 sm:h-8 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
+            className="min-w-36 flex-1 sm:h-8 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
           />
           <Button
             type="submit"
@@ -160,7 +160,10 @@ export function FlowsTable({
             aria-label="Read period"
             disabled={!flowDateRange(draft.day)}
           >
-            Read<span className="hidden sm:inline"> period</span>
+            {/* One child, or the button's own gap would stand between the two words. */}
+            <span>
+              Read<span className="hidden sm:inline"> period</span>
+            </span>
           </Button>
           <IconAction
             type="button"
