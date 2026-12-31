@@ -164,7 +164,7 @@ export function NATList({
                 <span className="flex items-center gap-4">
                   {wide && <span className={cn("flex min-w-0", STATE_COLUMN)}>{state}</span>}
                   {wide && (
-                    <span className="numeric grid w-24 text-right font-id text-micro leading-tight text-muted-foreground">
+                    <span className="numeric grid w-24 text-right text-micro text-muted-foreground">
                       <span>{carried.packets} packets</span>
                       <span>{carried.bytes}</span>
                     </span>
@@ -179,7 +179,7 @@ export function NATList({
                   ) : (
                     // The switch's place, so the columns before it line up
                     // with the rows that have one.
-                    wide && writable && can("system.admin") && <span aria-hidden className="w-9" />
+                    wide && writable && can("system.admin") && <span aria-hidden className="w-10" />
                   )}
                 </span>
               }

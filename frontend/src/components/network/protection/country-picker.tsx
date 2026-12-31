@@ -75,11 +75,11 @@ export function CountryPicker({
                     disabled={!on && full}
                     onCheckedChange={(next) => toggle(code, next === true)}
                   />
-                  <span aria-hidden className="w-6 text-sm leading-none">
+                  <span aria-hidden className="w-6 text-sm">
                     {flag(code)}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-body">{name}</span>
-                  <span className="font-mono text-micro text-muted-foreground">{code}</span>
+                  <span className="font-id text-micro text-muted-foreground">{code}</span>
                 </label>
               </li>
             )

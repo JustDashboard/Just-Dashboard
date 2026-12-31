@@ -1,5 +1,6 @@
 "use client"
 
+import { Panel } from "@/components/panel"
 import { Cross, MagnifyingGlass } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
 import { ProductGlyph } from "@/components/product-logo"
@@ -80,10 +81,7 @@ export function IPAMPreviewField({
         </p>
       )}
       {preview && reading && (
-        <div
-          data-testid="ipam-preview"
-          className="space-y-2 rounded-lg border border-hairline px-4 py-3"
-        >
+        <Panel framed data-testid="ipam-preview" className="gap-2 px-5 py-4">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:flex">
             <Status tone={TONE[preview.status]} label={reading.label} />
             <span className="min-w-0 font-id text-body wrap-anywhere max-sm:order-last max-sm:col-span-full">
@@ -95,7 +93,7 @@ export function IPAMPreviewField({
           </div>
           <p className="text-hint text-muted-foreground">{reading.detail}</p>
           {preview.conflicts.length > 0 && (
-            <ul aria-label="Overlaps" className="divide-y divide-hairline border-t border-hairline">
+            <ul aria-label="Overlaps" className="divide-y divide-hairline">
               {preview.conflicts.map((conflict, i) => {
                 const product = ownerProduct(conflict.owner)
                 return (
@@ -122,7 +120,7 @@ export function IPAMPreviewField({
             Checked <time dateTime={preview.checkedAt}>{clock(preview.checkedAt)}</time>; native
             creation rechecks current evidence.
           </p>
-        </div>
+        </Panel>
       )}
     </div>
   )

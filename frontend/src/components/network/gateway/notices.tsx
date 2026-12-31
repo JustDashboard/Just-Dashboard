@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import type { EntryFlow, EntryReadiness, GatewayView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Information, Warning } from "@/components/icons"
+import { Disclosure } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button, hitAreaClasses } from "@/components/ui/button"
@@ -180,9 +181,8 @@ export function PolicyEvidence({
           </div>
         )}
         {Boolean(capability.layers?.length) && (
-          <details className="text-hint text-muted-foreground">
-            <summary className="cursor-pointer focus-ring">Checked policy layers</summary>
-            <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto phone-screen:max-h-none">
+          <Disclosure quiet summary="Checked policy layers">
+            <ul className="max-h-48 space-y-1 overflow-y-auto text-hint text-muted-foreground phone-screen:max-h-none">
               {capability.layers?.map((layer, index) => (
                 <li key={index}>
                   <span className="font-id">
@@ -197,7 +197,7 @@ export function PolicyEvidence({
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         )}
         <p className="text-hint text-muted-foreground">
           {capability.unknownLayers?.length
@@ -264,7 +264,7 @@ export function EntryEvidence({
         // A press in here is not a press on the row the word sits in.
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="font-id text-xs font-medium break-all">{name}</p>
+        <p className="font-id text-xs font-medium wrap-anywhere">{name}</p>
         {readiness ? (
           <div className="space-y-1 text-hint">
             <p className="text-muted-foreground">{readiness.reason}</p>

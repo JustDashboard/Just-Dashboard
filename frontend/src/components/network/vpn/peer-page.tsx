@@ -22,6 +22,7 @@ import { TRANSFER_TOTALS } from "@/components/network/reading-layout"
 import { MonoValue } from "@/components/wire/mono-value"
 import { LoadingRows } from "@/components/loading"
 import { Page, PageContext } from "@/components/page"
+import { Panel, PanelBody } from "@/components/panel"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
@@ -139,7 +140,7 @@ export function PeerPage() {
           action={
             <Link
               href={tunnel ? tunnelHref(tunnelName) : "/network/vpn"}
-              className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
             >
               {tunnel ? `Back to ${tunnelName}` : "Back to the VPN"}
             </Link>
@@ -386,39 +387,43 @@ function PeerOverview({
           </ul>
         </Notice>
       )}
-      <DetailList stackOnNarrow>
-        <Detail label="Kind">{peer.kind === "site" ? "Site" : "Device"}</Detail>
-        <Detail label="Address">
-          <span className="font-id">{peer.address}</span>
-        </Detail>
-        {peer.address6 && (
-          <Detail label="IPv6 address">
-            <span className="font-id break-all">{peer.address6}</span>
-          </Detail>
-        )}
-        <Detail label="Routes to it">
-          <span className="font-id">{peer.allowedIps.join(", ") || "—"}</span>
-        </Detail>
-        <Detail label="Last handshake">
-          {peer.latestHandshake
-            ? relativeTime(new Date(peer.latestHandshake * 1000).toISOString())
-            : "never"}
-        </Detail>
-        {peer.endpoint && (
-          <Detail label="Connects from">
-            <MonoValue value={peer.endpoint} />
-          </Detail>
-        )}
-        <Detail label="Moved">
-          <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" className={TRANSFER_TOTALS} />
-        </Detail>
-        <Detail label="Public key">
-          <span className="font-mono break-all">{peer.publicKey}</span>
-        </Detail>
-      </DetailList>
+      <Panel framed>
+        <PanelBody>
+          <DetailList stackOnNarrow>
+            <Detail label="Kind">{peer.kind === "site" ? "Site" : "Device"}</Detail>
+            <Detail label="Address">
+              <span className="font-id">{peer.address}</span>
+            </Detail>
+            {peer.address6 && (
+              <Detail label="IPv6 address">
+                <span className="font-id wrap-anywhere">{peer.address6}</span>
+              </Detail>
+            )}
+            <Detail label="Routes to it">
+              <span className="font-id">{peer.allowedIps.join(", ") || "—"}</span>
+            </Detail>
+            <Detail label="Last handshake">
+              {peer.latestHandshake
+                ? relativeTime(new Date(peer.latestHandshake * 1000).toISOString())
+                : "never"}
+            </Detail>
+            {peer.endpoint && (
+              <Detail label="Connects from">
+                <MonoValue value={peer.endpoint} />
+              </Detail>
+            )}
+            <Detail label="Moved">
+              <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" className={TRANSFER_TOTALS} />
+            </Detail>
+            <Detail label="Public key">
+              <span className="font-mono wrap-anywhere">{peer.publicKey}</span>
+            </Detail>
+          </DetailList>
+        </PanelBody>
+      </Panel>
 
       <section aria-label="Configuration" className="flex min-w-0 flex-col gap-2">
-        <h2 className="text-title font-medium">Configuration</h2>
+        <h2 className="text-title font-semibold">Configuration</h2>
         {peer.id === 0 ? (
           <p className="text-hint text-muted-foreground">
             This peer is in the tunnel&rsquo;s own file; its configuration was never kept here.

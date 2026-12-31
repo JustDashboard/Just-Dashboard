@@ -6,12 +6,14 @@ import { plural, relativeTime } from "@/lib/format"
 import { flag } from "@/lib/countries"
 import { blocklistProduct } from "@/lib/network/drift"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type {
   BlocklistPreview,
   ProtectionBlocklist,
   ProtectionException,
   ProtectionView,
 } from "@/lib/types"
+import { Tile } from "@/components/tile"
 import { Globe, ListUnordered, Pencil, RefreshClockwise, Trash } from "@/components/icons"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
@@ -64,12 +66,9 @@ function ListMark({
 }) {
   if (list.kind === "country" && list.countries[0]) {
     return (
-      <span
-        aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-sm leading-none"
-      >
+      <Tile aria-hidden size="sm" className="text-title">
         {flag(list.countries[0])}
-      </span>
+      </Tile>
     )
   }
   const preset = list.kind === "feed" && presets.find((p) => p.url === list.url)
@@ -214,11 +213,14 @@ export function BlocklistList({
           const state = listState(list)
           const fetch = fetchWords(list, relativeTime)
           const size = plural(list.count, "network")
+          const [count, unit] = size.split(" ")
+          const stated = !state.plain || !admin
           return (
             <ChoiceRow
               key={list.id}
               index={index}
               busy={refreshing === list.id}
+              className="@max-sm/choice:gap-x-2 @max-sm/choice:px-2.5"
               leading={<ListMark list={list} presets={presets} />}
               title={
                 <span className={list.enabled ? undefined : "text-muted-foreground"}>
@@ -229,9 +231,7 @@ export function BlocklistList({
               description={
                 <>
                   <span className="@max-3xl/choice:hidden">
-                    {/* Its own line box is the letters' height, or the mono
-                        face's taller one makes a feed's row a pixel taller. */}
-                    <span className={list.kind === "feed" ? "font-id leading-none" : undefined}>
+                    <span className={list.kind === "feed" ? "font-id" : undefined}>
                       {listSource(list)}
                     </span>
                     {coverageShort(list.coverage) && ` · ${coverageShort(list.coverage)}`}
@@ -240,26 +240,29 @@ export function BlocklistList({
                       line and the list size follows. The switch beside it
                       already says in force or off, unless there is none. */}
                   <span className="numeric @3xl/choice:hidden">
-                    {(!state.plain || !admin) && (
+                    {stated && (
                       <>
                         <span className={STATE_INK[state.tone]}>{state.label}</span>
                         {" · "}
                       </>
                     )}
-                    {size}
+                    {count}
+                    {/* A phone has no room for the unit after a state: it cut
+                        the figure itself. */}
+                    <span className={cn(stated && "@max-sm/choice:sr-only")}> {unit}</span>
                   </span>
                 </>
               }
               trailing={
                 <span className="flex items-center gap-4">
                   <span
-                    className="hidden w-44 text-right leading-tight @4xl/choice:grid"
+                    className="hidden w-44 text-right @4xl/choice:grid"
                     title={refreshWord(list, relativeTime)}
                   >
                     <span className="truncate text-hint">{fetch?.fetched ?? "kept as typed"}</span>
                     {/* Held when there is nothing to say, so the line above
                         sits where it does on every row. */}
-                    <span className="truncate font-id text-micro text-muted-foreground">
+                    <span className="truncate text-micro text-muted-foreground">
                       {fetch?.next || "\u00a0"}
                     </span>
                   </span>
@@ -649,7 +652,7 @@ export function BlocklistModal({
                   rows={6}
                   placeholder={"198.51.100.7\n203.0.113.0/24"}
                   onChange={(event) => setEntries(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                   spellCheck={false}
                 />
               </Field>

@@ -63,7 +63,7 @@ export function DeviceTraffic({
       <DeviceEnds link={link} links={links} onOpenNamespace={onOpenNamespace} onTab={onTab} />
       <Panel>
         <PanelHeader title="Since it was created" />
-        <PanelBody className="pt-1">
+        <PanelBody>
           <ReadingLines aria-label="Since it was created">
             <ReadingLine
               mark={

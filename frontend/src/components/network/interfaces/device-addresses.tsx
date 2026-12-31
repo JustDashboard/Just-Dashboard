@@ -10,7 +10,7 @@ import type { NetworkLink } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { FormNote } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Cidr } from "@/components/address"
@@ -72,96 +72,95 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
     })
 
   return (
-    <Panel className="pb-6">
-      <PanelHeader
-        title={
-          <span className="inline-flex items-center gap-2">
-            Addresses
-            {acquired && (
-              <Explain label="Where its addresses come from">
-                Addresses added here are static and kept by the dashboard. How {link.name} acquires
-                its own (DHCP, router advertisements or a fixed address) is its network
-                manager&rsquo;s setting
-                {admin ? ", edited in its native profile under Settings." : "."}
-              </Explain>
-            )}
-          </span>
-        }
-        actions={
-          <span className="numeric text-hint text-muted-foreground">{link.addresses.length}</span>
-        }
-      />
-      <PanelBody>
-        {link.addresses.length === 0 ? (
-          <p className="py-2 text-body text-muted-foreground">
-            <span className="font-id">{link.name}</span> has no address.
-          </p>
-        ) : (
-          <ul aria-label="Addresses" className="flex flex-col divide-y divide-hairline">
-            {link.addresses.map((a) => (
-              <li
-                key={a.cidr}
-                data-slot="address-row"
-                className="flex min-h-14 min-w-0 items-center gap-3 py-2"
-              >
-                <span className="min-w-0 flex-1">
-                  <Cidr cidr={a.cidr} className="block text-body break-all" />
-                  <span className="block truncate text-hint text-muted-foreground">
-                    {a.family === "inet" ? "IPv4" : "IPv6"} · {a.scope} · {addressProvenance(a)}
-                    {a.public ? " · public" : ""}
-                  </span>
-                </span>
-                {a.guard ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 text-hint text-muted-foreground">
-                    <LockClosed aria-hidden className="size-3" />
-                    guarded
-                    <Explain label={`Why ${a.cidr} is guarded`}>{a.guard}</Explain>
-                  </span>
-                ) : destructive && a.managed ? (
-                  <IconAction label={`Remove ${a.cidr}`} onClick={() => remove(a.cidr)}>
-                    <Trash />
-                  </IconAction>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-        {canAdd && (
-          <form
-            className="mt-4 flex max-w-xl items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void add()
-            }}
-          >
-            <Input
-              value={address}
-              placeholder="10.20.0.1/24 or 2001:db8::1/64"
-              onChange={(event) => setAddress(event.target.value)}
-              aria-label="Address in CIDR form"
-              className="min-w-0 flex-1 font-id"
-            />
-            <Button
-              type="submit"
-              size="sm"
-              variant="outline"
-              className="h-9 shrink-0"
-              disabled={!address.trim() || busy}
-              pending={busy}
+    <GroupSection
+      className="pb-6"
+      bodyClassName="px-5 py-2"
+      title={
+        <span className="inline-flex items-center gap-2">
+          Addresses
+          {acquired && (
+            <Explain label="Where its addresses come from">
+              Addresses added here are static and kept by the dashboard. How {link.name} acquires
+              its own (DHCP, router advertisements or a fixed address) is its network
+              manager&rsquo;s setting
+              {admin ? ", edited in its native profile under Settings." : "."}
+            </Explain>
+          )}
+        </span>
+      }
+      actions={
+        <span className="numeric text-hint text-muted-foreground">{link.addresses.length}</span>
+      }
+    >
+      {link.addresses.length === 0 ? (
+        <p className="py-2 text-body text-muted-foreground">
+          <span className="font-id">{link.name}</span> has no address.
+        </p>
+      ) : (
+        <ul aria-label="Addresses" className="flex flex-col divide-y divide-hairline">
+          {link.addresses.map((a) => (
+            <li
+              key={a.cidr}
+              data-slot="address-row"
+              className="flex min-h-14 min-w-0 items-center gap-3 py-2"
             >
-              <Plus aria-hidden />
-              Add
-            </Button>
-          </form>
-        )}
-        {admin && link.guard && (
-          <FormNote className="mt-4 wrap-anywhere">
-            <LockClosed aria-hidden className="message-mark" />
-            {link.guard}
-          </FormNote>
-        )}
-      </PanelBody>
+              <span className="min-w-0 flex-1">
+                <Cidr cidr={a.cidr} className="block text-body wrap-anywhere" />
+                <span className="block truncate text-hint text-muted-foreground">
+                  {a.family === "inet" ? "IPv4" : "IPv6"} · {a.scope} · {addressProvenance(a)}
+                  {a.public ? " · public" : ""}
+                </span>
+              </span>
+              {a.guard ? (
+                <span className="inline-flex shrink-0 items-center gap-1 text-hint text-muted-foreground">
+                  <LockClosed aria-hidden className="size-3" />
+                  guarded
+                  <Explain label={`Why ${a.cidr} is guarded`}>{a.guard}</Explain>
+                </span>
+              ) : destructive && a.managed ? (
+                <IconAction label={`Remove ${a.cidr}`} onClick={() => remove(a.cidr)}>
+                  <Trash />
+                </IconAction>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canAdd && (
+        <form
+          className="mt-2 mb-3 flex max-w-xl items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void add()
+          }}
+        >
+          <Input
+            value={address}
+            placeholder="10.20.0.1/24 or 2001:db8::1/64"
+            onChange={(event) => setAddress(event.target.value)}
+            aria-label="Address in CIDR form"
+            className="min-w-0 flex-1 font-id"
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            className="h-9 shrink-0"
+            disabled={!address.trim() || busy}
+            pending={busy}
+          >
+            <Plus aria-hidden />
+            Add
+          </Button>
+        </form>
+      )}
+      {admin && link.guard && (
+        <FormNote className="mt-4 wrap-anywhere">
+          <LockClosed aria-hidden className="message-mark" />
+          {link.guard}
+        </FormNote>
+      )}
       {dialog}
-    </Panel>
+    </GroupSection>
   )
 }

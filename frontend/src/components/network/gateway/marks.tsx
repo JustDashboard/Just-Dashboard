@@ -14,12 +14,12 @@ export function Port({ port, className }: { port: string; className?: string }) 
   return (
     <span className={cn("font-id", className)}>
       <span className="text-muted-foreground">:</span>
-      <span className="text-tag-pink">{port}</span>
+      {port}
     </span>
   )
 }
 
-/** A target's address with its port in the port hue; an IPv6 address keeps its brackets. */
+/** A target's address with its port; an IPv6 address keeps its brackets. */
 export function Endpoint({
   address,
   port,

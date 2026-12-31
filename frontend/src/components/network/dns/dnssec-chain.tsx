@@ -86,7 +86,7 @@ export function DNSSECChainCheck({
           aria-label={`Chain of trust for ${chain.name}`}
           className="flex min-w-0 flex-col gap-4"
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-hairline pb-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
             <p className="min-w-0 text-body font-medium">
               <span className="font-id">{chain.name}</span>
               <span className="numeric font-normal text-muted-foreground">

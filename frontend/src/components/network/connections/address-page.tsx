@@ -130,7 +130,7 @@ export function AddressPage() {
         action={
           <Link
             href="/network/connections"
-            className="text-body font-medium text-brand hover:underline"
+            className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
           >
             Back to the connections
           </Link>
@@ -373,12 +373,12 @@ function AddressIdentity({
       logo={
         <AddressMark
           address={address}
-          className="size-10 rounded-lg [&_img]:size-6 [&_svg]:size-5"
+          className="size-10 rounded-tile-md [&_img]:size-6 [&_svg]:size-5"
         />
       }
       // An IPv6 address is longer than a phone's line: it breaks rather than
       // run under the command beside it.
-      title={<span className="min-w-0 font-id break-all">{address}</span>}
+      title={<span className="min-w-0 font-id wrap-anywhere">{address}</span>}
       facts={
         <>
           <Fact>{network.label}</Fact>

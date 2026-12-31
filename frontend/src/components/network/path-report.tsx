@@ -87,10 +87,10 @@ export function PathReport({ result }: { result: PathResult }) {
   return (
     <section aria-label="Connection path report" className="min-w-0 space-y-6">
       <header className="min-w-0 space-y-1.5">
-        <h2 className="text-title font-medium break-words">
+        <h2 className="text-title font-semibold break-words">
           {scope.source} → {scope.target}
         </h2>
-        <p className="font-id text-hint break-all text-muted-foreground">
+        <p className="font-id text-hint wrap-anywhere text-muted-foreground">
           {scope.family === "inet" ? "IPv4" : "IPv6"} · {scope.protocol.toUpperCase()} /{" "}
           {scope.port} ·{" "}
           {scope.sourceAddress ||
@@ -127,7 +127,7 @@ export function PathReport({ result }: { result: PathResult }) {
       </ol>
 
       {scope.limitations.length > 0 && (
-        <div className="min-w-0 space-y-2 border-t border-hairline pt-4">
+        <div className="min-w-0 space-y-2">
           <h3 className="text-body font-medium">Scope and remaining unknowns</h3>
           <ul className="list-disc space-y-1 pl-4 text-hint text-muted-foreground">
             {scope.limitations.map((limit) => (
@@ -168,7 +168,7 @@ export function EvidenceMark({ item, size = "md" }: { item: PathEvidence; size?:
   const Glyph = GLYPH[item.id] ?? DotMark
   const product = PRODUCT[item.id]
   return (
-    <WireMark size={size} hue={kind.hue} className="bg-transparent">
+    <WireMark size={size} hue={kind.hue}>
       {product ? (
         <ProductGlyph id={product} />
       ) : (
@@ -238,7 +238,7 @@ function Hop({ item, line }: { item: PathEvidence; line?: "solid" | "dashed" }) 
             {item.facts.map((fact, index) => (
               <div key={`${fact.label}:${index}`} className="min-w-0">
                 <dt className="text-hint text-muted-foreground">{fact.label}</dt>
-                <dd className="text-body break-all">{fact.value || "Unknown"}</dd>
+                <dd className="text-body wrap-anywhere">{fact.value || "Unknown"}</dd>
               </div>
             ))}
           </dl>

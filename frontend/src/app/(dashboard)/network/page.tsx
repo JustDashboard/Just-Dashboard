@@ -334,8 +334,9 @@ function NetworkIdentity({
             "Network"
           ) : (
             // Beside a character of no width, so the grey block stands on a
-            // line of the title's own height.
-            <span className="inline-flex items-center">
+            // line of the title's own height, and on that line's top: on its
+            // baseline it was 2px lower than the name.
+            <span className="inline-flex items-center align-top">
               <Skeleton className="h-4 w-40" />
               &#8203;
             </span>

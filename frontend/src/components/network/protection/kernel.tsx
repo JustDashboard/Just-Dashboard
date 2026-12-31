@@ -10,6 +10,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { InterfaceReading, KernelProfile, ProtectionSetting } from "@/lib/types"
 import { ConfirmDialog, useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
+import { FormSection, FormSections } from "@/components/form"
 
 import { EmptyNote } from "@/components/state"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -179,7 +180,7 @@ export function KernelSettings({
   return (
     <SaveBarProvider>
       {/* The room at the foot is the save bar's, so it never lies over the last row. */}
-      <div className="settings-column space-y-8 pb-(--form-foot)">
+      <div className="settings-column space-y-3.5 pb-(--form-foot)">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <ChipStrip aria-label="Which settings to show">
             <FilterChip selected={only === "all" || !dirty} onClick={() => setOnly("all")}>
@@ -274,8 +275,8 @@ export function KernelSettings({
   )
 }
 
-/** The width a row's control and the line under it share. */
-const CONTROL = "w-40 sm:w-48"
+/** The width a row's control has, and from `sm` the line under it: a phone gives the name the rest. */
+const CONTROL = "w-40 max-sm:has-[[role=switch]]:w-auto max-sm:has-[[data-slot=input]]:w-28 sm:w-48"
 /** A row's height in every state: its name over its key, or its control over its line. */
 const ROW = "min-h-[4.25rem]"
 
@@ -309,88 +310,91 @@ function SettingRow({
     <div
       data-slot="kernel-setting"
       data-edited={edited || undefined}
-      className={cn("relative flex min-w-0 items-center justify-between gap-4 py-2.5", ROW)}
+      className={cn(
+        "relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2.5",
+        ROW,
+      )}
     >
-      <div className="min-w-0 space-y-0.5">
+      <div className="min-w-0 space-y-0.5 sm:row-span-2">
         <div className="flex min-w-0 items-center gap-2">
-          <label htmlFor={id} className="min-w-0 text-sm leading-snug font-medium">
+          <label htmlFor={id} className="min-w-0 text-sm font-medium">
             {s.label}
           </label>
           <Explain label={`About ${s.label}`}>{s.why}</Explain>
         </div>
-        <code className="block font-mono text-hint break-all text-muted-foreground">{s.key}</code>
+        <code className="block font-mono text-hint wrap-anywhere text-muted-foreground">
+          {s.key}
+        </code>
       </div>
 
-      <div className={cn("flex shrink-0 flex-col items-end gap-1", CONTROL)}>
-        <div className="flex h-8 w-full items-center justify-end">
-          {readOnly ? (
-            <span className="numeric text-body font-medium">
-              {s.available ? settingWord(s, s.current) : "—"}
-            </span>
-          ) : control === "switch" ? (
-            <Switch
-              id={id}
-              checked={value === "1"}
-              disabled={!s.available}
-              onCheckedChange={(on) => onChange(on ? "1" : "0")}
-            />
-          ) : control === "segments" ? (
-            <Segments
-              id={id}
-              label={s.label}
-              value={value}
-              disabled={!s.available}
-              options={s.allowed.map((a) => ({ value: a, label: choiceWord(s.key, a) }))}
-              onChange={onChange}
-              fill
-            />
-          ) : (
-            <Input
-              id={id}
-              value={value}
-              inputMode="numeric"
-              disabled={!s.available}
-              aria-invalid={!valid || undefined}
-              aria-describedby={valid ? undefined : `${id}-range`}
-              onChange={(event) => onChange(event.target.value)}
-              className="h-8 font-id"
-            />
-          )}
-        </div>
-        {/* Always there, so a row is one height whatever it has to say. */}
-        <p className="numeric h-4 max-w-full truncate text-hint leading-4 text-muted-foreground">
-          {!s.available ? (
-            "not in this kernel"
-          ) : !valid ? (
-            <span id={`${id}-range`} role="alert" className="text-destructive">
-              <span className="sr-only">A whole number from </span>
-              {s.min.toLocaleString()} to {s.max.toLocaleString()}
-              <span className="sr-only">.</span>
-            </span>
-          ) : edited ? (
-            <span style={{ color: "var(--git-modified)" }}>
-              running <span className="font-id">{settingWord(s, s.current)}</span>
-            </span>
-          ) : s.setHere ? (
-            <>
-              <span title="Restored at every boot">kept for boot</span>
-              {mayLetGo && (
-                <>
-                  {" · "}
-                  <button
-                    type="button"
-                    onClick={onLetGo}
-                    aria-label={`Stop keeping ${s.label}`}
-                    className={cn(INLINE_LINK, "hover:text-foreground")}
-                  >
-                    stop keeping
-                  </button>
-                </>
-              )}
-            </>
-          ) : null}
-        </p>
+      <div className={cn("flex h-8 items-center justify-end", CONTROL)}>
+        {readOnly ? (
+          <span className="numeric text-body font-medium">
+            {s.available ? settingWord(s, s.current) : "—"}
+          </span>
+        ) : control === "switch" ? (
+          <Switch
+            id={id}
+            checked={value === "1"}
+            disabled={!s.available}
+            onCheckedChange={(on) => onChange(on ? "1" : "0")}
+          />
+        ) : control === "segments" ? (
+          <Segments
+            id={id}
+            label={s.label}
+            value={value}
+            disabled={!s.available}
+            options={s.allowed.map((a) => ({ value: a, label: choiceWord(s.key, a) }))}
+            onChange={onChange}
+            fill
+          />
+        ) : (
+          <Input
+            id={id}
+            value={value}
+            inputMode="numeric"
+            disabled={!s.available}
+            aria-invalid={!valid || undefined}
+            aria-describedby={valid ? undefined : `${id}-range`}
+            onChange={(event) => onChange(event.target.value)}
+            className="h-8 font-id"
+          />
+        )}
       </div>
+      {/* Always there, so a row is one height whatever it has to say. */}
+      <p className="numeric min-h-4 truncate text-hint text-muted-foreground max-sm:col-span-2 sm:w-48 sm:text-right">
+        {!s.available ? (
+          "not in this kernel"
+        ) : !valid ? (
+          <span id={`${id}-range`} role="alert" className="text-destructive">
+            <span className="sr-only">A whole number from </span>
+            {s.min.toLocaleString()} to {s.max.toLocaleString()}
+            <span className="sr-only">.</span>
+          </span>
+        ) : edited ? (
+          <span style={{ color: "var(--git-modified)" }}>
+            running <span className="font-id">{settingWord(s, s.current)}</span>
+          </span>
+        ) : s.setHere ? (
+          <>
+            <span title="Restored at every boot">kept for boot</span>
+            {mayLetGo && (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  onClick={onLetGo}
+                  aria-label={`Stop keeping ${s.label}`}
+                  className={cn(INLINE_LINK, "hover:text-foreground")}
+                >
+                  stop keeping
+                </button>
+              </>
+            )}
+          </>
+        ) : null}
+      </p>
     </div>
   )
 }
@@ -401,15 +405,16 @@ function SettingRow({
  */
 export function KernelSkeleton() {
   return (
-    <div className="settings-column space-y-8 pb-(--form-foot)" aria-hidden>
-      <Skeleton className="h-7 w-24 rounded-md" />
-      <div className="divide-y divide-hairline">
+    <div className="settings-column space-y-3.5 pb-(--form-foot)" aria-hidden>
+      <Skeleton className="h-7 w-24 rounded-full" />
+      <FormSections>
         {SETTING_GROUPS.map((group) => (
-          <div key={group.title} className="space-y-4 py-8 first:pt-0 last:pb-0">
-            <div className="space-y-1">
-              <p className="text-sm font-semibold">{group.title}</p>
-              <Skeleton className="h-4 w-20" />
-            </div>
+          <FormSection
+            key={group.title}
+            aside
+            title={group.title}
+            hint={<Skeleton className="h-4 w-20" />}
+          >
             <div className="divide-y divide-hairline">
               {group.keys.map((key) => (
                 <div
@@ -424,9 +429,9 @@ export function KernelSkeleton() {
                 </div>
               ))}
             </div>
-          </div>
+          </FormSection>
         ))}
-      </div>
+      </FormSections>
     </div>
   )
 }

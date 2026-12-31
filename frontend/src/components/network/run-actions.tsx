@@ -132,7 +132,7 @@ export function useRunActions(
             name: run.name,
             facts: (
               <span>
-                {runTool(run)} · <span className="font-mono">{runRequestLine(run)}</span>
+                {runTool(run)} · <span className="font-id">{runRequestLine(run)}</span>
               </span>
             ),
           },

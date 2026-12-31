@@ -1,6 +1,6 @@
 "use client"
 
-import { PanelHeader } from "@/components/panel"
+import { Panel, PanelHeader } from "@/components/panel"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
 import { DNS_SERVICE_BASE, type DNSConnection } from "@/lib/network/dns-services"
@@ -33,34 +33,39 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
       <NativeReading label="Configured inventory" value={value.evidence} />
       <NativeReading label="Entry identity" value={value.identity} />
       {value.entries.length > 0 ? (
-        <ul className="min-w-0 divide-y divide-hairline">
-          {value.entries.map((entry, index) => (
-            <li key={`${index}-${entry.fingerprint}`} className="min-w-0 space-y-2 py-3 text-body">
-              <p className="font-medium break-words">
-                {dnsFilterKindName(entry.kind)}
-                {entry.id !== undefined && ` · native ID ${entry.id}`}
-                {entry.enabled !== undefined && (entry.enabled ? " · Enabled" : " · Disabled")}
-              </p>
-              {entry.origin && <p className="font-id break-all">Origin: {entry.origin}</p>}
-              {!entry.origin && (
-                <p className="text-muted-foreground">Content or destination redacted.</p>
-              )}
-              {entry.groups !== undefined && (
-                <p>Native group IDs: {entry.groups.join(", ") || "None assigned"}</p>
-              )}
-              {entry.ruleCount !== undefined && (
-                <p className="numeric">Native rule count: {entry.ruleCount}</p>
-              )}
-              {entry.updatedAt !== undefined && (
-                <p className="break-all">Native update time: {entry.updatedAt}</p>
-              )}
-              {entry.status !== undefined && <p>Native list status code: {entry.status}</p>}
-              <p className="font-mono text-hint break-all text-muted-foreground">
-                Entry fingerprint: {entry.fingerprint}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <Panel framed>
+          <ul className="min-w-0 divide-y divide-hairline px-5 py-1">
+            {value.entries.map((entry, index) => (
+              <li
+                key={`${index}-${entry.fingerprint}`}
+                className="min-w-0 space-y-2 py-3 text-body"
+              >
+                <p className="font-medium break-words">
+                  {dnsFilterKindName(entry.kind)}
+                  {entry.id !== undefined && ` · native ID ${entry.id}`}
+                  {entry.enabled !== undefined && (entry.enabled ? " · Enabled" : " · Disabled")}
+                </p>
+                {entry.origin && <p className="font-id wrap-anywhere">Origin: {entry.origin}</p>}
+                {!entry.origin && (
+                  <p className="text-muted-foreground">Content or destination redacted.</p>
+                )}
+                {entry.groups !== undefined && (
+                  <p>Native group IDs: {entry.groups.join(", ") || "None assigned"}</p>
+                )}
+                {entry.ruleCount !== undefined && (
+                  <p className="numeric">Native rule count: {entry.ruleCount}</p>
+                )}
+                {entry.updatedAt !== undefined && (
+                  <p className="wrap-anywhere">Native update time: {entry.updatedAt}</p>
+                )}
+                {entry.status !== undefined && <p>Native list status code: {entry.status}</p>}
+                <p className="text-hint wrap-anywhere text-muted-foreground">
+                  Entry fingerprint: <span className="font-mono">{entry.fingerprint}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       ) : (
         <p className="text-body text-muted-foreground">
           {configured
@@ -69,8 +74,8 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
         </p>
       )}
       {value.fingerprint && (
-        <p className="font-mono text-hint break-all text-muted-foreground">
-          Inventory fingerprint: {value.fingerprint}
+        <p className="text-hint wrap-anywhere text-muted-foreground">
+          Inventory fingerprint: <span className="font-mono">{value.fingerprint}</span>
         </p>
       )}
     </section>

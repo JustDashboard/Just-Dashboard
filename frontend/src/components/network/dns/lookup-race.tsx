@@ -195,7 +195,7 @@ export function LookupRace({
                         setGiven({ ...held, disclosure: false })
                       }}
                     />
-                    <span className="min-w-0 break-all">
+                    <span className="min-w-0 wrap-anywhere">
                       {destination.label}{" "}
                       <span className="font-id text-muted-foreground">{destination.server}</span>
                       {transport === "tls" && (
@@ -249,7 +249,7 @@ function Race({ result }: { result: DNSLookup }) {
       aria-label={`Answers for ${result.name}`}
       className="min-w-0"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-hairline pb-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="min-w-0 truncate text-body font-medium">
           <span className="text-muted-foreground">{result.type}</span>{" "}
           <span className="font-id">{result.name}</span>
@@ -292,7 +292,7 @@ function Race({ result }: { result: DNSLookup }) {
                   </p>
                 )}
               </div>
-              <div className="min-w-0 font-mono text-xs break-all max-sm:order-3 max-sm:col-span-2">
+              <div className="min-w-0 font-id text-xs wrap-anywhere max-sm:order-3 max-sm:col-span-2">
                 {row.error ? (
                   <span className="text-destructive">{row.error}</span>
                 ) : row.answers.length === 0 ? (

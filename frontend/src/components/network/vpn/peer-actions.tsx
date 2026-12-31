@@ -302,7 +302,7 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
   }
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <p className="text-title font-medium">Verify the site</p>
+      <h2 className="text-title font-semibold">Verify the site</h2>
       <div className="flex flex-wrap items-end gap-2">
         <Field
           label="A host on its network"

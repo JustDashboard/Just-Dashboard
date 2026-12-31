@@ -1,6 +1,6 @@
 "use client"
 
-import { PanelHeader } from "@/components/panel"
+import { Panel, PanelHeader } from "@/components/panel"
 import { useState } from "react"
 import { get } from "@/lib/api"
 import { readDNSDHCPView, type DNSDHCPView } from "@/lib/network/dns-dhcp"
@@ -116,7 +116,7 @@ export function DNSServiceDHCP({
           {inventory.ranges.length > 0 && (
             <ul aria-label="DHCP ranges" className="space-y-1 text-body">
               {inventory.ranges.map((range, index) => (
-                <li key={`${range.name ?? ""}:${index}`} className="font-id break-all">
+                <li key={`${range.name ?? ""}:${index}`} className="font-id wrap-anywhere">
                   {range.name && <span className="font-sans">{range.name}: </span>}
                   {range.start || "unset"} – {range.end || "unset"}
                   {range.enabled !== undefined && (
@@ -138,29 +138,31 @@ export function DNSServiceDHCP({
             </p>
             <p className="text-hint text-muted-foreground">{inventory.leaseEvidence.summary}</p>
             {inventory.leases.length > 0 && (
-              <ul aria-label="DHCP leases" className="min-w-0 divide-y divide-hairline">
-                {inventory.leases.map((lease) => (
-                  <li
-                    key={`${lease.address}:${lease.hardware ?? ""}`}
-                    className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-body"
-                  >
-                    <span className="min-w-0 font-id break-all">
-                      {lease.address}
-                      {lease.hostname && <span className="font-sans"> · {lease.hostname}</span>}
-                    </span>
-                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-hint wrap-anywhere text-muted-foreground">
-                      {lease.hardware && <span className="font-id">{lease.hardware}</span>}
-                      {lease.static ? (
-                        <Tag>static</Tag>
-                      ) : lease.expires ? (
-                        `until ${new Date(lease.expires).toLocaleString()}`
-                      ) : (
-                        "no expiry"
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <Panel framed>
+                <ul aria-label="DHCP leases" className="min-w-0 divide-y divide-hairline px-5 py-2">
+                  {inventory.leases.map((lease) => (
+                    <li
+                      key={`${lease.address}:${lease.hardware ?? ""}`}
+                      className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-body"
+                    >
+                      <span className="min-w-0 font-id wrap-anywhere">
+                        {lease.address}
+                        {lease.hostname && <span className="font-sans"> · {lease.hostname}</span>}
+                      </span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-2 text-hint wrap-anywhere text-muted-foreground">
+                        {lease.hardware && <span className="font-id">{lease.hardware}</span>}
+                        {lease.static ? (
+                          <Tag>static</Tag>
+                        ) : lease.expires ? (
+                          `until ${new Date(lease.expires).toLocaleString()}`
+                        ) : (
+                          "no expiry"
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
             )}
           </div>
           <ul className="space-y-1 text-hint text-muted-foreground">

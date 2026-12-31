@@ -119,6 +119,14 @@ export function useTunnelControl(tunnel: WGInterface, onChanged: () => void) {
 export type TunnelControl = ReturnType<typeof useTunnelControl>
 
 /**
+ * An identity line that opens a section of the VPN page rather than a page:
+ * its name is a section head's size, because the page's own name is above it.
+ * A long name on a phone keeps the smaller size the line gives it.
+ */
+export const SECTION_IDENTITY =
+  "[&_.text-page]:text-title [&_.text-page]:font-semibold max-sm:[&_.text-page[data-long]]:text-name"
+
+/**
  * The line a tunnel opens on, laid out as a project's header: WireGuard's
  * mark, the tunnel's name with who is online after it, then its network, its
  * port and what it has moved. Adding a device is the one command; joining a
@@ -236,8 +244,17 @@ export function TunnelIdentity({
 }
 
 /** The line's place while the tunnels are read: WireGuard's mark and bones in the line's boxes. */
-export function IdentitySkeleton({ mark }: { mark: string }) {
+export function IdentitySkeleton({ mark, className }: { mark: string; className?: string }) {
   // `menu={false}`: the tunnel's verbs land at the line's foot on a phone, and
   // their place is kept while it is read.
-  return <IdentityHeader loading mark={mark} fallback={LockClosed} state menu={false} />
+  return (
+    <IdentityHeader
+      loading
+      mark={mark}
+      fallback={LockClosed}
+      state
+      menu={false}
+      className={className}
+    />
+  )
 }

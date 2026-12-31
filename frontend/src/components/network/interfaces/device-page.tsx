@@ -108,7 +108,7 @@ export function DevicePage() {
           action={
             <Link
               href="/network/interfaces"
-              className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
             >
               Back to the interfaces
             </Link>

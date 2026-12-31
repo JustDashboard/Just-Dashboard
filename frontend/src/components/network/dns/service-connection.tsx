@@ -198,7 +198,7 @@ function ConnectionEditor({
           {connection ? (
             <p className="text-body">
               {dnsEngineName(connection.engine)} ·{" "}
-              <span className="font-id break-all">{connection.endpoint}</span>
+              <span className="font-id wrap-anywhere">{connection.endpoint}</span>
             </p>
           ) : (
             <ChoiceGrid>

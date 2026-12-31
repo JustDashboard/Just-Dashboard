@@ -210,7 +210,7 @@ export function ConnectionsPanel() {
                 action={
                   <Link
                     href={portsHref({})}
-                    className="text-body font-medium text-brand hover:underline"
+                    className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
                   >
                     What is listening
                   </Link>

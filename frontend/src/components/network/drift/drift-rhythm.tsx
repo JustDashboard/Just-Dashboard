@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useNow } from "@/hooks/use-now"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { ProductGlyph } from "@/components/product-logo"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { ArrowRight } from "@/components/icons"
@@ -73,66 +73,65 @@ export function DriftRhythm({
   const moves = history.flatMap((entry) => entry.moves).reverse()
   const left = nextAt === undefined ? undefined : Math.max(0, Math.ceil((nextAt - now) / 1000))
   return (
-    <Panel aria-label="Since this page opened">
-      <PanelHeader
-        title="Since this page opened"
-        count={history.length > 0 ? plural(history.length, "inspection") : undefined}
-      />
-      <PanelBody className="space-y-5">
-        <div>
-          <div
-            role="img"
-            aria-label={
-              history.length > 0
-                ? `${plural(history.length, "inspection")}; the latest found ${beatWords(history[history.length - 1])}`
-                : "No inspection yet"
-            }
-            className="relative h-10 overflow-hidden rounded-md bg-meter-track/40"
-          >
-            {[1, 2].map((third) => (
-              <span
-                key={third}
-                aria-hidden
-                className="absolute inset-y-0 w-px bg-hairline"
-                style={{ left: `${(third / 3) * 100}%` }}
-              />
-            ))}
-            {shown.map((entry, index) => (
-              <Beat
-                key={entry.at}
-                entry={entry}
-                at={1 - (now - new Date(entry.at).getTime()) / WINDOW}
-                fresh={index === shown.length - 1}
-              />
-            ))}
-          </div>
-          <div className="mt-1.5 flex items-center justify-between gap-3 text-micro text-muted-foreground">
-            <span>15 min ago</span>
-            <span className="numeric">
-              {inspecting ? (
-                <TextShimmer>Inspecting now</TextShimmer>
-              ) : left !== undefined ? (
-                `next inspection in ${left}s`
-              ) : (
-                "now"
-              )}
-            </span>
-          </div>
+    <GroupSection
+      aria-label="Since this page opened"
+      title="Since this page opened"
+      count={history.length > 0 ? plural(history.length, "inspection") : undefined}
+      bodyClassName="space-y-5"
+    >
+      <div>
+        <div
+          role="img"
+          aria-label={
+            history.length > 0
+              ? `${plural(history.length, "inspection")}; the latest found ${beatWords(history[history.length - 1])}`
+              : "No inspection yet"
+          }
+          className="relative h-10 overflow-hidden rounded-md bg-meter-track/40"
+        >
+          {[1, 2].map((third) => (
+            <span
+              key={third}
+              aria-hidden
+              className="absolute inset-y-0 w-px bg-hairline"
+              style={{ left: `${(third / 3) * 100}%` }}
+            />
+          ))}
+          {shown.map((entry, index) => (
+            <Beat
+              key={entry.at}
+              entry={entry}
+              at={1 - (now - new Date(entry.at).getTime()) / WINDOW}
+              fresh={index === shown.length - 1}
+            />
+          ))}
         </div>
-        {moves.length > 0 && (
-          <ul aria-label="What moved" className="space-y-2.5">
-            {moves.slice(0, 6).map((move) => (
-              <MoveRow key={`${move.at}:${move.id}`} move={move} />
-            ))}
-            {moves.length > 6 && (
-              <li className="text-hint text-muted-foreground">
-                and {plural(moves.length - 6, "earlier move")}
-              </li>
+        <div className="mt-1.5 flex items-center justify-between gap-3 text-micro text-muted-foreground">
+          <span>15 min ago</span>
+          <span className="numeric">
+            {inspecting ? (
+              <TextShimmer>Inspecting now</TextShimmer>
+            ) : left !== undefined ? (
+              `next inspection in ${left}s`
+            ) : (
+              "now"
             )}
-          </ul>
-        )}
-      </PanelBody>
-    </Panel>
+          </span>
+        </div>
+      </div>
+      {moves.length > 0 && (
+        <ul aria-label="What moved" className="space-y-2.5">
+          {moves.slice(0, 6).map((move) => (
+            <MoveRow key={`${move.at}:${move.id}`} move={move} />
+          ))}
+          {moves.length > 6 && (
+            <li className="text-hint text-muted-foreground">
+              and {plural(moves.length - 6, "earlier move")}
+            </li>
+          )}
+        </ul>
+      )}
+    </GroupSection>
   )
 }
 

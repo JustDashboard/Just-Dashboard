@@ -16,6 +16,7 @@ import {
   type DriftReport,
 } from "@/lib/network/drift"
 import { duration, plural } from "@/lib/format"
+import { Tile } from "@/components/tile"
 import { cn } from "@/lib/utils"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
@@ -293,9 +294,9 @@ function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport
 /** The dashboard's own mark on the identity's tile: the managed network is what it wrote. */
 function ManagedMark() {
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-rule-brand bg-wash-brand text-brand">
+    <Tile className="text-brand">
       <LogoGlyph className="h-5" />
-    </span>
+    </Tile>
   )
 }
 
@@ -321,7 +322,7 @@ function Verdict({
   const words = (
     <span
       className={cn(
-        "text-xs font-medium",
+        "text-xs font-medium whitespace-nowrap",
         tone === "warning" && "text-warning",
         tone === "danger" && "text-destructive",
         tone === "running" && "text-success",

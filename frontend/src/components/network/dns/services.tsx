@@ -150,7 +150,9 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
               description="AdGuard Home, Pi-hole or Technitium, read through its own API: queries, filters, clients, DHCP and records."
               action={
                 !hub && (
-                  <Button onClick={() => setScreen({ kind: "connect" })}>Connect engine</Button>
+                  <Button variant="outline" onClick={() => setScreen({ kind: "connect" })}>
+                    Connect engine
+                  </Button>
                 )
               }
             />
@@ -176,7 +178,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                         {connection.management ? "Reviewed changes" : "Read-only"} ·{" "}
                       </span>
                       {dnsEngineName(connection.engine)} ·{" "}
-                      <span className="align-top font-id">{connection.endpoint}</span>
+                      <span className="font-id">{connection.endpoint}</span>
                     </>
                   }
                   trailing={
@@ -233,7 +235,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                   description={
                     <>
                       {dnsEngineName(setup.request.engine)} ·{" "}
-                      <span className="align-top font-id">127.0.0.1:{setup.request.dnsPort}</span>
+                      <span className="font-id">127.0.0.1:{setup.request.dnsPort}</span>
                     </>
                   }
                   trailing={

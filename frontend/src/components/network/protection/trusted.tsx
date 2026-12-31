@@ -12,6 +12,7 @@ import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { Field, FieldRow } from "@/components/form"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
+import { Panel } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -138,46 +139,48 @@ export function TrustedList({
           {stale === 1 ? "it" : "them"} in thirty days.
         </Notice>
       )}
-      <RowList className="@container/rows">
-        {view.trusted.map((entry) => {
-          const note = entry.removable ? trustedNoteWord(entry, relativeTime) : undefined
-          const state = trustedState(entry)
-          return (
-            <Row
-              key={entry.address}
-              className={ADDRESS_ROW}
-              // A block, so the title's line is the mono face's own 20px: as a
-              // span in the body face's line it made the row a pixel taller
-              // than the waiting row (`ROW_HEIGHT`).
-              title={
-                <Cidr
-                  className="block truncate @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
-                  cidr={entry.address}
-                />
-              }
-              subtitle={note || undefined}
-              trailing={
-                <>
-                  {state && <Status tone={state.tone} label={state.label} />}
-                  <span className="w-24 text-right text-hint text-muted-foreground @max-3xs/rows:w-auto">
-                    {ORIGIN_WORD[entry.origin]}
-                  </span>
-                  {admin &&
-                    (entry.removable ? (
-                      <DimActions>
-                        <VerbMenu verbs={verbs(entry)} label={`${entry.address} actions`} />
-                      </DimActions>
-                    ) : (
-                      // The width of the menu it does not have, so the origin
-                      // words of a column of rows line up.
-                      <span aria-hidden className="size-7 shrink-0" />
-                    ))}
-                </>
-              }
-            />
-          )
-        })}
-      </RowList>
+      <Panel framed>
+        <RowList className="@container/rows">
+          {view.trusted.map((entry) => {
+            const note = entry.removable ? trustedNoteWord(entry, relativeTime) : undefined
+            const state = trustedState(entry)
+            return (
+              <Row
+                key={entry.address}
+                className={ADDRESS_ROW}
+                // A block, so the title's line is the mono face's own 20px: as a
+                // span in the body face's line it made the row a pixel taller
+                // than the waiting row (`ROW_HEIGHT`).
+                title={
+                  <Cidr
+                    className="block truncate @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
+                    cidr={entry.address}
+                  />
+                }
+                subtitle={note || undefined}
+                trailing={
+                  <>
+                    {state && <Status tone={state.tone} label={state.label} />}
+                    <span className="w-24 text-right text-hint text-muted-foreground @max-3xs/rows:w-auto">
+                      {ORIGIN_WORD[entry.origin]}
+                    </span>
+                    {admin &&
+                      (entry.removable ? (
+                        <DimActions>
+                          <VerbMenu verbs={verbs(entry)} label={`${entry.address} actions`} />
+                        </DimActions>
+                      ) : (
+                        // The width of the menu it does not have, so the origin
+                        // words of a column of rows line up.
+                        <span aria-hidden className="size-7 shrink-0" />
+                      ))}
+                  </>
+                }
+              />
+            )
+          })}
+        </RowList>
+      </Panel>
       {editing && (
         <TrustedNoteModal
           entry={editing}

@@ -7,6 +7,7 @@ import {
   resultReading,
   type DiagnosticResult,
 } from "@/lib/network/diagnostics"
+import { Disclosure } from "@/components/form"
 import { Well } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -39,7 +40,7 @@ export function ToolResult({
     </Well>
   )
   return (
-    <div className="space-y-4 border-t border-hairline pt-2.5">
+    <div className="space-y-4">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <Status tone={reading.tone} label={reading.label} />
         <span className="min-w-0 font-id text-xs wrap-anywhere">{result.target}</span>
@@ -80,10 +81,9 @@ export function ToolResult({
         )
       )}
       {structured ? (
-        <details className="text-body">
-          <summary className="cursor-pointer focus-ring">Tool output</summary>
-          <div className="mt-2">{raw}</div>
-        </details>
+        <Disclosure quiet summary="Tool output">
+          {raw}
+        </Disclosure>
       ) : (
         raw
       )}

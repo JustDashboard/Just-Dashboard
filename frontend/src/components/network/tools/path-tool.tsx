@@ -287,7 +287,7 @@ export function PathTool({
         </div>
       )}
       {result ? (
-        <div className={cn("border-t border-hairline pt-5", busy && "opacity-60")}>
+        <div className={cn("pt-3", busy && "opacity-60")}>
           <PathReport result={result} />
         </div>
       ) : (

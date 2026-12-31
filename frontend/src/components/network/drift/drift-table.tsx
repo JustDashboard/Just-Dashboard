@@ -94,8 +94,9 @@ export function DriftTable({
     onClick: () => onScope(scope === value && value !== "all" ? "all" : value),
   })
   return (
-    <Panel framed aria-label="Comparisons">
+    <section aria-label="Comparisons" className="flex min-w-0 flex-col">
       <PanelHeader
+        plain
         title="Comparisons"
         count={visible.length < rows.length && `${visible.length} of ${rows.length}`}
       >
@@ -131,7 +132,7 @@ export function DriftTable({
           </FilterChip>
         </ChipStrip>
       </PanelHeader>
-      <PanelToolbar>
+      <PanelToolbar className="px-0 pt-0 pb-3">
         <SearchInput
           aria-label="Search comparisons"
           value={query}
@@ -153,79 +154,81 @@ export function DriftTable({
           ))}
         </Select>
       </PanelToolbar>
-      <PanelBody ref={ref} flush className="@container/comparison">
-        {visible.length === 0 ? (
-          <EmptyNote
-            action={{
-              label: "Clear filters",
-              onClick: () => {
-                onScope("all")
-                onDomain(undefined)
-                onQuery("")
-              },
-            }}
-          >
-            No comparisons match.
-          </EmptyNote>
-        ) : wide ? (
-          <Table className="table-fixed" containerClassName="max-h-rail">
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead className="w-44">State</TableHead>
-                <TableHead>Compared</TableHead>
-                <TableHead className="w-32">Kind</TableHead>
-                <TableHead className="w-[38%]">Evidence</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((row) => (
-                <TableRow
-                  key={row.id}
-                  className={cn(arrived.has(`${row.id}:${row.status}`) && "animate-rise")}
-                >
-                  <TableCell className="py-2.5 align-top">
-                    <Status {...driftReading(row.status)} />
-                  </TableCell>
-                  <TableCell className="py-2.5">
-                    <Compared row={row} />
-                  </TableCell>
-                  <TableCell className="py-2.5">
-                    <KindWord kind={row.kind} />
-                  </TableCell>
-                  <TableCell className="py-2.5">
-                    <Evidence row={row} />
-                  </TableCell>
+      <Panel framed>
+        <PanelBody ref={ref} flush className="@container/comparison">
+          {visible.length === 0 ? (
+            <EmptyNote
+              action={{
+                label: "Clear filters",
+                onClick: () => {
+                  onScope("all")
+                  onDomain(undefined)
+                  onQuery("")
+                },
+              }}
+            >
+              No comparisons match.
+            </EmptyNote>
+          ) : wide ? (
+            <Table className="table-fixed" containerClassName="max-h-rail">
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead className="w-44">State</TableHead>
+                  <TableHead>Compared</TableHead>
+                  <TableHead className="w-32">Kind</TableHead>
+                  <TableHead className="w-[38%]">Evidence</TableHead>
                 </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visible.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    className={cn(arrived.has(`${row.id}:${row.status}`) && "animate-rise")}
+                  >
+                    <TableCell className="py-2.5">
+                      <Status {...driftReading(row.status)} />
+                    </TableCell>
+                    <TableCell className="py-2.5">
+                      <Compared row={row} />
+                    </TableCell>
+                    <TableCell className="py-2.5">
+                      <KindWord kind={row.kind} />
+                    </TableCell>
+                    <TableCell className="py-2.5">
+                      <Evidence row={row} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <ul aria-label="Comparisons" className="divide-y divide-hairline px-5">
+              {visible.map((row) => (
+                <li
+                  key={row.id}
+                  className={cn(
+                    "min-w-0 space-y-2 py-3",
+                    arrived.has(`${row.id}:${row.status}`) && "animate-rise",
+                  )}
+                >
+                  <div className="flex min-w-0 items-start justify-between gap-3 @max-sm/comparison:flex-col @max-sm/comparison:gap-1">
+                    <Compared row={row} />
+                    <Status
+                      {...driftReading(row.status)}
+                      className="shrink-0 @max-sm/comparison:pl-11 @max-sm/comparison:whitespace-normal @max-3xs/comparison:pl-0"
+                    />
+                  </div>
+                  <div className="space-y-1 pl-11 @max-3xs/comparison:pl-0">
+                    <KindWord kind={row.kind} />
+                    <Evidence row={row} />
+                  </div>
+                </li>
               ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <ul aria-label="Comparisons" className="divide-y divide-hairline px-4">
-            {visible.map((row) => (
-              <li
-                key={row.id}
-                className={cn(
-                  "min-w-0 space-y-2 py-3",
-                  arrived.has(`${row.id}:${row.status}`) && "animate-rise",
-                )}
-              >
-                <div className="flex min-w-0 items-start justify-between gap-3 @max-sm/comparison:flex-col @max-sm/comparison:gap-1">
-                  <Compared row={row} />
-                  <Status
-                    {...driftReading(row.status)}
-                    className="shrink-0 @max-sm/comparison:whitespace-normal"
-                  />
-                </div>
-                <div className="space-y-1 pl-11 @max-3xs/comparison:pl-0">
-                  <KindWord kind={row.kind} />
-                  <Evidence row={row} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </PanelBody>
-    </Panel>
+            </ul>
+          )}
+        </PanelBody>
+      </Panel>
+    </section>
   )
 }
 

@@ -176,19 +176,19 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
             <span
               aria-hidden
               data-slot="peer-finding-mark"
-              className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-background text-warning"
+              className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-(--panel-ground) text-warning"
             >
               <WarningFill className="size-3.5" />
             </span>
           )}
         </span>
       }
-      title={peer.name || <span className="align-top font-id">{peer.address}</span>}
+      title={peer.name || <span className="font-id">{peer.address}</span>}
       description={
         <>
           {/* On the line's top, not its baseline: the mono face's own
               baseline grew the row a pixel over the rows that waited. */}
-          <span className="align-top font-id" title={reach}>
+          <span className="font-id" title={reach}>
             {reach}
           </span>
           {findings.length > 0 && (
@@ -208,8 +208,9 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
       }
       trailing={
         // The pair belongs together. Beside the address the row clipped the
-        // sent figure first, then part of the received one on a small phone.
-        <span className="flex flex-col items-end text-hint whitespace-nowrap text-muted-foreground @3xl/choice:flex-row @3xl/choice:items-center @3xl/choice:gap-4">
+        // sent figure first, then part of the received one on a small phone,
+        // where the pair takes the line under the address on every card.
+        <span className="flex flex-col items-end text-hint whitespace-nowrap text-muted-foreground @3xs/choice:@max-xs/choice:w-screen @3xs/choice:@max-xs/choice:min-w-0 @3xs/choice:@max-xs/choice:flex-row @3xs/choice:@max-xs/choice:items-center @3xs/choice:@max-xs/choice:justify-between @3xl/choice:flex-row @3xl/choice:items-center @3xl/choice:gap-4">
           <span className="@3xl/choice:order-last @3xl/choice:min-w-32 @3xl/choice:text-right">
             {peerSeen(peer)}
           </span>

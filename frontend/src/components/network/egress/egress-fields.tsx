@@ -8,6 +8,7 @@ import {
 } from "@/lib/network/egress"
 import { IconAction } from "@/components/icon-action"
 import { Field, FieldRow, FormNote } from "@/components/form"
+import { Group } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -57,9 +58,9 @@ export function EgressFields({
         <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="sr-only">Members</legend>
           {draft.members.map((m, i) => (
-            <div
+            <Group
               key={i}
-              className="grid min-w-0 grid-cols-2 gap-3 border-t border-hairline pt-3 @max-3xs/overlay:grid-cols-1 @2xl/overlay:grid-cols-4"
+              className="grid grid-cols-2 gap-3 @max-3xs/overlay:grid-cols-1 @2xl/overlay:grid-cols-4"
               role="group"
               aria-label={`Member ${i + 1}`}
             >
@@ -158,7 +159,7 @@ export function EgressFields({
                   />
                 </Field>
               </div>
-            </div>
+            </Group>
           ))}
           <Button
             size="xs"
@@ -281,11 +282,11 @@ export function EgressFields({
         <fieldset className="flex flex-col gap-3">
           <legend className="sr-only">Probes</legend>
           {draft.probes.map((p, i) => (
-            <div
+            <Group
               key={i}
               role="group"
               aria-label={`Probe ${i + 1}`}
-              className="grid min-w-0 gap-3 border-b border-hairline pb-3 @lg/overlay:grid-cols-2"
+              className="grid gap-3 @lg/overlay:grid-cols-2"
             >
               <div className="col-span-full flex items-center justify-between gap-2">
                 <span className="text-body font-medium">Probe {i + 1}</span>
@@ -354,7 +355,7 @@ export function EgressFields({
                   />
                 </Field>
               )}
-            </div>
+            </Group>
           ))}
           <Button
             size="xs"

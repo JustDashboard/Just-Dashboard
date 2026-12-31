@@ -62,7 +62,7 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
   return (
     <div
       aria-label={`${device.name} queue evidence`}
-      className="flex min-w-0 flex-col gap-1.5 text-hint leading-relaxed text-muted-foreground"
+      className="flex min-w-0 flex-col gap-1.5 text-hint text-muted-foreground"
     >
       {stat && (
         <p className="numeric text-foreground">
@@ -129,7 +129,7 @@ export function CakeTins({ stat, label }: { stat: QdiscStat | null | undefined; 
   if (!tins?.length) return null
   return (
     <div className="flex min-w-0 flex-col gap-2" aria-label={label}>
-      <p className="text-title font-medium">{label}</p>
+      <h3 className="text-sm font-semibold">{label}</h3>
       <Table>
         <TableHeader>
           <TableRow>

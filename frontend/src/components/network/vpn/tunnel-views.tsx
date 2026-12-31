@@ -11,6 +11,7 @@ import { notify } from "@/lib/toast"
 import type { WGEndpointEvidence, WGHistory, WGInterface, WGPeer } from "@/lib/types"
 import type { usePoll } from "@/hooks/use-poll"
 
+import { GroupSection } from "@/components/network/group-section"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RankList } from "@/components/rank-list"
 import { ErrorState } from "@/components/state"
@@ -45,32 +46,29 @@ export function TunnelEndpoint({ tunnel }: { tunnel: WGInterface }) {
     }
   }
   return (
-    <Panel>
-      <PanelHeader
-        title="Endpoint"
-        actions={
-          <>
-            <Explain label="What the endpoint check does" layout="control">
-              Resolves the address clients are given and compares it with what this host holds.
-              Nothing is sent from outside.
-            </Explain>
-            <Button size="xs" variant="outline" onClick={() => void check()} pending={checking}>
-              Check endpoint
-            </Button>
-          </>
-        }
-      />
-      <PanelBody>
-        {evidence ? (
-          <EndpointEvidence evidence={evidence} />
-        ) : (
-          <p className="text-body">
-            <span className="font-id">{tunnel.endpoint || "No endpoint"}</span>
-            <span className="text-muted-foreground"> · not checked yet</span>
-          </p>
-        )}
-      </PanelBody>
-    </Panel>
+    <GroupSection
+      title="Endpoint"
+      actions={
+        <>
+          <Explain label="What the endpoint check does" layout="control">
+            Resolves the address clients are given and compares it with what this host holds.
+            Nothing is sent from outside.
+          </Explain>
+          <Button size="xs" variant="outline" onClick={() => void check()} pending={checking}>
+            Check endpoint
+          </Button>
+        </>
+      }
+    >
+      {evidence ? (
+        <EndpointEvidence evidence={evidence} />
+      ) : (
+        <p className="text-body">
+          <span className="font-id">{tunnel.endpoint || "No endpoint"}</span>
+          <span className="text-muted-foreground"> · not checked yet</span>
+        </p>
+      )}
+    </GroupSection>
   )
 }
 
@@ -161,7 +159,12 @@ export function TunnelTraffic({
 export function TunnelHistory({ name, history }: { name: string; history: History }) {
   if (history.error && !history.data)
     return <ErrorState error={history.error} onRetry={history.refresh} />
-  if (!history.data) return <LoadingRows rows={6} />
+  if (!history.data)
+    return (
+      <Panel framed>
+        <LoadingRows rows={6} className="p-5" />
+      </Panel>
+    )
   return (
     <>
       <StaleNotice

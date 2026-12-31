@@ -120,9 +120,7 @@ export function ExternalSources({
               return (
                 <ChoiceRow
                   key={v.id}
-                  leading={
-                    <ProductLogo fallback={Location} className="size-9 rounded-lg [&_svg]:size-4" />
-                  }
+                  leading={<ProductLogo fallback={Location} className="size-9 [&_svg]:size-4" />}
                   title={v.name}
                   verb={enrolled ? `Check from ${v.name}` : `Show ${v.name}`}
                   onSelect={press}

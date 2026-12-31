@@ -364,7 +364,7 @@ export function InterfaceCharts({
           action={
             <Link
               href="/network/interfaces"
-              className="text-body font-medium text-brand hover:underline"
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
             >
               Interfaces
             </Link>
@@ -423,7 +423,7 @@ export function InterfaceCharts({
                   <Row
                     key={link.name}
                     className="@max-3xs/other-devices:flex-col @max-3xs/other-devices:items-start @max-3xs/other-devices:gap-1 @max-3xs/other-devices:[&>span]:max-w-full"
-                    title={<span className="align-top font-id">{link.name}</span>}
+                    title={<span className="font-id">{link.name}</span>}
                     subtitle={link.dockerNetwork ?? ROLE_LABEL[link.role]}
                     trailing={
                       latest ? (
@@ -490,7 +490,7 @@ function ChartGrid({
       {lead}
       {health}
       {others.length > 0 && (
-        <section className="min-w-0 border-t border-hairline pt-5">
+        <section className="min-w-0">
           <PanelHeader plain level={3} title="Other devices" count={count - 1} />
           <div className="grid min-w-0 gap-x-10 gap-y-8 lg:grid-cols-2">{others}</div>
         </section>

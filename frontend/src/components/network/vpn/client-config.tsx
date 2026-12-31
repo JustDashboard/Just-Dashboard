@@ -42,9 +42,7 @@ export function ClientConfig({ name, config, qr }: { name: string; config: strin
             Scan it in the WireGuard app, or save the file. It holds this device&rsquo;s private
             key: share it only with the device itself.
           </p>
-          <Well className="max-h-64 overflow-auto font-mono text-micro leading-relaxed whitespace-pre">
-            {config}
-          </Well>
+          <Well className="max-h-64 overflow-auto whitespace-pre">{config}</Well>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => void copy(config)}>
               <Copy aria-hidden />

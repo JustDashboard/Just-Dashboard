@@ -89,7 +89,7 @@ export function SSHTrustActions({
     }
   }
   return (
-    <section aria-label="Trusted fingerprints" className="space-y-3 border-t border-hairline pt-4">
+    <section aria-label="Trusted fingerprints" className="space-y-3 pt-2">
       <h3 className="eyebrow">Trusted fingerprints</h3>
       <p className="text-hint text-muted-foreground">
         Reading a key does not authenticate the server. Verify each fingerprint through a trusted

@@ -157,7 +157,7 @@ export function ForwardList({
                   ) : (
                     // The switch's place, where other rows of the list have
                     // one, so the columns before it line up.
-                    wide && writable && can("system.admin") && <span aria-hidden className="w-9" />
+                    wide && writable && can("system.admin") && <span aria-hidden className="w-10" />
                   )}
                 </span>
               }
