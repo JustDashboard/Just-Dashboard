@@ -103,7 +103,7 @@ const FAMILIES = [
     part: "Colour",
     name: "Interaction",
     match:
-      /^--(row-hover|menu-hover|control-(hover|active|rim)|fill(-hover|-active)?|switch-(on|off)|accent|chosen)$/,
+      /^--(row-hover|control-(hover|active|rim)|fill(-hover|-active)?|switch-(on|off)|accent|chosen)$/,
     use: "bg",
     page: "states.md",
     for: "What answers a pointer or a press, what is chosen, a switch, and the wash a neutral button is drawn with on any ground.",
@@ -417,6 +417,8 @@ function rowsOf(css) {
     add({ name: d.name, value: d.value, note: d.note, utilities: [], on: d.context[0] })
   }
   for (const d of theme) {
+    // `initial` takes one of Tailwind's own steps away, so there is nothing to list.
+    if (d.value === "initial") continue
     if (d.name.endsWith("--line-height")) continue
     const alias = d.value.match(/^var\((--[A-Za-z0-9-]+)\)$/)
     if (alias && rootNames.has(alias[1])) {

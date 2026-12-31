@@ -298,8 +298,9 @@ form inside a fixed frame gets the full allowance.
 
 **Space and type keep the ranks apart.** The groups stand 14px apart, so a run of them reads as one form.
 Inside a group the head stands 16px above its fields and the fields stand 20px apart. The title is the
-section head, `PanelHeader` plain at `text-title`, an h2 on a page and an h3 inside a dialog. The run reads
-in four steps: section, option (`text-sm`), field (`text-body`), hint (`text-hint`). `actions` and
+section head, `PanelHeader` plain: an h2 at `text-title` on a page, and an h3 at `text-sm` inside a dialog,
+whose own title is already `text-title`. Under it the run reads option (`text-sm` at 500), field
+(`text-body`), hint (`text-hint`). `actions` and
 `settingStatus` share the far end of the head's row, so "Unsaved changes" takes no line of its own and
 pushes no field down.
 

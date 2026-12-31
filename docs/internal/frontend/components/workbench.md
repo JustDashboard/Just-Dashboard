@@ -237,7 +237,9 @@ row in [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md))
 
 Keys are not a single pointer (WCAG 2.5.7). Where a canvas lets something be moved, `MoveBar` moves
 it by presses alone: four buttons, named for what they carry ("Move customers left"), each press the
-keys' longer step (`MOVE_STEP.large`), kept as a drag is. It stands where the canvas already shows
+keys' longer step (`MOVE_STEP.large`), kept as a drag is. Over a canvas it is a glass capsule; in a
+pane it is `docked`, a plain line of the pane, because glass is for what floats. It stands where the
+canvas already shows
 the selection: the maps have it in the inspector's foot for the chosen box or the system it reads, a
 database's Diagram there for the focused table, and a drawing in Excalidraw's own foot while
 something is selected. A drawing's press is made of

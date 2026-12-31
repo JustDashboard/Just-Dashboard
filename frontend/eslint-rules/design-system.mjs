@@ -182,6 +182,26 @@ const BANNED = [
       "Off the type scale. Use text-micro (12px), text-hint or text-xs (13px), text-body (14px), text-sm (15px), text-title (17px) or text-page (26px), each with its own line height and its own size on a phone (foundations/type.md).",
   },
   {
+    // Tailwind's own names above the scale are off in the theme, so a class
+    // written with one sets nothing at all and the text keeps its parent's
+    // size, which is easy to miss. `text-base` is 16px, kept for one thing: a
+    // field under a finger, where iOS zooms the page into anything smaller. The
+    // letters' spacing comes with the size, and `tracking-tight` is off too.
+    id: "type-step",
+    exempt:
+      /src[\\/]components[\\/](?:ui[\\/](?:input|textarea)|assistant[\\/]elements[\\/]prompt)\.tsx$/,
+    find: (text) =>
+      classes(text).some(
+        (c) =>
+          /^text-(?:lg|[2-9]?xl)(?:\/|$)/.test(c.utility) ||
+          /^tracking-tight(?:er)?$/.test(c.utility) ||
+          (/^text-base(?:\/|$)/.test(c.utility) &&
+            !c.variants.some((v) => v === "max-sm" || v === "pointer-coarse")),
+      ),
+    message:
+      "Not a step of the type scale. Use text-sm (15px), text-title (17px), text-name (22px) or text-page (26px); text-base is only a field's 16px under a finger (max-sm:text-base pointer-coarse:text-base), and a size brings its own letter spacing, so tracking-tight does nothing (foundations/type.md).",
+  },
+  {
     id: "tone-tint",
     re: /\b(?:bg|border)-(?:primary|destructive|warning|success)\/(?:\[?0?\.0?[0-9]+\]?|[0-9]|[12][0-9]|3[0-5])\b/,
     message:

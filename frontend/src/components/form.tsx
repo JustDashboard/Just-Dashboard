@@ -323,10 +323,10 @@ export function FieldRow({
 /**
  * A titled part of a longer form.
  *
- * Its head is the section head, `PanelHeader` plain: `text-title` at 600. A
- * heading set at the size of the rows under it is legible but is not a
- * heading, so the run reads section, option (`text-sm`), field (`text-body`),
- * hint (`text-hint`): four visible steps, none of them invented here.
+ * Its head is the section head, `PanelHeader` plain, at 600: `text-title` on a
+ * page, and `text-sm` in a dialog, whose own title is already `text-title`.
+ * The run under it reads option (`text-sm` at 500), field (`text-body`), hint
+ * (`text-hint`), none of them invented here.
  */
 export function FormSection({
   id,

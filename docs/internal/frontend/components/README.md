@@ -33,6 +33,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 
 | Export | Family | File | One line | Status |
 | --- | --- | --- | --- | --- |
+| `COMMAND_ROW` | [Page header](page-header.md) | `components/identity-header.tsx` | The class list of an identity line's command row on a phone, for a page that draws the line itself. | new |
 | `IdentityHeader` | [Page header](page-header.md) | `components/identity-header.tsx` | The identity line: a mark, the title, its state and a line of facts, with a `loading` form that stands at the loaded shape. | keep |
 | `platformName` | [Page header](page-header.md) | `components/identity-header.tsx` | The distribution as its own name spells it, for an identity line. | keep |
 | `PageContext` | [Page header](page-header.md) | `components/page.tsx` | A page's accessible name, its way back (`back={{href, label}}`), the walk and the help, with no visual title; a thing's verbs are on its identity line. | keep |
@@ -46,6 +47,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Page`, `PAGE_FOOT` | [Surfaces](surfaces.md) | `components/page.tsx` | The frame every page renders into: one measure, gutter and rhythm; `fill` for a page whose content is the viewport. | keep |
 | `FRAME_FOOT` | [Surfaces](surfaces.md) | `components/page.tsx` | The room a held page leaves for a phone's tab bar. | new (0.10.4, the shell) |
 | `WORKBENCH_WAITING` | [Workbench](workbench.md) | `components/page.tsx` | A workbench page's loading state, as the class list of a `LoadingPanel plain`: the surface's ground with rows, no group against the window's edge. | keep |
+| `InSection` | [Section head](section-head.md) | `components/panel.tsx` | Tells the heads inside it that they are one rank down. `Section` draws it; a page that builds a section by hand wraps its body in it. | new |
 | `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | A block of content under its title. `framed` makes it a group: a step of fill, no edge, its head inside. `PanelHeader` takes a `count`, a heading `level` and a `link` slot. | keep |
 | `GROUP`, `InGroup`, `useGrouped`, `PANE_SUNKEN` | [Surfaces](surfaces.md) | `components/panel.tsx` | The class of a group, a way to tell what stands in one that it does, the hook that reads it, and the darker ground of a pane that holds code or output. | new (0.10.4, the groups) |
 | `Pane`, `PaneHeader`, `PaneFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | A working region of a page (a rail, a tree, a console) with its own scrolling, one opaque group. Its head and foot are text and controls on the same fill. | keep |

@@ -151,7 +151,6 @@ What answers a pointer or a press, what is chosen, a switch, and the wash a neut
 | --- | --- | --- | --- |
 | `--row-hover` | `oklch(1 0 0 / 0.045)` | `bg-row-hover` |  |
 | `--accent` | `oklch(0.283 0.0091 285.81)` | `bg-accent` |  |
-| `--menu-hover` | `oklch(1 0 0 / 0.1)` | `bg-menu-hover` |  |
 | `--chosen` | `oklch(1 0 0 / 0.16)` | `bg-chosen` |  |
 | `--control-hover` | `oklch(0.3352 0.0104 285.82)` | `bg-control-hover` | #36363c |
 | `--control-active` | `oklch(0.2494 0.0075 285.84)` | `bg-control-active` | #212125 |
@@ -389,8 +388,6 @@ Letter spacing. `--track-*` is what each size brings with it, nothing on an Appl
 | `--track-title` | `-0.013em`; phone `-0.015em` | `text-title--letter-spacing` |  |
 | `--track-page` | `-0.016em` | `text-name--letter-spacing`, `text-page--letter-spacing` |  |
 | `--tracking-normal` | `var(--track-body)` | `tracking-normal` |  |
-| `--tracking-tight` | `initial` | `tracking-tight` |  |
-| `--tracking-tighter` | `initial` | `tracking-tighter` |  |
 | `--tracking-wide` | `calc(var(--tracking-normal) + 0.025em)` | `tracking-wide` |  |
 | `--tracking-wider` | `calc(var(--tracking-normal) + 0.05em)` | `tracking-wider` |  |
 | `--tracking-widest` | `calc(var(--tracking-normal) + 0.1em)` | `tracking-widest` |  |
@@ -514,7 +511,7 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 
 ## Classes
 
-The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `row-line`, `checkerboard`, `glass-ground`, `glass-panel`, `glass-bar`, `glass-menu`, `glass-sheet`, `glass-chosen`, `glass-hover`, `command-face`, `scroll-edge-top-*`, `scroll-edge-bottom-*`, `concentric-*`, `rounded-concentric`, `rounded-lg`, `rounded-xl`, `rounded-group`, `rounded-choice`, `rounded-tile-md`, `rounded-tile-lg`, `rounded-t-lg`, `rounded-r-lg`, `rounded-b-lg`, `rounded-l-lg`, `rounded-t-xl`, `rounded-r-xl`, `rounded-b-xl`, `rounded-l-xl`, `rounded-full`, `rounded-md`, `rounded-sm`, `rounded-inherit`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
+The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-card`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `row-line`, `checkerboard`, `glass-ground`, `glass-panel`, `glass-bar`, `glass-menu`, `glass-sheet`, `glass-chosen`, `glass-hover`, `command-face`, `scroll-edge-top-*`, `scroll-edge-bottom-*`, `concentric-*`, `rounded-concentric`, `rounded-lg`, `rounded-xl`, `rounded-group`, `rounded-choice`, `rounded-tile-md`, `rounded-tile-lg`, `rounded-t-lg`, `rounded-r-lg`, `rounded-b-lg`, `rounded-l-lg`, `rounded-t-xl`, `rounded-r-xl`, `rounded-b-xl`, `rounded-l-xl`, `rounded-full`, `rounded-md`, `rounded-sm`, `rounded-inherit`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
 Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.map-swatch`, `.agent-streaming`, `.agent-attention`.

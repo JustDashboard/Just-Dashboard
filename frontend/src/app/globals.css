@@ -318,9 +318,6 @@
   --accent: oklch(0.283 0.0091 285.81);
   --accent-foreground: var(--foreground);
 
-  /* The highlighted row of a menu that is not glass. On glass, `--glass-hover`. */
-  --menu-hover: oklch(1 0 0 / 0.1);
-
   /* The chosen face of a switcher, and the track it slides in. White at a low
      alpha, so each is one step up from whatever it sits on, with no outline. */
   --chosen: oklch(1 0 0 / 0.16);
@@ -706,7 +703,6 @@
      second one did anything — which is why the terminal rail's rows and the
      window strip's tabs had no hover state at all. */
   --color-row-hover: var(--row-hover);
-  --color-menu-hover: var(--menu-hover);
   --color-chosen: var(--chosen);
   --color-track: var(--track);
 
@@ -883,6 +879,18 @@
  * The breakpoints are Tailwind's own, written out because `lib/breakpoints.ts`
  * mirrors them for script and its test reads them from here. */
 @theme {
+  /* Tailwind's own steps above the scale are off; `text-base` stays, the 16px
+     a field needs under a finger so iOS does not zoom the page into it. */
+  --text-lg: initial;
+  --text-xl: initial;
+  --text-2xl: initial;
+  --text-3xl: initial;
+  --text-4xl: initial;
+  --text-5xl: initial;
+  --text-6xl: initial;
+  --text-7xl: initial;
+  --text-8xl: initial;
+  --text-9xl: initial;
   --text-micro: 0.75rem; /* 12px: a tag, a unit, the smallest mark */
   --text-micro--line-height: 0.875rem; /* 14, 16 on a phone */
   --text-micro--letter-spacing: var(--track-micro);

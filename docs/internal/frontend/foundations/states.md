@@ -7,7 +7,7 @@ data. *Hover* is a property of the pointer. *Focus* is a property of the keyboar
 | --- | --- | --- | --- |
 | Selected | a filled ground | `bg-accent` for a row, rounded and inset. `bg-chosen` for a segment, a view tab, a chip | `glass-chosen` |
 | Hover | a lighter ground | `bg-row-hover` for a row, `bg-fill-hover` for a grey button, `bg-fill` for a ghost one | `glass-hover` |
-| Focus | a blue ring outside the control | `focus-ring`, `focus-ring-inset` where there is no room outside, `focus-ring-within` | the same |
+| Focus | a blue ring outside the control | `focus-ring`, `focus-ring-inset` where there is no room outside, `focus-ring-within` on a group drawn as one field, `focus-ring-card` on a card opened by the name inside it | the same |
 | Pressed | a darker or a fainter ground | `bg-fill-active` | the same |
 
 | Rule | Held by |
