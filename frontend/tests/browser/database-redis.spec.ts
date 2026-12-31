@@ -2374,7 +2374,7 @@ test.describe("performance", () => {
         .locator("td:first-child > span:first-child")
         .evaluateAll((cells) => cells.map((cell) => cell.textContent))
     await expect.poll(names).toEqual(["SET", "GET", "KEYS"])
-    await page.getByRole("button", { name: "Time per call" }).click()
+    await page.getByRole("radio", { name: "Time per call" }).click()
     await expect.poll(names).toEqual(["KEYS", "SET", "GET"])
 
     await choosePageView(page, "Persistence & replication")
@@ -3058,7 +3058,7 @@ test.describe("compact Redis readings", () => {
     await choosePageView(page, "Commands")
     const rows = page.getByRole("list", { name: "Command rankings" }).getByRole("listitem")
     await expect(rows.first()).toContainText("Failed 0")
-    await page.getByRole("button", { name: "Time per call" }).click()
+    await page.getByRole("radio", { name: "Time per call" }).click()
     await expect(rows.first()).toContainText("SLOWLOG GET")
     await expect(rows.first()).toContainText("Time per call 50 µs")
     await expect(rows.first()).toContainText("Failed —")
@@ -3069,10 +3069,7 @@ test.describe("compact Redis readings", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(get).toBeFocused()
     await expect(rows.first()).toContainText("SLOWLOG GET")
-    await expect(page.getByRole("button", { name: "Time per call" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    )
+    await expect(page.getByRole("radio", { name: "Time per call" })).toBeChecked()
   })
 
   test("each numbered database keeps its key count, expiry details and Data link", async ({
