@@ -62,8 +62,9 @@ export function CongestionPanel({
   )
   const last = view.data?.snapshots[0]
   return (
-    <Panel aria-label="Congestion control on live sockets">
+    <section aria-label="Congestion control on live sockets" className="flex min-w-0 flex-col">
       <PanelHeader
+        plain
         title="Congestion control"
         actions={
           view.data && (
@@ -74,15 +75,22 @@ export function CongestionPanel({
           )
         }
       />
-      <PanelBody className="flex flex-col gap-5">
-        {bbr ? (
-          <BBRSwitch bbr={bbr} onChanged={onChanged} stale={stale} />
-        ) : (
-          <div aria-hidden className="flex h-[59px] items-center justify-between max-sm:h-[77px]">
-            <Skeleton className="h-3.5 w-56" />
-            <Skeleton className="h-[18px] w-8 rounded-full" />
-          </div>
-        )}
+      <div className="flex min-w-0 flex-col gap-5">
+        <Panel framed>
+          <PanelBody className="py-2.5">
+            {bbr ? (
+              <BBRSwitch bbr={bbr} onChanged={onChanged} stale={stale} />
+            ) : (
+              <div
+                aria-hidden
+                className="flex h-[59px] items-center justify-between max-sm:h-[77px]"
+              >
+                <Skeleton className="h-3.5 w-56" />
+                <Skeleton className="h-[18px] w-8 rounded-full" />
+              </div>
+            )}
+          </PanelBody>
+        </Panel>
         {view.data && (
           <StaleNotice
             error={view.error}
@@ -120,8 +128,8 @@ export function CongestionPanel({
             <p className="text-hint text-muted-foreground">{view.data.note}</p>
           </>
         )}
-      </PanelBody>
-    </Panel>
+      </div>
+    </section>
   )
 }
 

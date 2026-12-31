@@ -600,22 +600,26 @@ export function AddressPast({
         )
       }
     >
-      <SocketList aria-label={`Recorded sockets with ${address}`}>
-        {rows.map((row) => {
-          const s = row.socket
-          return (
-            <SocketLine
-              key={row.id}
-              tuple={`${s.protocol.toUpperCase()} ${endpoint(s.localAddress, s.localPort)} ↔ ${s.remotePort ?? "—"}`}
-              words={[
-                flowOwnerName(s.owner),
-                `seen ${relativeTime(row.firstSeen)} to ${relativeTime(row.lastSeen)}`,
-              ]}
-              carried={<InOut rx={row.rxBytes} tx={row.txBytes} unit="bytes" />}
-            />
-          )
-        })}
-      </SocketList>
+      <Panel framed>
+        <PanelBody flush>
+          <SocketList aria-label={`Recorded sockets with ${address}`} className="px-5 py-1">
+            {rows.map((row) => {
+              const s = row.socket
+              return (
+                <SocketLine
+                  key={row.id}
+                  tuple={`${s.protocol.toUpperCase()} ${endpoint(s.localAddress, s.localPort)} ↔ ${s.remotePort ?? "—"}`}
+                  words={[
+                    flowOwnerName(s.owner),
+                    `seen ${relativeTime(row.firstSeen)} to ${relativeTime(row.lastSeen)}`,
+                  ]}
+                  carried={<InOut rx={row.rxBytes} tx={row.txBytes} unit="bytes" />}
+                />
+              )
+            })}
+          </SocketList>
+        </PanelBody>
+      </Panel>
     </RecordedHistory>
   )
 }
