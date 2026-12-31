@@ -538,11 +538,11 @@ export function GitHubPanel({
                             <span className="min-w-0 truncate">{p.author}</span>
                             {when && (
                               <>
-                                <span aria-hidden>·</span>
+                                {p.author && <span aria-hidden>·</span>}
                                 <span className="shrink-0">{relativeTime(when)}</span>
                               </>
                             )}
-                            <span aria-hidden>·</span>
+                            {(p.author || when) && <span aria-hidden>·</span>}
                             <span className="numeric shrink-0">#{p.number}</span>
                             {fromCheckout(p) && <Tag>this branch</Tag>}
                             {defaultBranch && p.base !== defaultBranch && (
@@ -608,11 +608,11 @@ export function GitHubPanel({
                           <span className="min-w-0 truncate">{issue.author}</span>
                           {issue.updatedAt && (
                             <>
-                              <span aria-hidden>·</span>
+                              {issue.author && <span aria-hidden>·</span>}
                               <span>{relativeTime(issue.updatedAt)}</span>
                             </>
                           )}
-                          <span aria-hidden>·</span>
+                          {(issue.author || issue.updatedAt) && <span aria-hidden>·</span>}
                           <span className="numeric">#{issue.number}</span>
                         </span>
                       </div>
@@ -682,13 +682,13 @@ export function GitHubPanel({
                         </span>
                         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-hint text-muted-foreground">
                           <span className="font-id wrap-anywhere">{r.branch || branch}</span>
-                          <span aria-hidden>·</span>
-                          {r.event && <span className="truncate">{r.event}</span>}
                           {r.event && <span aria-hidden>·</span>}
+                          {r.event && <span className="truncate">{r.event}</span>}
+                          {r.createdAt && <span aria-hidden>·</span>}
                           {r.createdAt && (
                             <span className="shrink-0">{relativeTime(r.createdAt)}</span>
                           )}
-                          {r.createdAt && <span aria-hidden>·</span>}
+                          {r.sha && <span aria-hidden>·</span>}
                           <span className="shrink-0 font-mono text-micro">
                             {r.sha?.slice(0, 7)}
                           </span>
