@@ -768,7 +768,7 @@ export function RepoWorkspace({
                           <TooltipTrigger asChild>
                             <Button
                               size="sm"
-                              className={SYNC_BUTTON}
+                              className={cn(SYNC_BUTTON, "[--count-ink:currentColor]")}
                               disabled={!!busy}
                               pending={busy === "Pushed"}
                               onClick={() =>

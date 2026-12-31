@@ -642,7 +642,7 @@ function Empty({
         )}
       </div>
       {suggestions.length > 0 && (
-        <div className="flex max-w-2xl flex-wrap justify-center gap-2 pt-2">
+        <div className="flex w-full max-w-2xl flex-wrap justify-center gap-2 pt-2">
           {suggestions.map((suggestion, index) => (
             <Suggestion
               key={suggestion.label}

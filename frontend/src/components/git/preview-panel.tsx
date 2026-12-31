@@ -454,7 +454,8 @@ function CommitPreview({
             </ul>
 
             {file !== null && (
-              <div className="pt-2">
+              // Its own stack, so the pinned line numbers pass under the pinned "Files".
+              <div className="isolate pt-2">
                 {!current && <LoadingRows className="p-3" rows={4} />}
                 {current?.error && <p className="p-3 text-xs text-destructive">{current.error}</p>}
                 {current?.body !== undefined && (

@@ -123,7 +123,7 @@ export function StreamPane({
   if (error && !stream)
     return (
       <Centered>
-        <ErrorState error={error} onRetry={onRefresh} retryable />
+        <ErrorState error={error} onRetry={onRefresh} retryable className="text-left" />
       </Centered>
     )
   if (!stream)

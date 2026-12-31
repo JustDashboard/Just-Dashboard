@@ -236,7 +236,9 @@ function FileSection({
         )}
       </button>
       {open && (
-        <div className="min-w-0 bg-surface-sunken">
+        // Its own stack, so a diff's pinned line numbers pass under the row that is
+        // pinned above them.
+        <div className="isolate min-w-0 bg-surface-sunken">
           {loading ? (
             <LoadingRows className="p-3" rows={3} />
           ) : !staged && !unstaged ? (

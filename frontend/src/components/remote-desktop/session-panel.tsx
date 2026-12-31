@@ -6,7 +6,7 @@ import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/compo
 import { Detail, DetailList } from "@/components/detail-list"
 import { IconAction } from "@/components/icon-action"
 import { Explain } from "@/components/explain"
-import { PaneSection } from "@/components/panel"
+import { InGroup, PaneSection } from "@/components/panel"
 import { KEYCAP } from "@/components/keycaps"
 import { ProductGlyph } from "@/components/product-logo"
 import { ComputerMark } from "@/components/remote-desktop/marks"
@@ -89,42 +89,46 @@ export function SessionPanel({
         {latencyMs !== undefined && <RoundTrip ms={latencyMs} />}
       </div>
 
-      <ChoiceGrid
-        mode="single"
-        columns={2}
-        label="How the screen is drawn"
-        className="grid-cols-2 gap-2 px-4 pt-1 pb-3.5"
-      >
-        <ChoiceCard selected={mode === "control"} onClick={() => onMode("control")}>
-          <ProductGlyph id={osProduct(computer.os)} className="size-5" />
-          <ChoiceCardTitle>{protocolLabel(computer.protocol, computer.os)}</ChoiceCardTitle>
-          <ChoiceCardHint>No extra app</ChoiceCardHint>
-        </ChoiceCard>
-        <ChoiceCard selected={mode === "stream"} onClick={() => onMode("stream")}>
-          <ProductGlyph id="sunshine" className="size-5" />
-          <ChoiceCardTitle>Stream</ChoiceCardTitle>
-          <ChoiceCardHint>Sunshine</ChoiceCardHint>
-        </ChoiceCard>
-      </ChoiceGrid>
+      {/* The workspace this stands on is the ground a group has, so a choice takes the step
+          above it, as it does inside one. */}
+      <InGroup>
+        <ChoiceGrid
+          mode="single"
+          columns={2}
+          label="How the screen is drawn"
+          className="grid-cols-2 gap-2 px-4 pt-1 pb-3.5"
+        >
+          <ChoiceCard selected={mode === "control"} onClick={() => onMode("control")}>
+            <ProductGlyph id={osProduct(computer.os)} className="size-5" />
+            <ChoiceCardTitle>{protocolLabel(computer.protocol, computer.os)}</ChoiceCardTitle>
+            <ChoiceCardHint>No extra app</ChoiceCardHint>
+          </ChoiceCard>
+          <ChoiceCard selected={mode === "stream"} onClick={() => onMode("stream")}>
+            <ProductGlyph id="sunshine" className="size-5" />
+            <ChoiceCardTitle>Stream</ChoiceCardTitle>
+            <ChoiceCardHint>Sunshine</ChoiceCardHint>
+          </ChoiceCard>
+        </ChoiceGrid>
 
-      {mode === "control" && computer.os === "macos" && (
-        <div data-slot="mac-control-note" className="flex flex-col gap-2.5 px-4 pb-3.5">
-          <Notice tone="warning" title="Screen Sharing is slow outside Apple's app.">
-            Use Stream for smoother video, or set the Mac to 1920 × 1080.
-          </Notice>
-          <Button
-            size="xs"
-            variant="outline"
-            className="self-start"
-            onClick={() => onMode("stream")}
-          >
-            <ProductGlyph id="sunshine" className="size-3" />
-            {computer.streamPaired ? "Switch to Stream" : "Set up Stream"}
-          </Button>
-        </div>
-      )}
+        {mode === "control" && computer.os === "macos" && (
+          <div data-slot="mac-control-note" className="flex flex-col gap-2.5 px-4 pb-3.5">
+            <Notice tone="warning" title="Screen Sharing is slow outside Apple's app.">
+              Use Stream for smoother video, or set the Mac to 1920 × 1080.
+            </Notice>
+            <Button
+              size="xs"
+              variant="outline"
+              className="self-start"
+              onClick={() => onMode("stream")}
+            >
+              <ProductGlyph id="sunshine" className="size-3" />
+              {computer.streamPaired ? "Switch to Stream" : "Set up Stream"}
+            </Button>
+          </div>
+        )}
 
-      {children}
+        {children}
+      </InGroup>
     </aside>
   )
 }

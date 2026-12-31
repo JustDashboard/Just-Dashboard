@@ -341,7 +341,7 @@ function BranchRow({
     <li
       data-branch={branch.name}
       data-current={current || undefined}
-      className="flex min-w-0 items-center gap-2 rounded-lg py-1.5 pl-1.5 transition-colors hover:bg-row-hover"
+      className="flex min-w-0 items-center gap-2 rounded-lg p-1.5 transition-colors hover:bg-row-hover"
     >
       <span className="flex w-3.5 shrink-0 justify-center">
         {current && <Check aria-label="Current branch" className="size-3.5 text-success" />}

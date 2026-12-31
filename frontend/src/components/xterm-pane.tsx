@@ -1672,9 +1672,10 @@ export function XtermPane({
           ref={hostRef}
           className={cn(
             "absolute inset-3 z-0 overflow-hidden transition-colors duration-150 motion-reduce:transition-none",
-            bell && "bg-mark",
+            // The emulator's own ground, which this shows at the foot where the
+            // height left over is less than a row.
+            bell ? "bg-mark" : "bg-surface-sunken",
           )}
-          style={bell ? undefined : { backgroundColor: "var(--background)" }}
           // Click-to-focus-a-pane is a native capture listener installed with
           // the terminal, not a prop here: xterm stops the event before it
           // reaches React. See `onMouseDownCapture` in the connect effect.
