@@ -140,8 +140,11 @@ test("under forced colours the chosen tab of the shared kit is the system's sele
   const list = page.locator("[data-slot=tabs-list]").first()
   const chosen = list.locator("[data-state=active]")
   await expect(chosen).toBeVisible({ timeout: 60_000 })
-  await expectChosenMark(page, chosen, list.locator("[data-state=inactive]").first())
-  await expectRingSeen(page, chosen, chosen)
+  // Measured, the chosen fill is the face that slides under the tabs.
+  const face = list.locator("[data-slot=chosen-face]")
+  await expect(face).toBeVisible()
+  await expectChosenMark(page, chosen, list.locator("[data-state=inactive]").first(), face)
+  await expectRingSeen(page, chosen, face)
 })
 
 test("under forced colours the site settings part you are on is the system's selection", async ({
