@@ -146,7 +146,7 @@ export function WireMark({
     >
       <span
         className={cn(
-          "flex shrink-0 items-center justify-center rounded-[inherit] [&>img]:object-contain",
+          "flex shrink-0 items-center justify-center rounded-inherit [&>img]:object-contain",
           size === "lg" && "size-14 [&>img]:size-6 [&>svg]:size-6",
           size === "md" && "size-11 [&>img]:size-5 [&>svg]:size-5",
           size === "sm" && "size-9 [&>img]:size-4 [&>svg]:size-4",

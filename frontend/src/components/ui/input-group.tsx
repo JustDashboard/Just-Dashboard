@@ -52,7 +52,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
         "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-lg focus-ring-within transition-[background-color,border-color] duration-fast sm:h-9 pointer-coarse:h-11",
         // Paint over the field on touch screens. A border in the layout
         // would take two of the toggle's 44px, even at the centre of its edge.
-        "pointer-coarse:relative pointer-coarse:border-0 pointer-coarse:after:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-[inherit] pointer-coarse:after:border pointer-coarse:after:border-inherit",
+        "pointer-coarse:relative pointer-coarse:border-0 pointer-coarse:after:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-inherit pointer-coarse:after:border pointer-coarse:after:border-inherit",
         "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive has-[[data-slot=input-group-control][aria-invalid=true]]:hover:border-destructive",
         className,
       )}
