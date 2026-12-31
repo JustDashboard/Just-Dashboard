@@ -127,7 +127,7 @@ export function PathReport({ result }: { result: PathResult }) {
       </ol>
 
       {scope.limitations.length > 0 && (
-        <div className="min-w-0 space-y-2 border-t border-hairline pt-4">
+        <div className="min-w-0 space-y-2">
           <h3 className="text-body font-medium">Scope and remaining unknowns</h3>
           <ul className="list-disc space-y-1 pl-4 text-hint text-muted-foreground">
             {scope.limitations.map((limit) => (
@@ -168,7 +168,7 @@ export function EvidenceMark({ item, size = "md" }: { item: PathEvidence; size?:
   const Glyph = GLYPH[item.id] ?? DotMark
   const product = PRODUCT[item.id]
   return (
-    <WireMark size={size} hue={kind.hue} className="bg-transparent">
+    <WireMark size={size} hue={kind.hue}>
       {product ? (
         <ProductGlyph id={product} />
       ) : (

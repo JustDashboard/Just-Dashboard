@@ -94,9 +94,9 @@ export function ToolsPanel() {
   return (
     <>
       <PageContext title="Tools" />
-      {/* One working surface on the sheet, which is its frame: the strip,
-          then the rail and the pane with a hairline between them. Below `md`
-          it shows one pane at a time with a bar at the foot. */}
+      {/* One working surface: the strip, then the rail and the pane with a
+          hairline between them. Below `md` it shows one pane at a time, with
+          the switcher under the strip. */}
       <div
         data-slot="security-tools"
         className="@container/tools flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
@@ -119,8 +119,8 @@ export function ToolsPanel() {
               <Link href="/network/runs">Saved runs</Link>
             </Button>
           )}
-          {/* A phone has this as a stop on the bar at the foot, and a reader
-              has one tool. */}
+          {/* A phone has this as a stop on the switcher, and a reader has one
+              tool. */}
           {admin && (
             <Button
               size="xs"
@@ -138,13 +138,13 @@ export function ToolsPanel() {
         {/* Why a reader's rail holds one tool, inside the frame so the
             workbench still has the whole window. */}
         {!admin && (
-          <p className="shrink-0 border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
+          <p className="shrink-0 px-3 py-2 text-hint text-muted-foreground">
             <span className="font-medium text-foreground">
               Server diagnostics need an administrator
             </span>
           </p>
         )}
-        {/* At md the catalogue already leaves the phone bar. Keep it beside
+        {/* At md the catalogue already leaves the switcher. Keep it beside
             the tool there too, or it takes the entire pane after rotation. */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:grid md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
           <Pane

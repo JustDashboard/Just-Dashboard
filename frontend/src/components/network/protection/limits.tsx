@@ -546,7 +546,7 @@ export function LimitModal({
 function Capacity({ capacity }: { capacity: ProtectionPressure["limits"][number] }) {
   const busiest = capacity.topSources[0]
   return (
-    <section aria-label="Open now" className="min-w-0 space-y-1.5 border-t border-hairline pt-4">
+    <section aria-label="Open now" className="min-w-0 space-y-1.5 pt-2">
       <p className="text-body font-medium">Open now</p>
       <p className="text-hint text-muted-foreground">
         <span className="numeric text-foreground">{capacity.open.toLocaleString()}</span>{" "}

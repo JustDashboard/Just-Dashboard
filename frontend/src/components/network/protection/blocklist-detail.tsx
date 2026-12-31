@@ -270,7 +270,7 @@ export function SessionRevoke({ list }: { list: ProtectionBlocklist }) {
       },
     })
   return (
-    <section aria-label="Open sessions" className="min-w-0 space-y-2 border-t border-hairline pt-4">
+    <section aria-label="Open sessions" className="min-w-0 space-y-2 pt-2">
       <p className="text-body font-medium">Sessions already open</p>
       <p className="text-hint text-muted-foreground">
         The list refuses new connections only; what is open carries on until it closes. End the

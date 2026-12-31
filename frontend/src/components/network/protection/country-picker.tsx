@@ -79,7 +79,7 @@ export function CountryPicker({
                     {flag(code)}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-body">{name}</span>
-                  <span className="font-mono text-micro text-muted-foreground">{code}</span>
+                  <span className="font-id text-micro text-muted-foreground">{code}</span>
                 </label>
               </li>
             )

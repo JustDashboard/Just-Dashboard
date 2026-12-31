@@ -67,10 +67,7 @@ export function ImpactList({ preview, pending }: { preview?: GatewayPreview; pen
   const nothing =
     preview.impacts.length === 0 && !preview.connections?.tracked && preview.flows.length === 0
   return (
-    <section
-      aria-label="What saving does"
-      className="min-w-0 space-y-3 border-t border-hairline pt-4"
-    >
+    <section aria-label="What saving does" className="min-w-0 space-y-3 pt-2">
       <p className="flex items-center gap-2 text-body font-medium">
         What saving does
         {pending && <span className="text-hint font-normal text-muted-foreground">updating…</span>}

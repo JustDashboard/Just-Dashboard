@@ -10,6 +10,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { InterfaceReading, KernelProfile, ProtectionSetting } from "@/lib/types"
 import { ConfirmDialog, useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
+import { FormSection, FormSections } from "@/components/form"
 
 import { EmptyNote } from "@/components/state"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -179,7 +180,7 @@ export function KernelSettings({
   return (
     <SaveBarProvider>
       {/* The room at the foot is the save bar's, so it never lies over the last row. */}
-      <div className="settings-column space-y-8 pb-(--form-foot)">
+      <div className="settings-column space-y-3.5 pb-(--form-foot)">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <ChipStrip aria-label="Which settings to show">
             <FilterChip selected={only === "all" || !dirty} onClick={() => setOnly("all")}>
@@ -401,15 +402,16 @@ function SettingRow({
  */
 export function KernelSkeleton() {
   return (
-    <div className="settings-column space-y-8 pb-(--form-foot)" aria-hidden>
-      <Skeleton className="h-7 w-24 rounded-md" />
-      <div className="divide-y divide-hairline">
+    <div className="settings-column space-y-3.5 pb-(--form-foot)" aria-hidden>
+      <Skeleton className="h-7 w-24 rounded-full" />
+      <FormSections>
         {SETTING_GROUPS.map((group) => (
-          <div key={group.title} className="space-y-4 py-8 first:pt-0 last:pb-0">
-            <div className="space-y-1">
-              <p className="text-base font-semibold tracking-tight">{group.title}</p>
-              <Skeleton className="h-4 w-20" />
-            </div>
+          <FormSection
+            key={group.title}
+            aside
+            title={group.title}
+            hint={<Skeleton className="h-4 w-20" />}
+          >
             <div className="divide-y divide-hairline">
               {group.keys.map((key) => (
                 <div
@@ -424,9 +426,9 @@ export function KernelSkeleton() {
                 </div>
               ))}
             </div>
-          </div>
+          </FormSection>
         ))}
-      </div>
+      </FormSections>
     </div>
   )
 }
