@@ -2911,7 +2911,9 @@ test.describe("touch Redis members", () => {
       const table = pane(page).getByRole("table")
       await expect(table).toHaveAttribute("data-shape", width === 390 ? "stacked" : "columns")
       const actions = table.getByRole("button", { name: "Actions for plan" })
-      await actions.tap({ position: { x: 2, y: 41 } })
+      // The button is a circle: its reach towards the expiry ends on its curve,
+      // not in the corner of its box.
+      await actions.tap({ position: { x: 7, y: 37 } })
       const menu = page.getByRole("menu")
       await expect(menu.getByRole("menuitem")).toHaveText(
         limited ? ["Copy", "Edit"] : ["Copy", "Edit", "Remove"],
@@ -3392,7 +3394,8 @@ test.describe("console controls on touch", () => {
     await expectPressBoxes(log.getByRole("button"))
     const size = log.getByRole("button", { name: "DBSIZE" })
     const { width, height } = (await size.boundingBox())!
-    await size.tap({ position: { x: width / 2, y: height - 1 } })
+    // Its last row of pixels: a tap is placed from inside the button's 1px border.
+    await size.tap({ position: { x: width / 2, y: height - 2 } })
     await expect(prompt).toHaveValue("DBSIZE")
     expect(redis.asked("/redis/command")).toHaveLength(0)
     for (let i = 0; i < 9; i++) {

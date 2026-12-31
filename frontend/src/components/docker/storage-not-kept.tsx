@@ -73,7 +73,7 @@ export function NotKeptView({ containerId, paths }: { containerId: string; paths
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-not-kept>
-      <PaneHeader className="gap-2 px-3 py-1.5">
+      <PaneHeader className="gap-2 px-(--tool-inset) py-1.5">
         <h2 className="text-body font-medium">Not kept</h2>
         <Explain label="What is not kept">{WHAT}</Explain>
         <span className="flex-1" />
@@ -85,7 +85,7 @@ export function NotKeptView({ containerId, paths }: { containerId: string; paths
         <Table containerClassName="h-full" aria-label="Paths not kept">
           <TableHeader className={stickyTableHeader}>
             <TableRow>
-              <TableHead className="w-full">Path</TableHead>
+              <TableHead className="w-full pl-(--tool-inset)">Path</TableHead>
               <TableHead className="max-md:hidden">Change</TableHead>
               <TableHead className="text-right">Size</TableHead>
               <TableHead label="Actions" className="w-px" />
@@ -94,7 +94,10 @@ export function NotKeptView({ containerId, paths }: { containerId: string; paths
           <TableBody>
             {paths.map((item) => (
               <TableRow key={item.path}>
-                <TableCell className="max-w-0 truncate font-id text-body" title={item.path}>
+                <TableCell
+                  className="max-w-0 truncate pl-(--tool-inset) font-id text-body"
+                  title={item.path}
+                >
                   {item.path}
                 </TableCell>
                 <TableCell className="text-hint text-muted-foreground max-md:hidden">
@@ -113,7 +116,7 @@ export function NotKeptView({ containerId, paths }: { containerId: string; paths
           </TableBody>
         </Table>
       </div>
-      <PaneFooter className="justify-between gap-3 px-3 text-hint text-muted-foreground">
+      <PaneFooter className="justify-between gap-3 px-(--tool-inset) text-hint text-muted-foreground">
         <span className="numeric">{plural(paths.length, "path")}</span>
         {report && <LayerSize report={report} />}
       </PaneFooter>

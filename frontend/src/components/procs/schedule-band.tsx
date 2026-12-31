@@ -492,6 +492,9 @@ function DayChart({
                 // Leave room for Now even when the next tick is a marked hour.
                 i === 1 && "@max-3xl:invisible",
                 i === 2 && "@max-xs:invisible",
+                // A label wider than its column starts on the column's left:
+                // the last two ran past the chart, on a phone off the screen.
+                i >= columns.length - 2 && "@max-3xl:justify-self-end",
                 // At double text size the last tick needs the room on its left.
                 i > 0 && i < 6 && "@max-3xs:invisible",
                 i === 0

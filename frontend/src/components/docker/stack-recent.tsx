@@ -2,15 +2,14 @@
 
 import { ONWARD_LINK } from "@/components/inline-link"
 import { ArrowRight } from "@/components/icons"
-import { timestamp } from "@/lib/format"
+import { clock, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
 import { Panel, PanelHeader } from "@/components/panel"
 import { RowLink } from "@/components/row-link"
-import { StatusDot } from "@/components/status-dot"
 import { ago } from "@/components/procs/units"
-import { ServiceGlyph } from "@/components/docker/stack-reach"
+import { EventMark } from "@/components/docker/event-marks"
 import {
   readingOf,
   type ServiceReading,
@@ -27,9 +26,10 @@ const SHOWN = 6
  * restart somebody asked for reads as the stop it was, never as a crash
  * (`serviceChanges`, by `settleAskedExits`' rule).
  *
- * The band's Recent said the same on a day's axis of ticks. One line a change
- * now, each naming its service, which opens its container; drawn only when
- * there is something to say.
+ * Each row is drawn as the container's and the network's Recent draw theirs:
+ * the thing it happened to with what happened in its corner, and when under
+ * it. The service's name opens its container. Drawn only when there is
+ * something to say.
  */
 export function StackRecent({
   changes,
@@ -62,49 +62,51 @@ export function StackRecent({
         }
       />
       <ul className="divide-y divide-hairline" aria-label="Recent changes">
-        {shown.map((change) => (
+        {shown.map((change) => {
+          const at = new Date(change.at).toISOString()
+          return (
           <li
             key={change.key}
             className={cn(
-              "grid h-14 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2.5 py-2 @lg/reading:h-11 @lg/reading:grid-cols-[auto_auto_minmax(0,20%)_minmax(0,1fr)_auto]",
+              "flex min-w-0 items-center gap-3 py-2.5",
               arrived.has(change.key) && "animate-rise",
             )}
           >
-            <StatusDot tone={change.tone} />
-            <ServiceGlyph product={productOf(change.service)} />
-            {readingOf(readings, change.service)?.containerId ? (
-              <RowLink
-                title={change.service}
-                onClick={() => onOpen(change.service)}
-                className="hit-area w-fit overflow-visible"
-              >
-                <span className="block truncate">{change.service}</span>
-              </RowLink>
-            ) : (
-              <span className="truncate text-body font-medium" title={change.service}>
-                {change.service}
-              </span>
-            )}
-            <span
-              className={cn(
-                "col-span-2 col-start-3 row-start-2 min-w-0 truncate text-body @lg/reading:col-span-1 @lg/reading:col-start-4 @lg/reading:row-start-1",
-                change.tone === "danger"
-                  ? "text-destructive"
-                  : change.tone === "warning"
-                    ? "text-warning"
-                    : "text-muted-foreground",
-              )}
-            >
-              {change.verb}
-            </span>
-            <span
-              className="numeric col-start-4 row-start-1 text-right text-hint text-muted-foreground @lg/reading:col-start-5"
-              title={timestamp(new Date(change.at).toISOString())}
-            >
-              {ago(change.at / 1000, now)}
-            </span>
+            <EventMark
+              event={change.event}
+              product={productOf(change.service)}
+              loop={change.loop}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="flex min-w-0 items-baseline gap-1 text-body leading-5 font-medium">
+                {readingOf(readings, change.service)?.containerId ? (
+                  <RowLink
+                    title={change.service}
+                    onClick={() => onOpen(change.service)}
+                    className="hit-area max-w-1/2 shrink-0 overflow-visible"
+                  >
+                    <span className="block truncate">{change.service}</span>
+                  </RowLink>
+                ) : (
+                  <span className="max-w-1/2 shrink-0 truncate" title={change.service}>
+                    {change.service}
+                  </span>
+                )}
+                <span className="truncate" title={change.verb}>
+                  {change.verb}
+                </span>
+              </p>
+              <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+                <span className="numeric" title={timestamp(at)}>
+                  {clock(at)}
+                </span>
+                <span className="text-faint">·</span>
+                <span className="numeric truncate">{ago(change.at / 1000, now)}</span>
+              </p>
+            </div>
           </li>
-        ))}
+          )
+        })}
       </ul>
     </Panel>
   )

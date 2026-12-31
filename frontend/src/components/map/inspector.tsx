@@ -97,7 +97,7 @@ export function MapInspector({
       aria-label="Inspector"
       className="flex min-h-0 min-w-0 flex-col border-l border-hairline"
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 px-4">
+      <div className="flex h-11 shrink-0 items-center gap-2 px-4 max-sm:px-5">
         {HeadGlyph && <HeadGlyph aria-hidden className="size-3.5 text-muted-foreground" />}
         <span className="eyebrow">
           {node
@@ -119,7 +119,7 @@ export function MapInspector({
       {/* A phone scrolls the reports and the view together. An expanded
           report cannot push the view out of the pane. At a desk the
           reports stay in place as the reader moves between boxes. */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:contents">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain max-sm:px-1 lg:contents">
         {notices.length > 0 && <UnreadNotices notices={notices} />}
         <div
           key={node?.id ?? system?.id ?? "server"}

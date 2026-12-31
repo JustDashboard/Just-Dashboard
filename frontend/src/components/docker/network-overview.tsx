@@ -529,7 +529,13 @@ function Leads({
                       className="block truncate max-sm:wrap-anywhere max-sm:whitespace-normal"
                       title={row.through.join(", ")}
                     >
-                      {row.through.join(", ")}
+                      {row.through.map((name, i) => (
+                        // A name breaks only where a line cannot hold it whole.
+                        <span key={name} className="max-sm:inline-block">
+                          {name}
+                          {i < row.through.length - 1 && <>,&nbsp;</>}
+                        </span>
+                      ))}
                       {row.more > 0 && <span className="numeric"> +{row.more}</span>}
                     </span>
                   </TableCell>

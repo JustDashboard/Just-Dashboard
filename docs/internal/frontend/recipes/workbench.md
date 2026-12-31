@@ -68,13 +68,14 @@ switches the target of F5.
 - Use `READING_SCROLL` on a scrolling tab that contains plain rows, including VM, container
   and stack details. It reserves the row margins. Check the tab panel's own scroll width
   in landscape and at 200% text as well as the page width.
-- On Docker details use `DOCKER_TOOL` from `components/docker/detail-views.ts`. It keeps the
-  layout of `WORKBENCH_PANE` and gives the tool, its header and sticky rows the page background.
-  Use `CONFIGURATION_HEADER` for image layers, network members and a
-  standalone container's specification editor.
-  The controls use the full toolbar width and leave 12px below them. In Focus they
-  keep the page inset. Stack Compose shares `CONFIGURATION_SCROLL` and `CONFIGURATION_COLUMN`
-  with Docker Configuration and places actions on section headings.
+- On Docker details use `DOCKER_TOOL` from `components/docker/detail-views.ts`: `WORKBENCH_GROUP`
+  with one edge for everything in it, and no margin or corner in Focus. Use `TOOL_HEADER` for the
+  first band of image layers, network members and a standalone container's specification editor.
+  Stack Compose shares `CONFIGURATION_SCROLL` and `CONFIGURATION_COLUMN` with Docker Configuration
+  and places actions on section headings.
+- `--tool-inset` is the edge a tool's bands, switcher and rows start and end on: 16px in a group,
+  the page's own inset where the tool runs to both sides of a phone. The shared log, file and
+  terminal parts read it, and keep the inset they have where a page sets none.
 - **Focus** keeps the resource header and picker visible and lets the tool use the full
   width beside the sidebar. **Exit focus** restores the layout that fits. Keep the active panel
   mounted so a stream, draft or editor survives the change. Switching views never turns

@@ -238,7 +238,7 @@ export function Histogram({
   }
 
   return (
-    <div className={cn("shrink-0 px-3 pt-2.5 pb-2", className)}>
+    <div className={cn("shrink-0 px-[var(--tool-inset,0.75rem)] pt-2.5 pb-2", className)}>
       <div className="mb-2 flex min-h-4 items-baseline justify-between gap-3 text-hint">
         {heading ? (
           <h3 className="shrink-0 text-title font-semibold text-foreground">{title}</h3>

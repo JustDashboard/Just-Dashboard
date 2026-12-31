@@ -217,7 +217,7 @@ export function StackHistoryView({
         </Pane>
       </div>
       <PaneBar
-        className="px-0"
+        className="px-2 pt-2"
         until="tool"
         label="History"
         stops={[
