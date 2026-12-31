@@ -683,33 +683,17 @@ export function LogWorkspace(props: WorkspaceProps) {
               </>
             }
             empty={
-              mode === "live" ? (
-                <LiveEmpty
-                  state={live.state}
-                  ended={live.ended}
-                  error={live.error}
-                  held={live.held}
-                  onResume={() => live.setPaused(false)}
-                  filter={applied}
-                  requirement={requirement}
-                  onSearchHistory={() => switchMode("search")}
-                  onClearFilter={() => onFilterChange(EMPTY_FILTER)}
-                />
-              ) : (
-                <SearchEmpty
-                  result={search.result}
-                  loading={search.loading}
-                  error={search.error}
-                  source={source}
-                  archives={props.archives}
-                  requirement={requirement}
-                  onIncludeArchives={() => {
-                    props.onArchivesChange(true)
-                    search.run({ archives: true })
-                  }}
-                  onRun={() => search.run()}
-                />
-              )
+              <ConsoleEmpty
+                live={mode === "live" ? live : undefined}
+                search={search}
+                source={source}
+                archives={props.archives}
+                filter={applied}
+                requirement={requirement}
+                onSearchHistory={() => switchMode("search")}
+                onClearFilter={() => onFilterChange(EMPTY_FILTER)}
+                onIncludeArchives={() => props.onArchivesChange(true)}
+              />
             }
           />
         </>
@@ -1288,6 +1272,61 @@ function SearchNotes({ result }: { result: LogSearchResult }) {
           </span>
         ))}
     </>
+  )
+}
+
+/** What the console says when it holds no lines, from the tail or from a search. */
+function ConsoleEmpty({
+  live,
+  search,
+  source,
+  archives,
+  filter,
+  requirement,
+  onSearchHistory,
+  onClearFilter,
+  onIncludeArchives,
+}: {
+  /** The tail being read, or nothing while the pane shows History. */
+  live?: ReturnType<typeof useLiveTail>
+  search: ReturnType<typeof useHistorySearch>
+  source: LogSource
+  archives: boolean
+  filter: LogFilterState
+  requirement?: string
+  onSearchHistory: () => void
+  onClearFilter: () => void
+  onIncludeArchives: () => void
+}) {
+  if (live) {
+    return (
+      <LiveEmpty
+        state={live.state}
+        ended={live.ended}
+        error={live.error}
+        held={live.held}
+        onResume={() => live.setPaused(false)}
+        filter={filter}
+        requirement={requirement}
+        onSearchHistory={onSearchHistory}
+        onClearFilter={onClearFilter}
+      />
+    )
+  }
+  return (
+    <SearchEmpty
+      result={search.result}
+      loading={search.loading}
+      error={search.error}
+      source={source}
+      archives={archives}
+      requirement={requirement}
+      onIncludeArchives={() => {
+        onIncludeArchives()
+        search.run({ archives: true })
+      }}
+      onRun={() => search.run()}
+    />
   )
 }
 
