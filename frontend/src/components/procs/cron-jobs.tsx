@@ -675,7 +675,7 @@ export function CronJobEditor({
       title={job ? "Edit cron job" : "Add cron job"}
       description={`A schedule and the command cron runs on it as ${user}`}
       size="md"
-      bodyClassName="p-5"
+      bodyClassName="scroll-fade p-5"
     >
       {open && (
         <CronJobForm

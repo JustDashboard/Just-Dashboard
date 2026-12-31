@@ -6,7 +6,7 @@ import { Users } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import { FactLine } from "@/components/fact-line"
-import { DetailPage } from "@/components/detail-page"
+import { DETAIL_VIEW_SCROLL, DetailPage } from "@/components/detail-page"
 import { FormFact, FormFacts } from "@/components/form"
 import { DiscardDialog } from "@/components/discard-guard"
 import { EmptyState } from "@/components/state"
@@ -176,7 +176,8 @@ export function AccountPane({
       // Tab stops short of the save bar here too (globals.css).
       data-detail-scroll
       className={cn(
-        "min-h-0 flex-1 data-[state=inactive]:hidden xl:overflow-y-auto",
+        "min-h-0 flex-1 data-[state=inactive]:hidden",
+        DETAIL_VIEW_SCROLL,
         // Room at the sides for what reaches past the column's edge — a
         // switch row's wash, a focus ring — which the scroller would cut,
         // and then scroll sideways to show.

@@ -163,7 +163,7 @@ export function PendingStrip({
         onOpenChange={setReview}
         title={count > 0 ? pendingTitle(count) : "nginx refuses the configuration on disk"}
         initialFocus="body"
-        bodyClassName="space-y-3 p-4 text-body"
+        bodyClassName="scroll-fade space-y-3 p-4 text-body"
         footer={
           admin && (
             <>
