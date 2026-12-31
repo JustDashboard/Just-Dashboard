@@ -355,6 +355,7 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
   if (largest.length === 0) return null
   return (
     <Section
+      grouped
       title="Largest layers"
       count={`${plural(read.sized, "layer")} · ${bytes(read.total)}`}
       actions={
@@ -364,7 +365,7 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
       }
     >
       <RankList
-        className="mx-0 [&>li]:px-0"
+        className="mx-0 px-3 py-2"
         items={largest.map((step) => ({
           key: String(step.step),
           title: `Step ${step.step}: ${[step.verb, step.rest].filter(Boolean).join(" ")}`,

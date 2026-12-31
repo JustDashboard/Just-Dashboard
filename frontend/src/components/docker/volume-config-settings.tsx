@@ -69,7 +69,7 @@ export function VolumeSettings({
 
       <Section title="Storage" actions={!compose ? actions : undefined}>
         <ConfigurationGroup>
-          <ConfigurationFacts>
+          <ConfigurationFacts long>
             {/* The identity line shortens a hash nobody chose; here it is whole. */}
             {isAnonymous(volume) && (
               <Detail
