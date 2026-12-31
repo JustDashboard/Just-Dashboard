@@ -484,7 +484,7 @@ export function LogConsole({
           reachable, even with a filter. Copy and Clear join the View menu. */}
       <div
         className={cn(
-          "scroll-affordance flex shrink-0 items-center pr-2 pl-[calc(var(--tool-inset,0.75rem)-0.25rem)] @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+          "scroll-affordance flex shrink-0 items-center px-[calc(var(--tool-inset,0.75rem)-0.25rem)] @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
           phone ? "min-h-11" : "min-h-9 gap-1 py-1",
         )}
       >
