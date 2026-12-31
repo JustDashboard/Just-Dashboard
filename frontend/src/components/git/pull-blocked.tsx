@@ -90,7 +90,7 @@ export function PullBlockedDialog({
       }}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={!!busy}>
+          <Button variant="outline" onClick={onClose} disabled={!!busy}>
             Cancel
           </Button>
           {unwritable.length > 0 ? (
@@ -181,7 +181,7 @@ function PathList({ label, children }: { label: string; children: React.ReactNod
   return (
     <section className="space-y-1.5">
       <p className="eyebrow">{label}</p>
-      <ul className="max-h-48 divide-y divide-hairline overflow-y-auto rounded-lg border border-hairline text-hint">
+      <ul className="max-h-48 divide-y divide-hairline overflow-y-auto rounded-lg border border-transparent bg-row-hover px-3 text-hint">
         {children}
       </ul>
     </section>
@@ -189,5 +189,5 @@ function PathList({ label, children }: { label: string; children: React.ReactNod
 }
 
 function PathRow({ path }: { path: string }) {
-  return <li className="truncate px-3 py-1.5 font-id">{path}</li>
+  return <li className="truncate py-1.5 font-id">{path}</li>
 }

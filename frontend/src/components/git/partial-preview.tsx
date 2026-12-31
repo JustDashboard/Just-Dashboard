@@ -104,7 +104,7 @@ function PartialSelection({
             : undefined
         }
       />
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-hairline px-3 py-2 pointer-coarse:gap-y-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2 pointer-coarse:gap-y-3">
         <Button size="xs" variant="ghost" disabled={!!ctx.busy} onClick={onReload}>
           Reload diff
         </Button>

@@ -167,7 +167,7 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
         </ul>
         {ctx.canControl && (
           <form
-            className="space-y-3 border-t border-hairline p-3"
+            className="space-y-3 p-3"
             onSubmit={(e) => {
               e.preventDefault()
               void act("add", path, url).catch(() => undefined)
@@ -290,7 +290,7 @@ export function LFSPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: () 
               {data.data.files || "No LFS files."}
             </pre>
             {ctx.canControl && ctx.canWrite && (
-              <div className="space-y-3 border-t border-hairline pt-3">
+              <div className="space-y-3 pt-2">
                 <Field label="File pattern">
                   <Input
                     aria-label="LFS file pattern"

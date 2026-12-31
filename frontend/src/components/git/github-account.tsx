@@ -280,7 +280,7 @@ export function GitHubAccountControl({
           </>
         )}
         {!account.gitConfigured && (
-          <div className="space-y-2 border-t border-hairline px-3 py-2.5">
+          <div className="space-y-2 px-3 py-2.5">
             <p className="text-hint text-muted-foreground">
               <MessageMark tone="warning" />
               {!account.committerEmail
@@ -503,7 +503,7 @@ function SignInDialog({
       }
       footer={
         <>
-          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             {stage.kind === "done" ? "Close" : "Cancel"}
           </Button>
         </>

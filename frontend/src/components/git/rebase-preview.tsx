@@ -90,7 +90,7 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
             <p className="font-id text-hint wrap-anywhere">
               Base {base} · {plan.base.slice(0, 7)} → {ctx.branch}
             </p>
-            <ol className="divide-y divide-hairline border-y border-hairline">
+            <ol className="divide-y divide-hairline">
               {plan.items.map((item, i) => (
                 <li key={item.sha} className="space-y-2 py-3">
                   <div className="flex items-center gap-2">

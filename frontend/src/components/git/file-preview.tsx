@@ -191,7 +191,7 @@ export function FilePreview({
           )
         }
       />
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-3 pointer-coarse:min-h-11">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 px-3 pointer-coarse:min-h-11">
         <span
           dir="rtl"
           className="min-w-0 flex-1 truncate text-left font-id text-hint text-muted-foreground"

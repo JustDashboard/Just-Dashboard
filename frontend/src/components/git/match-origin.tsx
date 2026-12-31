@@ -124,9 +124,9 @@ function MatchRows({
   fact?: (row: GitMatchBranch) => string
 }) {
   return (
-    <ul className="max-h-32 divide-y divide-hairline overflow-auto rounded-md border border-hairline text-hint">
+    <ul className="max-h-32 divide-y divide-hairline overflow-auto rounded-lg border border-transparent bg-row-hover px-3 text-hint">
       {rows.map((row) => (
-        <li key={row.name} className="flex min-w-0 items-center gap-2 px-2 py-1">
+        <li key={row.name} className="flex min-w-0 items-center gap-2 py-1">
           <span className="min-w-0 flex-1 truncate font-id">{row.name}</span>
           {fact && <span className="shrink-0 text-muted-foreground">{fact(row)}</span>}
         </li>
