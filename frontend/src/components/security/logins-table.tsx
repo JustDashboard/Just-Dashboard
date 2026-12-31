@@ -20,11 +20,10 @@ export const HISTORY_PAGE = 200
  */
 
 /**
- * The hairline under a row and under the column names. An image, so it starts
- * and stops at the row's text while the row's wash reaches past it.
+ * The hairline under a row and under the column names. It starts and stops at
+ * the row's text while the row's wash reaches past it.
  */
-const ROW_LINE =
-  "rounded-lg border-b border-hairline [border-image:linear-gradient(to_right,transparent_0.75rem,var(--hairline)_0.75rem,var(--hairline)_calc(100%_-_0.75rem),transparent_calc(100%_-_0.75rem))_1]"
+const ROW_LINE = "row-line rounded-lg"
 
 /** A row of a table: one height, set by the caller, in every state. */
 // A cell reads at the size every other table on the section does (`text-body`):
