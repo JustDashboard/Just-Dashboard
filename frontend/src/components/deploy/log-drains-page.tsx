@@ -33,7 +33,8 @@ import {
   DRAIN_PRODUCT,
   drainFigure,
   drainStateWord,
-  drainsCount,
+  drainState,
+  drainsState,
   uncopiedProjects,
 } from "@/components/deploy/log-drain-state"
 import {
@@ -293,11 +294,13 @@ export function LogDrainsPage() {
   // so with a way to try again.
   const failed = Boolean(drains.error && !list)
   const uncopied = list && list.length > 0 ? uncopiedProjects(list, projects) : []
+  const state = list?.length ? drainsState(list) : undefined
+  const paused = list?.filter((drain) => drainState(drain) === "paused").length ?? 0
   const queued = list?.reduce((count, drain) => count + drain.status.queued, 0) ?? 0
 
   return (
     <Page>
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Log drains" />
+      <PageContext title="Log drains" />
       <Panel aria-busy={drains.loading}>
         <IdentityHeader
           slot="panel-header"
@@ -306,10 +309,12 @@ export function LogDrainsPage() {
           fallback={Logs}
           loading={drains.loading}
           oneLine
+          state={state ? <Status tone={state.tone} label={state.label} /> : drains.loading}
           facts={
             list ? (
               <>
-                <Fact>{drainsCount(list)}</Fact>
+                <Fact>{plural(list.length, "drain")}</Fact>
+                {paused > 0 && paused < list.length && <Fact>{paused} paused</Fact>}
                 {queued > 0 && <Fact>{plural(queued, "record")} waiting</Fact>}
               </>
             ) : failed ? (
@@ -421,7 +426,7 @@ export function LogDrainsPage() {
                 id="drain-save-issue"
                 role={formError ? "alert" : "status"}
                 tone={formError ? "danger" : "default"}
-                className="mr-auto max-h-24 min-w-0 flex-1 overflow-y-auto wrap-anywhere"
+                className="mr-auto max-h-24 min-w-0 overflow-y-auto wrap-anywhere max-sm:w-full sm:flex-1"
               >
                 {formError || issue}
               </FormNote>

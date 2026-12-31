@@ -7,6 +7,7 @@ import {
   Archive,
   Bell,
   CloudUpload,
+  GridMasonry,
   Key,
   MagnifyingGlass,
   Plus,
@@ -16,7 +17,8 @@ import { get, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import { COMMAND_ROW } from "@/components/identity-header"
+import { IdentityHeader } from "@/components/identity-header"
+import { Fact } from "@/components/fact-line"
 import { useAuth } from "@/hooks/use-auth"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
@@ -34,7 +36,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Stale } from "@/components/stale"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput, SearchInputSkeleton } from "@/components/search-input"
-import { StatusWords } from "@/components/status-dot"
+import { Status, StatusWords } from "@/components/status-dot"
 import { ListToolbar } from "@/components/toolbar"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
@@ -61,7 +63,9 @@ import { useNow } from "@/hooks/use-now"
 import {
   FLEET_FILTERS,
   fleetCounts,
+  fleetFacts,
   fleetHaystack,
+  fleetState,
   matchesFilter,
   sortFleet,
   type FleetFilter,
@@ -89,33 +93,62 @@ export function ProjectsPage() {
 const GRID = "grid gap-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
 
 /**
- * The page's name and, on a phone, its commands beside it, where an identity
- * line has them. On a desk the toolbar's end holds them and this draws nothing.
+ * The page's name, how the fleet is, and the page's commands: the line every
+ * section opens on. The route's fallback draws it before anything is read.
  */
-export function FleetHead({ children }: { children?: React.ReactNode }) {
+export function FleetHead({
+  deployments,
+  failed = false,
+  command = true,
+  menu = true,
+}: {
+  deployments?: DeploymentSummary[]
+  /** The first read came back with nothing, so there are no figures to wait for. */
+  failed?: boolean
+  command?: React.ReactNode
+  menu?: React.ReactNode
+}) {
+  const loading = !deployments && !failed
+  const state = deployments?.length ? fleetState(deployments) : undefined
   return (
-    <div className="contents phone-screen:flex phone-screen:min-h-10 phone-screen:flex-wrap phone-screen:items-center phone-screen:justify-between phone-screen:gap-x-3 phone-screen:gap-y-2">
-      <PageContext title="Deployments" />
-      {children}
-    </div>
+    <>
+      <PageContext title="Projects" />
+      <IdentityHeader
+        slot="fleet-identity"
+        label="About projects"
+        title="Projects"
+        fallback={GridMasonry}
+        oneLine
+        loading={loading}
+        state={state ? <Status tone={state.tone} label={state.label} /> : loading}
+        facts={
+          deployments ? (
+            <>
+              {fleetFacts(deployments).map((fact) => (
+                <Fact key={fact}>{fact}</Fact>
+              ))}
+            </>
+          ) : failed ? (
+            <Fact className="text-warning">Projects unavailable</Fact>
+          ) : undefined
+        }
+        command={command}
+        menu={menu}
+      />
+    </>
   )
 }
 
 /**
  * The fleet before its first answer, in the shape it arrives in: the
  * toolbar's search, then three cards. The route's Suspense fallback draws the
- * same thing under the same header.
+ * same thing under the same name.
  */
 export function FleetSkeleton() {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ListToolbar
-        search={
-          <>
-            <SearchInputSkeleton />
-            <Skeleton className="ml-auto h-8 w-36 rounded-full pointer-coarse:my-0.5 pointer-coarse:h-10 phone-screen:hidden" />
-          </>
-        }
+        search={<SearchInputSkeleton />}
         chips={<Skeleton className="h-7 w-48 rounded-full" />}
       />
       <ul aria-hidden className={GRID}>
@@ -212,6 +245,7 @@ function Fleet() {
   const narrowed = query.trim() !== "" || filter !== "all"
   const archivedCount = archive.data?.length ?? 0
   const empty = Boolean(fleet.data) && deployments.length === 0
+  const loading = fleet.loading && !fleet.data
 
   // Tracked per run id, not a single flag: more than one deployment can be
   // in progress at once, and a click on one row must not disable another.
@@ -267,62 +301,35 @@ function Fleet() {
     },
   ]
 
-  const shown = narrowed && (
-    <span role="status" className="numeric text-hint text-muted-foreground phone-screen:sr-only">
-      {filtered.length} of {deployments.length}
-    </span>
-  )
-  // The sidebar carries Notifications and Credentials on a desktop.
-  const menu = (
-    <VerbMenu
-      label="More deployment pages"
-      phoneTitle="Deployment pages"
-      variant={phone ? "outline" : "ghost"}
-      verbs={phone ? pages : pages.filter((verb) => verb.key === "archived")}
-    />
-  )
-  const actions = (
-    // The chips reach 8px above their line, taking the toolbar's whole gap.
-    // Reserve the full 44px of the compact buttons on their own line.
-    <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:py-0.5">
-      {shown}
-      {admin && (
-        <Button size="sm" asChild>
-          <Link href="/deploy/new">
-            <Plus className="size-3.5" />
-            New project
-          </Link>
-        </Button>
-      )}
-      {menu}
-    </div>
-  )
-
   return (
     <Page>
-      <FleetHead>
-        {phone && (
-          // The size, the rim and the space of an identity line's verbs on a phone.
-          <div
-            className={cn(
-              COMMAND_ROW,
-              "flex items-center gap-3.5 pointer-coarse:[&_[data-size]]:[--control-h:2rem]",
-            )}
-          >
-            {/* With no project the empty page's own command is the one. */}
-            {admin && !empty && (
-              <Button size="icon-sm" asChild>
-                <Link href="/deploy/new" aria-label="New project">
-                  <Plus />
-                </Link>
-              </Button>
-            )}
-            {menu}
-          </div>
-        )}
-      </FleetHead>
+      <FleetHead
+        deployments={fleet.data ? deployments : undefined}
+        failed={Boolean(fleet.error && !fleet.data)}
+        // With no project the empty page's own command is the one.
+        command={
+          admin &&
+          !empty &&
+          (loading || (
+            <Button size="sm" asChild>
+              <Link href="/deploy/new">
+                <Plus className="size-3.5" />
+                New project
+              </Link>
+            </Button>
+          ))
+        }
+        menu={
+          // The sidebar carries Notifications and Credentials on a desktop.
+          <VerbMenu
+            label="More deployment pages"
+            phoneTitle="Deployment pages"
+            verbs={phone ? pages : pages.filter((verb) => verb.key === "archived")}
+          />
+        }
+      />
 
-      {fleet.loading && !fleet.data && <FleetSkeleton />}
+      {loading && <FleetSkeleton />}
       {fleet.error && !fleet.data && (
         <ErrorState what="deployments" error={fleet.error} onRetry={fleet.refresh} />
       )}
@@ -359,10 +366,16 @@ function Fleet() {
                       clearable
                       clearLabel="Clear search"
                     />
-                    {phone && shown}
+                    {narrowed && (
+                      <span
+                        role="status"
+                        className="numeric ml-auto text-hint text-muted-foreground phone-screen:sr-only"
+                      >
+                        {filtered.length} of {deployments.length}
+                      </span>
+                    )}
                   </>
                 }
-                actions={phone ? undefined : actions}
                 chips={
                   <ChipStrip role="group" aria-label="Filter deployments">
                     {FLEET_FILTERS.map(({ key, label }) =>

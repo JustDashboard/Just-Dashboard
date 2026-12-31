@@ -83,7 +83,9 @@ for (const size of WIDTHS) {
     const names = ["Grafana Cloud", "Local Loki", "Vector", "Tempo"]
     await expect(row(page, "Log drains", "Tempo")).toBeVisible()
     await opensOnSection(page, "Log drains")
-    await expect(head(page, "Log drains")).toContainText("4 drains · 1 failing · 1 paused")
+    // The state stands beside the name, the counts under it.
+    await expect(head(page, "Log drains")).toContainText("1 failing")
+    await expect(head(page, "Log drains")).toContainText("4 drains · 1 paused")
 
     const before = await Promise.all(names.map((name) => box(page, row(page, "Log drains", name))))
     for (const drawn of before) expect(drawn.height).toBe(before[0].height)
@@ -117,7 +119,8 @@ for (const size of WIDTHS) {
     const names = ["vault-prod", "bao-staging", "infisical", "aws"]
     await expect(row(page, "Secret stores", "aws")).toBeVisible()
     await opensOnSection(page, "Secret stores")
-    await expect(head(page, "Secret stores")).toContainText("4 stores · 1 refused")
+    await expect(head(page, "Secret stores")).toContainText("1 refused")
+    await expect(head(page, "Secret stores")).toContainText("4 stores")
 
     const before = await Promise.all(
       names.map((name) => box(page, row(page, "Secret stores", name))),
@@ -176,9 +179,9 @@ for (const size of WIDTHS) {
     const card = (name: string) => grid.locator("[data-slot=choice-card]", { hasText: name })
     const names = ["Shop front", "Plausible", "Valkey"]
     await expect(card("Valkey")).toBeVisible()
-    await opensOnSection(page, "Your templates")
+    await opensOnSection(page, "Templates")
     const identity = page.getByRole("region", { name: "About templates" })
-    await expect(head(page, "Your templates")).toContainText("3 templates · 1 in use")
+    await expect(head(page, "Templates")).toContainText("3 templates · 1 in use")
     const add = identity.getByRole("button", { name: "Add from Compose file" })
     const more = identity.getByRole("button", { name: "More ways to add a template" })
     await expect(add).toBeVisible()
@@ -268,7 +271,7 @@ for (const size of WIDTHS) {
   for (const [path, title] of [
     ["/deploy/drains", "Log drains"],
     ["/deploy/secret-stores", "Secret stores"],
-    ["/deploy/templates", "Your templates"],
+    ["/deploy/templates", "Templates"],
     ["/deploy/variables", "Shared variables"],
   ]) {
     test(`${path} keeps its head in one place loading and loaded at ${size.width}px`, async ({

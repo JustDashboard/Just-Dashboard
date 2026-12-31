@@ -36,6 +36,16 @@ its number beside the selected service. Changing service drops any paused readin
 container. On Console, *Live* or the release number and any root warning stay beside the name.
 Help gives the full destination.
 
+**The pages of the section.** Each opens on its identity line: the page's mark and name, its state
+beside the name, its counts as facts under it, one blue command and the rest behind the ⋯. The
+sidebar already lists these pages, so none of them carries a link back to Deployments. `/deploy`
+is **Projects** (`FleetHead` in `projects-page.tsx`, its state and facts in `fleet.ts`): a
+deployment in progress or a failed one is the state, and the facts are how many projects there
+are, how many run and how many hold undeployed changes, read from the fleet the page already has.
+The command is *New project*. The search and state filters stay under the line. Its ⋯ leads to
+**Archived**, a page of its own with the count beside its name and the way back above it
+(`archived-projects.tsx`). *3 of 12* in the archive's toolbar shows only while a search narrows it.
+
 **New project.** The source tabs cover Git repository, Docker, Template, Stacks and Database.
 Git and Docker use their product marks. Build marks follow the identified framework, recipe
 or toolchain. A Railpack build only names a provider's product when the provider is known.
@@ -181,13 +191,14 @@ beside the reviewed catalogue ([implementation](../../deployments/implementation
 `/deploy/new` opens on *Your templates* above the shelves, with a *Yours* chip, each a card like a
 built-in's drawn by its public image's product, and its empty state saying the two ways to make one
 with a link to Templates; a chosen one says *Added … on this dashboard* where a built-in says
-*Reviewed*. `/deploy/templates` (Deployments → Templates, `templates-page.tsx`) opens on **Your templates**
+*Reviewed*. `/deploy/templates` (Deployments → Templates, `templates-page.tsx`) opens on **Templates**
 with the count and creation actions. The cards use the picker's layout (the product its image is, what it runs, Compose stack or image, *Used by
 N*). The selection (`?template=<id>`) opens beside the grid across a divider,
 defaulting to the first card. Below
 `md` the catalogue fills the page until a card opens in its place. Back restores the scroll position
-and focuses the selected card's title, including after a tap elsewhere on the card. On a direct
-link, *Back to templates* clears the selection in place. The details show
+and focuses the selected card's title, including after a tap elsewhere on the card. Opening a card
+moves focus to *Back to templates*. A direct link leaves focus where the browser put it, and its
+*Back to templates* clears the selection in place. The details show
 who made the template, when and from what, its id and version, how many deployments use it or why
 it cannot be deployed, and each service's image with the public service marked.
 A card's own verbs are *Deploy* (into the picker with it chosen, not offered for a
@@ -313,6 +324,8 @@ the row. Closing the comparison returns to the copy's actions. Closing **Domains
 **Step details** returns to the button that opened it.
 
 Version deployment, promotion and rollback reviews name the project and target environment.
+A promotion's review opens on the move, the release that goes live over the one it replaces,
+before the image's id and what differs in the configuration (`promote-dialog.tsx`).
 The in-place restore dialog names the database and recovery point before opening Backups for
 the final confirmation. Domain page editors keep unsaved edits separately by response path
 while the editor remains mounted for the same project and environment. *Reset draft* asks
@@ -445,7 +458,8 @@ handing focus to the form or the unavailable message.
 line in `log-drain-state.ts`) reads as Notifications does: one line per drain, drawn as the service it
 sends to (OpenTelemetry, Grafana, the webhook mark for JSON lines): the host and
 what it carries, a dot and a word (*Shipping*, *Failing 3m*, *Paused*, *Nothing sent*) and one figure
-(what waits, what was dropped, else what was shipped), the drain and queue counts in the header,
+(what waits, what was dropped, else what was shipped). The state of them all stands beside the
+page's name (*1 failing*) with the drain and queue counts under it,
 and under the list the projects no running drain copies (*Not copied: …*).
 The totals and the destination's reply open from the state word. On a phone, *Send test* is
 in the row menu. The editor can return to the saved headers after starting a replacement.
@@ -463,10 +477,10 @@ line with the product's mark, the name, the endpoint (derived
 from the region or the vault name for the last two) with the mount, namespace and sign-in (or the Infisical
 environment, the region, the tenant), a dot and a word for the newest test or run's read (*Answering*,
 *Refused 2m ago*, *Not tested*) that opens on the store's own words, and *Read by N*, which opens on every
-variable that reads it by project, each project a link to its Variables. Below the header count
-(*3 stores · 1 refused*), a warning links to Variables for each project whose next run cannot
-read a key. The header reserves the first warning line while loading. Longer project lists can
-wrap without cutting off a link. The side panel takes the store, the name (shown as the reference it is read as, fixed once
+variable that reads it by project, each project a link to its Variables. The state of them all stands
+beside the page's name (*1 refused*) with the count under it. When a project's next run cannot
+read a key, a notice between the head and the list links to that project's Variables. Longer
+project lists can wrap without cutting off a link. The side panel takes the store, the name (shown as the reference it is read as, fixed once
 saved), the address, the kind's settings, an optional CA, the sealed credentials and whether previews may read
 it. Choosing the current provider again preserves the fields. Edits can keep the saved
 credentials or replace them. *Test saved connection* uses the saved settings, with an optional

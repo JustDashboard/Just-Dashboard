@@ -589,7 +589,7 @@ export function CredentialsPage() {
 
   return (
     <Page className="@container">
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Credentials" />
+      <PageContext title="Credentials" />
 
       <IdentityHeader
         slot="panel-header"
@@ -598,6 +598,16 @@ export function CredentialsPage() {
         fallback={Key}
         oneLine
         loading={credentials.loading}
+        state={
+          list?.length ? (
+            <Status
+              tone={neverUsed > 0 ? "warning" : "running"}
+              label={neverUsed > 0 ? `${neverUsed} never used` : "All used"}
+            />
+          ) : (
+            credentials.loading
+          )
+        }
         facts={
           !credentials.loading ? (
             <>
@@ -607,7 +617,6 @@ export function CredentialsPage() {
                 <Fact className="text-warning">Credentials unavailable</Fact>
               ) : list?.length ? (
                 <>
-                  {neverUsed > 0 && <Fact className="text-warning">{neverUsed} never used</Fact>}
                   <Fact>{plural(list.length, "credential")}</Fact>
                   {hosts.size > 0 && <Fact>{plural(hosts.size, "host")}</Fact>}
                 </>
@@ -624,13 +633,9 @@ export function CredentialsPage() {
         }
         command={
           admin && (
-            <Button
-              size="sm"
-              aria-label="Add credential"
-              onClick={() => open(emptyDraft("git_bearer"))}
-            >
+            <Button size="sm" onClick={() => open(emptyDraft("git_bearer"))}>
               <Plus className="size-3.5" />
-              Add
+              Add credential
             </Button>
           )
         }
@@ -886,8 +891,15 @@ function CredentialCard({
           ) : (
             !wide && <Fact>No host</Fact>
           )}
-          {wide && <Fact>{usage}</Fact>}
-          {wide && <Fact>{lastUsed}</Fact>}
+          {wide && shown.length === 0 && <Fact>{usage}</Fact>}
+          {wide && (
+            <Fact>
+              {/* The marks at the row's end name who uses it; the count beside
+                  them would only take the line from the last use. */}
+              {shown.length > 0 && <span className="sr-only">{usage} · </span>}
+              {lastUsed}
+            </Fact>
+          )}
         </FactLine>
       }
       trailing={
