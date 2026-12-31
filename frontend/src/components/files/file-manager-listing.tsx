@@ -305,7 +305,7 @@ export function FileManagerListing(props: ListingProps) {
               >
                 <TableHeader className={stickyTableHeader}>
                   <TableRow>
-                    <TableHead className="w-8 pointer-coarse:h-11 pointer-coarse:w-12">
+                    <TableHead className="w-8 pl-[var(--tool-inset,1rem)] pointer-coarse:h-11 pointer-coarse:w-12">
                       <Checkbox
                         aria-label="Select all"
                         checked={
@@ -428,7 +428,7 @@ export function FileManagerListing(props: ListingProps) {
           onResume={uploads.resume}
         />
 
-        <PaneFooter className="relative justify-between gap-3 px-3 text-hint text-muted-foreground pointer-coarse:flex-nowrap">
+        <PaneFooter className="relative justify-between gap-3 px-[var(--tool-inset,0.75rem)] text-hint text-muted-foreground pointer-coarse:flex-nowrap">
           <span aria-live="polite" aria-atomic="true" className="numeric min-w-0 truncate">
             {selection && <span className="hidden pointer-coarse:inline">{selection}</span>}
             {listing.data && (

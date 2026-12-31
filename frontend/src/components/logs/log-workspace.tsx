@@ -792,7 +792,7 @@ function LogModes({
           "flex shrink-0 items-center justify-between gap-2",
           oneLine
             ? "max-w-[48%]"
-            : "scroll-affordance px-3 pt-1 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+            : "scroll-affordance px-[var(--tool-inset,0.75rem)] pt-1 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
         )}
       >
         {back}
@@ -843,7 +843,9 @@ function LogModes({
       <div
         className={cn(
           "flex max-w-full min-w-0 items-stretch",
-          named ? "ml-auto @max-lg/logs:w-full @max-3xs/logs:w-auto" : "flex-1",
+          named
+            ? "ml-auto @max-lg/logs:w-full @max-lg/logs:pl-1 max-sm:@max-lg/logs:pl-2 @max-3xs/logs:w-auto"
+            : "flex-1",
         )}
       >
         <ViewTabs
@@ -909,7 +911,7 @@ function HistoryChart({
     )
   }
   return (
-    <Disclosure quiet summary="Timeline" className="shrink-0 px-3">
+    <Disclosure quiet summary="Timeline" className="shrink-0 px-[var(--tool-inset,0.75rem)]">
       {chart}
     </Disclosure>
   )

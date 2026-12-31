@@ -1521,7 +1521,7 @@ export function XtermPane({
     >
       {/* Keep the account and its switch clear of the touch toolbar as it wraps. */}
       {(!hideToolbar || headerContent || searching) && (
-        <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 px-2 py-0.5">
+        <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 px-[calc(var(--tool-inset,0.75rem)-0.25rem)] py-0.5">
           {headerContent ? (
             <div className="flex min-w-0 flex-1 items-center gap-1 pointer-coarse:basis-36">
               {headerContent}
@@ -1596,7 +1596,7 @@ export function XtermPane({
               </PaneButton>
             </div>
           ) : !hideToolbar ? (
-            <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:items-center pointer-coarse:gap-1">
+            <div className="contents pointer-coarse:-mr-[calc(var(--tool-inset,0.75rem)-0.75rem)] pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:items-center pointer-coarse:gap-1">
               {!minimalToolbar && (
                 <>
                   <PaneButton
@@ -1671,7 +1671,7 @@ export function XtermPane({
         <div
           ref={hostRef}
           className={cn(
-            "absolute inset-3 z-0 overflow-hidden transition-colors duration-150 motion-reduce:transition-none",
+            "absolute inset-x-[var(--tool-inset,0.75rem)] inset-y-3 z-0 overflow-hidden transition-colors duration-150 motion-reduce:transition-none",
             // The emulator's own ground, which this shows at the foot where the
             // height left over is less than a row.
             bell ? "bg-mark" : "bg-surface-sunken",
@@ -1810,7 +1810,7 @@ function ControlKeys({
       onScroll={onScroll}
       onFocus={onFocus}
       className={cn(
-        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-2 py-1 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
+        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-[calc(var(--tool-inset,0.875rem)-0.375rem)] py-1 pointer-coarse:px-2 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
         edge,
       )}
     >

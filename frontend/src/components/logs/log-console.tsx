@@ -460,7 +460,7 @@ export function LogConsole({
   const summary = (
     <PaneFooter
       className={cn(
-        "gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground",
+        "gap-x-4 gap-y-1 px-[var(--tool-inset,0.75rem)] text-hint text-muted-foreground",
         short && "mt-0 min-h-0 shrink-0 flex-nowrap py-0 whitespace-nowrap",
       )}
     >
@@ -484,7 +484,7 @@ export function LogConsole({
           reachable, even with a filter. Copy and Clear join the View menu. */}
       <div
         className={cn(
-          "scroll-affordance flex shrink-0 items-center px-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+          "scroll-affordance flex shrink-0 items-center pr-2 pl-[calc(var(--tool-inset,0.75rem)-0.25rem)] @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
           phone ? "min-h-11" : "min-h-9 gap-1 py-1",
         )}
       >
@@ -681,7 +681,7 @@ function Divider({ line, label, time }: { line: LogLine; label: string; time: Lo
     <div
       role="separator"
       aria-label={[label, name].filter(Boolean).join(" ")}
-      className="flex items-center gap-2 pt-2 pr-4 pb-0.5 pl-3 font-sans text-hint text-muted-foreground select-none"
+      className="flex items-center gap-2 pt-2 pr-4 pb-0.5 pl-[var(--tool-inset,0.75rem)] font-sans text-hint text-muted-foreground select-none"
     >
       <span aria-hidden className="h-px w-3 shrink-0 bg-hairline" />
       <span className="shrink-0 font-medium">{label}</span>
@@ -801,8 +801,8 @@ export const LogRow = memo(function LogRow({
       aria-current={open ? "true" : undefined}
       onClick={rowKey === undefined || !onPress ? undefined : () => onPress(rowKey)}
       className={cn(
-        "relative flex items-start gap-x-3 py-px pr-4 pl-3.5 transition-colors [contain-intrinsic-size:auto_20px] [content-visibility:auto]",
-        stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-2.5",
+        "relative flex items-start gap-x-3 py-px pr-4 pl-[var(--tool-inset,0.875rem)] transition-colors [contain-intrinsic-size:auto_20px] [content-visibility:auto]",
+        stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-[var(--tool-inset,0.625rem)]",
         phone && !cont && "min-h-11 border-t border-hairline py-1 first:border-t-0",
         onPress ? "cursor-pointer focus-ring-inset" : "cursor-default",
         loud && "bg-wash-danger",
