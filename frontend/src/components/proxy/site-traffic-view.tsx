@@ -761,6 +761,7 @@ function ErrorsView({
         </Select>
         <Segments
           label="Error log window"
+          scrollable
           value={range}
           options={ERROR_WINDOWS}
           onChange={onRange}

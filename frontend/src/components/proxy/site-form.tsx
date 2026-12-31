@@ -979,6 +979,7 @@ function SiteFormBody({
           activation="manual"
           label="How many servers"
           fill
+          scrollable
           value={spec.pool ? "pool" : "one"}
           options={[
             { value: "one", label: "One server" },
@@ -1187,6 +1188,7 @@ function SiteFormBody({
           <Segments
             label="Canonical name"
             fill
+            scrollable
             value={spec.canonical || "none"}
             options={[
               { value: "none", label: "As listed" },
