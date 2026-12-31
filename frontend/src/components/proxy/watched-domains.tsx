@@ -221,7 +221,8 @@ export function WatchedDomains({
                 : `${rows?.length ?? 0} watched, checked by the server ${intervalLabel(interval)}`}
             </span>
             {admin && (
-              <>
+              // The two go to a line of their own together.
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -244,7 +245,7 @@ export function WatchedDomains({
                     {checking ? "Re-checking…" : "Re-check now"}
                   </Button>
                 )}
-              </>
+              </div>
             )}
           </div>
         }

@@ -39,7 +39,7 @@ import { VerbMenu } from "@/components/verbs"
 // The address keeps the width an IPv4 one takes with its mark: it is what the
 // row is about, and the words beside it are the ones that may be cut.
 const ADDRESS_COLUMNS =
-  "grid-cols-[minmax(9rem,1.1fr)_5.5rem_5rem_minmax(0,1.2fr)_5.5rem_5.5rem_minmax(0,1fr)_6.5rem]"
+  "grid-cols-[minmax(9rem,1.1fr)_5.5rem_4.5rem_minmax(0,1fr)_5.5rem_5.5rem_minmax(0,1.15fr)_6.5rem]"
 const ACCOUNT_COLUMNS = "grid-cols-[minmax(0,1fr)_6rem_6rem_minmax(0,1fr)_7rem]"
 const ROW_HEIGHT = "h-12"
 const ITEM_HEIGHT = "h-16"
