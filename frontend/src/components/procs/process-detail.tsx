@@ -19,6 +19,7 @@ import {
   ReadingLines,
   ReadingMark,
 } from "@/components/reading-line"
+import { Section } from "@/components/section"
 import type { Tone } from "@/components/tone"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -139,129 +140,141 @@ export function ProcessReadings({
   const gpu = (row.gpuMemory ?? 0) > 0 ? row.gpuMemory : undefined
   const measuring = <NoReading>Measuring</NoReading>
   const joined = (parts: (string | null)[]) => parts.filter(Boolean).join(" · ")
-  // One line to a row: beside the rail, two columns left the Memory line too
-  // narrow to say both what is on the GPU and what is swapped.
   return (
-    <ReadingLines data-testid="process-readings" className="xl:grid-cols-1">
-      <ReadingLine
-        mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone(row.cpuPercent)} />}
-        name="CPU"
-        hint={plural(row.threads, "thread")}
+    <Section title="What it takes">
+      {/* On a phone the words reach the section's edge: memory on the GPU beside
+          the swap needs all of it. */}
+      <ReadingLines
+        data-testid="process-readings"
+        className="max-sm:[&_[data-slot=reading-line]]:pr-0"
       >
-        {row.cpuReady === false ? (
-          measuring
-        ) : (
-          <>
-            <span className="numeric">
-              <LiveFigure value={row.cpuPercent} decimals={1} unit="%" />
-            </span>{" "}
-            <span className="text-muted-foreground">of a core</span>
-          </>
-        )}
-      </ReadingLine>
-      {kind !== "kernel" && (
-        <>
-          <ReadingLine
-            mark={
-              <ReadingMark
-                glyph={Layers}
-                hue={HUE.mem}
-                tone={memShare >= 25 ? "warning" : "default"}
-              />
-            }
-            name="Memory"
-            // The address space is the Memory section's, further down: beside
-            // the GPU's share and the swap it pushed the line's detail past
-            // its width beside the rail.
-            hint={
-              joined([
-                gpu !== undefined ? `${bytes(gpu)} on the GPU` : null,
-                row.swap ? `${bytes(row.swap)} swapped` : null,
-              ]) || undefined
-            }
-          >
-            <span className="numeric">
-              <LiveBytes value={row.rss} />
-            </span>
-            {memTotal > 0 && (
-              <span className="text-muted-foreground"> {percent(memShare)} of host</span>
-            )}
-          </ReadingLine>
-          <ReadingLine
-            mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
-            name="Disk I/O"
-            hint={
-              row.ioReady
-                ? `read ${bytes(row.ioReadRate ?? 0)}/s · write ${bytes(row.ioWriteRate ?? 0)}/s`
-                : undefined
-            }
-          >
-            {row.ioReady ? (
+        <ReadingLine
+          mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone(row.cpuPercent)} />}
+          name="CPU"
+          hint={plural(row.threads, "thread")}
+        >
+          {row.cpuReady === false ? (
+            measuring
+          ) : (
+            <>
               <span className="numeric">
-                <LiveBytes value={io} suffix="/s" />
-              </span>
-            ) : (
-              measuring
-            )}
-          </ReadingLine>
-          {network && (
+                <LiveFigure value={row.cpuPercent} decimals={1} unit="%" />
+              </span>{" "}
+              <span className="text-muted-foreground">of a core</span>
+            </>
+          )}
+        </ReadingLine>
+        {kind !== "kernel" && (
+          <>
             <ReadingLine
-              mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
-              name="Network"
+              mark={
+                <ReadingMark
+                  glyph={Layers}
+                  hue={HUE.mem}
+                  tone={memShare >= 25 ? "warning" : "default"}
+                />
+              }
+              name="Memory"
+              // The address space is the Memory section's, further down: beside
+              // the GPU's share and the swap it pushed the line's detail past
+              // its width beside the rail.
               hint={
-                row.netReady
-                  ? `in ${bytes(row.netRecvRate ?? 0)}/s · out ${bytes(row.netSendRate ?? 0)}/s`
+                joined([
+                  gpu !== undefined ? `${bytes(gpu)} on the GPU` : null,
+                  row.swap ? `${bytes(row.swap)} swapped` : null,
+                ]) || undefined
+              }
+            >
+              <span className="numeric">
+                <LiveBytes value={row.rss} />
+              </span>
+              {memTotal > 0 && (
+                <span className="text-muted-foreground"> {percent(memShare)} of host</span>
+              )}
+            </ReadingLine>
+            <ReadingLine
+              mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
+              name="Disk I/O"
+              hint={
+                row.ioReady
+                  ? `read ${bytes(row.ioReadRate ?? 0)}/s · write ${bytes(row.ioWriteRate ?? 0)}/s`
                   : undefined
               }
             >
-              {row.netReady ? (
+              {row.ioReady ? (
                 <span className="numeric">
-                  <LiveBytes value={(row.netRecvRate ?? 0) + (row.netSendRate ?? 0)} suffix="/s" />
+                  <LiveBytes value={io} suffix="/s" />
                 </span>
               ) : (
                 measuring
               )}
             </ReadingLine>
-          )}
-          <ReadingLine
-            mark={<ReadingMark glyph={File} hue={HUE.load} tone={fdTone} />}
-            name="Open files"
-            meter={
-              fdShare !== undefined && (
-                <ReadingLevel value={fdShare} tone={fdTone} label="Open files against the limit" />
-              )
-            }
-            hint={
-              row.fdReady === false
-                ? "this account cannot read them"
-                : row.fileDescriptors === undefined
-                  ? // Its connections are counted with its files: none yet is not none.
-                    undefined
-                  : row.connections
-                    ? plural(row.connections, "connection")
-                    : "no connections"
-            }
-          >
-            {row.fdReady === false ? (
-              <NoReading>Not readable</NoReading>
-            ) : row.fileDescriptors === undefined ? (
-              measuring
-            ) : (
-              <>
-                <span className="numeric">
-                  <LiveFigure value={row.fileDescriptors} />
-                </span>
-                {row.openFilesLimit ? (
-                  <span className="numeric text-muted-foreground"> of {row.openFilesLimit}</span>
+            {network && (
+              <ReadingLine
+                mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
+                name="Network"
+                hint={
+                  row.netReady
+                    ? `in ${bytes(row.netRecvRate ?? 0)}/s · out ${bytes(row.netSendRate ?? 0)}/s`
+                    : undefined
+                }
+              >
+                {row.netReady ? (
+                  <span className="numeric">
+                    <LiveBytes
+                      value={(row.netRecvRate ?? 0) + (row.netSendRate ?? 0)}
+                      suffix="/s"
+                    />
+                  </span>
                 ) : (
-                  " open"
+                  measuring
                 )}
-              </>
+              </ReadingLine>
             )}
-          </ReadingLine>
-        </>
-      )}
-    </ReadingLines>
+            <ReadingLine
+              mark={<ReadingMark glyph={File} hue={HUE.load} tone={fdTone} />}
+              name="Open files"
+              meter={
+                fdShare !== undefined && (
+                  <ReadingLevel
+                    value={fdShare}
+                    tone={fdTone}
+                    label="Open files against the limit"
+                  />
+                )
+              }
+              hint={
+                row.fdReady === false
+                  ? "this account cannot read them"
+                  : row.fileDescriptors === undefined
+                    ? // Its connections are counted with its files: none yet is not none.
+                      undefined
+                    : row.connections
+                      ? plural(row.connections, "connection")
+                      : "no connections"
+              }
+            >
+              {row.fdReady === false ? (
+                <NoReading>Not readable</NoReading>
+              ) : row.fileDescriptors === undefined ? (
+                measuring
+              ) : (
+                <>
+                  <span className="numeric">
+                    <LiveFigure value={row.fileDescriptors} />
+                  </span>
+                  {row.openFilesLimit ? (
+                    <span className="numeric text-muted-foreground"> of {row.openFilesLimit}</span>
+                  ) : (
+                    " open"
+                  )}
+                </>
+              )}
+            </ReadingLine>
+          </>
+        )}
+      </ReadingLines>
+    </Section>
   )
 }
 
