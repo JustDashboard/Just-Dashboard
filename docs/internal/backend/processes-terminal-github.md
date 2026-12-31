@@ -35,9 +35,11 @@ socket-activated service's port.
   rather than measuring a few milliseconds of scheduler rounding. Every measured window also appends a
   point — CPU, resident memory, read and write rates, and network rates when measured — to the process's history, at most one every two
   seconds and the last ninety; the detail route returns it as `history`, so a sheet opens on a shape.
-  Memory is one `statm` read (resident, virtual and shared) with the share computed against the host's
-  total read once per scan, and swap is `VmSwap` from `status`: gopsutil's `MemoryPercent` read
-  `/proc/meminfo` once per process, and its `MemoryInfo` leaves swap at zero on Linux.
+  `reader` (`reader.go`) reads a row from `/proc` itself, each of a process's files once (`stat`, `status`,
+  `cmdline`, `io`, `cgroup`), with the boot time, the host's memory and the account names read once per
+  scan. Do not go back to asking gopsutil field by field: each field opened its file again, and every one
+  from `stat` read the whole system's `/proc/stat` too, 16,000 files for one look at 860 processes. Status
+  words, names and start times are what gopsutil would say, which `reader_test.go` compares.
 - `/processes/inventory` also returns `groups`: workloads keyed by `GroupKey` — a systemd unit, a PM2
   application or a container, or `name:<program>` for a session's or an unmanaged process, the program
   being the first word of the name because Chrome and Node rewrite theirs to the whole argv — each with
@@ -112,7 +114,7 @@ socket-activated service's port.
   `PGPASSWORD=x`, `redis-cli -a x` and a URL's password become `dockerx.RedactedEnvValue`
   (`dockerx.MaskCommandText`, rules in [Docker](docker-files-logs.md)). This covers the process list
   and inventory, a process's detail, the ancestors and children of its tree, and a port owner's
-  command line on `GET /ports` and its history. A process's `name` is read the same way: gopsutil
+  command line on `GET /ports` and its history. A process's `name` is read the same way: the reader
   takes it from argv[0] when the kernel's 15-character name is cut short, so a process that rewrote
   its title (`setproctitle`, Node's `process.title`) carries its arguments in it. The inventory
   withholds before `?q=` is matched, so a search cannot test a guess at a password. The rule is
@@ -729,10 +731,9 @@ independent rows. The network reading and the interface baselines keep locks of 
 reading finishes on its own goroutine, its rates are computed once when it lands, and neither lock is
 taken while the sampler's is held.
 
-Resident and swapped bytes come from the process memory read (`statm`, and `VmSwap` from `status`,
-since gopsutil's Linux memory read leaves swap at zero). Nice is reported on the −20…19 scale the
-priority route takes: gopsutil returns `getpriority(2)`'s raw value, which is 20 minus the nice
-value, and read as-is every ordinary process was "nice 20" and could not be lowered.
+Resident, virtual, shared and swapped bytes come from `status` (`VmRSS`, `VmSize`, `RssFile` with
+`RssShmem`, `VmSwap`; `statm` for the shared part before Linux 4.5). Nice is the field of `stat`, on the
+−20…19 scale the priority route takes, not `getpriority(2)`'s raw value, which is 20 minus it.
 
 ## Network rates per process
 
