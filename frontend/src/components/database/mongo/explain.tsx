@@ -116,7 +116,7 @@ function Explain({
       title="Explain"
       description={`How the server runs ${subject.statement}`}
       initialFocus="body"
-      bodyClassName="space-y-4 p-4"
+      bodyClassName="scroll-fade space-y-4 p-4"
       actions={
         canRun && (
           <Segments
