@@ -85,7 +85,7 @@ export function EngineFailure({
           }}
         >
           <div className="space-y-2 pb-1">
-            {journal.loading ? (
+            {journal.loading && !journal.data ? (
               <LoadingRows rows={3} />
             ) : journal.error ? (
               <ErrorState error={journal.error} />

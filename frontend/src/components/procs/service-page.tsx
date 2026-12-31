@@ -286,7 +286,7 @@ export function ServicePage() {
               <ServiceProcesses
                 unit={service}
                 list={processes.data}
-                loading={processes.loading}
+                loading={processes.loading && !processes.data}
                 error={processes.error}
               />
             )}
@@ -314,7 +314,7 @@ export function ServicePage() {
                 unit={service}
                 properties={p}
                 security={security.data}
-                loading={security.loading}
+                loading={security.loading && !security.data}
                 onTab={setTab}
               />
             )}

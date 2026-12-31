@@ -1,11 +1,9 @@
 "use client"
 
-import { usePathname } from "next/navigation"
 import { get } from "@/lib/api"
 import { usePoll } from "@/hooks/use-poll"
 import { Page, PageContext } from "@/components/page"
 import { ErrorState } from "@/components/state"
-import { LoadingPanel } from "@/components/loading"
 import { DockerUnreachableState } from "@/components/docker/unreachable-state"
 import type { DockerPing } from "@/components/docker/unreachable"
 
@@ -16,21 +14,14 @@ import type { DockerPing } from "@/components/docker/unreachable"
  * reachable" without polling for it again.
  */
 export default function DockerLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname()
   const ping = usePoll((signal) => get<DockerPing>("/docker/ping", undefined, signal), 30_000)
 
-  // The overview has its own loading, empty and failure states. Its live
-  // inventory can answer before the independent diagnostic. Keep the gate
-  // for direct entries to the other pages, including editors.
-  if (ping.loading && pathname === "/docker") return <>{children}</>
-  if (ping.loading) {
-    return (
-      <Page>
-        <PageContext eyebrow="Server" title="Docker" />
-        <LoadingPanel />
-      </Page>
-    )
-  }
+  // The page is drawn, and asks for what it shows, while the question is out:
+  // held until the answer, every page's own reads waited a round trip for a
+  // daemon that is nearly always there. Each has its own loading and failure
+  // states, and one that turns out to have no daemon behind it gives way to
+  // the screen below, as it does when the daemon stops under it.
+  if (ping.loading && !ping.data) return <>{children}</>
 
   // The question itself went unanswered: that is the dashboard's failure to
   // say, not a reading of Docker.

@@ -261,7 +261,7 @@ export function FileManagerListing(props: ListingProps) {
               </span>
             </div>
           )}
-          {(listing.loading || path === null) && <LoadingRows className="p-4" />}
+          {(listing.loading || path === null) && !listing.data && <LoadingRows className="p-4" />}
           {listing.error &&
             (props.explainError?.(listing.error, listing.refresh) ?? (
               <ErrorState error={listing.error} onRetry={listing.refresh} className="m-4" />

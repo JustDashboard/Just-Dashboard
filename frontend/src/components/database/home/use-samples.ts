@@ -88,7 +88,7 @@ export function useSamples<T>(
     retentionHours: kept ?? DEFAULT_RETENTION_HOURS,
     hours,
     setHours,
-    loading: history.loading,
+    loading: history.loading && !history.data,
     error: history.error ?? live.error,
     refresh: () => {
       history.refresh()

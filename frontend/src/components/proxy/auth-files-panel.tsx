@@ -135,7 +135,7 @@ export function AuthFilesPanel() {
           }
         />
         <PanelBody flush>
-          {loading ? (
+          {loading && !data ? (
             <LoadingRows rows={2} />
           ) : error ? (
             <ErrorState error={error} />

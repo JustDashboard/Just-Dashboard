@@ -331,7 +331,7 @@ export function WatchedDomains({
         </Panel>
       )}
       <div>
-        {watched.loading ? (
+        {watched.loading && !watched.data ? (
           <LoadingRows rows={2} />
         ) : watched.error ? (
           <ErrorState error={watched.error} onRetry={watched.refresh} />

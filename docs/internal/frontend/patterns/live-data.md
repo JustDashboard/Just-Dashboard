@@ -10,6 +10,11 @@ What is live says so, what arrived rises once, and a poll never claims to be a s
 | **Polled** | `usePoll` on an interval, shared between blocks that read the same thing (`sharedPoll`) | its value, and how long ago it was read where that matters (`Ago`) |
 | **Read once** | a fetch when the page opens or a verb is pressed | its value; a Refresh command (F5, Ctrl/⌘+R) reads it again |
 
+**A page opened again** starts from its last readings, whichever of the three they are, while it asks
+for new ones ([Remembered answers](data-flow.md#remembered-answers)). They are drawn as what they are,
+a reading with its own time: `Ago` counts from when it was read, nothing says Live before the socket
+has spoken, and once it has lasted three seconds the shell says "Waiting for the server".
+
 The rule the three exist for: **only a block fed by an open socket says Live.** A poll every five
 seconds is not live, and a dot that breathes over it is a claim the page cannot keep. While a
 socket is down, its figures are the last frame and the head says so.
@@ -54,6 +59,12 @@ every interval.
 A block reads only what it draws. A read for something below the fold can wait until it is near
 (`useNearViewport`), a hidden tab stops polling, and two blocks that need one thing share one read.
 
+A read waits for another only when it cannot be asked without it (a project's environment needs the
+project). One that merely might not apply ("is there an sshd at all") is asked beside the other and
+found empty: every step in a chain is another round trip with a skeleton on screen. What a much used
+page asks for first is listed in `lib/read-ahead-pages.ts`, and is asked while its link is being
+pressed; a read that is audited, dear for the host or somebody else's server is never listed.
+
 ## Accessibility
 
 A state that changes while the reader is elsewhere is said in a polite live region: a `Status`
@@ -64,7 +75,9 @@ state.
 ## Held by
 
 `design-system.spec.ts` (*reduced motion is honoured globally*, *a wire pulses …*), the unit tests
-`poll-share.test.js` and `use-poll.test.js`, and the page specs that fail a second read and
+`poll-share.test.js`, `use-poll.test.js`, `answers.test.js`, `recall.test.js`, `shared-reads.test.js`,
+`read-ahead.test.js` and `early-reads.test.js`, `instant-pages.spec.ts` (a page opened again, what is
+not drawn from memory, each listed page's reads), and the page specs that fail a second read and
 expect the first reading to stay. Whether a block may say Live is review.
 
 ## Related

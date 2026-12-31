@@ -291,7 +291,7 @@ export function SecretStoresPage() {
             label="About secret stores"
             title="Secret stores"
             fallback={LockClosed}
-            loading={stores.loading}
+            loading={stores.loading && !stores.data}
             oneLine
             state={state ? <Status tone={state.tone} label={state.label} /> : stores.loading}
             facts={

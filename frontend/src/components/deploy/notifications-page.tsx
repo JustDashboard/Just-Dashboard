@@ -1016,7 +1016,7 @@ function ChannelIdentity({
       label="About notifications"
       title="Notifications"
       fallback={Bell}
-      loading={channels.loading}
+      loading={channels.loading && !channels.data}
       oneLine
       state={list.length > 0 ? <Status tone={state.tone} label={state.label} /> : channels.loading}
       facts={

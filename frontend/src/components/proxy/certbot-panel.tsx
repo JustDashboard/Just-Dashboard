@@ -811,7 +811,7 @@ export function AcmeAccountsPanel({
         />
       )}
     </Section>,
-    <Hold key="hold" until={!accounts.loading} />,
+    <Hold key="hold" until={!accounts.loading || accounts.data !== undefined} />,
   ]
 }
 

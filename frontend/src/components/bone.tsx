@@ -1,3 +1,6 @@
+"use client"
+
+import { useGrace } from "@/lib/waiting-since"
 import { cn } from "@/lib/utils"
 
 /**
@@ -12,12 +15,14 @@ import { cn } from "@/lib/utils"
  * Its width is the caller's (`w-40`): about what the words will take.
  */
 export function Bone({ className }: { className?: string }) {
+  const grace = useGrace()
   return (
     <span aria-hidden className={cn("inline-flex max-w-full items-center align-bottom", className)}>
       {/* Skeleton's look on a span: a div may not stand in a paragraph. */}
       <span
         data-slot="skeleton"
-        className="block h-[0.7em] w-full animate-pulse rounded-md bg-muted"
+        className="block h-[0.7em] w-full animate-bone rounded-md bg-muted"
+        style={grace}
       />
       {"​"}
     </span>

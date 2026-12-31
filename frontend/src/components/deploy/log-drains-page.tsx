@@ -307,7 +307,7 @@ export function LogDrainsPage() {
           label="About log drains"
           title="Log drains"
           fallback={Logs}
-          loading={drains.loading}
+          loading={drains.loading && !drains.data}
           oneLine
           state={state ? <Status tone={state.tone} label={state.label} /> : drains.loading}
           facts={

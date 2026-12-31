@@ -29,7 +29,7 @@ export function KeyValueHome() {
     [id],
     { enabled: walks },
   )
-  const walked = !walks || !tree.loading
+  const walked = !walks || !tree.loading || tree.data !== undefined
   const stats = useSamples<RedisStats>(id, redisSample, engine.can("stats"))
   const server = usePoll(
     (signal) =>

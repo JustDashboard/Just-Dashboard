@@ -93,7 +93,7 @@ export function DatabasesProvider({ children }: { children: React.ReactNode }) {
       loaded: list.data !== undefined,
       error: list.error,
       drivers,
-      driversSettled: !catalogue.loading,
+      driversSettled: !catalogue.loading || drivers !== undefined,
       refresh,
       admin,
       engineFor,

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Cross, Pause, Play } from "@/components/icons"
+import { changedBy } from "@/lib/answers"
 import { API_BASE, ApiError, del, errorFromResponse, get, mutationHeaders, post } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -150,6 +151,7 @@ export function useUploads(onSettled: (dir: string) => void) {
         const { job } = run
         const xhr = new XMLHttpRequest()
         run.xhr = xhr
+        changedBy(xhr, "/files/upload")
         const form = new FormData()
         form.append("file", job.file, job.name)
         xhr.open(

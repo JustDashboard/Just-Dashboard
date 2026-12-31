@@ -171,6 +171,11 @@ identity header so the page keeps its shape.
 
 ## Loading
 
+- **A skeleton is for `loading && !data`.** A poll's `loading` is true until the server has answered
+  this visit, and `data` may be there before that: what the page was told the last time. `loading`
+  alone draws a skeleton over it. `Hold` lets go for either: `until={!read.loading || read.data !==
+  undefined}`.
+- Every skeleton and `Bone` stays unseen for its page's first 200 ms (`animate-bone`), in its place.
 - The page holds still: a skeleton is the silhouette of what arrives (`LoadingPanel`, `LoadingRows`,
   a block's own rows) on the same ground and with the same corners, and `hold` keeps what is under it off the page until the first answer
   (`Hold`).

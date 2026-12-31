@@ -445,6 +445,7 @@ Three curves, four durations and four animations; `prefers-reduced-motion` and `
 | `--animate-breathe` | `jd-breathe 2.6s var(--ease-standard) infinite` | `animate-breathe` |  |
 | `--animate-rise` | `jd-rise var(--duration-base) var(--ease-arrive) backwards` | `animate-rise` |  |
 | `--animate-sweep` | `jd-sweep 1.4s var(--ease-standard) infinite` | `animate-sweep` |  |
+| `--animate-bone` | `jd-unseen 1ms linear var(--bone-grace, 0ms) backwards, pulse 2s cubic-bezier(0.4, 0, 0.6, 1) var(--bone-grace, 0ms) infinite` | `animate-bone` |  |
 | `--animate-drill` | `jd-drill var(--duration-base) var(--ease-arrive) both` | `animate-drill` |  |
 
 ### Control sizes

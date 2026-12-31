@@ -1,0 +1,360 @@
+import { expect, test, type Page, type Route } from "@playwright/test"
+import { PAGES } from "../../scripts/page-loads-pages"
+import { FRESH_MS } from "../../src/lib/answers"
+import { readsOf } from "../../src/lib/read-ahead"
+import { READS } from "../../src/lib/read-ahead-pages"
+import { GRACE_MS } from "../../src/lib/waiting-since"
+import { mockVolumes, VOLUMES } from "./docker-volumes-fixture"
+
+/**
+ * A page opened before is drawn at once with what it said, and is right a moment later
+ * (`lib/answers.ts`). What must never be drawn from memory has a test of its own here: what the
+ * reader just changed, another account's answers, and what the server has refused since.
+ */
+
+const LIST = "**/api/v1/docker/volumes/"
+
+async function json(route: Route, body: unknown, status = 200) {
+  await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
+}
+
+type Volumes = typeof VOLUMES
+
+/** The volumes list, with the answer a test is about, held back for as long as it says. */
+async function mockList(page: Page) {
+  let held: Promise<void> | undefined
+  const list = {
+    volumes: VOLUMES as Volumes,
+    status: 200,
+    asked: 0,
+    /** Answers nothing until what this returns is called. */
+    hold() {
+      let letGo = () => {}
+      held = new Promise<void>((done) => (letGo = done))
+      return () => {
+        held = undefined
+        letGo()
+      }
+    },
+  }
+  const mocks = await mockVolumes(page)
+  await page.route(LIST, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback()
+    list.asked++
+    await held
+    if (list.status !== 200)
+      return json(route, { error: { code: "forbidden", message: "Not allowed" } }, list.status)
+    await json(route, list.volumes)
+  })
+  return { list, mocks }
+}
+
+const bones = (page: Page) =>
+  page.locator("[data-workspace-shell-scroll] [data-slot=skeleton]").filter({ visible: true })
+const link = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name, exact: true })
+const row = (page: Page, name: string) => page.getByText(name, { exact: true }).first()
+
+/**
+ * On a machine with other work, opening a page can take longer than a check's five seconds. What
+ * these tests hold is the order of things, so they wait for it as long as a test may.
+ */
+const slowly = expect.configure({ timeout: 25_000 })
+
+/** The page opened, and its answers old enough that a page opened again asks for new ones. */
+async function openVolumes(page: Page) {
+  await page.goto("/docker/volumes")
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  await page.waitForTimeout(FRESH_MS)
+}
+
+test("a page opened again draws what it last said at once, and then the new answer", async ({
+  page,
+}) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+
+  const answer = list.hold()
+  list.volumes = [{ ...VOLUMES[0], name: "made_elsewhere" }, ...VOLUMES.slice(1)]
+  await link(page, "Volumes").click()
+  // Before the answer: the list as it was, and nothing grey.
+  await expect(row(page, VOLUMES[0].name)).toBeVisible()
+  await expect(bones(page)).toHaveCount(0)
+  answer()
+  await expect(row(page, "made_elsewhere")).toBeVisible()
+  await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+})
+
+test("an answer that has not changed is asked for by its name, and stands", async ({ page }) => {
+  await mockVolumes(page)
+  let volumes: Volumes = VOLUMES
+  const held: (string | undefined)[] = []
+  await page.route(LIST, async (route) => {
+    const tag = `W/"${volumes[0].name}"`
+    const known = route.request().headers()["if-none-match"]
+    held.push(known)
+    await route.fulfill(
+      known === tag
+        ? { status: 304, headers: { ETag: tag } }
+        : { json: volumes, headers: { ETag: tag } },
+    )
+  })
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  const unchanged = page.waitForResponse((answer) => answer.status() === 304)
+  await link(page, "Volumes").click()
+  await unchanged
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  await expect(bones(page)).toHaveCount(0)
+
+  volumes = [{ ...VOLUMES[0], name: "made_elsewhere" }, ...VOLUMES.slice(1)]
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  await page.waitForTimeout(FRESH_MS)
+  await link(page, "Volumes").click()
+  await slowly(row(page, "made_elsewhere")).toBeVisible()
+  expect(held[0]).toBeUndefined()
+})
+
+test("what a change can have touched is not drawn as it was before it", async ({ page }) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+
+  await changeElsewhere(page)
+  const answer = list.hold()
+  list.volumes = VOLUMES.slice(1)
+  await link(page, "Volumes").click()
+  await slowly(page).toHaveURL(/\/docker\/volumes$/)
+  await expect(bones(page).first()).toBeVisible()
+  await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+  answer()
+  await expect(row(page, VOLUMES[1].name)).toBeVisible()
+  await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+})
+
+test("a refusal takes the page's remembered rows away", async ({ page }) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  list.status = 403
+  await link(page, "Volumes").click()
+  await expect(page.getByText("Not allowed").first()).toBeVisible()
+  await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+
+  // And they stay away: nothing is drawn from before the refusal again.
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  list.hold()
+  await link(page, "Volumes").click()
+  await slowly(page).toHaveURL(/\/docker\/volumes$/)
+  await expect(bones(page).first()).toBeVisible()
+  await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+})
+
+test("signing out forgets what the last account was shown", async ({ page }) => {
+  const { list } = await mockList(page)
+  await page.route("**/api/v1/auth/logout", (route) => json(route, {}))
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  await page.getByRole("button", { name: /account menu$/ }).click()
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click()
+  await slowly(page).toHaveURL(/\/login/)
+
+  // The same tab and the same JavaScript, signed in again.
+  const session = await page.evaluate(() => fetch("/api/v1/auth/session").then((res) => res.json()))
+  await page.route("**/api/v1/auth/login", (route) =>
+    json(route, { ...session, user: { ...session.user, id: 2, username: "second" } }),
+  )
+  const answer = list.hold()
+  list.volumes = VOLUMES.slice(1)
+  await page.getByLabel("Username").fill("second")
+  await page.getByLabel("Password", { exact: true }).fill("correct horse battery staple")
+  await page.getByRole("button", { name: "Continue", exact: true }).click()
+  await expect(
+    link(page, "Docker")
+      .or(page.getByRole("link", { name: "Docker" }))
+      .first(),
+  ).toBeVisible()
+  await open(page, "/docker/volumes")
+  await slowly(page).toHaveURL(/\/docker\/volumes$/)
+  await expect(bones(page).first()).toBeVisible()
+  await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+  answer()
+  await expect(row(page, VOLUMES[1].name)).toBeVisible()
+})
+
+test("a skeleton takes its place at once and is seen only once the wait has lasted", async ({
+  page,
+}) => {
+  const { list } = await mockList(page)
+  await page.goto("/docker/networks")
+  await slowly(link(page, "Volumes")).toBeVisible()
+  // Sampled in the page, frame by frame: a grey flash is over before a locator looks.
+  await page.evaluate(() => {
+    const first: { stood?: number; seen?: number } = {}
+    Object.assign(window, { first })
+    const look = () => {
+      const bones = document.querySelectorAll("[data-workspace-shell-scroll] [data-slot=skeleton]")
+      if (bones.length > 0) first.stood ??= performance.now()
+      if ([...bones].some((bone) => bone.checkVisibility({ opacityProperty: true })))
+        first.seen ??= performance.now()
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  const answer = list.hold()
+  await link(page, "Volumes").click()
+  await page.waitForFunction(
+    () => (window as unknown as { first: { seen?: number } }).first.seen !== undefined,
+  )
+  const { stood, seen } = await page.evaluate(
+    () => (window as unknown as { first: { stood: number; seen: number } }).first,
+  )
+  // A frame less than the grace at most: both are looked at once a frame.
+  expect(seen - stood).toBeGreaterThan(GRACE_MS - 50)
+  answer()
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+})
+
+test("nothing is removed on a picture from before, until the server has said it still stands", async ({
+  page,
+}) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+
+  // Ten minutes later, on a server that takes its time.
+  await page.clock.setFixedTime(Date.now() + 10 * 60_000)
+  const answer = list.hold()
+  await link(page, "Volumes").click()
+  // Looked at frame by frame in the page: on a slow machine the wait is over before a locator looks.
+  await page.evaluate(() => {
+    const seen: { drawn?: number; free?: number } = {}
+    Object.assign(window, { delete: seen })
+    const look = () => {
+      const button = document.querySelector<HTMLButtonElement>(
+        "[role=dialog] button[data-variant=destructive]",
+      )
+      if (button) seen.drawn ??= performance.now()
+      if (button && !button.disabled) seen.free ??= performance.now()
+      if (seen.free === undefined) requestAnimationFrame(look)
+    }
+    look()
+  })
+  await page
+    .locator('[data-slot=volume-list] [data-workspace-item="scratch"]')
+    .getByRole("button", { name: "Remove", exact: true })
+    .click()
+  const remove = page
+    .getByRole("dialog", { name: "Delete volume" })
+    .getByRole("button", { name: "Delete" })
+  await expect(remove).toBeVisible()
+  // The page says what it stands on once that has lasted.
+  await slowly(page.getByText("Waiting for the server")).toBeVisible()
+  answer()
+  await expect(remove).toBeEnabled()
+  await expect(page.getByText("Waiting for the server")).toHaveCount(0)
+  // From its first frame, for as long as a dialog waits for a server that says nothing.
+  const { drawn, free } = await page.evaluate(
+    () => (window as unknown as { delete: { drawn: number; free: number } }).delete,
+  )
+  expect(free - drawn).toBeGreaterThan(500)
+})
+
+test("a page's data is on its way before its link has been pressed", async ({ page }) => {
+  const { list } = await mockList(page)
+  await page.goto("/docker/networks")
+  await slowly(link(page, "Volumes")).toBeVisible()
+  expect(list.asked).toBe(0)
+  const answer = list.hold()
+  await link(page, "Volumes").hover()
+  await slowly.poll(() => list.asked).toBe(1)
+  await link(page, "Volumes").click()
+  await slowly(bones(page).first()).toBeVisible()
+  // The page is open and asking, and waits for the answer that was already coming.
+  answer()
+  await expect(row(page, VOLUMES[0].name)).toBeVisible()
+  expect(list.asked).toBe(1)
+})
+
+test("a page that is loaded asks for its data together with the session", async ({ page }) => {
+  const { list } = await mockList(page)
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route("**/api/v1/auth/session", async (route) => {
+    await held
+    await route.fallback()
+  })
+  const asked = page.waitForRequest((request) => request.url().endsWith("/docker/volumes/"))
+  await page.goto("/docker/volumes")
+  // Nobody is known to be signed in yet, and the list is on its way.
+  await asked
+  // However late the page itself is, what was asked for it is its first answer.
+  await page.waitForTimeout(FRESH_MS + 500)
+  answer()
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  expect(list.asked).toBe(1)
+})
+
+/** Whether a page is the one a line of the list is about. */
+const fits = (listed: string, path: string) => {
+  const [parts, own] = [listed.split("/"), path.split(/[?#]/)[0].split("/")]
+  return (
+    parts.length === own.length &&
+    parts.every((part, i) =>
+      part === ":id" ? /^\d+$/.test(own[i]) : part.startsWith(":") || part === own[i],
+    )
+  )
+}
+
+/**
+ * `lib/read-ahead-pages.ts` says what each page asks for first, and nothing in the code holds the
+ * two together. A line that has gone out of date is a request sent for nothing each time a hand
+ * passes over a link, so each page is opened here, without a hand, and its requests looked at.
+ */
+test.describe("a listed page asks for what is listed for it", () => {
+  for (const [listed] of READS) {
+    const one = PAGES.find(({ path }) => readsOf(path, () => true).length > 0 && fits(listed, path))
+    test(listed, async ({ page }) => {
+      if (!one) throw new Error(`scripts/page-loads-pages.ts has no page for ${listed}`)
+      const asked = new Set<string>()
+      page.on("request", (request) => {
+        const url = new URL(request.url())
+        asked.add(url.pathname.replace(/^\/api\/v1/, "") + url.search)
+      })
+      await one.mock(page)
+      await page.goto("/account/sessions")
+      await page.waitForFunction(() => "next" in window)
+      await slowly(page.locator("[data-slot=page]").first()).toBeVisible()
+      asked.clear()
+      await open(page, one.path)
+      await slowly
+        .poll(() => readsOf(one.path, () => true).filter((r) => !asked.has(r)))
+        .toEqual([])
+    })
+  }
+})
+
+const open = (page: Page, path: string) =>
+  page.evaluate((path) => {
+    ;(window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push(
+      path,
+    )
+  }, path)
+
+/** Another tab of the same browser changes something, as it says when it does. */
+async function changeElsewhere(page: Page) {
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel("jd.answers")
+    channel.postMessage({ changed: "/docker/networks/prune" })
+    channel.close()
+  })
+}

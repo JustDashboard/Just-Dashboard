@@ -352,6 +352,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useFloatingSidebar` | [Shell](../shell.md#how-the-sidebar-is-drawn) | `components/shell/flush-sidebar.ts` | Whether the sidebar and the side panels stand off the window's edge in this browser, and the switch for it. | new (0.10.4, the shell) |
 | `pageTitle` | [Shell](../shell.md) | `components/shell/nav.ts` | The name of the page an address belongs to, for a phone's title. | new (0.10.4, the shell) |
 | `useSoftKeyboard`, `keyboardUp` | [Shell](../shell.md) | `hooks/use-soft-keyboard.ts` | Whether a phone's keyboard is open, so what floats at the foot steps aside. | new (0.10.4, the shell) |
+| `RememberedNotice` | [Data and reads](../patterns/data-flow.md#remembered-answers) | `components/shell/remembered-notice.tsx` | Says how old a page is once it has stood on what it remembers for three seconds. Mounted once, by the shell. | new (0.10.4, instant pages) |
 | `useHiddenSections` | [Shell](../shell.md) | `hooks/use-hidden-sections.ts` | The sections an account keeps out of its sidebar, and the way to change them. | keep |
 | `useServerDiscovery` | [Shell](../shell.md#the-first-run-question) | `hooks/use-server-discovery.ts` | Existing services for onboarding and Server migration, with the sources still loading or incomplete. | keep |
 | `pollLoop`, `PollPage` (type), `PollFailure` (type), `PollHandle` (type) | [Data and reads](../patterns/data-flow.md) | `hooks/poll-loop.ts` | Fetches, then schedules the next fetch once the last settled. | keep |
@@ -360,7 +361,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useAppDomain`, `AppDomainControls` (type) | [Data and reads](../patterns/data-flow.md) | `hooks/use-app-domain.ts` | This server's just-dashboard.com address, and claiming, releasing and issuing it. | keep |
 | `useTailnetShares`, `shareOf`, `onThisServer` | [Data and reads](../patterns/data-flow.md) | `hooks/use-tailnet-shares.ts` | The container ports shared on the tailnet, one poll for every port tag; finding a port's share; whether the page was opened on this server. | keep |
 | `useArrivals` | [Data and reads](../patterns/data-flow.md) | `hooks/use-arrivals.ts` | The rows a poll just brought, for them to rise in (§11). | keep |
-| `useAuth`, `AuthProvider` | [Data and reads](../patterns/data-flow.md) | `hooks/use-auth.tsx` | The signed-in account and what it can do. | keep |
+| `useAuth`, `AuthProvider`, `whoseAnswers` | [Data and reads](../patterns/data-flow.md) | `hooks/use-auth.tsx` | The signed-in account and what it can do. | keep |
 | `useContainerLive`, `useContainerFrame`, `ContainerLive` (type) | [Data and reads](../patterns/data-flow.md) | `hooks/use-container-live.ts` | One container's stats socket as a reading and a rolling window, and its newest frame. | keep |
 | `useGitHubAccount`, `useGitHubApp`, `githubAppStage`, `forgeMediaUrl`, `githubAvatarUrl`, `GitHubAppStage` (type) | [Data and reads](../patterns/data-flow.md) | `hooks/use-github.ts` | Who the dashboard is to GitHub, its GitHub App, and media through this server. | keep |
 | `useHubLink`, `HubLinkProvider`, `useShellHub`, `outdated`, `ShellHubValue` (type) | [Data and reads](../patterns/data-flow.md) | `hooks/use-hub-link.tsx` | This server's link to a Just Hub, and the hub the shell draws. | keep |

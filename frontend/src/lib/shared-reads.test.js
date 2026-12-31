@@ -1,0 +1,248 @@
+import { afterAll, beforeEach, expect, test } from "bun:test"
+import { answers } from "./answers"
+import { ApiError, get, post } from "./api"
+import { createFlights, newRound, nextStep, readerSignal, sameAsBefore } from "./shared-reads"
+
+const realFetch = globalThis.fetch
+let sent = []
+beforeEach(() => {
+  answers.forget()
+  sent = []
+  globalThis.fetch = (url, init) =>
+    new Promise((resolve, reject) => {
+      const request = {
+        url,
+        signal: init.signal,
+        named: new Headers(init.headers).get("If-None-Match"),
+        answer: (body, status = 200, headers = {}) =>
+          resolve(
+            new Response(body === undefined ? null : JSON.stringify(body), {
+              status,
+              headers: { "Content-Type": "application/json", ...headers },
+            }),
+          ),
+      }
+      init.signal?.addEventListener("abort", () => reject(init.signal.reason))
+      sent.push(request)
+    })
+})
+afterAll(() => {
+  answers.forget()
+  globalThis.fetch = realFetch
+})
+
+const moment = () => new Promise((done) => setTimeout(done, 2))
+
+/** A poll's read: its promise, and what takes the poll away. */
+function reads(path, since) {
+  const controller = new AbortController()
+  readerSignal(controller.signal, { since, size: 0 })
+  const answer = get(path, undefined, controller.signal)
+  answer.catch(() => {})
+  return { answer, leave: () => controller.abort() }
+}
+
+test("two readers of one address at once are one request, and each has its own copy", async () => {
+  const one = reads("/deploy/")
+  const two = reads("/deploy/")
+  expect(sent.length).toBe(1)
+  sent[0].answer([{ id: 1 }])
+  const [first, second] = await Promise.all([one.answer, two.answer])
+  first[0].id = 9
+  expect(second).toEqual([{ id: 1 }])
+})
+
+test("a read made after a button is always its own", () => {
+  reads("/deploy/")
+  get("/deploy/").catch(() => {})
+  expect(sent.length).toBe(2)
+})
+
+test("the request goes on while anybody waits for it, and is given up when nobody does", async () => {
+  const one = reads("/deploy/")
+  const two = reads("/deploy/")
+  one.leave()
+  await moment()
+  expect(sent[0].signal.aborted).toBe(false)
+  await expect(one.answer).rejects.toThrow()
+  two.leave()
+  // Not yet: the next page's reader arrives an instant after the last one's left.
+  const three = reads("/deploy/")
+  await moment()
+  expect(sent.length).toBe(1)
+  expect(sent[0].signal.aborted).toBe(false)
+  three.leave()
+  await moment()
+  expect(sent[0].signal.aborted).toBe(true)
+})
+
+test("asking again is never answered by a request from before it", async () => {
+  reads("/deploy/")
+  reads("/deploy/", nextStep())
+  expect(sent.length).toBe(2)
+  // And the next to arrive joins the newer one.
+  reads("/deploy/")
+  expect(sent.length).toBe(2)
+})
+
+test("nine readers told of one event ask once", () => {
+  reads("/deploy/")
+  const told = Array.from({ length: 9 }, nextStep)
+  told.forEach((step) => reads("/deploy/", step))
+  expect(sent.length).toBe(2)
+})
+
+test("a page that has just opened takes an answer that has only just landed", async () => {
+  const pressed = reads("/deploy/")
+  sent[0].answer([1])
+  await pressed.answer
+  expect(await reads("/deploy/").answer).toEqual([1])
+  expect(sent.length).toBe(1)
+  // One that was told to ask again does not.
+  reads("/deploy/", nextStep())
+  expect(sent.length).toBe(2)
+})
+
+test("a read from before a change is neither joined nor kept", async () => {
+  const before = reads("/deploy/")
+  post("/deploy/7/stop").catch(() => {})
+  const after = reads("/deploy/")
+  expect(sent.length).toBe(3)
+  sent[1].answer({})
+  await moment()
+  sent[0].answer(["running"])
+  await before.answer
+  expect(answers.recall("/deploy/")).toBeUndefined()
+  sent[2].answer(["stopped"])
+  await after.answer
+  // It set off before the change was finished, so it may have missed it.
+  expect(answers.recall("/deploy/")).toBeUndefined()
+})
+
+test("an answer that was there before it was asked for is dated by when it was given", async () => {
+  const at = Date.now() - 1000
+  answers.keep("/deploy/", { text: "[1]", size: 3, at }, answers.mark())
+  const { signal } = new AbortController()
+  const reader = readerSignal(signal, { size: 0 })
+  expect(await get("/deploy/", undefined, signal)).toEqual([1])
+  expect(reader.at).toBe(at)
+  expect(sent).toHaveLength(0)
+  // The next round asks, and is as young as its answer.
+  newRound(reader)
+  expect(reader.at).toBeUndefined()
+})
+
+test("a refusal is not remembered, and takes what was remembered with it", async () => {
+  const text = "[]"
+  answers.keep("/deploy/", { text, size: 2 }, answers.mark())
+  const one = reads("/deploy/", nextStep())
+  sent[0].answer({ error: "forbidden", code: "forbidden" }, 403)
+  await expect(one.answer).rejects.toBeInstanceOf(ApiError)
+  expect(answers.recall("/deploy/")).toBeUndefined()
+})
+
+test("a server that does not answer leaves what was remembered", async () => {
+  answers.keep("/deploy/", { text: "[]", size: 2 }, answers.mark())
+  const one = reads("/deploy/", nextStep())
+  sent[0].answer({ error: "bad gateway" }, 502)
+  await expect(one.answer).rejects.toBeInstanceOf(ApiError)
+  expect(answers.recall("/deploy/")).toBeDefined()
+})
+
+/** Reads with a `send` of their own, and what they keep. */
+function own() {
+  const kept = []
+  const asked = []
+  let changes = 0
+  const flights = createFlights(
+    async (path) => {
+      asked.push(path)
+      return { text: "again" }
+    },
+    { mark: () => changes, keep: (address, what, mark) => kept.push([address, what, mark]) },
+  )
+  const join = (address) => flights.join(address, address, undefined, new AbortController().signal)
+  return { flights, kept, asked, join, change: () => changes++ }
+}
+
+test("a read sent before the code ran is joined, and kept with the moment it was answered", async () => {
+  const { flights, kept, asked, join } = own()
+  let answer
+  flights.adopt("/deploy/", new Promise((resolve) => (answer = resolve)))
+  const reader = join("/deploy/")
+  answer({ answer: { text: "[1]" }, at: 5 })
+  expect((await reader).text).toBe("[1]")
+  expect(asked).toEqual([])
+  // Drawn as it lands, so it is as old as any other to whoever comes next.
+  expect(kept).toEqual([["/deploy/", { text: "[1]", size: 3, at: 5, early: false }, 0]])
+  // One that lands before anybody is there waits for its page.
+  flights.adopt("/git/", Promise.resolve({ answer: { text: "[2]" }, at: 6 }))
+  await moment()
+  expect(kept[1]).toEqual(["/git/", { text: "[2]", size: 3, at: 6, early: true }, 0])
+})
+
+test("one that failed is asked again for whoever waits, and for nobody else", async () => {
+  const { flights, asked, join } = own()
+  flights.adopt("/deploy/", Promise.reject(new Error("HTTP 401")))
+  await moment()
+  expect(asked).toEqual([])
+  let fail
+  flights.adopt("/git/", new Promise((_, reject) => (fail = reject)))
+  const reader = join("/git/")
+  fail(new Error("HTTP 502"))
+  expect((await reader).text).toBe("again")
+  expect(asked).toEqual(["/git/"])
+})
+
+test("one from before a change is no answer to what is asked after it", async () => {
+  const { flights, asked, join, change } = own()
+  flights.adopt("/deploy/", new Promise(() => {}))
+  change()
+  expect((await join("/deploy/")).text).toBe("again")
+  expect(asked).toEqual(["/deploy/"])
+})
+
+test("an answer that says what it said a round ago is the same object, and only then", () => {
+  const reader = { size: 0 }
+  const read = (text) => sameAsBefore(reader, "/deploy/", text, () => JSON.parse(text))
+  newRound(reader)
+  const first = read("[1]")
+  newRound(reader)
+  expect(read("[1]")).toBe(first)
+  newRound(reader)
+  expect(read("[2]")).not.toBe(first)
+  newRound(reader)
+  expect(read("[1]")).not.toBe(first)
+  // Two rounds without the address: nothing of it is held any longer.
+  newRound(reader)
+  newRound(reader)
+  expect(reader.before.size).toBe(0)
+})
+
+test("an answer the server gave a name is asked for by it, and a 304 is that answer", async () => {
+  const first = reads("/deploy/")
+  expect(sent[0].named).toBeNull()
+  sent[0].answer([{ id: 1 }], 200, { ETag: 'W/"a"' })
+  expect(await first.answer).toEqual([{ id: 1 }])
+
+  const second = reads("/deploy/", nextStep())
+  expect(sent[1].named).toBe('W/"a"')
+  sent[1].answer(undefined, 304, { ETag: 'W/"a"' })
+  expect(await second.answer).toEqual([{ id: 1 }])
+
+  // Still known by its name after a 304, and by the new one after a new answer.
+  const third = reads("/deploy/", nextStep())
+  expect(sent[2].named).toBe('W/"a"')
+  sent[2].answer([{ id: 2 }], 200, { ETag: 'W/"b"' })
+  expect(await third.answer).toEqual([{ id: 2 }])
+  expect(answers.tagged("/deploy/")).toEqual({ text: '[{"id":2}]', tag: 'W/"b"' })
+})
+
+test("what was forgotten is asked for whole", async () => {
+  const first = reads("/deploy/")
+  sent[0].answer([{ id: 1 }], 200, { ETag: 'W/"a"' })
+  await first.answer
+  answers.changed("/deploy/1/stop")
+  reads("/deploy/")
+  expect(sent[1].named).toBeNull()
+})

@@ -58,7 +58,7 @@ export function BackupKeyPanel({
   const imported = data?.imported ?? []
   // Whether there is a key decides whether this block is on the page at all,
   // and what it says decides how tall it is: what is under it waits for that.
-  const hold = <Hold until={!key.loading} />
+  const hold = <Hold until={!key.loading || key.data !== undefined} />
   const visible = Boolean(
     encrypting ||
     importing ||
@@ -111,7 +111,7 @@ export function BackupKeyPanel({
   return (
     <Panel
       id="backup-key"
-      data-section-pending={sectionPending || key.loading || undefined}
+      data-section-pending={sectionPending || (key.loading && !key.data) || undefined}
       aria-label="Backup key"
       className="scroll-mt-6"
     >

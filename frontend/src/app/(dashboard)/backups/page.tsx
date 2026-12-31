@@ -231,7 +231,7 @@ export default function BackupsPage() {
 
         {/* Container marks fill their existing slots. Neither the marks nor
             coverage need to hold up the jobs or their retry. */}
-        <Hold until={!jobs.loading}>
+        <Hold until={!jobs.loading || jobs.data !== undefined}>
           <LoadingRows rows={3} />
         </Hold>
 
@@ -296,7 +296,7 @@ export default function BackupsPage() {
         <CoveragePanel
           report={coverage.data}
           containers={containers}
-          loading={coverage.loading}
+          loading={coverage.loading && !coverage.data}
           canCreate={admin && !coverage.error}
           filter={filter}
           onFilter={setFilter}
@@ -305,7 +305,7 @@ export default function BackupsPage() {
         />
 
         <BackupKeyPanel
-          sectionPending={jobs.loading || coverage.loading}
+          sectionPending={(jobs.loading && !jobs.data) || (coverage.loading && !coverage.data)}
           encrypting={list.some((job) => job.encrypt)}
           importing={list.some((job) => job.imported)}
           confirm={confirm}

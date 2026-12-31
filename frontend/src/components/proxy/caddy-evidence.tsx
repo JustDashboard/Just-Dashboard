@@ -31,7 +31,7 @@ export function CaddyEvidencePrune({ onPruned }: { onPruned: () => void }) {
   const list = orphans.data ?? []
   // Whether there is anything to prune decides whether this is on the page:
   // what is under it waits to find out.
-  const hold = <Hold until={!orphans.loading} />
+  const hold = <Hold until={!orphans.loading || orphans.data !== undefined} />
   if (list.length === 0)
     return (
       <>

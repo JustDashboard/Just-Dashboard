@@ -220,7 +220,7 @@ function Interfaces() {
         }}
       />
       {/* A row for each namespace: the log under them waits to know how many. */}
-      <Hold until={!namespaces.loading} />
+      <Hold until={!namespaces.loading || namespaces.data !== undefined} />
       <InterfacesLog />
       <CreateDevice
         open={creating && admin}
