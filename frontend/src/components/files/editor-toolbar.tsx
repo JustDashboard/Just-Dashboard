@@ -142,7 +142,8 @@ export function EditorToolbar({
           variant="ghost"
           aria-label="Find"
           disabled={!commands}
-          className="h-full rounded-none px-2.5 focus-ring-inset max-lg:w-(--control-compact) max-lg:has-[>svg]:px-0"
+          // Its word on a phone, and only its glyph where even that has no room.
+          className="h-full rounded-none px-2.5 focus-ring-inset max-lg:@min-xs/editor:has-[>svg]:px-3 @max-xs/editor:w-(--control-compact) @max-xs/editor:has-[>svg]:px-0"
           onClick={() => commands?.run("actions.find")}
         >
           <MagnifyingGlass className="size-3.5 max-lg:hidden @max-xs/editor:inline!" />
