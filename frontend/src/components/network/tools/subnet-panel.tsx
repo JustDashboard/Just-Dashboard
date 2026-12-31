@@ -182,7 +182,7 @@ export function SubnetTool() {
                     </p>
                     <p className="text-muted-foreground">{reading.detail}</p>
                     {preview.conflicts.map((conflict, index) => (
-                      <p key={index} className="font-id text-hint break-all">
+                      <p key={index} className="font-id text-hint wrap-anywhere">
                         {conflict.prefix} · {conflict.owner} · {conflict.resource} ·{" "}
                         {conflict.basis}
                       </p>

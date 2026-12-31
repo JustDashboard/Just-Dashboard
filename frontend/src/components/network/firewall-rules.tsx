@@ -31,7 +31,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { shortAddress } from "./connections/model"
 import { RuleHistory, RuleHistoryPopover } from "./firewall-changes"
 import { findingsByRule, ruleEditHold, type StagedChange } from "./firewall-reading"
-import { ruleDirection } from "./firewall-words"
+import { actionWord, ruleDirection } from "./firewall-words"
 import {
   stickyTableHeader,
   Table,
@@ -48,7 +48,7 @@ import {
  * refused with an answer in pink. The three backends spell the same four
  * actions three ways.
  */
-export const ACTION_HUE = {
+const ACTION_HUE = {
   ALLOW: "var(--tag-green)",
   LIMIT: "var(--tag-amber)",
   DENY: "var(--tag-red)",
@@ -197,12 +197,12 @@ export function FirewallRules({
               <VerbMenu
                 trigger={
                   <Button variant="outline" className="max-md:h-11">
-                    {action || "Filters"}
+                    {action ? actionWord(action) : "Filters"}
                   </Button>
                 }
                 verbs={["", ...actions].map((choice) => ({
                   key: choice || "all",
-                  label: choice || "All actions",
+                  label: choice ? actionWord(choice) : "All actions",
                   icon: Filter,
                   checked: choice === action,
                   run: () => setAction(choice),
@@ -287,7 +287,7 @@ export function FirewallRules({
                 >
                   <TableCell className="relative py-4">
                     <div className="space-y-1.5">
-                      <Tag hue={actionHue(rule.action)}>{rule.action}</Tag>
+                      <Tag hue={actionHue(rule.action)}>{actionWord(rule.action)}</Tag>
                       <span className="block font-id text-hint text-muted-foreground">
                         {rule.number !== undefined ? `#${rule.number}` : "configured"} ·{" "}
                         {rule.direction || "IN"}
@@ -482,7 +482,7 @@ function PhoneRule({
       trailing={
         <>
           <span className="flex flex-col items-end gap-0.5 @max-3xs/rows:items-start">
-            <Tag hue={actionHue(rule.action)}>{rule.action}</Tag>
+            <Tag hue={actionHue(rule.action)}>{actionWord(rule.action)}</Tag>
             {(rule.danger || finding) && (
               <span
                 className={cn("text-hint", rule.danger ? "text-destructive" : "text-warning")}
@@ -532,7 +532,8 @@ function PhoneRule({
                   <div className="space-y-1 text-body wrap-anywhere">
                     <p>
                       {rule.number !== undefined && `#${rule.number} · `}
-                      {direction} · <Tag hue={actionHue(rule.action)}>{rule.action}</Tag>
+                      {direction} ·{" "}
+                      <Tag hue={actionHue(rule.action)}>{actionWord(rule.action)}</Tag>
                     </p>
                     <p>
                       From <span className="font-id">{source}</span> to{" "}

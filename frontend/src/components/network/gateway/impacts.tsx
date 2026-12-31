@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { post } from "@/lib/api"
 import type { EntryFlow, GatewayImpact, GatewayPreview } from "@/lib/types"
+import { Disclosure } from "@/components/form"
 import { Tag } from "@/components/tag"
 import { flowWord, impactTone, layerTone } from "@/components/network/gateway/reading"
 
@@ -103,23 +104,27 @@ export function FlowSummary({ flows, named = false }: { flows: EntryFlow[]; name
     <ul className="space-y-2" aria-label="Modeled policy layers">
       {flows.map((flow) => (
         <li key={flow.entry} className="min-w-0 text-hint">
-          <details>
-            <summary className="flex min-w-0 cursor-pointer items-baseline gap-2 focus-ring">
-              <Tag tone={layerTone(flow.verdict)} className="shrink-0">
-                {flow.verdict === "clear" ? "clear" : flow.verdict}
-              </Tag>
-              <span className="min-w-0 text-muted-foreground">
-                {named && <span className="text-foreground">{flow.name} · </span>}
-                {named
-                  ? flow.direction === "inbound"
-                    ? "arriving"
-                    : "leaving"
-                  : flow.direction === "inbound"
-                    ? "Arriving"
-                    : "Leaving"}
-                : {flowWord(flow)}
+          <Disclosure
+            quiet
+            summary={
+              <span className="flex min-w-0 items-baseline gap-2 text-hint font-normal whitespace-normal">
+                <Tag tone={layerTone(flow.verdict)} className="shrink-0">
+                  {flow.verdict === "clear" ? "clear" : flow.verdict}
+                </Tag>
+                <span className="min-w-0 text-muted-foreground">
+                  {named && <span className="text-foreground">{flow.name} · </span>}
+                  {named
+                    ? flow.direction === "inbound"
+                      ? "arriving"
+                      : "leaving"
+                    : flow.direction === "inbound"
+                      ? "Arriving"
+                      : "Leaving"}
+                  : {flowWord(flow)}
+                </span>
               </span>
-            </summary>
+            }
+          >
             <ul className="mt-1.5 space-y-1 pl-4">
               {flow.layers.map((layer, index) => (
                 <li key={index} className="min-w-0 text-muted-foreground">
@@ -136,7 +141,7 @@ export function FlowSummary({ flows, named = false }: { flows: EntryFlow[]; name
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         </li>
       ))}
     </ul>

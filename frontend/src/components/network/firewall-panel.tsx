@@ -8,7 +8,7 @@ import { useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useBelow } from "@/lib/breakpoints"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
-import { FirewallRules, ACTION_HUE } from "./firewall-rules"
+import { FirewallRules } from "./firewall-rules"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import {
   FirewallCheck,
@@ -489,8 +489,7 @@ function FirewallWorkspace({
               </Fact>
             )}
             <Fact className="numeric">
-              <span style={{ color: ACTION_HUE.ALLOW }}>{allows} allow</span> ·{" "}
-              <span style={{ color: ACTION_HUE.DENY }}>{rules.length - allows} deny</span>
+              {allows} allow · {rules.length - allows} deny
             </Fact>
             {status.zone && (
               <Fact>

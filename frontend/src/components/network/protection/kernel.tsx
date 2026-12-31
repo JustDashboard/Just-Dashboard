@@ -322,7 +322,9 @@ function SettingRow({
           </label>
           <Explain label={`About ${s.label}`}>{s.why}</Explain>
         </div>
-        <code className="block font-mono text-hint break-all text-muted-foreground">{s.key}</code>
+        <code className="block font-mono text-hint wrap-anywhere text-muted-foreground">
+          {s.key}
+        </code>
       </div>
 
       <div className={cn("flex h-8 items-center justify-end", CONTROL)}>

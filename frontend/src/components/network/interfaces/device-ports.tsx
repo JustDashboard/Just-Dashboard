@@ -198,16 +198,23 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
                         <TableHead>Address</TableHead>
                         <TableHead>Port</TableHead>
                         <TableHead>VLAN</TableHead>
-                        <TableHead>Kind</TableHead>
+                        <TableHead className="max-sm:hidden">Kind</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {v.fdb.map((e, i) => (
                         <TableRow key={`${e.mac}-${e.port}-${e.vlan ?? 0}-${i}`}>
-                          <TableCell className="font-id">{e.mac}</TableCell>
+                          <TableCell>
+                            <span className="block font-id">{e.mac}</span>
+                            <span className="block text-hint text-muted-foreground sm:hidden">
+                              {e.static ? "configured" : e.state || "learned"}
+                            </span>
+                          </TableCell>
                           <TableCell className="font-id">{e.port}</TableCell>
                           <TableCell className="numeric">{e.vlan ?? "—"}</TableCell>
-                          <TableCell>{e.static ? "configured" : e.state || "learned"}</TableCell>
+                          <TableCell className="max-sm:hidden">
+                            {e.static ? "configured" : e.state || "learned"}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

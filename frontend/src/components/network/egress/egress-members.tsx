@@ -190,7 +190,7 @@ function MemberItem({
   return (
     <li
       aria-label={`Member ${member.name}`}
-      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4 @max-3xs/members:h-auto @max-3xs/members:min-h-32 @max-3xs/members:py-1.5"
+      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-5 @max-3xs/members:h-auto @max-3xs/members:min-h-32 @max-3xs/members:py-1.5"
     >
       <span className="flex min-w-0 items-center gap-2 @max-3xs/members:flex-wrap">
         <span className="truncate text-body font-medium">{member.name}</span>

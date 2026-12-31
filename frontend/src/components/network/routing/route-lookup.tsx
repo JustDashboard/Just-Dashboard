@@ -148,7 +148,7 @@ export function TargetField({
 }
 
 const mono =
-  "font-id text-foreground break-all pointer-coarse:inline-block pointer-coarse:max-w-full"
+  "font-id text-foreground wrap-anywhere pointer-coarse:inline-block pointer-coarse:max-w-full"
 
 // A touch target has its own column beside both lines of a short answer.
 // The words can wrap there without the icon adding another 44px line.

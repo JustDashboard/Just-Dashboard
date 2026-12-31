@@ -242,7 +242,7 @@ function ProgramBody({
               uid {d.uid} · {d.gplCompatible ? "GPL-compatible" : "not GPL-compatible"}
             </Detail>
             {d.pinned && d.pinned.length > 0 && (
-              <Detail label="Pinned at" className="font-id break-all">
+              <Detail label="Pinned at" className="font-id wrap-anywhere">
                 {d.pinned.join(", ")}
               </Detail>
             )}

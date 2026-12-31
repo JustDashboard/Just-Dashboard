@@ -103,7 +103,7 @@ export function IPAMReservations({
                 <Explain layout="control" label={`About the plan for ${row.resource}`}>
                   {row.detail || "No native configuration has been applied by this reservation."}
                   {row.nativeId && (
-                    <span className="mt-1 block font-id break-all">
+                    <span className="mt-1 block font-id wrap-anywhere">
                       Observed owner ID: {row.nativeId}
                     </span>
                   )}

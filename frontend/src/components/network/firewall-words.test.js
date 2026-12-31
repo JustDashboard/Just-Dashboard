@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test"
-import { firewallProduct, limitedKeys, ruleDirection, ruleWords } from "./firewall-words"
+import {
+  actionWord,
+  firewallProduct,
+  limitedKeys,
+  ruleDirection,
+  ruleWords,
+} from "./firewall-words"
 
 test("a firewall is drawn as the packet filter it drives", () => {
   for (const backend of ["ufw", "firewalld", "iptables", "nftables"])
@@ -56,4 +62,14 @@ test("a recorded rule is said in the few words a line has room for", () => {
   // Whatever the server recorded that is not a word is left out, not printed.
   expect(ruleWords({ action: "allow", port: 22 })).toBe("allow")
   expect(ruleWords(undefined)).toBe("")
+})
+
+test("an action reads as a word whichever way its backend spells it", () => {
+  expect(["ALLOW", "accept", "Deny", "LIMIT", ""].map(actionWord)).toEqual([
+    "Allow",
+    "Accept",
+    "Deny",
+    "Limit",
+    "",
+  ])
 })

@@ -395,7 +395,7 @@ export function ResolverSettings({
           {canEdit && (
             <div>
               <p className="mb-2 text-body font-medium">Ask a public resolver</p>
-              <ChoiceGrid columns="compact" className="xl:grid-cols-3">
+              <ChoiceGrid columns="compact" className="max-sm:grid-cols-1 xl:grid-cols-3">
                 {view.presets.map((preset) => (
                   <ProductCard
                     key={preset.id}

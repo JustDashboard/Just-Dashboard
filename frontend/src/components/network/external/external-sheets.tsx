@@ -158,7 +158,7 @@ export function RunCheckSheet({
           />
         </Field>
         {scope && (
-          <FormNote className="font-id break-all">
+          <FormNote className="font-id wrap-anywhere">
             Approved destinations: {scope.addresses.join(", ")}. A DNS answer outside this set stops
             before TCP.
           </FormNote>

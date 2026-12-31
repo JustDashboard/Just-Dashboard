@@ -470,7 +470,7 @@ function CaptureFacts({ run }: { run: CaptureRun }) {
                 </Detail>
                 {result.sha256 && (
                   <Detail label="Artifact SHA-256">
-                    <span className="font-mono break-all">{result.sha256}</span>
+                    <span className="font-mono wrap-anywhere">{result.sha256}</span>
                   </Detail>
                 )}
               </>
@@ -496,7 +496,9 @@ function CaptureFacts({ run }: { run: CaptureRun }) {
         <Panel aria-label="Native capture summary">
           <PanelHeader title="Native capture summary" />
           <PanelBody>
-            <Well className="max-h-64 break-all whitespace-pre-wrap">{result.nativeSummary}</Well>
+            <Well className="max-h-64 wrap-anywhere whitespace-pre-wrap">
+              {result.nativeSummary}
+            </Well>
           </PanelBody>
         </Panel>
       )}

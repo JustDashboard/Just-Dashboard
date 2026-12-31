@@ -133,7 +133,7 @@ function Difference({ diff, label }: { diff: DiagnosticDifference; label: string
         unchanged{diff.truncated ? " · truncated" : ""}
       </p>
       {(diff.added.length > 0 || diff.removed.length > 0) && (
-        <Well className="max-h-64 break-all whitespace-pre-wrap">
+        <Well className="max-h-64 wrap-anywhere whitespace-pre-wrap">
           {diff.removed
             .map((line) => `− ${line}`)
             .concat(diff.added.map((line) => `+ ${line}`))

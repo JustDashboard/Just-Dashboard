@@ -159,7 +159,7 @@ export function KernelObserverPanel({
                 days
               </p>
               <ObserverQualityReading quality={observer.quality} />
-              <dl className="space-y-2 break-all text-muted-foreground">
+              <dl className="space-y-2 wrap-anywhere text-muted-foreground">
                 <div>
                   <dt>Target cgroup</dt>
                   <dd>{observer.targetCgroup || "Unknown"}</dd>

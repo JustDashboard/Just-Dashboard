@@ -408,7 +408,7 @@ export function CheckReading({
         <span>Received {calendarTime(check.completedAt)}</span>
       </p>
       {result ? (
-        <p className="font-id text-body break-all">
+        <p className="font-id text-body wrap-anywhere">
           {result.sourceAddress || "Source unknown"} →{" "}
           {result.address || "No connected destination"}:{check.request.port}
         </p>
@@ -449,7 +449,7 @@ export function CheckReading({
         })}
       </dl>
       {result?.certificate && (
-        <p className="text-hint break-all text-muted-foreground">
+        <p className="text-hint wrap-anywhere text-muted-foreground">
           TLS certificate SHA256: <span className="font-mono">{result.certificate.sha256}</span>
         </p>
       )}

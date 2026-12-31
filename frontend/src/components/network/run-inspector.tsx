@@ -67,7 +67,7 @@ export function RunResult({ run }: { run: DiagnosticRun }) {
         <Panel aria-label="Structured result">
           <PanelHeader title="Structured records" />
           <PanelBody>
-            <Well className="max-h-72 break-all whitespace-pre-wrap">
+            <Well className="max-h-72 wrap-anywhere whitespace-pre-wrap">
               {run.result!.records!.join("\n")}
             </Well>
           </PanelBody>
@@ -80,7 +80,7 @@ export function RunResult({ run }: { run: DiagnosticRun }) {
       )}
       {/* With no answer, what the tool said when it failed is the result. */}
       {!run.hasResult && run.error && (
-        <Well className="max-h-48 break-all whitespace-pre-wrap" aria-label="Probe error">
+        <Well className="max-h-48 wrap-anywhere whitespace-pre-wrap" aria-label="Probe error">
           {run.error}
         </Well>
       )}
@@ -162,7 +162,7 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
           <DetailList aria-label="Run facts">
             <Detail label="Diagnostic">{runTool(run)}</Detail>
             <Detail label="Target">
-              <span className="font-id break-all">{runTarget(run)}</span>
+              <span className="font-id wrap-anywhere">{runTarget(run)}</span>
             </Detail>
             <Detail label="Vantage">
               {run.scope.vantage === "dashboard_host" ? "This server" : run.scope.vantage}
@@ -207,13 +207,13 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
               </Detail>
             )}
             <Detail label="Run">
-              <span className="font-id break-all">{run.id}</span>
+              <span className="font-id wrap-anywhere">{run.id}</span>
             </Detail>
             {run.rerunOf && (
               <Detail label="Rerun of">
                 <Link
                   href={`/network/runs/${encodeURIComponent(run.rerunOf)}`}
-                  className="font-id break-all underline-offset-4 hover:underline"
+                  className="font-id wrap-anywhere underline-offset-4 hover:underline"
                 >
                   {run.rerunOf}
                 </Link>
@@ -226,12 +226,12 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
         <PanelHeader title="Tool output" />
         <PanelBody className="space-y-3">
           {run.error && run.hasResult && (
-            <Well className="max-h-48 break-all whitespace-pre-wrap" aria-label="Probe error">
+            <Well className="max-h-48 wrap-anywhere whitespace-pre-wrap" aria-label="Probe error">
               {run.error}
             </Well>
           )}
           {run.result?.output ? (
-            <Well className="max-h-80 break-all whitespace-pre-wrap">{run.result.output}</Well>
+            <Well className="max-h-80 wrap-anywhere whitespace-pre-wrap">{run.result.output}</Well>
           ) : (
             <p className="text-hint text-muted-foreground">No tool output recorded.</p>
           )}

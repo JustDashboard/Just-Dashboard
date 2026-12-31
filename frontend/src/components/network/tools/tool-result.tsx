@@ -7,6 +7,7 @@ import {
   resultReading,
   type DiagnosticResult,
 } from "@/lib/network/diagnostics"
+import { Disclosure } from "@/components/form"
 import { Well } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -80,10 +81,9 @@ export function ToolResult({
         )
       )}
       {structured ? (
-        <details className="text-body">
-          <summary className="cursor-pointer focus-ring">Tool output</summary>
-          <div className="mt-2">{raw}</div>
-        </details>
+        <Disclosure quiet summary="Tool output">
+          {raw}
+        </Disclosure>
       ) : (
         raw
       )}

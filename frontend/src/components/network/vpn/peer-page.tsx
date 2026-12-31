@@ -396,7 +396,7 @@ function PeerOverview({
             </Detail>
             {peer.address6 && (
               <Detail label="IPv6 address">
-                <span className="font-id break-all">{peer.address6}</span>
+                <span className="font-id wrap-anywhere">{peer.address6}</span>
               </Detail>
             )}
             <Detail label="Routes to it">
@@ -416,7 +416,7 @@ function PeerOverview({
               <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" className={TRANSFER_TOTALS} />
             </Detail>
             <Detail label="Public key">
-              <span className="font-mono break-all">{peer.publicKey}</span>
+              <span className="font-mono wrap-anywhere">{peer.publicKey}</span>
             </Detail>
           </DetailList>
         </PanelBody>

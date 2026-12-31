@@ -153,6 +153,7 @@ export function DNSServiceProvisionForm({
               selected={engine === item.value}
               disabled={busy}
               title={item.name}
+              className="min-h-11"
               verb={`Choose ${item.name}`}
               onClick={() => setEngine(item.value)}
             />

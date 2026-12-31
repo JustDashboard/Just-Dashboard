@@ -105,7 +105,7 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
               className="flex min-h-14 min-w-0 items-center gap-3 py-2"
             >
               <span className="min-w-0 flex-1">
-                <Cidr cidr={a.cidr} className="block text-body break-all" />
+                <Cidr cidr={a.cidr} className="block text-body wrap-anywhere" />
                 <span className="block truncate text-hint text-muted-foreground">
                   {a.family === "inet" ? "IPv4" : "IPv6"} · {a.scope} · {addressProvenance(a)}
                   {a.public ? " · public" : ""}

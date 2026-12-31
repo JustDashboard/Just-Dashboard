@@ -45,7 +45,7 @@ function Request({ label, rule }: { label: string; rule: Record<string, unknown>
         {Object.entries(rule).map(([key, value]) => (
           <div key={key} className="contents">
             <dt className="text-muted-foreground">{key}</dt>
-            <dd className="font-id break-all">
+            <dd className="font-id wrap-anywhere">
               {typeof value === "string" ? value : JSON.stringify(value)}
             </dd>
           </div>
@@ -185,7 +185,7 @@ export function RuleHistory({ rule }: { rule: FirewallRule }) {
     <>
       <div className="space-y-1">
         <p className="text-sm font-medium">{`History of rule ${rule.number ?? ""}`.trim()}</p>
-        <p className="font-mono text-hint break-all text-muted-foreground">{rule.raw}</p>
+        <p className="font-mono text-hint wrap-anywhere text-muted-foreground">{rule.raw}</p>
       </div>
       {history.error ? (
         <ErrorState error={history.error} onRetry={history.refresh} />
@@ -362,7 +362,7 @@ export function FirewallPlanTray({
                 <Tag tone={change.op === "delete" ? "danger" : "success"}>
                   {change.op === "delete" ? "remove" : "add"}
                 </Tag>
-                <span className="min-w-0 flex-1 font-id text-xs break-all">{change.label}</span>
+                <span className="min-w-0 flex-1 font-id text-xs wrap-anywhere">{change.label}</span>
                 <IconAction
                   size="icon-xs"
                   variant="ghost"

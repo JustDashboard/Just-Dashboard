@@ -93,7 +93,7 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
             <ProductLogo id="systemd" size="sm" />
             <div className="min-w-0">
               <p
-                className="font-id text-body font-medium break-all sm:truncate @max-3xs/boot:break-normal @max-3xs/boot:wrap-anywhere"
+                className="font-id text-body font-medium wrap-anywhere sm:truncate"
                 title={boot.unit}
               >
                 {boot.unit}

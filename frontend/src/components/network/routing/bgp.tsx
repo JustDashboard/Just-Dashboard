@@ -223,14 +223,13 @@ function Neighbours({ peers }: { peers: Peer[] }) {
               <li
                 key={`${p.family}:${p.address}`}
 
-                className="grid h-[4.5rem] min-w-0 grid-cols-main-end items-center gap-x-3 px-4 text-xs"
+                className="grid h-[4.5rem] min-w-0 grid-cols-main-end content-center items-center gap-x-3 gap-y-1 px-5 text-xs"
               >
                 <div className="min-w-0 space-y-1">
                   <Named name={p.address} detail={p.description ?? p.hostname ?? p.family} />
                   <p className="numeric truncate font-id text-muted-foreground">
                     AS {p.remoteAs} ← {p.localAs} · {p.prefixesReceived} in · {p.prefixesSent} out
                   </p>
-                  <PolicyNames policy={p.policy} />
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <Status tone={peerTone(p.state)} label={p.state} />
@@ -238,6 +237,10 @@ function Neighbours({ peers }: { peers: Peer[] }) {
                     {p.uptimeSeconds ? duration(p.uptimeSeconds) : "—"}
                   </span>
                 </div>
+                {/* A line of its own, so the lists' names get the whole row. */}
+                <p className="col-span-2 truncate text-muted-foreground">
+                  {policyParts(p.policy).join(" · ") || "none named"}
+                </p>
               </li>
             ))}
           </ul>
@@ -256,7 +259,7 @@ function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> 
           {neighbours.map((n) => (
             <li
               key={`${n.version}:${n.routerId}:${n.interface}`}
-              className="grid h-11 min-w-0 grid-cols-main-end items-center gap-x-4 px-4 text-xs sm:grid-cols-[minmax(0,1.4fr)_5rem_minmax(0,1fr)_minmax(0,1fr)_5rem] sm:px-5"
+              className="grid h-11 min-w-0 grid-cols-main-end items-center gap-x-4 px-5 text-xs sm:grid-cols-[minmax(0,1.4fr)_5rem_minmax(0,1fr)_minmax(0,1fr)_5rem]"
             >
               <Named name={n.routerId} detail={n.address} mono />
               <span className="text-muted-foreground max-sm:hidden">OSPFv{n.version}</span>
@@ -296,9 +299,9 @@ function Named({ name, detail, mono }: { name: string; detail?: string; mono?: b
   )
 }
 
-function PolicyNames({ policy }: { policy?: BGPPolicy }) {
-  if (!policy) return <span className="text-muted-foreground">none named</span>
-  const parts = [
+function policyParts(policy?: BGPPolicy) {
+  if (!policy) return []
+  return [
     policy.routeMapIn && `route-map in ${policy.routeMapIn}`,
     policy.routeMapOut && `route-map out ${policy.routeMapOut}`,
     policy.prefixListIn && `prefix-list in ${policy.prefixListIn}`,
@@ -306,6 +309,11 @@ function PolicyNames({ policy }: { policy?: BGPPolicy }) {
     policy.filterListIn && `filter-list in ${policy.filterListIn}`,
     policy.filterListOut && `filter-list out ${policy.filterListOut}`,
   ].filter(Boolean) as string[]
+}
+
+function PolicyNames({ policy }: { policy?: BGPPolicy }) {
+  if (!policy) return <span className="text-muted-foreground">none named</span>
+  const parts = policyParts(policy)
   return (
     <span className="flex min-w-0 gap-1 overflow-hidden" title={parts.join(", ")}>
       {parts.map((part) => (
@@ -402,7 +410,7 @@ function RouteBrowser({ families }: { families: string[] }) {
             {view.routes.map((r, index) => (
               <li
                 key={`${r.prefix}:${r.peer}:${index}`}
-                className="flex h-14 min-w-0 flex-col justify-center gap-1 px-4 text-xs"
+                className="flex h-14 min-w-0 flex-col justify-center gap-1 px-5 text-xs"
               >
                 <span className="flex items-center gap-2 whitespace-nowrap">
                   <span className="font-id">{r.prefix}</span>

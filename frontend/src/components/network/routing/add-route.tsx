@@ -534,7 +534,9 @@ function PlanSummary({ plan }: { plan: NetworkRoutePlan }) {
         <ol className="space-y-1">
           {plan.commands.map((command) => (
             <li key={command}>
-              <code className="font-mono text-hint break-all text-muted-foreground">{command}</code>
+              <code className="font-mono text-hint wrap-anywhere text-muted-foreground">
+                {command}
+              </code>
             </li>
           ))}
         </ol>

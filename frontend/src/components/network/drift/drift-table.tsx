@@ -200,7 +200,7 @@ export function DriftTable({
             </TableBody>
           </Table>
         ) : (
-          <ul aria-label="Comparisons" className="divide-y divide-hairline px-4">
+          <ul aria-label="Comparisons" className="divide-y divide-hairline px-5">
             {visible.map((row) => (
               <li
                 key={row.id}

@@ -145,7 +145,7 @@ function Change({ event }: { event: NetworkRouteEvent }) {
       {/* On a phone the change and when share the first line, and what
           changed has the whole width under them. */}
       <div className="min-w-0 space-y-1 max-sm:order-3 max-sm:col-span-2">
-        <p className="font-id text-xs break-all">
+        <p className="font-id text-xs wrap-anywhere">
           {event.before && (
             <span
               className={cn(

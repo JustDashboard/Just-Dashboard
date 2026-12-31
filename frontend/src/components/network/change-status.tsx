@@ -45,7 +45,7 @@ export function NetworkChange({ change }: { change: NetworkChangeStatus }) {
           </Notice>
         )}
         <Disclosure quiet summary="Change record">
-          <dl className="space-y-1 text-hint break-all text-muted-foreground">
+          <dl className="space-y-1 text-hint wrap-anywhere text-muted-foreground">
             <div>
               <dt className="inline">Updated: </dt>
               <dd className="inline">

@@ -264,7 +264,7 @@ export function EntryEvidence({
         // A press in here is not a press on the row the word sits in.
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="font-id text-xs font-medium break-all">{name}</p>
+        <p className="font-id text-xs font-medium wrap-anywhere">{name}</p>
         {readiness ? (
           <div className="space-y-1 text-hint">
             <p className="text-muted-foreground">{readiness.reason}</p>

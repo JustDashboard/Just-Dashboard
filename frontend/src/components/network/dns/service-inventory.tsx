@@ -610,6 +610,7 @@ function ChangeForm({
             key={choice.action}
             selected={action === choice.action}
             title={choice.label}
+            className="min-h-11"
             verb={`Review ${choice.label.toLowerCase()}`}
             disabled={busy}
             onClick={() => {

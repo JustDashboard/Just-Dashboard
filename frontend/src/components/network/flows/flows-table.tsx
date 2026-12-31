@@ -617,7 +617,7 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
       <dl className="grid gap-x-10 @3xl/reading:grid-cols-2">
         <div className="col-span-full min-w-0 py-2 text-hint">
           <dt className="sr-only">Socket</dt>
-          <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-id break-all">
+          <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-id wrap-anywhere">
             <span className="text-muted-foreground">
               {row.socket.protocol.toUpperCase()} {row.socket.state}
             </span>
@@ -641,7 +641,7 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
 }
 
 function Mono({ children }: { children: React.ReactNode }) {
-  return <span className="font-id text-hint break-all">{children}</span>
+  return <span className="font-id text-hint wrap-anywhere">{children}</span>
 }
 
 export { rowKey as flowRowKey }

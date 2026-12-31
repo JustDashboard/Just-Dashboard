@@ -137,7 +137,7 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
                       {row.map((cell, column) => (
                         <TableCell
                           key={column}
-                          className="max-w-[24rem] font-id break-all whitespace-normal"
+                          className="max-w-[24rem] font-id wrap-anywhere whitespace-normal"
                         >
                           {cell}
                         </TableCell>

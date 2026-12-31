@@ -83,7 +83,7 @@ export function DriftRepairs({
                   <ul aria-label="Excluded resources" className="space-y-2.5">
                     {plan.excluded.map((item) => (
                       <li key={item.observationId} className="min-w-0">
-                        <span className="block font-id text-hint break-all">
+                        <span className="block font-id text-hint wrap-anywhere">
                           {byObservation.get(item.observationId)?.label ?? item.observationId}
                         </span>
                         <span className="block text-hint text-muted-foreground">{item.reason}</span>
@@ -167,7 +167,7 @@ function RepairRow({
           {row && <DriftMark row={row} />}
           <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer @max-3xs/repairs:basis-full">
             <span
-              className="block font-id text-body font-medium break-all sm:truncate @max-3xs/repairs:break-normal @max-3xs/repairs:wrap-anywhere"
+              className="block font-id text-body font-medium wrap-anywhere sm:truncate"
               title={name}
             >
               {name}
@@ -313,7 +313,7 @@ function ReviewedRepair({ item }: { item: OwnedRepair }) {
   return (
     <section className="min-w-0 space-y-3">
       <header className="flex min-w-0 items-start justify-between gap-3">
-        <h3 className="min-w-0 font-id text-body font-medium break-all">{item.resource}</h3>
+        <h3 className="min-w-0 font-id text-body font-medium wrap-anywhere">{item.resource}</h3>
         {item.after && <DiffCount {...diffCounts(lines)} />}
       </header>
       <p className="text-body text-muted-foreground">{item.reason}</p>
