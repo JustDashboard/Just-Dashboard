@@ -42,6 +42,12 @@ export const EARLY_MS = 10_000
 /** How long an answer is kept for whoever opens the page again. */
 export const KEEP_MS = 30 * 60_000
 
+/**
+ * How often what has outlived that is looked for. An answer nobody asks for again is never looked
+ * up either, and would otherwise stay for as long as the tab does, on screen or not.
+ */
+export const SWEEP_MS = 5 * 60_000
+
 /** What the kept answers may add up to, in characters of JSON, and the most one may take of it. */
 export const BUDGET = 12_000_000
 export const LARGEST = 2_000_000
@@ -163,6 +169,7 @@ export function createAnswers({
   keep = KEEP_MS,
   budget = BUDGET,
   largest = LARGEST,
+  every = undefined as ((run: () => void, ms: number) => unknown) | undefined,
 } = {}) {
   // In the order they were last used, which a Map keeps when an entry is taken out and put back.
   const kept = new Map<string, Entry>()
@@ -202,6 +209,10 @@ export function createAnswers({
     size = 0
     for (const listener of listeners) listener(() => true)
   }
+
+  every?.(() => {
+    for (const [name, { at }] of [...kept]) if (now() - at > keep) remove(name)
+  }, SWEEP_MS)
 
   return {
     /**
@@ -297,13 +308,18 @@ export function createAnswers({
 // for the others. A path and nothing else is said, and only to this origin's own pages.
 export const ANSWERS_CHANNEL = "jd.answers"
 
+const inBrowser = typeof window !== "undefined"
+
 const otherTabs =
-  typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+  inBrowser && typeof BroadcastChannel !== "undefined"
     ? new BroadcastChannel(ANSWERS_CHANNEL)
     : undefined
 
 /** This tab's. */
-export const answers = createAnswers({ tell: (news) => otherTabs?.postMessage(news) })
+export const answers = createAnswers({
+  tell: (news) => otherTabs?.postMessage(news),
+  every: inBrowser ? setInterval : undefined,
+})
 
 if (otherTabs) otherTabs.onmessage = ({ data }: MessageEvent<News>) => answers.hear(data)
 

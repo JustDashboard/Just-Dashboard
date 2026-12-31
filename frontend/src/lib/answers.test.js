@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test"
 import { join } from "node:path"
 import { Glob } from "bun"
-import { EARLY_MS, FRESH_MS, KEEP_MS, changesSomething, createAnswers, mayKeep } from "./answers"
+import {
+  EARLY_MS,
+  FRESH_MS,
+  KEEP_MS,
+  SWEEP_MS,
+  changesSomething,
+  createAnswers,
+  mayKeep,
+} from "./answers"
 
 function store(options = {}) {
   const clock = { now: 1_000_000 }
@@ -10,6 +18,22 @@ function store(options = {}) {
     answers.keep(address, { text, size: text.length }, answers.mark())
   return { answers, keep, clock }
 }
+
+test("one that nobody asks for again goes all the same, some time after it is too old", () => {
+  const timers = []
+  const { answers, keep, clock } = store({ every: (run, ms) => timers.push({ run, ms }) })
+  expect(timers.map(({ ms }) => ms)).toEqual([SWEEP_MS])
+  keep("/docker/containers/")
+  clock.now += KEEP_MS - SWEEP_MS
+  keep("/deploy/")
+  clock.now += SWEEP_MS
+  timers[0].run()
+  expect(answers.held().count).toBe(2)
+  clock.now += 1
+  timers[0].run()
+  expect(answers.held()).toEqual({ count: 1, size: 2 })
+  expect(answers.recall("/deploy/")).toBeDefined()
+})
 
 test("an answer is drawn again with the time it was given, until it is too old", () => {
   const { answers, keep, clock } = store()

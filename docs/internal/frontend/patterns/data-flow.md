@@ -75,7 +75,8 @@ the time a request takes, and never wrong about what this person just did or may
   searches are not kept at all (`mayKeep`).
 
 **In memory only.** An answer can hold a container's environment or a database's rows, so none is
-written to Web Storage or IndexedDB, and a reload starts with none.
+written to Web Storage or IndexedDB, and a reload starts with none. What nobody asks for again is
+swept out every five minutes once it is older than it is kept for.
 
 **What a caller has to know.**
 
