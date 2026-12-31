@@ -2,7 +2,7 @@
 
 import { INLINE_LINK } from "@/components/inline-link"
 import { Suspense, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { plural } from "@/lib/format"

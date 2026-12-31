@@ -1,8 +1,8 @@
 "use client"
 
 import { createContext, useContext, useState } from "react"
-import Link from "next/link"
-import { AnimatePresence, motion } from "motion/react"
+import Link from "@/components/link"
+import { AnimatePresence, motion } from "@/lib/motion-library"
 import { ArrowRight, Check, ChevronRight, Cross, TerminalWindow } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { cn } from "@/lib/utils"

@@ -1,7 +1,7 @@
 "use client"
 
 import { INLINE_LINK } from "@/components/inline-link"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Download } from "@/components/icons"
 import { Detail, DetailList } from "@/components/detail-list"
 import { LanguageBar, LanguageList } from "@/components/git/languages"

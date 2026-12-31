@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useSearchParams } from "next/navigation"
 import { Tabs as TabsPrimitive } from "radix-ui"
 import { ArrowRight, Bell, ChartActivity, Globe, Lightning, Terminal } from "@/components/icons"

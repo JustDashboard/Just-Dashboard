@@ -4,12 +4,8 @@ import { Check } from "@/components/icons"
 import { ChoiceGrid } from "@/components/choice-card"
 import { cn } from "@/lib/utils"
 import { rowChosen } from "@/components/row-list"
-import {
-  FOLDER_COLOURS,
-  FOLDER_COLOUR_NAMES,
-  FolderSwatch,
-  type FolderColour,
-} from "@/components/file-icon"
+import { FolderSwatch } from "@/components/file-icon"
+import { FOLDER_COLOURS, FOLDER_COLOUR_NAMES, type FolderColour } from "@/components/folder-colours"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   DropdownMenu,

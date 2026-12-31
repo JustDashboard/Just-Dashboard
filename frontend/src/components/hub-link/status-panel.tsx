@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowRight, ArrowUpRight, Heart, RefreshClockwise, Warning } from "@/components/icons"
 import { commandWords } from "@/lib/account-link"
 import { relativeTime, timestamp } from "@/lib/format"

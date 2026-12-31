@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Sparkles } from "@/components/icons"
 import { Switch } from "@/components/ui/switch"
 import { AssistantMark } from "@/components/assistant/mark"

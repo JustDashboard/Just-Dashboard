@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Clock, Eye, EyeOff, Plus, RefreshClockwise, Trash } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { bytes, duration, plural, relativeTime } from "@/lib/format"

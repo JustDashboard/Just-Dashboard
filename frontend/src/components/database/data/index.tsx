@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useSearchParams } from "next/navigation"
 import { GridSquare, Plus, SidebarRightOpen, Table } from "@/components/icons"
 import { usePanelSize } from "@/lib/panel-size"

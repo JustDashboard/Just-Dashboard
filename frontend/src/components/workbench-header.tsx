@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowLeft } from "@/components/icons"
 import { PageContext } from "@/components/page"
 import { PaneHeader } from "@/components/panel"

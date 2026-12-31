@@ -138,11 +138,11 @@ function hostRead(path: string, url: URL): unknown {
       return snapshot
     case "/system/metrics/history": {
       const w = windowOf(url)
-      return history(w.from, w.to, w.explicit && w.to <= now - 3_000_000 ? 10 : 20)
+      return history(w.from, w.to, w.explicit && w.to <= now - 3_000_000 ? 10 : 20, w.points)
     }
     case "/system/metrics/storage": {
       const w = windowOf(url)
-      return storage(w.from, w.to)
+      return storage(w.from, w.to, w.points)
     }
     case "/system/metrics/events": {
       const range = url.searchParams.get("range") ?? "1h"

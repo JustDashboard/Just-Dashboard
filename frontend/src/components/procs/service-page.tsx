@@ -3,7 +3,7 @@
 import { PageViewsWaiting } from "@/components/page-views"
 import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { Servers } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { useNow } from "@/hooks/use-now"
+import { ClockText } from "@/components/clock-text"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -378,7 +378,7 @@ function ServiceIdentity({
   })
   const bucket = unitBucket(unit)
   const up = bucket === "active" && unit.subState === "running"
-  const now = useNow(up ? 1000 : 30_000)
+  const { activeSince } = unit
   const startup = startupSummary(unit.unitFileState)
   const word = unitStateWord(unit)
   const tone = unitTone(unit)
@@ -460,12 +460,12 @@ function ServiceIdentity({
             </span>
           </Fact>
           {!masked && startsOnBoot}
-          {up && unit.activeSince ? (
+          {up && activeSince ? (
             <Fact
               className="numeric text-foreground"
-              title={timestamp(new Date(unit.activeSince * 1000).toISOString())}
+              title={timestamp(new Date(activeSince * 1000).toISOString())}
             >
-              up {duration(Math.max(0, now / 1000 - unit.activeSince))}
+              <ClockText say={(now) => `up ${duration(Math.max(0, now / 1000 - activeSince))}`} />
             </Fact>
           ) : null}
           {unit.mainPid ? (

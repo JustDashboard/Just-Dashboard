@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Trash } from "@/components/icons"
 import { plural, relativeTime, timestamp } from "@/lib/format"
 import { usePoll } from "@/hooks/use-poll"

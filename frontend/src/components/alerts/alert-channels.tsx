@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import type { NotificationChannel } from "@/lib/types"
 import { ChannelGlyph } from "@/components/deploy/vocabulary"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"

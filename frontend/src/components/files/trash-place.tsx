@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Trash } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { rowChosen } from "@/components/row-list"

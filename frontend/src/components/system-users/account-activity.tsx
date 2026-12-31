@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useMemo, useState } from "react"
 import { ChevronDown, Notes, ShieldCheck, SignIn, Terminal, Warning } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"

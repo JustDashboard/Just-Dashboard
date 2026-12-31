@@ -1,4 +1,4 @@
-import Link from "next/link"
+import Link from "@/components/link"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import type { Engine } from "@/components/database/engine"

@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { CheckCircle, Database } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { emptyMountpointWhy, KEPT_ELSEWHERE, whyTitle } from "@/components/backups/shared"

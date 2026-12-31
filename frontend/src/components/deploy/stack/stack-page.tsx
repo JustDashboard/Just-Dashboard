@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useId, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowRight, Monorepo, Wrench } from "@/components/icons"
 import { ApiError, post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"

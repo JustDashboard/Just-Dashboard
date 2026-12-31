@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ChevronDown, ChevronRight, MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { rowReveal } from "@/components/icon-action"

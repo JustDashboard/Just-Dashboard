@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useMemo } from "react"
 import { ShieldCheck } from "@/components/icons"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"

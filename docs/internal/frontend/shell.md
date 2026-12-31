@@ -15,11 +15,42 @@ whole: it drops neither the exports a route never names nor what they import. So
 re-exports several pages, or one file that holds several, hands every one of them to each route that
 names one. The database section did both until 0.8.6 (`ops/index.tsx` over thirteen pages, the eight
 settings pages in one `ops/settings.tsx`, `mongo/index.tsx` and `redis/index.tsx` over the engines'
-pages): a settings page loaded 2.2 MB of entry JavaScript, half of it other pages and recharts. Each
+pages): a settings page loaded 2.2 MB of entry JavaScript, half of it other pages and a chart library. Each
 route now names its page's own file (`ops/settings-version-page.tsx`), what the settings pages share
 is `ops/settings-frame.tsx`, and `ops/page-modules.test.js` walks every database route's imports and
 fails when two routes share a page module or one reaches another's. An index over small shared parts
 (`database/kit`) is not this: every page that imports it uses most of it.
+
+## What a page brings, and what it costs at rest
+
+`bun scripts/page-weight.ts` opens every route with its fixture against a running build and prints what
+it sent (JavaScript, styles, fonts, reads) and what it did in thirty seconds while nobody touched it
+(times React changed the page, components drawn, reads). `--compare before.json` sets a run beside an
+earlier one. Run it before and after a change to the shell, a provider or a shared component. Five
+rules keep the figures where they are:
+
+- **The shell carries what every page draws.** What a few pages need arrives with them. The motion
+  library comes through `lib/motion-library.ts`, which only a component that moves something imports;
+  the docks of a held remote session and of a running conversation are read when there is one
+  (`remote-desktop/held-dock.tsx`, `assistant/agent/dock-slot.tsx`); the shell reads the colours of
+  folders from `components/folder-colours.tsx` and leaves the file drawings to the pages with files.
+- **A page is fetched when its link is about to be pressed.** `components/link.tsx` is Next's link
+  without its prefetch of every link in view, which cost up to 29 requests a page and saved the press
+  nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer that rests on a link,
+  a finger that lands or the focus that arrives fetches the page's code. The router keeps it for an
+  hour (`staleTimes` in `next.config.ts`), so a page opened again asks the frontend's server for
+  nothing. It is the names of a page's scripts, the same for every account; the readings are not in it.
+  ESLint refuses `next/link` anywhere else.
+- **A time that runs draws its own words.** `useClock` and `ClockText` read one timer per pace for the
+  whole page and draw again when the words change. `useNow` draws its component on every beat, so a
+  list or a page must not hold it.
+- **A chart is written in one pass** ([`components/readings.md`](components/readings.md)).
+- **React has somewhere to wait.** The root layout has a `Suspense` around `<body>`. Without one, a
+  document whose shell code is still arriving is drawn, found incomplete and started over without a
+  pause, hundreds of times a second on the slowest devices. It stands around the body and not in it:
+  inside, the server sends any page over 12 KB hidden, with a script to reveal it.
+
+`tests/browser/page-cost.spec.ts` holds the second and the last, `hooks/clock.test.js` the third.
 
 ## The shell
 

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react"
 import { useMemoryState } from "@/lib/view-state"
-import Link from "next/link"
+import Link from "@/components/link"
 import { INLINE_LINK } from "@/components/inline-link"
 import {
   Box,

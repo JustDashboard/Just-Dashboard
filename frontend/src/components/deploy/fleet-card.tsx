@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { duration, percent, plural, relativeTime, timestamp } from "@/lib/format"
 import { perMinute } from "@/lib/requests"
 import { cn } from "@/lib/utils"

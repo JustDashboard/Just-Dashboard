@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { External } from "@/components/icons"
 import { siteHost } from "@/lib/account-link"
 import { errorMessage } from "@/lib/api"

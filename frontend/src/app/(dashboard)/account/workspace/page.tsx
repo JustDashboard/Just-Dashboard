@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Fact } from "@/components/fact-line"
 import { GridSquare, SettingsSliders } from "@/components/icons"
 import { PURPOSES, purposeShown } from "@/lib/sidebar-sections"

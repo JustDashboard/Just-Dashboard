@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from "node:path"
 // thirteen pages hands every one of them to each route that names one. That
 // was `ops/index.tsx` until 0.8.6, with `ops/settings.tsx` behind it holding
 // the eight settings pages as one module: the Version page shipped Access,
-// Alerts, Backups and recharts, 1.2 MB it never ran. `mongo/index.tsx` and
+// Alerts, Backups and a chart library, 1.2 MB it never ran. `mongo/index.tsx` and
 // `redis/index.tsx` did the same to Data, Query, Schema and Performance.
 //
 // This walks the imports the way the bundler does and holds the rule: a

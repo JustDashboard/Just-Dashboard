@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useNow } from "@/hooks/use-now"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { ArrowRight } from "@/components/icons"
 import { get, post } from "@/lib/api"

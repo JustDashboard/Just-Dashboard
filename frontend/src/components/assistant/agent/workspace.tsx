@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { MotionConfig } from "motion/react"
+import { MotionConfig } from "@/lib/motion-library"
 import { ChatBubble, Logs, SettingsGear, Sparkles } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { PaneBar } from "@/components/phone-panes"

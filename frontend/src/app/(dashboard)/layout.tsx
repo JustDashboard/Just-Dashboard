@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import { usePathname, useRouter } from "next/navigation"
+import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types"
 import { useAuth } from "@/hooks/use-auth"
 import { MetricsStream, useHostName } from "@/hooks/use-metrics"
 import { SelfUpdateProvider } from "@/hooks/use-self-update"
@@ -23,7 +24,7 @@ import { SavedFolderColours } from "@/components/files/file-places"
 import { WorkspaceCommandsProvider } from "@/components/workspace/commands"
 import { NetworkChangeConfirmation } from "@/components/network/change-confirmation"
 import { HeldSessionsHost, HeldSessionsProvider } from "@/components/remote-desktop/held-sessions"
-import { AgentDock } from "@/components/assistant/agent/dock"
+import { AgentDockSlot } from "@/components/assistant/agent/dock-slot"
 import { SessionActions } from "@/components/dock"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { HubLinkProvider, useShellHub } from "@/hooks/use-hub-link"
@@ -74,6 +75,9 @@ function TabTitle() {
   return <title>{tabTitle(pathname, hub ? (host ?? undefined) : undefined, name)}</title>
 }
 
+/** The page whole: what the router takes for `prefetch` on a link, and has no public name for here. */
+const WHOLE = { kind: "full" as PrefetchKind }
+
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const { status, loading, stalled, sessionEnded, can } = useAuth()
   const router = useRouter()
@@ -103,8 +107,15 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     else if (onboarding) router.replace("/welcome")
   }, [loading, status, sessionEnded, onboarding, router])
 
-  // A page's first readings are asked for as its link is about to be pressed.
-  useEffect(() => watchLinkIntent(document, (href) => readAhead(href, can)), [can])
+  // A page's code and its first readings are asked for as its link is about to be pressed.
+  useEffect(
+    () =>
+      watchLinkIntent(document, (href) => {
+        router.prefetch(href, WHOLE)
+        readAhead(href, can)
+      }),
+    [router, can],
+  )
 
   if (loading || !status?.authenticated || onboarding)
     return <ShellSplash waiting={stalled === undefined ? undefined : waitingReason(stalled)} />
@@ -152,7 +163,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                   <HeldSessionsHost />
                   {/* The way back to a conversation with the assistant, from
                   whatever page a shortcut of its led to. */}
-                  <AgentDock />
+                  <AgentDockSlot />
                 </PageArea>
               </CommandPaletteProvider>
             </HeldSessionsProvider>

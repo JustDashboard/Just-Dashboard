@@ -8,7 +8,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion } from "@/lib/motion-library"
 import { ArrowMove, ArrowUp, Clipboard, Cross, Question } from "@/components/icons"
 import { bytes, plural, truncateMiddle } from "@/lib/format"
 import { cn } from "@/lib/utils"

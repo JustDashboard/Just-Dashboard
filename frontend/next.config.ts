@@ -80,6 +80,15 @@ const nextConfig: NextConfig = {
   // the request reaches the rewrite as it was sent. Pages still lose their
   // slash: `src/proxy.ts` does that redirect itself, for everything but /api.
   skipTrailingSlashRedirect: true,
+  // Every page is rendered per request, for the nonce in its document, and Next
+  // keeps nothing of such a page: opening one a second time waited for the
+  // server as the first time did. What the router asks for is the names of a
+  // page's scripts, the same for every account and unchanged for as long as
+  // this build runs, so it is kept. A tab that outlives an update reloads on
+  // the first page it has to ask for, as before.
+  experimental: {
+    staleTimes: { dynamic: 60 * 60, static: 60 * 60 },
+  },
   // Written into the build: `lib/vendored.ts` hands them to the editor's
   // loader and to Excalidraw.
   env: {

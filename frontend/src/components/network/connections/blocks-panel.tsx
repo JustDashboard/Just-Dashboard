@@ -2,7 +2,7 @@
 
 import { TextLink } from "@/components/inline-link"
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { del } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime } from "@/lib/format"

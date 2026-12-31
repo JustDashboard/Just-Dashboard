@@ -10,8 +10,8 @@ to save, and route segments. One helper per value, so the same figure reads the 
 (`certificateWords`, `certificateTone`, `timeLeftWords`, `certState`), `InOut`, `RX`, `TX`,
 `formatRate`, `axisRate`, `inOutSeries` (`components/in-out.tsx`), `CopyButton`, `CopyAction`,
 `CopyValue`, `CopyIdentifier` (`components/copy.tsx`), `useCopy`, `copyText`, `saveText`, `saveBlob`
-(`lib/download.ts`), `decodeSegment` (`lib/route-params.ts`), `useNow` (`hooks/use-now.ts`, the one
-clock: `useNow(intervalMs = 1000, enabled = true)`), `useElapsed`, `useDebounced`, `ProductLogo`,
+(`lib/download.ts`), `decodeSegment` (`lib/route-params.ts`), `ClockText` (`components/clock-text.tsx`), `useClock`,
+`useNow` (`hooks/use-now.ts`, the one clock), `useElapsed`, `useDebounced`, `ProductLogo`,
 `ProductGlyph`, `DockerGlyph`, `Pm2Glyph`, `ProductGlyphs`, `ProductLogos`, `Logo`, `LogoGlyph`, `icons.tsx`.
 
 See [Drawn as itself](../patterns/drawn-as-itself.md) for the rules on artwork and

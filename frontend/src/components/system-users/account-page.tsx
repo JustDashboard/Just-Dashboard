@@ -2,7 +2,7 @@
 
 import { TextLink } from "@/components/inline-link"
 import { PageViewsWaiting } from "@/components/page-views"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { createContext, useContext, useState } from "react"
 import { FolderOpen, LockClosed, LockOpen, Logout, Terminal, Trash } from "@/components/icons"

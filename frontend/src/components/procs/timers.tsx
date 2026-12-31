@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/table"
 import { canStartUnit } from "@/components/procs/units"
 import { useUnitControl } from "@/components/procs/unit-actions"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import { Countdown } from "@/components/procs/schedule-band"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { NoSystemd, NoSystemdOrError } from "@/components/procs/no-systemd"
@@ -412,8 +412,7 @@ function TimerRow({
  * column used to print the whole date and seconds of it.
  */
 export function RunAt({ at, zone }: { at: number; zone?: string }) {
-  const now = useNow(1000)
-  const label = clockLabel(at, now, zone)
+  const day = useClock((now) => clockLabel(at, now, zone).day)
   return (
     <div
       title={longClock(at, zone)}
@@ -423,8 +422,8 @@ export function RunAt({ at, zone }: { at: number; zone?: string }) {
         <Countdown at={at} />
       </p>
       <p className="numeric text-hint text-muted-foreground">
-        {label.day ? `${label.day} ` : "today "}
-        {label.time}
+        {day ? `${day} ` : "today "}
+        {clockLabel(at, at, zone).time}
       </p>
     </div>
   )

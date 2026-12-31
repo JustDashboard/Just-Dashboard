@@ -1,7 +1,7 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Fact } from "@/components/fact-line"
 import { Key, Play, SecureConnection, Warning } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"

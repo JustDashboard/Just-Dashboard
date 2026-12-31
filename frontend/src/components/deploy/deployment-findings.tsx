@@ -3,7 +3,7 @@
 import { INLINE_LINK } from "@/components/inline-link"
 import { fixTarget } from "@/components/deploy/failure-cause"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Group } from "@/components/panel"
 import type { DeploymentPreflightFinding } from "@/lib/types"
 import { humanize } from "@/components/deploy/vocabulary"

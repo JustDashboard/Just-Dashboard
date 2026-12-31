@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { forgetSessionState, useMemoryState, useSessionState } from "@/lib/view-state"
 import { ApiError, del, get, post, put } from "@/lib/api"

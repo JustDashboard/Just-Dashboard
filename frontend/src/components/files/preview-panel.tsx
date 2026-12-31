@@ -33,13 +33,8 @@ import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { IconAction } from "@/components/icon-action"
 import { RankList } from "@/components/rank-list"
-import {
-  FileIcon,
-  fileKind,
-  kindOfEntry,
-  useFolderColour,
-  type FolderColour,
-} from "@/components/file-icon"
+import { FileIcon, fileKind, kindOfEntry, useFolderColour } from "@/components/file-icon"
+import type { FolderColour } from "@/components/folder-colours"
 import { FolderColourSwatches } from "@/components/files/folder-colour"
 import { CopyIdentifier } from "@/components/copy"
 import { copyText } from "@/lib/clipboard"

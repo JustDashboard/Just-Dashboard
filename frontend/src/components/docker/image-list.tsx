@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { Checkbox } from "@/components/ui/checkbox"
 import { GhostLine, NarrowInventoryGhosts, WideInventoryGhosts } from "./inventory-ghosts"

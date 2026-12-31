@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, imageProduct } from "@/components/product-logo"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"

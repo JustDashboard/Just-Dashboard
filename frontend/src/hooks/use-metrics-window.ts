@@ -58,7 +58,12 @@ export function useMetricsWindow(): WindowControls {
   const stack = touched ?? seed
 
   const top = stack[stack.length - 1]
-  const window: MetricsWindow = top ? { key: range, from: top.from, to: top.to } : { key: range }
+  // One object for as long as it is one window: the rows of the window before it, the bands of
+  // the days and the charts are worked out from it, and were again with every live reading.
+  const window = useMemo<MetricsWindow>(
+    () => (top ? { key: range, from: top.from, to: top.to } : { key: range }),
+    [top, range],
+  )
 
   useEffect(() => {
     const url = new URL(globalThis.location.href)

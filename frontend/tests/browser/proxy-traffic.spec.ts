@@ -154,9 +154,7 @@ for (const width of [390, 1440]) {
         Array.from({ length: 60 }, (_, i) => minute(60 - i, (i % 3) * 90)),
       ),
     ])
-    const ticks = page.locator(
-      "[data-slot=traffic-hour] .recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value",
-    )
+    const ticks = page.locator("[data-slot=traffic-hour] [data-slot=plot-values] text")
     const checkTicks = async () => {
       await expect
         .poll(() => ticks.allTextContents())

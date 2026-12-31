@@ -1,10 +1,9 @@
 "use client"
 
-import { useEffect } from "react"
 import { usePathname } from "next/navigation"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion } from "@/lib/motion-library"
 import { useReducedMotion } from "@/components/shell/motion-pause"
-import { Dock, DockRow } from "@/components/dock"
+import { Dock, DockRow } from "@/components/dock-panel"
 import { Sparkles } from "@/components/icons"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useAuth } from "@/hooks/use-auth"
@@ -18,7 +17,6 @@ import {
   agentPagesOf,
   agentWorking,
   dismissAgent,
-  endAgentSessions,
   isCurrentAgent,
   useAgentSessions,
 } from "@/components/assistant/agent/sessions"
@@ -53,8 +51,6 @@ export function AgentDock() {
       // database's is also the column beside its SQL editor.
       !agentPagesOf(session.scope).some((page) => pathname === page.split("?")[0]),
   )
-  // Signing out, which remounts the shell for the next account, ends them.
-  useEffect(() => endAgentSessions, [])
   const product = assistantProduct(settings.data)
   return (
     <Dock

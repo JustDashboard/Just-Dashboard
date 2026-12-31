@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { calendarDate, plural, relativeTime, timestamp } from "@/lib/format"
 import type { LoginHistory, LoginRecord } from "@/lib/types"

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ClockRewind } from "@/components/icons"
 import { get, shaped } from "@/lib/api"
 import { Detail } from "@/components/detail-list"

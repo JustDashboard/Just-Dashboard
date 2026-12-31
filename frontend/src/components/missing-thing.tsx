@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowRight, Copy, Slash } from "@/components/icons"
 import { TextLink } from "@/components/inline-link"
 import { copyText } from "@/lib/clipboard"

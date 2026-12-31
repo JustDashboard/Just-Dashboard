@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Play, Wrench } from "@/components/icons"
 import {
   byteParts,

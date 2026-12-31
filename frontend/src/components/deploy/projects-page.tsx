@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   Archive,
@@ -59,7 +59,7 @@ import {
   runTriggerLine,
   RUN_IN_FLIGHT_POLL_MS,
 } from "@/components/deploy/vocabulary"
-import { useNow } from "@/hooks/use-now"
+import { ClockText } from "@/components/clock-text"
 import {
   FLEET_FILTERS,
   fleetCounts,
@@ -480,7 +480,6 @@ function InProgressPanel({
   cancelling: Set<number>
   onCancel: (item: DeploymentActiveWork) => void
 }) {
-  const now = useNow(1000)
   const queued = work.filter((item) => item.queuePosition).length
   return (
     <Panel aria-labelledby="in-progress-title">
@@ -493,7 +492,7 @@ function InProgressPanel({
         }
       />
       {/* The live region announces the count, not the list: the list's own
-          elapsed-time column re-renders every second, and a screen reader
+          elapsed-time column changes every second, and a screen reader
           tied to that read every row back once a second. */}
       <StatusWords>{plural(work.length, "deployment")} in progress</StatusWords>
       <PanelBody flush>
@@ -512,7 +511,7 @@ function InProgressPanel({
                   wide ? "w-16" : "ml-auto @max-3xs/choice:ml-0",
                 )}
               >
-                {runClock(run, item, now)}
+                <ClockText say={(now) => runClock(run, item, now)} />
               </span>
             )
             const path = (

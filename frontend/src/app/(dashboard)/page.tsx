@@ -2,7 +2,7 @@
 
 import { Children, useMemo } from "react"
 import { useNearViewport } from "@/hooks/use-near-viewport"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { ArrowCircleUp, Pencil, Plus, Puzzle, RotateClockwise, Terminal } from "@/components/icons"

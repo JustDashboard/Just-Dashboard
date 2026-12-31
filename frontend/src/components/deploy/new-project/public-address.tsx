@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Plus, RefreshClockwise, Trash, Warning } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"
 import { zoneWords } from "@/lib/app-domain"

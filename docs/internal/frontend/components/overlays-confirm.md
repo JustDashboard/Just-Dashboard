@@ -8,7 +8,7 @@ and what floats at the foot of the window: the save bar and the docks.
 (`components/side-panel.tsx`); `ConfirmDialog`, `useConfirm` (`components/confirm-dialog.tsx`);
 `PromptDialog`, `usePrompt` (`components/prompt-dialog.tsx`); `ImageLightbox`
 (`components/image-lightbox.tsx`); `FloatingBar`, `SaveKey`, `useFloatingBarHost`
-(`components/floating-bar.tsx`); `Dock`, `useStackOccupant`, `useBottomStack`, `stackOffsets`
+(`components/floating-bar.tsx`); `Dock` (`components/dock-panel.tsx`), `useStackOccupant`, `useBottomStack`, `stackOffsets`
 (`components/dock.tsx`), `RowPopover` (`components/row-popover.tsx`), `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`,
 `holdTraversal`, `CONFIRMED_TRAVERSAL` (`hooks/use-phone-overlay.ts`);
 `usePhonePaneBack` (`hooks/use-phone-pane-back.ts`),

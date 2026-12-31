@@ -1,7 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowLeft, Information, ListUnordered, Logs, Notes } from "@/components/icons"
 import { PaneHeader } from "@/components/panel"
 import { PaneBack, PaneBar, type PaneStop } from "@/components/phone-panes"

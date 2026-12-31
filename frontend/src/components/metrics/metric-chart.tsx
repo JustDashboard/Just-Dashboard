@@ -1,42 +1,18 @@
 "use client"
 
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
-import {
-  Area,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ReferenceArea,
-  ReferenceLine,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts"
-import { cn } from "@/lib/utils"
+import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react"
 import { clockAt, dateFormatter, dayAt, minuteAt, percent, timestamp } from "@/lib/format"
 import {
-  clearCrosshair,
   getCrosshair,
   getServerCrosshair,
-  setCrosshair,
   pinCrosshair,
   unpinCrosshair,
   subscribeCrosshair,
 } from "@/lib/metrics/crosshair"
-import type { MouseHandlerDataParam } from "recharts"
 import type { MetricEvent } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { useNearViewport } from "@/hooks/use-near-viewport"
-import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
-import { plotHeld } from "@/components/metrics/plot-held"
+import { MetricPlot, type PlotMark, type PlotThreshold } from "@/components/metrics/metric-plot"
 
 /**
  * One measurement drawn on a chart.
@@ -92,8 +68,8 @@ export function seriesFormat(
 /**
  * The chart every metric on this dashboard is drawn with.
  *
- * It exists because the alternative — each panel assembling its own recharts
- * tree — is how the four charts on the old Overview page ended up with three
+ * It exists because the alternative — each panel assembling its own chart
+ * — is how the four charts on the old Overview page ended up with three
  * different tooltip formats and no way to compare a moment across them. The
  * behaviours worth having are all cross-cutting:
  *
@@ -112,12 +88,12 @@ export function seriesFormat(
  * seconds of it look identical.
  *
  * It is two parts, and the split is what a page of charts costs. This one is
- * the frame: the box at its height, the keyboard, the pinned reading and the
- * synced crosshair, none of which is recharts. `Plot` below is the recharts
- * tree, and it is drawn only for a chart the reader can see or is about to:
+ * the frame: the box at its height, the keyboard, the pinned reading and what
+ * the readout says. `MetricPlot` is the drawing, and it is drawn only for a
+ * chart the reader can see or is about to:
  *
  *  - **memoised**, so a panel re-rendered for the live figure in its head does
- *    not reconcile a plot whose rows did not change. On Metrics five of the
+ *    not redraw a plot whose rows did not change. On Metrics five of the
  *    eleven charts carry such a head and were redrawn on every two-second
  *    frame of the socket;
  *  - **mounted when it comes near the view** (`useNearViewport`), so opening
@@ -132,12 +108,11 @@ export function seriesFormat(
 type MetricChartProps = {
   rows: ChartRowLike[]
   series: Series[]
-  config: ChartConfig
   height?: number
-  /** Y domain. Omit to let recharts fit the data. */
+  /** Y domain. Omit to fit the data from zero. */
   domain?: [number | string, number | string]
   /**
-   * Y ticks, for a domain recharts would otherwise split into unround steps —
+   * Y ticks, for a domain that would otherwise split into unround steps —
    * a scale fitted a little above a memory limit read "143 / 286 / 429 MB".
    */
   yTicks?: number[]
@@ -146,10 +121,10 @@ type MetricChartProps = {
   /**
    * Tick labels, when the full format is too wide for an axis.
    *
-   * "585.9 KB/s" wraps onto two lines in the gutter recharts reserves and
-   * then clips against the top of the plot. The axis only has to establish
-   * the scale — the legend and the tooltip are where an exact figure with its
-   * units belongs — so it gets a shorter form of the same number.
+   * "585.9 KB/s" takes a gutter as wide as a tenth of the plot. The axis only
+   * has to establish the scale — the legend and the tooltip are where an exact
+   * figure with its units belongs — so it gets a shorter form of the same
+   * number.
    */
   axisFormat?: (value: number) => string
   events?: MetricEvent[]
@@ -166,9 +141,8 @@ type MetricChartProps = {
    * (Processes' picture of workloads).
    */
   stackStyle?: "solid" | "edge"
-  className?: string
   /** Horizontal lines marking where a value stops being acceptable. */
-  thresholds?: { value: number; label: string; tone?: "warning" | "danger" }[]
+  thresholds?: PlotThreshold[]
   /**
    * A fixed y-axis gutter, for charts stacked in one column and read against
    * each other, whose plots then start on one line. Fitted to the labels when
@@ -177,34 +151,64 @@ type MetricChartProps = {
   axisWidth?: number
 }
 
-export const MetricChart = memo(function MetricChart({ height = 190, ...chart }: MetricChartProps) {
-  const { rows, series, format, unit } = chart
+export const MetricChart = memo(function MetricChart({
+  rows,
+  series,
+  height = 190,
+  domain,
+  yTicks,
+  unit,
+  format,
+  axisFormat,
+  events,
+  onZoom,
+  showPeaks = true,
+  stacked = false,
+  stackStyle = "solid",
+  thresholds,
+  axisWidth,
+}: MetricChartProps) {
   const chartId = useId()
-  const wrapper = useRef<HTMLDivElement>(null)
   const [nearRef, near] = useNearViewport<HTMLDivElement>()
   // Once drawn a plot stays: unmounting it on the way out would pay for the
-  // whole tree again on the way back, and `Plot` holds still while away.
+  // whole drawing again on the way back, and it holds still while away.
   const [seen, setSeen] = useState(false)
   if (near && !seen) setSeen(true)
-  const attach = useCallback(
-    (el: HTMLDivElement | null) => {
-      wrapper.current = el
-      const leave = nearRef(el)
-      return () => {
-        wrapper.current = null
-        leave?.()
-      }
-    },
-    [nearRef],
-  )
-  // The plot area exists once the plot does, so its arrival is a reason to measure.
-  const plot = usePlotArea(wrapper, seen ? rows.length : -1)
   useEffect(() => () => unpinCrosshair(), [])
 
-  const bounds = useMemo(() => {
-    if (rows.length === 0) return null
-    return { from: rows[0].ts, to: rows[rows.length - 1].ts }
-  }, [rows])
+  // An event outside the drawn window would stand at an edge and read as
+  // something that happened at the start of the chart.
+  const marks = useMemo<Mark[]>(() => {
+    if (!events?.length || !rows.length) return NO_MARKS
+    const [from, to] = [rows[0].ts, rows[rows.length - 1].ts]
+    return events
+      .map((event) => ({ event, ts: new Date(event.ts).getTime(), color: eventColor(event) }))
+      .filter((m) => !Number.isNaN(m.ts) && m.ts >= from && m.ts <= to)
+  }, [events, rows])
+  const timeLabel = tickFormatterFor(rows)
+  // No trailing zeros in the gutter: "25.0%" beside "50.0%" spends four
+  // characters saying nothing the scale did not already say. Not rounded to
+  // whole numbers either: on a 0–1% scale every tick read "0%".
+  const valueLabel = useCallback(
+    (value: number) =>
+      unit === "%"
+        ? `${Number(value.toFixed(2))}${unit}`
+        : (axisFormat ?? seriesFormat(undefined, format, unit))(value),
+    [unit, format, axisFormat],
+  )
+  const readout = useCallback(
+    (row: ChartRowLike) => (
+      <MetricTooltip
+        row={row}
+        series={series}
+        showPeaks={showPeaks}
+        format={format}
+        unit={unit}
+        events={marks}
+      />
+    ),
+    [series, showPeaks, format, unit, marks],
+  )
 
   return (
     // A floor, not a fixed height. Panels laid out side by side stretch to the
@@ -214,7 +218,7 @@ export const MetricChart = memo(function MetricChart({ height = 190, ...chart }:
     // the plot instead, so the space a row is already occupying is spent on the
     // data rather than on a gap.
     <div
-      ref={attach}
+      ref={nearRef}
       tabIndex={0}
       role="group"
       data-slot="metric-chart"
@@ -266,412 +270,39 @@ export const MetricChart = memo(function MetricChart({ height = 190, ...chart }:
       }}
     >
       <PinnedReading rows={rows} series={series} format={format} unit={unit} />
-      <SyncedCrosshair chartId={chartId} bounds={bounds} plot={plot} />
-      {seen && <Plot {...chart} chartId={chartId} bounds={bounds} near={near} />}
+      {seen && (
+        <MetricPlot
+          chartId={chartId}
+          rows={rows}
+          series={series}
+          showPeaks={showPeaks}
+          stacked={stacked}
+          stackStyle={stackStyle}
+          domain={domain}
+          yTicks={yTicks}
+          axisWidth={axisWidth}
+          timeLabel={timeLabel}
+          valueLabel={valueLabel}
+          marks={marks}
+          thresholds={thresholds}
+          onZoom={onZoom}
+          readout={readout}
+          near={near}
+        />
+      )}
     </div>
   )
 })
 
-type PlotProps = Omit<MetricChartProps, "height"> & {
-  chartId: string
-  bounds: { from: number; to: number } | null
-  /** False while the chart is out of reach of the view, when the plot holds still. */
-  near: boolean
-}
+type Mark = PlotMark & { event: MetricEvent }
 
-/** The recharts tree of one chart, and what the pointer does on it. */
-const Plot = memo(function Plot({
-  rows,
-  series,
-  config,
-  domain,
-  unit,
-  format,
-  axisFormat,
-  events,
-  onZoom,
-  showPeaks = true,
-  stacked = false,
-  stackStyle = "solid",
-  className,
-  thresholds,
-  yTicks,
-  axisWidth,
-  chartId,
-  bounds,
-}: PlotProps) {
-  // Deliberately *not* subscribed to the crosshair.
-  //
-  // It used to be, and that is what made a page of ten charts feel heavy: a
-  // pointer crossing one chart changed the shared instant every few pixels,
-  // and every chart on the page re-rendered its whole recharts tree to move a
-  // one-pixel line. On the 1h window that is ~38 series of 240 points being
-  // reconciled per pointer move. The line is now drawn by SyncedCrosshair, a
-  // sibling overlay that is the only thing which re-renders.
-  //
-  // React's ids carry colons, which are legal in an id attribute but a
-  // nuisance the moment anything tries to read one back as a selector.
-  const fillId = chartId.replace(/[^a-zA-Z0-9_-]/g, "")
-  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
-
-  // Events outside the drawn window would be clamped to an edge by recharts
-  // and read as something that happened at the start of the chart.
-  const marks = useMemo(() => {
-    if (!events || !bounds) return []
-    return events
-      .map((e) => ({ event: e, ts: new Date(e.ts).getTime() }))
-      .filter((m) => !Number.isNaN(m.ts) && m.ts >= bounds.from && m.ts <= bounds.to)
-  }, [events, bounds])
-
-  // activeLabel is the x-axis value under the pointer. Because the axis is
-  // the timestamp itself rather than a pre-formatted label, that value is
-  // already the instant every other chart on the page needs — no lookup back
-  // into the row array, and no dependence on the charts sharing one.
-  const handleMove = useCallback(
-    (state: MouseHandlerDataParam) => {
-      const ts = instantOf(state)
-      if (ts === null) return
-      setCrosshair(ts, chartId)
-      // Returning the same null bails out of the state update, so a pointer
-      // that is not dragging does not re-render this chart at all.
-      setDrag((d) => (d ? { ...d, to: ts } : null))
-    },
-    [chartId],
-  )
-
-  const handleDown = useCallback((state: MouseHandlerDataParam) => {
-    const ts = instantOf(state)
-    if (ts !== null) setDrag({ from: ts, to: ts })
-  }, [])
-
-  const handleUp = useCallback(() => {
-    if (!drag) {
-      setDrag(null)
-      return
-    }
-    const [from, to] = drag.from <= drag.to ? [drag.from, drag.to] : [drag.to, drag.from]
-    setDrag(null)
-    // A click is a drag of zero width. Zooming to an instant would produce an
-    // empty chart with no way back, so a selection has to be worth making.
-    if (to - from < 1000) {
-      pinCrosshair(to)
-      return
-    }
-    onZoom?.(from, to)
-  }, [drag, onZoom])
-
-  const handleLeave = useCallback(() => {
-    clearCrosshair()
-    setDrag(null)
-  }, [])
-
-  const pinned = useSyncExternalStore(
-    subscribeCrosshair,
-    () => Boolean(getCrosshair().pinned),
-    () => false,
-  )
-  const ticks = useMemo(() => tickFormatterFor(rows), [rows])
-
-  return (
-    /* Positioned rather than `h-full`, and that is what makes the frame's
-       floor work. A percentage height resolves against a *definite* parent;
-       a flex item sized by `min-height` alone is not definite, so `h-full`
-       collapsed to zero and recharts drew nothing — visible on exactly the
-       panels that stand alone in their row rather than stretching to a
-       neighbour. Absolute positioning takes its height from the box it is
-       in, whatever produced that box. */
-    <ChartContainer config={config} className={cn("absolute inset-0 aspect-auto", className)}>
-      <ComposedChart
-        data={rows}
-        accessibilityLayer={false}
-        margin={{ left: 4, right: 8, top: 6, bottom: 0 }}
-        onMouseMove={handleMove}
-        onMouseDown={handleDown}
-        onMouseUp={handleUp}
-        onMouseLeave={handleLeave}
-      >
-        <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.35} />
-        <XAxis
-          dataKey="ts"
-          type="number"
-          scale="time"
-          domain={["dataMin", "dataMax"]}
-          tickFormatter={ticks}
-          tickLine={false}
-          axisLine={false}
-          minTickGap={44}
-          fontSize={11}
-        />
-        <YAxis
-          domain={domain}
-          ticks={yTicks}
-          // Fitted to the widest label. A fixed gutter had to be wide enough
-          // for "384 MB" — recharts wraps a label wider than it — and left
-          // "48 MB" and "59" a band of nothing between the scale and the
-          // plot, so charts in one row started at different distances from
-          // their own labels.
-          width={axisWidth ?? "auto"}
-          tickLine={false}
-          axisLine={false}
-          fontSize={11}
-          // No trailing zeros in the gutter: "25.0%" beside "50.0%" spends
-          // four characters saying nothing the scale did not already say.
-          // Not rounded to whole numbers either — on a 0–1% scale every
-          // tick read "0%".
-          tickFormatter={(v: number) =>
-            unit === "%"
-              ? `${Number(v.toFixed(2))}${unit}`
-              : (axisFormat ?? seriesFormat(undefined, format, unit))(v)
-          }
-        />
-
-        <Tooltip
-          active={pinned ? false : undefined}
-          cursor={
-            pinned ? false : { stroke: "var(--foreground)", strokeOpacity: 0.28, strokeWidth: 1 }
-          }
-          isAnimationActive={false}
-          // Recharts positions the default tooltip under the pointer, where on
-          // a dense page it covers the neighbouring chart the crosshair exists
-          // to let you read. Pinning it to the top of the plot keeps both
-          // visible.
-          position={{ y: 0 }}
-          content={<MetricTooltip series={series} format={format} unit={unit} events={marks} />}
-        />
-
-        {/* Drawn before the series so a marker sits behind the data it
-          explains rather than obscuring the moment being explained. */}
-        {marks.map((mark, i) => (
-          <ReferenceLine
-            key={`${mark.ts}-${i}`}
-            x={mark.ts}
-            stroke={eventColor(mark.event)}
-            strokeDasharray="2 3"
-            strokeOpacity={0.75}
-            strokeWidth={1}
-          />
-        ))}
-
-        {thresholds?.map((t) => (
-          <ReferenceLine
-            key={t.label}
-            y={t.value}
-            stroke={t.tone === "danger" ? "var(--destructive)" : "var(--warning)"}
-            strokeDasharray="4 4"
-            strokeOpacity={0.5}
-            strokeWidth={1}
-            label={{
-              value: t.label,
-              position: "insideTopRight",
-              fontSize: 11,
-              fill: "var(--muted-foreground)",
-            }}
-          />
-        ))}
-
-        {/* A fill that fades to nothing at the baseline rather than a flat
-          wash of the line's colour.
-          At a constant 14% an area chart is a slab: the ink is heaviest
-          along the axis, furthest from the line the reader is actually
-          following, and two overlapping areas mix into a third colour that
-          belongs to neither series. A vertical ramp puts the density under
-          the line and lets the one behind it show through. Stacked series
-          keep a solid fill — there the block *is* the quantity. */}
-        <defs>
-          {series.map((s) => (
-            <linearGradient key={s.key} id={`${fillId}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={s.color} stopOpacity={0.32} />
-              <stop offset="92%" stopColor={s.color} stopOpacity={0.02} />
-            </linearGradient>
-          ))}
-        </defs>
-
-        {/* Peaks first, so the mean is drawn on top of the envelope it lives
-          inside rather than under it. */}
-        {showPeaks &&
-          series.map((s) =>
-            s.peakKey ? (
-              <Area
-                key={s.peakKey}
-                dataKey={s.peakKey}
-                type="monotone"
-                stroke={s.color}
-                strokeWidth={1}
-                strokeOpacity={0.4}
-                fill={`url(#${fillId}-${s.key})`}
-                // The envelope is context for the mean, not a second series.
-                // It shares the gradient so the two read as one shape, at a
-                // fraction of the density so the line stays the subject.
-                fillOpacity={0.4}
-                dot={false}
-                isAnimationActive={false}
-                connectNulls={false}
-              />
-            ) : null,
-          )}
-
-        {series.map((s) =>
-          s.kind === "area" || stacked ? (
-            <Area
-              key={s.key}
-              dataKey={s.key}
-              type="monotone"
-              stackId={s.stack}
-              stroke={s.color}
-              strokeWidth={stacked ? (stackStyle === "edge" ? 1.25 : 0) : 1.5}
-              fill={stacked ? s.color : `url(#${fillId}-${s.key})`}
-              fillOpacity={stacked ? (stackStyle === "edge" ? 0.14 : 0.78) : 1}
-              dot={false}
-              isAnimationActive={false}
-              connectNulls={false}
-            />
-          ) : (
-            <Line
-              key={s.key}
-              dataKey={s.key}
-              type="monotone"
-              stroke={s.color}
-              strokeWidth={1.5}
-              dot={false}
-              isAnimationActive={false}
-              connectNulls={false}
-            />
-          ),
-        )}
-
-        {drag && drag.from !== drag.to && (
-          <ReferenceArea
-            x1={Math.min(drag.from, drag.to)}
-            x2={Math.max(drag.from, drag.to)}
-            fill="var(--primary)"
-            fillOpacity={0.12}
-            stroke="var(--primary)"
-            strokeOpacity={0.4}
-          />
-        )}
-      </ComposedChart>
-    </ChartContainer>
-  )
-}, plotHeld)
-
-/**
- * The line marking the instant another chart is being hovered at.
- *
- * A plain positioned element rather than a recharts `ReferenceLine`, which is
- * the whole point: a ReferenceLine is a child of the chart, so moving it means
- * re-rendering the chart — every series, every point — and ten charts doing
- * that on every pointer move is what made the wider windows feel heavy. This
- * subscribes on its own, so a pointer sweeping the page re-renders ten
- * one-`div` components instead of ten charts.
- *
- * The position is arithmetic rather than a lookup: the x-axis is a linear time
- * scale over exactly `bounds`, so an instant's offset is its fraction of the
- * window across the measured plot area.
- */
-function SyncedCrosshair({
-  chartId,
-  bounds,
-  plot,
-}: {
-  chartId: string
-  bounds: { from: number; to: number } | null
-  plot: PlotArea | null
-}) {
-  const { ts, source } = useSyncExternalStore(subscribeCrosshair, getCrosshair, getServerCrosshair)
-
-  if (ts === null || !bounds || !plot) return null
-  // The chart the pointer is actually in draws recharts' own cursor; a second
-  // line a pixel away from it reads as a rendering fault.
-  if (source === chartId) return null
-  if (ts < bounds.from || ts > bounds.to) return null
-
-  const span = bounds.to - bounds.from
-  const fraction = span > 0 ? (ts - bounds.from) / span : 0
-
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute z-raised w-px bg-foreground/25"
-      style={{
-        left: plot.left + fraction * plot.width,
-        top: plot.top,
-        height: plot.height,
-      }}
-    />
-  )
-}
-
-type PlotArea = { left: number; top: number; width: number; height: number }
-
-/**
- * Where the plotting area sits inside the chart's box.
- *
- * Measured from the rendered grid rather than derived from the margins and the
- * axis width, because those are recharts' arithmetic to do and it changes them
- * between versions. Re-measured on resize and whenever the data changes shape,
- * which is when an axis can grow a digit and shift the plot sideways.
- */
-function usePlotArea(
-  ref: React.RefObject<HTMLDivElement | null>,
-  revision: number,
-): PlotArea | null {
-  const [plot, setPlot] = useState<PlotArea | null>(null)
-
-  useEffect(() => {
-    const host = ref.current
-    if (!host) return
-
-    let observed: Element | null = null
-    const measure = () => {
-      const grid = host.querySelector(".recharts-cartesian-grid")
-      if (!grid) return
-      // The axis gutter fits its labels, so a scale that grows a digit moves
-      // the plot without resizing the box around it.
-      if (grid !== observed) {
-        observed = grid
-        observer.observe(grid)
-      }
-      const g = grid.getBoundingClientRect()
-      const h = host.getBoundingClientRect()
-      if (g.width === 0 || g.height === 0) return
-      const next = { left: g.left - h.left, top: g.top - h.top, width: g.width, height: g.height }
-      setPlot((prev) =>
-        prev &&
-        prev.left === next.left &&
-        prev.top === next.top &&
-        prev.width === next.width &&
-        prev.height === next.height
-          ? prev
-          : next,
-      )
-    }
-
-    // After paint: the grid does not exist until recharts has rendered, and on
-    // first mount that is the frame after this effect.
-    const raf = requestAnimationFrame(measure)
-    const observer = new ResizeObserver(measure)
-    observer.observe(host)
-    return () => {
-      cancelAnimationFrame(raf)
-      observer.disconnect()
-    }
-  }, [ref, revision])
-
-  return plot
-}
-
-function instantOf(state: MouseHandlerDataParam): number | null {
-  const label = state?.activeLabel
-  return typeof label === "number" && Number.isFinite(label) ? label : null
-}
-
-type Mark = { event: MetricEvent; ts: number }
+const NO_MARKS: Mark[] = []
 
 /**
  * The readout for one instant.
  *
- * Every series at that moment in one block, rather than recharts' default of
- * whichever series the pointer happens to be nearest. Comparing "memory was
+ * Every series at that moment in one block, rather than whichever series the
+ * pointer happens to be nearest. Comparing "memory was
  * high while the disk was idle" is the entire reason these charts sit on one
  * page, and it cannot be done from a tooltip that shows one line at a time.
  *
@@ -680,29 +311,29 @@ type Mark = { event: MetricEvent; ts: number }
  * separately doubles the height of the box for no extra fact.
  */
 function MetricTooltip({
-  active,
-  payload,
-  label,
+  row,
   series,
+  showPeaks,
   format,
   unit,
   events,
 }: {
-  active?: boolean
-  payload?: { dataKey?: string | number; value?: number | string }[]
-  label?: number | string
+  row: ChartRowLike
   series: Series[]
+  showPeaks: boolean
   format?: (value: number) => string
   unit?: string
   events: Mark[]
 }) {
-  if (!active || !payload?.length || typeof label !== "number") return null
-
+  const label = row.ts
   const at = new Map<string, number>()
-  for (const entry of payload) {
-    const key = String(entry.dataKey ?? "")
-    if (key && typeof entry.value === "number") at.set(key, entry.value)
+  for (const { key, peakKey } of series) {
+    for (const drawn of showPeaks && peakKey ? [key, peakKey] : [key]) {
+      const value = row[drawn]
+      if (typeof value === "number") at.set(drawn, value)
+    }
   }
+  if (!at.size) return null
   // Every point is on the same bucket, so a marker within half a bucket of it
   // is the event that bucket contains.
   const near = events.filter((m) => Math.abs(m.ts - label) < 1000)
@@ -786,9 +417,9 @@ const weekdayMinuteAt = dateFormatter({
  * is what lets the same component serve a two-second live feed and a
  * seven-day history without either being illegible.
  *
- * Each is a format built once (`dateFormatter`): recharts asks for a label
- * for every candidate tick of every render, and a format built per label was
- * a quarter of what this page cost while it sat open.
+ * Each is a format built once (`dateFormatter`): every row is a candidate for a
+ * label, and a format built per label was a quarter of what this page cost
+ * while it sat open.
  */
 function tickFormatterFor(rows: ChartRowLike[]): (ts: number) => string {
   if (rows.length < 2) return clockAt

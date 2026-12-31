@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { ArrowLeft, MagnifyingGlass, MoreHorizontal } from "@/components/icons"
 import { NAV_ORDER, SessionActions, useStackOccupant } from "@/components/dock"

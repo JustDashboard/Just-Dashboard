@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment, useContext } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Check, MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { DimActions, IconAction, PlainActions, RowActions } from "@/components/icon-action"

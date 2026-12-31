@@ -7,12 +7,8 @@ import type { FileEntry } from "@/lib/types"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { copyText } from "@/lib/clipboard"
 import { isArchive, mediaKind } from "@/components/files/media"
-import {
-  FOLDER_COLOURS,
-  FOLDER_COLOUR_NAMES,
-  FolderSwatch,
-  type FolderColour,
-} from "@/components/file-icon"
+import { FolderSwatch } from "@/components/file-icon"
+import { FOLDER_COLOURS, FOLDER_COLOUR_NAMES, type FolderColour } from "@/components/folder-colours"
 
 export { isArchive, isImage } from "@/components/files/media"
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import Link from "next/link"
+import Link from "@/components/link"
 import { bytes, plural } from "@/lib/format"
 import type { NetworkFlowEdge, NetworkTopologyFlows } from "@/lib/types"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"

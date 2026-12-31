@@ -2,7 +2,7 @@
 
 import { Explain } from "@/components/explain"
 import { useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowRight } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { errorMessage, post } from "@/lib/api"

@@ -1,7 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { clock } from "@/lib/format"

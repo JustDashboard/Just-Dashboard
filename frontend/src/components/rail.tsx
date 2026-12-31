@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment, createContext, useContext, useEffect, useRef } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 import { SearchInput } from "@/components/search-input"

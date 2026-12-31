@@ -4,7 +4,7 @@ import { useState } from "react"
 import { CredentialValue } from "@/components/credential-value"
 import { useDiscardGuard } from "@/components/discard-guard"
 import { focusHeading, openerOf } from "@/hooks/use-focus-return"
-import Link from "next/link"
+import Link from "@/components/link"
 import {
   Check,
   Copy,

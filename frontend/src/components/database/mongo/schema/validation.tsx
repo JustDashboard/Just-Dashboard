@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { errorMessage } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"

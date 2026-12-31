@@ -4,7 +4,7 @@ import { PageViewsWaiting } from "@/components/page-views"
 import { TONE_DOT } from "@/components/tone"
 import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import {
   egressDraftFromGroup,

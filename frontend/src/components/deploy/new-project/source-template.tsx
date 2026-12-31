@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { INLINE_LINK } from "@/components/inline-link"
 import { ArrowUpRight, GridMasonry, Warning } from "@/components/icons"
 import { get, post } from "@/lib/api"

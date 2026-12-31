@@ -1,7 +1,7 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Globe } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { ImageDetail, ImageUpdateStatus } from "@/lib/types"

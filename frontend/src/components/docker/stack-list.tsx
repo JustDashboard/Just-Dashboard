@@ -2,7 +2,7 @@
 
 import { InOut } from "@/components/in-out"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import { DashboardMark } from "@/components/logo"
 import { Layers } from "@/components/icons"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
@@ -122,8 +122,6 @@ export function StackList({
   /** Nothing has been read yet: the rows wait at their own size. */
   loading?: boolean
 }) {
-  // Each "up for" ticks every second between the socket's frames.
-  const now = useNow(1000)
   const arrived = useArrivals(rows.map((row) => row.line.stack.name))
   if (!wide) {
     return (
@@ -154,7 +152,6 @@ export function StackList({
                 maxPorts={maxPorts}
                 row={row}
                 arrived={arrived.has(row.line.stack.name)}
-                now={now}
                 {...rest}
               />
             ))}
@@ -211,7 +208,6 @@ export function StackList({
               row={row}
               columns={columns}
               arrived={arrived.has(row.line.stack.name)}
-              now={now}
               {...rest}
             />
           ))}
@@ -271,7 +267,7 @@ function Heading({
   )
 }
 
-type RowProps = StackListProps & { row: StackRow; arrived: boolean; now: number }
+type RowProps = StackListProps & { row: StackRow; arrived: boolean }
 
 function useRowVerbs(row: StackRow, rest: StackListProps) {
   return useStackRowVerbs({
@@ -285,7 +281,7 @@ function useRowVerbs(row: StackRow, rest: StackListProps) {
   })
 }
 
-function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: string }) {
+function WideRow({ row, columns, arrived, ...rest }: RowProps & { columns: string }) {
   const { line } = row
   const name = line.stack.name
   const verbs = useRowVerbs(row, rest)
@@ -332,7 +328,7 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         <Identity row={row} {...rest} filled={chosen} />
       </div>
       <div role="cell" className="min-w-0" data-stack-state>
-        <State line={line} busy={rest.pending[name]} now={now} live={rest.live} />
+        <State line={line} busy={rest.pending[name]} live={rest.live} />
       </div>
       <div role="cell" className="min-w-0" data-stack-services>
         <Services line={line} />
@@ -372,7 +368,7 @@ const PATH_LINE =
   "col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground in-data-[compact-inventory]:mt-1 @max-3xs/owned-list:row-start-3"
 
 /** A compact row: still a row, its readings a line of words. */
-function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPorts: number }) {
+function NarrowRow({ row, arrived, maxPorts, ...rest }: RowProps & { maxPorts: number }) {
   const { line } = row
   const name = line.stack.name
   const verbs = useRowVerbs(row, rest)
@@ -394,7 +390,7 @@ function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPor
       <Identity row={row} {...rest} compact />
       <VerbMenu verbs={verbs} label={`More actions for ${row.name}`} />
       <div data-slot="stack-facts" className={cn(RUN_FACTS, "space-y-1.5")}>
-        <State line={line} busy={rest.pending[name]} now={now} live={rest.live} inline />
+        <State line={line} busy={rest.pending[name]} live={rest.live} inline />
         {/* Reserve a line even while stopped. Large text can wrap the readings. */}
         <p className={RUN_USAGE}>
           <span>
@@ -523,13 +519,11 @@ function Identity({
 function State({
   line,
   busy,
-  now,
   live = true,
   inline,
 }: {
   line: StackLine
   busy?: string
-  now: number
   live?: boolean
   inline?: boolean
 }) {
@@ -537,7 +531,10 @@ function State({
   const failing = line.bucket === "failing"
   const tone = failing ? "danger" : stackTone(stack.state)
   const word = failing ? "Failing" : stackLabel(stack.state)
-  const detail = stateDetail(line, now)
+  // "Up for" ticks between the socket's frames, and only its words are read
+  // off the clock, so a row is drawn again when they change.
+  const words = useClock((now) => stateDetail(line, now)?.words)
+  const danger = useClock((now) => stateDetail(line, now)?.tone === "danger")
   const status = busy ? (
     <PendingStatus verb={busy} />
   ) : (
@@ -545,9 +542,7 @@ function State({
       <Status tone={tone} live={live && stack.state === "running" && !failing} label={word} />
     </span>
   )
-  const since = detail && (
-    <span className={cn(detail.tone === "danger" && "text-destructive")}>{detail.words}</span>
-  )
+  const since = words && <span className={cn(danger && "text-destructive")}>{words}</span>
   if (inline) {
     return (
       <span className="flex h-5 min-w-0 items-center gap-2">
@@ -559,10 +554,7 @@ function State({
   return (
     <div className="min-w-0" aria-busy={busy ? true : undefined}>
       <div className="flex h-5 items-center">{status}</div>
-      <p
-        className="numeric truncate text-hint leading-4 text-muted-foreground"
-        title={detail?.words}
-      >
+      <p className="numeric truncate text-hint leading-4 text-muted-foreground" title={words}>
         {since || " "}
       </p>
     </div>

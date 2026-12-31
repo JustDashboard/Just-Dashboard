@@ -1,7 +1,7 @@
 "use client"
 
 import { InOut } from "@/components/in-out"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { useChoicePress } from "@/components/choice-row"
 import { Linked, Trash } from "@/components/icons"

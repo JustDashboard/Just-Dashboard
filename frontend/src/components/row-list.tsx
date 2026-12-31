@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Bone } from "@/components/bone"
 import { TILE } from "@/components/tile"
 import { Skeleton } from "@/components/ui/skeleton"

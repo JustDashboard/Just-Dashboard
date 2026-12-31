@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowUpRight, Copy, Crosshair, Layers, Logs, Warning } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
 import { KeyHint } from "@/components/keycaps"

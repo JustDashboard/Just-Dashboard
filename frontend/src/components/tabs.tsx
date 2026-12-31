@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, useCallback, useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Slot, Tabs as TabsPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 import { NAVIGATION_HELD } from "@/lib/link-guard"

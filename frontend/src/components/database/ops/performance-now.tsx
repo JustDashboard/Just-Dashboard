@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { TextLink } from "@/components/inline-link"
 import { Connection } from "@/components/icons"
 import { LogoGlyph } from "@/components/logo"

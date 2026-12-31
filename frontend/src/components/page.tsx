@@ -1,4 +1,4 @@
-import Link from "next/link"
+import Link from "@/components/link"
 import { cn } from "@/lib/utils"
 import { ArrowLeft } from "@/components/icons"
 import { ErrorState } from "@/components/state"

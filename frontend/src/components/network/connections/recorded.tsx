@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useMemo } from "react"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"

@@ -1,7 +1,7 @@
 "use client"
 
 import { useId } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { cn } from "@/lib/utils"
 import { Section } from "@/components/section"
 import { RowList, RowsSkeleton, ROW_BLEED } from "@/components/row-list"

@@ -3,7 +3,7 @@
 import { PageViewsWaiting } from "@/components/page-views"
 import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { Notes } from "@/components/icons"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
