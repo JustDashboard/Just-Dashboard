@@ -296,6 +296,8 @@ function AreaLine<K extends string>({
         )
       }
       name={area.title}
+      // No area has a second line, so the first two stand beside the mark.
+      hint={null}
     >
       {waiting ? (
         <Bone className="w-24" />
