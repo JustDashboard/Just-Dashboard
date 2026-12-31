@@ -123,8 +123,6 @@ type Form =
   | { type: "replace-view" }
   | { type: "add-trigger" }
 
-const TOUCH = "pointer-coarse:min-h-11"
-
 /**
  * Keep one tabs root when the rail is resized or the phone rotates. Switching
  * the whole root to pageViews would remount the open form and lose its draft.
@@ -509,27 +507,18 @@ export function TableView({
                   className={cn(
                     "ml-auto flex max-w-full flex-wrap items-center gap-1 pl-2 empty:hidden",
                     // A rotated phone keeps the room for its rows: the command stands inside the strip.
-                    shortTouch
-                      ? "[&>button]:min-h-10"
-                      : "py-1 max-sm:py-1.5 pointer-coarse:py-1.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11",
+                    !shortTouch &&
+                      "py-1 max-sm:py-1.5 pointer-coarse:py-1.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11",
                   )}
                 >
                   {open === "columns" && isTable && mayWrite && has("addColumn") && (
-                    <Button
-                      size="sm"
-                      className={TOUCH}
-                      onClick={() => setForm({ type: "add-column" })}
-                    >
+                    <Button size="sm" onClick={() => setForm({ type: "add-column" })}>
                       <Plus />
                       Add column
                     </Button>
                   )}
                   {open === "indexes" && isTable && mayWrite && has("createIndex") && (
-                    <Button
-                      size="sm"
-                      className={TOUCH}
-                      onClick={() => setForm({ type: "add-index" })}
-                    >
+                    <Button size="sm" onClick={() => setForm({ type: "add-index" })}>
                       <Plus />
                       Add index
                     </Button>
@@ -543,11 +532,7 @@ export function TableView({
                     />
                   )}
                   {open === "policies" && mayPolicy && security.data && (
-                    <Button
-                      size="sm"
-                      className={TOUCH}
-                      onClick={() => setForm({ type: "add-policy" })}
-                    >
+                    <Button size="sm" onClick={() => setForm({ type: "add-policy" })}>
                       <Plus />
                       Add policy
                     </Button>
@@ -555,7 +540,6 @@ export function TableView({
                   {open === "definition" && kind === "view" && mayWrite && has("views") && (
                     <Button
                       size="sm"
-                      className={TOUCH}
                       disabled={replace?.supported === false}
                       onClick={() => setForm({ type: "replace-view" })}
                     >
@@ -1124,7 +1108,7 @@ function KeyCommands({
   if (!foreign && !constraint) return null
   return (
     <>
-      <Button size="sm" className={TOUCH} onClick={foreign ? onForeign : onConstraint}>
+      <Button size="sm" onClick={foreign ? onForeign : onConstraint}>
         <Plus />
         {foreign ? "Add foreign key" : "Add constraint"}
       </Button>
@@ -1411,7 +1395,7 @@ function Triggers({
   if (!read) return <TableSkeleton />
   const add = onNew && (
     <div className="flex shrink-0 justify-end border-b border-hairline px-4 py-1.5">
-      <Button size="xs" variant="outline" className={TOUCH} onClick={onNew}>
+      <Button size="xs" variant="outline" className="pointer-coarse:min-h-11" onClick={onNew}>
         <Plus />
         New trigger
       </Button>
