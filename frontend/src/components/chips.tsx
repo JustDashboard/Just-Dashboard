@@ -47,7 +47,7 @@ export function FilterChip({
               CHOSEN_FORCED,
             )
           : // The faint ink of a count is too dim for the fill on a group.
-            "text-muted-foreground [--count-ink:var(--muted-foreground)] hover:bg-fill-hover hover:text-foreground",
+            "text-secondary-foreground [--count-ink:var(--muted-foreground)] hover:bg-fill-hover hover:text-foreground",
         className,
       )}
       {...props}
