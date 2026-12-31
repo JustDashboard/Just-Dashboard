@@ -213,18 +213,20 @@ export function PackageNeighbours({
         : "Nothing to run: a library other packages are built on"
 
   return (
-    <Neighbours
-      title="Where it sits"
-      loading={detail ? undefined : { rows: 3 }}
-      // Four rows of two lines on their hairlines: the most either list holds.
-      listClassName="lg:min-h-[15.4375rem]"
-      left={{
-        title: "Needs",
-        nodes: start,
-        empty: "Nothing else: it depends on no other package",
-      }}
-      right={{ title: "Gives this server", nodes: gives, empty: nothing }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it sits"
+        loading={detail ? undefined : { rows: 3 }}
+        // Four rows of two lines on their hairlines: the most either list holds.
+        listClassName="lg:min-h-[15.4375rem]"
+        left={{
+          title: "Needs",
+          nodes: start,
+          empty: "Nothing else: it depends on no other package",
+        }}
+        right={{ title: "Gives this server", nodes: gives, empty: nothing }}
+      />
+    </Panel>
   )
 }
 

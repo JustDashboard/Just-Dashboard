@@ -162,9 +162,10 @@ export function WhatFields({
             <ChipStrip
               className={cn(
                 "min-w-0 flex-1",
+                // The kinds take a line of their own: beside the search they broke into three.
                 compactFilters
                   ? "@max-3xs/backup:flex-wrap"
-                  : "sm:@max-lg/backup:basis-full sm:@max-lg/backup:flex-nowrap sm:@max-lg/backup:overflow-x-auto sm:@max-lg/backup:overflow-y-hidden",
+                  : "basis-full sm:@max-lg/backup:flex-nowrap sm:@max-lg/backup:overflow-x-auto sm:@max-lg/backup:overflow-y-hidden",
               )}
             >
               <FilterChip selected={view === "all"} onClick={() => setShown("all")}>
