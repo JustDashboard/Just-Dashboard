@@ -113,7 +113,7 @@ export function MissingThing({
       <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
         What the server said
       </summary>
-      <pre className="mt-1.5 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
+      <pre className="mt-1.5 overflow-x-auto rounded-lg bg-surface-sunken p-3 font-mono text-micro break-words whitespace-pre-wrap">
         {raw}
       </pre>
     </details>
@@ -159,9 +159,7 @@ export function MissingThing({
         <div className="space-y-4">
           {mark}
           <div className="space-y-2">
-            <h2 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
-              {title}
-            </h2>
+            <h2 className="text-page font-bold tracking-tight text-balance">{title}</h2>
             <p className="max-w-xl text-sm leading-relaxed text-pretty text-muted-foreground">
               {children}
             </p>
@@ -174,7 +172,7 @@ export function MissingThing({
       {gains && gains.length > 0 && (
         <ul
           aria-label={gainsLabel}
-          className="min-w-0 divide-y divide-hairline self-start border-y border-hairline"
+          className="min-w-0 divide-y divide-hairline self-start rounded-group bg-card px-4"
         >
           {gains.map(({ icon: GainIcon, title: name, text }) => (
             <li key={name} className="flex min-w-0 gap-3.5 py-4">

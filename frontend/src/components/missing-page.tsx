@@ -22,10 +22,11 @@ export function MissingPage() {
     <div
       data-slot="empty-state"
       data-kind="missing-page"
+      data-identity=""
       className="mx-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-8 pt-2 text-center lg:pt-8"
     >
       <div className="w-full min-w-0 space-y-2">
-        <p className="text-2xl leading-tight font-semibold tracking-tight">Page not found</p>
+        <p className="text-page font-bold tracking-tight">Page not found</p>
         <p className="mx-auto max-w-md font-id text-sm leading-relaxed break-all text-muted-foreground">
           {pathname}
         </p>
