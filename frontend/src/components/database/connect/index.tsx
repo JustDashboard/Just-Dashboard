@@ -118,12 +118,7 @@ export function AddDatabase() {
           key: option.key,
           label: (
             <>
-              <option.icon
-                aria-hidden
-                className={
-                  mode === option.key ? "size-3.5 text-brand" : "size-3.5 text-muted-foreground"
-                }
-              />
+              <option.icon aria-hidden className="size-3.5" />
               <span className="max-sm:hidden">{option.label}</span>
               <span className="sm:hidden">{option.short}</span>
             </>
