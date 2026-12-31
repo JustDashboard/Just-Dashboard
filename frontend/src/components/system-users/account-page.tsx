@@ -288,7 +288,7 @@ function AccountMain({
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span className="font-id">{user.username}</span>
                   {user.comment && user.comment !== user.username && (
-                    <span className="text-body font-normal tracking-normal text-muted-foreground">
+                    <span className="text-body font-normal text-muted-foreground">
                       {user.comment}
                     </span>
                   )}

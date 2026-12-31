@@ -339,7 +339,7 @@ export function WaitingPanel({
             <p className="eyebrow">This server&apos;s fingerprint</p>
             <p
               data-slot="hub-link-fingerprint"
-              className="py-3 font-mono text-lg font-semibold wrap-anywhere select-all"
+              className="py-3 font-mono text-title font-semibold wrap-anywhere select-all"
             >
               {fingerprint ?? "—"}
             </p>
