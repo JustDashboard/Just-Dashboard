@@ -62,8 +62,9 @@ rules keep the figures where they are:
   marks the pane `data-named`, and a phone's title goes by that; `Hold` marks its block `data-holds`.
   ESLint refuses `data-identity` written by hand. On a row, a control or a header `:has()` is fine.
 
-`tests/browser/page-cost.spec.ts` holds the second and the last two, `hooks/clock.test.js` the third.
-The files a spec makes unreadable are named with `forgetCode` (`tests/browser/missing-code.ts`).
+`tests/browser/page-cost.spec.ts` holds the second and the last two, `hooks/clock.test.js` the third,
+`tests/browser/metric-chart.spec.ts` what a chart does under the pointer. The files a spec makes
+unreadable are named with `forgetCode` (`tests/browser/missing-code.ts`).
 
 ## The shell
 
