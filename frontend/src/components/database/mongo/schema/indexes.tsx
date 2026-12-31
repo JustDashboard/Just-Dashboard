@@ -235,7 +235,7 @@ export function IndexesView({
     return (
       <EmptyState
         mark={<EngineMark engine={engine} />}
-        className="m-4 min-h-0 flex-1 border-0"
+        className="m-4 min-h-0 flex-1"
         title="A view has no indexes of its own"
         description={`${collection} reads ${info?.viewOn ?? "another collection"}: a query on it uses the indexes of that collection.`}
         action={
@@ -261,7 +261,7 @@ export function IndexesView({
           <RefreshClockwise />
         </IconAction>
         {canWrite && (
-          <Button size="xs" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setCreating(true)}>
             <Plus />
             Create index
           </Button>

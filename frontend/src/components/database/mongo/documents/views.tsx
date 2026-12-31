@@ -319,7 +319,7 @@ const DocumentBlock = memo(function DocumentBlock({
       {pending && root && (
         <div
           data-slot="mongo-pending"
-          className="mt-2 flex max-w-3xl min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md bg-surface-sunken px-2.5 py-1.5"
+          className="mt-2 flex max-w-3xl min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface-sunken px-2.5 py-1.5"
         >
           <span className="shrink-0 text-xs font-medium">
             {editSummary(countEdits(edits, root))}
@@ -561,7 +561,7 @@ export function TableView({
       }
       // The short Documents pane already scrolls. Let it reach the whole pager
       // even when the missing-field note wraps above the rows.
-      className={cn("[--jd-grid-ground:var(--card)]", compact && "overflow-y-visible", className)}
+      className={cn(compact && "overflow-y-visible", className)}
     />
   )
 }

@@ -736,7 +736,7 @@ function ValueForm({
   return (
     <div
       data-slot="bson-value-form"
-      className={cn("my-0.5 rounded-md bg-surface-sunken py-1.5 pr-1.5", className)}
+      className={cn("my-0.5 rounded-lg bg-surface-sunken py-1.5 pr-1.5", className)}
       style={indent(depth)}
       onKeyDown={keys}
     >
