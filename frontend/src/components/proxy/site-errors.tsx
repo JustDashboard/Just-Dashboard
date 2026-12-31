@@ -6,6 +6,7 @@ import { REQUEST_RANGES } from "@/lib/requests"
 import type { ErrorGroup, ErrorReport } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { useBelow } from "@/lib/breakpoints"
 import { askWhileBusy, readFrom, readNotes } from "@/components/proxy/error-report"
 import { upstreamEndpoint } from "@/components/proxy/site-apps"
 import { portsHref } from "@/components/proxy/ports-list"
@@ -49,7 +50,12 @@ export function isActionableProxyError(group: Pick<ErrorGroup, "level">) {
  */
 export function errorFinding(
   group: ErrorGroup,
-  context: { site?: string; mayConfigure?: boolean; labelOf?: (site: string) => string } = {},
+  context: {
+    site?: string
+    mayConfigure?: boolean
+    labelOf?: (site: string) => string
+    phone?: boolean
+  } = {},
 ): Finding {
   // A read of every log says whose each failure is; a read of one site's
   // does not repeat the site on every line.
@@ -78,7 +84,7 @@ export function errorFinding(
     detail: `${plural(group.count, "time")}, last ${relativeTime(group.last)}${where}`,
     advice: group.advice,
     // A column at a desk. On a phone the sentence above has just said it.
-    meta: <span className="numeric max-sm:hidden">{group.count.toLocaleString()}</span>,
+    meta: !context.phone && <span className="numeric">{group.count.toLocaleString()}</span>,
     extra: <Well className="break-all whitespace-pre-wrap">{group.sample}</Well>,
     action,
   }
@@ -137,6 +143,7 @@ export function ErrorLog({
   labelOf?: (site: string) => string
 }) {
   const { can } = useAuth()
+  const phone = useBelow("sm")
   const notes = readNotes(report)
   const where = readFrom(report, site)
   return (
@@ -150,7 +157,7 @@ export function ErrorLog({
           findings={report.groups
             .filter(isActionableProxyError)
             .map((group) =>
-              errorFinding(group, { site, labelOf, mayConfigure: can("system.admin") }),
+              errorFinding(group, { site, labelOf, phone, mayConfigure: can("system.admin") }),
             )}
           emptyLabel="nginx logged no errors in this window"
         />
