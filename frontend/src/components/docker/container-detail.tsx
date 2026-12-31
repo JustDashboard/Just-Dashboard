@@ -34,7 +34,10 @@ import { usePrompt } from "@/components/prompt-dialog"
 import { cn } from "@/lib/utils"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 
-const loading = () => <LoadingRows rows={4} />
+// In a tool the rows stand off its corner by the tool's own inset; a view made of groups has none.
+const loading = () => (
+  <LoadingRows rows={4} className="px-[var(--tool-inset,0px)] pt-[var(--tool-inset,0px)]" />
+)
 const ContainerUsageTab = dynamic(
   () => import("@/components/docker/container-usage-tab").then((m) => m.ContainerUsageTab),
   { ssr: false, loading },
