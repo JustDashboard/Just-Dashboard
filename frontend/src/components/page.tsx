@@ -233,23 +233,21 @@ export function PageContext({
     eyebrow
   )
 
-  const name = (
+  return (
     <>
       <h1 className={shown ? "text-page font-bold wrap-anywhere" : cn("sr-only", PHONE_TITLE)}>
         {title}
       </h1>
       <TabHeading title={title} />
-    </>
-  )
-  // On a phone the way back stands over the name, as it does over an identity line.
-  return (
-    <>
-      {!link && name}
       {(link || actions) && (
         <div
           data-slot="page-context"
           className={cn(
             "flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2",
+            // The way back is drawn over a name the page shows, as it is over an
+            // identity line. In the markup it follows the heading, where the
+            // skip link leaves the focus, so it is the next stop.
+            link && "order-first",
             className,
           )}
         >
@@ -263,7 +261,6 @@ export function PageContext({
           )}
         </div>
       )}
-      {link && name}
     </>
   )
 }

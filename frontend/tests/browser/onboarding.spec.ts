@@ -719,7 +719,9 @@ test("Workspace is one line that says where the answer stands, over one column o
     )
     expect(new Set(rows.map((row) => row.height)).size).toBe(1)
     expect(new Set(rows.map((row) => row.right)).size).toBe(1)
-    expect(rows[0].right).toBe(sections[0].x + sections[0].width)
+    // They end where the group's own content does, as the purposes over them.
+    const purposes = (await page.getByRole("group", { name: "Purposes" }).boundingBox())!
+    expect(rows[0].right).toBe(Math.round(purposes.x + purposes.width))
 
     // Throwing a switch moves nothing under it, and the line counts it at once.
     // Measured against the list's own top: the press may scroll the page.
