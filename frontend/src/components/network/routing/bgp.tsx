@@ -223,7 +223,6 @@ function Neighbours({ peers }: { peers: Peer[] }) {
             {peers.map((p) => (
               <li
                 key={`${p.family}:${p.address}`}
-
                 className="grid h-[4.5rem] min-w-0 grid-cols-main-end content-center items-center gap-x-3 gap-y-1 px-5 text-xs"
               >
                 <div className="min-w-0 space-y-1">
@@ -315,12 +314,8 @@ function PolicyNames({ policy }: { policy?: BGPPolicy }) {
   if (!policy) return <span className="text-muted-foreground">none named</span>
   const parts = policyParts(policy)
   return (
-    <span className="flex min-w-0 gap-1 overflow-hidden" title={parts.join(", ")}>
-      {parts.map((part) => (
-        <Tag key={part} mono>
-          {part}
-        </Tag>
-      ))}
+    <span className="block truncate text-hint text-muted-foreground" title={parts.join(", ")}>
+      {parts.join(" · ")}
     </span>
   )
 }

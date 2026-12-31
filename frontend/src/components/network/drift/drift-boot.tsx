@@ -93,7 +93,10 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
             >
               {boot.unit}
             </p>
-            <p className="flex flex-wrap gap-x-3 text-hint text-muted-foreground sm:flex-nowrap sm:truncate">
+            <p
+              className="flex flex-wrap gap-x-3 text-hint text-muted-foreground sm:block sm:truncate sm:[&>*+*]:ml-3"
+              title={facts.map(([label, value]) => `${label} ${value || "unknown"}`).join(" · ")}
+            >
               {facts.map(([label, value]) => (
                 <span key={label} className="shrink-0 @max-3xs/boot:max-w-full">
                   {label}{" "}

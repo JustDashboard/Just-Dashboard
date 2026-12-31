@@ -407,7 +407,7 @@ export function ForwardSheet({
           </legend>
           <ChoiceGrid
             columns="fill"
-            className="clear-both grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
+            className="clear-both sm:grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
           >
             {SOURCE_NAT.map((option) => (
               <ChoiceCard

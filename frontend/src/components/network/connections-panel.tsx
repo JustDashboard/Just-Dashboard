@@ -161,6 +161,16 @@ export function ConnectionsPanel() {
       }}
     />
   )
+  // Under both views, in the column of the list it acts on.
+  const blocked = (
+    <BlocksPanel
+      blocks={blocks.data}
+      error={blocks.error}
+      lastSuccess={blocks.lastSuccess}
+      refresh={blocks.refresh}
+    />
+  )
+
   const liveView =
     !data && error ? (
       // A first read that failed has no shape to draw: the Live view says so
@@ -340,17 +350,25 @@ export function ConnectionsPanel() {
           trailing={pending || undefined}
         >
           <TabsContent value="live" className="flex min-w-0 flex-col gap-6">
-            {when === "live" && liveView}
+            {when === "live" && (
+              <>
+                {liveView}
+                {blocked}
+              </>
+            )}
           </TabsContent>
           <TabsContent value="recorded" className="flex min-w-0 flex-col gap-6">
             {when === "recorded" && (
-              <RecordedConnections
-                hours={hours}
-                hour={filters.hour}
-                onHour={setHour}
-                query={query}
-                search={search}
-              />
+              <>
+                <RecordedConnections
+                  hours={hours}
+                  hour={filters.hour}
+                  onHour={setHour}
+                  query={query}
+                  search={search}
+                />
+                {blocked}
+              </>
             )}
           </TabsContent>
         </ViewTabs>
@@ -361,15 +379,9 @@ export function ConnectionsPanel() {
             {pending}
           </div>
           {liveView}
+          {blocked}
         </div>
       )}
-
-      <BlocksPanel
-        blocks={blocks.data}
-        error={blocks.error}
-        lastSuccess={blocks.lastSuccess}
-        refresh={blocks.refresh}
-      />
 
       {blockFor && (
         <BlockDialog

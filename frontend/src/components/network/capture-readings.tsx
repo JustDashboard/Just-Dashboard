@@ -37,7 +37,7 @@ export function CaptureReadings({
   const drops = result?.kernelDropped
   const narrowed = Boolean(request.source || request.destination)
   return (
-    <ReadingLines data-slot="capture-readings" className={className}>
+    <ReadingLines reflow data-slot="capture-readings" className={className}>
       <ReadingLine
         mark={
           <WireMark tone="logo" size="md">
