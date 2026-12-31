@@ -251,7 +251,7 @@ function PasswordRow({ onSet }: { onSet: () => void }) {
   return (
     <>
       <Row
-        className={cn(ACCESS_ROW, "@max-3xs/access:[&_.truncate]:whitespace-normal")}
+        className={ACCESS_ROW}
         leading={<ProductLogo size="sm" fallback={LockClosed} />}
         title={
           <span className="flex flex-wrap items-center gap-x-2.5">

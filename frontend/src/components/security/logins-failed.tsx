@@ -24,6 +24,7 @@ import {
 import {
   WaitingItems,
   WaitingRows,
+  LARGE_ROW,
   LIST_ROW,
   LoginList,
   LoginTable,
@@ -43,6 +44,14 @@ const ADDRESS_COLUMNS =
 const ACCOUNT_COLUMNS = "grid-cols-[minmax(0,1fr)_6rem_6rem_minmax(0,1fr)_7rem]"
 const ROW_HEIGHT = "h-12"
 const ITEM_HEIGHT = "h-16"
+// At large text the address reads whole: its verbs go under it, and a fact that
+// has no room beside another takes the next line.
+const LARGE_ITEM = cn(
+  LARGE_ROW,
+  "@max-3xs/logins:flex-wrap @max-3xs/logins:justify-end @max-3xs/logins:gap-y-1",
+)
+const LARGE_FACTS =
+  "@max-3xs/logins:flex-wrap @max-3xs/logins:justify-between @max-3xs/logins:gap-x-3 @max-3xs/logins:gap-y-0"
 
 const ADDRESS_HEADING = [
   { label: "Address" },
@@ -163,6 +172,7 @@ function WindowLine({
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
       <Segments
         label="Window"
+        scrollable
         value={String(hours)}
         onChange={(value) => onHours(Number(value))}
         options={FAILED_WINDOWS.map((h) => ({
@@ -359,16 +369,21 @@ function AddressItem({
     <li
       data-workspace-item={attacker.address}
       data-workspace-name={attacker.address}
-      className={cn(LIST_ROW, ITEM_HEIGHT)}
+      className={cn(LIST_ROW, ITEM_HEIGHT, LARGE_ITEM)}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-1 flex-col gap-1 @max-3xs/logins:basis-full">
+        <span className={cn("flex min-w-0 items-center gap-2", LARGE_FACTS)}>
           <Address ip={attacker.address} className="min-w-0 text-foreground" />
-          <span className="flex-1" />
+          <span className="flex-1 @max-3xs/logins:hidden" />
           <span className="numeric shrink-0 text-body">{attacker.attempts.toLocaleString()}</span>
         </span>
-        <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-          <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-2 text-hint text-muted-foreground",
+            LARGE_FACTS,
+          )}
+        >
+          <span className="min-w-0 flex-1 @max-3xs/logins:flex-initial">
             <Tried attacker={attacker} />
           </span>
           {blocked.length > 0 ? (

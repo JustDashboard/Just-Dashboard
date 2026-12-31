@@ -28,6 +28,7 @@ import {
 import {
   WaitingItems,
   WaitingRows,
+  LARGE_ROW,
   LIST_ROW,
   LoginList,
   LoginTable,
@@ -51,11 +52,9 @@ const COLUMNS = "grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_6rem_7.5rem_9.5rem_min
 const ROW_HEIGHT = "h-11"
 const HEAD_HEIGHT = "h-9"
 const ITEM_HEIGHT = "h-14"
-// Once the words are twice their size a phone's line has no room for four facts:
-// the account and the address each take a line, and the row grows with them.
-const LARGE_ROW = "@max-3xs/history:h-auto @max-3xs/history:py-2.5"
+// The account and the address each take a line once the words are that large.
 const LARGE_LINE =
-  "@max-3xs/history:flex-wrap @max-3xs/history:gap-y-0 @max-3xs/history:justify-between @max-3xs/history:*:first:basis-full @max-3xs/history:*:first:wrap-anywhere @max-3xs/history:*:first:whitespace-normal @max-3xs/history:[&>.flex-1]:hidden"
+  "@max-3xs/logins:flex-wrap @max-3xs/logins:gap-y-0 @max-3xs/logins:justify-between @max-3xs/logins:*:first:basis-full @max-3xs/logins:*:first:wrap-anywhere @max-3xs/logins:*:first:whitespace-normal @max-3xs/logins:[&>.flex-1]:hidden"
 
 const HEADING = [
   { label: "Account" },
@@ -178,7 +177,7 @@ export function HistoryView({
             )}
           </LoginTable>
         ) : (
-          <LoginList label="Login history" className="@container/history">
+          <LoginList label="Login history">
             {!data ? (
               <WaitingItems rows={6} height={ITEM_HEIGHT} />
             ) : rows.length === 0 ? (
@@ -402,7 +401,7 @@ function HistoryItem({ row }: { row: HistoryRow }) {
         data-slot="history-machine"
         className={cn(LIST_ROW, HEAD_HEIGHT, LARGE_ROW, "text-hint text-faint")}
       >
-        <span className="min-w-0 flex-1 truncate @max-3xs/history:whitespace-normal">
+        <span className="min-w-0 flex-1 truncate @max-3xs/logins:whitespace-normal">
           {machineWords(record)}
         </span>
         <span className="numeric shrink-0">{relativeTime(record.loginTime)}</span>
