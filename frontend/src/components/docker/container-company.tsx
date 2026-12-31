@@ -95,8 +95,7 @@ export function ContainerCompany({
       grouped
       label="Containers beside it"
       className="animate-rise"
-      eyebrow={company.kind === "stack" ? "Compose project" : "On its network"}
-      title={<span className="inline-flex items-center gap-2">{company.name}</span>}
+      title={company.kind === "stack" ? `In ${company.name}` : `On ${company.name}`}
       count={`${running} of ${company.containers.length} running`}
       link={
         company.kind === "stack"
