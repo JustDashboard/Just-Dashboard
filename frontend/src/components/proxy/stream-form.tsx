@@ -1007,7 +1007,8 @@ export function StreamSettings({
               <span className="font-id">{draft.spec.upstream || "No destination yet"}</span>
             </p>
           )}
-          <fieldset disabled={draft.readOnly} className="contents">
+          {/* The gap between its sections is its own: the form's reaches its children only. */}
+          <fieldset disabled={draft.readOnly} className="min-w-0 space-y-3.5">
             <StreamFields
               draft={draft}
               section={(title, state, children) => (

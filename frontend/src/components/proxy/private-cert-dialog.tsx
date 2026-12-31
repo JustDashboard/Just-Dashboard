@@ -90,7 +90,12 @@ export function IssueCommand({
     )
   }
   return (
-    <JoinedBar label="Issue certificate">
+    // Filled parts, so the bar has no ground or edge of its own, and it is as
+    // tall as the commands beside it on the page's line.
+    <JoinedBar
+      label="Issue certificate"
+      className="border-0 bg-transparent pointer-coarse:h-10 max-sm:pointer-coarse:h-[min(2rem,32px)]"
+    >
       <Button size="sm" className={JOINED_PART} onClick={onLetsEncrypt}>
         <Plus className="size-3.5" />
         Issue certificate

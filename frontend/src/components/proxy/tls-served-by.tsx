@@ -90,6 +90,7 @@ export function TLSServedBy({
             <Button
               type="button"
               size="xs"
+              variant="outline"
               onClick={() => void reload()}
               disabled={reloading}
               pending={reloading}

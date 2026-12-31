@@ -310,7 +310,7 @@ function TLSFleetPage() {
             </div>
           }
         />
-        <Toolbar className="justify-between gap-x-4 pt-3">
+        <Toolbar className="justify-between gap-x-4">
           <div className="flex min-w-0 items-center gap-1.5">
             {admin && (
               <span className="flex size-11 shrink-0 items-center justify-center">
@@ -341,7 +341,7 @@ function TLSFleetPage() {
               ))}
           </ChipStrip>
         </Toolbar>
-        <PanelBody>
+        <PanelBody className="mt-3">
           {loading ? (
             // The list's own rows, held while the reports are read.
             <ChoiceListSkeleton rows={3} />

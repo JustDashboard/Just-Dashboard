@@ -176,7 +176,7 @@ export function OverviewSites({
             action={
               admin &&
               nginx && (
-                <Button asChild size="sm">
+                <Button asChild size="sm" variant="outline">
                   <Link href="/proxy/sites">
                     Add a site <ArrowRight />
                   </Link>

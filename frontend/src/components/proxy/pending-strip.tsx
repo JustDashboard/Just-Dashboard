@@ -180,6 +180,7 @@ export function PendingStrip({
               {!pending.problem && (
                 <Button
                   size="sm"
+                  variant="outline"
                   onClick={reload}
                   pending={busy === "reload"}
                   disabled={busy !== ""}

@@ -298,6 +298,7 @@ export function WatchedDomains({
                 className="justify-self-start @2xl/watch:mt-6"
                 type="submit"
                 size="sm"
+                variant="outline"
                 disabled={!domain.trim() || adding}
                 pending={adding}
               >

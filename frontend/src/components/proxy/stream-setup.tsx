@@ -349,7 +349,7 @@ function SetupSteps({
                 </p>
                 {onConnect ? (
                   <>
-                    <Button size="sm" onClick={onConnect}>
+                    <Button size="sm" variant="outline" onClick={onConnect}>
                       <Linked className="size-4" />
                       Connect
                     </Button>

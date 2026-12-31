@@ -79,14 +79,18 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
       <PanelBody className="space-y-5">
         {/* Three to a row from xl, as the readings a page opens on are: six
             controls read down one column were a screen of grey for six
-            words. Each row's hairline is the rule, so a column has none. */}
+            words. The hairline is between one row and the next, never over the
+            first. */}
         <ul className="grid min-w-0 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
           {policy.data.controls.map((control) => {
             const check = checks.get(control.id)
             const state = check ? checkState(check) : controlState(control)
             const lacks = supportWord(control)
             return (
-              <li key={control.id} className="min-w-0 space-y-1.5 border-t border-hairline py-3.5">
+              <li
+                key={control.id}
+                className="min-w-0 space-y-1.5 border-t border-hairline py-3.5 max-sm:first:border-t-0 sm:max-xl:nth-[-n+2]:border-t-0 xl:nth-[-n+3]:border-t-0"
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-body font-medium">{control.title}</span>
                   <Status tone={state.tone} label={state.label} />

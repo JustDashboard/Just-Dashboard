@@ -759,11 +759,7 @@ function TLSReport() {
                       }
                     />
                     <CopyDetail label="Signature" value={scan.signatureAlgorithm} />
-                    <CopyDetail
-                      label="Serial"
-                      value={scan.serial}
-                      className="font-mono break-all"
-                    />
+                    <CopyDetail code label="Serial" value={scan.serial} />
                     <Detail label="OCSP stapled">
                       {scan.ocspStapled
                         ? "yes"
@@ -788,16 +784,8 @@ function TLSReport() {
                         className="font-id text-micro wrap-anywhere"
                       />
                     ) : null}
-                    <CopyDetail
-                      label="SHA-256"
-                      value={scan.fingerprint}
-                      className="font-mono text-micro break-all"
-                    />
-                    <CopyDetail
-                      label="SPKI pin"
-                      value={scan.spkiPin}
-                      className="font-id text-micro break-all"
-                    />
+                    <CopyDetail code label="SHA-256" value={scan.fingerprint} />
+                    <CopyDetail code label="SPKI pin" value={scan.spkiPin} />
                   </DetailList>
                 </PanelBody>
               </Panel>
@@ -1261,12 +1249,8 @@ function ChainLinkRow({
         {link.extKeyUsage?.length ? (
           <CopyDetail label="Key usage" value={link.extKeyUsage.join(", ")} />
         ) : null}
-        <CopyDetail label="Serial" value={link.serial} className="font-mono break-all" />
-        <CopyDetail
-          label="SHA-256"
-          value={link.fingerprint}
-          className="font-id text-micro break-all"
-        />
+        <CopyDetail code label="Serial" value={link.serial} />
+        <CopyDetail code label="SHA-256" value={link.fingerprint} />
         {!last && (
           <Detail label="Next">{link.issuedByNext ? "its issuer" : "not its issuer"}</Detail>
         )}
@@ -1350,15 +1334,25 @@ function CopyDetail({
   label,
   value,
   shown,
+  code,
   className,
 }: {
   label: string
   value?: string
   shown?: React.ReactNode
+  /** A hash, a key or a serial: the code face, broken anywhere. */
+  code?: boolean
   className?: string
 }) {
   return (
-    <Detail label={label} className={cn("group flex items-start gap-1", className)}>
+    <Detail
+      label={label}
+      className={cn(
+        "group flex items-start gap-1",
+        code && "font-mono text-micro break-all",
+        className,
+      )}
+    >
       <span className="min-w-0 flex-1">{shown ?? (value || "—")}</span>
       {value && (
         // 24 wide, the press box itself: at 20 the box reached 2px past the
