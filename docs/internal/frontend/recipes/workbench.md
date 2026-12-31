@@ -82,6 +82,8 @@ switches the target of F5.
   `paneShown`, `PaneBar` and `PaneBack` for pairs that split at 696px (`@split/tool`).
   Embedded Files uses its own column limits and can open Details in a drawer. See
   [Space for the work](../components/workbench.md#space-for-the-work).
+- Under the views of a Security page, `WorkbenchView` (`components/security/view-frame.tsx`) gives a log
+  or an editor the same gutter and top margin as the views beside it.
 - Keep controls for one tool inside that tool. For example, Docker Logs uses a nested
   `Tabs` for Output and Events, independent of the page's vertical list.
 

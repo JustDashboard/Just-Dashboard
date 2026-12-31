@@ -1,7 +1,7 @@
 # Registers
 
 Each page declares one register, reading or flow, through `Page` (`data-register`), and
-`design-system.spec.ts` checks that every page declares one and only a flow page has a foreground.
+`design-system.spec.ts` checks that every page declares one and only a flow page draws a `FlowPanel`.
 
 ## The rule
 
@@ -29,30 +29,13 @@ The table of which page is in which register, and the reasoning, are in §16 bel
 
 Everything above §15 describes a page that **reports**. The Overview, the metrics page, the Docker
 lists, Security, the proxy tables, Processes, the audit log: the reader arrives to find out what is
-true, and the system is tuned for exactly that. It removes decoration and hands back three loud
-things in exchange — a 24px figure, a tone on a reading, a `Status` dot — and every one of them
-requires the page to have numbers on it.
+true, and the system is tuned for exactly that. It stays quiet so that a value, a coloured word and a
+`Status` dot can be found, and every one of them needs the page to have something to report.
 
-A page where the reader is **deciding** has almost none, and spends what it has at the wrong rung.
-The 2026-09-20 pass on `/deploy/new` applied §15 and produced a screen on which the 24px step fired
-exactly once — the two-word title — against fourteen times on the Overview; both buttons were
-`variant="outline"`, so the only brand ink on the page was a 14px icon on the active tab; and
-twenty-two repository rows lacked the hover cue that `Row` used at the time, so a
-page of click targets looked like a read-only listing. The complaint that arrived — "no life,
-doesn't look good" — was right.
-
-**But not because the page had no readings.** It had four: the draft count, the App's repositories,
-the identity count, and "N of M repositories". Every one was rendered at `text-hint` inside a
-`PanelHeader`'s actions. §15 pass 2 names counts explicitly, and `deploy/credentials-page.tsx` — the
-same section, also a page you configure rather than read — ran its page heading straight into a
-`StatGrid` of `StatTile`s. So the first half of the failure was §15 pass 2 skipped, not §15 being
-inapplicable; the HEAD commit that ran the pass audited itself against passes 3, 7 and 9 and never
-mentioned 2.
-
-What the second half needed is what this register adds. A flow page keeps §15 pass 2 wherever it has
-a genuine set of headline figures — being in register B is not an exemption from readings — and adds
-the things a sequence needs that no amount of correctly-applied §15 would have produced: a question,
-a spine, a foreground, and a command.
+A page where the reader is **deciding** has almost none of those. Drawn as a reading page it is a screen
+with no life: nothing says what to press, and its choices look like a listing. So a flow page keeps §15
+pass 2 wherever it has a real set of figures, and adds what a sequence needs: a question, a spine, one
+group that holds the step, and a command.
 
 So there are two registers, and a page declares which it is in.
 

@@ -171,7 +171,7 @@ const [view, setView] = useViewTab(VIEWS)
 | `pageViews` | Places the chooser alongside the panel or above it when space is tight. Use `"focus"` for an expandable tool and `"workbench"` for a toolbar picker. |
 | `onValueChange` | Given, `ViewTabs` holds the `Tabs` and its `children` are the panels (`TabsContent` from `ui/tabs`). Left out, it is the strip alone and stands inside the caller's `Tabs` (`ViewTabList` is that strip by name). |
 | `size` | `md` for a page (40px by default) or `sm` for a pane or workbench (36px). Both reach 44px on touch. |
-| `mono` | The labels are names a machine wrote: units, keys, files. |
+| `mono` | The labels are names a machine wrote: units, keys, files. They take `font-id`. |
 | `sticky` | Holds the strip at the top of its scroller, on the panel's ground. |
 | `trailing` | Controls at the right end, outside the tab list. |
 | `hideWhenSingle` | With `onValueChange` only. Draws no strip with one view or none: one tab is a title, not a choice. The panel then has no tab to be labelled by, so it is a plain box, not a tab panel pointing at a trigger that is not there and not a tab stop. What the view holds names itself (an account's view is a region named for it); a second region of the same name round it would be one landmark twice. A `Tabs` inside that panel is tabs again. |

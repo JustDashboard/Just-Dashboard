@@ -59,6 +59,9 @@ starts one step higher, or the card would be the group's own colour.
   columns.
 - `trailing` holds readings and inline controls (a `Status`, a meter, a `Switch`), followed by
   `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). The menu comes last.
+- **A section page of short things beside another reads as its neighbour does.** Notifications and the
+  deployments' other short lists are one-line `ChoiceRow`s with the state's dot and word in a fixed
+  column, and the detail in a popover.
 - `children`: a second band at the card's full width. Use it for status, ownership or controls
   that need their own line on narrow cards. Moving readings between this band and `trailing`
   keeps the title and action controls mounted so a dialog can return focus after rotation.

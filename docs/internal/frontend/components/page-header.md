@@ -151,7 +151,7 @@ shape while it loads and nothing under the line moves when the words land (D11).
 ```tsx
 <IdentityHeader loading slot="project-header" state command />   // a project, before its read
 <IdentityHeader loading mark="wireguard" state />                // a tunnel
-<IdentityHeader loading title={<span className="font-mono">{name}</span>} state />
+<IdentityHeader loading title={<span className="font-id">{name}</span>} state />
 ```
 
 **Empty and unavailable** pages are `PageState` with an error, or the states family

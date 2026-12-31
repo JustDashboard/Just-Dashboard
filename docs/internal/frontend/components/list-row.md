@@ -26,8 +26,8 @@ and each line merely links to its detail, as an activity feed does.
 
 - `leading`: a mark, at the size the list uses throughout (a `StatusDot`, a 32px tile).
 - `title`: one line, `text-body font-medium`, truncated.
-- `subtitle`: one line, `text-hint` muted, truncated; `mono` for a literal from the host (a path, an
-  image reference). Prose or a value, never a state.
+- `subtitle`: one line, `text-hint` muted, truncated; `mono` marks a name a machine wrote (a path, an
+  image reference) and sets it in `font-id`, the interface font today. Prose or a value, never a state.
 - `trailing`: the state at the right edge (a `Status`, a `Tag`, a figure, a menu).
 - `children`: anything else, drawn after the trailing slot inside the same face.
 - The face is `px-5 py-3`: 44px with one line, 60px with a second line or a 32px mark and a second

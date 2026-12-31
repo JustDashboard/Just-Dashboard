@@ -20,7 +20,7 @@ Both take their colours from one module, `components/tone.ts`.
 | --- | --- | --- |
 | The state of something now: running, stopped, failed, syncing | `Status` | a `Tag`, a pill, a coloured word on its own |
 | A property that does not change while you look: `ed25519`, `read-only`, `self-signed` | `Tag` | a `Status`, a coloured pill |
-| A literal string from the host: a cipher, a port map, a hash | `Tag mono` | a plain `Tag`, whose letters are not told apart as well |
+| A literal string from the host: a cipher, a port map, a hash | `Tag mono` | a plain `Tag`, which does not say that a machine wrote it |
 | How the last few attempts ended | `OutcomeStrip` | a row of dots |
 | What a thing is plus its state, on a list or a header | `StateMark` | a tile with a dot typed by hand |
 | A count | `.numeric` text beside its label | any of these |
@@ -200,7 +200,8 @@ makes a row grow.
 - `tone`: one of the four `Tone`s. `default` is `--faint`. The other three are the signal inks.
 - `hue`: a colour that is not a signal, as a CSS variable: a change's (`var(--git-modified)`) or a
   label's (`var(--tag-blue)`). It wins over `tone`. Pass it instead of a `style` object.
-- `mono`: for a literal string from the host: a cipher suite, a port map, a hash, a dependency's name.
+- `mono`: for a literal string from the host: a cipher suite, a port map, a hash, a dependency's name. It
+  takes `font-id` ([type](../foundations/type.md)).
 - `icon`: a 10px icon before the word.
 - `asChild`: for the few tags that are also links, such as a published port.
 

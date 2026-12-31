@@ -224,7 +224,7 @@ do not match yet." is announced.
       mark={<ProductLogo id="docker" size="sm" />}
       title="Remove its container"
       sentence="Removes the container that runs this server, with the volumes it wrote to."
-      facts={<>Container <span className="font-mono text-foreground">{name}</span></>}
+      facts={<>Container <span className="font-id text-foreground">{name}</span></>}
       action={<Button variant="destructive" size="sm" onClick={remove}><WarningFill />Remove…</Button>}
     />
   </DangerRows>

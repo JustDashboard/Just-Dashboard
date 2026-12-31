@@ -50,8 +50,8 @@ credentials saved ·", PGP-01).
 - `FactLine({ nowrap?, className, children })`: `nowrap` keeps a single-line row on one line, with
   its facts truncating rather than wrapping (a device's line, a row's second line).
 - `Fact({ product?, mono?, title?, dotted?, priority?, className, children })`: `product` draws that
-  product's glyph before the words, `mono` sets a literal from the host (a path, an address) in
-  mono, and `dotted` keeps the dot on a fact that may be written first and drawn later.
+  product's glyph before the words, `mono` marks a name a machine wrote (a path, an
+  address) and sets it in `font-id`, the interface font today, and `dotted` keeps the dot on a fact that may be written first and drawn later.
   In a project-style `IdentityHeader` on a phone, `priority` keeps essential facts together,
   moving them below the state as a group when needed and hiding secondary facts. Below 16rem
   of header width they always get their own line. Use this for a socket address and account,

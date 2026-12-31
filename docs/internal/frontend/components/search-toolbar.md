@@ -53,7 +53,7 @@ not.
 // A scan per value, applied after a pause, following the address.
 <SearchInput dense value={pattern} onApply={setPattern} debounceMs={450}
   aria-label="Key pattern" placeholder="Pattern — user:*" clearLabel="Clear the pattern"
-  className="font-mono" />
+  className="font-id" />
 ```
 
 ## useDeferredSearch

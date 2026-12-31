@@ -66,7 +66,7 @@ copy.
 
 ## When a page is missing or cannot render
 
-`MissingPage` keeps the shell and shows *Page not found*, the full path in wrapping mono, and
+`MissingPage` keeps the shell and shows *Page not found*, the full path, wrapping, and
 links to the nearest permitted page when there is one and to the Overview. Within a database,
 `DatabaseMissingPage` keeps its rail and links to its Home. Outside the shell,
 `StandaloneState({ title, children?, actions })` draws the logo, title, optional content and
