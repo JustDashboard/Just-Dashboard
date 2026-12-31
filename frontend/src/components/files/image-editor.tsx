@@ -835,6 +835,8 @@ export function ImageEditor({
         />
         <Button
           size="sm"
+          // While a crop is drawn, Apply is the command.
+          variant={cropping ? "outline" : "default"}
           onClick={() => save()}
           pending={saving}
           disabled={

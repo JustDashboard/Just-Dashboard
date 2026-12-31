@@ -91,6 +91,8 @@ export function RemoteDesktopOverview() {
   }
 
   const empty = Boolean(data && data.computers.length === 0)
+  // Until the engine runs, starting it is the page's command and adding a computer goes grey.
+  const stopped = Boolean(data && data.engine.state !== "running")
   const identity = (
     <IdentityHeader
       className="animate-rise"
@@ -123,7 +125,7 @@ export function RemoteDesktopOverview() {
       // the header keeps the command in its loaded position.
       command={
         !empty && (
-          <Button size="sm" asChild>
+          <Button size="sm" variant={stopped ? "outline" : "default"} asChild>
             <Link href={NEW_HREF} aria-label="Add a computer">
               <Plus className="size-4" />
               <span className="max-sm:hidden">Add a computer</span>
@@ -253,7 +255,7 @@ export function RemoteDesktopOverview() {
                 title="No computers yet"
                 description="Add a PC or a Mac and the dashboard walks you through turning on its remote desktop, then opens its screen here."
                 action={
-                  <Button size="sm" asChild>
+                  <Button size="sm" variant={stopped ? "outline" : "default"} asChild>
                     <Link href={NEW_HREF}>
                       <Plus className="size-4" />
                       Add a computer
@@ -383,7 +385,7 @@ function OnTheTailnet({
           reason={off ? "tailscale-stopped" : "tailscale-absent"}
           title={off ? "This server is off the tailnet" : "This server is not on Tailscale"}
           step={
-            <Button size="sm" asChild>
+            <Button size="sm" variant="outline" asChild>
               <Link href="/network/vpn">{off ? "Open Tailscale" : "Set up Tailscale"}</Link>
             </Button>
           }

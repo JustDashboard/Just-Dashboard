@@ -210,7 +210,7 @@ export function FileManagerListing(props: ListingProps) {
                 </span>
                 <span className="flex-1" />
                 {canWrite && (
-                  <Button size="xs" onClick={() => void paste()}>
+                  <Button size="xs" variant="outline" onClick={() => void paste()}>
                     <Clipboard className="size-3.5" />
                     Paste here
                   </Button>
