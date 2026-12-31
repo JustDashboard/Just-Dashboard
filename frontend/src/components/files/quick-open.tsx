@@ -530,7 +530,7 @@ function Highlighted({ text, matches }: { text: string; matches?: number[] }) {
         const index = offset
         offset += char.length
         return positions.has(index) ? (
-          <b key={index} className="font-semibold text-brand">
+          <b key={index} className="font-semibold text-foreground">
             {char}
           </b>
         ) : (
@@ -560,7 +560,7 @@ function Snippet({
     ranges.forEach(([start, end], index) => {
       parts.push(<span key={"plain" + index}>{text.slice(offset, start)}</span>)
       parts.push(
-        <mark key={"match" + index} className="bg-wash-brand text-brand">
+        <mark key={"match" + index} className="bg-mark text-foreground">
           {text.slice(start, end)}
         </mark>,
       )
@@ -577,7 +577,7 @@ function Snippet({
   return (
     <>
       {text.slice(0, index)}
-      <mark className="bg-wash-brand text-brand">{text.slice(index, index + query.length)}</mark>
+      <mark className="bg-mark text-foreground">{text.slice(index, index + query.length)}</mark>
       {text.slice(index + query.length)}
     </>
   )

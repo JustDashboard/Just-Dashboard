@@ -232,7 +232,7 @@ function ShortcutRow({
           onClick={onRecord}
           className={cn(
             "h-auto min-h-6 min-w-24 shrink py-0.5 font-id text-hint wrap-anywhere whitespace-normal pointer-coarse:min-h-11",
-            !chord && !recording && "border-dashed text-muted-foreground",
+            !chord && !recording && "text-muted-foreground",
           )}
         >
           {label}
