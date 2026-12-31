@@ -178,7 +178,7 @@ export function SidePanel({
         <div
           ref={body}
           tabIndex={initialFocus === "body" ? -1 : undefined}
-          className={cn(OVERLAY_BODY, bodyClassName ?? "p-4")}
+          className={cn(OVERLAY_BODY, bodyClassName ?? "scroll-fade p-4")}
         >
           <FooterSlot.Provider value={{ node: slot }}>{children}</FooterSlot.Provider>
         </div>

@@ -1746,7 +1746,7 @@ function Leftovers({
         onOpenChange={setReview}
         title={plural(count, "leftover route")}
         initialFocus="body"
-        bodyClassName="space-y-3 p-4 text-body"
+        bodyClassName="scroll-fade space-y-3 p-4 text-body"
         footer={
           onRemove && (
             <Button

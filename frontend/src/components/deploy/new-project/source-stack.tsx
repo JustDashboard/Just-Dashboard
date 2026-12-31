@@ -229,7 +229,7 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
           }
         />
         <PanelBody className="flex min-h-0 flex-1 flex-col">
-          <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+          <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:scroll-fade-foot">
             {/* Kinds, so cards (§16), and one choice out of the set, so a
                 radiogroup: picking one unpicks the other. */}
             <ChoiceGrid mode="single" label="Preset" columns={2}>

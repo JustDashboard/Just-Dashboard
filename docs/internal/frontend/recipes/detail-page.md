@@ -17,6 +17,8 @@ and [D9](../standard.md). The references are a Docker container and
    [identity line](../patterns/identity-line.md). Hold that line in place where the page has room.
    Let the whole page scroll on a narrow screen. The shared `PAGE_FOOT` keeps the final action
    clear of a dock or home indicator on `DetailPage` and the reading views inside `DetailFrame`.
+   From `xl` the body scrolls to the window's edge, with that foot inside it. A view that scrolls
+   by itself inside the body takes the foot over with `DETAIL_VIEW_SCROLL`.
    A full-height tool owns its own bottom edge. For a long transcript such as a backup run,
    use `Workspace`, `Page` and `PageContext` so the shell scrolls the identity and the output
    together at every width.
