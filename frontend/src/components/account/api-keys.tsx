@@ -2,7 +2,7 @@
 
 import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import {
   ApiKey,
   Check,
@@ -73,7 +73,7 @@ import {
   grantsWithin,
 } from "@/components/database/fleet/mcp-server"
 import { UserAvatar, displayNameOf } from "@/components/user-avatar"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceField, ChoiceGrid } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
 import { ProjectMark } from "@/components/project-mark"
 import { useProjects } from "@/hooks/use-projects"
@@ -1128,14 +1128,8 @@ const KINDS: { value: KeyKind; title: string; hint: string; Mark: typeof Key }[]
  * sentence, since the difference is the sentence.
  */
 function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyKind) => void }) {
-  const name = useId()
   return (
-    // A group rather than a fieldset: inside one, Chromium gives the cards no
-    // height when something beside it leaves, as the roles do for a deploy key.
-    <div role="group" aria-labelledby={name} className="min-w-0 space-y-1.5">
-      <p id={name} className="text-body font-medium">
-        Kind
-      </p>
+    <ChoiceField label="Kind">
       <ChoiceGrid mode="single" join="always" label="Kind">
         {KINDS.map(({ value: kind, title, hint, Mark }) => (
           <ChoiceCard
@@ -1149,7 +1143,7 @@ function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyK
           />
         ))}
       </ChoiceGrid>
-    </div>
+    </ChoiceField>
   )
 }
 
