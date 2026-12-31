@@ -75,6 +75,11 @@ type Client struct {
 	duGeneration uint64
 	duFlight     *diskUsageRead
 
+	// What each stack's files declare, as compose last read them
+	// (declared_cache.go).
+	declaredMu sync.Mutex
+	declared   map[string]declaredServices
+
 	updateMu      sync.Mutex
 	updates       map[string]updateEntry
 	updateFlights map[string]*registryRead

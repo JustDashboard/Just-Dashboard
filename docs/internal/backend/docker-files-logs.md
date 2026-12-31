@@ -721,7 +721,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `ValidateStackCompose` feed the candidate to the parser on **stdin** so a syntax error never touches disk;
   `WriteComposeFileChecked` goes through a temp file in the same directory and keeps `<name>.bak`,
   guarding what validation cannot catch — a correct file that says the wrong thing. `DeclaredServices` costs a subprocess per stack and is read
-  on demand for administrators; other users receive the static declared-service list from discovery.
+  on demand for administrators, and again only when one of the files compose was given (the compose files,
+  their env files, the folder's `.env`) changes or the answer is a minute old (`dockerx/declared_cache.go`);
+  a stack whose files use `include` or `extends` is asked every time. Other users receive the static declared-service list from discovery.
   Compose config reads return a SHA-256 `revision`, and config saves may carry
   `expectedRevision`. The editor retains that revision with a draft across view changes; a forced
   save of invalid YAML still checks it. The write shares the Files path lock,

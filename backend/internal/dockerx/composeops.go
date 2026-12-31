@@ -964,9 +964,16 @@ func (c *Client) DeclaredServices(ctx context.Context, project ComposeProject) (
 	if err != nil {
 		return nil, err
 	}
+	asked := time.Now()
+	stamp, known := declaredInputs(filepath.Clean(project.Dir), base)
+	if known {
+		if kept, ok := c.declaredFor(base, stamp, asked); ok {
+			return kept, nil
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := hostexec.CommandInDir(ctx, filepath.Clean(project.Dir), "docker", append(base, "config", "--services")...)
+	cmd := hostexec.CommandInDir(ctx, filepath.Clean(project.Dir), "docker", append(slices.Clip(base), "config", "--services")...)
 	cmd.Env = composeEnvironment()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -978,6 +985,9 @@ func (c *Client) DeclaredServices(ctx context.Context, project ComposeProject) (
 		if line = strings.TrimSpace(line); line != "" {
 			out = append(out, line)
 		}
+	}
+	if known {
+		c.keepDeclared(base, stamp, asked, out)
 	}
 	return out, nil
 }

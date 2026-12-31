@@ -572,3 +572,41 @@ func TestAListResolvesEachFolderOnce(t *testing.T) {
 		t.Fatalf("resolved %d paths for %d folders and %d projects, more than %d", calls, folders, projects, limit)
 	}
 }
+
+// A stack's page polls: compose is asked again when a file it reads changes,
+// and every time where the files bring in others.
+func TestDeclaredServicesAreAskedForWhenAFileChanges(t *testing.T) {
+	st, dir := labelledStack(t)
+	capture := fakeComposeBinary(t, "web\nworker\n")
+	c := New("")
+	declared := func(runs int) {
+		t.Helper()
+		got, err := c.DeclaredServices(context.Background(), StackProject(st))
+		if err != nil || !slices.Equal(got, []string{"web", "worker"}) {
+			t.Fatalf("declared %v, %v", got, err)
+		}
+		got[0] = "changed by the caller"
+		if ran := capturedRuns(t, capture); len(ran) != runs {
+			t.Fatalf("compose ran %d times, want %d", len(ran), runs)
+		}
+	}
+	declared(1)
+	declared(1)
+	writeFiles(t, dir, map[string]string{"compose.prod.yaml": "services:\n  worker: {image: changed}\n"})
+	declared(2)
+	writeFiles(t, dir, map[string]string{"prod.env": "TAG=changed\n"})
+	declared(3)
+	writeFiles(t, dir, map[string]string{".env": "COMPOSE_PROFILES=jobs\n"})
+	declared(4)
+	declared(4)
+	c.declaredMu.Lock()
+	for key, kept := range c.declared {
+		kept.at = kept.at.Add(-declaredAge)
+		c.declared[key] = kept
+	}
+	c.declaredMu.Unlock()
+	declared(5)
+	writeFiles(t, dir, map[string]string{"compose.prod.yaml": "include: [other.yaml]\n"})
+	declared(6)
+	declared(7)
+}
