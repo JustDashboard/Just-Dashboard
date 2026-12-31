@@ -155,7 +155,8 @@ export function PathBar({
         onScroll={onScroll}
         onFocus={onFocus}
         className={cn(
-          "flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto",
+          // The scroller stops on whole pixels, so the last chevron needs one to spare.
+          "flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto pr-0.5",
           shade,
         )}
       >

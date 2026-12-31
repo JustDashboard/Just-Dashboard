@@ -112,6 +112,11 @@ function useMinuteClock() {
   return now
 }
 
+// The pane is the rows' own colour, so a line parts them, as in the folder beside
+// it. It is drawn inside the row, so the last row is as tall as the others.
+const ROW_LINES =
+  "*:relative *:not-last:after:pointer-events-none *:not-last:after:absolute *:not-last:after:inset-x-3 *:not-last:after:bottom-0 *:not-last:after:h-px *:not-last:after:bg-hairline"
+
 /**
  * The Trash: what was deleted from the Files page, where it came from, when
  * and by whom, and how long it is still kept, with Restore, Delete
@@ -387,7 +392,7 @@ export function TrashView() {
               <ChoiceListSkeleton
                 rows={6}
                 lines={2}
-                className="space-y-0 overflow-hidden p-3 *:not-last:row-line"
+                className={cn("space-y-0 overflow-hidden p-3", ROW_LINES)}
               />
             ) : !trash.data ? (
               <LoadingRows rows={6} className="p-3" />
@@ -407,10 +412,9 @@ export function TrashView() {
                 className="m-3 flex-1"
               />
             ) : phone ? (
-              // The pane is the rows' own colour, so a line parts them, as in the folder beside it.
               <ChoiceList
                 aria-label="Trash"
-                className="min-h-0 flex-1 space-y-0 overflow-auto p-3 *:not-last:row-line"
+                className={cn("min-h-0 flex-1 space-y-0 overflow-auto p-3", ROW_LINES)}
               >
                 {items.map((item) => (
                   <ChoiceRow
