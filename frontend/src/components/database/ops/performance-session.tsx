@@ -13,7 +13,6 @@ import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
-import { ROW_BLEED } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -34,6 +33,7 @@ import {
   statusOf,
   stopsFor,
 } from "@/components/database/ops/performance-activity"
+import { CompactList } from "@/components/database/ops/compact-list"
 import { sessionHref, unsegment } from "@/components/database/ops/performance-address"
 import { readActivity } from "@/components/database/ops/performance-api"
 import {
@@ -442,7 +442,7 @@ function Others({
         actions={<span className="numeric text-hint">{pids.length}</span>}
       />
       <PanelBody flush>
-        <ul className="divide-y divide-hairline">
+        <CompactList>
           {pids.map((pid) => {
             const other = sessions.find((session) => session.pid === pid)
             return (
@@ -452,8 +452,7 @@ function Others({
                   href={sessionHref(id, pid, { ...carried, tab: "waits" })}
                   aria-label={`Open session ${pid}`}
                   className={cn(
-                    "flex h-12 min-w-0 items-center gap-3 focus-ring-inset transition-colors hover:bg-row-hover",
-                    ROW_BLEED,
+                    "mx-2 flex h-12 min-w-0 items-center gap-3 rounded-md px-3 focus-ring-inset transition-colors hover:bg-row-hover",
                   )}
                 >
                   {other ? <ClientTile session={other} known={known} /> : <DbClientMark />}
@@ -478,7 +477,7 @@ function Others({
               </li>
             )
           })}
-        </ul>
+        </CompactList>
       </PanelBody>
     </Panel>
   )

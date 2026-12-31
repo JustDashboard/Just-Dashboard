@@ -542,7 +542,7 @@ function EnableNotice({
         )}
         <div className="flex flex-wrap gap-1.5">
           {turnOn ? (
-            <Button size="xs" onClick={() => void turnOn()} pending={busy}>
+            <Button size="xs" variant="outline" onClick={() => void turnOn()} pending={busy}>
               <Play className="size-3" />
               Turn on
             </Button>

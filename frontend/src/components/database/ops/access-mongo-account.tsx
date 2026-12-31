@@ -19,6 +19,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { nameHue } from "@/components/database/home/kinds"
 import { read } from "@/components/database/home/read"
 import { ProtectedTag } from "@/components/database/kit"
@@ -38,6 +39,7 @@ import {
   AccountPane,
   NoSuchAccount,
 } from "@/components/database/ops/account-frame"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useDatabase } from "@/components/database/shell/database-context"
@@ -234,9 +236,12 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
                       It holds no role, so it can sign in and do nothing.
                     </FormNote>
                   ) : (
-                    <ul className="divide-y divide-hairline" aria-label="Roles it holds">
+                    <CompactList aria-label="Roles it holds">
                       {user.roles.map((role) => (
-                        <li key={roleWord(role)} className="flex h-11 min-w-0 items-center gap-3">
+                        <li
+                          key={roleWord(role)}
+                          className={cn(COMPACT_ROW, "flex h-11 items-center gap-3")}
+                        >
                           <span className="min-w-0 flex-1 truncate font-id text-xs">
                             {role.role}
                             <span className="text-muted-foreground"> on </span>
@@ -253,7 +258,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
                           )}
                         </li>
                       ))}
-                    </ul>
+                    </CompactList>
                   )}
                   {user.self && (
                     <FormNote>

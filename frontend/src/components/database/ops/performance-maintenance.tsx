@@ -5,6 +5,7 @@ import { useNow } from "@/hooks/use-now"
 import { StopCircle, Wrench } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { duration } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { Verb } from "@/components/verbs"
 import { EngineMark } from "@/components/database/kit"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { readMaintenance, runMaintenance } from "@/components/database/ops/performance-api"
 import { useAsk, useReturnFocus } from "@/components/database/ops/performance-parts"
 import {
@@ -232,11 +234,11 @@ export function MaintenanceList({
   on: string
 }) {
   return (
-    <ul className="divide-y divide-hairline">
+    <CompactList>
       {byAction(verbs).map((group) => (
         <MaintenanceRow key={group[0].action.id} verbs={group} maintenance={maintenance} on={on} />
       ))}
-    </ul>
+    </CompactList>
   )
 }
 
@@ -262,7 +264,7 @@ function MaintenanceRow({
   const verb = verbs.find((entry) => entry.key === chosen) ?? verbs[0]
   const action = verb.action
   return (
-    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 py-2.5">
+    <li className={cn(COMPACT_ROW, "flex flex-wrap items-start gap-x-3 gap-y-2 py-2.5")}>
       <div className="min-w-0 flex-1 basis-64 space-y-0.5">
         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-body font-medium">
           {action.label}

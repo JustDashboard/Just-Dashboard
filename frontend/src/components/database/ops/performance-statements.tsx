@@ -392,13 +392,18 @@ function NotCounting({
       reason={reason}
       action={
         extension && onEnable ? (
-          <Button size="sm" pending={enabling} onClick={() => onEnable(extension)}>
+          <Button
+            size="sm"
+            variant="outline"
+            pending={enabling}
+            onClick={() => onEnable(extension)}
+          >
             Turn on statement statistics
           </Button>
         ) : (
           guided &&
           onSetup && (
-            <Button size="sm" onClick={onSetup}>
+            <Button size="sm" variant="outline" onClick={onSetup}>
               Turn on statement statistics
             </Button>
           )

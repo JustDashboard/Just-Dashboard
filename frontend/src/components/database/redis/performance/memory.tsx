@@ -87,7 +87,7 @@ export function MemoryView({ redis }: { redis: Redis }) {
         }}
       />
       <Segments label="Keys to measure" value={sample} onChange={setSample} options={SAMPLES} />
-      <Button size="sm" pending={running} onClick={() => void analyse()}>
+      <Button size="sm" variant="outline" pending={running} onClick={() => void analyse()}>
         {result ? "Analyse again" : "Analyse memory"}
       </Button>
     </div>
