@@ -202,11 +202,12 @@ function Sidebar({
           data-phone-screen="navigation"
           showCloseButton={false}
           className={cn(
-            "top-[var(--overlay-top,env(safe-area-inset-top,0px))] h-[var(--overlay-height,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] max-w-[calc(100vw-2rem)] p-0 text-sidebar-foreground phone-screen:[background:var(--ground)]",
+            // The rail's own place and shape, clear of the cutouts.
+            "top-[calc(var(--overlay-top,env(safe-area-inset-top,0px))+var(--shell-inset))] h-[calc(var(--overlay-height,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))-2*var(--shell-inset))] max-w-[calc(100vw-2rem)] rounded-panel border-0 p-0 text-sidebar-foreground phone-screen:[background:var(--ground)]",
             // On wider screens the drawer still fits a full rail beside a cutout.
             side === "left"
-              ? "w-[calc(var(--sidebar-width)+env(safe-area-inset-left,0px))] pl-safe"
-              : "w-[calc(var(--sidebar-width)+env(safe-area-inset-right,0px))] pr-safe",
+              ? "left-(--shell-inset) w-[calc(var(--sidebar-width)+env(safe-area-inset-left,0px))] pl-safe"
+              : "right-(--shell-inset) w-[calc(var(--sidebar-width)+env(safe-area-inset-right,0px))] pr-safe",
           )}
           onCloseAutoFocus={(event) => {
             // The button that opened it lives outside the sheet. A destination

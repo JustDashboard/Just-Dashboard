@@ -495,7 +495,14 @@ export function AppSidebar() {
         </div>
 
         {/* A phone's screen opens on its own name, as every page of it does. */}
-        {phone && <PanelTitle panel={panel} className="h-auto text-page font-bold" />}
+        {/* Held to the screen's width, so a name's longest word still fits at
+            twice the text size. */}
+        {phone && (
+          <PanelTitle
+            panel={panel}
+            className="h-auto text-[length:min(var(--text-page),11vw)] leading-tight font-bold"
+          />
+        )}
 
         <div className="flex items-center gap-1">
           <SearchButton />
@@ -847,7 +854,9 @@ function PanelTitle({ panel, className }: { panel: Panel; className: string }) {
           ) : (
             Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate">{title}</span>
+          <span className="truncate phone-screen:wrap-break-word phone-screen:whitespace-normal">
+            {title}
+          </span>
         </>
       )}
     </div>
@@ -931,7 +940,7 @@ function NavRow({
     <>
       {/* The row's own glyph: quiet at rest, blue on the current row
           (`ui/sidebar.tsx` colours the first glyph only). */}
-      <Icon />
+      <Icon className="size-4" />
       <span className="flex-1 truncate">{item.title}</span>
       {item.pending && <StatusDot tone="warning" role="img" aria-label="Changes pending" />}
       {"section" in item && (

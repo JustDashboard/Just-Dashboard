@@ -121,7 +121,7 @@ export function Page({
       data-register={register}
       data-fill={fill === "workspace" ? fill : undefined}
       className={cn(
-        "group/page mx-auto flex w-full min-w-0 flex-col",
+        "mx-auto flex w-full min-w-0 flex-col",
         // A scrolling page and a form inside it share one allowance for bars
         // and docks. A fixed frame leaves all of it to the scrolling column.
         STACK_CLEARANCE,
@@ -178,12 +178,12 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
 
 /**
  * On a phone the page's name is the first thing on the screen, so the heading
- * is drawn there, unless the page says its name in a line of its own (an
- * identity line, a workbench's strip), its content is all of the screen, or the
- * phone's own head has it (`PhoneHead`).
+ * is drawn there, unless a line of its own says it (an identity line, a
+ * workbench's strip, the header a database's pages share), its content is all
+ * of the screen, or the phone's own head has it (`PhoneHead`).
  */
 const PHONE_TITLE =
-  "phone-screen:group-[[data-register=reading]:not([data-fill]):not(:has([data-identity]))]/page:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere phone-screen:[[data-slot=phone-head]~*_&]:sr-only!"
+  "phone-screen:[[data-slot=sidebar-inset]:not(:has([data-identity]))_[data-register=reading]:not([data-fill])_&]:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere phone-screen:[[data-slot=phone-head]~*_&]:sr-only!"
 
 /** Where a page's back link leads, and the list's name it says. */
 export type Back = { href: string; label: string }
