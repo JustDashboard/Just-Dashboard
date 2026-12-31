@@ -184,7 +184,6 @@ function AccountMain({
           // and menu's places held, so nothing under it moves when it lands.
           <IdentityHeader
             loading
-            className="border-b-0 pb-0"
             logo={<AccountMark user={{ username: name, system: false, uid: -1 }} size="lg" />}
             title={<span className="font-id">{name}</span>}
             facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
@@ -286,7 +285,7 @@ function AccountMain({
         identity={
           <>
             <IdentityHeader
-              className="animate-rise border-b-0 pb-0"
+              className="animate-rise"
               logo={<AccountMark user={user} size="lg" />}
               title={
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">

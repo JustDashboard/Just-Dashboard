@@ -244,7 +244,6 @@ export function ServicePage() {
           // held, so nothing under it moves when it lands (D11).
           <IdentityHeader
             loading
-            className="border-b-0 pb-0"
             title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
             state
             command
@@ -423,7 +422,7 @@ function ServiceIdentity({
   )
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={
         <span className="relative flex shrink-0">
           <ProductLogo {...serviceMark(unit.name)} className="size-10 rounded-lg [&_img]:size-6" />

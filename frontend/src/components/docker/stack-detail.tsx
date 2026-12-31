@@ -501,7 +501,7 @@ function StackBody({
       <DetailHead back={{ href: "/docker/stacks", label: "Stacks" }} title={shown}>
         {data ? (
           <IdentityHeader
-            className="animate-rise border-b-0 pb-0"
+            className="animate-rise"
             label={`About ${shown}`}
             oneLine
             logo={

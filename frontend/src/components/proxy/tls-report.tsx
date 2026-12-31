@@ -336,7 +336,6 @@ function TLSReport() {
       current="report"
       header={
         <IdentityHeader
-          className="border-b-0 pb-0"
           mark={scan?.certificate ? issuerProduct(scan.certificate.issuer) : undefined}
           fallback={Inspect}
           title={

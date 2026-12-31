@@ -353,8 +353,7 @@ function PackageMain({
             label={`About ${name}`}
             slot="package-identity"
             // The usual one-line facts may omit anything too long for a phone.
-            // Both halves of an update are part of the decision.
-            className="border-b-0 pb-0 max-sm:[&_[data-slot=fact-line]]:h-auto! max-sm:[&_[data-slot=fact-line]]:basis-full max-sm:[&_[data-slot=fact-line]>span]:flex-nowrap max-sm:[&_[data-slot=identity-facts]]:h-auto"
+            // Both halves of an update are part of the decision. className="max-sm:[&_[data-slot=fact-line]]:h-auto! max-sm:[&_[data-slot=fact-line]]:basis-full max-sm:[&_[data-slot=fact-line]>span]:flex-nowrap max-sm:[&_[data-slot=identity-facts]]:h-auto"
             logo={
               <ProductLogo
                 id={packageProduct(name)}

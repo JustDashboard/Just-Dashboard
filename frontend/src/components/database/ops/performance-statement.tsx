@@ -174,7 +174,6 @@ function Statement({ address }: { address: string | null }) {
         identity={
           address !== null && !settled ? (
             <IdentityHeader
-              className="border-b-0 pb-0"
               logo={<StatementTile />}
               title={<TextShimmer>Reading the statement…</TextShimmer>}
               menu={<span className="size-8" />}
@@ -216,7 +215,7 @@ function Statement({ address }: { address: string | null }) {
       identity={
         <IdentityHeader
           label="About this statement"
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise"
           logo={<StatementTile text={text} />}
           title={<StatementLine text={text} className="text-body font-medium" />}
           // What is wrong with its reads is one of its facts, so the line is

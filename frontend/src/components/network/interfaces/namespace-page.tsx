@@ -217,7 +217,7 @@ function NamespaceIdentity({
         slot="namespace-identity"
         mark={listed?.image ? imageProduct(listed.image) : undefined}
         fallback={kind === "named" ? Layers : Box}
-        className="animate-rise border-b-0 pb-0"
+        className="animate-rise"
         loading={reading}
         title={<span className="truncate font-id">{name}</span>}
         state={

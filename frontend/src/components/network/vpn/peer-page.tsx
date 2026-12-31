@@ -224,7 +224,7 @@ function PeerIdentity({
         label={`About ${name}`}
         slot="peer-identity"
         fallback={peer.kind === "site" ? Location : DesktopDevice}
-        className="animate-rise border-b-0 pb-0"
+        className="animate-rise"
         title={<span className={peer.name ? "truncate" : "truncate font-id"}>{name}</span>}
         state={
           <>

@@ -323,7 +323,6 @@ function SiteMain({
     return frame(
       <IdentityHeader
         loading
-        className="border-b-0 pb-0"
         mark={vhost ? siteProduct(vhost) : undefined}
         fallback={Globe}
         title={<TextShimmer>{`Reading ${title}…`}</TextShimmer>}
@@ -427,7 +426,7 @@ function SiteMain({
   // so a phone's one line of facts never clips it.
   const identity = (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={<RouteMark vhost={vhost} backend={backend} />}
       fallback={Globe}
       label={`About ${title}`}

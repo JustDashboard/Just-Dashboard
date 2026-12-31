@@ -124,17 +124,20 @@ export function FloatingBar({
     }, 100)
     return () => clearTimeout(timer)
   }, [announce])
-  // Over a pane page's bottom bar (order 0) when both are up, never on it.
-  const id = useStackOccupant(frame, "bar", { order: 1 })
+  const sticky = position === "sticky"
+  // Over a phone's tab bar when both are up, never on it.
+  const id = useStackOccupant(frame, "bar", { order: 1, nested: sticky })
   const { bars, occupied } = useBottomStack()
   const lift = bars[id] ?? occupied
-  const sticky = position === "sticky"
   if (!sticky && !host) return null
 
   // Include the inset in the measured box. Changing only a CSS bottom offset
   // would leave the old clearance in place until the next viewport resize.
-  // A pane switcher underneath already accounts for the indicator.
-  const bottom = `calc(${lift}px + var(--bar-gap, ${STACK_EDGE}px))`
+  // A tab bar underneath already accounts for the indicator, and a page framed
+  // to the window already ends above it (`FRAME_FOOT`): a bar inside the page
+  // is lifted only by what is left.
+  const under = sticky ? `max(0px, ${lift}px - var(--frame-foot, 0px))` : `${lift}px`
+  const bottom = `calc(${under} + var(--bar-gap, ${STACK_EDGE}px))`
   const paddingBottom = `max(0px, var(--safe-bottom) - ${lift}px)`
   const bar = (
     <div

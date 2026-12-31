@@ -467,7 +467,6 @@ export function GitHubListPage() {
 
   const identity = (
     <IdentityHeader
-      className={loading || active ? "border-b-0 pb-0" : undefined}
       label="About GitHub"
       slot="github-identity"
       loading={loading}
@@ -799,7 +798,6 @@ export function GitHubListSkeleton() {
     <Page>
       <PageContext title="GitHub" />
       <IdentityHeader
-        className="border-b-0 pb-0"
         label="About GitHub"
         slot="github-identity"
         loading

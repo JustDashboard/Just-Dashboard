@@ -195,7 +195,6 @@ function AppAbsent({
           // menu's places held, so nothing under it moves when it lands (D11).
           <IdentityHeader
             loading
-            className="border-b-0 pb-0"
             slot="pm2-app-identity"
             mark="pm2"
             fallback={ChartActivity}
@@ -516,7 +515,7 @@ function AppIdentity({
     <IdentityHeader
       label={`About ${app.name}`}
       slot="pm2-app-identity"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={
         <ProductLogo
           id={pm2Product(app.interpreter)}

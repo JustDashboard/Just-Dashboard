@@ -59,13 +59,8 @@ import { useViewState } from "@/lib/view-state"
 /** Where the view last shown is kept, which a bare address opens on when the reader arrives. */
 const REMEMBERED_VIEW = "github.repo.tab"
 
-// The stack includes the pane switcher. Seat it at the foot of that row,
-// leaving the history and lists above any unsaved settings or live sessions.
-const REPO_TOOL = cn(
-  WORKBENCH_PANE,
-  "grid grid-cols-1 grid-rows-[minmax(0,1fr)_max(var(--safe-bottom),var(--bottom-stack,0px))]",
-  "[&>[data-slot=pane-bar]]:sticky [&>[data-slot=pane-bar]]:bottom-0 [&>[data-slot=pane-bar]]:self-end",
-)
+// The history and the lists end above any unsaved settings or live sessions.
+const REPO_TOOL = cn(WORKBENCH_PANE, "pb-(--bottom-stack)")
 
 /**
  * One GitHub repository, as a place of its own (D9): the way back to the

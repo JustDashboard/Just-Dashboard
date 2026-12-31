@@ -81,8 +81,7 @@ export function ContainerIdentity({
 
   return (
     <IdentityHeader
-      // The views strip under it draws the rule, so the line draws none of its own.
-      className="animate-rise border-b-0 pb-0"
+      // The views strip under it draws the rule, so the line draws none of its own. className="animate-rise"
       logo={<ContainerMark detail={detail} verdict={verdict} />}
       title={detail.name}
       facts={

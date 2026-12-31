@@ -277,7 +277,6 @@ function Identity({
     return (
       <IdentityHeader
         fallback={LockClosed}
-        className="border-b-0 pb-0"
         label="About the VPNs"
         title="VPN"
         state={failed ? <Status tone="danger" label="Not read" /> : <IdentityStateLoading />}
@@ -299,7 +298,6 @@ function Identity({
   return (
     <IdentityHeader
       fallback={LockClosed}
-      className="border-b-0 pb-0"
       label="About the VPNs"
       title="VPN"
       state={<Status tone={reading.tone} label={reading.label} />}

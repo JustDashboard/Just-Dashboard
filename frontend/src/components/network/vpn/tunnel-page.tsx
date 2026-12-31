@@ -197,12 +197,7 @@ function LiveTunnel({
       identity={
         <>
           {stale}
-          <TunnelIdentity
-            tunnel={tunnel}
-            control={control}
-            onAdd={add}
-            className="animate-rise border-b-0 pb-0"
-          />
+          <TunnelIdentity tunnel={tunnel} control={control} onAdd={add} className="animate-rise" />
         </>
       }
     >
@@ -306,7 +301,7 @@ function RemovedTunnel({
           slot="tunnel-identity"
           mark="wireguard"
           fallback={LockClosed}
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise"
           title={<span className="truncate font-id">{name}</span>}
           state={
             <Status

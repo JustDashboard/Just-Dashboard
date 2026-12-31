@@ -132,7 +132,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
     <IdentityHeader
       label={`About ${user.user}`}
       slot="account-identity"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={mark}
       title={title}
       state={
@@ -172,7 +172,6 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
   ) : (
     <IdentityHeader
       slot="account-identity"
-      className="border-b-0 pb-0"
       logo={mark}
       title={title}
       state={

@@ -183,7 +183,6 @@ function PortMain({
       name,
       <IdentityHeader
         loading={loading}
-        className="border-b-0 pb-0"
         fallback={Router}
         title={<PortTitle port={portKey.port} protocol={portKey.protocol} />}
         state={
@@ -293,7 +292,6 @@ function PortIdentity({
   const seen = firstSeen(socket)
   return (
     <IdentityHeader
-      className="border-b-0 pb-0"
       logo={<ProcessMark listener={socket} className="size-10 rounded-lg [&_img]:size-6" />}
       title={
         <span className="inline-flex max-w-full min-w-0 items-baseline gap-2 @max-2xs/identity:flex-wrap @max-2xs/identity:gap-y-0">

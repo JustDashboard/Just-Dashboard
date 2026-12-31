@@ -142,7 +142,6 @@ function CertificateMain({
     return frame(
       <IdentityHeader
         loading
-        className="border-b-0 pb-0"
         fallback={ShieldCheck}
         title={name}
         facts={<TextShimmer>Reading the certificate…</TextShimmer>}
@@ -288,7 +287,6 @@ function CertificateIdentity({
   const urgent = state === "expired" || state === "expiring"
   return (
     <IdentityHeader
-      className="border-b-0 pb-0"
       logo={
         <span className="relative flex shrink-0">
           <ProductLogo

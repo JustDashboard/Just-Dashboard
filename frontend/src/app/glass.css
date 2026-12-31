@@ -330,9 +330,11 @@
     color-mix(in oklab, var(--ground) 32%, transparent) 84%,
     transparent
   );
-  animation: scroll-edge-in linear both;
-  animation-timeline: scroll(nearest block);
-  animation-range: 0 2rem;
+  @supports (animation-timeline: scroll()) {
+    animation: scroll-edge-in linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 2rem;
+  }
   @variant glass-solid {
     background: linear-gradient(to bottom, var(--ground) 82%, transparent);
   }
@@ -360,9 +362,11 @@
     color-mix(in oklab, var(--ground) 18%, transparent) 85%,
     transparent
   );
-  animation: scroll-edge-in linear both reverse;
-  animation-timeline: scroll(nearest block);
-  animation-range: calc(100% - 3rem) 100%;
+  @supports (animation-timeline: scroll()) {
+    animation: scroll-edge-in linear both reverse;
+    animation-timeline: scroll(nearest block);
+    animation-range: calc(100% - 3rem) 100%;
+  }
   @variant glass-solid {
     background: linear-gradient(to top, var(--ground) 82%, transparent);
   }

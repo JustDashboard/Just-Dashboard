@@ -59,8 +59,7 @@ export function VolumeIdentity({
   return (
     <IdentityHeader
       label={`About ${volume.name}`}
-      // The views strip under it draws the rule, so the line draws none of its own.
-      className="animate-rise border-b-0 pb-0"
+      // The views strip under it draws the rule, so the line draws none of its own. className="animate-rise"
       mark={volumeProduct(volume, productOf)}
       fallback={Database}
       title={
@@ -208,5 +207,5 @@ function backupFact(backup: Backup) {
 
 /** The line at its loaded height while the volume is read: a tile, a name and a run of facts. */
 export function VolumeIdentityWaiting() {
-  return <IdentityHeader className="border-b-0 pb-0" loading state command fallback={Database} />
+  return <IdentityHeader loading state command fallback={Database} />
 }

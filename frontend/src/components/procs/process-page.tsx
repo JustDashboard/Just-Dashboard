@@ -188,7 +188,6 @@ export function ProcessPage() {
           // place held, so nothing under it moves when it lands (D11).
           <IdentityHeader
             loading
-            className="border-b-0 pb-0"
             title={<TextShimmer>{`Reading PID ${pid}…`}</TextShimmer>}
             state
             command
@@ -379,7 +378,7 @@ function ProcessIdentity({
   )
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={
         <span className="relative flex shrink-0">
           <ProductLogo

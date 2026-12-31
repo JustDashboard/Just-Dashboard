@@ -168,7 +168,6 @@ export function useDockerHost() {
 export function DockerIdentityWaiting() {
   return (
     <IdentityHeader
-      className="border-b-0 pb-0"
       loading
       state
       command

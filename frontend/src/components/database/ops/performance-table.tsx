@@ -127,7 +127,6 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
             // (empty until they are known), so nothing under it moves when it is read.
             <IdentityHeader
               loading
-              className="border-b-0 pb-0"
               logo={<TableTile />}
               title={<ObjectName schema={named.schema || undefined} name={named.name} />}
               state={<TextShimmer className="text-xs">Reading its figures…</TextShimmer>}
@@ -197,7 +196,7 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
       identity={
         <IdentityHeader
           label={`About ${qualified(table.schema, table.table)}`}
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise"
           logo={<TableTile kind={table.kind} />}
           title={<ObjectName schema={table.schema || undefined} name={table.table} />}
           state={

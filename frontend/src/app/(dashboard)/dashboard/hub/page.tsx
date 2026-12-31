@@ -144,13 +144,7 @@ export default function HubLinkPage() {
         onRetry={retry}
         skeleton={
           <>
-            <IdentityHeader
-              loading
-              logo={<LinkTile />}
-              state
-              menu={verbs ? false : undefined}
-              className={auth?.hub?.linked ? "border-b-0 pb-0" : undefined}
-            />
+            <IdentityHeader loading logo={<LinkTile />} state menu={verbs ? false : undefined} />
             {auth?.hub?.linked && <PageViewsWaiting />}
           </>
         }
@@ -195,7 +189,6 @@ export default function HubLinkPage() {
       <PageContext title="Hub" />
 
       <IdentityHeader
-        className={linked ? "border-b-0 pb-0" : undefined}
         logo={<LinkTile />}
         title={
           // Only a hub this server is connected to, or asking to be, is a destination; an idle

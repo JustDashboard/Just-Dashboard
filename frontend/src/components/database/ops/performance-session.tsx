@@ -132,7 +132,6 @@ function Session({ pid }: { pid: string | null }) {
             // until they are known), so nothing under it moves when it is read.
             <IdentityHeader
               loading
-              className="border-b-0 pb-0"
               logo={<DbClientMark size="md" />}
               title={<SessionTitle pid={pid} />}
               state={<TextShimmer className="text-xs">Reading the sessions…</TextShimmer>}
@@ -238,7 +237,7 @@ function Session({ pid }: { pid: string | null }) {
       identity={
         <IdentityHeader
           label={`About session ${session.pid}`}
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise"
           logo={
             <ClientTile
               session={session}

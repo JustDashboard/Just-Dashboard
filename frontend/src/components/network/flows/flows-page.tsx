@@ -285,7 +285,6 @@ export function SocketHistoryPage() {
       <PageContext eyebrow="Network" title="Socket history" />
       <IdentityHeader
         oneLine
-        className="border-b-0 pb-0"
         fallback={ClockRewind}
         title="Socket history"
         label="About socket history"

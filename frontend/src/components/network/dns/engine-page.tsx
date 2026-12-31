@@ -508,7 +508,6 @@ function Identity({
       <IdentityHeader
         fallback={Globe}
         slot="dns-engine-header"
-        className="border-b-0 pb-0"
         label="About the engine"
         title={failed ? "DNS engine" : <TextShimmer>Reading the engine…</TextShimmer>}
         state={
@@ -534,7 +533,7 @@ function Identity({
       mark={ENGINE_PRODUCT[connection.engine]}
       fallback={Globe}
       slot="dns-engine-header"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       label={`About ${connection.name}`}
       title={<span className="truncate">{connection.name}</span>}
       state={

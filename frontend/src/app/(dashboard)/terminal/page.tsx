@@ -893,7 +893,6 @@ export default function TerminalPage() {
         rail={left.value}
         tools={right.value}
         immersive={immersive}
-        paneBar={paneBar}
         onShortChange={setShort}
       >
         <div className="flex min-h-0 min-w-0 flex-1">

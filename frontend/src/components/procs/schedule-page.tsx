@@ -102,7 +102,6 @@ function ReadingLine({ what }: { what: string }) {
   return (
     <IdentityHeader
       loading
-      className="border-b-0 pb-0"
       fallback={Clock}
       title={<TextShimmer>{`Reading ${what}…`}</TextShimmer>}
       state
@@ -226,7 +225,7 @@ export function CronJobPage() {
       title={name}
       identity={
         <IdentityHeader
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise"
           logo={
             <ProductLogo
               id={programProduct(lane?.product)}
@@ -406,7 +405,7 @@ function TimerLine({
   const stopped = timer.activeState !== "active"
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={
         <ProductLogo
           id={unitProduct(timer.unit)}

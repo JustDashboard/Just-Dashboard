@@ -207,7 +207,6 @@ export default function NetworkProtectionPage() {
       <div className="flex min-w-0 flex-col gap-6">
         <IdentityHeader
           label="About protection"
-          className="border-b-0 pb-0"
           mark="netfilter"
           fallback={ShieldCheck}
           title="Protection"

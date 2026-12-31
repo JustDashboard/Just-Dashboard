@@ -9,8 +9,6 @@ import { TabsContent } from "@/components/ui/tabs"
 /** The page's gutter: 20px on a phone, 32px from `md`. */
 const GUTTER = "px-(--page-inset) page-inset"
 
-export const HEAD_LINE = "border-b-0 pb-0"
-
 /**
  * A view's box, which scrolls what is under the head and keeps the
  * scrollbar's gutter whether or not it scrolls now. Every band of the frame

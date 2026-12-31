@@ -9,7 +9,7 @@
       "LogsScreen": 567
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1055
+      "TerminalPage": 1054
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 573
@@ -72,7 +72,7 @@
       "RepoWorkspace": 974
     },
     "src/components/github/list-page.tsx": {
-      "GitHubListPage": 578
+      "GitHubListPage": 577
     },
     "src/components/map/canvas.tsx": {
       "MapCanvas": 780
@@ -87,7 +87,7 @@
       "SiteFormBody": 1719
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 720
+      "TLSReport": 715
     },
     "src/components/proxy/vhosts-panel.tsx": {
       "SitesPage": 1106

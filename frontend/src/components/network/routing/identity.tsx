@@ -50,7 +50,6 @@ export function RoutingIdentity({
     <IdentityHeader
       label="About routing"
       // The view strip under it carries the hairline.
-      className="border-b-0 pb-0"
       fallback={Route}
       title="Routing"
       state={

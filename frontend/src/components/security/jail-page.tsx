@@ -61,7 +61,6 @@ import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 import { useAddressLineVerbs, useHostLog } from "@/components/security/log-section"
 import { useSecurity } from "@/components/security/security-context"
 import {
-  HEAD_LINE,
   LogPaneWaiting,
   ReadingView,
   ViewBody,
@@ -200,7 +199,6 @@ function JailBody() {
             <IdentityHeader
               label={`About ${name}`}
               slot="jail-identity"
-              className={HEAD_LINE}
               loading={!jail}
               logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
               title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}

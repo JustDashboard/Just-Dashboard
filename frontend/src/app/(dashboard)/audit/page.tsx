@@ -596,7 +596,6 @@ function AuditIdentity({
   return (
     <IdentityHeader
       label="About the audit log"
-      className="border-b-0 pb-0"
       fallback={Notes}
       title="Audit log"
       state={

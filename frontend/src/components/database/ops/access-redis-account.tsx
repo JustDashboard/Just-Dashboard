@@ -127,7 +127,7 @@ export function RedisAccount({ name }: { name: string }) {
     <IdentityHeader
       label={`About ${user.name}`}
       slot="account-identity"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={mark}
       title={title}
       state={
@@ -157,7 +157,6 @@ export function RedisAccount({ name }: { name: string }) {
   ) : (
     <IdentityHeader
       slot="account-identity"
-      className="border-b-0 pb-0"
       logo={mark}
       title={title}
       state={

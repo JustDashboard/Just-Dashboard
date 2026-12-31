@@ -228,7 +228,6 @@ function TLSFleetPage() {
       current="fleet"
       header={
         <IdentityHeader
-          className="border-b-0 pb-0"
           fallback={LockClosed}
           title={
             <span role="heading" aria-level={2}>

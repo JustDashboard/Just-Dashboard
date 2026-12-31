@@ -401,7 +401,6 @@ function NetworkHeadWaiting({ address }: { address: string }) {
   return (
     <IdentityHeader
       slot="network-identity"
-      className="border-b-0 pb-0"
       loading
       logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
       title={
@@ -513,7 +512,7 @@ function NetworkHead({
     <IdentityHeader
       slot="network-identity"
       label={`About ${network.name}`}
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={
         <ProductLogo
           id={bridged ? "docker" : undefined}

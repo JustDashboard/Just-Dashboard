@@ -33,7 +33,7 @@ import {
 } from "@/components/security/logins-reading"
 import { SessionsView } from "@/components/security/logins-sessions"
 import { HISTORY_PAGE, noRecord } from "@/components/security/logins-table"
-import { HEAD_LINE, ReadingView, ViewHead, ViewBody } from "@/components/security/view-frame"
+import { ReadingView, ViewHead, ViewBody } from "@/components/security/view-frame"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { Status } from "@/components/status-dot"
@@ -254,7 +254,6 @@ function LoginsIdentity({
       mark={platformProduct(platform)}
       fallback={SignIn}
       label="Logins on this server"
-      className={HEAD_LINE}
       title={<span className="truncate">{hostname || "This server"}</span>}
       loading={waiting}
       state={

@@ -141,7 +141,6 @@ function GroupMain({
             // place held, so nothing under it moves when it lands (D11).
             <IdentityHeader
               loading
-              className="border-b-0 pb-0"
               fallback={Users}
               title={<span className="font-id">{name}</span>}
               facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
@@ -303,7 +302,7 @@ function GroupViews({
       title={group.name}
       identity={
         <IdentityHeader
-          className="animate-rise border-b-0 pb-0 @max-3xs/identity:[&_[data-slot=identity-facts]]:h-auto"
+          className="animate-rise @max-3xs/identity:[&_[data-slot=identity-facts]]:h-auto"
           logo={<GroupMark group={group} size="lg" />}
           title={<span className="truncate font-id">{group.name}</span>}
           state={

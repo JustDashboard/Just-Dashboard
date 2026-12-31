@@ -38,7 +38,6 @@ import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { platformProduct } from "@/components/product-logo"
 import {
-  HEAD_LINE,
   PANEL_INSET,
   VIEW_SCROLL,
   ViewBody,
@@ -367,7 +366,6 @@ function PackagesPage({ asked }: { asked: string | null }) {
             <ViewHead>
               <IdentityHeader
                 label="About packages"
-                className={HEAD_LINE}
                 oneLine
                 loading={!data}
                 mark={product}

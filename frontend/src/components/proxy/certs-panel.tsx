@@ -402,7 +402,7 @@ function CertificatesIdentity() {
 
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={
         marks.length > 0 ? (
           <span className="flex h-10 shrink-0 items-center">

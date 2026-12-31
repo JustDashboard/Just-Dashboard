@@ -179,7 +179,6 @@ export function RequestTester() {
       current="request"
       header={
         <IdentityHeader
-          className="border-b-0 pb-0"
           mark="nginx"
           fallback={PaperAirplane}
           title={
