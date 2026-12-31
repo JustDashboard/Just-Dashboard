@@ -237,7 +237,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         <ViewTabs
           mode="buttons"
           label="How the document is read"
-          className="-ml-3 self-stretch"
+          className="self-stretch"
           value={view}
           onValueChange={setView}
           views={[
