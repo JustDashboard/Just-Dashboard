@@ -288,7 +288,7 @@ function NetworkChips({
                 ? "Show containers on every network"
                 : `Show the containers on ${network.name}`
             }
-            className="-mx-1 min-w-0 justify-start rounded-sm px-1 text-body font-normal pointer-coarse:h-11"
+            className="-mx-2 min-w-0 justify-start px-2 text-body font-normal pointer-coarse:h-11"
           >
             <span className="truncate" style={{ color: networkHue(network.name) }}>
               {network.name}

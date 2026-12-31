@@ -39,7 +39,7 @@ import { RX, TX } from "@/components/in-out"
 import { observationAge } from "@/lib/network/traffic"
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
 import { deviceHref } from "@/components/network/interfaces/device-facts"
-import { EventWho, HAPPENED } from "@/components/docker/event-marks"
+import { CornerGlyph, EventWho, HAPPENED } from "@/components/docker/event-marks"
 import { listeningAgo } from "@/components/docker/words"
 import { spanWords } from "@/lib/docker-events"
 import { networkHref, type MemberReading } from "@/components/docker/networks"
@@ -460,14 +460,7 @@ function RecentMark({
         size="sm"
         fallback={NetworkDevice}
       />
-      {Glyph && (
-        <span
-          aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
-        >
-          <Glyph className={cn("size-2.5", badge[1])} />
-        </span>
-      )}
+      {Glyph && <CornerGlyph glyph={Glyph} ink={badge[1]} />}
     </span>
   )
 }

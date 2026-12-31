@@ -21,7 +21,7 @@ export const CONFIGURATION_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:0px]`
 
 /** Centred D8 reading column inside a Docker resource's Configuration view. */
 export const CONFIGURATION_COLUMN =
-  "settings-column flex flex-col gap-8 px-(--focus-inset) pt-0 pb-16"
+  "settings-column flex flex-col gap-3.5 px-(--focus-inset) pt-0 pb-16"
 
 /**
  * Toggles masked credentials on a configuration section or inspect document.

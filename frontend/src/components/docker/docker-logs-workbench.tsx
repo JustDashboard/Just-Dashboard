@@ -154,7 +154,7 @@ export function DockerLogsWorkbench({
         <ViewTabList
           label="Log view"
           value={shown}
-          className="bg-surface-header px-2"
+          className="px-2"
           views={(["output", "events"] as const).map((id) => ({
             key: id,
             // The count is beside the name rather than in it, so the tab is

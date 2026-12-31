@@ -322,7 +322,7 @@ export function CategoryRow({
         <span className="numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left">
           {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
         </span>
-        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-20 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-24 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
           {category.destroys ? (
             <>
               <span aria-hidden className="text-destructive sm:hidden">

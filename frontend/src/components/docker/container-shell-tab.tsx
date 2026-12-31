@@ -135,7 +135,7 @@ export function ContainerShellTab({
                 size="xs"
                 variant="ghost"
                 aria-label={`Run ${command}`}
-                className="h-6 shrink-0 rounded-sm px-1.5 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
+                className="h-6 shrink-0 px-2 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
                 onClick={() => actions.current?.run(command)}
               >
                 {command}

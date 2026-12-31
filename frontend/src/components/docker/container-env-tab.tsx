@@ -274,11 +274,7 @@ function EnvTable({
 }) {
   const wide = useBreakpoint("sm")
   return (
-    <Table
-      aria-label={label}
-      className="table-fixed"
-      containerClassName="@container/env [--panel-ground:var(--background)]"
-    >
+    <Table aria-label={label} className="table-fixed" containerClassName="@container/env">
       <colgroup>
         <col className={wide ? "w-[36%] @3xl/env:w-72" : undefined} />
         {wide && <col />}

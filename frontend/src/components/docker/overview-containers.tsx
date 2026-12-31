@@ -143,17 +143,15 @@ export function ContainerCards({
           <ChoiceListSkeleton
             rows={waiting}
             lines={2}
-            className="pt-3 @max-3xs:[&>li>div]:flex-col @max-3xs:[&>li>div]:items-stretch @max-3xs:[&>li>div]:gap-1"
+            className="@max-3xs:[&>li>div]:flex-col @max-3xs:[&>li>div]:items-stretch @max-3xs:[&>li>div]:gap-1"
           />
         ) : shown.length === 0 ? (
-          <div className="pt-3">
-            {/* One card's box, which is what it waits as next time. */}
-            <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
-              No containers are on this server yet.
-            </EmptyNote>
-          </div>
+          // One card's box, which is what it waits as next time.
+          <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
+            No containers are on this server yet.
+          </EmptyNote>
         ) : (
-          <ChoiceList aria-label="Containers" className="animate-rise pt-3">
+          <ChoiceList aria-label="Containers" className="animate-rise">
             {shown.map((container) => (
               <ContainerCard
                 key={container.id}

@@ -224,13 +224,7 @@ function ImageBody({
             slot="image-identity"
             label={detail ? `About ${name}` : undefined}
             className="shrink-0 animate-rise"
-            logo={
-              <ImageLogo
-                image={detail ?? { repoTags: [] }}
-                size="md"
-                className="size-10 rounded-lg [&_img]:size-6"
-              />
-            }
+            logo={<ImageLogo image={detail ?? { repoTags: [] }} size="md" />}
             title={
               !detail ? (
                 <TextShimmer>Reading the image…</TextShimmer>

@@ -26,6 +26,7 @@ import type {
   DockerEventFeed,
   StackDetail,
 } from "@/lib/types"
+import { Tile } from "@/components/tile"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
@@ -677,12 +678,9 @@ function StackMark({
   if (deployment?.project) return <ProjectMark deployment={deployment.project} size="lg" />
   if (own) {
     return (
-      <span
-        aria-hidden
-        className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-hairline bg-background"
-      >
+      <Tile aria-hidden size="lg">
         <LogoGlyph className="h-6 w-auto text-brand" />
-      </span>
+      </Tile>
     )
   }
   const ids =
@@ -699,12 +697,7 @@ function StackMark({
         <ProductLogos ids={products} size="md" />
       </span>
     )
-  return (
-    <ProductLogo
-      id={products[0] ?? "docker-compose"}
-      className="size-12 rounded-xl [&_img]:size-7"
-    />
-  )
+  return <ProductLogo id={products[0] ?? "docker-compose"} size="lg" />
 }
 
 /** The names compose finds on its own, which say nothing on the line. */

@@ -160,9 +160,6 @@ export function NetworkMembersTab({
             <EmptyState
               icon={NetworkDevice}
               title="Nothing attached"
-              // The pane is the frame: a dashed box flush with the sheet's
-              // edges would be a frame in a frame.
-              className="border-0 py-12"
               action={
                 // Outline: the head's Attach is the page's one brand-faced command.
                 canAttach && (
@@ -514,7 +511,7 @@ function More({
           variant="ghost"
           size="xs"
           aria-label={`+${count} more: ${label}`}
-          className="numeric min-w-6 rounded-sm px-1 text-hint font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
+          className="numeric min-w-6 px-1.5 text-hint font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
         >
           +{count}
         </Button>
@@ -588,7 +585,7 @@ function NoticeLine({ words, reason }: { words: string; reason: string }) {
   return (
     <p
       data-slot="member-notice"
-      className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-(--focus-inset) text-hint text-warning"
+      className="flex h-9 shrink-0 items-center gap-2 px-(--focus-inset) text-hint text-warning"
     >
       <Warning aria-hidden className="size-3.5 shrink-0" />
       <span className="truncate">{words}</span>

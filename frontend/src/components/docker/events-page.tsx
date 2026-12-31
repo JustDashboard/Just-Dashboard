@@ -437,7 +437,7 @@ export function EventsPage() {
                     title={
                       reading ? "No matching containers" : `No container events in ${win.words}`
                     }
-                    className="border-0 py-6"
+                    className="py-6"
                   />
                 ) : (
                   <ActivityTable
@@ -461,7 +461,6 @@ export function EventsPage() {
                 count={eventCount < inWindow.length && plural(eventCount, "event")}
               />
               <ListToolbar
-                className="border-b border-hairline py-2.5"
                 search={
                   <SearchInput
                     role="searchbox"

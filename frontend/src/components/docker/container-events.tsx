@@ -662,7 +662,7 @@ function LastLines({ row, event, loop }: { row: string; event: DockerEvent; loop
         aria-label={`Last lines, ${before}`}
         className="w-[min(44rem,calc(100vw-2rem))] p-0"
       >
-        <p className="border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
+        <p className="px-3 pt-2 text-hint text-muted-foreground">
           {before.charAt(0).toUpperCase() + before.slice(1)}
         </p>
         {opened && <LastLinesBody state={held?.output} before={before} />}

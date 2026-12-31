@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 import type { DeployPreview, DiffLine, ServiceChange } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Explain } from "@/components/explain"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GROUP, Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { Button } from "@/components/ui/button"
@@ -171,7 +171,7 @@ export function StackPreviewView({
               <>
                 <Table
                   className="table-fixed [&_td]:px-2 [&_th]:px-2"
-                  containerClassName="rounded-xl border @max-split/tool:hidden"
+                  containerClassName={cn(GROUP, "@max-split/tool:hidden")}
                 >
                   <TableHeader className={stickyTableHeader}>
                     <TableRow>
@@ -224,7 +224,7 @@ export function StackPreviewView({
                 title="Volumes"
                 count={data.volumesKept.length + data.volumesRemoved.length}
               />
-              <PanelBody className="pt-2">
+              <PanelBody>
                 <Volumes preview={data} />
               </PanelBody>
             </Panel>
@@ -263,7 +263,7 @@ function Headline({
     <section aria-label="What Deploy will do" className="flex min-h-14 min-w-0 flex-col gap-1.5">
       <h2
         className={cn(
-          "flex min-w-0 items-center gap-2 text-title leading-tight font-semibold tracking-tight",
+          "flex min-w-0 items-center gap-2 text-title font-semibold",
           danger && "text-destructive",
         )}
       >
@@ -339,7 +339,7 @@ function FileChanges({
           </span>
         }
       />
-      <PanelBody className="pt-2">
+      <PanelBody>
         {!changed ? (
           <EmptyNote className="px-0 py-2 text-left">
             {preview.diffAgainst ? "The file the last deploy ran." : "No earlier file recorded."}
