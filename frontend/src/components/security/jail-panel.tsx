@@ -531,7 +531,6 @@ export function JailTuning({
       description="This many failures inside this window earns a ban of this length."
       footer={
         <>
-          <span className="flex-1" />
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
