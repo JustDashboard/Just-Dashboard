@@ -130,18 +130,19 @@ function useOwnMode(
  * Laid out as the terminal is: the computers down the left, the session in
  * the middle under a strip of its commands, and its tools — the clipboard,
  * files and the keys a browser keeps for itself — on the right. Unlike the
- * terminal it takes the shell's whole content area, edge to edge: the page's
- * measure and gutter were space taken from the screen, which is the one
- * thing here worth every pixel. It is the one workbench that does, and
+ * terminal it takes the shell's whole content area, edge to edge: the
+ * page's measure and gutter were space taken from the screen, which is the
+ * one thing here worth every pixel. It is the one workbench that does, and
  * `design-system.md` says so. On a phone the strip is the head of the page
  * and the three are one pane at a time under a bar that picks it, as the
- * terminal's are; the screen keeps its connection and its size while another
- * pane is up, because a frame that is not drawn has no size to follow. The screen is drawn by Guacamole's own
- * browser client from the protocol the backend relays; the backend did the
- * connection's handshake, so the password never reached this page. The
- * remote screen is asked to be the size of the frame and follows it as the
- * window changes, and the pointer is the computer's own cursor drawn by the
- * browser, so it moves without waiting for the network.
+ * terminal's are; the screen keeps its connection and its size while
+ * another pane is up, because a frame that is not drawn has no size to
+ * follow. The screen is drawn by Guacamole's own browser client from the
+ * protocol the backend relays; the backend did the connection's handshake,
+ * so the password never reached this page. The remote screen is asked to
+ * be the size of the frame and follows it as the window changes, and the
+ * pointer is the computer's own cursor drawn by the browser, so it moves
+ * without waiting for the network.
  *
  * Keys go to the computer while the screen has focus; fullscreen also asks
  * the browser for the keyboard, so Alt+Tab and the Windows key reach the
