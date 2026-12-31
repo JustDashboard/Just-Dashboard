@@ -445,7 +445,6 @@ function PM2Applications() {
                     </Button>
                   ) : undefined
                 }
-                className="m-4 border-0"
               />
             ) : visible.length === 0 ? (
               <EmptyState
@@ -675,11 +674,11 @@ function PM2Rows({
           </TableBody>
         </Table>
       ) : (
-        <ul className="@container/processes divide-y divide-hairline px-4">
+        <RowList className="@container/processes">
           {rows.map((process) => (
             <PM2NarrowRow key={pm2Key(process)} {...props(process)} />
           ))}
-        </ul>
+        </RowList>
       )}
     </div>
   )

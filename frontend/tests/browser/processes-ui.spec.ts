@@ -1505,7 +1505,7 @@ test("the workloads hold their place while the first read is out", async ({ page
   // was held while there was nothing to sum.
   const totals = picture.locator("[data-slot='activity-totals']")
   await expect(totals.getByRole("columnheader")).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
-  await expect(totals.getByRole("row", { name: /Every workload/ })).toBeVisible()
+  await expect(totals.getByRole("row", { name: /Total/ })).toBeVisible()
   await risen(page)
   expect(await picture.boundingBox()).toEqual(before)
 })

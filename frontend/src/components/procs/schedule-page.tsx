@@ -16,6 +16,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
+import { INLINE_LINK } from "@/components/inline-link"
 import { ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -42,6 +43,7 @@ import {
 import { TimerOverview, TimerRuns } from "@/components/procs/timer-parts"
 import { TimerState, useTimerVerbs } from "@/components/procs/timers"
 import { useUnitControl } from "@/components/procs/unit-actions"
+import { cn } from "@/lib/utils"
 
 const BACK = { href: "/processes/scheduled", label: "Scheduled" }
 
@@ -163,10 +165,7 @@ export function CronJobPage() {
           title="No cron line by that name on this host"
           description="It may have been removed or moved to another line. Pick another from the list."
           action={
-            <Link
-              href="/processes/scheduled"
-              className="text-body font-medium text-brand hover:underline"
-            >
+            <Link href="/processes/scheduled" className={cn("text-body font-medium", INLINE_LINK)}>
               Back to the schedules
             </Link>
           }
@@ -226,13 +225,7 @@ export function CronJobPage() {
       identity={
         <IdentityHeader
           className="animate-rise"
-          logo={
-            <ProductLogo
-              id={programProduct(lane?.product)}
-              fallback={Clock}
-              className="size-10 rounded-lg [&_img]:size-6"
-            />
-          }
+          logo={<ProductLogo id={programProduct(lane?.product)} fallback={Clock} />}
           title={<span className="truncate">{name}</span>}
           state={<Status state={quiet ? "inactive" : "active"} label={quiet ?? "enabled"} />}
           facts={
@@ -314,10 +307,7 @@ export function TimerPage() {
           title={`No timer named ${unit || "that"} on this host`}
           description="It may have been removed, or the name in the link is misspelt. Pick another from the list."
           action={
-            <Link
-              href="/processes/scheduled"
-              className="text-body font-medium text-brand hover:underline"
-            >
+            <Link href="/processes/scheduled" className={cn("text-body font-medium", INLINE_LINK)}>
               Back to the schedules
             </Link>
           }
@@ -406,13 +396,7 @@ function TimerLine({
   return (
     <IdentityHeader
       className="animate-rise"
-      logo={
-        <ProductLogo
-          id={unitProduct(timer.unit)}
-          fallback={Stopwatch}
-          className="size-10 rounded-lg [&_img]:size-6"
-        />
-      }
+      logo={<ProductLogo id={unitProduct(timer.unit)} fallback={Stopwatch} />}
       title={<span className="truncate">{name}</span>}
       state={<TimerState timer={timer} busy={busy} />}
       facts={

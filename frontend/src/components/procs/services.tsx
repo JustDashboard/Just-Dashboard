@@ -20,7 +20,7 @@ import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ProductLogo, platformProduct } from "@/components/product-logo"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -543,11 +543,11 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
           </TableBody>
         </Table>
       ) : (
-        <ul className="@container/processes divide-y divide-hairline px-4">
+        <RowList className="@container/processes">
           {initial.map((unit) => (
             <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
           ))}
-        </ul>
+        </RowList>
       )}
     </div>
   )

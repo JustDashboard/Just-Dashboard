@@ -171,7 +171,7 @@ export function UnitRuns({ unit, ctx }: { unit: string; ctx: ServiceLogsContext 
 
   return (
     <div ref={list} className="@container flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1.5 pl-3 text-hint pointer-coarse:py-2 pointer-coarse:pr-2">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 py-1 pr-1.5 pl-3 text-hint pointer-coarse:py-2 pointer-coarse:pr-2">
         {result ? (
           <span className="numeric min-w-0 truncate text-muted-foreground">
             {count}
@@ -193,7 +193,7 @@ export function UnitRuns({ unit, ctx }: { unit: string; ctx: ServiceLogsContext 
       </div>
 
       {loop && (
-        <div className="shrink-0 border-b border-hairline p-3">
+        <div className="shrink-0 px-3 pb-3">
           <LoopNotice unit={unit} loop={loop} newest={runs.at(-1)} />
         </div>
       )}
@@ -231,13 +231,13 @@ export function UnitRuns({ unit, ctx }: { unit: string; ctx: ServiceLogsContext 
       {result && !result.complete ? (
         // The journal is read newest first, so a read cut short by its time
         // limit is missing the week's oldest runs, not the latest.
-        <p className="border-t border-hairline px-3 py-2 text-hint text-warning">
+        <p className="px-3 py-2 text-hint text-warning">
           The journal took longer to read than a search is allowed, so the week&apos;s oldest runs
           are missing. History reads a shorter stretch in full.
         </p>
       ) : (
         result?.truncated && (
-          <p className="border-t border-hairline px-3 py-2 text-hint text-muted-foreground">
+          <p className="px-3 py-2 text-hint text-muted-foreground">
             The latest {result.lines.length.toLocaleString()} of {result.matched.toLocaleString()}{" "}
             lifecycle lines; the runs before them are in History.
           </p>

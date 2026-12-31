@@ -120,7 +120,7 @@ export function CronJobOverview({
         // When it next runs and how often, said as reading lines: they were
         // two `StatTile`s, a figure over its unit, and a schedule's page
         // carries no row of tiles (§15 pass 2).
-        <ReadingLines data-testid="schedule-readings" className="border-t border-hairline pt-1">
+        <ReadingLines data-testid="schedule-readings">
           <ReadingLine
             mark={<ReadingMark glyph={Clock} hue={color} />}
             name="Next run"
@@ -227,7 +227,7 @@ export function CronJobOverview({
             <span className="text-muted-foreground">, line {job.line}</span>
           </Detail>
           <Detail label="Program">
-            <span className="font-mono">{cronProgram(job.command).name}</span>
+            <span className="font-id">{cronProgram(job.command).name}</span>
           </Detail>
         </DetailList>
       </SheetSection>

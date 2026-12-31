@@ -24,7 +24,7 @@ import type {
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
-import { WireMark } from "@/components/wire/wire"
+import { Tile } from "@/components/tile"
 import { IconAction } from "@/components/icon-action"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -369,12 +369,12 @@ export function UnitMark({
 }) {
   return (
     <span className="relative flex">
-      <WireMark tone="logo" size={size}>
+      <Tile size={size}>
         <UnitGlyph name={name} />
-      </WireMark>
+      </Tile>
       <span
         aria-hidden
-        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background"
+        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]"
       >
         <StatusDot tone={relatedTone(state)} />
       </span>

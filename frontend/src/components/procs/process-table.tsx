@@ -25,7 +25,7 @@ import {
   platformProduct,
   processProduct,
 } from "@/components/product-logo"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -866,7 +866,7 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
           </TableBody>
         </Table>
       ) : (
-        <ul className="@container/processes divide-y divide-hairline px-4">
+        <RowList className="@container/processes">
           {initial.map((process) => (
             <ProcessNarrowRow
               key={processKey(process)}
@@ -875,7 +875,7 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
               {...rest}
             />
           ))}
-        </ul>
+        </RowList>
       )}
     </div>
   )

@@ -516,13 +516,7 @@ function AppIdentity({
       label={`About ${app.name}`}
       slot="pm2-app-identity"
       className="animate-rise"
-      logo={
-        <ProductLogo
-          id={pm2Product(app.interpreter)}
-          fallback={ChartActivity}
-          className="size-10 rounded-lg [&_img]:size-6"
-        />
-      }
+      logo={<ProductLogo id={pm2Product(app.interpreter)} fallback={ChartActivity} />}
       title={<span className="truncate">{app.name}</span>}
       state={
         busy ? (

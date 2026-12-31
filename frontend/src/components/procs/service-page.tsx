@@ -259,10 +259,7 @@ export function ServicePage() {
             title={`No unit named ${name || "that"} on this host`}
             description="It may have been removed, or the name in the link is misspelt. Pick another from the list."
             action={
-              <Link
-                href="/processes/services"
-                className="text-body font-medium text-brand hover:underline"
-              >
+              <Link href="/processes/services" className={cn("text-body font-medium", INLINE_LINK)}>
                 Back to the services
               </Link>
             }
@@ -425,7 +422,7 @@ function ServiceIdentity({
       className="animate-rise"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo {...serviceMark(unit.name)} className="size-10 rounded-lg [&_img]:size-6" />
+          <ProductLogo {...serviceMark(unit.name)} />
           <StatusDot corner="lg" tone={tone} live={up} />
         </span>
       }

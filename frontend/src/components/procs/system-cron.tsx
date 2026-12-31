@@ -132,8 +132,8 @@ function FileRows({
 }) {
   return (
     <>
-      <TableRow className="bg-surface-header hover:bg-surface-header">
-        <TableCell colSpan={4} className="py-2">
+      <TableRow className="hover:bg-transparent">
+        <TableCell colSpan={4} className="pt-4 pb-2">
           <div className="flex min-w-0 items-baseline gap-3 @max-2xs/schedules:flex-wrap @max-2xs/schedules:gap-y-1">
             <Link
               href={`/files?path=${encodeURIComponent(file.source)}`}

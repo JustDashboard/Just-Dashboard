@@ -149,7 +149,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
       {/* When it next runs, how the last run went and how long it took, as
           reading lines: they were three `StatTile`s, and a schedule's page
           carries no row of tiles (§15 pass 2). */}
-      <ReadingLines data-testid="schedule-readings" className="border-t border-hairline pt-1">
+      <ReadingLines data-testid="schedule-readings">
         <ReadingLine
           mark={<ReadingMark glyph={Clock} hue={KIND.timer.color} />}
           name="Next run"

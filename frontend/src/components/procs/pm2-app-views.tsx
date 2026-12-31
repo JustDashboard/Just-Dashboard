@@ -16,6 +16,7 @@ import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { FilterChip } from "@/components/chips"
+import { Tile } from "@/components/tile"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { usePM2Verbs, type ConfirmFn, type PendingMap } from "@/components/procs/pm2-actions"
@@ -174,7 +175,7 @@ function WorkerRow({
           <ProductLogo id={pm2Product(worker.interpreter)} size="sm" fallback={ChartActivity} />
           <span
             aria-hidden
-            className="absolute -right-0.5 -bottom-0.5 flex size-3 items-center justify-center rounded-full bg-card"
+            className="absolute -right-0.5 -bottom-0.5 flex size-3 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]"
           >
             <StatusDot state={worker.status} className="size-1.5" />
           </span>
@@ -465,9 +466,9 @@ function VerbRow({ verb, cluster, pending }: { verb: Verb; cluster: boolean; pen
   const words = pm2VerbWords(verb.key, cluster)
   return (
     <li className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover">
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-        <Icon className="size-3.5" />
-      </span>
+      <Tile size="sm">
+        <Icon />
+      </Tile>
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium">{verb.label}</p>
         <p className="truncate text-hint text-muted-foreground" title={words}>

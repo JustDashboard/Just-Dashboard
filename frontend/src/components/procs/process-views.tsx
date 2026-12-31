@@ -3,15 +3,7 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import {
-  ArrowUpRight,
-  Cpu,
-  FileText,
-  FolderOpen,
-  Globe,
-  NetworkDevice,
-  Warning,
-} from "@/components/icons"
+import { Cpu, FileText, FolderOpen, Globe, NetworkDevice, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, duration, percent, plural } from "@/lib/format"
 import { dockerSource, journalSource, pm2Source } from "@/lib/log/sources"
@@ -33,13 +25,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
 import { Panel, PanelHeader, PanelToolbar } from "@/components/panel"
-import {
-  ProductGlyph,
-  hasProductLogo,
-  pm2Product,
-  processProduct,
-  unitProduct,
-} from "@/components/product-logo"
+import { pm2Product, processProduct, ProductLogo, unitProduct } from "@/components/product-logo"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -398,25 +384,13 @@ function Owners({
         ? "pm2"
         : (processProduct(row.managerLabel ?? "") ?? "docker")
   return (
-    <Section
-      title="What supervises it"
-      actions={
-        <Link
-          href={href}
-          className="inline-flex items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
-        >
-          Open {name} <ArrowUpRight className="size-3" />
-        </Link>
-      }
-    >
+    <Section title="What supervises it" link={{ href, label: `Open ${name}` }}>
       {/* The mark and its sentence keep 18rem of their own, so on a phone the
           verbs go under them rather than squeezing the sentence to a word a
           line. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-hairline px-4 py-3">
+      <Panel framed className="flex-row flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
         <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background [&>img]:size-6">
-            {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Cpu className="size-4" />}
-          </span>
+          <ProductLogo id={product} fallback={Cpu} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-body font-medium">{name}</p>
             <p className="text-hint text-muted-foreground">
@@ -437,7 +411,7 @@ function Owners({
         {owner?.kind === "container" && (
           <ContainerVerbs owner={owner} confirm={confirm} onChanged={onChanged} />
         )}
-      </div>
+      </Panel>
     </Section>
   )
 }

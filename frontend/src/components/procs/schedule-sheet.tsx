@@ -44,9 +44,7 @@ export function SheetSection({
   children: React.ReactNode
 }) {
   return (
-    <section
-      className={cn("min-w-0 border-t border-hairline py-6", flush ? "px-0" : "px-6", className)}
-    >
+    <section className={cn("min-w-0 py-6", flush ? "px-0" : "px-6", className)}>
       <div className="mb-4 flex min-h-6 items-center justify-between gap-3">
         <h3 className="text-body font-semibold">{title}</h3>
         {actions}
@@ -78,7 +76,7 @@ export function ScheduleSummary({
       {notice}
       <div className="space-y-1.5">
         <p className="eyebrow">Schedule</p>
-        <p className="text-base leading-snug font-semibold first-letter:uppercase">{sentence}</p>
+        <p className="text-title font-semibold first-letter:uppercase">{sentence}</p>
         {(expression || shown.length > 0) && (
           <FactLine className="text-xs text-muted-foreground">
             {expression && (

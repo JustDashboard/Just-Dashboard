@@ -42,6 +42,7 @@ import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { Tile } from "@/components/tile"
 import type { Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -440,7 +441,7 @@ function UnitFileText({ content }: { content: string }) {
         if (/^[#;]/.test(trimmed)) {
           body = <span className="text-muted-foreground">{line}</span>
         } else if (/^\[.+\]$/.test(trimmed)) {
-          body = <span className="font-semibold text-brand">{line}</span>
+          body = <span className="font-semibold text-foreground">{line}</span>
         } else {
           const eq = line.indexOf("=")
           if (eq > 0) {
@@ -839,9 +840,9 @@ function VerbRow({ verb, pending }: { verb: Verb; pending?: string }) {
   return (
     <li className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover">
       {Icon && (
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <Icon className="size-3.5" />
-        </span>
+        <Tile size="sm">
+          <Icon />
+        </Tile>
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium">{verb.label}</p>

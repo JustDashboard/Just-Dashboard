@@ -25,10 +25,10 @@ import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Field, FieldRow, FormNote, FormSection, OptionList, OptionRow } from "@/components/form"
-import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { Group, Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
 import { ProductLogo, programProduct } from "@/components/product-logo"
 import { SidePanel, SidePanelFooter } from "@/components/side-panel"
-import { EmptyNote, ErrorState, Notice } from "@/components/state"
+import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -209,25 +209,25 @@ export function CronJobsPanel({
           {crontab.data && draft === null && (
             <>
               {jobs.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-                  <span className="flex size-10 items-center justify-center rounded-xl border border-hairline bg-surface-sunken">
-                    <Clock className="size-4 text-muted-foreground" />
-                  </span>
-                  <div className="space-y-1">
-                    <p className="text-body font-medium">{user} has no cron jobs</p>
-                    <p className="max-w-sm text-hint text-muted-foreground">
+                <EmptyState
+                  icon={Clock}
+                  title={`${user} has no cron jobs`}
+                  description={
+                    <>
                       A job here runs as {user} on a schedule you set — a nightly backup, a cleanup,
                       a health check.
                       {admin && " Add one, or paste a whole crontab as text."}
-                    </p>
-                  </div>
-                  {admin && crontab.data.revision && (
-                    <Button size="sm" variant="outline" onClick={() => onAddingChange(true)}>
-                      <Plus className="size-3.5" />
-                      Add a job
-                    </Button>
-                  )}
-                </div>
+                    </>
+                  }
+                  action={
+                    admin && crontab.data.revision ? (
+                      <Button size="sm" variant="outline" onClick={() => onAddingChange(true)}>
+                        <Plus className="size-3.5" />
+                        Add a job
+                      </Button>
+                    ) : undefined
+                  }
+                />
               ) : listed.length === 0 ? (
                 <EmptyNote>No {shown} jobs.</EmptyNote>
               ) : (
@@ -303,7 +303,7 @@ export function CronJobsPanel({
                 >
                   Save
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+                <Button size="sm" variant="outline" onClick={() => setDraft(null)}>
                   Cancel
                 </Button>
               </div>
@@ -900,10 +900,7 @@ function CronJobForm({
             />
           </Field>
         )}
-        <div
-          data-slot="schedule-preview"
-          className="space-y-4 rounded-lg border border-hairline bg-surface-sunken p-4"
-        >
+        <Group data-slot="schedule-preview" className="space-y-4 p-4">
           <div className="min-w-0 space-y-1">
             <p className="text-body font-semibold first-letter:uppercase">
               {expression ? describeCron(expression) : "Choose how often it runs"}
@@ -918,7 +915,7 @@ function CronJobForm({
               Next: {previews.map((d) => longClock(d.getTime(), timeZone)).join(" · ")}
             </p>
           )}
-        </div>
+        </Group>
         <OptionList>
           <OptionRow
             title="Enabled"

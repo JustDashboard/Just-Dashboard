@@ -207,7 +207,7 @@ export function ProcessPage() {
             }
             description="Short-lived processes can exit between being listed and being opened. Pick another from the list."
             action={
-              <Link href="/processes" className="text-body font-medium text-brand hover:underline">
+              <Link href="/processes" className={cn("text-body font-medium", INLINE_LINK)}>
                 Back to the processes
               </Link>
             }
@@ -381,11 +381,7 @@ function ProcessIdentity({
       className="animate-rise"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={product ?? (kind === "kernel" ? "linux" : undefined)}
-            fallback={Cpu}
-            className="size-10 rounded-lg [&_img]:size-6"
-          />
+          <ProductLogo id={product ?? (kind === "kernel" ? "linux" : undefined)} fallback={Cpu} />
           <StatusDot corner="lg" state={state} live={!gone && row.state === "running"} />
         </span>
       }
