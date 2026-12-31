@@ -3024,7 +3024,7 @@ test.describe("short touch Data", () => {
       const next = page.getByRole("button", { name: "Next page" })
       await expectPressBox(next)
       if (width === 844) {
-        // Both columns fit. There is no pane bar to provide the safe inset.
+        // Both columns fit, and no pane switcher stands over them.
         await page.addStyleTag({ content: ":root { --safe-bottom: 21px }" })
         await toFoot()
         await expect
@@ -3039,7 +3039,7 @@ test.describe("short touch Data", () => {
     })
   }
 
-  test("the row cards and pager can scroll clear of the pane bar on a narrow screen", async ({
+  test("the row cards and pager can scroll clear of the tab bar on a narrow screen", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 320 })
