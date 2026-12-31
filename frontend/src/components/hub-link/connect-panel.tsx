@@ -163,7 +163,7 @@ export function ConnectPanel({
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               <span className="text-xs text-muted-foreground">or from a terminal</span>
               <Well className="flex min-w-0 items-center gap-3 py-1.5 pr-1.5 pl-3">
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 wrap-anywhere">
                   <span aria-hidden className="text-faint select-none">
                     ${" "}
                   </span>
