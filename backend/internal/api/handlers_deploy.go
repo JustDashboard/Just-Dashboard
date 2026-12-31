@@ -13,12 +13,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -436,17 +438,49 @@ func sourceFailureCode(err error) string {
 	return "source_unavailable"
 }
 
+const (
+	// checkoutStateTimeout bounds reading where one project's checkout stands.
+	checkoutStateTimeout = 10 * time.Second
+	// checkoutsAtOnce is how many the project list reads together.
+	checkoutsAtOnce = 4
+)
+
 func (s *Server) enrichProject(r *http.Request, p *deploy.Project) {
 	p.HookURL = "/api/v1/hooks/deploy/" + p.HookID
-	if state, err := s.modules.deployer.Inspect(r.Context(), p); err == nil {
+	// A checkout on a disk that has stopped answering leaves the facts of its
+	// working tree out rather than the page.
+	ctx, cancel := context.WithTimeout(r.Context(), checkoutStateTimeout)
+	defer cancel()
+	if state, err := s.modules.deployer.Inspect(ctx, p); err == nil {
 		p.CurrentSHA, p.CurrentRef, p.Dirty = state.SHA, state.Ref, state.Dirty
 	}
+}
+
+// readsRunLog is whether a project's last run is answered with its log. The
+// log is most of the answer, no page reads it there (a run has its own page)
+// and the browser polls a project every five seconds, so a signed-in person's
+// session is answered without. A key's script is answered what the API has
+// always said, and so is the assistant, which reads what it asks for.
+func readsRunLog(p *httpx.Principal) bool {
+	return p.Kind != "session" || p.Assistant
+}
+
+func (s *Server) lastRunOf(ctx context.Context, projectID int64, log bool) *deploy.Run {
+	read := s.modules.deployStore.LastRunFacts
+	if log {
+		read = s.modules.deployStore.LastRun
+	}
+	last, err := read(ctx, projectID)
+	if err != nil {
+		return nil
+	}
+	return last
 }
 
 func (s *Server) handleDeployList(w http.ResponseWriter, r *http.Request) error {
 	// A deploy key narrowed to some deployments lists those and no others,
 	// in every view: the rest are not its to know about.
-	p := httpx.MustPrincipal(r)
+	principal := httpx.MustPrincipal(r)
 	if r.URL.Query().Get("view") == "fleet" {
 		fleet, err := s.modules.deployRuns.Fleet(r.Context(), deploy.QueueBudget{
 			Heavy: s.Cfg.DeployHeavySlots,
@@ -455,8 +489,8 @@ func (s *Server) handleDeployList(w http.ResponseWriter, r *http.Request) error 
 		if err != nil {
 			return httpx.Internal(err)
 		}
-		fleet.Deployments = slices.DeleteFunc(fleet.Deployments, func(d deploy.DeploymentSummary) bool { return !keyReaches(p, d.ID) })
-		fleet.ActiveWork = slices.DeleteFunc(fleet.ActiveWork, func(a deploy.ActiveWork) bool { return !keyReaches(p, a.Run.ProjectID) })
+		fleet.Deployments = slices.DeleteFunc(fleet.Deployments, func(d deploy.DeploymentSummary) bool { return !keyReaches(principal, d.ID) })
+		fleet.ActiveWork = slices.DeleteFunc(fleet.ActiveWork, func(a deploy.ActiveWork) bool { return !keyReaches(principal, a.Run.ProjectID) })
 		httpx.JSON(w, http.StatusOK, fleet)
 		return nil
 	}
@@ -464,7 +498,12 @@ func (s *Server) handleDeployList(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return httpx.Internal(err)
 	}
-	projects = slices.DeleteFunc(projects, func(project *deploy.Project) bool { return !keyReaches(p, project.ID) })
+	projects = slices.DeleteFunc(projects, func(project *deploy.Project) bool { return !keyReaches(principal, project.ID) })
+	if readsRunLog(principal) {
+		for _, p := range projects {
+			p.LastRun = s.lastRunOf(r.Context(), p.ID, true)
+		}
+	}
 	if r.URL.Query().Get("view") == "archived" {
 		facts, err := s.modules.deployRuns.ArchivedDeploymentFacts(r.Context())
 		if err != nil {
@@ -479,9 +518,17 @@ func (s *Server) handleDeployList(w http.ResponseWriter, r *http.Request) error 
 		httpx.JSON(w, http.StatusOK, archived)
 		return nil
 	}
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, checkoutsAtOnce)
 	for _, p := range projects {
-		s.enrichProject(r, p)
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			defer safego.Recover(s.Log, "project checkout state")
+			s.enrichProject(r, p)
+		})
 	}
+	wg.Wait()
 	httpx.JSON(w, http.StatusOK, projects)
 	return nil
 }
@@ -496,9 +543,7 @@ func (s *Server) handleDeployGet(w http.ResponseWriter, r *http.Request) error {
 		return mapDeployError(err)
 	}
 	s.enrichProject(r, p)
-	if last, err := s.modules.deployStore.LastRun(r.Context(), id); err == nil {
-		p.LastRun = last
-	}
+	p.LastRun = s.lastRunOf(r.Context(), id, readsRunLog(httpx.MustPrincipal(r)))
 	running, err := s.modules.deployRuns.ProjectActive(r.Context(), id)
 	if err != nil {
 		return httpx.Internal(err)

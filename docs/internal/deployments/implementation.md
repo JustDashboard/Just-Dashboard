@@ -55,7 +55,10 @@ only renderer/executor/validation authority for their feature.
   `stream` and `truncated`, with `data_json` `{}`; `EventsAfter` builds the `step.log` event's data
   from those columns, and a row written before the change (its text repeated in `data_json`) or by the
   0.6.6 migration still answers with the data it holds. `deploy_runs.log`, the bounded tail the 0.6.6
-  run shape (`lastRun.log`, the legacy run list) still answers with, is rewritten once a batch.
+  run shape (`lastRun.log`, the legacy run list) still answers with, is rewritten once a batch. A
+  signed-in person's session is answered `lastRun` without the log in the project reads (`GET /deploy/`,
+  `GET /deploy/{id}`), which the pages poll and no page reads it from; a key and the assistant are still
+  sent it.
 - What a run printed is the only part of deployment history that is ever removed, and it is removed
   in two steps (`deploy/run_history.go`). When a run ends, however it ends, the engine keeps its newest
   10,000 lines (`EngineConfig.HotLogLimit`, `compactFinished`; until 0.8.6 only a run that succeeded was
