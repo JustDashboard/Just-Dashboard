@@ -153,7 +153,7 @@ export function MachineList({
         <ChoiceListSkeleton rows={6} lines={2} />
       ) : !shown.length ? (
         <EmptyState
-          className="border-0 py-6"
+          className="py-6"
           icon={MagnifyingGlass}
           title={observations ? "No processes match" : "No machines match"}
           action={

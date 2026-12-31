@@ -65,7 +65,7 @@ export function ProviderDirectory({
       />
       {!shown.length && (
         <EmptyState
-          className="border-0 py-6"
+          className="py-6"
           icon={MagnifyingGlass}
           title="No providers match"
           action={
