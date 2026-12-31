@@ -122,6 +122,7 @@ function PartialSelection({
             {!diff.reason && (
               <Button
                 size="xs"
+                variant="outline"
                 disabled={!!ctx.busy || selected.length === 0}
                 onClick={() => void apply()}
               >

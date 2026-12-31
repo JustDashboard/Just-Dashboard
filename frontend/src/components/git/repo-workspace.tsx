@@ -96,9 +96,8 @@ const DRAFT_HEADER =
 
 const SYNC_BUTTON = cn(JOINED_PART, "px-2.5 @max-3xs:grow")
 
-// What opens with a command of its own: merge it, stage it, save it. One thing
-// is blue at a time, so Push goes grey beside these.
-const OWN_COMMAND: ReadonlySet<GitPreview["kind"]> = new Set(["pull", "partial", "conflict"])
+// What opens with a command of its own: merge it, resolve it, save it.
+const OWN_COMMAND: ReadonlySet<GitPreview["kind"]> = new Set(["pull", "conflict", "file"])
 
 /**
  * One repository, as a place to work rather than a report to read.
@@ -163,7 +162,6 @@ export function RepoWorkspace({
   const shown = pressed ?? askedTab ?? tab
   const { entries, preview, open: setPreview, inspect, back } = usePreview(activePull)
   const graphOpen = preview?.kind === "graph"
-  const quiet = !!preview && OWN_COMMAND.has(preview.kind)
   // The file tree and the list share one column until all three fit.
   const [treeWidth, setTreeWidth, resetTreeWidth] = usePanelSize("git.tree", TREE.base)
   const [workWidth, setWorkWidth, resetWorkWidth] = usePanelSize("git.work", WORK.base)
@@ -451,6 +449,15 @@ export function RepoWorkspace({
   })
 
   const operation = status.data?.operation
+  // One thing is blue at a time, the next step: what the open pane is for or the
+  // operation to continue, then the commit while there are changes, then the push.
+  const paneCommand = !!preview && OWN_COMMAND.has(preview.kind)
+  const next =
+    paneCommand || (operation && operation !== "bisect")
+      ? "other"
+      : tab === "changes" && changeCount > 0
+        ? "commit"
+        : "push"
   // On a phone the one pane shown: a page opened from a list covers the rest.
   const reading = Boolean(preview)
 
@@ -497,6 +504,7 @@ export function RepoWorkspace({
                 {operation !== "bisect" && canControl && (
                   <Button
                     size="xs"
+                    variant={paneCommand ? "outline" : "default"}
                     disabled={
                       !!busy ||
                       (status.data?.files.some((file) => file.label === "conflicted") ?? true)
@@ -773,8 +781,11 @@ export function RepoWorkspace({
                           <TooltipTrigger asChild>
                             <Button
                               size="sm"
-                              variant={quiet ? "ghost" : "default"}
-                              className={cn(SYNC_BUTTON, !quiet && "[--count-ink:currentColor]")}
+                              variant={next === "push" ? "default" : "ghost"}
+                              className={cn(
+                                SYNC_BUTTON,
+                                next === "push" && "[--count-ink:currentColor]",
+                              )}
                               disabled={!!busy}
                               pending={busy === "Pushed"}
                               onClick={() =>
@@ -933,6 +944,7 @@ export function RepoWorkspace({
                     busy={busy}
                     canControl={canControl}
                     canDestruct={canDestruct}
+                    commitNext={next === "commit"}
                     run={run}
                     confirm={confirm}
                     onSelect={setPreview}

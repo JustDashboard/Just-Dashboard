@@ -63,6 +63,7 @@ export function ChangesPanel({
   busy,
   canControl,
   canDestruct,
+  commitNext,
   run,
   confirm,
   onSelect,
@@ -75,6 +76,8 @@ export function ChangesPanel({
   busy?: string
   canControl: boolean
   canDestruct: boolean
+  /** Committing is the next step here, so Commit is the page's one blue command. */
+  commitNext: boolean
   run: GitRun
   confirm: (req: ConfirmRequest) => void
   onSelect: (p: GitPreview) => void
@@ -474,6 +477,7 @@ export function ChangesPanel({
               <TooltipTrigger asChild>
                 <Button
                   size="sm"
+                  variant={commitNext ? "default" : "outline"}
                   disabled={!!busy || !canCommit}
                   pending={busy === "Committed"}
                   onClick={() => void commit(false)}
