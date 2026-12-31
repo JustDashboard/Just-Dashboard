@@ -18,6 +18,7 @@
  * The ticket is kept in a variable of the script's own closure, never in a global, storage, a
  * URL or a log, and it is dropped as soon as the redeem answers. It is never retried.
  */
+import { breakpointQuery } from "@/lib/breakpoints"
 
 /** The address the page leaves in the bar and the history entry. */
 export const HUB_ENTER_PATH = "/hub/enter"
@@ -232,7 +233,7 @@ const STYLE = `
 :root{color-scheme:dark;--background:oklch(0.1457 0.0043 285.86);--foreground:oklch(0.9707 0.0027 286.35);
 --muted:oklch(0.7115 0.0115 286.1);--fill:oklch(1 0 0 / 0.1);--fill-hover:oklch(1 0 0 / 0.15);--brand:oklch(0.6824 0.1717 252.91);
 --signal:oklch(0.6243 0.2056 255.49)}
-@media (width<40rem){:root{--background:oklch(0 0 0)}}
+@media ${breakpointQuery("sm", "below")}{:root{--background:oklch(0 0 0)}}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--background);color:var(--foreground)}
 body{font-family:-apple-system,BlinkMacSystemFont,Inter,ui-sans-serif,system-ui,"Segoe UI",sans-serif;

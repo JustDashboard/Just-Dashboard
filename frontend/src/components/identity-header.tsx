@@ -210,7 +210,7 @@ export function IdentityHeader({
           {/* A title that takes the focus (`data-ring-room`, the exposure
               grade after a Retry) is clipped 4px out, so its ring has room
               round the words while the line is still cut at its end. */}
-          <p className="min-w-0 truncate text-page font-bold tracking-tight has-[[data-ring-room]]:overflow-clip has-[[data-ring-room]]:[overflow-clip-margin:4px]">
+          <p className="min-w-0 truncate text-page font-bold has-[[data-ring-room]]:overflow-clip has-[[data-ring-room]]:[overflow-clip-margin:4px]">
             {lineTitle}
           </p>
           <p className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

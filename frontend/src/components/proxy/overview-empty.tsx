@@ -41,7 +41,7 @@ export function OverviewEmpty({
     <div
       data-slot="overview-empty"
       className={cn(
-        "@container min-w-0 animate-rise rounded-xl border bg-choice-surface px-3 py-2.5",
+        "@container min-w-0 animate-rise rounded-xl border bg-card px-3 py-2.5",
         tone === "warning" && "border-rule-warning",
         tone === "success" && "border-rule-success",
       )}

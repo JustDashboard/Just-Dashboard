@@ -133,6 +133,7 @@
   border: 1px solid transparent;
   background: var(--glass-panel-tint) border-box;
   color: var(--glass-ink);
+  --panel-ground: var(--card);
   --muted-foreground: var(--glass-ink-2);
   --faint: var(--glass-ink-2);
   --brand: var(--glass-accent);
@@ -166,6 +167,7 @@
   border-radius: var(--surface-radius);
   color: var(--glass-ink);
   box-shadow: var(--glass-lift);
+  --panel-ground: var(--glass-bar-solid);
   --muted-foreground: var(--glass-bar-ink-2);
   --faint: var(--glass-bar-ink-2);
   --brand: var(--glass-accent);
@@ -219,6 +221,7 @@
   box-shadow: var(--glass-rim-inset), var(--glass-lift-high);
   -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(0.3);
   backdrop-filter: blur(28px) saturate(1.8) brightness(0.3);
+  --panel-ground: var(--glass-menu-solid);
   --muted-foreground: var(--glass-ink-2);
   --faint: var(--glass-ink-2);
   --brand: var(--glass-accent);

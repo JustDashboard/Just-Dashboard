@@ -32,8 +32,7 @@ The window, a group on it, a well in a group, a field, and what floats where it 
 | `--track` | `oklch(1 0 0 / 0.08)` | `bg-track` |  |
 | `--field` | `oklch(0.2452 0.0075 285.83)`; phone `oklch(0.2939 0.0036 286.18)` | `bg-field` | #202024 |
 | `--control` | `oklch(0.283 0.0091 285.81)` | `bg-control` | #29292e |
-| `--panel-ground` | `var(--card)` |  | set on `[data-slot="panel"]` |
-| `--panel-ground` | `var(--background)` |  | set on `[data-slot="panel"][data-plain]` |
+| `--panel-ground` | `var(--background)` |  |  |
 
 ### Inks
 
@@ -192,14 +191,11 @@ The material of what floats: its inks, tints, solid fallbacks, rim and lift. Use
 
 ### Flow
 
-Register B's focused surface, a choice card's ground and the coloured rules. Rules: [`surfaces.md`](surfaces.md).
+The line of a sequence: the part of it already done. Rules: [`surfaces.md`](surfaces.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
-| `--flow-surface` | `var(--card)` | `bg-flow-surface` |  |
-| `--choice-surface` | `var(--card)` | `bg-choice-surface` |  |
 | `--flow-lit` | `color-mix(in oklab, var(--brand) 76%, transparent)` | `bg-flow-lit` |  |
-| `--flow-lit-soft` | `color-mix(in oklab, var(--brand) 24%, transparent)` | `bg-flow-lit-soft` |  |
 
 ### Charts
 
@@ -506,7 +502,7 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 
 ## Classes
 
-The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`, `glass-ground`, `glass-panel`, `glass-bar`, `glass-menu`, `glass-sheet`, `glass-chosen`, `glass-hover`, `command-face`, `scroll-edge-top-*`, `scroll-edge-bottom-*`, `concentric-*`, `rounded-concentric`, `rounded-group`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
+The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `checkerboard`, `glass-ground`, `glass-panel`, `glass-bar`, `glass-menu`, `glass-sheet`, `glass-chosen`, `glass-hover`, `command-face`, `scroll-edge-top-*`, `scroll-edge-bottom-*`, `concentric-*`, `rounded-concentric`, `rounded-group`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
 Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.map-swatch`, `.agent-streaming`, `.agent-attention`.

@@ -53,14 +53,14 @@ export function StackChoiceRow({ line }: { line: StackLine }) {
             <ProductLogos
               ids={stackLead(line) ? [] : stackProducts(stack).slice(0, 1)}
               lead={stackLead(line)}
-              ring="ring-choice-surface"
+              ring="ring-card"
             />
           </span>
           <span className="max-sm:hidden">
             <ProductLogos
               ids={stackProducts(stack)}
               lead={stackLead(line)}
-              ring="ring-choice-surface"
+              ring="ring-card"
               room={3}
             />
           </span>

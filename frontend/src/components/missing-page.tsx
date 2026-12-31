@@ -26,8 +26,8 @@ export function MissingPage() {
       className="mx-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-8 pt-2 text-center lg:pt-8"
     >
       <div className="w-full min-w-0 space-y-2">
-        <p className="text-page font-bold tracking-tight">Page not found</p>
-        <p className="mx-auto max-w-md font-id text-sm leading-relaxed break-all text-muted-foreground">
+        <p className="text-page font-bold">Page not found</p>
+        <p className="mx-auto max-w-md font-id text-sm break-all text-muted-foreground">
           {pathname}
         </p>
       </div>

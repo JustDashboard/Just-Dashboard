@@ -296,7 +296,7 @@ function ContainerCard({
           <ProductLogos
             ids={dashboards ? [] : [containerProduct(container)]}
             lead={dashboards ? <DashboardMark /> : undefined}
-            ring="ring-choice-surface"
+            ring="ring-card"
           />
         </span>
       }

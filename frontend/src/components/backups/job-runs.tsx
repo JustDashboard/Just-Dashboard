@@ -26,7 +26,7 @@ import { Tag } from "@/components/tag"
 import { TranscriptRow } from "@/components/transcript-line"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { WireMark } from "@/components/wire/wire"
-import { SpotlightBorder } from "@/components/ui/spotlight-border"
+import { PickSurface } from "@/components/pick-surface"
 import { engineProduct } from "@/components/backups/marks"
 import { backupLines, runPage, runTime } from "@/components/backups/run-model"
 
@@ -102,10 +102,7 @@ export function RunHistory({
           const when = `${calendarDate(run.startedAt)} ${clockMinute(run.startedAt)}`
           return (
             <li key={run.id} className="min-w-0">
-              <SpotlightBorder
-                resting={selected ? "brand" : "border"}
-                className={cn(selected && "bg-accent")}
-              >
+              <PickSurface chosen={selected}>
                 <div className="min-w-0 space-y-1 px-3 py-2.5">
                   <div className="mb-2 hidden lg:block">
                     <Segment state={run.status === "success" ? "passed" : run.status} />
@@ -146,7 +143,7 @@ export function RunHistory({
                   onClick={() => onSelect(run.id)}
                   className="absolute inset-0 cursor-pointer rounded-xl focus-ring-inset"
                 />
-              </SpotlightBorder>
+              </PickSurface>
             </li>
           )
         })}

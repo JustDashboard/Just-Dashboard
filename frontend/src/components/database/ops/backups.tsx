@@ -519,7 +519,7 @@ export function Backups() {
                   <li
                     key={file.file}
                     data-slot="dump-card"
-                    className="group min-w-0 rounded-xl border bg-choice-surface px-3 py-2 text-xs"
+                    className="group min-w-0 rounded-xl border bg-card px-3 py-2 text-xs"
                   >
                     <div
                       className={cn(
@@ -634,7 +634,7 @@ function DumpsSilhouette({ table }: { table: boolean }) {
       ) : (
         <ul aria-hidden className="space-y-2">
           {rows.map((row) => (
-            <li key={row} className="rounded-xl border bg-choice-surface px-3 py-2 text-xs">
+            <li key={row} className="rounded-xl border bg-card px-3 py-2 text-xs">
               <div className={DUMP_NAME_ROW}>
                 <Skeleton className={row % 2 ? "h-3 w-40" : "h-3 w-52"} />
               </div>

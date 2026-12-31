@@ -119,7 +119,7 @@ export function JobCard({
       index={index}
       leading={
         <span ref={mark} className={cn("flex justify-center", room === 3 ? "w-18" : "w-13")}>
-          <JobMark products={products} project={project} room={room} ring="ring-choice-surface" />
+          <JobMark products={products} project={project} room={room} ring="ring-card" />
         </span>
       }
       title={job.name}

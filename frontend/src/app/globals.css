@@ -372,12 +372,8 @@
    *
    * `--flow-lit` is the brand at the strength a *border* needs to be seen
    * under the pointer without becoming a glow — it is spent on a one-pixel
-   * edge and nowhere else. `--flow-lit-soft` is the same edge at rest on a
    * card that is already chosen. */
-  --flow-surface: var(--card);
-  --choice-surface: var(--card);
   --flow-lit: color-mix(in oklab, var(--brand) 76%, transparent);
-  --flow-lit-soft: color-mix(in oklab, var(--brand) 24%, transparent);
 
   --rule-brand: color-mix(in oklab, var(--brand) 38%, transparent);
   --rule-primary: color-mix(in oklab, var(--primary) 30%, transparent);
@@ -657,10 +653,7 @@
   --color-border-strong: var(--border-strong);
   --color-wire: var(--wire);
 
-  --color-flow-surface: var(--flow-surface);
-  --color-choice-surface: var(--choice-surface);
   --color-flow-lit: var(--flow-lit);
-  --color-flow-lit-soft: var(--flow-lit-soft);
   /* Registered so `bg-row-hover` is a real utility. It was written both as
      `bg-row-hover` and as `bg-[var(--row-hover)]` across the app, and only the
      second one did anything — which is why the terminal rail's rows and the
@@ -1457,23 +1450,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The rule under a flow screen's question (§16).
- *
- * A hairline that starts at the brand and fades out across the measure. It is
- * the one gradient the product draws, and it is one pixel tall: what it says
- * is "this is the head of a sequence", which a flat hairline cannot say on a
- * page whose every other block is also separated by one. On a reading page the
- * blocks are peers and the flat rule is correct — which is why this is a
- * register-B utility and not a change to `--hairline`. */
-@utility flow-rule {
-  background-image: linear-gradient(
-    to right,
-    var(--rule-brand),
-    var(--hairline) 28%,
-    transparent 92%
-  );
-}
-
 @layer components {
   /* On desktop, move 4px from the foot to the gap. The 24px links clear
      each other and the command still lines up with the name. Touch needs 44px,
@@ -1669,24 +1645,11 @@
  * panel — the Files browser's card — declares the ground itself; an
  * undeclared ground leaves the header transparent, which is what let rows
  * show through the Files header while scrolling. */
-[data-slot="panel"] {
-  --panel-ground: var(--card);
-}
-[data-slot="panel"][data-plain] {
+:root {
   --panel-ground: var(--background);
 }
 [data-slot="table-container"] thead {
   background-color: var(--panel-ground);
-}
-
-/* An empty state nested in a panel or a pane would draw a second frame just
- * inside the first — and its rounded corners land against the container's
- * own corners and header hairline, which reads as a mismatched inset frame.
- * The container is already the frame; the dashed border is for when the
- * empty state stands on its own. */
-[data-slot="panel"] [data-slot="empty-state"],
-[data-slot="pane"] [data-slot="empty-state"] {
-  border: 0;
 }
 
 /* A horizontally scrollable region that says so.
@@ -1713,7 +1676,7 @@
  * product, where a surface separates by its ground rather than by a glow. */
 .scroll-affordance {
   /* The cover gradient has to be the ground the table actually sits on, which
-     is what `--panel-ground` already resolves (card framed, background plain).
+     is what `--panel-ground` already resolves (the group's, or the window's).
      It read `--card` unconditionally, so every table on a plain panel wore a
      faint lighter smear down both edges — the same defect the sticky header
      above was fixed for, missed here because the gradient names the colour
@@ -1721,8 +1684,8 @@
      cast onto the page, not a fill of the surface. */
   --scroll-edge-shade: color-mix(in oklab, var(--background) 88%, transparent);
   background-image:
-    linear-gradient(to right, var(--panel-ground, var(--card)) 30%, transparent),
-    linear-gradient(to left, var(--panel-ground, var(--card)) 30%, transparent),
+    linear-gradient(to right, var(--panel-ground) 24px, transparent),
+    linear-gradient(to left, var(--panel-ground) 24px, transparent),
     linear-gradient(to right, var(--scroll-edge-shade), transparent),
     linear-gradient(to left, var(--scroll-edge-shade), transparent);
   background-position:
@@ -1732,8 +1695,8 @@
     right center;
   background-repeat: no-repeat;
   background-size:
-    28px 100%,
-    28px 100%,
+    32px 100%,
+    32px 100%,
     24px 100%,
     24px 100%;
   background-attachment: local, local, scroll, scroll;

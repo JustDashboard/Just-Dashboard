@@ -46,7 +46,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { FormSections } from "@/components/form"
 import { SettingSection } from "@/components/settings/setting-card"
 import { Button } from "@/components/ui/button"
-import { SpotlightBorder } from "@/components/ui/spotlight-border"
+import { PickSurface } from "@/components/pick-surface"
 import { ModelPicker } from "@/components/assistant/model-picker"
 import { AssistantSettingsSheet } from "@/components/assistant/settings-sheet"
 import {
@@ -623,7 +623,7 @@ function ProviderCard({
   // At large text sizes keep the logo beside the name and let the detail
   // and state use the full width underneath it.
   const shape =
-    "flex h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3 text-left @max-3xs/provider:grid @max-3xs/provider:h-auto @max-3xs/provider:min-h-16 @max-3xs/provider:grid-cols-[auto_minmax(0,1fr)] @max-3xs/provider:gap-2 @max-3xs/provider:py-3 @max-3xs/provider:[--spacing:4px] @max-3xs/provider:[&>:last-child]:col-span-full"
+    "flex h-16 w-full min-w-0 items-center gap-3 rounded-choice px-3 text-left @max-3xs/provider:grid @max-3xs/provider:h-auto @max-3xs/provider:min-h-16 @max-3xs/provider:grid-cols-[auto_minmax(0,1fr)] @max-3xs/provider:gap-2 @max-3xs/provider:py-3 @max-3xs/provider:[--spacing:4px] @max-3xs/provider:[&>:last-child]:col-span-full"
   return (
     <div
       role="listitem"
@@ -633,26 +633,20 @@ function ProviderCard({
       className="@container/provider min-w-0"
     >
       {admin ? (
-        <SpotlightBorder resting={profile?.active ? "brand" : "border"}>
+        <PickSurface chosen={profile?.active}>
           <button
             type="button"
             onClick={onEdit}
             aria-label={`${preset.label}: ${profile ? "edit" : "set up"}`}
-            className={cn(shape, "focus-ring", profile?.active && "bg-accent")}
+            className={cn(shape, "focus-ring")}
           >
             {inner}
           </button>
-        </SpotlightBorder>
+        </PickSurface>
       ) : (
-        <div
-          className={cn(
-            shape,
-            "border bg-choice-surface",
-            profile?.active && "border-brand bg-accent",
-          )}
-        >
+        <PickSurface inert chosen={profile?.active} className={shape}>
           {inner}
-        </div>
+        </PickSurface>
       )}
     </div>
   )

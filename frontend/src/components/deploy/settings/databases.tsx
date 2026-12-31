@@ -1057,7 +1057,7 @@ function DatabasesBody({
                   verb={`${jobName} gate evidence`}
                   leading={
                     engines.length > 1 ? (
-                      <ProductLogos ids={engines} ring="ring-choice-surface" />
+                      <ProductLogos ids={engines} ring="ring-card" />
                     ) : (
                       <ProductLogo size="sm" id={engines[0]} fallback={Archive} />
                     )

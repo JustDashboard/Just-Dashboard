@@ -159,7 +159,7 @@ export function MissingThing({
         <div className="space-y-4">
           {mark}
           <div className="space-y-2">
-            <h2 className="text-page font-bold tracking-tight text-balance">{title}</h2>
+            <h2 className="text-page font-bold text-balance">{title}</h2>
             <p className="max-w-xl text-sm leading-relaxed text-pretty text-muted-foreground">
               {children}
             </p>

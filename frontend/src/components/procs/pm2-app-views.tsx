@@ -174,7 +174,7 @@ function WorkerRow({
           <ProductLogo id={pm2Product(worker.interpreter)} size="sm" fallback={ChartActivity} />
           <span
             aria-hidden
-            className="absolute -right-0.5 -bottom-0.5 flex size-3 items-center justify-center rounded-full bg-choice-surface"
+            className="absolute -right-0.5 -bottom-0.5 flex size-3 items-center justify-center rounded-full bg-card"
           >
             <StatusDot state={worker.status} className="size-1.5" />
           </span>

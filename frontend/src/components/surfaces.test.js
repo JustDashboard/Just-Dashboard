@@ -51,7 +51,7 @@ describe("PickSurface", () => {
 })
 
 test("a chosen row of a list is a rounded fill, outlined where fills are not painted", () => {
-  for (const one of ["rounded-md", "bg-accent", "hover:bg-accent"])
+  for (const one of ["rounded-lg", "bg-accent", "hover:bg-accent"])
     expect(rowChosen.split(" ")).toContain(one)
   expect(rowChosen).toContain("forced-colors:outline-[Highlight]")
 })

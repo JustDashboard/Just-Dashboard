@@ -154,7 +154,7 @@ function RepairRow({
       data-slot="repair-row"
       data-checked={checked || undefined}
       className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border bg-choice-surface px-3 py-2.5 transition-colors sm:min-h-14 sm:flex-nowrap",
+        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border bg-card px-3 py-2.5 transition-colors sm:min-h-14 sm:flex-nowrap",
         checked && "border-rule-brand",
       )}
     >

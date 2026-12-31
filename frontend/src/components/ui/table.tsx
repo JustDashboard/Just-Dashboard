@@ -129,7 +129,7 @@ const SECONDARY_COLUMN = "max-sm:hidden"
  * move. The transparent edge is what forced colours draw it with.
  */
 const CHOSEN_ROW =
-  "data-[state=selected]:*:relative data-[state=selected]:*:isolate data-[state=selected]:*:before:pointer-events-none data-[state=selected]:*:before:absolute data-[state=selected]:*:before:inset-0 data-[state=selected]:*:before:-z-10 data-[state=selected]:*:before:border-y data-[state=selected]:*:before:border-transparent data-[state=selected]:*:before:bg-chosen data-[state=selected]:*:first:before:left-2 data-[state=selected]:*:first:before:rounded-l-lg data-[state=selected]:*:first:before:border-l data-[state=selected]:*:last:before:right-2 data-[state=selected]:*:last:before:rounded-r-lg data-[state=selected]:*:last:before:border-r"
+  "data-[state=selected]:*:relative data-[state=selected]:*:isolate data-[state=selected]:*:before:pointer-events-none data-[state=selected]:*:before:absolute data-[state=selected]:*:before:inset-0 data-[state=selected]:*:before:-z-10 data-[state=selected]:*:before:border-y data-[state=selected]:*:before:border-transparent data-[state=selected]:*:before:bg-accent data-[state=selected]:*:first:before:left-2 data-[state=selected]:*:first:before:rounded-l-lg data-[state=selected]:*:first:before:border-l data-[state=selected]:*:last:before:right-2 data-[state=selected]:*:last:before:rounded-r-lg data-[state=selected]:*:last:before:border-r"
 
 function TableRow({
   className,

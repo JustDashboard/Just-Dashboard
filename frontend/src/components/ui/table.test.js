@@ -76,7 +76,7 @@ describe("TableRow", () => {
 
   test("a chosen row's fill is drawn behind its cells and rounded at its two ends", () => {
     const classes = row({ "data-state": "selected" }, h("td", null, "web"))
-    expect(classes).toContain("data-[state=selected]:*:before:bg-chosen")
+    expect(classes).toContain("data-[state=selected]:*:before:bg-accent")
     expect(classes).toContain("data-[state=selected]:*:first:before:rounded-l-lg")
     expect(classes).toContain("data-[state=selected]:*:last:before:rounded-r-lg")
     expect(classes).toContain("data-[state=selected]:bg-transparent")

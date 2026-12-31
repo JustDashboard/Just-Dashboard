@@ -154,7 +154,7 @@ export function SubjectCard({
   return (
     <li
       className={cn(
-        "flex min-h-14 min-w-0 items-center gap-3 rounded-xl border bg-choice-surface px-3 py-2.5",
+        "flex min-h-14 min-w-0 items-center gap-3 rounded-xl border bg-card px-3 py-2.5",
         tone === "danger" && "border-rule-danger",
         tone === "warning" && "border-rule-warning",
       )}
@@ -281,7 +281,7 @@ export function ChannelTests({
       {channels.map((channel) => (
         <li
           key={channel.id}
-          className="flex min-w-0 items-center gap-3 rounded-xl border bg-choice-surface px-3 py-2.5"
+          className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-3 py-2.5"
         >
           <ProductLogo
             id={channelMark(channel)}

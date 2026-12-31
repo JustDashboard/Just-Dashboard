@@ -339,7 +339,7 @@ function PickCard({
         kind={resource.kind}
         ids={ids}
         project={resource.projectId}
-        ring={picked ? "ring-accent" : "ring-choice-surface"}
+        ring={picked ? "ring-accent" : "ring-card"}
       />
       <span className="flex min-w-0 flex-1 flex-col">
         <ChoiceCardTitle className="truncate">{resource.name}</ChoiceCardTitle>

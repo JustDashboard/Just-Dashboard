@@ -332,7 +332,6 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `BorderBeam` | [Motion](../foundations/motion.md) | `components/ui/border-beam.tsx` | A light travelling round a card: work is happening inside it. | keep |
 | `Confetti`, `ConfettiRef` (type) | [Motion](../foundations/motion.md) | `components/ui/confetti.tsx` | A burst of paper for a release that went live while it was watched, and the first run's landing. | keep |
 | `NumberTicker` | [Motion](../foundations/motion.md) | `components/ui/number-ticker.tsx` | A figure that counts up to its value when it arrives. | keep |
-| `SpotlightBorder` | [Motion](../foundations/motion.md) | `components/ui/spotlight-border.tsx` | An edge that lights under the pointer. No card or row uses it. A thing you take steps its fill up instead. | keep |
 | `TextShimmer` | [Motion](../foundations/motion.md) | `components/ui/text-shimmer.tsx` | Words with a light passing over them while something waits. | keep |
 | `sidebarPin` | [Shell](../shell.md) | `components/shell/sidebar-pins.ts` | Resolves saved shortcuts against the navigation registry and numeric project or database paths. | keep |
 | `AppSidebar` | [Shell](../shell.md) | `components/shell/app-sidebar.tsx` | The sidebar: groups, sections drilled into, and the account at its foot. | keep |

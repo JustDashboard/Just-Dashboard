@@ -23,7 +23,7 @@ export function StandaloneState({
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-[16px] py-6 sm:px-6 sm:py-10">
         <div className="flex min-w-0 flex-col gap-6 rounded-group bg-card p-5 sm:p-8">
           <Logo size="md" />
-          <h1 className="text-page font-bold tracking-tight text-balance">{title}</h1>
+          <h1 className="text-page font-bold text-balance">{title}</h1>
           {children}
           <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </div>

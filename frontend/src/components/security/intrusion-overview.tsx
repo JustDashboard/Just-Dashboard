@@ -187,7 +187,7 @@ function EngineCard({
       <BlurFade delay={Math.min(index, 11) * 0.03} className="h-full">
         <div
           data-slot="closed-card"
-          className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-choice-surface bg-clip-padding"
+          className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-card bg-clip-padding"
         >
           <div className="flex min-w-0 items-start gap-3 px-3.5 pt-3.5 @max-3xs/open-card:flex-col @max-3xs/open-card:gap-1 @max-3xs/open-card:px-2 @max-3xs/open-card:pt-2">
             {mark}

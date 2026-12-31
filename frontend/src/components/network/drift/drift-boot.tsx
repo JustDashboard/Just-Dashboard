@@ -84,7 +84,7 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
       <PanelBody className="@container/boot">
         <div
           data-slot="boot-unit"
-          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-choice-surface px-3 py-2.5 sm:min-h-14 sm:flex-nowrap"
+          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card px-3 py-2.5 sm:min-h-14 sm:flex-nowrap"
         >
           <div className="flex min-w-0 flex-1 basis-64 items-center gap-3 @max-3xs/boot:flex-col @max-3xs/boot:items-start @max-3xs/boot:gap-1">
             <ProductLogo id="systemd" size="sm" />

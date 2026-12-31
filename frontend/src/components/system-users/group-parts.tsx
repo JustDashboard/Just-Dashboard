@@ -93,7 +93,7 @@ export function ChoiceRowsWaiting({ rows = 4 }: { rows?: number }) {
       {Array.from({ length: rows }, (_, index) => (
         <li
           key={index}
-          className="flex h-[58px] min-w-0 items-center gap-3 rounded-xl border bg-choice-surface px-3"
+          className="flex h-[58px] min-w-0 items-center gap-3 rounded-xl border bg-card px-3"
         >
           <Skeleton className="size-9 shrink-0 rounded-lg" />
           <span className="min-w-0 flex-1 space-y-2">

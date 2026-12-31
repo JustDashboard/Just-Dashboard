@@ -207,16 +207,7 @@ describe("contrast, from the tokens", () => {
   // The selection ground and the control face are in the list: a selected rail
   // row or ChoiceCard is where the faint ink and the red of a failure fell to
   // 4.0 and 3.9 (A11Y-01), so keep both in the check alongside fields and panels.
-  const grounds = [
-    "background",
-    "card",
-    "flow-surface",
-    "field",
-    "popover",
-    "muted",
-    "accent",
-    "control",
-  ]
+  const grounds = ["background", "card", "field", "popover", "muted", "accent", "control"]
 
   test("the faint ink, the red and the muted ink keep 4.5:1 on every text ground", () => {
     const low = []
@@ -239,7 +230,7 @@ describe("contrast, from the tokens", () => {
     expect(phone.ground).not.toBe(tokens.ground)
     const low = []
     for (const ink of ["faint", "destructive", "muted-foreground", "brand", "success", "warning"]) {
-      for (const ground of ["background", "card", "flow-surface", "field", "popover"]) {
+      for (const ground of ["background", "card", "field", "popover"]) {
         const ratio = contrast(ink, ground, phone)
         if (ratio < 4.5) low.push(`${ink} on ${ground}: ${ratio.toFixed(2)}`)
       }

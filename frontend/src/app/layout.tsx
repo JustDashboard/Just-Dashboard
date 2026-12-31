@@ -3,6 +3,7 @@ import { headers } from "next/headers"
 import { Toaster } from "@/components/ui/sonner"
 import { AuthProvider } from "@/hooks/use-auth"
 import { API_BASE } from "@/lib/api"
+import { breakpointQuery } from "@/lib/breakpoints"
 import { sessionProbeScript } from "@/lib/session-probe"
 import { themeBootstrapScript } from "@/lib/themes"
 import { EXCALIDRAW_ASSETS } from "@/lib/vendored"
@@ -30,8 +31,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
-    { media: "(width < 40rem)", color: "#000000" },
-    { media: "(width >= 40rem)", color: "#0a0a0c" },
+    { media: breakpointQuery("sm", "below"), color: "#000000" },
+    { media: breakpointQuery("sm"), color: "#0a0a0c" },
   ],
   colorScheme: "dark",
   interactiveWidget: "resizes-content",

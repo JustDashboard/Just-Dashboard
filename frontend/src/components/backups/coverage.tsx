@@ -199,7 +199,7 @@ function CoverageCard({
           kind={resource.kind}
           ids={ids}
           project={resource.projectId}
-          ring="ring-choice-surface"
+          ring="ring-card"
         />
       }
       title={resource.name}

@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { PHONE_SCREEN } from "../src/lib/breakpoints.ts"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const APP = join(here, "..", "src", "app")
@@ -118,10 +119,10 @@ const FAMILIES = [
   {
     part: "Colour",
     name: "Flow",
-    match: /^--(flow-[a-z-]+|choice-surface)$/,
+    match: /^--flow-[a-z-]+$/,
     use: "bg",
     page: "surfaces.md",
-    for: "Register B's focused surface, a choice card's ground and the coloured rules.",
+    for: "The line of a sequence: the part of it already done.",
   },
   {
     part: "Colour",
@@ -389,7 +390,7 @@ function rowsOf(css) {
       declarations.filter((d) => same(d.context, query, ":root")).map((d) => [d.name, d.value]),
     )
   const touch = under("@media (pointer: coarse)")
-  const phone = under("@media (width < 40rem), (pointer: coarse) and (height < 30rem)")
+  const phone = under(`@media ${PHONE_SCREEN}`)
   // A token set where an attribute says so, `[data-folder]` or a map frame inside
   // `[data-slot="server-map"]`: every selector of the rule starts with one.
   const scoped = declarations.filter(
