@@ -175,9 +175,10 @@ function Statement({ address }: { address: string | null }) {
           address !== null && !settled ? (
             <IdentityHeader
               logo={<StatementTile />}
-              title={<TextShimmer>Reading the statement…</TextShimmer>}
-              menu={<span className="size-8" />}
-              facts={<span>&nbsp;</span>}
+              title="Statement"
+              loading
+              menu
+              facts={<TextShimmer>Reading the statement…</TextShimmer>}
             />
           ) : undefined
         }

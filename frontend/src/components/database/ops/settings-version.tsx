@@ -188,6 +188,7 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
     confirm({
       title: `Upgrade to ${label} ${to}`,
       confirmLabel: "Upgrade",
+      tone: "command",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
         name,

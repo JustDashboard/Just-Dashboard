@@ -65,7 +65,7 @@ A disabled group keeps the selected option legible and quiets the others.
 
 `PurposeCard({ purpose, selected, onSelect, detail })` toggles a group of sidebar sections in
 Account → Workspace. The product marks, title, affected sections and check share one card.
-`ExperimentalMark` sits above the affected sections. Below 16rem of space for the mark,
+`ExperimentalMark` opens the line of affected sections. Below 16rem of space for the mark,
 only **Experimental** remains visible.
 
 A phone or a card with less than 20rem of space shows the first product. Below 16rem the
@@ -82,6 +82,10 @@ A grid steps down to two or one column; `compact` keeps two. Hero cards become r
 The compact card's whole content is its name, so keep it to two short lines; past that, use `verb`.
 For a single choice, set `mode="single"` and `label` on the grid. For multiple choices, give
 the set `role="group"` and an accessible name. The grid's `label` names only a radiogroup.
+
+Under a `<legend>`, float the legend (`float-left w-full`) and clear the grid (`clear-both`):
+Chromium stops drawing the cards when something beside the fieldset leaves while the legend sits in
+the browser's own slot.
 
 ## Example
 

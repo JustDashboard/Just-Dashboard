@@ -62,7 +62,7 @@ export function RenderFailure({
   if (inShell) {
     return (
       <Panel>
-        <PanelHeader title={title} actions={retry} />
+        <PanelHeader title={<span className="whitespace-normal">{title}</span>} actions={retry} />
         <PanelBody>{diagnostic}</PanelBody>
       </Panel>
     )

@@ -90,6 +90,7 @@ function CanaryPanel({
           </>
         ),
       confirmLabel: verb === "promote" ? "Promote" : "Abort",
+      tone: verb === "promote" ? "command" : undefined,
       workingLabel: verb === "promote" ? "Promoting…" : "Aborting…",
       action: async () => {
         try {

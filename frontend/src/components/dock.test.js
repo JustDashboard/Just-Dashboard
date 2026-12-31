@@ -106,7 +106,13 @@ describe("watching an occupant", () => {
       addEventListener: (name, fn) => listeners.set(name, fn),
       removeEventListener: (name) => listeners.delete(name),
     }
-    const restore = () => Object.assign(globalThis, saved)
+    // Taken away again where there was none: another file's test asks whether there is a window.
+    const restore = () => {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete globalThis[name]
+        else globalThis[name] = value
+      }
+    }
     return { fired, listeners, restore }
   }
 

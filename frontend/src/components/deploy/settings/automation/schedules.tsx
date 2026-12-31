@@ -1088,7 +1088,7 @@ function TimezonePicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="w-full justify-between font-normal"
+          className="w-full justify-between rounded-lg font-normal"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{value}</span>

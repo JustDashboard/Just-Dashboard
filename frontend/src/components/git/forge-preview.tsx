@@ -688,6 +688,7 @@ function ForgeRequest({
                       </span>
                     ),
                     confirmLabel: action === "merge" ? "Merge request" : "Publish review",
+                    tone: "command",
                     action: async () => {
                       await ctx.run("Request updated", () =>
                         post(

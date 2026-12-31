@@ -64,7 +64,7 @@ type IdentityHeaderProps = {
    * it (`IdentityVerbs` gives it). While `loading`, `true` holds its place.
    */
   command?: React.ReactNode
-  /** The `⋯` menu after the command, holding the rest of the verbs. */
+  /** The `⋯` menu after the command, holding the rest of the verbs. While `loading`, `true` holds its place. */
   menu?: React.ReactNode
   /**
    * In a project's layout, the command on a row of its own at the line's
@@ -173,7 +173,13 @@ export function IdentityHeader({
             command
           )
         }
-        menu={menu}
+        menu={
+          loading && menu === true ? (
+            <Skeleton className="size-(--control-compact) rounded-full max-sm:size-[32px]" />
+          ) : (
+            menu
+          )
+        }
         aside={aside}
         foot={foot}
         oneLine={oneLine}
@@ -305,7 +311,13 @@ function ProjectLine({
   const titleRef = useRef<HTMLParagraphElement>(null)
   const stateRef = useRef<HTMLDivElement>(null)
   const factsRef = useRef<HTMLDivElement>(null)
-  const { stateLeadsFacts, long, ownRow } = usePhoneName(nameRef, titleRef, stateRef, factsRef)
+  const { stateLeadsFacts, long, ownRow } = usePhoneName(
+    nameRef,
+    titleRef,
+    stateRef,
+    factsRef,
+    state !== undefined,
+  )
   useFactsLeftOff(factsRef, oneLine)
   const stateBox = state !== undefined && (
     <div
@@ -453,6 +465,8 @@ function usePhoneName(
   titleRef: React.RefObject<HTMLParagraphElement | null>,
   stateRef: React.RefObject<HTMLDivElement | null>,
   factsRef: React.RefObject<HTMLDivElement | null>,
+  /** A state that arrives after the name is a new element to watch. */
+  hasState: boolean,
 ) {
   const phone = useIsPhone()
   const [stateLeadsFacts, setLeads] = useState(false)
@@ -505,7 +519,7 @@ function usePhoneName(
       observer.disconnect()
       words.disconnect()
     }
-  }, [phone, measure, nameRef, stateRef, titleRef, stateLeadsFacts])
+  }, [phone, measure, nameRef, stateRef, titleRef, stateLeadsFacts, hasState])
   return { stateLeadsFacts, long, ownRow }
 }
 

@@ -395,6 +395,7 @@ function FirewallWorkspace({
     confirm({
       title: enabled ? "Enable firewall" : "Disable firewall",
       confirmLabel: enabled ? "Enable" : "Disable",
+      tone: enabled ? "command" : undefined,
       description: (
         <div className="space-y-3">
           {enabled ? (

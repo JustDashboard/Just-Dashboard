@@ -401,10 +401,13 @@ export function ForwardSheet({
         </FieldRow>
 
         <fieldset className="min-w-0 space-y-1.5">
-          <legend className="mb-1.5 text-body font-medium">The visitor&rsquo;s address</legend>
+          {/* Floated for Chromium's sake, as the kind of an API key is. */}
+          <legend className="float-left mb-1.5 w-full text-body font-medium">
+            The visitor&rsquo;s address
+          </legend>
           <ChoiceGrid
             columns="fill"
-            className="grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
+            className="clear-both grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
           >
             {SOURCE_NAT.map((option) => (
               <ChoiceCard

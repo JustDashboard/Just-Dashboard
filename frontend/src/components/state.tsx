@@ -111,7 +111,7 @@ export function EmptyState({
       <div className="space-y-1">
         <p className="text-body font-medium">{title}</p>
         {description && (
-          <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground">
+          <p className="mx-auto max-w-md text-xs leading-relaxed text-balance text-muted-foreground">
             {description}
           </p>
         )}

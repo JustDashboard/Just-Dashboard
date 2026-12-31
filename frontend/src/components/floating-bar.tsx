@@ -199,7 +199,7 @@ export function FloatingBar({
                 className={cn(
                   "mt-0.5 text-xs text-muted-foreground",
                   !noteWraps && "max-sm:line-clamp-2 sm:truncate",
-                  mark && "pl-4",
+                  mark && "pl-3",
                 )}
               >
                 {note}

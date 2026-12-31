@@ -144,7 +144,7 @@ whole screen, so the tab bar steps aside.
 
 **Loading.** `loading` draws every part not given as a bone in the box the words will take: the
 title as a `Bone` in its own line height, the facts as a 16rem bone, a `Skeleton` tile when no
-`mark` or `logo` is known. `state` and `command` passed as `true` hold their places too. A title or
+`mark` or `logo` is known. `state`, `command` and `menu` passed as `true` hold their places too. A title or
 a mark that is already known is drawn as itself. The line is `aria-busy`. The page has its final
 shape while it loads and nothing under the line moves when the words land (D11).
 

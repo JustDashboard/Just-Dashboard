@@ -367,10 +367,11 @@ export function NATSheet({
         </FieldRow>
 
         <fieldset className="min-w-0 space-y-1.5">
-          <legend className="mb-1.5 text-body font-medium">It goes out as</legend>
+          {/* Floated for Chromium's sake, as the kind of an API key is. */}
+          <legend className="float-left mb-1.5 w-full text-body font-medium">It goes out as</legend>
           <ChoiceGrid
             columns="fill"
-            className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+            className="clear-both grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
           >
             {MODES.map((m) => (
               <ChoiceCard

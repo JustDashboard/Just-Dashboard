@@ -153,6 +153,7 @@ export function SocketHistoryPage() {
         ? `Observe TCP and UDP transport payload metadata at the declared cgroup hooks. Peer and owner evidence is retained for up to ${data.settings.retentionDays} days with bounded event and storage budgets. Missing events, bytes and owners remain unknown. Restarting the dashboard will leave the observer off.`
         : "Drain retained observations and detach this session's owned programs. Failed cleanup retains the actual attachment state for inspection and retry. The final shutdown tail can remain unknown.",
       confirmLabel: enabled ? "Activate observer" : "Stop observer",
+      tone: enabled ? "command" : undefined,
       action: async () => {
         const latest = mutationState.current
         if (!latest.data || latest.disabled || !latest.destructive)

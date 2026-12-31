@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
  * colours paint no fill, so there the row is outlined.
  */
 export const rowChosen =
-  "rounded-lg bg-accent hover:bg-accent forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
+  "rounded-lg bg-chosen hover:bg-chosen forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
 
 /**
  * The hairlines of a list in a group, drawn as an image so that they start and

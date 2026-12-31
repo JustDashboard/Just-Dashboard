@@ -583,9 +583,9 @@ of body text a marker reads as unrelated punctuation.
 `facts` says what is inside while it is shut, because "Advanced" tells the reader nothing about
 whether their answer is in there and the cost of finding out is a press and a wall of fields. It is
 drawn in the `<summary>`, which is the one place content survives the fold being closed, so it joins
-the control's accessible name — and that is the right name. It takes a third of the row and no more,
-because the title's `flex-1` gives it a flex base of zero and a facts line sized by its own content
-would otherwise take the width it wanted and truncate the title instead. It yields the row entirely
+the control's accessible name — and that is the right name. It takes its own width up to
+half the row, three fifths of a wide one, because the title's `flex-1` gives the title a flex base of
+zero and a facts line with no limit would take the width it wanted and truncate it. It yields the row entirely
 below `sm`, which is the one thing to know when choosing what to put in it: **`facts` is what the
 fold holds, never a caveat the reader needs whether or not they open it.** "Clone options · apply to
 every import here" keeps its qualifier in the title for exactly that reason — the switches inside

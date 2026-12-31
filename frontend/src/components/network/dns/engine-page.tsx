@@ -39,7 +39,6 @@ import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useHubSession } from "@/components/network/hub-session"
 import { IdentityFacts } from "@/components/network/identity-facts"
@@ -509,7 +508,7 @@ function Identity({
         fallback={Globe}
         slot="dns-engine-header"
         label="About the engine"
-        title={failed ? "DNS engine" : <TextShimmer>Reading the engine…</TextShimmer>}
+        title="DNS engine"
         state={
           failed ? (
             <Status tone="danger" label="Not read" />

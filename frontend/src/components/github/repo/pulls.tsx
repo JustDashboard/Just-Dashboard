@@ -335,6 +335,7 @@ function PullVerbs({
     confirm({
       title: open ? `Close #${pull.number}` : `Reopen #${pull.number}`,
       confirmLabel: open ? "Close" : "Reopen",
+      tone: open ? undefined : "command",
       description: (
         <p className="wrap-anywhere">
           <span className="block font-medium">{pull.title}</span>

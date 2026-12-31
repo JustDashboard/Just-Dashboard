@@ -555,13 +555,14 @@ export function Disclosure({
         )}
         <span className="min-w-0 flex-1 wrap-anywhere @xs/disclosure:truncate">{summary}</span>
         {facts && (
-          // A third of the row, never more: `flex-1` gives the title a flex
-          // base of zero, so a facts line sized by its own content claimed the
-          // width it wanted first and left the title to truncate — a long
-          // build summary squeezed "Build & output settings" towards nothing.
+          // Its own width up to half the row, more of a wide one: `flex-1`
+          // gives the title a flex base of zero, so a facts line with no limit
+          // claimed the width it wanted first and left the title to truncate:
+          // a long build summary squeezed "Build & output settings" towards
+          // nothing.
           // In a narrow column the title takes the whole width and can
           // wrap. Once open, the fields themselves say what was chosen.
-          <span className="min-w-0 shrink basis-1/3 truncate text-right text-hint font-normal text-muted-foreground group-open/disclosure:hidden max-sm:hidden @max-xs/disclosure:hidden">
+          <span className="max-w-1/2 min-w-0 shrink truncate text-right text-hint font-normal text-muted-foreground group-open/disclosure:hidden max-sm:hidden @max-xs/disclosure:hidden @md/disclosure:max-w-3/5">
             {facts}
           </span>
         )}

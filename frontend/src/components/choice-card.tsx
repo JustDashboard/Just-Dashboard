@@ -260,7 +260,7 @@ function JoinedChoice({
         "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:rounded-choice focus-visible:-outline-offset-2",
         // The whole group measures the available line. Keep the name with
         // the radio, and let its explanation run beneath both at large type.
-        "@max-3xs/choice-grid:grid @max-3xs/choice-grid:gap-1 @max-3xs/choice-grid:px-1.5",
+        "@max-3xs/choice-grid:grid @max-3xs/choice-grid:gap-1 @max-3xs/choice-grid:px-1",
         logo || Mark
           ? "@max-3xs/choice-grid:grid-cols-start-main-end"
           : "@max-3xs/choice-grid:grid-cols-main-end",

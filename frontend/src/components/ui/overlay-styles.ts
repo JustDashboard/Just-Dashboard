@@ -12,7 +12,7 @@ export const OVERLAY_FORM =
   "@container/overlay group/overlay data-[scroll-form]:overflow-y-auto data-[scroll-form]:overscroll-contain"
 export const OVERLAY_BODY =
   // Programmatic focus on the body should not frame its contents.
-  "min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain outline-none group-data-[scroll-form]/overlay:flex-none group-data-[scroll-form]/overlay:overflow-visible"
+  "min-h-0 flex-1 scroll-py-1 text-body overflow-y-auto overscroll-contain outline-none group-data-[scroll-form]/overlay:flex-none group-data-[scroll-form]/overlay:overflow-visible"
 // The title and the commands stand on the sheet itself, with no strip of their
 // own and no rule: the space round them does it.
 export const OVERLAY_HEADER =

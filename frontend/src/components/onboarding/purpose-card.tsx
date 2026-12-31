@@ -55,7 +55,7 @@ export function PurposeCard({
           ))}
         </span>
         <span className="grid min-w-0 gap-1 @max-3xs/purpose:col-span-full @max-3xs/purpose:row-start-2">
-          <span className="truncate text-title font-semibold @max-3xs/purpose:wrap-anywhere @max-3xs/purpose:whitespace-normal">
+          <span className="truncate text-body font-semibold @max-3xs/purpose:wrap-anywhere @max-3xs/purpose:whitespace-normal">
             {purpose.title}
           </span>
           <span

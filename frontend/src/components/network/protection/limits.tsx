@@ -378,10 +378,13 @@ export function LimitModal({
           <fieldset disabled={!writable} className="flex min-w-0 flex-col gap-5">
             {!limit && profiles.length > 0 && (
               <fieldset className="min-w-0 space-y-1.5">
-                <legend className="mb-1.5 text-body font-medium">Start from a service</legend>
+                {/* Floated for Chromium's sake, as the kind of an API key is. */}
+                <legend className="float-left mb-1.5 w-full text-body font-medium">
+                  Start from a service
+                </legend>
                 <ChoiceGrid
                   columns="fill"
-                  className="grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
+                  className="clear-both grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
                 >
                   {profiles.map((p) => (
                     <ChoiceCard

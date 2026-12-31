@@ -1052,8 +1052,9 @@ function CredentialForm({
         </FormFacts>
       ) : (
         <fieldset className="min-w-0">
-          <legend className="mb-1.5 text-body font-medium">Kind</legend>
-          <ChoiceGrid columns={2} className="auto-rows-fr grid-cols-2 gap-2">
+          {/* Floated for Chromium's sake, as the kind of an API key is. */}
+          <legend className="float-left mb-1.5 w-full text-body font-medium">Kind</legend>
+          <ChoiceGrid columns={2} className="clear-both auto-rows-fr grid-cols-2 gap-2">
             {KIND_OPTIONS.map((option) => {
               const Glyph = KIND_GLYPH[option.kind]
               const selected = draft.kind === option.kind

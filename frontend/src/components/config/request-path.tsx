@@ -60,7 +60,7 @@ export function StackFacts({
       <Detail label="Proxy">
         <span className="inline-flex flex-wrap items-center gap-x-1.5">
           <span>
-            Caddy on <span className="numeric font-id text-tag-pink">:{s.port}</span>
+            Caddy on <span className="numeric font-id text-foreground">:{s.port}</span>
           </span>
           <span aria-hidden>·</span>
           <span className="inline-flex items-center gap-1.5">
@@ -93,7 +93,7 @@ function Loopback({ port }: { port: number }) {
   return (
     <span className="numeric font-id">
       <span className="text-muted-foreground">127.0.0.1</span>
-      <span className="text-tag-pink">:{port}</span>
+      <span className="text-foreground">:{port}</span>
     </span>
   )
 }
@@ -153,7 +153,7 @@ export function EndpointText({ url, className }: { url: string; className?: stri
     <span className={cn("min-w-0 truncate font-id", className)}>
       <span className="text-muted-foreground">{scheme}</span>
       <span className="text-foreground">{host}</span>
-      {port && <span className="numeric text-tag-pink">{port}</span>}
+      {port && <span className="numeric text-foreground">{port}</span>}
       {rest && <span className="text-muted-foreground">{rest}</span>}
     </span>
   )

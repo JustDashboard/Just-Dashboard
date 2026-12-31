@@ -751,6 +751,7 @@ export function EngineExtras({
     confirm({
       title: `Upgrade ${pkg.name}`,
       confirmLabel: "Upgrade",
+      tone: "command",
       description: (
         <p>
           {manager} installs {pkg.name} {pkg.candidate} over {pkg.current}, keeping the

@@ -99,7 +99,7 @@ function ActivityRow({ event }: { event: MetricEvent }) {
       }
       subtitle={
         <span title={event.detail}>
-          <span style={{ color: hue }}>{label}</span>
+          {label}
           {" · "}
           {relativeTime(event.ts)}
           {event.detail && ` · ${event.detail}`}

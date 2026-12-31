@@ -656,7 +656,7 @@ function ProfilePicker({
           role="combobox"
           aria-label="Application profile"
           aria-expanded={open}
-          className="w-full justify-between font-normal"
+          className="w-full justify-between rounded-lg font-normal"
         >
           {value || (
             <span className="text-muted-foreground">Defined by the host&rsquo;s packages</span>

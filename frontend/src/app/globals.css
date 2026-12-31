@@ -1029,6 +1029,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* The scale's emphasis is semibold; a browser's own bold is the page name's weight. */
+  b,
+  strong {
+    font-weight: 600;
+  }
   ::selection {
     background-color: var(--selection);
     color: oklch(1 0 0);
@@ -1810,6 +1815,19 @@
   background-attachment: local, local, scroll, scroll;
 }
 
+/* A strip of chips has gaps, and the shade above showed through them as a dark
+   block at each end. Its chips fade over the strip's own end padding instead. */
+[data-chip-strip].scroll-affordance {
+  background-image: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--strip-edge, 0px),
+    black calc(100% - var(--strip-edge, 0px)),
+    transparent
+  );
+}
+
 /* A chip strip under a finger (`ChipStrip`, components/chips.tsx).
 
    There a chip's press box (`hit-area`) reaches 8px above and below its 28px
@@ -1877,13 +1895,6 @@
   }
   [data-chip-strip] > * > .hit-area {
     pointer-events: auto;
-  }
-  [data-chip-strip].scroll-affordance {
-    background-size:
-      28px calc(100% - 1rem),
-      28px calc(100% - 1rem),
-      24px calc(100% - 1rem),
-      24px calc(100% - 1rem);
   }
   [data-chip-strip] .hit-area::after,
   [data-chip-strip] > span[aria-hidden]:empty::after {

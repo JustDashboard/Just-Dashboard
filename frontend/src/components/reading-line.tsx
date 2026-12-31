@@ -137,7 +137,7 @@ export function ReadingLine({
           </span>
         </span>
       </span>
-      {meter && <span className="hidden w-32 shrink-0 sm:block 2xl:w-48">{meter}</span>}
+      {meter && <span className="hidden w-32 shrink-0 2xl:w-48 @md/readings:block">{meter}</span>}
       {action && (
         <span className="flex shrink-0 items-center gap-2 @max-3xs/readings:col-span-full @max-3xs/readings:min-w-0 @max-3xs/readings:flex-wrap @max-3xs/readings:[&>a]:min-w-0 @max-3xs/readings:[&>a]:whitespace-normal">
           {action}

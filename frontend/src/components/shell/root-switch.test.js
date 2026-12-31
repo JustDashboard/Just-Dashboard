@@ -92,7 +92,13 @@ describe("a switch", () => {
     localStorage: globalThis.localStorage,
     MutationObserver: globalThis.MutationObserver,
   }
-  afterEach(() => Object.assign(globalThis, had))
+  // Taken away again where there was none: another file's test asks whether there is a window.
+  afterEach(() => {
+    for (const [name, value] of Object.entries(had)) {
+      if (value === undefined) delete globalThis[name]
+      else globalThis[name] = value
+    }
+  })
 
   function page(options) {
     const root = rootElement()

@@ -161,6 +161,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
   const upgradeRequest = (securityOnly: boolean): ConfirmRequest => ({
     title: securityOnly ? "Install security updates" : "Upgrade all packages",
     confirmLabel: securityOnly ? "Install" : "Upgrade",
+    tone: "command",
     description: (
       <>
         <p>

@@ -134,6 +134,7 @@ function FrrMissing({ onInstalled }: { onInstalled: () => void }) {
     return (
       <InstallHandoff
         pkg="frr"
+        quiet
         products={[]}
         icon={RouteGlyph}
         title="FRR is not installed"

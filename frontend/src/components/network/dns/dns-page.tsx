@@ -18,7 +18,6 @@ import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 
 import { useHubSession } from "@/components/network/hub-session"
@@ -334,7 +333,7 @@ function Identity({
       <IdentityHeader
         fallback={Globe}
         label="About the resolver"
-        title={failed ? "DNS" : <TextShimmer>Reading the resolver…</TextShimmer>}
+        title="DNS"
         state={
           failed ? (
             <Status tone="danger" label="Not read" />
