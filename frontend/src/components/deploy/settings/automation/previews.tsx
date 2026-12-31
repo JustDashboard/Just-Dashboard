@@ -34,7 +34,7 @@ import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { VariablesPanel } from "@/components/deploy/settings/variables"
 import { DeploymentRuns } from "@/components/deploy/run-marks"
-import { RunStatus, hostOf, humanize, isActiveRun } from "@/components/deploy/vocabulary"
+import { RunStatus, hostOf, humanize, isActiveRun, rowVerbs } from "@/components/deploy/vocabulary"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import type { SourceHint } from "@/components/deploy/settings/automation/webhooks"
 import { PROVIDERS } from "@/components/deploy/settings/automation/marks"
@@ -751,7 +751,11 @@ function PreviewCard({
       }
       actions={
         verbs.length > 0 && (
-          <VerbActions dim verbs={verbs} menuLabel={`Actions for ${preview.environmentSlug}`} />
+          <VerbActions
+            dim
+            verbs={rowVerbs(verbs, wide)}
+            menuLabel={`Actions for ${preview.environmentSlug}`}
+          />
         )
       }
     >

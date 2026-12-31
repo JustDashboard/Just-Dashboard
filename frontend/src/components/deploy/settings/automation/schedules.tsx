@@ -80,6 +80,7 @@ import {
   RunStatus,
   humanize,
   isActiveRun,
+  rowVerbs,
   runDurationSeconds,
   runTitle,
 } from "@/components/deploy/vocabulary"
@@ -730,7 +731,7 @@ function ScheduleCard({
         verbs && (
           <VerbActions
             dim
-            verbs={verbs(runs.data?.runs.length)}
+            verbs={rowVerbs(verbs(runs.data?.runs.length), wide)}
             menuLabel={`Actions for ${schedule.name}`}
           />
         )
@@ -839,7 +840,7 @@ function ScheduleTimeline({
       <span aria-hidden className="absolute top-2 h-7 w-px bg-brand" style={{ left: "48%" }} />
       <span
         aria-hidden
-        className="absolute top-9 -translate-x-1/2 text-micro text-brand"
+        className="absolute top-9 -translate-x-1/2 text-micro font-medium text-foreground"
         style={{ left: "48%" }}
       >
         now
@@ -868,11 +869,11 @@ function ScheduleTimeline({
             className="absolute top-3.5 flex -translate-x-1/2 flex-col items-center"
             style={{ left: `${at(when.getTime())}%` }}
           >
-            <span className="h-3 w-1.5 rounded-sm border border-border-strong bg-background" />
-            <span className="mt-1.5 text-micro leading-tight whitespace-nowrap text-muted-foreground">
+            <span className="h-3 w-1.5 rounded-sm border border-border-strong bg-[var(--panel-ground,var(--background))]" />
+            <span className="mt-1.5 text-micro whitespace-nowrap text-muted-foreground">
               {moment.day.split(" ")[0]}
             </span>
-            <span className="numeric text-micro leading-tight whitespace-nowrap text-foreground">
+            <span className="numeric text-micro whitespace-nowrap text-foreground">
               {moment.time}
             </span>
           </span>
@@ -949,9 +950,7 @@ function ScheduleRunsSheet({
           <div className="flex min-w-0 items-start gap-3">
             <ScheduleMark schedule={schedule} />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">
-                {describeCron(schedule.expression)}
-              </p>
+              <p className="text-title font-semibold">{describeCron(schedule.expression)}</p>
               <FormFacts>
                 <FormFact label="In">
                   {schedule.timezone}

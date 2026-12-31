@@ -75,7 +75,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { humanize, isActiveRun } from "@/components/deploy/vocabulary"
+import { humanize, isActiveRun, rowVerbs } from "@/components/deploy/vocabulary"
 import { useProject } from "@/components/deploy/project-context"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import {
@@ -627,7 +627,15 @@ function WebhookCard({
           </span>
         )
       }
-      actions={verbs && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${trigger.name}`} />}
+      actions={
+        verbs && (
+          <VerbActions
+            dim
+            verbs={rowVerbs(verbs, wide)}
+            menuLabel={`Actions for ${trigger.name}`}
+          />
+        )
+      }
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground sm:pl-11">
@@ -794,7 +802,7 @@ function DeliveriesSheet({
           <div className="flex min-w-0 items-start gap-3">
             <TriggerMark trigger={trigger} />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">{providerLabel(trigger)}</p>
+              <p className="text-title font-semibold">{providerLabel(trigger)}</p>
               <FormFacts>
                 <SenderFacts trigger={trigger} />
               </FormFacts>

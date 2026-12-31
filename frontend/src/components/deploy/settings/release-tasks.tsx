@@ -570,17 +570,9 @@ function TaskEditor({
                         : [...new Set([...task.env, variable.name])],
                     })
                   }
-                  // In a form an unpressed chip keeps an edge, or a
-                  // lone one reads as a caption rather than a control.
-                  className={cn(
-                    "h-8 font-id font-normal disabled:opacity-60 sm:h-7",
-                    !on && "border-border",
-                  )}
+                  className="font-id font-normal disabled:opacity-60"
                 >
-                  <Key
-                    aria-hidden
-                    className={cn("size-3 shrink-0 transition-colors", on && "text-brand")}
-                  />
+                  <Key aria-hidden className="size-3 shrink-0" />
                   {variable.name}
                 </FilterChip>
               )

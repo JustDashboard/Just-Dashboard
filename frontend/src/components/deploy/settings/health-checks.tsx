@@ -266,7 +266,9 @@ export function HealthChecks({
                             {error}
                           </span>
                         ) : (
-                          <span className="font-mono">{checkSummary(check, port)}</span>
+                          <span className="font-id max-sm:whitespace-normal">
+                            {checkSummary(check, port)}
+                          </span>
                         )
                       }
                       trailing={

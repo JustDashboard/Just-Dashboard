@@ -83,7 +83,7 @@ export function OwnershipSelect<T extends Ownership>({
       aria-label={label}
       aria-describedby={descriptionId}
       // Wide enough for the longest word, so the rows' selects line up.
-      className={cn(quiet && "w-28")}
+      className={cn(quiet && "w-32")}
     >
       {options.map((ownership) => (
         <SelectItem key={ownership} value={ownership}>

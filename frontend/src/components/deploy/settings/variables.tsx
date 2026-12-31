@@ -9,7 +9,6 @@ import { ApiError, del, get, post, put } from "@/lib/api"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
-import { hueFor, LANES } from "@/lib/hue"
 import { NOT_A_SIGN_IN } from "@/lib/secret-field"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -41,7 +40,6 @@ import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { Status, type DotTone } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -64,7 +62,7 @@ import {
   Trash,
   Warning,
 } from "@/components/icons"
-import { LINK_STATUS } from "@/components/deploy/vocabulary"
+import { LINK_STATUS, rowVerbs } from "@/components/deploy/vocabulary"
 import {
   isPlatformEntry,
   NAME,
@@ -169,23 +167,6 @@ const FILTERS: { key: Filter; label: string; test: (variable: DeploymentVariable
 ]
 
 const EDITOR_FORM = "variable-editor"
-
-/**
- * A prefix two or more names share takes a hue, so a family — STRIPE_*,
- * NEXT_PUBLIC_* — reads as one down the list, as one process does down the
- * log console (§14). LANES, not every hue: the row also carries a warning.
- */
-function prefixHues(names: string[]) {
-  const count = new Map<string, number>()
-  for (const name of new Set(names)) {
-    const prefix = name.split("_")[0]
-    if (name.includes("_")) count.set(prefix, (count.get(prefix) ?? 0) + 1)
-  }
-  return (name: string) => {
-    const prefix = name.split("_")[0]
-    return name.includes("_") && (count.get(prefix) ?? 0) > 1 ? hueFor(prefix, LANES) : undefined
-  }
-}
 
 // The reference field is readable. Keep its text and type independent so that
 // switching to Config there can never expose a secret on returning to Value.
@@ -419,8 +400,6 @@ function VariablesBody({
     .filter(([, change]) => change === "removed")
     .map(([changed]) => changed)
     .filter((changed) => !variables.some((variable) => variable.name === changed))
-
-  const hueOf = prefixHues(variables.map((variable) => variable.name))
 
   const toggleScope = (scope: Scope, checked: boolean) =>
     setScopes((current) =>
@@ -972,7 +951,6 @@ function VariablesBody({
                 projectId={projectId}
                 link={linkFor(variable)}
                 product={productOf(variable)}
-                hue={hueOf(variable.name)}
                 change={pendingChange.get(variable.name)}
                 revealed={revealed[variable.name]}
                 rotating={rowBusy === `rotate-${variable.name}`}
@@ -1144,8 +1122,8 @@ function VariableFilters({
 }
 
 /**
- * A variable in the list, one line wide: its mark, its name in the family's
- * hue, what it holds, where it reaches, and who set it as their face. The row's
+ * A variable in the list, one line wide: its mark, its name, what it
+ * holds, where it reaches, and who set it as their face. The row's
  * edge is one width on every row, so down the list the names start on one edge
  * and the values on another; a state goes in the value's column so that it
  * cannot move either. Narrow, the value goes under the name and that is the
@@ -1161,7 +1139,6 @@ function VariableRow({
   projectId,
   link,
   product,
-  hue,
   change,
   revealed,
   rotating,
@@ -1176,7 +1153,6 @@ function VariableRow({
   projectId: number
   link?: DeploymentDatabaseLink
   product?: string
-  hue?: string
   change?: "added" | "changed" | "removed"
   revealed?: string
   rotating: boolean
@@ -1263,11 +1239,7 @@ function VariableRow({
           mark
         )
       }
-      title={
-        <span className="block wrap-anywhere whitespace-normal">
-          <VariableName name={variable.name} hue={hue} />
-        </span>
-      }
+      title={<span className="block font-id wrap-anywhere whitespace-normal">{variable.name}</span>}
       columns={wide}
       className={cn(
         wide ? "min-h-11 py-1.5" : "py-2",
@@ -1289,20 +1261,10 @@ function VariableRow({
           </>
         ) : undefined
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${variable.name}`} />}
+      actions={
+        <VerbActions dim verbs={rowVerbs(verbs, wide)} menuLabel={`Actions for ${variable.name}`} />
+      }
     />
-  )
-}
-
-/** A name in monospace, its shared prefix in the family's hue. */
-function VariableName({ name, hue }: { name: string; hue?: string }) {
-  if (!hue) return <span className="font-id">{name}</span>
-  const cut = name.indexOf("_")
-  return (
-    <span className="font-id">
-      <span style={{ color: hue }}>{name.slice(0, cut)}</span>
-      {name.slice(cut)}
-    </span>
   )
 }
 
@@ -1398,25 +1360,17 @@ function ValueLine({
 }
 
 /**
- * The three places a variable can reach, always in the same three slots: the
- * ones it reaches in the foreground, the ones it does not in the tag's own
- * faint ink (never faded by opacity, which failed contrast), so a column of
- * rows reads down as a matrix. A reader hears the reached ones by name.
- * A slot is keyed on whether it is lit, so the one an edit just turned on or
- * off lands in its new state instead of blinking into it.
+ * Where a value goes, in words: "build, runtime", or everywhere. One width on
+ * every row, so the names and the values keep their columns.
  */
 function Reach({ scopes }: { scopes: Scope[] }) {
+  const lit = SCOPES.filter((item) => scopes.includes(item.scope))
   return (
-    <span className="flex shrink-0 items-center gap-2.5">
+    <span className="w-24 shrink-0 text-hint text-muted-foreground">
       <span className="sr-only">Reaches {scopeWords(scopes)}</span>
-      {SCOPES.map((item) => {
-        const lit = scopes.includes(item.scope)
-        return (
-          <span key={`${item.scope}-${lit}`} aria-hidden className="inline-flex animate-rise">
-            <Tag className={cn(lit && "text-foreground")}>{item.slot}</Tag>
-          </span>
-        )
-      })}
+      <span aria-hidden key={lit.map((item) => item.slot).join()} className="block animate-rise">
+        {lit.length === SCOPES.length ? "everywhere" : lit.map((item) => item.slot).join(", ")}
+      </span>
     </span>
   )
 }
@@ -1661,7 +1615,6 @@ function ImportSheet({
   }, [ready, key, base])
 
   const existing = new Set(configuration.variables.map((variable) => variable.name))
-  const hueOf = prefixHues([...existing, ...reading.entries.map((entry) => entry.name)])
   const server = preview?.key === key ? preview.answer : undefined
   const refusedWhole = ready && preview?.key === key ? preview.refusal : undefined
   const verdicts: ImportVerdict[] = reading.entries.map((entry) => {
@@ -1851,8 +1804,8 @@ function ImportSheet({
                     product={variableProduct(verdict.name)}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-body font-medium">
-                      <VariableName name={verdict.name} hue={hueOf(verdict.name)} />
+                    <span className="block truncate font-id text-body font-medium">
+                      {verdict.name}
                     </span>
                     <span className="block truncate font-id text-hint text-muted-foreground">
                       <span className="numeric">line {verdict.line}</span> ·{" "}

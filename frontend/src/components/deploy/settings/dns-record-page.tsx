@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { useParams } from "next/navigation"
 import { TextLink } from "@/components/inline-link"
 import { Globe, Warning } from "@/components/icons"
@@ -131,12 +130,12 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
         title={`No domain named ${hostname}`}
         description="It was removed from this project, or the link names one it never had."
         action={
-          <Link
+          <TextLink
             href={`/deploy/${projectId}/settings/domains`}
-            className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+            className="text-body font-medium"
           >
             Back to Domains
-          </Link>
+          </TextLink>
         }
       />
     )
@@ -145,9 +144,7 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
       aria-label={`DNS record for ${hostname}`}
       className="settings-column grid grid-cols-1 items-center gap-5 sm:grid-cols-main-end"
     >
-      <h2 className="min-w-0 font-id text-lg/6 font-semibold tracking-tight break-all">
-        {hostname}
-      </h2>
+      <h2 className="min-w-0 font-id text-title font-semibold break-all">{hostname}</h2>
       {dryRun.error && !shown ? (
         <ErrorState
           error={dryRun.error}

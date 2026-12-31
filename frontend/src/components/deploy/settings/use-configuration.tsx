@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef } from "react"
 import { get, put } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentConfiguration, DeploymentEnvironmentConfiguration } from "@/lib/types"
+import { GROUP } from "@/components/panel"
 import { ErrorState } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDraftScope } from "@/components/deploy/project-context"
@@ -109,14 +111,14 @@ export function ConfigurationState({
  * It was a framed table — a header strip over five rows — which is the one
  * shape no settings page has, so the moment the data arrived the whole
  * screen was replaced rather than filled in. This is the silhouette of the
- * page it stands in for, unframed like the page, and the content that
- * replaces it rises once (§11) instead of jumping.
+ * page it stands in for, a group to a section like the page, and the content
+ * that replaces it rises once (§11) instead of jumping.
  */
 function SettingsSkeleton() {
   return (
-    <div className="settings-column divide-y divide-hairline">
+    <div className="settings-column space-y-3.5">
       {[0, 1].map((row) => (
-        <div key={row} className="min-w-0 space-y-4 py-8 first:pt-0 last:pb-0">
+        <div key={row} className={cn(GROUP, "min-w-0 space-y-4 p-5")}>
           <div className="space-y-2">
             <Skeleton className="h-4 w-28" />
             <Skeleton className="h-3 w-44" />

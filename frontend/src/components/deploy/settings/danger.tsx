@@ -155,7 +155,7 @@ function ArchivedActions({ configuration }: { configuration: DeploymentEnvironme
     )
   return (
     <div role="group" aria-labelledby="archive-required">
-      <p id="archive-required" className="px-5 pt-4 text-body font-medium">
+      <p id="archive-required" className="pb-2 text-body font-medium">
         Archive the deployment first
       </p>
       <div className="divide-y divide-hairline">
