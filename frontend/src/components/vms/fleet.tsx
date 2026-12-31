@@ -107,7 +107,11 @@ export function FleetPage({ scope }: { scope?: string }) {
       <Page>
         <PageContext title={title} back={back} />
         <IdentityHeader {...identity} state={<Status tone="warning" label="Not read" />} />
-        <ErrorState error={inventory.error} onRetry={refresh} />
+        <ErrorState
+          error={inventory.error}
+          what={scope ? title : "the virtual machines"}
+          onRetry={refresh}
+        />
       </Page>
     )
   if (scope && data && !provider) {

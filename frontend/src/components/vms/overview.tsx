@@ -61,7 +61,7 @@ export function MachineOverview({ machine, controls }: Details) {
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {machine.note && <Notice tone="warning" title={machine.note} />}
-      <Panel>
+      <Panel framed>
         <PanelHeader
           title="Resources"
           actions={

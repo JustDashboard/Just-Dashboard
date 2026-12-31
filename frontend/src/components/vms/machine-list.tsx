@@ -99,6 +99,8 @@ export function MachineList({
     <div className="flex min-w-0 flex-col gap-4">
       {toolbar && (
         <ListToolbar
+          // On a phone the chips are one menu, which stands beside the sort.
+          className="max-sm:*:last:basis-auto max-sm:*:last:pt-0"
           search={
             <SearchInput
               aria-label={observations ? "Search processes" : "Search virtual machines"}
@@ -129,7 +131,7 @@ export function MachineList({
           }
           chips={
             !observations && (
-              <ChipStrip role="group" aria-label="Filter machines by state">
+              <ChipStrip bleed={false} role="group" aria-label="Filter machines by state">
                 <FilterChoices
                   all={{ value: "all", label: "All", count: machines && total }}
                   showAll
@@ -202,14 +204,14 @@ export function MachineList({
                 }
                 trailing={
                   <>
-                    <span className="numeric hidden w-24 text-right text-hint text-muted-foreground @2xl/choice:block">
-                      {vm.cpus ? plural(vm.cpus, "vCPU") : "—"}
-                    </span>
-                    <span className="numeric mr-4 hidden w-24 text-right text-hint text-muted-foreground @2xl/choice:block">
-                      {vm.memoryMiB ? memorySize(vm.memoryMiB) : "—"}
-                    </span>
                     <span className="flex @lg/choice:w-24">
                       <VMState machine={vm} />
+                    </span>
+                    <span className="numeric hidden w-20 text-right text-hint text-muted-foreground @2xl/choice:block">
+                      {vm.cpus ? plural(vm.cpus, "vCPU") : "—"}
+                    </span>
+                    <span className="numeric mr-2 hidden w-20 text-right text-hint text-muted-foreground @2xl/choice:block">
+                      {vm.memoryMiB ? memorySize(vm.memoryMiB) : "—"}
                     </span>
                   </>
                 }
