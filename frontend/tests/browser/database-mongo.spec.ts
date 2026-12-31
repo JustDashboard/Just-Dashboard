@@ -14,6 +14,7 @@ import {
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * MongoDB: documents behind a query bar, the aggregation builder with the
@@ -2766,26 +2767,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      // The code editor draws its own cursors and scrollbars.
-      if (el.closest(".monaco-editor")) continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -2831,7 +2812,7 @@ async function expectTheRules(page: Page, where_: string) {
   await page.waitForLoadState("networkidle")
   expect(await unnamedControls(page), `unlabelled icon-only controls on ${where_}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line on ${where_}`).toEqual([])
-  expect(await filledPills(page), `fully rounded filled chips on ${where_}`).toEqual([])
+  expect(await colouredPills(page), `coloured pills on ${where_}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",

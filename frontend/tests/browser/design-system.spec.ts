@@ -38,6 +38,7 @@ import {
   OFFICE,
   overview as remoteDesktopOverview,
 } from "./remote-desktop-fixture"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The design system's rules, checked in a browser rather than in a document.
@@ -294,25 +295,6 @@ function unnamedControls(page: Page) {
         el.getAttribute("aria-labelledby") ||
         el.querySelector(".sr-only")
       if (!named) bad.push(el.outerHTML.slice(0, 160))
-    }
-    return bad
-  })
-}
-
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      // A status dot is a filled circle with no text in it, and is the point.
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
     }
     return bad
   })
@@ -683,7 +665,7 @@ for (const [label, viewport] of [
 
       expect(await unnamedControls(page), `unlabelled icon-only controls on ${path}`).toEqual([])
       expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
-      expect(await filledPills(page), `fully rounded filled chips on ${path}`).toEqual([])
+      expect(await colouredPills(page), `coloured pills on ${path}`).toEqual([])
       const seen = await registers(page)
       expectOneRegister(path, seen)
       expect(seen.registers, `${path} is a page that reports`).not.toContain("flow")
@@ -713,7 +695,7 @@ for (const [label, viewport] of [
 
       expect(await unnamedControls(page), `unlabelled icon-only controls on ${path}`).toEqual([])
       expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
-      expect(await filledPills(page), `fully rounded filled chips on ${path}`).toEqual([])
+      expect(await colouredPills(page), `coloured pills on ${path}`).toEqual([])
       const seen = await registers(page)
       expectOneRegister(path, seen)
       // Adding a database and bringing one over from another server are the
@@ -740,7 +722,7 @@ for (const [label, viewport] of [
     await page.waitForLoadState("networkidle")
     expect(await unnamedControls(page), "unlabelled controls in the switcher").toEqual([])
     expect(await offCentreText(page), "text off its centre line in the switcher").toEqual([])
-    expect(await filledPills(page), "a filled chip in the switcher").toEqual([])
+    expect(await colouredPills(page), "a coloured pill in the switcher").toEqual([])
     await page.keyboard.press("Escape")
 
     await page.getByRole("button", { name: "Connect" }).click()
@@ -748,7 +730,7 @@ for (const [label, viewport] of [
     await page.waitForLoadState("networkidle")
     expect(await unnamedControls(page), "unlabelled controls in Connect").toEqual([])
     expect(await offCentreText(page), "text off its centre line in Connect").toEqual([])
-    expect(await filledPills(page), "a filled chip in Connect").toEqual([])
+    expect(await colouredPills(page), "a coloured pill in Connect").toEqual([])
   })
 }
 
@@ -776,7 +758,7 @@ for (const [label, viewport] of [
       expect(seen.registers).toEqual(["flow"])
       expect(await unnamedControls(page)).toEqual([])
       expect(await offCentreText(page)).toEqual([])
-      expect(await filledPills(page)).toEqual([])
+      expect(await colouredPills(page)).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         viewport.width,
       )
@@ -801,7 +783,7 @@ for (const [label, viewport] of [
       const what = `/backups/new at ${step}${label}`
       expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
       expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
-      expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+      expect(await colouredPills(page), `coloured pills on ${what}`).toEqual([])
       const seen = await registers(page)
       expectOneRegister(what, seen)
       expect(seen.registers, `${what} is a flow page`).toEqual(["flow"])
@@ -886,18 +868,44 @@ test("a centred row sets every item's text on its centre line, with a project", 
   }
 })
 
+test("the pill check finds a coloured badge beside a name and leaves what is pressed", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <style>
+      .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font: 12px/16px sans-serif }
+      .far { transform: scale(0.25) }
+    </style>
+    <span id="wash" class="pill" style="background:oklch(0.7 0.15 150 / 0.15)">Healthy</span>
+    <div id="face" class="pill" style="background:linear-gradient(#1573e5,#0a5fcf)">New</div>
+    <a href="#row"><span id="row" class="pill" style="background:#ff4245">Failed</span></a>
+    <div id="far" class="pill far" style="background:#30d158">Running</div>
+    <span id="neutral" class="pill" style="background:rgb(255 255 255 / 0.1)">Running</span>
+    <span id="square" class="pill" style="border-radius:6px;background:#30d158">Running</span>
+    <span id="dot" class="pill" style="background:#30d158"></span>
+    <button id="command" class="pill" style="background:#1573e5">Deploy</button>
+    <div id="track" class="pill" style="background:#123a63"><button>One</button></div>
+    <div id="card" class="pill far" style="height:90px;border-radius:20px;background:#30d158">api</div>
+  `)
+  expect((await colouredPills(page)).map((pill) => pill.match(/id="(\w+)"/)![1])).toEqual([
+    "wash",
+    "face",
+    "row",
+    "far",
+  ])
+})
+
 /**
- * Rule 2: there is no pill. The one status indicator is a dot and a word, and a
- * fixed property is a squared hairline `Tag`. A fully rounded filled chip is the
- * shape this product reserves for nothing at all.
+ * A capsule is what a person presses. The one status indicator is a dot and a
+ * word, and a fixed property is a squared `Tag`: neither is a coloured pill.
  */
-test("no page renders a filled pill", async ({ page }) => {
+test("no page renders a coloured pill", async ({ page }) => {
   await mockShell(page)
   await page.goto("/audit")
   await page.waitForLoadState("networkidle")
 
-  const pills = await filledPills(page)
-  expect(pills, "fully rounded filled chips").toEqual([])
+  const pills = await colouredPills(page)
+  expect(pills, "coloured pills").toEqual([])
 })
 
 /**
@@ -906,13 +914,13 @@ test("no page renders a filled pill", async ({ page }) => {
  * checked with the rows that would carry one.
  */
 for (const path of PROJECT_SURFACES) {
-  test(`${path} renders no filled pill`, async ({ page }) => {
+  test(`${path} renders no coloured pill`, async ({ page }) => {
     await mockProject(page, { showcase: true })
     await page.goto(path)
     await page.waitForLoadState("networkidle")
 
-    const pills = await filledPills(page)
-    expect(pills, `fully rounded filled chips on ${path}`).toEqual([])
+    const pills = await colouredPills(page)
+    expect(pills, `coloured pills on ${path}`).toEqual([])
   })
 }
 
@@ -923,13 +931,13 @@ for (const path of PROJECT_SURFACES) {
  * showcase's App, accounts and channels in them.
  */
 for (const path of ["/deploy/credentials", "/deploy/notifications"]) {
-  test(`${path} renders no filled pill`, async ({ page }) => {
+  test(`${path} renders no coloured pill`, async ({ page }) => {
     await mockProject(page, { showcase: true })
     await page.goto(path)
     await page.waitForLoadState("networkidle")
 
-    const pills = await filledPills(page)
-    expect(pills, `fully rounded filled chips on ${path}`).toEqual([])
+    const pills = await colouredPills(page)
+    expect(pills, `coloured pills on ${path}`).toEqual([])
   })
 }
 

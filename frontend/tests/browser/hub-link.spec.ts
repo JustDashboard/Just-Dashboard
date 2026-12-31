@@ -4,6 +4,7 @@ import { expectTextFits } from "./text-fit"
 import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
+import { colouredPills } from "./coloured-pills"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -489,22 +490,6 @@ function unnamedControls(page: Page) {
       if (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")) continue
       if (el.querySelector(".sr-only")) continue
       bad.push(el.outerHTML.slice(0, 160))
-    }
-    return bad
-  })
-}
-
-/** Fully rounded, filled labels: design-system §4's pill, which a status dot with no text is not. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || parseFloat(s.borderTopLeftRadius) < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      if (filled && (el.textContent ?? "").trim()) bad.push(el.outerHTML.slice(0, 140))
     }
     return bad
   })
@@ -1132,8 +1117,8 @@ test("linked: the switcher lists the fleet as the hub's, this one first, and ano
     // The hub row keeps its logo, a thing and not a glyph (menu-words.test.js KEPT).
     await expect(items.nth(n).locator("svg")).toHaveCount(n === 3 ? 1 : 0)
   }
-  // A state is a dot and a word (§4), never a filled pill.
-  expect(await filledPills(page)).toEqual([])
+  // A state is a dot and a word (§4), never a coloured pill.
+  expect(await colouredPills(page)).toEqual([])
 
   // A modified click is left to the browser, which opens a plain link with `noopener` in a tab of
   // its own: nothing on the page cancels it, and this tab stays on this server. The tab itself is
@@ -1263,7 +1248,7 @@ test("linked: the hub's notices, newest first, as text, dismissed per browser", 
     "/dashboard/hub#notices",
   )
 
-  expect(await filledPills(page)).toEqual([])
+  expect(await colouredPills(page)).toEqual([])
   expect(await unnamedControls(page)).toEqual([])
 
   // An info notice carries the hub's J and names no level.

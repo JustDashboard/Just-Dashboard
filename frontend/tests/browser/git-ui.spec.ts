@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectPressBoxes, expectPressBox } from "./press-box"
 import { heldResponse } from "./progress-recording"
 import { watchGitPane } from "./git-layout"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The Git page's claims, checked in a browser.
@@ -919,7 +920,7 @@ test("the four views fit the strip at 1440 with the default column", async ({ pa
 
 /**
  * The design system's structural rules, on both faces of the page: every
- * icon-only control carries an accessible name, and nothing is a filled pill.
+ * icon-only control carries an accessible name, and nothing is a coloured pill.
  */
 for (const path of ["/git", "/git?repo=%2Fsrv%2Fapp"] as const) {
   test(`${path} labels its icon-only controls and draws no pill`, async ({ page }) => {
@@ -946,21 +947,7 @@ for (const path of ["/git", "/git?repo=%2Fsrv%2Fapp"] as const) {
     })
     expect(unnamed, `unlabelled icon-only controls on ${path}`).toEqual([])
 
-    const pills = await page.evaluate(() => {
-      const bad: string[] = []
-      for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-        const s = getComputedStyle(el)
-        const r = parseFloat(s.borderTopLeftRadius)
-        const h = el.getBoundingClientRect().height
-        if (!h || h > 32 || r < h / 2) continue
-        const filled =
-          s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-        const text = (el.textContent ?? "").trim()
-        if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-      }
-      return bad
-    })
-    expect(pills, `fully rounded filled chips on ${path}`).toEqual([])
+    expect(await colouredPills(page), `coloured pills on ${path}`).toEqual([])
   })
 }
 

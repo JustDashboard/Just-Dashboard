@@ -3,6 +3,7 @@ import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * A SQL server's Performance page, its Advisor, and its Logs.
@@ -3319,24 +3320,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -3379,7 +3362,7 @@ function offCentreText(page: Page) {
 async function keepsTheRules(page: Page, what: string, overlay = false) {
   expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
-  expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+  expect(await colouredPills(page), `coloured pills on ${what}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",

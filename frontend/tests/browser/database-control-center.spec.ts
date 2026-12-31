@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { hold } from "./database-fixture"
 import { dockerInventory, dockerlessInventory, mockFleet, refusal } from "./database-fleet-fixture"
 import { risen } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The section-wide pages of Databases: the control center, the map and Add a
@@ -2374,30 +2375,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/**
- * Fully rounded, filled labels. A box on the map's canvas is measured at the
- * zoom it is drawn at — a card zoomed out to a quarter is a few pixels high
- * with its corners unchanged — so the canvas's own shapes are not read as
- * chips; the map's chrome around them still is.
- */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      if (el.closest(".react-flow__viewport")) continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -2442,7 +2419,7 @@ async function keepsTheRules(page: Page, what: string, register: "reading" | "fl
   await expect(page.locator("[data-slot=page]").first()).toBeVisible()
   expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
-  expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+  expect(await colouredPills(page), `coloured pills on ${what}`).toEqual([])
   const registers = await page
     .locator("[data-slot=page]")
     .evaluateAll((pages) => pages.map((el) => (el as HTMLElement).dataset.register))

@@ -6,6 +6,7 @@ import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expectTextFits } from "./text-fit"
 import { stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The schema browser (`/databases/<id>/schema`) and the diagram
@@ -2406,23 +2407,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      if (filled && (el.textContent ?? "").trim().length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -2465,7 +2449,7 @@ async function keepsTheRules(page: Page, what: string) {
   await page.waitForLoadState("networkidle")
   expect(await unnamedControls(page), `unlabelled icon-only controls: ${what}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line: ${what}`).toEqual([])
-  expect(await filledPills(page), `a filled pill on the page: ${what}`).toEqual([])
+  expect(await colouredPills(page), `a coloured pill on the page: ${what}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register,
