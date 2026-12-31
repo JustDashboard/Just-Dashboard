@@ -33,8 +33,8 @@ Database reads use `ErrorState` with `retryable` to offer another attempt. Netwo
 `MissingThing` is the proxy's `EngineSetup` made general, for any page whose subject is absent
 rather than empty or broken: the thing drawn as itself (`thing`, a `ProductLogo` id, at the 48px
 tile; `icon` on the same tile for a module with no mark; `mark` for a stack of products), a
-headline at the 24px rung that says what is missing in plain words, one or two sentences on why
-and where it is fixed, the next step as one brand-faced button with further steps after it, the
+headline in `text-page` that says what is missing in plain words, one or two sentences on why
+and where it is fixed, the next step as one blue button with further steps after it, the
 subsystem's own words folded behind *What the server said* (`raw`, never the headline), and
 optionally a rail of what the page draws once the thing is there (`gains`). `size="block"` is the
 same words inside a section of a page that has other things on it (Timers on Scheduled): the mark
