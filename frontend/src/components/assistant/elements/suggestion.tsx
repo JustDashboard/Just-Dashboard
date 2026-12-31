@@ -45,7 +45,7 @@ export function Suggestion({
       }}
       onClick={() => onAsk(question)}
       className={cn(
-        "inline-flex min-h-9 max-w-full items-center gap-2 rounded-md border border-hairline bg-card px-3 py-1.5 text-left text-body focus-ring transition-colors hover:border-border-strong hover:bg-row-hover",
+        "inline-flex min-h-9 max-w-full items-center gap-2 rounded-full bg-fill px-3.5 py-1.5 text-left text-body focus-ring transition-colors hover:bg-fill-hover",
         className,
       )}
     >

@@ -178,14 +178,16 @@ export function ModelPicker({
             )}
           </CommandList>
         </Command>
-        <Link
-          href="/assistant"
-          onClick={() => setOpen(false)}
-          className="flex items-center gap-2 border-t border-hairline px-3 py-2 text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground"
-        >
-          <SettingsGear aria-hidden className="size-3.5" />
-          Providers and keys
-        </Link>
+        <div className="px-1.5 pb-1.5 concentric-1.5">
+          <Link
+            href="/assistant"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-concentric px-2.5 py-2 text-hint text-muted-foreground focus-ring hover:glass-hover hover:text-foreground"
+          >
+            <SettingsGear aria-hidden className="size-3.5" />
+            Providers and keys
+          </Link>
+        </div>
       </PopoverContent>
     </Popover>
   )

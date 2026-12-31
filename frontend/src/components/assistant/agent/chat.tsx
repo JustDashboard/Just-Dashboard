@@ -492,7 +492,7 @@ function QueuedList({
           <li
             key={one.id}
             data-slot="agent-queued"
-            className="flex h-9 min-w-0 animate-rise items-center gap-2 rounded-xl border border-dashed border-hairline pr-1 pl-3"
+            className="flex h-9 min-w-0 animate-rise items-center gap-2 rounded-full bg-track pr-1.5 pl-3.5"
           >
             <span className="shrink-0 text-hint text-muted-foreground">Waiting</span>
             <span className="min-w-0 flex-1 truncate text-body">
@@ -567,7 +567,7 @@ function ChatBar({
       <div
         data-slot={slot}
         role="status"
-        className="flex min-w-0 items-center gap-2.5 rounded-lg border border-hairline bg-surface-header py-1.5 pr-1.5 pl-3"
+        className="flex min-w-0 items-center gap-2.5 rounded-lg bg-track py-1.5 pr-1.5 pl-3"
       >
         {live ? (
           <span aria-hidden className="relative flex size-2 shrink-0">
@@ -595,7 +595,7 @@ function AboutChip({ about }: { about: AgentAbout }) {
     <Link
       href={about.path}
       data-slot="agent-about"
-      className="mx-auto flex w-fit max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-surface-header px-2.5 py-1 text-hint text-muted-foreground focus-ring transition-colors hover:text-foreground"
+      className="mx-auto flex w-fit max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-full bg-fill px-3 py-1 text-hint text-muted-foreground focus-ring transition-colors hover:bg-fill-hover hover:text-foreground"
     >
       <CornerUpLeft aria-hidden className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">
@@ -634,7 +634,7 @@ function Empty({
     >
       <AssistantMark product={product} size="md" />
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-lg font-semibold">{title}</h2>
         {description && (
           <p className="mx-auto max-w-md text-body leading-relaxed text-muted-foreground">
             {description}
@@ -671,7 +671,7 @@ function ChatLoading({ className }: { className?: string }) {
     >
       {[0, 1].map((at) => (
         <div key={at} className="space-y-3">
-          <Skeleton className="ml-auto h-9 w-2/5 rounded-xl" />
+          <Skeleton className="ml-auto h-9 w-2/5 rounded-group" />
           <div className="flex gap-3">
             <Skeleton className="size-7 shrink-0 rounded-lg" />
             <div className="flex-1 space-y-2 pt-1">
@@ -744,13 +744,11 @@ function TurnView({
       transition={{ duration: 0.22, ease: EASE }}
     >
       {turn.fresh && (
-        <p className="border-y border-hairline py-1.5 text-center text-hint text-muted-foreground">
-          {turn.fresh}
-        </p>
+        <p className="py-1.5 text-center text-hint text-muted-foreground">{turn.fresh}</p>
       )}
       <div
         data-slot="agent-question"
-        className="ml-auto w-fit max-w-[85%] space-y-2 rounded-xl bg-surface-header px-3.5 py-2.5"
+        className="ml-auto w-fit max-w-[85%] space-y-2 rounded-group bg-fill px-3.5 py-2.5"
       >
         {turn.images && turn.images.length > 0 && <QuestionImages images={turn.images} />}
         {turn.question && (
@@ -898,25 +896,21 @@ function StepGroup({
   const foldable = steps.length > FOLD_AT
   const [open, setOpen] = useState(working || !foldable)
   const list = (
-    <ol data-slot="agent-steps" className="space-y-0.5 p-1">
+    <ol data-slot="agent-steps" className="space-y-0.5 p-1.5">
       {steps.map((step) => (
         <StepRow key={step.call.id} step={step} replayed={replayed} />
       ))}
     </ol>
   )
   if (!foldable) {
-    return <div className="rounded-xl border border-hairline bg-card">{list}</div>
+    return <div className="rounded-group bg-track">{list}</div>
   }
   const changed = steps.filter((step) => step.change).length
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className="rounded-xl border border-hairline bg-card"
-    >
+    <Collapsible open={open} onOpenChange={setOpen} className="rounded-group bg-track">
       <CollapsibleTrigger
         data-slot="agent-steps-fold"
-        className="group flex h-9 w-full min-w-0 items-center gap-2 rounded-xl px-3 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover"
+        className="group flex h-9 w-full min-w-0 items-center gap-2 rounded-group px-3.5 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover"
       >
         <ChevronRight
           aria-hidden
@@ -927,7 +921,7 @@ function StepGroup({
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-        <div className="border-t border-hairline">{list}</div>
+        {list}
       </CollapsibleContent>
     </Collapsible>
   )
