@@ -28,7 +28,9 @@ type Details = { machine: VMMachine; controls: VMControls }
 // Give the label its natural width. When a UUID or address and its copy button
 // cannot fit beside it, the whole value moves to the next line.
 const VALUE_ROW =
-  "flex-wrap gap-y-1.5 [&>span:first-child]:flex-auto [&>span:last-child]:max-w-full"
+  "flex-wrap gap-y-1.5 [&>span:first-child]:flex-auto [&>span:last-child]:max-w-full [&>span:last-child]:text-body"
+// A name or an address, in the size and face of the plain values round it.
+const VALUE = "[&_code]:font-id [&_code]:text-body"
 
 export function MachineOverview({ machine, controls }: Details) {
   const [editing, setEditing] = useState(false)
@@ -110,7 +112,7 @@ export function MachineOverview({ machine, controls }: Details) {
           </ReadingLines>
         </PanelBody>
       </Panel>
-      <Panel>
+      <Panel framed>
         <PanelHeader
           title="Configuration"
           link={{ label: provider, href: providerHref(machine.provider) }}
@@ -128,14 +130,16 @@ export function MachineOverview({ machine, controls }: Details) {
               <Row
                 className={VALUE_ROW}
                 title="Project"
-                trailing={<CopyValue value={machine.project} label="Copy project name" />}
+                trailing={
+                  <CopyValue value={machine.project} label="Copy project name" className={VALUE} />
+                }
               />
             )}
             {machineID && (
               <Row
                 className={VALUE_ROW}
                 title="Machine ID"
-                trailing={<CopyValue value={machineID} label="Copy machine ID" />}
+                trailing={<CopyValue value={machineID} label="Copy machine ID" className={VALUE} />}
               />
             )}
             <BootPolicy machine={machine} controls={controls} />
@@ -143,13 +147,14 @@ export function MachineOverview({ machine, controls }: Details) {
         </PanelBody>
       </Panel>
       {!!disks?.length && (
-        <Panel>
+        <Panel framed>
           <PanelHeader title="Disks" count={disks.length} />
           <PanelBody flush>
             <RowList reflow>
               {disks.map((disk, index) => (
                 <Row
                   key={index}
+                  className={VALUE_ROW}
                   title={<span className="font-id">{disk.name}</span>}
                   subtitle={disk.format}
                   trailing={disk.sizeGiB ? diskSize(disk.sizeGiB) : undefined}
@@ -160,7 +165,7 @@ export function MachineOverview({ machine, controls }: Details) {
         </Panel>
       )}
       {(!!networks?.length || addresses.length > 0) && (
-        <Panel>
+        <Panel framed>
           <PanelHeader title="Network" />
           <PanelBody flush>
             <RowList reflow>
@@ -176,6 +181,7 @@ export function MachineOverview({ machine, controls }: Details) {
                       <CopyValue
                         value={network.mac}
                         label={`Copy MAC address of ${network.name}`}
+                        className={VALUE}
                       />
                     )
                   }
@@ -190,7 +196,9 @@ export function MachineOverview({ machine, controls }: Details) {
                     title={address.includes(":") ? "IPv6" : "IPv4"}
                     subtitle={network?.name}
                     mono
-                    trailing={<CopyValue value={address} label={`Copy ${address}`} />}
+                    trailing={
+                      <CopyValue value={address} label={`Copy ${address}`} className={VALUE} />
+                    }
                   />
                 )
               })}
@@ -256,13 +264,14 @@ export function MachineSnapshots({ machine, controls }: Details) {
   for (const { name } of snapshots) counts.set(name, (counts.get(name) ?? 0) + 1)
   const canCreate = controls.allowed(machine, "snapshot")
   return (
-    <Panel>
+    <Panel framed={snapshots.length > 0}>
       <PanelHeader
         title="Snapshots"
         actions={
           canCreate && (
             <Button
               size="sm"
+              variant="outline"
               disabled={controls.busy(machine)}
               onClick={() => controls.snapshot(machine)}
             >
@@ -272,7 +281,9 @@ export function MachineSnapshots({ machine, controls }: Details) {
         }
       />
       <PanelBody flush>
-        {machine.note && <Notice tone="warning" title={machine.note} />}
+        {machine.note && (
+          <Notice tone="warning" title={machine.note} className="group-data-[framed]/panel:mx-5" />
+        )}
         {snapshots.length ? (
           <RowList reflow>
             {snapshots.map((snapshot) => {

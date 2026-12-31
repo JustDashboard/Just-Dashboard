@@ -321,7 +321,7 @@ function Names({ detail }: { detail: ImageDetail }) {
                   <CopyValue
                     value={name}
                     label={`Copy tag ${name}`}
-                    className="pointer-coarse:pr-1 [&_code]:text-body"
+                    className="pointer-coarse:pr-1 [&_code]:font-id [&_code]:text-body"
                   />
                 </li>
               ))}
