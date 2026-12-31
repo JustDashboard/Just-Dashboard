@@ -3,7 +3,9 @@ package procs
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -456,17 +458,54 @@ func (c *Cron) SystemCronFiles(ctx context.Context) ([]Crontab, error) {
 	return out, nil
 }
 
+// cronSpools are where crontab(1) keeps the personal crontabs, one file named
+// after each account: Debian, Ubuntu and Alpine in the first, SUSE in the
+// second, Red Hat and Arch in the last, which on the others only holds the
+// folder.
+var cronSpools = []string{"/var/spool/cron/crontabs", "/var/spool/cron/tabs", "/var/spool/cron"}
+
+// spooled is the names that have a file in a spool, and whether any spool could
+// be read. It only says whom to ask: what a crontab holds is still read
+// through crontab(1).
+func spooled(at func(string) string) (map[string]bool, bool) {
+	names, known := map[string]bool{}, false
+	for _, dir := range cronSpools {
+		entries, err := os.ReadDir(at(dir))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			// One that is closed to this account may hold anybody's.
+			return nil, false
+		}
+		known = true
+		for _, e := range entries {
+			names[e.Name()] = true
+		}
+	}
+	return names, known
+}
+
 // ListCrontabUsers returns users that have a personal crontab, so the UI can
 // offer a picker instead of asking the operator to guess.
+//
+// A server has a few dozen accounts and one or two crontabs, so only an
+// account with a file in the spool is asked about; every one is where no spool
+// is found.
 func (c *Cron) ListCrontabUsers(ctx context.Context) ([]string, error) {
-	users := []string{}
 	raw, err := os.ReadFile("/etc/passwd")
 	if err != nil {
 		return nil, err
 	}
-	for _, line := range strings.Split(string(raw), "\n") {
+	names, known := spooled(hostexec.HostPath)
+	return c.crontabUsers(ctx, string(raw), names, known)
+}
+
+func (c *Cron) crontabUsers(ctx context.Context, passwd string, names map[string]bool, known bool) ([]string, error) {
+	users := []string{}
+	for _, line := range strings.Split(passwd, "\n") {
 		fields := strings.Split(line, ":")
-		if len(fields) != 7 {
+		if len(fields) != 7 || known && !names[fields[0]] {
 			continue
 		}
 		if ctx.Err() != nil {

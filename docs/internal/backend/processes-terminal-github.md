@@ -283,7 +283,9 @@ socket-activated service's port.
     percentage or `""` to clear, a count or `infinity`) and at least one is required. Without
     `persistent` the limits last until the next boot. Audited `systemd.set-property` with the fields
     given, `persistent` and the exit code.
-- User cron inventory and edits run the host's `crontab` through `hostexec.CommandOnHost`.
+- User cron inventory and edits run the host's `crontab` through `hostexec.CommandOnHost`. The inventory
+  asks it only about accounts with a file in one of cron's spool folders (`crontabUsers`), and about every
+  account that can sign in where no spool can be read.
   Below `system.admin`, `GET /cron/user/{user}` and `/cron/system` withhold credentials
   (`procs.MaskCrontab`): a variable as a container's environment is, each job's command line as a
   container's command is, and the raw text line for line, comments included (`#PGPASSWORD=…`, a
