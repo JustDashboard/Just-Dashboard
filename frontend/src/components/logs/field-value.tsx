@@ -106,7 +106,9 @@ export function FieldValue({
           ) : (
             <Place aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           )}
-          <Address ip={value} plain={plain} />
+          {/* The address gives the line its baseline: the mark's foot hung
+              the words beside it 3px lower and cut their letters. */}
+          <Address ip={value} plain={plain} className="self-baseline" />
         </span>
       )
     }
