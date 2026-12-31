@@ -42,7 +42,8 @@ and a new TLS handshake for every environment every five seconds. It speaks only
 follows no redirect, and sends a credential only to the host it was saved for. Whatever it does not
 recognise as an answer (another status, another protocol version, a redirect, a ref it cannot read) is
 not an answer: that remote is asked with `git ls-remote` instead, for ten minutes, with its own errors
-and its own words. SSH and local remotes always are.
+and its own words. SSH and local remotes always are, and so is every remote where git would go through a
+proxy set as `ALL_PROXY` with no `HTTPS_PROXY`, which Go's client does not read.
 
 Within one polling pass, environments with the same normalised remote, full ref and credential ID
 can share a check of the remote. Each source is validated separately. A worker can use another

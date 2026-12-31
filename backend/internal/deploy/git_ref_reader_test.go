@@ -115,6 +115,31 @@ func TestAnAnswerItDoesNotKnowIsLeftToGit(t *testing.T) {
 	}
 }
 
+// Behind a proxy only git goes through, a remote asked directly would be a host
+// this server may not reach, or a connection its operator did not want made.
+func TestARemoteBehindAProxyOnlyGitKnowsIsLeftToGit(t *testing.T) {
+	for name, c := range map[string]struct {
+		env   map[string]string
+		asked int32
+	}{
+		"none":             {map[string]string{}, 1},
+		"for everything":   {map[string]string{"ALL_PROXY": "socks5h://127.0.0.1:1"}, 0},
+		"in small letters": {map[string]string{"all_proxy": "http://127.0.0.1:1"}, 0},
+		"one Go knows too": {map[string]string{"ALL_PROXY": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:2"}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, key := range []string{"ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy"} {
+				t.Setenv(key, c.env[key])
+			}
+			r, remote, asked := gitRefHost(t, gitRefLines(gitRefOne+" refs/heads/main\n"))
+			id, err := r.head(t.Context(), remote, "refs/heads/main", "")
+			if asked.Load() != c.asked || c.asked == 0 && !errors.Is(err, errAskGit) || c.asked == 1 && id != gitRefOne {
+				t.Fatalf("asked %d times: %q, %v", asked.Load(), id, err)
+			}
+		})
+	}
+}
+
 func TestAWatchedSourceFallsBackToGit(t *testing.T) {
 	directory := t.TempDir()
 	script := "#!/bin/sh\nprintf '%s\\t%s\\n' " + gitRefTwo + " refs/heads/main\n"

@@ -3,11 +3,13 @@ package deploy
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,11 +28,15 @@ import (
 // It is only ever a quicker way to the same answer. Whatever it does not
 // recognise — a proxy in between, an older server, a redirect, a certificate
 // only the host trusts, a refusal — is asked again with git, whose reading of
-// it stands, and the remote is left to git for a while.
+// it stands, and the remote is left to git for a while. So is every remote
+// where git would go through a proxy this process does not know of.
 type gitRefReader struct {
 	client *http.Client
 	now    func() time.Time
-	mu     sync.Mutex
+	// gitsProxy is that proxy: git takes ALL_PROXY where HTTPS_PROXY is not
+	// set, and net/http reads only the second.
+	gitsProxy bool
+	mu        sync.Mutex
 	// left is until when a remote is asked with git.
 	left map[string]time.Time
 }
@@ -55,6 +61,8 @@ func newGitRefReader() *gitRefReader {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		now: time.Now, left: map[string]time.Time{},
+		gitsProxy: cmp.Or(os.Getenv("https_proxy"), os.Getenv("HTTPS_PROXY")) == "" &&
+			cmp.Or(os.Getenv("all_proxy"), os.Getenv("ALL_PROXY")) != "",
 	}
 }
 
@@ -77,7 +85,7 @@ func (r *gitRefReader) head(ctx context.Context, remote, ref, authorization stri
 }
 
 func (r *gitRefReader) ask(ctx context.Context, remote, ref, authorization string) (string, error) {
-	if !strings.HasPrefix(remote, "https://") || strings.ContainsAny(ref, "\n\x00") {
+	if r.gitsProxy || !strings.HasPrefix(remote, "https://") || strings.ContainsAny(ref, "\n\x00") {
 		return "", errAskGit
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitRefReaderWaits)
