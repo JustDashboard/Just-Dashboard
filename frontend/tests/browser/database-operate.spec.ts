@@ -803,8 +803,10 @@ for (const width of [1280, 390]) {
       .evaluateAll((rows) =>
         rows.map((row) => {
           const box = row.getBoundingClientRect()
-          // Inside its hairline, which the last row of the group does not have.
-          const line = parseFloat(getComputedStyle(row).borderBottomWidth)
+          // A table's row is one fixed height with its hairline in it. A card's
+          // stands under it, and the last card of the group does not have one.
+          const line =
+            row.tagName === "TR" ? 0 : parseFloat(getComputedStyle(row).borderBottomWidth)
           return { top: box.top, height: box.height - line }
         }),
       )
