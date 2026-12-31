@@ -26,17 +26,20 @@ const server = () => false
 const visible = (node: HTMLElement) => node.getClientRects().length > 0
 const itemSelector = "[data-workspace-item]"
 
-// A footer can pin over the last field while the reader is advancing the flow.
-// On Back, honor the saved offset unless that would hide the restored field.
-function revealFlowField(field: HTMLElement) {
-  const footer = field
-    .closest('[data-slot="flow-panel"]')
-    ?.querySelector<HTMLElement>('[data-slot="sticky-flow-footer"]')
-  if (!footer || footer.contains(field) || getComputedStyle(footer).position !== "sticky")
-    return false
+// Scrolling to the commands can leave the field above the pane. A pinned
+// footer can also cover it from below. Preserve the saved offset otherwise.
+function revealFlowField(field: HTMLElement, shell: HTMLElement | null) {
+  const panel = field.closest('[data-slot="flow-panel"]')
+  if (!panel) return false
+  const footer = panel.querySelector<HTMLElement>('[data-slot="sticky-flow-footer"]')
+  if (footer?.contains(field)) return false
   const box = field.getBoundingClientRect()
-  const bar = footer.getBoundingClientRect()
-  if (box.bottom <= bar.top || box.right <= bar.left || box.left >= bar.right) return false
+  const pane = shell?.getBoundingClientRect()
+  const clipped = pane && (box.top < pane.top || box.bottom > pane.bottom)
+  const bar =
+    footer && getComputedStyle(footer).position === "sticky" ? footer.getBoundingClientRect() : null
+  const covered = bar && box.bottom > bar.top && box.right > bar.left && box.left < bar.right
+  if (!clipped && !covered) return false
   field.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" })
   return true
 }
@@ -329,7 +332,7 @@ export function Workspace({
             applyingFocus = false
             if (document.activeElement === target) {
               focusedTarget = target
-              if (visitPlace && !item && revealFlowField(target)) {
+              if (visitPlace && !item && revealFlowField(target, shell)) {
                 // Hydration can retry the restore. Keep the corrected position on every frame.
                 lastScroll = scrollers().map((el) => el.scrollTop)
                 visitPlace = { ...visitPlace, scroll: lastScroll }
