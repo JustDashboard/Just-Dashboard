@@ -5,6 +5,7 @@ import { useParams } from "next/navigation"
 import { TextLink } from "@/components/inline-link"
 import { Globe, Warning } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { decodeSegment } from "@/lib/route-params"
@@ -94,6 +95,7 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
   // What the write answered, which is the page's until it is asked again.
   const [written, setWritten] = useState<DeploymentDNSRecordPlan>()
   const [writing, setWriting] = useState(false)
+  const wide = useBreakpoint("sm")
   const plan = written?.hostname === hostname ? written : dryRun.data
 
   const write = async () => {
@@ -140,6 +142,11 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
         }
       />
     )
+  const command = shown?.writable && (
+    <Button size="sm" className="max-sm:w-full" onClick={() => void write()} pending={writing}>
+      {recordButton(shown)}
+    </Button>
+  )
   return (
     <section aria-label={`DNS record for ${hostname}`} className="settings-column wrap-anywhere">
       <SettingSection
@@ -160,13 +167,7 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
             />
           )
         }
-        actions={
-          shown?.writable && (
-            <Button size="sm" onClick={() => void write()} pending={writing}>
-              {recordButton(shown)}
-            </Button>
-          )
-        }
+        actions={wide && command}
       >
         {dryRun.error && !shown ? (
           <ErrorState error={dryRun.error} onRetry={dryRun.refresh} retryable />
@@ -234,6 +235,8 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
                 )}
               </Notice>
             )}
+            {/* On a phone the records are read before the command that writes them. */}
+            {!wide && command}
           </>
         )}
       </SettingSection>
