@@ -6,7 +6,8 @@ import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { SuricataRule, SuricataSignature, SuricataView } from "@/lib/types"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { Panel, PanelHeader, Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
+import { Section } from "@/components/section"
 import { SearchInput } from "@/components/search-input"
 import { Explain } from "@/components/explain"
 import { EmptyNote } from "@/components/state"
@@ -71,12 +72,9 @@ export function SuricataAlerts({ view }: { view: SuricataView }) {
     // No log read, or none written yet: the findings and the set-up say why, not an empty table.
     if (view.logError || view.logRefused || !view.log) return null
     return (
-      <Panel framed data-slot="suricata-alerts">
-        <PanelHeader title="Signatures" count={0} />
-        <EmptyNote className="px-5 pb-4">
-          Nothing matched in the part of {view.logPath} read.
-        </EmptyNote>
-      </Panel>
+      <Section title="Signatures" count={0} slot="suricata-alerts">
+        <EmptyNote>Nothing matched in the part of {view.logPath} read.</EmptyNote>
+      </Section>
     )
   }
   const counts: Record<SeverityFilter, number> = {
@@ -147,97 +145,99 @@ function SignaturesTable({
   const rows = all ? signatures : signatures.slice(0, 20)
   const filterHelp = useId()
   return (
-    <Panel framed data-slot="suricata-signatures">
+    <Section
+      title="Signatures"
+      count={signatures.length === total ? total : `${signatures.length} of ${total}`}
+      slot="suricata-signatures"
+    >
       <p id={filterHelp} className="sr-only">
         Filter the events below by this signature.
       </p>
-      <PanelHeader
-        title="Signatures"
-        count={signatures.length === total ? total : `${signatures.length} of ${total}`}
-      />
       {rows.length === 0 ? (
-        <EmptyNote className="px-5 pb-4">No signature matches.</EmptyNote>
+        <EmptyNote>No signature matches.</EmptyNote>
       ) : (
-        <Table
-          aria-label="Signatures that fired"
-          containerClassName="@container/alerts"
-          className={cn(
-            ALERT_TABLE,
-            "@max-xl/alerts:[&_tbody_tr]:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xs/alerts:[&_tbody_tr]:grid-cols-main-end @max-3xs/alerts:[&_td:nth-child(2)]:col-span-full @max-3xs/alerts:[&_td:nth-child(3)]:text-left",
-          )}
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">Signature</TableHead>
-              <TableHead>Severity</TableHead>
-              <TableHead className="text-right">Alerts</TableHead>
-              <TableHead className="hidden text-right @2xl/alerts:table-cell">Sources</TableHead>
-              <TableHead className="hidden @3xl/alerts:table-cell">Last</TableHead>
-              <TableHead className="pr-5">Rule</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((s) => (
-              <TableRow
-                key={`${s.signatureId}-${s.signature}`}
-                data-sid={s.signatureId}
-                data-state={selected === s.signatureId ? "selected" : undefined}
-                className="cursor-pointer"
-                onClick={() => onSelect(s.signatureId)}
-              >
-                <TableCell
-                  className="w-1/2 max-w-0 py-2.5 pl-5 whitespace-normal @max-xl/alerts:col-span-full @max-xl/alerts:w-full @max-xl/alerts:max-w-full"
-                  title={s.category}
-                >
-                  <button
-                    type="button"
-                    className="flex min-h-[2lh] w-full min-w-0 items-center text-left wrap-anywhere focus-ring hover:underline pointer-coarse:min-h-11"
-                    aria-controls={eventsId}
-                    aria-describedby={filterHelp}
-                    aria-pressed={selected === s.signatureId}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onSelect(s.signatureId)
-                    }}
-                  >
-                    <span className="line-clamp-2">{s.signature}</span>
-                  </button>
-                </TableCell>
-                <TableCell className="py-2.5 whitespace-nowrap">
-                  <Severity severity={s.severity} />
-                </TableCell>
-                <TableCell className="numeric py-2.5 text-right">
-                  {s.count.toLocaleString("en")}
-                  <span className="sr-only"> alerts</span>
-                  {s.blocked ? (
-                    <span className="text-muted-foreground"> · {s.blocked} dropped</span>
-                  ) : null}
-                </TableCell>
-                <TableCell className="numeric hidden py-2.5 text-right text-muted-foreground @2xl/alerts:table-cell">
-                  {s.sources ?? "—"}
-                </TableCell>
-                <TableCell
-                  className="numeric hidden py-2.5 whitespace-nowrap text-muted-foreground @3xl/alerts:table-cell"
-                  title={s.lastSeen}
-                >
-                  {s.lastSeen ? relativeTime(s.lastSeen) : "—"}
-                </TableCell>
-                <TableCell className="py-2 pr-5" onClick={(event) => event.stopPropagation()}>
-                  <RulePopover sid={s.signatureId} signature={s.signature} />
-                </TableCell>
+        <Panel framed>
+          <Table
+            aria-label="Signatures that fired"
+            containerClassName="@container/alerts"
+            className={cn(
+              ALERT_TABLE,
+              "@max-xl/alerts:[&_tbody_tr]:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xs/alerts:[&_tbody_tr]:grid-cols-main-end @max-3xs/alerts:[&_td:nth-child(2)]:col-span-full @max-3xs/alerts:[&_td:nth-child(3)]:text-left",
+            )}
+          >
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">Signature</TableHead>
+                <TableHead>Severity</TableHead>
+                <TableHead className="text-right">Alerts</TableHead>
+                <TableHead className="hidden text-right @2xl/alerts:table-cell">Sources</TableHead>
+                <TableHead className="hidden @3xl/alerts:table-cell">Last</TableHead>
+                <TableHead className="pr-5">Rule</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {rows.map((s) => (
+                <TableRow
+                  key={`${s.signatureId}-${s.signature}`}
+                  data-sid={s.signatureId}
+                  data-state={selected === s.signatureId ? "selected" : undefined}
+                  className="cursor-pointer"
+                  onClick={() => onSelect(s.signatureId)}
+                >
+                  <TableCell
+                    className="w-1/2 max-w-0 py-2.5 pl-5 whitespace-normal @max-xl/alerts:col-span-full @max-xl/alerts:w-full @max-xl/alerts:max-w-full"
+                    title={s.category}
+                  >
+                    <button
+                      type="button"
+                      className="flex min-h-[2lh] w-full min-w-0 items-center text-left wrap-anywhere focus-ring hover:underline pointer-coarse:min-h-11"
+                      aria-controls={eventsId}
+                      aria-describedby={filterHelp}
+                      aria-pressed={selected === s.signatureId}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onSelect(s.signatureId)
+                      }}
+                    >
+                      <span className="line-clamp-2">{s.signature}</span>
+                    </button>
+                  </TableCell>
+                  <TableCell className="py-2.5 whitespace-nowrap">
+                    <Severity severity={s.severity} />
+                  </TableCell>
+                  <TableCell className="numeric py-2.5 text-right">
+                    {s.count.toLocaleString("en")}
+                    <span className="sr-only"> alerts</span>
+                    {s.blocked ? (
+                      <span className="text-muted-foreground"> · {s.blocked} dropped</span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="numeric hidden py-2.5 text-right text-muted-foreground @2xl/alerts:table-cell">
+                    {s.sources ?? "—"}
+                  </TableCell>
+                  <TableCell
+                    className="numeric hidden py-2.5 whitespace-nowrap text-muted-foreground @3xl/alerts:table-cell"
+                    title={s.lastSeen}
+                  >
+                    {s.lastSeen ? relativeTime(s.lastSeen) : "—"}
+                  </TableCell>
+                  <TableCell className="py-2 pr-5" onClick={(event) => event.stopPropagation()}>
+                    <RulePopover sid={s.signatureId} signature={s.signature} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {signatures.length > rows.length && (
+            <div className="border-t border-hairline px-5 py-2.5">
+              <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
+                Show all {signatures.length}
+              </Button>
+            </div>
+          )}
+        </Panel>
       )}
-      {signatures.length > rows.length && (
-        <div className="border-t border-hairline px-5 py-2.5">
-          <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
-            Show all {signatures.length}
-          </Button>
-        </div>
-      )}
-    </Panel>
+    </Section>
   )
 }
 
@@ -353,117 +353,125 @@ function EventsTable({
   const rows = all ? events : events.slice(0, ROWS_SHOWN)
   const ips = view.mode === "ips"
   return (
-    <Panel framed id={id} data-slot="suricata-events">
-      <PanelHeader
-        title="Events"
-        count={
-          events.length === view.alerts.length
-            ? view.alerts.length
-            : `${events.length} of ${view.alerts.length}`
-        }
-        actions={
-          sid !== undefined ? (
-            <Button size="xs" variant="ghost" onClick={onClear}>
-              Every signature
-            </Button>
-          ) : undefined
-        }
-      />
-      {sid !== undefined && (
-        <p role="status" className="px-5 pb-3 text-body wrap-anywhere">
-          Events for {signature || "signature"}{" "}
-          <span className="font-id text-muted-foreground">#{sid}</span>
-        </p>
-      )}
-      {rows.length === 0 ? (
-        <EmptyNote className="px-5 pb-4">No event matches.</EmptyNote>
-      ) : (
-        <Table
-          aria-label="Alert events"
-          containerClassName="@container/alerts"
-          className={cn(
-            ALERT_TABLE,
-            "@max-xl/alerts:[&_tbody_tr]:grid-cols-main-end @max-3xs/alerts:[&_tbody_tr]:grid-cols-1",
-          )}
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">When</TableHead>
-              <TableHead>Signature</TableHead>
-              <TableHead className="hidden @2xl/alerts:table-cell">From → to</TableHead>
-              <TableHead className={cn("hidden @xl/alerts:table-cell", !ips && "pr-5")}>
-                Protocol
-              </TableHead>
-              {ips && <TableHead className="pr-5">Action</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((a, index) => (
-              <TableRow key={`${a.time}-${a.signatureId}-${index}`}>
-                <TableCell
-                  className="numeric py-2.5 pl-5 whitespace-nowrap text-muted-foreground"
-                  title={a.time}
-                >
-                  {relativeTime(a.time)}
-                </TableCell>
-                <TableCell
-                  className="w-2/5 max-w-0 py-2.5 whitespace-normal @max-xl/alerts:col-span-full @max-xl/alerts:row-start-1 @max-xl/alerts:w-full @max-xl/alerts:max-w-full"
-                  title={a.category}
-                >
-                  <Explain
-                    face="term"
-                    label={`Alert ${a.signatureId} details`}
-                    className="flex min-h-[2lh] w-full min-w-0 items-center text-left decoration-muted-foreground pointer-coarse:min-h-11"
-                    entry={{
-                      title: <span className="wrap-anywhere">{a.signature}</span>,
-                      body: (
-                        <div className="space-y-1 wrap-anywhere">
-                          <p>
-                            Rule {a.signatureId} · {severityWord(a.severity)}
-                            {a.time && ` · ${timestamp(a.time)}`}
-                          </p>
-                          <p className="font-id">
-                            {endpoint(a.srcIp, a.srcPort)} → {endpoint(a.destIp, a.destPort)}
-                          </p>
-                          <p>{[a.category, a.proto, a.appProto].filter(Boolean).join(" · ")}</p>
-                        </div>
-                      ),
-                    }}
-                  >
-                    <span className="line-clamp-2 wrap-anywhere">{a.signature}</span>
-                  </Explain>
-                </TableCell>
-                <TableCell
-                  className={cn("hidden w-1/3 py-2.5 font-id @2xl/alerts:table-cell", ONE_LINE)}
-                >
-                  {endpoint(a.srcIp, a.srcPort)} <span className="text-faint">→</span>{" "}
-                  {endpoint(a.destIp, a.destPort)}
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    "hidden py-2.5 font-id whitespace-nowrap text-muted-foreground @xl/alerts:table-cell",
-                    !ips && "pr-5",
-                  )}
-                >
-                  {[a.proto, a.appProto].filter(Boolean).join(" ")}
-                </TableCell>
-                {ips && (
-                  <TableCell className="py-2.5 pr-5 whitespace-nowrap">
-                    {a.action === "blocked" ? <Status tone="danger" label="dropped" /> : "allowed"}
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-      {events.length > rows.length && (
-        <div className="border-t border-hairline px-5 py-2.5">
-          <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
-            Show all {events.length}
+    <Section
+      title="Events"
+      count={
+        events.length === view.alerts.length
+          ? view.alerts.length
+          : `${events.length} of ${view.alerts.length}`
+      }
+      actions={
+        sid !== undefined ? (
+          <Button size="xs" variant="ghost" onClick={onClear}>
+            Every signature
           </Button>
-        </div>
-      )}
-    </Panel>
+        ) : undefined
+      }
+      slot="suricata-events"
+    >
+      <div id={id} className="flex min-w-0 flex-col gap-3">
+        {sid !== undefined && (
+          <p role="status" className="text-body wrap-anywhere">
+            Events for {signature || "signature"}{" "}
+            <span className="font-id text-muted-foreground">#{sid}</span>
+          </p>
+        )}
+        {rows.length === 0 ? (
+          <EmptyNote>No event matches.</EmptyNote>
+        ) : (
+          <Panel framed>
+            <Table
+              aria-label="Alert events"
+              containerClassName="@container/alerts"
+              className={cn(
+                ALERT_TABLE,
+                "@max-xl/alerts:[&_tbody_tr]:grid-cols-main-end @max-3xs/alerts:[&_tbody_tr]:grid-cols-1",
+              )}
+            >
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-5">When</TableHead>
+                  <TableHead>Signature</TableHead>
+                  <TableHead className="hidden @2xl/alerts:table-cell">From → to</TableHead>
+                  <TableHead className={cn("hidden @xl/alerts:table-cell", !ips && "pr-5")}>
+                    Protocol
+                  </TableHead>
+                  {ips && <TableHead className="pr-5">Action</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((a, index) => (
+                  <TableRow key={`${a.time}-${a.signatureId}-${index}`}>
+                    <TableCell
+                      className="numeric py-2.5 pl-5 whitespace-nowrap text-muted-foreground"
+                      title={a.time}
+                    >
+                      {relativeTime(a.time)}
+                    </TableCell>
+                    <TableCell
+                      className="w-2/5 max-w-0 py-2.5 whitespace-normal @max-xl/alerts:col-span-full @max-xl/alerts:row-start-1 @max-xl/alerts:w-full @max-xl/alerts:max-w-full"
+                      title={a.category}
+                    >
+                      <Explain
+                        face="term"
+                        label={`Alert ${a.signatureId} details`}
+                        className="flex min-h-[2lh] w-full min-w-0 items-center text-left decoration-muted-foreground pointer-coarse:min-h-11"
+                        entry={{
+                          title: <span className="wrap-anywhere">{a.signature}</span>,
+                          body: (
+                            <div className="space-y-1 wrap-anywhere">
+                              <p>
+                                Rule {a.signatureId} · {severityWord(a.severity)}
+                                {a.time && ` · ${timestamp(a.time)}`}
+                              </p>
+                              <p className="font-id">
+                                {endpoint(a.srcIp, a.srcPort)} → {endpoint(a.destIp, a.destPort)}
+                              </p>
+                              <p>{[a.category, a.proto, a.appProto].filter(Boolean).join(" · ")}</p>
+                            </div>
+                          ),
+                        }}
+                      >
+                        <span className="line-clamp-2 wrap-anywhere">{a.signature}</span>
+                      </Explain>
+                    </TableCell>
+                    <TableCell
+                      className={cn("hidden w-1/3 py-2.5 font-id @2xl/alerts:table-cell", ONE_LINE)}
+                    >
+                      {endpoint(a.srcIp, a.srcPort)} <span className="text-faint">→</span>{" "}
+                      {endpoint(a.destIp, a.destPort)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "hidden py-2.5 font-id whitespace-nowrap text-muted-foreground @xl/alerts:table-cell",
+                        !ips && "pr-5",
+                      )}
+                    >
+                      {[a.proto, a.appProto].filter(Boolean).join(" ")}
+                    </TableCell>
+                    {ips && (
+                      <TableCell className="py-2.5 pr-5 whitespace-nowrap">
+                        {a.action === "blocked" ? (
+                          <Status tone="danger" label="dropped" />
+                        ) : (
+                          "allowed"
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {events.length > rows.length && (
+              <div className="border-t border-hairline px-5 py-2.5">
+                <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
+                  Show all {events.length}
+                </Button>
+              </div>
+            )}
+          </Panel>
+        )}
+      </div>
+    </Section>
   )
 }

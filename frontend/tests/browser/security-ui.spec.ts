@@ -1685,7 +1685,7 @@ test("a new diagnostic deep link overrides only that tool's saved input and neve
 test("the overview reads the access boundary and names the part that broke", async ({ page }) => {
   await mockSecurity(page)
   await page.goto("/security")
-  const boundary = page.locator("[data-slot=panel]").filter({ hasText: "Access boundary" })
+  const boundary = page.locator("section").filter({ hasText: "Access boundary" })
   await expect(boundary).toContainText("4 of 5 held")
   await expect(boundary).toContainText("Caddy is the only routable listener")
   await expect(boundary.getByRole("listitem").filter({ hasText: "Previews stay" })).toContainText(

@@ -7,7 +7,8 @@ import type { SuricataHostInterface, SuricataView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useConfirm } from "@/components/confirm-dialog"
 
-import { Panel, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Select, SelectItem } from "@/components/ui/select"
@@ -299,8 +300,7 @@ export function SuricataSetup({
       data-slot="suricata-setup"
     >
       {dialog}
-      <Panel framed>
-        <PanelHeader title="Set-up" />
+      <Section title="Set-up" grouped>
         <Table aria-label="Suricata's set-up">
           <TableHeader className="sr-only">
             <TableRow>
@@ -338,7 +338,7 @@ export function SuricataSetup({
             ))}
           </TableBody>
         </Table>
-      </Panel>
+      </Section>
       {job.panel}
       {showQueue && <InlineQueue data={data} />}
     </div>
@@ -349,34 +349,35 @@ export function SuricataSetup({
 function InlineQueue({ data }: { data: SuricataView }) {
   const { inline } = data
   return (
-    <Panel framed data-slot="suricata-queue">
-      <PanelHeader title="Queue rules" count={inline.queues.length} />
-      <p className="px-5 pb-3 text-hint text-muted-foreground">{inline.words}</p>
+    <Section title="Queue rules" count={inline.queues.length} slot="suricata-queue">
+      <p className="text-hint text-muted-foreground">{inline.words}</p>
       {inline.queues.length > 0 && (
-        <Table aria-label="Queue rules">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">Chain</TableHead>
-              <TableHead>Queue</TableHead>
-              <TableHead className="pr-5">When Suricata stops</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {inline.queues.map((q) => (
-              <TableRow key={`${q.source}-${q.rule}`} title={q.rule}>
-                <TableCell className={cn("w-2/5 py-2.5 pl-5 font-id", ONE_LINE)}>
-                  {q.chain}
-                </TableCell>
-                <TableCell className="py-2.5 font-id">{q.queue}</TableCell>
-                <TableCell className="py-2.5 pr-5 whitespace-nowrap">
-                  {q.bypass ? "passes" : <Status tone="warning" label="drops" />}
-                </TableCell>
+        <Panel framed>
+          <Table aria-label="Queue rules">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">Chain</TableHead>
+                <TableHead>Queue</TableHead>
+                <TableHead className="pr-5">When Suricata stops</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {inline.queues.map((q) => (
+                <TableRow key={`${q.source}-${q.rule}`} title={q.rule}>
+                  <TableCell className={cn("w-2/5 py-2.5 pl-5 font-id", ONE_LINE)}>
+                    {q.chain}
+                  </TableCell>
+                  <TableCell className="py-2.5 font-id">{q.queue}</TableCell>
+                  <TableCell className="py-2.5 pr-5 whitespace-nowrap">
+                    {q.bypass ? "passes" : <Status tone="warning" label="drops" />}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
       )}
-      {inline.error && <p className="px-5 pb-3 text-hint text-muted-foreground">{inline.error}</p>}
-    </Panel>
+      {inline.error && <p className="text-hint text-muted-foreground">{inline.error}</p>}
+    </Section>
   )
 }
