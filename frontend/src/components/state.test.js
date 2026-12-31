@@ -6,6 +6,7 @@ import { failureReason } from "@/lib/toast"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { EmptyNote, EmptyState, ErrorState, NeedsAdmin, Notice, needsVerb } from "./state"
+import { Panel } from "./panel"
 import { Hold, LoadingPanel, LoadingRows, Spinner, Sweep, SWEEP_STILL } from "./loading"
 import { absentFromError } from "./missing-thing-model"
 
@@ -69,7 +70,8 @@ describe("ErrorState", () => {
     const html = draw(new ApiError(500, "internal", "database is locked"))
     expect(html).toContain('data-kind="failed"')
     expect(html).toContain(">Database is locked</p>")
-    expect(html).not.toMatch(/bg-wash-|border-rule-/)
+    expect(html).toContain("bg-wash-danger")
+    expect(html).not.toContain("border-rule-")
     expect(html).toContain("message-mark text-destructive")
     // A tool's own words are not rewritten.
     expect(
@@ -161,7 +163,7 @@ describe("ErrorState", () => {
     expect(html).toContain("Upstream closed the connection.")
     expect(html).toContain("Try again")
     expect(html).toContain('role="alert"')
-    expect(html).not.toMatch(/bg-wash-|border-rule-/)
+    expect(html).toContain("bg-wash-danger")
     expect(html).toContain("message-mark text-destructive")
     // What the server said it was doing still wins the headline.
     const named = draw(
@@ -268,6 +270,8 @@ describe("EmptyState", () => {
     const empty = html(EmptyState, { title: "No channels" })
     expect(empty).not.toContain("size-10")
     expect(empty).not.toContain("bg-surface-header")
+    // A dashed edge is a drop zone's.
+    expect(empty).not.toContain("border")
     expect(empty).toMatch(/<svg [^>]*class="size-5 shrink-0 text-muted-foreground"/)
     expect(html(EmptyState, { title: "x", id: "e" })).toContain('id="e"')
   })
@@ -296,10 +300,10 @@ describe("NeedsAdmin", () => {
 describe("Notice", () => {
   test("status comes from one inline shape, including when a caller passes a conflicting icon", () => {
     const shapes = new Set()
-    for (const [tone, ink] of [
-      ["warning", "text-warning"],
-      ["danger", "text-destructive"],
-      ["success", "text-success"],
+    for (const [tone, ink, wash] of [
+      ["warning", "text-warning", "bg-wash-warning"],
+      ["danger", "text-destructive", "bg-wash-danger"],
+      ["success", "text-success", "bg-wash-success"],
     ]) {
       const message = html(Notice, {
         tone,
@@ -307,7 +311,8 @@ describe("Notice", () => {
         icon: () => createElement("svg", { id: "unrelated" }),
         children: "Keep this explanation on its own line.",
       })
-      expect(message).not.toMatch(/bg-wash-|border-rule-|unrelated|grid-cols-/)
+      expect(message).not.toMatch(/border-rule-|unrelated|grid-cols-/)
+      expect(message).toContain(wash)
       expect(message).toContain(`message-mark ${ink}`)
       expect(message).toContain('aria-hidden="true"')
       expect(message.match(/<svg\b/g)).toHaveLength(1)
@@ -318,6 +323,20 @@ describe("Notice", () => {
     expect(shapes.has(undefined)).toBe(false)
     expect(shapes.size).toBe(3)
     expect(html(Notice, { title: "Context" })).not.toContain("<svg")
+  })
+
+  test("is a group of its own on the page, and a part of the group it stands in", () => {
+    const alone = html(Notice, { title: "Context" })
+    expect(alone).toContain("rounded-group")
+    expect(alone).toContain("bg-card")
+    const inside = html(Panel, {
+      framed: true,
+      children: createElement(Notice, { title: "Context" }),
+    })
+    const notice = inside.slice(inside.indexOf('data-slot="notice"'))
+    expect(notice).toContain("rounded-lg")
+    // Not the ground it stands on: the notice would not be seen.
+    expect(notice).not.toContain("bg-card")
   })
 
   test("is a live region only when asked, and takes the caller's props", () => {
