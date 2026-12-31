@@ -741,8 +741,10 @@ of its own closure and calls `history.replaceState(null, "", "/hub/enter")` befo
 `GET /api/v1/auth/session`, asks "Continue through Just Hub?" when the browser is signed in as another account
 (the ticket's `userId` read for display only), and asks the same without a name when the read answers anything
 but `200` or `401`, or nothing; it redeems unasked only for nobody (`401`), the same account, or a session still
-owing its second factor. It posts the redeem with `X-JD-CSRF: 1`, with `"replace": true` after Continue, and
-`location.replace`s to `next`. A refusal shows the page's own sentence for its code (`HUB_ENTER_REFUSALS`: each
+owing its second factor. It posts the redeem with `X-JD-CSRF: 1`, with `"replace": true` after Continue, tells
+the browser's other tabs, which share the session, to forget what they remember of the account before
+([Remembered answers](../frontend/patterns/data-flow.md#remembered-answers)), and `location.replace`s to `next`.
+A refusal shows the page's own sentence for its code (`HUB_ENTER_REFUSALS`: each
 step of 9.7, the sign-in rate limit and a server error, each naming the page's **Sign in on this server** where it
 sends the person there, never the API's lower-case clause or its "sign in here"; an unknown code is the server's
 message made a sentence) and a link to `/login`, and the ticket is never sent twice. The page

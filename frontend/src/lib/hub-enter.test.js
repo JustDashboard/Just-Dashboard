@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { readdir } from "node:fs/promises"
 import { join } from "node:path"
+import { ANSWERS_CHANNEL } from "./answers"
 import {
   HUB_ENTER_PATH,
   HUB_ENTER_REFUSALS,
@@ -132,7 +133,7 @@ async function enter(session, userId = 1, redeemed = { status: 200, body: { next
         this.listeners.click?.()
       },
     })
-  const world = { redeems: [], went: [] }
+  const world = { redeems: [], went: [], told: [] }
   const answer = (status, body) =>
     Promise.resolve({ status, ok: status >= 200 && status < 300, json: async () => body })
   const fetch = (url, options) => {
@@ -150,11 +151,21 @@ async function enter(session, userId = 1, redeemed = { status: 200, body: { next
     replace: (to) => world.went.push(to),
   }
   const history = { replaceState() {} }
-  new Function("document", "location", "history", "fetch", HUB_ENTER_SCRIPT)(
+  class BroadcastChannel {
+    constructor(name) {
+      this.name = name
+    }
+    postMessage(news) {
+      world.told.push({ name: this.name, news, before: world.went.length === 0 })
+    }
+    close() {}
+  }
+  new Function("document", "location", "history", "fetch", "BroadcastChannel", HUB_ENTER_SCRIPT)(
     document,
     location,
     history,
     fetch,
+    BroadcastChannel,
   )
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0))
   const asking = !el("ask").hidden && el("working").hidden
@@ -239,6 +250,20 @@ const backendCodes = () => {
   )
   return [...block.matchAll(/code\w+\s*=\s*"([a-z_]+)"/g)].map((m) => m[1])
 }
+
+describe("the browser's other tabs", () => {
+  test("are told to forget what they remember, before this one goes on", async () => {
+    const { world } = await enter({ status: 401 })
+    expect(world.told).toEqual([{ name: ANSWERS_CHANNEL, news: { forgotten: true }, before: true }])
+    expect(world.went).toEqual(["/landed"])
+  })
+
+  test("are told nothing of a sign-in that was refused, or not asked for", async () => {
+    const refused = { status: 403, body: { error: { code: "ticket_used" } } }
+    expect((await enter({ status: 401 }, 1, refused)).world.told).toEqual([])
+    expect((await enter(signedInAs(2, "other"))).world.told).toEqual([])
+  })
+})
 
 describe("a refusal, as the page says it", () => {
   test("every code has a sentence of the page's own, naming the page's button", () => {

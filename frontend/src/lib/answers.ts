@@ -295,9 +295,11 @@ export function createAnswers({
 
 // The tabs of one browser share its session: what one changes, and its signing out, is as true
 // for the others. A path and nothing else is said, and only to this origin's own pages.
+export const ANSWERS_CHANNEL = "jd.answers"
+
 const otherTabs =
   typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
-    ? new BroadcastChannel("jd.answers")
+    ? new BroadcastChannel(ANSWERS_CHANNEL)
     : undefined
 
 /** This tab's. */

@@ -66,7 +66,8 @@ the time a request takes, and never wrong about what this person just did or may
 - *After a refusal.* A 401, or a 403 on an address that answered before, drops everything: which other
   permissions went with it is not known. A 404 drops the address.
 - *For another account.* Signing out, another account and a changed role or capability drop
-  everything (`use-auth.tsx`).
+  everything (`use-auth.tsx`). So does signing in through Just Hub, whose page is no part of the
+  application and tells the browser's other tabs itself (`lib/hub-enter.ts`).
 - *After a page failed to draw.* The error pages drop everything, or Try again would draw what threw.
 - *In another tab.* The tabs of a browser share its session, so each tells the others what it changed
   and when it signed out, over a `BroadcastChannel`: a path, never an answer.
