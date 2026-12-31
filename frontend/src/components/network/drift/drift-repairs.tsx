@@ -61,10 +61,12 @@ export function DriftRepairs({
   return (
     <Panel aria-label="Owned repair plan">
       <PanelHeader
-        title="Owned repair plan"
-        actions={
-          <>
-            {/* What the plan does is the head's tip, not a sentence under it. */}
+        title={
+          // What the plan does is the head's tip, not a sentence under it. It
+          // stands by the name, so the row under a phone's head has room for
+          // both commands whatever their counts.
+          <span className="inline-flex max-w-full items-center gap-1.5">
+            <span className="truncate">Owned repair plan</span>
             {plan.items.length > 0 && (
               <Explain label="What this plan applies">
                 {plan.executable
@@ -72,6 +74,10 @@ export function DriftRepairs({
                   : "This plan applies nothing: it proposes owned resources and leaves foreign ones alone."}
               </Explain>
             )}
+          </span>
+        }
+        actions={
+          <>
             {plan.excluded.length > 0 && (
               <Popover phoneTitle="Excluded resources">
                 <PopoverTrigger asChild>
@@ -99,7 +105,7 @@ export function DriftRepairs({
               disabled={busy || blocked || !picked.length}
               onClick={onReview}
             >
-              Review selected ({picked.length})
+              <span className="numeric">Review selected ({picked.length})</span>
             </Button>
           </>
         }
