@@ -33,9 +33,11 @@ test.describe("at double text size on a narrow phone", () => {
     await page.goto("/deploy/7/runtime")
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     const services = page.getByRole("list", { name: "Runtime services" })
-    const stack = services.getByText("api-production/postgres", { exact: true })
-    await stack.scrollIntoViewIfNeeded()
-    await expectTextFits(stack)
+    // The page is the stack's own, so the row says its service and its title both.
+    const service = services.getByTitle("api-production/postgres", { exact: true })
+    await expect(service).toHaveText("postgres")
+    await service.scrollIntoViewIfNeeded()
+    await expectTextFits(service)
     await expectTextFits(services.getByText("postgres:16-alpine", { exact: true }))
   })
 
