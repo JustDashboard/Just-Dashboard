@@ -617,8 +617,9 @@ function LastLines({ event, onOutput }: { event: DockerEvent; onOutput?: () => v
       {held && (
         <div className="@container/record px-3 pb-3">
           <OutputLines
-            title="Last lines"
-            facts={<span className="numeric">the minute before {timestamp(shown.time)}</span>}
+            // The layer is named for the lines; under it they say which ones.
+            title="The minute before"
+            facts={<span className="numeric">{timestamp(shown.time)}</span>}
             query={{ source: dockerSource(shown.id), ...lastLinesSearch(shown.time) }}
             empty="The container wrote nothing in the minute before it stopped."
             action={

@@ -825,7 +825,7 @@ function BuildForm({
         state={
           lastToolchain && (
             <span key={lastToolchain} className="flex min-w-0 animate-rise items-baseline gap-1.5">
-              <span className="shrink-0">last built with</span>
+              <span className="shrink-0">Last built with</span>
               <span className="truncate font-id text-foreground" title={lastToolchain}>
                 {lastToolchain}
               </span>
@@ -861,7 +861,7 @@ function BuildForm({
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="sm"
               onClick={() => void detect()}
               pending={detecting}
             >
@@ -1432,7 +1432,7 @@ function BuildForm({
           state={
             baseImages.length > 0 && (
               <span className="flex min-w-0 animate-rise flex-wrap items-center gap-x-1.5">
-                last image from
+                Last image from
                 {baseImages.map((base) => (
                   <span
                     key={base}

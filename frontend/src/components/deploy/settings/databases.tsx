@@ -683,15 +683,16 @@ function DatabasesBody({
                     <Status
                       key={dumpedBy?.id ?? "none"}
                       tone={dumpedBy ? "running" : "warning"}
-                      label={dumpedBy ? `dumped by ${dumpedBy.name}` : "no native dump"}
+                      label={dumpedBy ? `Dumped by ${dumpedBy.name}` : "No native dump"}
                       className="animate-rise"
                     />
                   )
                   const via = viaOf(carriers.map((variable) => variable.name))
                   return (
                     <DatabaseRowGroup key={`${id}-${index}`}>
-                      {/* Keep the address together. If the variable names
-                          need a line of their own, they wrap below it.
+                      {/* The address on one line and the variables that carry
+                          it on the next, in every row, so the rows are one
+                          height whatever either is.
                           `index` lets a database that was just linked arrive
                           as a card rather than appear; the list re-renders
                           under the links poll without moving. */}
@@ -708,7 +709,7 @@ function DatabasesBody({
                           // first deployment binds it there is no address, and
                           // the status says why.
                           (link || wide) && (
-                            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                            <span className="flex min-w-0 flex-col items-start">
                               {link && (
                                 <FactLine nowrap={wide}>
                                   <Fact>{DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}</Fact>
@@ -795,8 +796,10 @@ function DatabasesBody({
                       leading={<ProductLogo size="sm" id={address.driver} fallback={Database} />}
                       title={address.name}
                       description={
-                        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-                          <span className="min-w-0 truncate font-id">{address.database}</span>
+                        <span className="flex min-w-0 flex-col items-start">
+                          <span className="max-w-full min-w-0 truncate font-id">
+                            {address.database}
+                          </span>
                           {wide && via}
                         </span>
                       }
