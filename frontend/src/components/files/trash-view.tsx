@@ -31,7 +31,7 @@ import { Page } from "@/components/page"
 import { PaneSection } from "@/components/panel"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { SidePanel } from "@/components/side-panel"
-import { VerbBar, type VerbSpec } from "@/components/verbs"
+import { DANGER_AT_REST, VerbMenu, type VerbSpec } from "@/components/verbs"
 import { WorkbenchHeader } from "@/components/workbench-header"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -263,7 +263,6 @@ export function TrashView() {
       label: "Refresh",
       icon: RefreshClockwise,
       run: trash.refresh,
-      inline: !phone,
     },
   ]
   if (canDestruct && items.length > 0)
@@ -271,7 +270,6 @@ export function TrashView() {
       key: "empty",
       label: "Empty Trash",
       icon: Trash,
-      inline: !phone,
       danger: true,
       disabled: !!restoring,
       run: empty,
@@ -330,7 +328,25 @@ export function TrashView() {
               {trash.data && items.length > 0 && `, each ${keepSentence(trash.data.keepDays)}`}
             </span>
           }
-          menu={<VerbBar menuLabel="Trash actions" verbs={verbs} />}
+          menu={
+            phone ? (
+              <VerbMenu label="Trash actions" verbs={verbs} />
+            ) : (
+              verbs.map((verb) => (
+                <Button
+                  key={verb.key}
+                  size="sm"
+                  variant="outline"
+                  disabled={verb.disabled}
+                  className={cn(verb.danger && DANGER_AT_REST)}
+                  onClick={verb.run}
+                >
+                  <verb.icon className="size-3.5" />
+                  {verb.label}
+                </Button>
+              ))
+            )
+          }
         />
 
         <div className="flex min-h-0 min-w-0 flex-1">
@@ -368,7 +384,11 @@ export function TrashView() {
                 className="m-3"
               />
             ) : !trash.data && phone ? (
-              <ChoiceListSkeleton rows={6} lines={2} className="overflow-hidden p-3" />
+              <ChoiceListSkeleton
+                rows={6}
+                lines={2}
+                className="space-y-0 overflow-hidden p-3 *:not-last:row-line"
+              />
             ) : !trash.data ? (
               <LoadingRows rows={6} className="p-3" />
             ) : items.length === 0 ? (
@@ -387,7 +407,11 @@ export function TrashView() {
                 className="m-3 flex-1"
               />
             ) : phone ? (
-              <ChoiceList aria-label="Trash" className="min-h-0 flex-1 overflow-auto p-3">
+              // The pane is the rows' own colour, so a line parts them, as in the folder beside it.
+              <ChoiceList
+                aria-label="Trash"
+                className="min-h-0 flex-1 space-y-0 overflow-auto p-3 *:not-last:row-line"
+              >
                 {items.map((item) => (
                   <ChoiceRow
                     key={item.id}
