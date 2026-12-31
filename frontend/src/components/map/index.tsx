@@ -71,6 +71,13 @@ export function unreadKinds(kinds: MapKindReading[], drawn: ReadonlySet<string>)
 }
 
 /**
+ * On a phone the rail's head, which names the page, is not drawn, so the
+ * heading is. Held sideways, the canvas needs the height more.
+ */
+const PHONE_NAME =
+  "max-sm:[&>h1]:not-sr-only max-sm:[&>h1]:px-[min(1.25rem,20px)] max-sm:[&>h1]:pt-3 max-sm:[&>h1]:pb-1"
+
+/**
  * The server map: every system the server runs — each deployment, Compose
  * stack and PM2 app, this dashboard itself — drawn as its own diagram of what
  * it is made of and wired to (`lib/server-systems.ts`, `canvas.tsx`).
@@ -79,7 +86,7 @@ export function unreadKinds(kinds: MapKindReading[], drawn: ReadonlySet<string>)
  * rail of systems, a canvas and its inspector side by side on the sheet, with
  * a hairline between each and no frame of their own (the sheet is the frame),
  * the way a database's Diagram is. Below the width those fit, one of the three at a
- * time, edge to edge, with a bar at the foot to pick which: the canvas alone
+ * time, edge to edge, with a switcher under the page's name to pick which: the canvas alone
  * left a phone no list of systems, no inspector and no way to the command
  * the desk's inspector has, where the databases map had all three.
  */
@@ -103,7 +110,7 @@ export function ServerMapPage() {
   const ready = map && memory.document
 
   return (
-    <Page fill="workspace" className="gap-2">
+    <Page fill="workspace" className={PHONE_NAME}>
       <PageContext title="Map" />
       <div
         ref={root}

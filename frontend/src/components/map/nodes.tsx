@@ -25,6 +25,7 @@ import { ROLE_LABEL, type Role, type StackFrame, type SystemNode } from "@/lib/s
 import type { MapItem } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ItemMark, TONE_DOT } from "@/components/map/marks"
+import { Tile } from "@/components/tile"
 import { SystemFrameNode } from "@/components/map/frame"
 
 /**
@@ -246,7 +247,7 @@ export const StackNode = memo(function StackNode({ data }: FaceProps) {
         </div>
       </div>
       <div className="mt-auto flex items-center gap-2 border-t border-hairline px-4 py-2">
-        <ItemMark item={item} kind={node.kind} size="sm" className="size-5 rounded-md" />
+        <ItemMark item={item} kind={node.kind} size="sm" className="size-5 rounded-check" />
         <span className="truncate text-hint text-muted-foreground">
           {containerCount(factOf(item, "Containers"))}
         </span>
@@ -285,14 +286,14 @@ export const EntryNode = memo(function EntryNode({ data }: FaceProps) {
       {item.product ? (
         <ItemMark item={item} kind={node.kind} className="rounded-full" />
       ) : (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-background">
+        <Tile className="rounded-full">
           {(() => {
             const Glyph = site
               ? LockClosed
               : (ENTRY_GLYPH[node.kind as keyof typeof ENTRY_GLYPH] ?? Globe)
-            return <Glyph className="size-4.5 text-muted-foreground" />
+            return <Glyph />
           })()}
-        </span>
+        </Tile>
       )}
       <div className="min-w-0 flex-1">
         <Eyebrow>{eyebrow}</Eyebrow>
@@ -576,7 +577,7 @@ export const SatelliteNode = memo(function SatelliteNode({ data }: FaceProps) {
         {Glyph ? (
           <Glyph className={cn("size-5", logs ? "text-foreground" : "text-muted-foreground")} />
         ) : (
-          <ItemMark item={item} kind={node.kind} size="sm" className="border-0 bg-transparent" />
+          <ItemMark item={item} kind={node.kind} size="sm" className="bg-transparent" />
         )}
       </span>
       <Name className="mt-1.5 w-full text-hint font-medium">
@@ -726,7 +727,7 @@ export const StackFrameNode = memo(function StackFrameNode({ data }: NodeProps<N
         <ProductLogo
           id="docker-compose"
           size="sm"
-          className="size-6 rounded-md"
+          className="size-6 rounded-sm"
           fallback={Layers}
         />
         <span className="eyebrow shrink-0">Stack</span>

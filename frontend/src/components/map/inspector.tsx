@@ -8,6 +8,8 @@ import { MoveBar } from "@/components/move-bar"
 import { ARROW_CAPS, type Direction } from "@/components/map/canvas-keys"
 import { Status } from "@/components/status-dot"
 import { PaneSection } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
+import { Tile } from "@/components/tile"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -95,7 +97,7 @@ export function MapInspector({
       aria-label="Inspector"
       className="flex min-h-0 min-w-0 flex-col border-l border-hairline"
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-hairline px-4">
+      <div className="flex h-11 shrink-0 items-center gap-2 px-4">
         {HeadGlyph && <HeadGlyph aria-hidden className="size-3.5 text-muted-foreground" />}
         <span className="eyebrow">
           {node
@@ -143,23 +145,25 @@ export function MapInspector({
 
       {/* In the foot, so it stays put while the inspector above it scrolls. */}
       {onMove && moving && (
-        <MoveBar name={moving} onMove={onMove} className="border-t border-hairline px-4 py-2" />
-      )}
-      {onSize && moving && (
-        <MoveBar
-          name={moving}
-          onMove={onSize}
-          verb="Size"
-          can={canSize}
-          className="border-t border-hairline px-4 py-2"
-        />
+        <div className="shrink-0 space-y-2 border-t border-hairline px-4 pt-2.5 pb-1">
+          <MoveBar name={moving} onMove={onMove} className={DOCKED_BAR} />
+          {onSize && (
+            <MoveBar
+              name={moving}
+              onMove={onSize}
+              verb="Size"
+              can={canSize}
+              className={DOCKED_BAR}
+            />
+          )}
+        </div>
       )}
 
       {/* The canvas's keys. A key means nothing under a finger, so a touch
           screen is not shown them. */}
       <div
         data-slot="map-keys"
-        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline px-4 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
+        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
       >
         {/* The arrows slide the canvas until Enter picks a box or a frame,
             then move it, as on a database's diagram. Shift's longer step is
@@ -176,6 +180,12 @@ export function MapInspector({
   )
 }
 
+/**
+ * The move bar floats as glass over a drawing. In the inspector, which is
+ * docked and opaque, it is a plain row of the foot.
+ */
+const DOCKED_BAR = "[&>.glass-bar]:p-0 [&>.glass-bar]:shadow-none [&>.glass-bar]:before:hidden"
+
 function Identity({
   mark,
   title,
@@ -188,7 +198,7 @@ function Identity({
   actions?: React.ReactNode
 }) {
   return (
-    <div className="space-y-4 border-b border-hairline p-4 last:border-b-0">
+    <div className="space-y-4 px-4 pt-1 pb-3">
       <div className="flex min-w-0 items-start gap-3">
         {mark}
         <div className="min-w-0 flex-1 pt-0.5">
@@ -296,7 +306,7 @@ function NodeView({
   return (
     <>
       <Identity
-        mark={<ItemMark item={item} kind={node.kind} className="size-11" />}
+        mark={<ItemMark item={item} kind={node.kind} size="md" />}
         title={item.name}
         line={
           <>
@@ -448,11 +458,11 @@ function SystemView({
       <Identity
         mark={
           loose ? (
-            <span className="flex size-11 items-center justify-center rounded-lg border border-hairline bg-background">
-              <Layers className="size-4 text-muted-foreground" />
-            </span>
+            <Tile>
+              <Layers />
+            </Tile>
           ) : (
-            <ItemMark item={system.anchor} kind={system.anchorKind} className="size-11" />
+            <ItemMark item={system.anchor} kind={system.anchorKind} size="md" />
           )
         }
         title={systemTitle(system)}
@@ -524,7 +534,7 @@ export function UnreadNotices({
     <ul
       aria-label="Not read"
       data-slot="map-unread"
-      className={cn("shrink-0 space-y-2 border-b border-hairline px-4 py-3", className)}
+      className={cn("shrink-0 space-y-2 px-4 py-3", className)}
     >
       {notices.map((notice) => (
         <li key={notice.key} className="min-w-0 space-y-1">
@@ -567,9 +577,9 @@ function WholeView({
     <>
       <Identity
         mark={
-          <span className="flex size-11 items-center justify-center rounded-lg border border-hairline bg-background">
-            <Layers className="size-4 text-muted-foreground" />
-          </span>
+          <Tile>
+            <Layers />
+          </Tile>
         }
         title={whole.title}
         line={<span>{whole.line}</span>}
@@ -594,7 +604,7 @@ function WholeView({
                       onClick={() => onKinds?.(pressed ? null : own)}
                       className={cn(
                         "flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-body focus-ring transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
-                        pressed && "bg-accent",
+                        pressed && rowChosen,
                       )}
                     >
                       <Glyph
@@ -625,14 +635,9 @@ function WholeView({
 export function SystemMark({ system, className }: { system: System; className?: string }) {
   if (system.kind === "loose") {
     return (
-      <span
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background",
-          className,
-        )}
-      >
-        <Layers className="size-3.5 text-muted-foreground" />
-      </span>
+      <Tile size="sm" className={className}>
+        <Layers />
+      </Tile>
     )
   }
   return <ItemMark item={system.anchor} kind={system.anchorKind} size="sm" className={className} />

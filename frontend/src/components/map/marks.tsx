@@ -43,7 +43,7 @@ import {
 } from "@/components/product-logo"
 import type { DotTone } from "@/components/status-dot"
 import type { MapItem, MapTone, NotificationChannelKind } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import { Tile } from "@/components/tile"
 
 /**
  * The glyph each kind is found by: the sidebar's own, wherever the kind has a
@@ -136,25 +136,10 @@ export function ItemMark({
   const [failed, setFailed] = useState(false)
   if (item.icon && !failed) {
     return (
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex shrink-0 items-center justify-center rounded-lg border border-hairline bg-background",
-          size === "sm" ? "size-8" : size === "lg" ? "size-12 rounded-xl" : "size-10",
-          className,
-        )}
-      >
+      <Tile aria-hidden size={size} className={className}>
         {/* eslint-disable-next-line @next/next/no-img-element -- same-origin, served by the dashboard, as ProjectMark's is */}
-        <img
-          src={item.icon}
-          alt=""
-          className={cn(
-            "object-contain",
-            size === "sm" ? "size-4.5" : size === "lg" ? "size-7" : "size-6",
-          )}
-          onError={() => setFailed(true)}
-        />
-      </span>
+        <img src={item.icon} alt="" onError={() => setFailed(true)} />
+      </Tile>
     )
   }
   return (
