@@ -220,8 +220,9 @@ export function DatabaseQueries({
     enable?.changes?.length && engine.can("sql") && can("system.admin")
       ? async () => {
           const read = data
+          const now = await log.fresh()
           let note: string | undefined
-          for (const change of enable.changes ?? []) {
+          for (const change of now.enable?.changes ?? []) {
             const answer = await put<DbSettingChange>(`/databases/${conn.id}/settings`, change)
             note ??= answer.note
           }

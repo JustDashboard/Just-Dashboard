@@ -1,0 +1,316 @@
+import { expect, test, type Page, type Route } from "@playwright/test"
+import { FRESH_MS } from "../../src/lib/answers"
+import { N8N, mockContainerPage } from "./container-page-fixture"
+import { mockGitHubRepo } from "./github-repo-fixture"
+import { iso, mockHost, now } from "./host-fixture"
+import { mockNetwork } from "./network-fixture"
+import { overrides } from "./network-gateway-fixture"
+import { mockServices } from "./services-fixture"
+import { mockSystemUsers } from "./system-users-fixture"
+
+/**
+ * A page opened again is drawn with what it said before (`instant-pages.spec.ts`), and somebody can
+ * press a control on it before the server has answered. What is sent must then be made of what the
+ * server has now: a write that saves a whole row or a whole list would otherwise put back what
+ * somebody else changed in the meantime (`lib/current-row.ts`, `components/answered.tsx`).
+ *
+ * Each case leaves its page, changes something on the server from outside, comes back, and presses
+ * while the page still stands on what it remembers.
+ */
+
+/** On a machine with other work, opening a page can take longer than a check's five seconds. */
+const slowly = expect.configure({ timeout: 25_000 })
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a fixture's answer, whatever its shape
+type Answer = any
+
+type Case = {
+  name: string
+  mock: (page: Page) => Promise<unknown>
+  path: string
+  /** What is there once the page has been drawn. */
+  drawn: (page: Page) => ReturnType<Page["locator"]>
+  /** The read that has changed when the page is opened again, and how. */
+  read: string
+  change: (answer: Answer) => void
+  /** Pressed while that read has not answered yet. */
+  press: (page: Page) => Promise<void>
+  /** What is left to press once it has. */
+  confirm?: (page: Page) => Promise<void>
+  sent: { path: string; body: unknown }
+}
+
+const rule = {
+  id: 3,
+  kind: "disk_filling",
+  params: { threshold: 85 },
+  channels: [],
+  enabled: true,
+  createdAt: iso(now),
+  updatedAt: iso(now),
+}
+
+const dialogButton = (page: Page, name: string) =>
+  page.getByRole("dialog").getByRole("button", { name, exact: true })
+
+const CASES: Case[] = [
+  {
+    // The server replaces the whole list of groups with the one it is sent.
+    name: "leaving a group does not put an account back into one it was taken out of",
+    mock: (page) => mockSystemUsers(page),
+    path: "/system-users/user/ion",
+    drawn: (page) => page.getByRole("button", { name: "Leave group" }).last(),
+    read: "/system-users/ion",
+    change: (user) => {
+      user.groups = user.groups.filter((group: string) => group !== "sudo")
+    },
+    press: (page) =>
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "Through docker" })
+        .getByRole("button", { name: "Leave group" })
+        .click(),
+    confirm: (page) => dialogButton(page, "Leave group").click(),
+    sent: { path: "/system-users/ion", body: { groups: ["adm"] } },
+  },
+  {
+    name: "a forward that is switched off keeps the target it was given since",
+    mock: (page) => mockNetwork(page, [], { overrides }),
+    path: "/network/gateway",
+    drawn: (page) => page.getByRole("switch", { name: ":8080 → 10.0.4.5:80 in force" }),
+    read: "/network/gateway",
+    change: (gateway) => {
+      gateway.forwards[0].target = "10.0.9.9"
+    },
+    press: (page) => page.getByRole("switch", { name: ":8080 → 10.0.4.5:80 in force" }).click(),
+    confirm: (page) => dialogButton(page, "Switch off").click(),
+    sent: {
+      path: "/network/gateway/forwards/1",
+      body: expect.objectContaining({ target: "10.0.9.9", enabled: false }),
+    },
+  },
+  {
+    // Nothing is asked before this one: it is sent as it is pressed.
+    name: "a blocklist that is switched on keeps the addresses it was given since",
+    mock: (page) => mockNetwork(page, [], { overrides }),
+    path: "/network/protection",
+    drawn: (page) => page.getByRole("switch", { name: "Scanners I found in force" }),
+    read: "/network/protection",
+    change: (protection) => {
+      protection.blocklists.find(({ id }: { id: number }) => id === 4).entries = ["192.0.2.77"]
+    },
+    press: (page) => page.getByRole("switch", { name: "Scanners I found in force" }).click(),
+    sent: {
+      path: "/network/protection/blocklists/4",
+      body: expect.objectContaining({ entries: ["192.0.2.77"], enabled: true }),
+    },
+  },
+  {
+    name: "an alert that is paused keeps the line it was given since",
+    mock: async (page) => {
+      await mockHost(page)
+      await page.route("**/api/v1/system/alerts", (route) =>
+        json(route, { ...alerts, rules: [rule] }),
+      )
+    },
+    path: "/metrics/alerts",
+    drawn: (page) => page.getByRole("button", { name: /^Actions for Disk filling up/ }),
+    read: "/system/alerts",
+    change: ({ rules }) => {
+      rules[0].params.threshold = 95
+    },
+    press: async (page) => {
+      await page.getByRole("button", { name: /^Actions for Disk filling up/ }).click()
+      await page.getByRole("menuitem", { name: "Pause" }).click()
+    },
+    confirm: (page) => dialogButton(page, "Pause alert").click(),
+    sent: {
+      path: "/system/alerts/rules/3",
+      body: expect.objectContaining({ params: { threshold: 95 }, enabled: false }),
+    },
+  },
+]
+
+const alerts = {
+  intervalSeconds: 60,
+  metrics: true,
+  lastPass: iso(now),
+  subjects: [],
+  history: [],
+}
+
+for (const { name, mock, path, drawn, read, change, press, confirm, sent } of CASES) {
+  test(name, async ({ page }) => {
+    await mock(page)
+    const writes: { path: string; body: unknown }[] = []
+    page.on("request", (request) => {
+      if (request.method() === "GET" || request.method() === "OPTIONS") return
+      const { pathname } = new URL(request.url())
+      writes.push({ path: pathname.replace(/^\/api\/v1/, ""), body: request.postDataJSON() })
+    })
+    await page.goto(path)
+    await slowly(drawn(page)).toBeVisible()
+    const answer = await leaveAndChange(page, read, change)
+    await open(page, path)
+    await slowly(drawn(page)).toBeVisible()
+    await press(page)
+    answer()
+    await confirm?.(page)
+    await slowly.poll(() => writes.filter((write) => write.path === sent.path)).toEqual([sent])
+  })
+}
+
+test("a service's limits start from what is set now, and not from what the page remembers", async ({
+  page,
+}) => {
+  const mocks = await mockServices(page)
+  const path = "/processes/services/nginx.service?tab=control"
+  // By its element: a form that holds still has no role to be found by.
+  const limits = page.locator('form[aria-label="Resource limits"]')
+  await page.goto(path)
+  await slowly(limits.getByLabel("Memory")).toHaveValue("")
+
+  const answer = await leaveAndChange(
+    page,
+    "/systemd/nginx.service",
+    ({ properties }) => {
+      properties.MemoryMax = String(256 * 1024 * 1024)
+    },
+    "/processes/services",
+  )
+  await open(page, path)
+  await slowly(limits).toBeVisible()
+  // Nothing can be typed into a form that is about to be filled again.
+  await expect(limits.getByLabel("Memory")).not.toBeFocused()
+  await limits.getByLabel("Memory").evaluate((field: HTMLElement) => field.focus())
+  await expect(limits.getByLabel("Memory")).not.toBeFocused()
+  answer()
+  await slowly(limits.getByLabel("Memory")).toHaveValue(/^256/)
+  await limits.getByLabel("Processor, % of a core").fill("150")
+  await limits.getByRole("button", { name: "Set limits" }).click()
+  await expect
+    .poll(() => mocks.bodies["nginx.service/limits"])
+    .toEqual({ persistent: true, cpuQuota: "150%" })
+})
+
+test("a container's Limits open on what they are now", async ({ page }) => {
+  await mockContainerPage(page)
+  const path = `/docker/containers/${N8N}?tab=usage`
+  const change = page.getByRole("button", { name: "Change limits" })
+  await page.goto(path)
+  await slowly(change).toBeVisible()
+
+  let memory = 0
+  const answer = await leaveAndChange(page, `/docker/containers/${N8N}`, (detail) => {
+    memory = detail.memoryLimit
+    detail.memoryLimit = 512 * 1024 * 1024
+  })
+  await open(page, path)
+  await slowly(change).toBeVisible()
+  await change.click()
+  const dialog = page.getByRole("dialog", { name: "Limits" })
+  // It has nothing to open on until the server has said what they are.
+  await page.waitForTimeout(300)
+  await expect(dialog).toHaveCount(0)
+  answer()
+  await slowly(dialog.getByRole("textbox", { name: /Memory in MiB/ })).toHaveValue("512")
+  expect(memory).toBe(2048 * 1024 * 1024)
+})
+
+// Opened from another view, while the page still stands on what it remembers.
+const SETTINGS: {
+  name: string
+  mock: (page: Page) => Promise<unknown>
+  path: string
+  read: string
+  change: (answer: Answer) => void
+  field: (page: Page) => ReturnType<Page["getByLabel"]>
+}[] = [
+  {
+    name: "a repository's settings",
+    mock: (page) => mockGitHubRepo(page),
+    path: "/github/northwind/api?account=1",
+    read: "/github/connections/1/repos/northwind/api",
+    change: (repository) => {
+      repository.description = "Said by somebody else"
+    },
+    field: (page) => page.locator("[data-slot=settings-column]").getByLabel("Description"),
+  },
+  {
+    name: "a system account's settings",
+    mock: (page) => mockSystemUsers(page),
+    path: "/system-users/user/ion",
+    read: "/system-users/ion",
+    change: (user) => {
+      user.comment = "Said by somebody else"
+    },
+    field: (page) => page.getByLabel("Full name"),
+  },
+]
+
+for (const { name, mock, path, read, change, field } of SETTINGS) {
+  test(`${name} start from what is set now, opened from another view`, async ({ page }) => {
+    await mock(page)
+    await page.setViewportSize({ width: 1720, height: 900 })
+    const settings = page.getByRole("tab", { name: /^Settings/ })
+    await page.goto(path)
+    await slowly(settings).toBeVisible()
+
+    const answer = await leaveAndChange(page, read, change)
+    await open(page, path)
+    await slowly(settings).toBeVisible()
+    await settings.click()
+    await expect(settings).toHaveAttribute("aria-selected", "true")
+    // What was typed into it now would be of the values from before, or gone with the answer.
+    const typed = field(page)
+    await page.waitForTimeout(300)
+    if (await typed.isVisible()) {
+      await typed.evaluate((element: HTMLElement) => element.focus())
+      await expect(typed).not.toBeFocused()
+    }
+    answer()
+    await slowly(typed).toHaveValue("Said by somebody else")
+    await typed.fill("Typed here")
+    await expect(typed).toHaveValue("Typed here")
+  })
+}
+
+async function json(route: Route, body: unknown) {
+  await route.fulfill({ json: body })
+}
+
+const open = (page: Page, path: string) =>
+  page.evaluate((path) => {
+    ;(window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push(
+      path,
+    )
+  }, path)
+
+/**
+ * Leaves the page, once its answers are old enough to be asked for again, and lets a read say
+ * something else from here on. It is held back until what this returns is called.
+ */
+async function leaveAndChange(
+  page: Page,
+  read: string,
+  change: (answer: Answer) => void,
+  elsewhere = "/account/sessions",
+) {
+  await page.waitForTimeout(FRESH_MS)
+  await open(page, elsewhere)
+  await slowly(page).toHaveURL(new RegExp(`${elsewhere}$`))
+  const address = `/api/v1${read}`
+  const said = await page.evaluate((url) => fetch(url).then((res) => res.json()), address)
+  change(said)
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(
+    ({ pathname }) => pathname === address,
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback()
+      await held
+      await json(route, said)
+    },
+  )
+  return answer
+}

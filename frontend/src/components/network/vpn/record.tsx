@@ -274,7 +274,8 @@ function PeerBudget({
   const { confirm, dialog } = useConfirm()
   // Clearing a budget is a destructive route; setting one is not.
   const { can } = useAuth()
-  const [period, setPeriod] = useState<"day" | "week" | "month">(peer.quota?.period ?? "month")
+  const [chosen, setPeriod] = useState<"day" | "week" | "month">()
+  const period = chosen ?? peer.quota?.period ?? "month"
   const [limit, setLimit] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()

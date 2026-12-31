@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { FormNote, FormSection, FormSections } from "@/components/form"
+import { useWaiting } from "@/components/answered"
 import { Status } from "@/components/status-dot"
 import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save-bar"
 
@@ -80,6 +81,7 @@ export function SettingForm({
   children: React.ReactNode
 }) {
   const [form, setForm] = useState<HTMLFormElement | null>(null)
+  const inert = useWaiting()
   const saveAll = useSaveBarEntry(
     canEdit,
     { name, dirty, changes, saving, invalid: invalid || Boolean(held), applies, note: held, form },
@@ -88,6 +90,7 @@ export function SettingForm({
   return (
     <form
       ref={setForm}
+      inert={inert}
       aria-label={name}
       onSubmit={(event) => {
         event.preventDefault()

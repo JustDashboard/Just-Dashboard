@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { useMemoryState } from "@/lib/view-state"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import Link from "@/components/link"
 import { INLINE_LINK } from "@/components/inline-link"
 import {
@@ -465,15 +466,11 @@ export function CredentialsPage() {
     }
   }
 
+  const current = currentRow(credentials, (now) => now)
   const edit = (credential: DeploymentCredential) =>
-    open({
-      id: credential.id,
-      kind: credential.kind,
-      name: credential.name,
-      target: credential.target,
-      username: credential.username ?? "",
-      secret: "",
-    })
+    void editCurrent(current, credential, ({ id, kind, name, target, username = "" }) =>
+      open({ id, kind, name, target, username, secret: "" }),
+    )
 
   const remove = (credential: DeploymentCredential) => {
     const projects = projectsUsing(credential)

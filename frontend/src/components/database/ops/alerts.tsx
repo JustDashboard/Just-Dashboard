@@ -4,6 +4,7 @@ import { useState } from "react"
 import { TextLink } from "@/components/inline-link"
 import { PaperAirplane, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
 import { del, get, post, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -139,17 +140,22 @@ export function Alerts() {
     facts: <span>{rule.connectionId === null ? "Every database" : conn.name}</span>,
   })
 
-  const write = (rule: DbAlertRule, enabled: boolean) =>
-    put(
+  const current = currentRow(alerts, (now) => now.rules)
+  const write = async (rule: DbAlertRule, enabled: boolean) => {
+    const now = await current(rule)
+    await put(
       `/databases/alerts/rules/${rule.id}`,
-      draftBody(draftFor(rule, rule.kind, "this"), rule.connectionId ?? id, enabled),
+      draftBody(draftFor(now, now.kind, "this"), now.connectionId ?? id, enabled),
     )
+  }
+  const editRule = (rule: DbAlertRule) =>
+    void editCurrent(current, rule, (now) => edit({ rule: now }))
 
   const verbsFor = (rule: DbAlertRule): Verb[] => [
     { key: "test", label: "Send test", icon: PaperAirplane, run: () => void test(rule) },
     ...(mayDestroy
       ? [
-          { key: "edit", label: "Edit", icon: Pencil, run: () => edit({ rule }) },
+          { key: "edit", label: "Edit", icon: Pencil, run: () => editRule(rule) },
           rule.enabled
             ? {
                 key: "pause",
@@ -309,7 +315,7 @@ export function Alerts() {
                 }
                 channels={shared ? undefined : channelList}
                 verbs={admin ? verbsFor(rule) : undefined}
-                onEdit={mayDestroy ? () => edit({ rule }) : undefined}
+                onEdit={mayDestroy ? () => editRule(rule) : undefined}
                 className={cn(arrived.has(String(rule.id)) && "animate-rise")}
               />
             ))}

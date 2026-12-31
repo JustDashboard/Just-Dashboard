@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import { usePoll } from "@/hooks/use-poll"
 import { get, patch, put } from "@/lib/api"
+import { Answered } from "@/components/answered"
 import { bytes, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { AccountLimits, SystemGroup, SystemUser } from "@/lib/types"
@@ -453,11 +454,10 @@ function limitFacts(limits: AccountLimits) {
 
 function LimitsForm() {
   const { path, query, user, readOnly } = useAccount()
-  const { data, refresh } = usePoll(
-    (signal) => get<AccountLimits>(`${path}/limits`, undefined, signal),
-    0,
-    [path],
-  )
+  const poll = usePoll((signal) => get<AccountLimits>(`${path}/limits`, undefined, signal), 0, [
+    path,
+  ])
+  const { data, refresh } = poll
   if (!data) {
     return (
       <div className="min-w-0 py-8 last:pb-0">
@@ -468,16 +468,18 @@ function LimitsForm() {
     )
   }
   return (
-    <LimitsFields
-      key={JSON.stringify(data)}
-      limits={data}
-      onSave={async (body) => {
-        await put(`${path}/limits`, body, { query })
-        refresh()
-      }}
-      protectedAccount={user.protected}
-      readOnly={readOnly}
-    />
+    <Answered by={poll}>
+      <LimitsFields
+        key={JSON.stringify(data)}
+        limits={data}
+        onSave={async (body) => {
+          await put(`${path}/limits`, body, { query })
+          refresh()
+        }}
+        protectedAccount={user.protected}
+        readOnly={readOnly}
+      />
+    </Answered>
   )
 }
 

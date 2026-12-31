@@ -58,6 +58,9 @@ A page never assembles a raw dialog. The anatomy is in
    (`notify.success`), or the row leaving the list. Not both, and not a second dialog.
 9. **A save that needs an answer asks from the save bar**, which waits on it
    ([`settings-save-and-pending.md`](settings-save-and-pending.md)).
+10. **What it sends is read after the answer, not before the question.** The question can stand for
+    minutes, over a page drawn from memory. An act that saves a whole row or list takes it from
+    `currentRow` or `fresh` as it runs ([`data-flow.md`](data-flow.md#remembered-answers)).
 
 ## Held by
 

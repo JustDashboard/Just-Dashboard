@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { post, put } from "@/lib/api"
+import type { CurrentRow } from "@/lib/current-row"
 import { bytes, calendarDate, compactCount, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ForwardCheck, GatewayForward } from "@/lib/types"
@@ -44,10 +45,12 @@ const ADMISSION_WORD: Record<string, string> = {
  */
 export function ForwardReadiness({
   forward,
+  current,
   writable,
   onChanged,
 }: {
   forward: GatewayForward
+  current: CurrentRow<GatewayForward>
   writable: boolean
   onChanged: () => void
 }) {
@@ -70,7 +73,7 @@ export function ForwardReadiness({
   const redecide = async () => {
     setDeciding(true)
     try {
-      await put(`/network/gateway/forwards/${forward.id}`, forwardRequest(forward))
+      await put(`/network/gateway/forwards/${forward.id}`, forwardRequest(await current(forward)))
       notify.success(`${forwardTitle(forward)} re-decided`)
       onChanged()
     } catch (err) {

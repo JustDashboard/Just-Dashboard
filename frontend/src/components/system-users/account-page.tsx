@@ -44,6 +44,10 @@ type AccountContextValue = {
   query?: { allowSystem: true }
   readOnly: boolean
   refresh: () => void
+  /** The account as the host has it now, for a change that writes a whole list of it. */
+  fresh: () => Promise<SystemUserDetail>
+  /** The host has said something of it since the page opened: a form may be filled from it. */
+  answered: boolean
 }
 
 const AccountContext = createContext<AccountContextValue | null>(null)
@@ -88,13 +92,7 @@ export function AccountPage() {
   const name = decodeSegment(params.name)
   const [tab, setTab] = useDetailTab(TABS, { remember: "system-users.account.tab" })
   const path = `/system-users/${encodeURIComponent(name)}`
-  const account = usePoll(
-    (signal) => get<SystemUserDetail>(path, undefined, signal),
-    30000,
-    [path],
-    // The Settings view is a form filled from this.
-    { remember: tab !== "settings" },
-  )
+  const account = usePoll((signal) => get<SystemUserDetail>(path, undefined, signal), 30000, [path])
 
   // Keyed, so another account opens on its own state: no edit allowed on a
   // system account carries over, and its settings are read when first opened.
@@ -151,7 +149,8 @@ function AccountMain({
   // is looked at.
   const [settingsOpened, setSettingsOpened] = useState(tab === "settings")
   if (tab === "settings" && !settingsOpened) setSettingsOpened(true)
-  const { data: user, error, refresh } = account
+  const { data: user, error, refresh, fresh } = account
+  const answered = !account.loading
   const { data: disk } = usePoll(
     (signal) => get<{ bytes: number }>(`${path}/disk`, undefined, signal),
     0,
@@ -283,7 +282,7 @@ function AccountMain({
   ]
 
   return (
-    <AccountContext.Provider value={{ user, path, query, readOnly, refresh }}>
+    <AccountContext.Provider value={{ user, path, query, readOnly, refresh, fresh, answered }}>
       <AccountFrame
         refresh={refresh}
         title={name}
@@ -380,7 +379,7 @@ function AccountMain({
           </TabsContent>
 
           <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
-            {settingsOpened && <AccountSettings />}
+            {settingsOpened && (answered ? <AccountSettings /> : <LoadingRows />)}
           </TabsContent>
 
           <TabsContent value="history">{tab === "history" && <HistoryPanel />}</TabsContent>

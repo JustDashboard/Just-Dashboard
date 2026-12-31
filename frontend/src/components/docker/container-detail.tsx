@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { Layers, Pencil } from "@/components/icons"
 import { notify } from "@/lib/toast"
+import { currentRow } from "@/lib/current-row"
 import { get, post, ApiError } from "@/lib/api"
 import type { ContainerDetail, PortRoute } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -299,7 +300,12 @@ function ContainerBody({ containerId }: { containerId: string }) {
 
           <TabsContent value="usage" className={reading("usage")}>
             <div className={READING}>
-              <ContainerUsageTab key={detail.id} detail={detail} onLimitsSaved={changed} />
+              <ContainerUsageTab
+                key={detail.id}
+                detail={detail}
+                current={currentRow(detailPoll, (answer) => [answer])}
+                onLimitsSaved={changed}
+              />
             </div>
           </TabsContent>
 

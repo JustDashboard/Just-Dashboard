@@ -15,6 +15,7 @@ import { useMarquee } from "@/components/files/use-marquee"
 import { entryPress, rangePaths } from "@/components/files/selection"
 import { FolderOpen, Information, Location } from "@/components/icons"
 import { notify } from "@/lib/toast"
+import { reapply } from "@/lib/current-row"
 import { get, put } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { BREAKPOINTS, useShortTouch } from "@/lib/breakpoints"
@@ -295,9 +296,15 @@ export function FileManager({ scope }: { scope?: FileManagerScope }) {
 
 /** Saving the starred places, and starring or unstarring one. */
 function useBookmarks(places: PollState<FilePlaces>, bookmarks: FileBookmark[]) {
+  // The whole list is sent, so what was added and taken away is done to the list as it is now.
   const saveBookmarks = async (next: FileBookmark[]) => {
     try {
-      await put("/files/bookmarks", { bookmarks: next })
+      const now = (await places.fresh()).bookmarks
+      const byPath = new Map([...now, ...bookmarks, ...next].map((b) => [b.path, b]))
+      const paths = [bookmarks, next, now].map((list) => list.map((b) => b.path))
+      await put("/files/bookmarks", {
+        bookmarks: reapply(paths[0], paths[1], paths[2]).map((path) => byPath.get(path)),
+      })
       places.refresh()
     } catch (err) {
       notify.error("Could not save your places", err)

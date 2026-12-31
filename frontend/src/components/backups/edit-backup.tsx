@@ -115,7 +115,7 @@ export function EditBackup() {
   }
   // Started once the job and the report are both read: the report is what
   // says which of the job's paths are a volume's, a stack's, a database's.
-  const ready = Boolean(job.data) && !coverage.loading
+  const ready = Boolean(job.data) && !job.loading && !coverage.loading
   // Set once the page is being left after a save or a discard: forgetting the
   // draft must not start another one from the job as it was before the save.
   const left = useRef(false)

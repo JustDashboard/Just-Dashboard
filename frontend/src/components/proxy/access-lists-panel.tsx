@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "@/components/link"
 import { Copy, Key, Pencil, Plus, Shield, Trash, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { useBelow } from "@/lib/breakpoints"
 import { ApiError, del, get, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
@@ -67,9 +68,15 @@ import { MonoValue } from "@/components/wire/mono-value"
 export function AccessListsPanel() {
   const phone = useBelow("sm")
   const { confirm, dialog } = useConfirm()
-  const { data, error, loading, refresh } = usePoll<AccessLists>(
+  const read = usePoll<AccessLists>(
     (signal) => get("/proxy/access-lists/", undefined, signal),
     30_000,
+  )
+  const { data, error, loading, refresh } = read
+  const current = currentRow(
+    read,
+    (answer) => answer.lists,
+    (list) => list.name,
   )
   // Remounted per opening, so a new list never starts from the last draft.
   const [form, setForm] = useState<{ open: boolean; editing: AccessList | null; session: number }>({
@@ -155,7 +162,7 @@ export function AccessListsPanel() {
                     phone={phone}
                     list={list}
                     clientAddress={data?.clientAddress ?? ""}
-                    onOpen={() => openForm(list)}
+                    onOpen={() => void editCurrent(current, list, openForm)}
                     onDelete={() => remove(list)}
                   />
                 ))}

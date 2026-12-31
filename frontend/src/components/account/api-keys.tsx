@@ -16,6 +16,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { del, errorMessage, get, post } from "@/lib/api"
 import { calendarDate, duration, plural, relativeTime } from "@/lib/format"
 import { keyProduct } from "@/lib/clients"
@@ -419,6 +420,7 @@ export function ApiKeysView({
   const newKey = useRef<HTMLButtonElement>(null)
   const [editor, setEditor] = useState<ApiToken | "new" | null>(null)
   const { data, error, loading, refresh } = keys
+  const current = currentRow(keys, (all) => all)
   // The line and the list stand where they will, so the page does
   // not jump when the keys land.
   // The loading line carries the command it will have, held still, so on a
@@ -496,7 +498,7 @@ export function ApiKeysView({
               key: "replace",
               label: "Replace key",
               icon: RefreshClockwise,
-              run: () => setEditor(token),
+              run: () => void editCurrent(current, token, setEditor),
             },
           ]
         : []),

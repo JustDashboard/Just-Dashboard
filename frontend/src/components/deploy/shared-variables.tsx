@@ -4,6 +4,7 @@ import { readersByProject } from "@/components/deploy/readers-by-project"
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { ApiError, del, get, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
 import { NOT_A_SIGN_IN } from "@/lib/secret-field"
@@ -132,8 +133,15 @@ export function SharedVariables({
     setFormError("")
   }
   const add = () => open({ name: "", value: "", sensitivity: "secret", editing: false })
+  const current = currentRow(
+    variables,
+    (now) => now,
+    (variable) => variable.name,
+  )
   const edit = (variable: DeploymentSharedVariable) =>
-    open({ name: variable.name, value: "", sensitivity: variable.sensitivity, editing: true })
+    void editCurrent(current, variable, ({ name, sensitivity }) =>
+      open({ name, value: "", sensitivity, editing: true }),
+    )
 
   const name = draft?.name.trim() ?? ""
   const nameProblem = Boolean(draft && !draft.editing && name && !SHARED_NAME.test(name))

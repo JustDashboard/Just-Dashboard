@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useMemoryState, useSessionState } from "@/lib/view-state"
+import { Answered } from "@/components/answered"
 import {
   ArrowUpRight,
   Copy,
@@ -2250,68 +2251,72 @@ function MaintenanceForm({
   }
 
   return (
-    <SettingForm
-      name="Maintenance"
-      onSave={onSave}
-      dirty={draft.dirty}
-      changes={draft.changes}
-      saving={saving}
-      canEdit={canSwitch}
-      applies="immediately"
-      onDiscard={() => {
-        setRefusal(undefined)
-        draft.discard()
-      }}
-    >
-      <SettingSection
-        id="maintenance"
-        title="Maintenance"
-        state={
-          <span>
-            {maintenanceState(switched)}
-            {switched?.on && switched.since && (
-              <>
-                {" · turned on "}
-                <time dateTime={switched.since} title={timestamp(switched.since)}>
-                  {relativeTime(switched.since)}
-                </time>
-              </>
-            )}
-          </span>
-        }
-        status={
-          draft.dirty || refusal ? (
-            settingStatus({ dirty: draft.dirty, refused: Boolean(refusal) })
-          ) : switched?.on ? (
-            <Status key="on" tone="warning" label="In maintenance" className="animate-rise" />
-          ) : null
-        }
+    <Answered by={live}>
+      <SettingForm
+        name="Maintenance"
+        onSave={onSave}
+        dirty={draft.dirty}
+        changes={draft.changes}
+        saving={saving}
+        canEdit={canSwitch}
+        applies="immediately"
+        onDiscard={() => {
+          setRefusal(undefined)
+          draft.discard()
+        }}
       >
-        <OptionList>
-          <OptionRow
-            title="Answer with the maintenance page"
-            hint={
-              switched && !unready
-                ? "Switches as soon as you save, without a deployment."
-                : undefined
-            }
-            tone={draft.value.on ? "warning" : "default"}
-            checked={draft.value.on}
-            disabled={!canSwitch || (!draft.value.on && !switched?.ready)}
-            onCheckedChange={(on) => draft.set({ on })}
-          />
-        </OptionList>
-        {unready && <FormNote>{unready}</FormNote>}
-        {live.error && !switched && (
-          <FormNote tone="warning">The live route could not be read: {live.error.message}</FormNote>
-        )}
-        {refusal && (
-          <FormNote role="alert" tone="danger">
-            {refusal}
-          </FormNote>
-        )}
-      </SettingSection>
-    </SettingForm>
+        <SettingSection
+          id="maintenance"
+          title="Maintenance"
+          state={
+            <span>
+              {maintenanceState(switched)}
+              {switched?.on && switched.since && (
+                <>
+                  {" · turned on "}
+                  <time dateTime={switched.since} title={timestamp(switched.since)}>
+                    {relativeTime(switched.since)}
+                  </time>
+                </>
+              )}
+            </span>
+          }
+          status={
+            draft.dirty || refusal ? (
+              settingStatus({ dirty: draft.dirty, refused: Boolean(refusal) })
+            ) : switched?.on ? (
+              <Status key="on" tone="warning" label="In maintenance" className="animate-rise" />
+            ) : null
+          }
+        >
+          <OptionList>
+            <OptionRow
+              title="Answer with the maintenance page"
+              hint={
+                switched && !unready
+                  ? "Switches as soon as you save, without a deployment."
+                  : undefined
+              }
+              tone={draft.value.on ? "warning" : "default"}
+              checked={draft.value.on}
+              disabled={!canSwitch || (!draft.value.on && !switched?.ready)}
+              onCheckedChange={(on) => draft.set({ on })}
+            />
+          </OptionList>
+          {unready && <FormNote>{unready}</FormNote>}
+          {live.error && !switched && (
+            <FormNote tone="warning">
+              The live route could not be read: {live.error.message}
+            </FormNote>
+          )}
+          {refusal && (
+            <FormNote role="alert" tone="danger">
+              {refusal}
+            </FormNote>
+          )}
+        </SettingSection>
+      </SettingForm>
+    </Answered>
   )
 }
 

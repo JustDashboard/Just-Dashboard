@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
 import { put, wsUrl } from "@/lib/api"
+import { currentRow } from "@/lib/current-row"
 import {
   combosFor,
   defaultSessionMode,
@@ -125,6 +126,21 @@ function useOwnMode(
   }, [chosen, preferred, mode, onMode])
 }
 
+/** Keeps what was typed to sign in with the computer, which is saved whole. */
+const saveSignIn = (computer: RdComputerView, typed: Record<string, string>) =>
+  put(
+    `/remote-desktop/computers/${computer.id}`,
+    inputOf(
+      {
+        ...draftOf(computer),
+        username: typed.username ?? computer.username,
+        domain: typed.domain ?? computer.domain,
+        password: typed.password ?? "",
+      },
+      true,
+    ),
+  )
+
 /**
  * A computer's screen, live, in the page.
  *
@@ -174,7 +190,8 @@ export function RemoteSession({
   /** What the shell shows of a session kept connected while another page is up. */
   onState: (state: HeldState) => void
 }) {
-  const { data, error, refresh } = useRemoteDesktop(visible ? 15_000 : 0)
+  const overview = useRemoteDesktop(visible ? 15_000 : 0)
+  const { data, error, refresh } = overview
   const computer = data?.computers.find((candidate) => candidate.id === id)
   useOwnMode(computer, mode, modeChosen, onMode)
   const { rowRef, width, rem, element: workspace } = useColumnRoom()
@@ -475,18 +492,7 @@ export function RemoteSession({
     setPhase({ kind: "connecting" })
     if (!remember) return
     try {
-      await put(
-        `/remote-desktop/computers/${computer.id}`,
-        inputOf(
-          {
-            ...draftOf(computer),
-            username: values.username ?? computer.username,
-            domain: values.domain ?? computer.domain,
-            password: values.password ?? "",
-          },
-          true,
-        ),
-      )
+      await saveSignIn(await currentRow(overview, (now) => now.computers)(computer), values)
       refresh()
     } catch (err) {
       notify.error(`Could not save the sign-in for ${computer.name}`, err)

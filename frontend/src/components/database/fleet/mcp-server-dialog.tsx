@@ -36,6 +36,7 @@ import { Input } from "@/components/ui/input"
 import { VerbActions } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { del, post, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { keyProduct } from "@/lib/clients"
 import { calendarDate, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -376,19 +377,24 @@ function McpServerDialog({
                             icon: Pencil,
                             inline: true,
                             run: () =>
-                              setView({
-                                kind: "edit",
+                              void editCurrent(
+                                currentRow(keys, (all) => all),
                                 token,
-                                draft: {
-                                  name: token.name,
-                                  ttl: "0",
-                                  grants: grantsOf(token),
-                                  deployments: token.deployments ?? "",
-                                  every: (token.deploymentIds ?? []).length === 0,
-                                  chosen: new Set(token.deploymentIds ?? []),
-                                  operations: token.operations ?? false,
-                                },
-                              }),
+                                (now) =>
+                                  setView({
+                                    kind: "edit",
+                                    token: now,
+                                    draft: {
+                                      name: now.name,
+                                      ttl: "0",
+                                      grants: grantsOf(now),
+                                      deployments: now.deployments ?? "",
+                                      every: (now.deploymentIds ?? []).length === 0,
+                                      chosen: new Set(now.deploymentIds ?? []),
+                                      operations: now.operations ?? false,
+                                    },
+                                  }),
+                              ),
                           },
                           {
                             key: "revoke",

@@ -86,7 +86,13 @@ export function useProxyRead<K extends keyof ProxyReads>(
   key: K,
 ): PollState<NonNullable<ProxyReads[K]["data"]>["value"]> {
   const poll = useProxy().reads[key]
-  return { data: poll.data?.value, error: poll.error, loading: poll.loading, refresh: poll.refresh }
+  return {
+    data: poll.data?.value,
+    error: poll.error,
+    loading: poll.loading,
+    refresh: poll.refresh,
+    fresh: async (within) => (await poll.fresh(within)).value,
+  }
 }
 
 /**

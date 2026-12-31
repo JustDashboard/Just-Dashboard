@@ -324,6 +324,7 @@ export function ServicePage() {
               <ServiceControl
                 unit={service}
                 properties={p}
+                read={detail}
                 confirm={confirm}
                 act={control.act}
                 pending={busy}

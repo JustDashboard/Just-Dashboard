@@ -25,6 +25,7 @@ import {
 } from "@/components/icons"
 import { SourceBranch, SourceCommit, SourcePull } from "@/components/git/glyphs"
 import { del, get, post, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { hostOf } from "@/lib/clients"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
@@ -239,13 +240,15 @@ export function Webhooks({
   const list = triggers.data ?? []
   const opened = list.find((trigger) => trigger.id === openId)
 
+  const current = currentRow(triggers, (now) => now)
   const toggle = async (trigger: DeploymentTrigger) => {
     try {
+      const { name, kind, provider, config } = await current(trigger)
       await put(`${base}/triggers/${trigger.id}`, {
-        name: trigger.name,
-        kind: trigger.kind,
-        provider: trigger.provider,
-        config: trigger.config,
+        name,
+        kind,
+        provider,
+        config,
         enabled: !trigger.enabled,
       })
       triggers.refresh()
@@ -321,7 +324,7 @@ export function Webhooks({
       key: "edit",
       label: "Edit",
       icon: Pencil,
-      run: () => sheet.openEdit(trigger),
+      run: () => void editCurrent(current, trigger, sheet.openEdit),
     },
     // An App-delivered webhook has no payload URL of its own and its
     // deliveries are signed with the App's secret, so neither verb would do

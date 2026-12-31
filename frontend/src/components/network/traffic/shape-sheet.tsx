@@ -70,24 +70,27 @@ const QDISCS = [
  */
 export function ShapeSheet({
   device,
+  opened,
   qdiscs,
   onClose,
   onSaved,
   stale,
 }: {
   device: ShapeDevice
+  /** The same device as it was when the sheet was opened, which the fields start from. */
+  opened: ShapeDevice
   qdiscs: string[]
   onClose: () => void
   onSaved: () => void
   stale: boolean
 }) {
-  const [qdisc, setQdisc] = useState(device.qdisc || device.root?.kind || "")
-  const [upload, setUpload] = useState(kbitToMbit(device.egressKbit))
-  const [download, setDownload] = useState(kbitToMbit(device.ingressKbit))
-  const [downloadSQM, setDownloadSQM] = useState(Boolean(device.sqm))
-  const [profile, setProfile] = useState(() => sqmDraft(device.sqm))
-  const [uploadCake, setUploadCake] = useState(Boolean(device.upload))
-  const [upProfile, setUpProfile] = useState(() => uploadDraft(device.upload))
+  const [qdisc, setQdisc] = useState(opened.qdisc || opened.root?.kind || "")
+  const [upload, setUpload] = useState(kbitToMbit(opened.egressKbit))
+  const [download, setDownload] = useState(kbitToMbit(opened.ingressKbit))
+  const [downloadSQM, setDownloadSQM] = useState(Boolean(opened.sqm))
+  const [profile, setProfile] = useState(() => sqmDraft(opened.sqm))
+  const [uploadCake, setUploadCake] = useState(Boolean(opened.upload))
+  const [upProfile, setUpProfile] = useState(() => uploadDraft(opened.upload))
   const { can } = useAuth()
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()

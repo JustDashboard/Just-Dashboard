@@ -15,6 +15,7 @@ import {
   type Icon,
 } from "@/components/icons"
 import { del, post, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -152,6 +153,10 @@ export function TrafficAlerts({
   const enabled = channels.data?.filter((channel) => channel.enabled)
   const allChannels = rules.some((rule) => rule.channels.length === 0)
 
+  const current = currentRow(alerts, (now) => now.alerts)
+  const edit = (rule: TrafficAlert) =>
+    void editCurrent(current, rule, (now) => setEditing({ rule: now }))
+
   const test = async (rule: TrafficAlert) => {
     try {
       const out = await post<{ delivered: number; failed: number; channels: number }>(
@@ -195,11 +200,12 @@ export function TrafficAlerts({
 
   const toggle = async (rule: TrafficAlert, enabled: boolean) => {
     try {
+      const { kind, threshold, windowMinutes, channels } = await current(rule)
       await put(`/deploy/${projectId}/alerts/${rule.id}`, {
-        kind: rule.kind,
-        threshold: rule.threshold,
-        windowMinutes: rule.windowMinutes,
-        channels: rule.channels,
+        kind,
+        threshold,
+        windowMinutes,
+        channels,
         enabled,
       })
       alerts.refresh()
@@ -219,7 +225,7 @@ export function TrafficAlerts({
       key: "edit",
       label: "Edit",
       icon: Pencil,
-      run: () => setEditing({ rule }),
+      run: () => edit(rule),
     },
     {
       key: rule.enabled ? "pause" : "resume",
@@ -293,7 +299,7 @@ export function TrafficAlerts({
           rules={rules}
           channels={enabled}
           verbsFor={canAdmin ? verbsFor : undefined}
-          onEdit={canAdmin ? (rule) => setEditing({ rule }) : undefined}
+          onEdit={canAdmin ? edit : undefined}
         />
       )}
 

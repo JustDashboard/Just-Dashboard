@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Lightning, Logs, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -192,6 +193,12 @@ export function LogDrainsPage() {
     setFormError(undefined)
     setDraft(next)
   }
+  const edit = (drain: LogDrain) =>
+    void editCurrent(
+      currentRow(drains, (now) => now),
+      drain,
+      (now) => open(draftOf(now)),
+    )
   const close = () => {
     setDraft(undefined)
     setFormError(undefined)
@@ -282,7 +289,7 @@ export function LogDrainsPage() {
       },
       ...(drain.hubManaged
         ? []
-        : [{ key: "edit", label: "Edit drain", icon: Pencil, run: () => open(draftOf(drain)) }]),
+        : [{ key: "edit", label: "Edit drain", icon: Pencil, run: () => edit(drain) }]),
       drain.enabled
         ? { key: "pause", label: "Pause", icon: Pause, run: () => void setEnabled(drain, false) }
         : { key: "resume", label: "Resume", icon: Play, run: () => void setEnabled(drain, true) },
@@ -382,7 +389,7 @@ export function LogDrainsPage() {
                     wide={wide}
                     testing={testing.includes(drain.id)}
                     verbs={verbsFor(drain)}
-                    onEdit={admin && !drain.hubManaged ? () => open(draftOf(drain)) : undefined}
+                    onEdit={admin && !drain.hubManaged ? () => edit(drain) : undefined}
                   />
                 ))}
               </ChoiceList>

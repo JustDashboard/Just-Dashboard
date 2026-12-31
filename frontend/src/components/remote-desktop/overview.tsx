@@ -27,6 +27,7 @@ import { VerbMenu } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { useNow } from "@/hooks/use-now"
 import { ApiError, del, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { plural } from "@/lib/format"
 import {
   candidates,
@@ -82,7 +83,9 @@ const NEW_HREF = `${REMOTE_DESKTOP_HREF}/new`
 export function RemoteDesktopOverview() {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const { data, error, refresh } = useRemoteDesktop(10_000, admin)
+  const overview = useRemoteDesktop(10_000, admin)
+  const { data, error, refresh } = overview
+  const current = currentRow(overview, (answer) => answer.computers)
   // The cards say minutes at the finest, so a minute's clock keeps them true.
   const now = useNow(60_000)
   const { confirm, dialog } = useConfirm()
@@ -248,7 +251,7 @@ export function RemoteDesktopOverview() {
                     computer={computer}
                     index={index}
                     now={now}
-                    onEdit={() => setEditing(computer)}
+                    onEdit={() => void editCurrent(current, computer, setEditing)}
                     onRemove={() => remove(computer)}
                   />
                 ))}

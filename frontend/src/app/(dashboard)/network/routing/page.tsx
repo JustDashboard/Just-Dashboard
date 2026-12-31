@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
 import { get } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import type { BGPView, NetworkLink, NetworkRoute, NetworkRouting } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useViewState } from "@/lib/view-state"
@@ -215,7 +216,16 @@ function Routing() {
                   hiddenLocal={data.hiddenLocal}
                   target={target}
                   onChanged={routing.refresh}
-                  onEdit={(route, tableId) => setEditing({ route, tableId })}
+                  onEdit={(route, tableId) =>
+                    void editCurrent(
+                      currentRow(
+                        routing,
+                        (answer) => answer.tables.find(({ id }) => id === tableId)?.routes,
+                      ),
+                      route,
+                      (now) => setEditing({ route: now, tableId }),
+                    )
+                  }
                 />
                 <RulesTable
                   routing={data}

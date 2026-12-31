@@ -41,6 +41,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
 import { del, get, patch } from "@/lib/api"
+import { currentRow, reapply, type CurrentRow } from "@/lib/current-row"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { SystemGroup, SystemUser } from "@/lib/types"
@@ -80,6 +81,11 @@ export function GroupPage() {
       <GroupMain
         name={name}
         group={group}
+        current={currentRow(
+          groups,
+          (all) => all,
+          (one) => one.name,
+        )}
         loading={groups.loading}
         error={groups.error}
         refresh={groups.refresh}
@@ -118,6 +124,7 @@ function GroupFrame({
 function GroupMain({
   name,
   group,
+  current,
   loading,
   error,
   refresh,
@@ -126,6 +133,7 @@ function GroupMain({
 }: {
   name: string
   group?: SystemGroup
+  current: CurrentRow<SystemGroup>
   loading: boolean
   error?: Error
   refresh: () => void
@@ -176,16 +184,19 @@ function GroupMain({
       </GroupFrame>
     )
   }
-  return <GroupViews group={group} refresh={refresh} tab={tab} setTab={setTab} />
+  return <GroupViews group={group} current={current} refresh={refresh} tab={tab} setTab={setTab} />
 }
 
 function GroupViews({
   group,
+  current,
   refresh,
   tab,
   setTab,
 }: {
   group: SystemGroup
+  /** The group as the host has it now: its members are written as one list. */
+  current: CurrentRow<SystemGroup>
   refresh: () => void
   tab: Tab
   setTab: (tab: string) => void
@@ -196,6 +207,7 @@ function GroupViews({
   // changed. The host's own answer shows through an untouched field, so a
   // refresh that brings somebody else's change is not read as an edit here.
   const [membersDraft, setMembersDraft] = useState<string[] | null>(null)
+  const [membersBefore, setMembersBefore] = useState<string[]>([])
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [gidDraft, setGidDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -235,10 +247,12 @@ function GroupViews({
   const save = async () => {
     setBusy(true)
     try {
+      // What was changed here, on the members it has now: untouched, they are left as they are.
+      const { members: now } = await current(group)
       await patch(
         path,
         {
-          members,
+          members: membersDraft ? reapply(membersBefore, membersDraft, now) : now,
           ...(renumbered ? { gid: Number(gid) } : {}),
           ...(renamed ? { newName: name } : {}),
         },
@@ -356,7 +370,10 @@ function GroupViews({
                 group={group}
                 users={users}
                 members={members}
-                onChange={setMembersDraft}
+                onChange={(next) => {
+                  if (!membersDraft) setMembersBefore(group.members)
+                  setMembersDraft(next)
+                }}
                 changed={toggled}
               />
             </div>

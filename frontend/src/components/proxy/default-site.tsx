@@ -165,7 +165,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       dirty,
       changes: 1,
       saving: busy,
-      invalid: blocked || missingAddress,
+      invalid: blocked || loading || missingAddress,
       note: missingAddress ? "Enter a redirect destination to save" : undefined,
       applies: "immediately",
     },

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { LockClosed } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
+import { Answered } from "@/components/answered"
 import { notify } from "@/lib/toast"
 import type { NetworkBridgeView, NetworkLink, NetworkMasterPreview } from "@/lib/types"
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
@@ -124,18 +125,20 @@ export function DeviceSettings({
             <BridgeForm link={link} links={links} ask={ask} onChanged={onChanged} />
           )}
           {view?.managed && view.vlanFiltering && (
-            <VlanForm
-              // A port moved to another bridge starts from that bridge's policy.
-              key={view.name}
-              device={link.name}
-              bridge={view}
-              canEdit={admin}
-              ask={ask}
-              onChanged={() => {
-                refreshBridge()
-                onChanged()
-              }}
-            />
+            <Answered by={bridge}>
+              <VlanForm
+                // A port moved to another bridge starts from that bridge's policy.
+                key={view.name}
+                device={link.name}
+                bridge={view}
+                canEdit={admin}
+                ask={ask}
+                onChanged={() => {
+                  refreshBridge()
+                  onChanged()
+                }}
+              />
+            </Answered>
           )}
           {link.managed && link.kind === "vxlan" && link.remote && !isMulticast(link.remote) && (
             <FloodForm link={link} canEdit={admin} ask={ask} onChanged={onChanged} />

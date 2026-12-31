@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { del, post, put } from "@/lib/api"
+import type { CurrentRow } from "@/lib/current-row"
 import { plural, relativeTime } from "@/lib/format"
 import { flag } from "@/lib/countries"
 import { blocklistProduct } from "@/lib/network/drift"
@@ -120,11 +121,14 @@ function removal(list: ProtectionBlocklist, done: () => void): ConfirmRequest {
 export function BlocklistList({
   lists,
   presets,
+  current,
   onOpen,
   onChanged,
 }: {
   lists: ProtectionBlocklist[]
   presets: ProtectionView["presets"]
+  /** The list as the server has it now: a switch saves the whole of it. */
+  current: CurrentRow<ProtectionBlocklist>
   onOpen: (list: ProtectionBlocklist) => void
   onChanged: () => void
 }) {
@@ -150,7 +154,7 @@ export function BlocklistList({
     try {
       await put(
         `/network/protection/blocklists/${list.id}`,
-        blocklistRequest(list, presets, enabled),
+        blocklistRequest(await current(list), presets, enabled),
       )
       notify.success(enabled ? `${list.name} is on` : `${list.name} is off`)
       onChanged()
@@ -174,7 +178,7 @@ export function BlocklistList({
       action: async () => {
         await put(
           `/network/protection/blocklists/${list.id}`,
-          blocklistRequest(list, presets, false),
+          blocklistRequest(await current(list), presets, false),
         )
         notify.success(`${list.name} is off`)
         onChanged()

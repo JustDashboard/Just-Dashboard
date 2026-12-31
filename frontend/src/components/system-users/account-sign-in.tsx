@@ -16,6 +16,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { Explain } from "@/components/explain"
 import { SecretField } from "@/components/secret-field"
 import { generatePassword } from "@/lib/password"
+import { currentRow, editCurrent, type CurrentRow } from "@/lib/current-row"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Panel } from "@/components/panel"
@@ -62,15 +63,16 @@ export function SignInPanel() {
   const { path, readOnly, refresh, query } = useAccount()
   const [adding, setAdding] = useState(false)
   const [passwording, setPasswording] = useState(false)
-  const {
-    data,
-    error,
-    loading,
-    refresh: refreshKeys,
-  } = usePoll(
+  const keys = usePoll(
     (signal) => get<{ path: string; keys: SSHKey[] }>(`${path}/keys`, undefined, signal),
     0,
     [path],
+  )
+  const { data, error, loading, refresh: refreshKeys } = keys
+  const current = currentRow(
+    keys,
+    (answer) => answer.keys,
+    (key) => key.fingerprint,
   )
   const changed = () => {
     refreshKeys()
@@ -95,7 +97,7 @@ export function SignInPanel() {
           {loading && !data && <LoadingRows rows={2} className="px-5 py-3" />}
           {error && <ErrorState error={error} />}
           {data?.keys.map((key) => (
-            <KeyRow key={key.fingerprint} sshKey={key} onChanged={changed} />
+            <KeyRow key={key.fingerprint} sshKey={key} current={current} onChanged={changed} />
           ))}
         </RowList>
         {data && data.keys.length === 0 && (
@@ -267,10 +269,18 @@ function PasswordRow({ onSet }: { onSet: () => void }) {
   )
 }
 
-function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }) {
+function KeyRow({
+  sshKey,
+  current,
+  onChanged,
+}: {
+  sshKey: SSHKey
+  current: CurrentRow<SSHKey>
+  onChanged: () => void
+}) {
   const { user, path, query, readOnly } = useAccount()
   const { confirm, dialog } = useConfirm()
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<SSHKey>()
   const [copying, setCopying] = useState(false)
   const restrictions = restrictionWords(sshKey.options)
   const label = keyLabel(sshKey)
@@ -313,7 +323,7 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
             key: "edit",
             label: "Label and restrictions",
             icon: Pencil,
-            run: () => setEditing(true),
+            run: () => void editCurrent(current, sshKey, setEditing),
           },
           {
             key: "give",
@@ -400,7 +410,11 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
         }
       />
       {editing && (
-        <EditKeyDialog sshKey={sshKey} onClose={() => setEditing(false)} onChanged={onChanged} />
+        <EditKeyDialog
+          sshKey={editing}
+          onClose={() => setEditing(undefined)}
+          onChanged={onChanged}
+        />
       )}
       {copying && <GiveKeyDialog sshKey={sshKey} onClose={() => setCopying(false)} />}
       {dialog}

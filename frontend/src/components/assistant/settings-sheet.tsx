@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { INLINE_LINK } from "@/components/inline-link"
 import { External, Eye, EyeOff, Sparkles } from "@/components/icons"
 import { ApiError, del, errorMessage, post, put } from "@/lib/api"
+import { Answered } from "@/components/answered"
 import { calendarDate } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -26,6 +27,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { LoadingLine } from "@/components/assistant/loading-line"
 import {
   announceAssistantChange,
+  useAssistantSettings,
   type AssistantPreset,
   type AssistantProfile,
   type AssistantSettings,
@@ -94,6 +96,8 @@ export function AssistantSettingsSheet({
   onSaved: () => void
   confirm: (request: ConfirmRequest) => void
 }) {
+  // The page's own read of them, asked here for whether it is of now: the form saves every field.
+  const read = useAssistantSettings(open)
   return (
     <SidePanel
       open={open}
@@ -113,14 +117,16 @@ export function AssistantSettingsSheet({
       }
     >
       {open && (
-        <SettingsForm
-          key={preset ?? "form"}
-          settings={settings}
-          initial={preset}
-          onClose={onClose}
-          onSaved={onSaved}
-          confirm={confirm}
-        />
+        <Answered by={read} boxed>
+          <SettingsForm
+            key={preset ?? "form"}
+            settings={read.data ?? settings}
+            initial={preset}
+            onClose={onClose}
+            onSaved={onSaved}
+            confirm={confirm}
+          />
+        </Answered>
       )}
     </SidePanel>
   )

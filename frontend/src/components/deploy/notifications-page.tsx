@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useMemoryState } from "@/lib/view-state"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import {
   Bell,
   ClockRewind,
@@ -738,7 +739,12 @@ export function NotificationsPage() {
         key: "edit",
         label: "Edit channel",
         icon: Pencil,
-        run: () => edit(channel),
+        run: () =>
+          void editCurrent(
+            currentRow(channels, (now) => now),
+            channel,
+            edit,
+          ),
       })
       verbs.push({
         key: "toggle",

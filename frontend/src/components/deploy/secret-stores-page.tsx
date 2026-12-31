@@ -4,6 +4,7 @@ import { readersByProject } from "@/components/deploy/readers-by-project"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Lightning, LockClosed, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -188,6 +189,12 @@ export function SecretStoresPage() {
     setFormError(undefined)
     setDraft(next)
   }
+  const edit = (store: SecretStore) =>
+    void editCurrent(
+      currentRow(stores, (now) => now),
+      store,
+      (now) => open(draftOf(now)),
+    )
   const close = () => {
     setDraft(undefined)
     setFormError(undefined)
@@ -268,7 +275,7 @@ export function SecretStoresPage() {
         disabled: testing.includes(store.id),
         run: () => void test(store),
       },
-      { key: "edit", label: "Edit store", icon: Pencil, run: () => open(draftOf(store)) },
+      { key: "edit", label: "Edit store", icon: Pencil, run: () => edit(store) },
       { key: "remove", label: "Remove store", icon: Trash, danger: true, run: () => remove(store) },
     ]
   }
@@ -391,7 +398,7 @@ export function SecretStoresPage() {
                   wide={wide}
                   testing={testing.includes(store.id)}
                   verbs={verbsFor(store)}
-                  onEdit={admin ? () => open(draftOf(store)) : undefined}
+                  onEdit={admin ? () => edit(store) : undefined}
                 />
               ))}
             </ChoiceList>

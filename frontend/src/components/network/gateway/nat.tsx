@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { ApiError, del, post, put } from "@/lib/api"
+import type { CurrentRow } from "@/lib/current-row"
 import { bytes, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayNAT, NetworkLink } from "@/lib/types"
@@ -61,6 +62,7 @@ export function NATList({
   entries,
   flows,
   writable = true,
+  current,
   onOpen,
   onChanged,
 }: {
@@ -68,6 +70,8 @@ export function NATList({
   /** Each enabled entry's flow as modelled, from the gateway's read. */
   flows?: EntryFlow[]
   writable?: boolean
+  /** The entry as the server has it now: a switch saves the whole of it. */
+  current: CurrentRow<GatewayNAT>
   onOpen: (entry: GatewayNAT) => void
   onChanged: () => void
 }) {
@@ -89,7 +93,7 @@ export function NATList({
           </p>
         ),
         action: async () => {
-          await put(`/network/gateway/nat/${n.id}`, natRequest(n, false))
+          await put(`/network/gateway/nat/${n.id}`, natRequest(await current(n), false))
           notify.success(`${n.name} is off`)
           onChanged()
         },
@@ -97,7 +101,8 @@ export function NATList({
       return
     }
     setBusy(n.id)
-    put(`/network/gateway/nat/${n.id}`, natRequest(n, true))
+    current(n)
+      .then((now) => put(`/network/gateway/nat/${n.id}`, natRequest(now, true)))
       .then(() => {
         notify.success(`${n.name} is on`)
         onChanged()

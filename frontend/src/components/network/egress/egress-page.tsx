@@ -13,6 +13,7 @@ import {
   type EgressGroup,
   type EgressView,
 } from "@/lib/network/egress"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import type { PollState } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
@@ -187,7 +188,12 @@ function GroupIdentity({
     group,
     running: view.running,
     onChanged: read.refresh,
-    onEdit: (g) => setForm({ draft: egressDraftFromGroup(g), key: Date.now() }),
+    onEdit: (g) =>
+      void editCurrent(
+        currentRow(read, (now) => now.groups),
+        g,
+        (now) => setForm({ draft: egressDraftFromGroup(now), key: Date.now() }),
+      ),
     onRemoved: () => router.push("/network/egress"),
   })
   useEffect(() => {

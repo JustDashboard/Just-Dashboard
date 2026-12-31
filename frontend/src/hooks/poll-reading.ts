@@ -23,3 +23,13 @@ export function afterFailure<T>(last: Reading<T>, err: unknown): Reading<T> {
   if (!isTransient(err)) return { error, answered: true }
   return { data: last.data, lastSuccess: last.lastSuccess, error, answered: false }
 }
+
+/**
+ * Whether a write may be built on this reading, or has to ask for a newer one (`PollState.fresh`):
+ * the server said it since the page opened, has not failed to repeat it, and that was not long ago.
+ */
+export const inHand = (
+  { answered, error, lastSuccess = 0 }: Reading<unknown>,
+  within: number,
+  now: number,
+) => answered && !error && now - lastSuccess < within

@@ -1,6 +1,7 @@
 "use client"
 
 import type { DeploymentEnvironmentConfiguration } from "@/lib/types"
+import { Answered } from "@/components/answered"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { SettingsColumn } from "@/components/settings/settings-column"
 import { PendingChanges } from "@/components/deploy/settings/pending-changes"
@@ -49,7 +50,7 @@ export function SettingsPage({
               </>
             }
           >
-            {children(configuration)}
+            <Answered by={state.read}>{children(configuration)}</Answered>
           </SettingsColumn>
         )}
       </ConfigurationState>

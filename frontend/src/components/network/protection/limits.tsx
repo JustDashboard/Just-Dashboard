@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { del, post, put } from "@/lib/api"
+import type { CurrentRow } from "@/lib/current-row"
 import { calendarDate, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { LimitProfile, ProtectionLimit, ProtectionPressure } from "@/lib/types"
@@ -62,12 +63,15 @@ function removal(limit: ProtectionLimit, done: () => void): ConfirmRequest {
 export function LimitList({
   limits,
   pressure,
+  current,
   onOpen,
   onChanged,
 }: {
   limits: ProtectionLimit[]
   /** The recorded refusals and open counts, for an administrator. */
   pressure?: ProtectionPressure
+  /** The limit as the server has it now: a switch saves the whole of it. */
+  current: CurrentRow<ProtectionLimit>
   onOpen: (limit: ProtectionLimit) => void
   onChanged: () => void
 }) {
@@ -101,7 +105,10 @@ export function LimitList({
           </p>
         ),
         action: async () => {
-          await put(`/network/protection/limits/${limit.id}`, limitRequest(limit, false))
+          await put(
+            `/network/protection/limits/${limit.id}`,
+            limitRequest(await current(limit), false),
+          )
           notify.success(`${limit.name} is off`)
           onChanged()
         },
@@ -109,7 +116,8 @@ export function LimitList({
       return
     }
     setBusy(limit.id)
-    put(`/network/protection/limits/${limit.id}`, limitRequest(limit, true))
+    current(limit)
+      .then((now) => put(`/network/protection/limits/${limit.id}`, limitRequest(now, true)))
       .then(() => {
         notify.success(`${limit.name} is on`)
         onChanged()

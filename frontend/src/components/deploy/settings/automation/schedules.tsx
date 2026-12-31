@@ -13,6 +13,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { describeCron, isValidCron, nextCronRunsIn, zoneName } from "@/lib/cron"
 import { duration, plural, relativeTime } from "@/lib/format"
 import { useSessionState } from "@/lib/view-state"
@@ -280,9 +281,11 @@ export function Schedules({
     list.some((schedule) => schedule.steps.some((step) => step.action === "backup")),
   )
 
+  const current = currentRow(schedules, (now) => now)
   const toggle = async (schedule: DeploymentSchedule) => {
     try {
-      await put(`${base}/schedules/${schedule.id}`, scheduleBody(schedule, !schedule.enabled))
+      const now = await current(schedule)
+      await put(`${base}/schedules/${schedule.id}`, scheduleBody(now, !schedule.enabled))
       automation.refresh()
       notify.success(schedule.enabled ? "Schedule paused" : "Schedule enabled")
     } catch (error) {
@@ -346,7 +349,7 @@ export function Schedules({
       key: "edit",
       label: "Edit",
       icon: Pencil,
-      run: () => sheet.openEdit(schedule),
+      run: () => void editCurrent(current, schedule, sheet.openEdit),
     },
     {
       key: "remove",

@@ -78,6 +78,8 @@ export function useConfiguration(projectId: number, environmentId: number) {
   return {
     configuration: current,
     loading: state.loading && !current,
+    /** The poll, for `Answered`: whether what the forms are filled from is only remembered. */
+    read: state,
     error: state.error,
     refresh,
     save,

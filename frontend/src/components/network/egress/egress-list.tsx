@@ -5,6 +5,7 @@ import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { plural } from "@/lib/format"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import {
   egressDraftFromGroup,
   emptyEgressDraft,
@@ -63,7 +64,11 @@ export function EgressListPage() {
   const data = read.data
   const create = () => setForm({ draft: emptyEgressDraft(), key: Date.now() })
   const edit = (group: EgressGroup) =>
-    setForm({ draft: egressDraftFromGroup(group), editing: group, key: Date.now() })
+    void editCurrent(
+      currentRow(read, (now) => now.groups),
+      group,
+      (now) => setForm({ draft: egressDraftFromGroup(now), editing: now, key: Date.now() }),
+    )
 
   return (
     <Page rise>

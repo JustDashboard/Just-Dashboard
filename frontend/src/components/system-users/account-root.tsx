@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { usePoll } from "@/hooks/use-poll"
 import { del, get, patch, put } from "@/lib/api"
+import type { SystemUser } from "@/lib/types"
+import { reapply } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import type { AccountSudo, RootRoute, SudoLevel, SudoRule, SystemGroup } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -32,10 +34,14 @@ import { cn } from "@/lib/utils"
  * once, and an operator changing one is changing the other.
  */
 export function RootPanel() {
-  const { user, path, readOnly, refresh, query } = useAccount()
+  const { user, path, readOnly, refresh, query, fresh, answered } = useAccount()
   const { confirm, dialog } = useConfirm()
   const [editingGroups, setEditingGroups] = useState(false)
-  const { data, refresh: refreshSudo } = usePoll(
+  const {
+    data,
+    refresh: refreshSudo,
+    fresh: freshSudo,
+  } = usePoll(
     (signal) => get<AccountSudo>(`${path}/sudo`, undefined, signal),
     0,
     [path, user.groups.join(",")],
@@ -46,15 +52,16 @@ export function RootPanel() {
     refreshSudo()
     refresh()
   }
-  const supplementary = user.groups.filter((g) => g !== user.primaryGroup)
-
   const leaveGroup = (group: string) =>
     confirm({
       title: `Take ${user.username} out of ${group}`,
       confirmLabel: "Leave group",
       description: <p>It stops working at the next sign-in, not the current one.</p>,
       action: async () => {
-        await patch(path, { groups: supplementary.filter((g) => g !== group) }, { query })
+        // The host is given the whole list, so it is the list of now that goes back without one:
+        // a group the account was taken out of meanwhile must not come back with it.
+        const kept = supplementary(await fresh()).filter((g) => g !== group)
+        await patch(path, { groups: kept }, { query })
         changed()
       },
     })
@@ -75,9 +82,10 @@ export function RootPanel() {
       },
     })
 
-  const setLevel = async (level: SudoLevel, commands: string[] = data?.managed.commands ?? []) => {
+  const setLevel = async (level: SudoLevel, commands?: string[]) => {
     try {
-      await put(`${path}/sudo`, { level, commands }, { query })
+      const named = commands ?? (await freshSudo()).managed.commands ?? []
+      await put(`${path}/sudo`, { level, commands: named }, { query })
       notify.success(level === "none" ? "This account's own rule was removed" : "sudo rule written")
       changed()
     } catch (err) {
@@ -167,7 +175,7 @@ export function RootPanel() {
           ))}
         </p>
       </Section>
-      {editingGroups && (
+      {editingGroups && answered && (
         <GroupsDialog onClose={() => setEditingGroups(false)} onChanged={changed} />
       )}
       {dialog}
@@ -307,9 +315,14 @@ function CommandsFold({
   )
 }
 
+/** What an account belongs to beside its own group: what `usermod --groups` replaces. */
+const supplementary = ({ groups, primaryGroup }: Pick<SystemUser, "groups" | "primaryGroup">) =>
+  groups.filter((group) => group !== primaryGroup)
+
 function GroupsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const { user, path, query } = useAccount()
-  const [chosen, setChosen] = useState(user.groups.filter((g) => g !== user.primaryGroup))
+  const { user, path, query, fresh } = useAccount()
+  const [before] = useState(() => supplementary(user))
+  const [chosen, setChosen] = useState(before)
   const [search, setSearch] = useState("")
   const [busy, setBusy] = useState(false)
   const { data, loading, error, refresh } = usePoll(
@@ -329,7 +342,8 @@ function GroupsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: 
     if (busy || !data) return
     setBusy(true)
     try {
-      await patch(path, { groups: chosen }, { query })
+      const now = supplementary(await fresh())
+      await patch(path, { groups: reapply(before, chosen, now) }, { query })
       notify.success("Groups saved")
       onChanged()
       onClose()

@@ -6,7 +6,9 @@ import { useCallback } from "react"
 import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
+import type { PollState } from "@/hooks/use-poll"
 import { holdNavigation } from "@/lib/link-guard"
+import { Answered } from "@/components/answered"
 import { NetworkDevice } from "@/components/icons"
 import type { NetworkLink } from "@/lib/types"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
@@ -120,6 +122,7 @@ export function DevicePage() {
           key={link.name}
           link={link}
           links={devices}
+          read={links}
           points={live.series[link.name]}
           admin={admin}
           tab={tab}
@@ -137,6 +140,7 @@ export function DevicePage() {
 function DeviceViews({
   link,
   links,
+  read,
   points,
   admin,
   tab,
@@ -147,6 +151,8 @@ function DeviceViews({
 }: {
   link: NetworkLink
   links: NetworkLink[]
+  /** The read the device is from, which its settings are filled from. */
+  read: Pick<PollState<NetworkLink[]>, "loading">
   points: React.ComponentProps<typeof DeviceTraffic>["points"]
   admin: boolean
   tab: DeviceTab
@@ -194,12 +200,14 @@ function DeviceViews({
         className="data-[state=inactive]:hidden"
       >
         {settingsOpened && (
-          <DeviceSettings
-            active={shown === "settings"}
-            link={link}
-            links={links}
-            onChanged={onChanged}
-          />
+          <Answered by={read}>
+            <DeviceSettings
+              active={shown === "settings"}
+              link={link}
+              links={links}
+              onChanged={onChanged}
+            />
+          </Answered>
         )}
       </TabsContent>
       <TabsContent value="history">

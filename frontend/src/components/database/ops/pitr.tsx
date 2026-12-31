@@ -55,6 +55,7 @@ import {
 } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { cn } from "@/lib/utils"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import {
   ScheduleBuilder,
   scheduleExpression,
@@ -183,6 +184,11 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
   const mayAdmin = can("system.admin")
   const maySetup = mayAdmin && can("destructive")
   const archive = data?.archive
+  const currentArchive = currentRow(
+    pitr,
+    (answer) => (answer.archive ? [answer.archive] : []),
+    (row) => row.container,
+  )
   const health = data ? archiveHealth(data) : undefined
   const recoverable = Boolean(data?.window.from)
 
@@ -327,7 +333,10 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
                       key: "schedule",
                       label: "Change schedule and retention",
                       icon: Pencil,
-                      run: () => setAsking({ kind: "schedule", archive }),
+                      run: () =>
+                        void editCurrent(currentArchive, archive, (now) =>
+                          setAsking({ kind: "schedule", archive: now }),
+                        ),
                     },
                   ]
                 : []),

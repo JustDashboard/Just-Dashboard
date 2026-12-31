@@ -41,8 +41,9 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
+import { Answered } from "@/components/answered"
 import { clockMinute } from "@/lib/format"
 import { githubRepoApi, githubRepoHref, localCheckoutsOf } from "@/lib/github"
 import type {
@@ -155,8 +156,7 @@ function RepoBody({ fullName }: { fullName: string }) {
     (signal) => get<GitHubRepositoryDetail>(path, undefined, signal),
     0,
     [path],
-    // The Settings view is a form filled from this.
-    { enabled: connection !== null, remember: tab !== "settings" },
+    { enabled: connection !== null },
   )
   // Bumped by the page's Refresh key, so a view's own lists are read again
   // with the repository rather than only the line above them.
@@ -220,6 +220,7 @@ function RepoBody({ fullName }: { fullName: string }) {
       key={`${connection}:${fullName.toLowerCase()}`}
       connection={connection}
       repo={repo}
+      read={detail}
       round={round}
       refresh={detail.refresh}
       tab={tab}
@@ -241,6 +242,7 @@ function RepoBody({ fullName }: { fullName: string }) {
 function RepoLoaded({
   connection,
   repo,
+  read,
   round,
   refresh,
   tab,
@@ -250,6 +252,8 @@ function RepoLoaded({
 }: {
   connection: number
   repo: GitHubRepositoryDetail
+  /** The read `repo` is from, which Settings is a form filled from. */
+  read: Pick<PollState<GitHubRepositoryDetail>, "loading">
   round: number
   refresh: () => void
   tab: RepoTab
@@ -395,11 +399,13 @@ function RepoLoaded({
         >
           {settingsOpened && (
             <div className={READING}>
-              <RepoSettings
-                onRenamed={onRenamed}
-                checkouts={local.data ? checkouts : undefined}
-                onDirty={setSettingsDirty}
-              />
+              <Answered by={read}>
+                <RepoSettings
+                  onRenamed={onRenamed}
+                  checkouts={local.data ? checkouts : undefined}
+                  onDirty={setSettingsDirty}
+                />
+              </Answered>
             </div>
           )}
         </TabsContent>

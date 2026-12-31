@@ -3,6 +3,7 @@
 import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import { del, get, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { bytes, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { NetworkLink } from "@/lib/types"
@@ -53,6 +54,11 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
   const budgets = usePoll<InterfaceQuota[]>(
     (signal) => get("/network/traffic/quotas", undefined, signal),
     60_000,
+  )
+  const current = currentRow(
+    budgets,
+    (answer) => answer,
+    (budget) => budget.iface,
   )
   const [editing, setEditing] = useState<{ budget?: InterfaceQuota }>()
   const [remembered, remember] = useViewState("network.traffic.budgets", 1)
@@ -158,7 +164,8 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
                             key: "change",
                             label: "Change",
                             icon: Pencil,
-                            run: () => setEditing({ budget: q }),
+                            run: () =>
+                              void editCurrent(current, q, (budget) => setEditing({ budget })),
                           },
                         ]
                       : []),

@@ -7,6 +7,8 @@ import Link from "@/components/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Connection, Warning } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"
+import { currentRow } from "@/lib/current-row"
+import { Answered } from "@/components/answered"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import type {
   StreamEntry,
@@ -28,7 +30,7 @@ import {
   streamsLive,
 } from "@/lib/streams"
 import { cn } from "@/lib/utils"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
@@ -128,6 +130,7 @@ export function StreamPage() {
       name={name}
       admin={admin}
       status={streams.data}
+      read={streams}
       error={streams.error}
       refresh={streams.refresh}
       tab={tab}
@@ -140,6 +143,7 @@ function StreamMain({
   name,
   admin,
   status,
+  read,
   error,
   refresh,
   tab,
@@ -148,6 +152,7 @@ function StreamMain({
   name: string
   admin: boolean
   status: StreamStatus | undefined
+  read: PollState<StreamStatus>
   error: Error | undefined
   refresh: () => void
   tab: StreamTab
@@ -372,6 +377,11 @@ function StreamMain({
                   <StreamClients
                     traffic={window}
                     stream={stream}
+                    current={currentRow(
+                      read,
+                      (answer) => [...answer.streams, ...(answer.paused ?? [])],
+                      (one) => one.name,
+                    )}
                     admin={admin}
                     live={live}
                     onSaved={() => {
@@ -397,16 +407,18 @@ function StreamMain({
                   onResume={() => void verbs.resume(stream)}
                 />
               ) : (
-                <StreamSettings
-                  // Drawn again from the stream whenever the listing changes
-                  // it; an edit in progress is kept for the tab, so it
-                  // survives that.
-                  key={JSON.stringify(stream)}
-                  stream={stream}
-                  status={status!}
-                  onSaved={onSaved}
-                  onRaw={() => setRaw(true)}
-                />
+                <Answered by={read} boxed>
+                  <StreamSettings
+                    // Drawn again from the stream whenever the listing changes
+                    // it; an edit in progress is kept for the tab, so it
+                    // survives that.
+                    key={JSON.stringify(stream)}
+                    stream={stream}
+                    status={status!}
+                    onSaved={onSaved}
+                    onRaw={() => setRaw(true)}
+                  />
+                </Answered>
               ))}
           </TabsContent>
         )}

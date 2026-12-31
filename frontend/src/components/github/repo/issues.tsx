@@ -48,6 +48,7 @@ import {
 } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, patch, post } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { useBelow } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { useNow } from "@/hooks/use-now"
@@ -319,8 +320,13 @@ function IssueDetail({
   )
   // The page's Refresh reads it again with the issue kept in the pane.
   useReadAgain(round, read.refresh)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<GitHubIssue>()
   const issue = read.data
+  const current = currentRow(
+    read,
+    (answer) => [answer],
+    (one) => one.number,
+  )
   const head = (verbs?: React.ReactNode) => (
     <RepoDetailHead
       back={onBack}
@@ -355,7 +361,7 @@ function IssueDetail({
           onAct={onAct}
           onEdit={() => {
             onAct()
-            setEditing(true)
+            void editCurrent(current, issue, setEditing)
           }}
           onChanged={() => {
             read.refresh()
@@ -376,11 +382,11 @@ function IssueDetail({
       />
       {editing && (
         <IssueForm
-          issue={issue}
+          issue={editing}
           labels={labels}
-          onClose={() => setEditing(false)}
+          onClose={() => setEditing(undefined)}
           onSaved={() => {
-            setEditing(false)
+            setEditing(undefined)
             read.refresh()
             onChanged()
           }}

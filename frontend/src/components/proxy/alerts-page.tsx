@@ -19,6 +19,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { del, get, post, put } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime } from "@/lib/format"
 import type {
@@ -274,14 +275,17 @@ export function AlertsPage() {
     }
   }
 
+  const current = currentRow(alerts, (now) => now.rules)
+  const editRule = (rule: ProxyAlertRule) =>
+    void editCurrent(current, rule, (now) => edit({ rule: now }))
+  const switched = async (rule: ProxyAlertRule, enabled: boolean) => {
+    const { kind, params, channels } = await current(rule)
+    await put(`/proxy/alerts/rules/${rule.id}`, { kind, params, channels, enabled })
+  }
+
   const save = async (rule: ProxyAlertRule, enabled: boolean) => {
     try {
-      await put(`/proxy/alerts/rules/${rule.id}`, {
-        kind: rule.kind,
-        params: rule.params,
-        channels: rule.channels,
-        enabled,
-      })
+      await switched(rule, enabled)
       alerts.refresh()
     } catch (error) {
       notify.error("Could not change the rule", error)
@@ -295,7 +299,7 @@ export function AlertsPage() {
   })
 
   const verbsFor = (rule: ProxyAlertRule): Verb[] => [
-    { key: "edit", label: "Edit", icon: Pencil, run: () => edit({ rule }) },
+    { key: "edit", label: "Edit", icon: Pencil, run: () => editRule(rule) },
     rule.enabled
       ? {
           key: "pause",
@@ -308,14 +312,7 @@ export function AlertsPage() {
               subject: subjectFor(rule),
               description:
                 "Nobody is told while it is paused, and what it was following starts over when it is resumed.",
-              action: async () => {
-                await put(`/proxy/alerts/rules/${rule.id}`, {
-                  kind: rule.kind,
-                  params: rule.params,
-                  channels: rule.channels,
-                  enabled: false,
-                })
-              },
+              action: () => switched(rule, false),
               onDone: () => alerts.refresh(),
             }),
         }
@@ -466,7 +463,7 @@ export function AlertsPage() {
               <Status tone="unknown" label="Not on this server" />
             ) : undefined,
             verbs: verbsFor(rule),
-            onEdit: () => edit({ rule }),
+            onEdit: () => editRule(rule),
           })}
           belowRules={
             <Disclosure quiet summary="Rule coverage">

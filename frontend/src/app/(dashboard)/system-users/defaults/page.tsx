@@ -425,7 +425,7 @@ function DefaultsForm({
  */
 function Templates() {
   const { confirm, dialog } = useConfirm()
-  const { data, refresh } = usePoll(
+  const { data, refresh, fresh } = usePoll(
     (signal) => get<AccountTemplate[]>("/system-accounts/templates", undefined, signal),
     0,
     [],
@@ -440,7 +440,7 @@ function Templates() {
       action: async () => {
         await put(
           "/system-accounts/templates",
-          own.filter((t) => t.id !== template.id),
+          (await fresh()).filter((t) => !t.builtin && t.id !== template.id),
         )
         refresh()
       },

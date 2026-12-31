@@ -16,8 +16,9 @@ API and socket state, metrics state, confirmations, progress and updates.
   refused keeps the draft.
 - **A page opened again draws what it last said, at once**, and is right a moment later. `usePoll`
   does it for every page ([Remembered answers](#remembered-answers)): `data` with `loading` still true
-  is the last answer, a skeleton is for `loading && !data`, a form that is filled from a read passes
-  `remember: false`, and what must not act on an old reading waits for `!loading`.
+  is the last answer, a skeleton is for `loading && !data`, and nothing is decided on it: what a write
+  sends back is read when it is sent (`fresh`, `currentRow`), and a form that is filled from a read
+  stands still until that read is answered (`Answered`).
 - **Selection and filters worth sharing live in the address** (`useQuerySelection`, `useViewTab`);
   a preference of this browser lives in its storage; nothing secret lives in either.
 
@@ -72,16 +73,29 @@ written to Web Storage or IndexedDB, and a reload starts with none.
 
 **What a caller has to know.**
 
-1. A form whose fields take their first value from a read passes `remember: false`. The field would
-   keep the old value after the new one lands, and Save would write it back. A form that keeps the
-   edits apart from the saved values (`patterns/settings-save-and-pending.md`) needs nothing.
-   So does a dialog's own read when its command rests on it (what an account owns before it is
-   deleted, two branches compared before a push), and an editor that writes back the whole of what
-   it read.
-2. A fetcher may be run without its answer being wanted, so it does nothing but read. One that has to
+1. **A write that sends back what was read reads it when it is sent.** Many routes save a whole row or
+   a whole list: a switch on a forward sends the forward, leaving a group sends the groups that are
+   left. The row on screen may be from the last visit, and the closure a confirmation holds is from
+   before the wait, so either would put back what somebody changed since. Take
+   `currentRow(poll, rows)` (`lib/current-row.ts`), which gives the row as the server has it, or
+   `poll.fresh()` for the whole answer, inside the action and not before the question. A list
+   somebody edited is sent as what they did to it (`reapply`). A route that takes one changed field,
+   or refuses an old revision, needs nothing.
+2. **A form that is filled from a read is filled from the server's answer.** Its fields take their
+   value once, so an old one would be saved as if the person had typed it. Around a form on the page,
+   `<Answered by={poll}>` (`components/answered.tsx`): it is there to be looked at, holds still while
+   the read is out, and is mounted anew with the answer. A dialog opened on a row takes the row from
+   `editCurrent`. `remember: false` on the read draws nothing until it is answered; it is for a
+   dialog's own read when its command rests on it (what an account owns before it is deleted, two
+   branches compared before a push), for a check that is made again by drawing it anew, and for an
+   editor that writes back the whole of what it read. Such a read always asks the server itself,
+   whatever another page was told a second ago. A draft that keeps the edits apart from the saved
+   values ([`settings-save-and-pending.md`](settings-save-and-pending.md)) or is tied to a revision
+   needs nothing.
+3. A fetcher may be run without its answer being wanted, so it does nothing but read. One that has to
    note or change something looks at `signal.aborted` first: it is set while a fetcher is only being
    asked what it would say.
-3. `Date.now()` belongs in an `async` fetcher or in `lastSuccess`, never in a `.then` after `get`: that
+4. `Date.now()` belongs in an `async` fetcher or in `lastSuccess`, never in a `.then` after `get`: that
    runs again on the remembered answer and would date it to now.
 5. `ConfirmDialog` waits for the page behind it while anything on it is a remembered reading over a
    minute old, so nothing is deleted on a picture the server has not confirmed: four seconds at most

@@ -3,6 +3,7 @@
 import { Children, createContext, isValidElement, useContext, useId, useState } from "react"
 
 import { Check, ChevronDown, Copy, Minus, Warning } from "@/components/icons"
+import { useWaiting } from "@/components/answered"
 import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
 import type { Tone } from "@/components/tone"
@@ -379,6 +380,7 @@ export function FormSection({
   children: React.ReactNode
 }) {
   const grouped = useGrouped()
+  const inert = useWaiting()
   const head = (
     <PanelHeader
       plain
@@ -406,6 +408,7 @@ export function FormSection({
     return (
       <section
         id={id}
+        inert={inert}
         data-section-pending={sectionPending || undefined}
         data-slot={slot}
         className={cn(
@@ -429,6 +432,7 @@ export function FormSection({
   return (
     <section
       id={id}
+      inert={inert}
       data-section-pending={sectionPending || undefined}
       data-slot={slot}
       className={cn("min-w-0 space-y-3", className)}

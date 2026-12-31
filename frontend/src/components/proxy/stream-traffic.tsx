@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import Link from "@/components/link"
 import { ArrowLeftRight, ChartActivity, Clock, ShieldOff, Users, Warning } from "@/components/icons"
 import { post } from "@/lib/api"
+import type { CurrentRow } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { bytes, plural, sharePercent } from "@/lib/format"
@@ -344,12 +345,14 @@ export function StreamTimeline({ traffic }: { traffic: StreamTraffic | undefined
 export function StreamClients({
   traffic,
   stream,
+  current,
   admin,
   live,
   onSaved,
 }: {
   traffic: StreamTraffic | undefined
   stream: StreamEntry
+  current: CurrentRow<StreamEntry>
   admin: boolean
   /** nginx reads the stream directory, so a save reloads it. */
   live: boolean
@@ -375,10 +378,11 @@ export function StreamClients({
         </p>
       ),
       action: async () => {
-        const access = withClientRule(accessOf(stream), action, address)
+        const now = await current(stream)
+        const access = withClientRule(accessOf(now), action, address)
         result = await post<StreamResult>("/proxy/streams/", {
-          spec: streamBody(streamSpecOf(stream), access),
-          previous: stream.name,
+          spec: streamBody(streamSpecOf(now), access),
+          previous: now.name,
           reload: live,
         })
         onSaved()

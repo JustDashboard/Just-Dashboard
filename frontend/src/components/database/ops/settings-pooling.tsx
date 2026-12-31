@@ -4,6 +4,7 @@ import { Explain } from "@/components/explain"
 import { useId, useState } from "react"
 import { Plus, Trash } from "@/components/icons"
 import { del, errorMessage, put } from "@/lib/api"
+import { Answered } from "@/components/answered"
 import { notify } from "@/lib/toast"
 import type { DbPooler, DbPoolerChange, DbPoolerStats } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
@@ -103,14 +104,16 @@ export function PoolingSections({ confirm }: { confirm: (request: ConfirmRequest
   const stats = running ? figures.data : undefined
   return (
     <>
-      <PoolerSection
-        pooler={pooler}
-        stats={stats}
-        statsError={running && !stats ? figures.error : undefined}
-        onStatsRetry={figures.refresh}
-        refresh={poll.refresh}
-        confirm={confirm}
-      />
+      <Answered by={poll}>
+        <PoolerSection
+          pooler={pooler}
+          stats={stats}
+          statsError={running && !stats ? figures.error : undefined}
+          onStatsRetry={figures.refresh}
+          refresh={poll.refresh}
+          confirm={confirm}
+        />
+      </Answered>
       {pooler.enabled && <AddressesSection pooler={pooler} />}
       {pooler.enabled && stats && <PoolsSection stats={stats} />}
     </>

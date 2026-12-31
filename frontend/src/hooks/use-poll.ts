@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { pollLoop, type PollHandle } from "@/hooks/poll-loop"
-import { afterFailure, type Reading } from "@/hooks/poll-reading"
+import { afterFailure, inHand, type Reading } from "@/hooks/poll-reading"
 import {
   NO_SHARED_ANSWER,
   sharedPoll,
@@ -29,8 +29,20 @@ export type PollState<T> = {
   loading: boolean
   lastSuccess?: number
   refresh: () => void
-
+  /**
+   * What this read says at the moment it is called, for a write that sends back what was read: a
+   * switch that saves its whole row, a list saved without one of its lines. It is the answer in
+   * hand while that is `within` milliseconds young (`IN_HAND_MS`), and otherwise asked for. Called
+   * when the write is sent and not before: a page may stand on a remembered answer, and a
+   * confirmation on what the page said when it opened. A remembered answer is never in hand, so
+   * `fresh(Infinity)` is whatever the server has said since the page opened, for an editor that is
+   * filled from it. It rejects when the server does not answer.
+   */
+  fresh: (within?: number) => Promise<T>
 }
+
+/** How old an answer may be for a write to be built on it without asking again. */
+const IN_HAND_MS = 5000
 
 type PollOptions<T> = {
   /**
@@ -234,6 +246,16 @@ export function usePoll<T>(
     : result?.resource === resource
       ? result
       : fromMemory(remembered)
+  const standing = useRef(known)
+  useEffect(() => {
+    standing.current = known
+  })
+  const fresh = useCallback(async (within = IN_HAND_MS) => {
+    if (inHand(standing.current, within, Date.now())) return standing.current.data as T
+    const { signal } = new AbortController()
+    readerSignal(signal, { size: 0 })
+    return fetcherRef.current(signal)
+  }, [])
   const loading = enabled && !known.answered
   useAwaited(loading ? known.lastSuccess : undefined, loading ? known.error : undefined)
   return {
@@ -246,6 +268,7 @@ export function usePoll<T>(
     },
     loading,
     refresh,
+    fresh,
   }
 }
 

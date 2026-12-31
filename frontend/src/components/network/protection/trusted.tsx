@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { del, put } from "@/lib/api"
+import { editCurrent, type CurrentRow } from "@/lib/current-row"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ProtectionTrusted, ProtectionView } from "@/lib/types"
@@ -53,9 +54,12 @@ import { MonoValue } from "@/components/wire/mono-value"
  */
 export function TrustedList({
   view,
+  current,
   onChanged,
 }: {
   view: Pick<ProtectionView, "trusted" | "client" | "clientTrusted">
+  /** The entry as the server has it now: confirming one saves its note and its end again. */
+  current: CurrentRow<ProtectionTrusted>
   onChanged: () => void
 }) {
   const { can } = useAuth()
@@ -85,10 +89,11 @@ export function TrustedList({
     if (confirming) return
     setConfirming(entry.address)
     try {
+      const now = await current(entry)
       await put("/network/protection/trusted", {
-        address: entry.address,
-        reason: entry.reason ?? "",
-        expiresAt: entry.expiresAt && !entry.expired ? entry.expiresAt : "",
+        address: now.address,
+        reason: now.reason ?? "",
+        expiresAt: now.expiresAt && !now.expired ? now.expiresAt : "",
         confirm: true,
       })
       notify.success(`${entry.address} is confirmed as still needed`)
@@ -107,7 +112,12 @@ export function TrustedList({
       disabled: confirming !== undefined,
       run: () => void confirmStill(entry),
     },
-    { key: "edit", label: "Edit why and until when", icon: Pencil, run: () => setEditing(entry) },
+    {
+      key: "edit",
+      label: "Edit why and until when",
+      icon: Pencil,
+      run: () => void editCurrent(current, entry, setEditing),
+    },
     ...(can("destructive")
       ? [
           {
