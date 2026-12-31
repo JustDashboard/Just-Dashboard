@@ -222,8 +222,9 @@ export function TabStrip({
                   aria-label={`Close ${tab.title}`}
                   tabIndex={selected ? 0 : -1}
                   className={cn(
-                    "mr-1 flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground max-sm:size-8 forced-colors:text-inherit pointer-coarse:mr-0",
-                    TAB_TARGET,
+                    "mr-1 flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground max-sm:size-8 forced-colors:text-inherit",
+                    // A finger's box fills the tab's height, over the gap above and below its face.
+                    "pointer-coarse:-my-1 pointer-coarse:mr-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                   )}
                   onClick={() => close(tab.id)}
                 >
