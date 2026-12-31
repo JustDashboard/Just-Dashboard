@@ -6,6 +6,7 @@ import { coversLoopback } from "@/lib/allowlist"
 import { networkOf } from "@/lib/clients"
 import { Field } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
+import { Panel } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
@@ -61,33 +62,35 @@ export function Allowlist({
       hint={hint || undefined}
       info="Checked before the login page, so removing your own network does not give you an error page — it makes the dashboard stop existing for you. Keep 127.0.0.1/32: loopback is the way back in over an SSH tunnel."
     >
-      <RowList aria-label="Allowed networks">
-        {entries.map((entry) => {
-          const kind = cidrKind(entry)
-          return (
-            <Row
-              key={entry}
-              className="py-2"
-              leading={<ProductLogo id={kind.product} fallback={kind.glyph} size="sm" />}
-              title={<CidrText cidr={entry} />}
-              subtitle={
-                kind.warning ? <span className="text-warning">{kind.label}</span> : kind.label
-              }
-              trailing={
-                !disabled &&
-                !(loopback.length === 1 && loopback[0] === entry) && (
-                  <IconAction
-                    label={`Remove ${entry}`}
-                    onClick={() => onChange(entries.filter((other) => other !== entry).join(","))}
-                  >
-                    <Cross />
-                  </IconAction>
-                )
-              }
-            />
-          )
-        })}
-      </RowList>
+      <Panel>
+        <RowList aria-label="Allowed networks">
+          {entries.map((entry) => {
+            const kind = cidrKind(entry)
+            return (
+              <Row
+                key={entry}
+                className="py-2"
+                leading={<ProductLogo id={kind.product} fallback={kind.glyph} size="sm" />}
+                title={<CidrText cidr={entry} />}
+                subtitle={
+                  kind.warning ? <span className="text-warning">{kind.label}</span> : kind.label
+                }
+                trailing={
+                  !disabled &&
+                  !(loopback.length === 1 && loopback[0] === entry) && (
+                    <IconAction
+                      label={`Remove ${entry}`}
+                      onClick={() => onChange(entries.filter((other) => other !== entry).join(","))}
+                    >
+                      <Cross />
+                    </IconAction>
+                  )
+                }
+              />
+            )
+          })}
+        </RowList>
+      </Panel>
       {!disabled && (
         <form
           className="flex min-w-0 gap-2 pt-1"

@@ -86,7 +86,7 @@ export function UpdateProgress({
       )}
 
       {run.status === "failed" && run.error && (
-        <p className="font-mono text-hint leading-relaxed break-words whitespace-pre-wrap text-destructive">
+        <p className="font-id text-hint leading-relaxed break-words whitespace-pre-wrap text-destructive">
           {run.error}
         </p>
       )}

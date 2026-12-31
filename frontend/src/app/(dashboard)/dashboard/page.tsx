@@ -160,10 +160,7 @@ export default function DashboardVersionPage() {
       {(breaking || edited) && (
         <NoticeLines>
           {breaking && (
-            <NoticeLine
-              tone="warning"
-              title={`${noted ?? "This update"} needs something done by hand`}
-            >
+            <NoticeLine tone="warning" title={`${noted ?? "This update"} needs a step by hand`}>
               <Button
                 size="xs"
                 variant="outline"
