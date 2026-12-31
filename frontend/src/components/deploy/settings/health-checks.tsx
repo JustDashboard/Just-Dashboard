@@ -429,8 +429,8 @@ function CheckEditor({
         />
       </div>
 
-      <p className="min-w-0 font-mono text-xs break-words text-muted-foreground">
-        <span className="text-muted-foreground">{checkSummary(check, port)}</span> · gives up after{" "}
+      <p className="min-w-0 text-hint break-words text-muted-foreground">
+        <span className="font-id">{checkSummary(check, port)}</span> · gives up after{" "}
         <span className="whitespace-nowrap">
           ~{duration(Math.max(0, Math.round(givesUpAfter(check))))}
         </span>

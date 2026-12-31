@@ -36,7 +36,7 @@ import type {
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
 import { IdentityHeader } from "@/components/identity-header"
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { Hold, Sweep } from "@/components/loading"
@@ -877,24 +877,17 @@ function CredentialCard({
       disabled={!onEdit}
       busy={probing}
       description={
-        <span className="flex min-w-0 flex-wrap items-center gap-1">
+        <FactLine>
           {where ? (
-            <span className="min-w-0 font-id wrap-anywhere whitespace-normal" title={where}>
+            <Fact mono title={where} className="wrap-anywhere whitespace-normal">
               {where}
-            </span>
+            </Fact>
           ) : (
-            !wide && "No host"
+            !wide && <Fact>No host</Fact>
           )}
-          {wide && (
-            <>
-              <span className="shrink-0">
-                {where && "· "}
-                {usage} ·
-              </span>
-              {lastUsed}
-            </>
-          )}
-        </span>
+          {wide && <Fact>{usage}</Fact>}
+          {wide && <Fact>{lastUsed}</Fact>}
+        </FactLine>
       }
       trailing={
         wide && (

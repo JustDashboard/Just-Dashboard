@@ -218,7 +218,12 @@ function AppFacts({
         )}
         {data.webhookUrl && (
           <Detail label="Webhook">
-            <CopyValue value={data.webhookUrl} label="Copy webhook address" wrap="anywhere" />
+            <CopyValue
+              value={data.webhookUrl}
+              label="Copy webhook address"
+              wrap="anywhere"
+              className="[&_code]:font-id"
+            />
           </Detail>
         )}
         <Detail label="Carries">

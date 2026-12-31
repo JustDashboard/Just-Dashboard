@@ -329,7 +329,7 @@ export function SecretStoresPage() {
             </p>
           )}
         </header>
-        <PanelBody ref={column}>
+        <PanelBody ref={column} className="group-data-[plain]/panel:pt-5">
           {list && (
             <Stale
               form="strip"

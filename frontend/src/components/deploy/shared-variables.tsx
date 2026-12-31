@@ -528,6 +528,7 @@ function SharedRow({
   const waiting = waitingReaders(variable) > 0
   const mark = <VariableMark variable={variable} product={variableProduct(variable.name)} />
   const type = variable.sensitivity === "secret" ? "Secret" : "Config"
+  const changed = `Changed ${relativeTime(variable.updatedAt)}${variable.updatedBy ? ` by ${variable.updatedBy}` : ""}`
   const value =
     revealed !== undefined ? (
       <RevealedValue name={variable.name} value={revealed} />
@@ -542,7 +543,6 @@ function SharedRow({
         {waiting ? <Status tone="warning" label="Not live yet" /> : <span>{type}</span>}
       </span>
     )
-  const changed = `Changed ${relativeTime(variable.updatedAt)}${variable.updatedBy ? ` by ${variable.updatedBy}` : ""}`
   const changedBy = variable.updatedBy && (
     <span title={changed} className="inline-flex shrink-0">
       <span className="sr-only">{changed}</span>

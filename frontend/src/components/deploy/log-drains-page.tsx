@@ -326,7 +326,7 @@ export function LogDrainsPage() {
             )
           }
         />
-        <PanelBody ref={column}>
+        <PanelBody ref={column} className="group-data-[plain]/panel:pt-5">
           {list && drains.error && (
             <Stale
               form="strip"
