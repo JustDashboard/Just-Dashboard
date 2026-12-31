@@ -299,12 +299,12 @@ function Hero({
           className="line-clamp-2 text-title leading-snug font-semibold wrap-anywhere"
           title={entry.name}
         >
-          {entry.name}
+          <MonoValue value={entry.name} />
         </h2>
         <p className="numeric flex items-center justify-center gap-1.5 truncate text-hint text-muted-foreground">
           {kind?.ext && (
-            <span className="font-id font-semibold uppercase" style={{ color: kind.tone }}>
-              {kind.ext}
+            <span className="font-id font-semibold" style={{ color: kind.tone }}>
+              .{kind.ext}
             </span>
           )}
           <span className="truncate">{facts.join(" · ")}</span>

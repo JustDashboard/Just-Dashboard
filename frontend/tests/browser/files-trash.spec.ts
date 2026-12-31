@@ -394,6 +394,8 @@ test("a rename is still undone after the renamed file was saved in the editor", 
   await page.keyboard.insertText("more\n")
   await editor.getByRole("button", { name: "Save", exact: true }).click()
   await expect.poll(() => saves.length).toBe(1)
+  // Until the reply is drawn the file is still unsaved, and Escape asks before closing it.
+  await expect(editor.getByText("Saved to disk")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(editor).toHaveCount(0)
 

@@ -214,7 +214,10 @@ function RowCard({
       <span className="min-w-0 flex-1">
         <FactLine
           nowrap
-          className={cn(row.state === "deleted" && "line-through decoration-git-deleted")}
+          className={cn(
+            "text-body",
+            row.state === "deleted" && "line-through decoration-git-deleted",
+          )}
         >
           {title.map((cell, index) => (
             <Fact key={cell.column.key}>

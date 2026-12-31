@@ -12,6 +12,7 @@ import { rowReveal } from "@/components/icon-action"
 import { useDropTarget } from "@/components/files/dnd"
 import type { EntryHandlers } from "@/components/files/entry-handlers"
 import { TileContextMark } from "@/components/files/server-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export type TileSize = "sm" | "md" | "lg"
 
@@ -181,7 +182,7 @@ const Tile = memo(function Tile({
             }
           }}
         >
-          {entry.name}
+          <MonoValue value={entry.name} />
         </button>
       </span>
     </div>

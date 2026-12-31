@@ -91,6 +91,7 @@ export function Detail({
   className?: string
 }) {
   const size = useContext(SizeContext) === "body" ? "text-body" : "text-xs"
+  const value = mono && typeof children === "string" ? <MonoValue value={children} /> : children
   return (
     <>
       <dt
@@ -113,13 +114,7 @@ export function Detail({
           className,
         )}
       >
-        {after !== undefined ? (
-          <span className="min-w-0 truncate">{children}</span>
-        ) : mono && typeof children === "string" ? (
-          <MonoValue value={children} />
-        ) : (
-          children
-        )}
+        {after !== undefined ? <span className="min-w-0 truncate">{value}</span> : value}
         {after}
       </dd>
     </>
