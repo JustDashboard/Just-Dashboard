@@ -78,10 +78,11 @@ export type PaneStop<K extends string> = {
  * reader alike, where `order` would move it for the eye alone.
  */
 function useSeatAbovePanes() {
-  const mark = useRef<HTMLSpanElement>(null)
+  const drawn = useRef<HTMLElement>(null)
   const [host, setHost] = useState<HTMLElement | null>(null)
   useLayoutEffect(() => {
-    const column = mark.current?.parentElement
+    // Where the page wrote it: it is drawn there once, and never painted.
+    const column = drawn.current?.parentElement
     if (!column) return
     const seat = document.createElement("div")
     seat.style.display = "contents"
@@ -102,7 +103,7 @@ function useSeatAbovePanes() {
       seat.remove()
     }
   }, [])
-  return { mark, host }
+  return { drawn, host }
 }
 
 /**
@@ -134,27 +135,22 @@ export function PaneBar<K extends string>({
   until?: PaneBreak | "measured"
   className?: string
 }) {
-  const { mark, host } = useSeatAbovePanes()
-  return (
-    <>
-      <span ref={mark} hidden />
-      {host &&
-        createPortal(
-          <nav
-            aria-label={label}
-            data-slot="pane-bar"
-            className={cn(
-              "@container/panes shrink-0 px-[var(--page-inset,min(1.25rem,20px))] py-1.5",
-              until !== "measured" && FROM[until],
-              className,
-            )}
-          >
-            <PaneTrack stops={stops} active={active} onPick={onPick} />
-          </nav>,
-          host,
-        )}
-    </>
+  const { drawn, host } = useSeatAbovePanes()
+  const bar = (
+    <nav
+      ref={host ? undefined : drawn}
+      aria-label={label}
+      data-slot="pane-bar"
+      className={cn(
+        "@container/panes shrink-0 px-[var(--page-inset,min(1.25rem,20px))] py-1.5",
+        until !== "measured" && FROM[until],
+        className,
+      )}
+    >
+      <PaneTrack stops={stops} active={active} onPick={onPick} />
+    </nav>
   )
+  return host ? createPortal(bar, host) : bar
 }
 
 function centre(stop: HTMLElement) {
