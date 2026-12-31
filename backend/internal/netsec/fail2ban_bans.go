@@ -104,6 +104,7 @@ func (s *Service) Fail2banBanTimes(ctx context.Context, jails []string) map[stri
 		s.f2b.mu.Unlock()
 		return times
 	}
+	began := s.f2b.changes
 	s.f2b.mu.Unlock()
 
 	said, questions := f2bAnswers{}, []string{}
@@ -140,10 +141,10 @@ func (s *Service) Fail2banBanTimes(ctx context.Context, jails []string) map[stri
 		}()
 	}
 	wg.Wait()
-	if ctx.Err() == nil {
-		s.f2b.mu.Lock()
+	s.f2b.mu.Lock()
+	defer s.f2b.mu.Unlock()
+	if ctx.Err() == nil && began == s.f2b.changes {
 		s.f2b.times, s.f2b.timesAt = times, time.Now()
-		s.f2b.mu.Unlock()
 	}
 	return times
 }

@@ -196,3 +196,57 @@ func TestOnlyWhatFail2banPrintsIsAnAnswer(t *testing.T) {
 		}
 	}
 }
+
+// A ban or a new policy made while a page is reading forgets what was
+// remembered before that reading is over: it says what was so before the
+// change, and is not remembered after it, the numbers for minutes.
+func TestAFail2banReadingAChangeOvertookIsNotRemembered(t *testing.T) {
+	client := f2bAnswering(t)
+	client.install(t)
+	s := New()
+	answer := run
+	// overtake makes a change once the client has answered line.
+	overtake := func(line string, answers map[string]string) {
+		changed := false
+		run = func(ctx context.Context, name string, args ...string) (string, error) {
+			out, err := answer(ctx, name, args...)
+			if strings.Join(args, " ") == line && !changed {
+				changed = true
+				client.mu.Lock()
+				for question, now := range answers {
+					client.answers[question] = now
+				}
+				client.mu.Unlock()
+				s.forgetFail2ban("sshd")
+			}
+			return out, err
+		}
+	}
+	sshd := func() Jail {
+		t.Helper()
+		st, err := s.Fail2banStatus(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(st.Jails, func(j Jail) bool { return j.Name == "sshd" })
+		if i < 0 {
+			t.Fatalf("%+v", st)
+		}
+		return st.Jails[i]
+	}
+	overtake("get sshd maxretry", map[string]string{"get sshd bantime": "3600\n", "status sshd": "Status for the jail: sshd\n`- Actions\n   `- Currently banned:\t0\n"})
+	if j := sshd(); j.BanTime != 600 || j.CurrentlyBan == 0 {
+		t.Fatalf("the reading itself: %+v", j)
+	}
+	if j := sshd(); j.BanTime != 3600 || j.CurrentlyBan != 0 {
+		t.Fatalf("after the change: banned %d for %d s", j.CurrentlyBan, j.BanTime)
+	}
+
+	overtake("get sshd banip --with-time", map[string]string{"get sshd banip --with-time": ""})
+	if times := s.Fail2banBanTimes(t.Context(), []string{"sshd"}); len(times["sshd"]) != 1 {
+		t.Fatalf("the reading itself: %v", times)
+	}
+	if times := s.Fail2banBanTimes(t.Context(), []string{"sshd"}); len(times["sshd"]) != 0 {
+		t.Fatalf("after the release: %v", times)
+	}
+}

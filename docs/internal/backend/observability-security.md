@@ -641,7 +641,9 @@ Arch and openSUSE Tumbleweed, each captured from its own package; captures under
 `fail2ban_distro_test.go`): a jail that reads the journal carries its `journalMatch` rather than an
 empty file list, the banned list is capped at `maxBannedListed` (2000) with the exact count beside it
 (`bannedCapped`), files the jail names that the host lacks are `missing`, and each jail's `banTime`,
-`findTime` and `maxRetry` come with the status. One status read is shared for three seconds. The client
+`findTime` and `maxRetry` come with the status. One status read is shared for three seconds, each jail's
+numbers for five minutes and the bans' times for fifteen seconds; a change made here drops them, and a
+reading it overtook is remembered by nobody (`fail2banState.changes`). The client
 is a Python program and starting it is nearly all a question costs, so a page's questions are put to
 one `fail2ban-client -i`, a line each (`fail2ban_session.go`): the jails the last read listed are asked
 about with the list itself, and a poll is one start however many jails there are. An answer that does

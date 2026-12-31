@@ -82,7 +82,10 @@ const fail2banStatusTTL = 3 * time.Second
 // fail2banState is the Service's memory of fail2ban: the last status for a
 // few seconds, the version and each jail's numbers for longer.
 type fail2banState struct {
-	mu       sync.Mutex
+	mu sync.Mutex
+	// changes counts the changes made here. A reading is remembered only when
+	// none was made since it began, or it would stand for what it was before.
+	changes  uint64
 	status   *Fail2banStatus
 	at       time.Time
 	inflight chan struct{}
@@ -123,6 +126,7 @@ func (s *Service) Fail2banAvailable() bool {
 func (s *Service) forgetFail2ban(jail string) {
 	s.f2b.mu.Lock()
 	defer s.f2b.mu.Unlock()
+	s.f2b.changes++
 	s.f2b.status = nil
 	s.f2b.times = nil
 	if jail != "" && s.f2b.numbers != nil {
@@ -154,11 +158,12 @@ func (s *Service) Fail2banStatus(ctx context.Context) (*Fail2banStatus, error) {
 		}
 		done := make(chan struct{})
 		s.f2b.inflight = done
+		began := s.f2b.changes
 		s.f2b.mu.Unlock()
 
-		st := s.readFail2ban(ctx)
+		st := s.readFail2ban(ctx, began)
 		s.f2b.mu.Lock()
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && began == s.f2b.changes {
 			s.f2b.status, s.f2b.at = st, time.Now()
 		}
 		s.f2b.inflight = nil
@@ -168,7 +173,8 @@ func (s *Service) Fail2banStatus(ctx context.Context) (*Fail2banStatus, error) {
 	}
 }
 
-func (s *Service) readFail2ban(ctx context.Context) *Fail2banStatus {
+// readFail2ban reads it all; began is the changes made here until then.
+func (s *Service) readFail2ban(ctx context.Context, began uint64) *Fail2banStatus {
 	st := &Fail2banStatus{Jails: []Jail{}}
 	if !s.Fail2banAvailable() {
 		st.Install = fail2banInstall(readOSRelease())
@@ -220,7 +226,7 @@ func (s *Service) readFail2ban(ctx context.Context) *Fail2banStatus {
 				st.Jails[i] = Jail{Name: name, BannedIPs: []string{}, FileList: []string{}, Error: headLine(err.Error())}
 				return
 			}
-			s.fillJailNumbers(ctx, said, jail)
+			s.fillJailNumbers(ctx, said, jail, began)
 			jail.Missing = missingFiles(jail.FileList)
 			if strings.Contains(jail.JournalMatch, "sshd") {
 				jail.MissesSessions = missesSessions(jail.JournalMatch)
@@ -372,7 +378,7 @@ func (s *Service) keptNumbers(jail string) (jailNumbers, bool) {
 // fillJailNumbers adds the three numbers of a jail's policy, remembered for
 // a few minutes: three more starts of the client per jail on every read was
 // the cost of a column.
-func (s *Service) fillJailNumbers(ctx context.Context, said f2bAnswers, j *Jail) {
+func (s *Service) fillJailNumbers(ctx context.Context, said f2bAnswers, j *Jail, began uint64) {
 	n, ok := s.keptNumbers(j.Name)
 	if !ok {
 		get := func(param string) int {
@@ -388,7 +394,9 @@ func (s *Service) fillJailNumbers(ctx context.Context, said f2bAnswers, j *Jail)
 			if s.f2b.numbers == nil {
 				s.f2b.numbers = map[string]jailNumbers{}
 			}
-			s.f2b.numbers[j.Name] = n
+			if began == s.f2b.changes {
+				s.f2b.numbers[j.Name] = n
+			}
 			s.f2b.mu.Unlock()
 		}
 	}
