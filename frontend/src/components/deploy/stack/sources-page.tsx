@@ -189,7 +189,7 @@ export function StackSourcesPage() {
             </Explain>
           }
         />
-        <PanelBody className="space-y-3 pt-3">
+        <PanelBody className="space-y-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <SearchInput
               value={query}
@@ -347,7 +347,7 @@ function CurrentSources({
   return (
     <Panel data-slot="stack-sources">
       <PanelHeader title="Media sources" count={sources.data ? list.length : undefined} />
-      <PanelBody className="pt-3">
+      <PanelBody>
         {sources.loading && !sources.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : sources.error && !sources.data ? (

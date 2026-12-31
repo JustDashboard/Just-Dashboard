@@ -265,7 +265,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
 
           {can("service.control") && data.console ? (
             <form
-              className="shrink-0 space-y-2 border-t border-hairline bg-surface-header p-2"
+              className="shrink-0 space-y-2 p-2"
               onSubmit={(event) => {
                 event.preventDefault()
                 void send()
@@ -291,7 +291,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
               )}
               <InputGroup>
                 <InputGroupAddon>
-                  <InputGroupText className="font-id text-body text-brand">&gt;</InputGroupText>
+                  <InputGroupText className="font-mono text-body">&gt;</InputGroupText>
                 </InputGroupAddon>
                 <InputGroupInput
                   ref={field}
@@ -330,7 +330,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
             </form>
           ) : (
             data.console && (
-              <div className="shrink-0 border-t border-hairline bg-surface-header px-3 py-2.5">
+              <div className="shrink-0 px-3 py-2.5">
                 <FormNote>Sending commands needs the service control capability.</FormNote>
               </div>
             )
@@ -357,7 +357,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
 }
 
 /**
- * One command and what the game said back: the prompt in the brand with the
+ * One command and what the game said back: the prompt muted with the
  * clock time in the gutter, then the reply's lines numbered and coloured. A
  * command the game answered with a failure is washed amber where it sits, and
  * says its exit code as a state at the end of its line.
@@ -388,7 +388,7 @@ const Exchange = memo(function Exchange({
           {clock(line.at).slice(0, 5)}
         </time>
         <span className={cn("min-w-0 flex-1 font-medium text-foreground", flow)}>
-          <span className="text-brand select-none">&gt; </span>
+          <span className="text-muted-foreground select-none">&gt; </span>
           {line.command}
         </span>
         {failed && (

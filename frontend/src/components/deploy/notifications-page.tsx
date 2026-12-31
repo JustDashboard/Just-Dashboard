@@ -1184,7 +1184,7 @@ function ChannelTile({
       {channel.kind === "email" && product && (
         <span
           aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]"
         >
           <Envelope className="size-2.5 text-muted-foreground" />
         </span>
@@ -1391,7 +1391,7 @@ function ChannelSheet({
           <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
             <ChannelTile channel={channel} size="md" />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">{kindTitle(channel.kind)}</p>
+              <p className="text-title font-semibold">{kindTitle(channel.kind)}</p>
               <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                 {channel.target || channel.url}
                 {channel.via && ` · via ${channel.via}`}

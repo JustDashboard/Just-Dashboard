@@ -16,7 +16,7 @@ import type {
 } from "@/lib/types"
 import { INLINE_LINK } from "@/components/inline-link"
 import { LoadingPanel } from "@/components/loading"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -275,7 +275,7 @@ function Lead({
           </>
         }
       />
-      <PanelBody className="space-y-4 pt-4">
+      <PanelBody className="space-y-4">
         {allPassed ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Status tone={tone.tone} label={tone.label} announce="Stack state" />
@@ -429,7 +429,7 @@ function NextSteps({
       )}
       {failures.map((step) => (
         <Notice key={step.id} data-slot="stack-failure" tone="danger" title={step.title}>
-          <p className="font-id text-hint leading-relaxed break-words">{stepDetail(step)}</p>
+          <p className="text-hint break-words">{stepDetail(step)}</p>
           <p className="text-hint text-muted-foreground">
             {serviceTitle(state, step.service)} · failed after{" "}
             {plural(Math.max(step.attempts, 1), "attempt")}. Repair runs setup again without
@@ -558,7 +558,7 @@ function Setup({ state }: { state: SmartStackState }) {
           )
         }
       />
-      <PanelBody id={checklist} className="space-y-5 pt-3 empty:hidden">
+      <PanelBody id={checklist} className="space-y-5 empty:hidden">
         {groups.map((group) => {
           const steps = details ? group.steps : group.steps.filter((step) => step.status !== "done")
           if (!steps.length) return null
@@ -566,7 +566,7 @@ function Setup({ state }: { state: SmartStackState }) {
             <section key={group.stage} aria-label={group.title} className="min-w-0">
               <p className="eyebrow flex items-baseline justify-between gap-3">
                 <span>{group.title}</span>
-                <span className="numeric font-normal tracking-normal normal-case">
+                <span className="numeric font-normal">
                   {group.done} of {group.steps.length}
                 </span>
               </p>
@@ -706,9 +706,9 @@ function StepDetail({ step }: { step: SmartStackStep }) {
         </p>
       )}
       {step.log && step.log.length > 0 && (
-        <pre className="max-h-40 overflow-auto rounded-md border border-hairline bg-surface-sunken px-2 py-1.5 font-mono text-micro leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground in-[[data-screen-content]]:max-h-none">
-          {step.log.join("\n")}
-        </pre>
+        <Well className="max-h-40 p-2.5 text-micro text-muted-foreground in-[[data-screen-content]]:max-h-none">
+          <pre className="wrap-anywhere whitespace-pre-wrap">{step.log.join("\n")}</pre>
+        </Well>
       )}
     </>
   )
@@ -720,7 +720,7 @@ function Limits({ limitations }: { limitations: string[] }) {
   return (
     <Panel>
       <PanelHeader title="What this stack does not do" />
-      <PanelBody className="pt-3">
+      <PanelBody>
         <ul
           aria-label="What this stack does not do"
           className="max-w-3xl list-disc space-y-1 pl-4 text-body leading-relaxed text-muted-foreground"

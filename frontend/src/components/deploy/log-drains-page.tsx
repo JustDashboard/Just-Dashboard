@@ -777,7 +777,7 @@ function DrainForm({
           </OptionList>
         )}
       </FormSection>
-      <OptionList className="border-t border-hairline pt-2">
+      <OptionList>
         <OptionRow
           title="Enabled"
           hint={

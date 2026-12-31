@@ -133,7 +133,7 @@ export function SourceForm({
         }
         count={privacy ? PRIVACY_WORD[privacy] : undefined}
       />
-      <PanelBody className="space-y-4 pt-3">
+      <PanelBody className="space-y-4">
         {detail.loading && !source && (
           <div role="status" aria-label={`Loading ${name}`}>
             <LoadingRows rows={4} />

@@ -588,7 +588,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
               {previous.message}
             </p>
           )}
-          <div className="space-y-1 border-t border-hairline pt-3 wrap-anywhere text-muted-foreground">
+          <div className="space-y-1 wrap-anywhere text-muted-foreground">
             <p className="font-id">{store.endpoint || store.address}</p>
             <p>{storeWhere(store)}</p>
             <p>{store.allowPreviews ? "Previews allowed" : "Previews blocked"}</p>

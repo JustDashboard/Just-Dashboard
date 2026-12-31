@@ -246,7 +246,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
                   <Row
                     key={name}
                     className={cn(
-                      "group transition-colors hover:bg-row-hover @max-3xs/players:gap-1",
+                      "group @max-3xs/players:gap-1",
                       arrived.has(name) && "animate-rise",
                     )}
                     leading={<PlayerFace name={name} blueprintId={blueprintId} />}

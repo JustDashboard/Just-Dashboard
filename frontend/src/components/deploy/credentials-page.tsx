@@ -43,6 +43,7 @@ import { Hold, Sweep } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Modal } from "@/components/modal"
 import { SidePanel } from "@/components/side-panel"
+import { TILE } from "@/components/tile"
 import { Tag } from "@/components/tag"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
@@ -309,10 +310,7 @@ function CredentialMark({
   return (
     <span className="relative flex shrink-0">
       {credential.kind === "github_app" && installation ? (
-        <AccountFace
-          account={installation.account}
-          className="size-8 rounded-lg border border-hairline"
-        />
+        <AccountFace account={installation.account} className={TILE.sm} />
       ) : (
         <ProductLogo
           id={credentialProduct(credential)}
@@ -323,7 +321,7 @@ function CredentialMark({
       {badge && (
         <span
           aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]"
         >
           {badge}
         </span>

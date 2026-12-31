@@ -20,6 +20,7 @@ import { Field, FormFact } from "@/components/form"
 import { CopyValue } from "@/components/copy"
 import { ProductLogo } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { TILE } from "@/components/tile"
 import { ErrorState, Notice } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { LoadingRows } from "@/components/loading"
@@ -255,12 +256,7 @@ function InstallationRow({
   const projects = credential ? projectsUsing(credential) : 0
   return (
     <Row
-      leading={
-        <AccountFace
-          account={installation.account}
-          className="size-8 rounded-lg border border-hairline"
-        />
-      }
+      leading={<AccountFace account={installation.account} className={TILE.sm} />}
       title={
         <a
           href={installation.htmlUrl}
