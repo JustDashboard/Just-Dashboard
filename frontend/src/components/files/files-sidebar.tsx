@@ -2,6 +2,7 @@
 
 import { ChevronDown, Cross } from "@/components/icons"
 import { TrashPlace } from "@/components/files/trash-place"
+import { rowChosen } from "@/components/row-list"
 import { cn } from "@/lib/utils"
 import type { FileBookmark, FilePlaces } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
@@ -168,8 +169,8 @@ function PlaceRow({
     <li
       {...drop.handlers}
       className={cn(
-        "group/row flex h-8 items-center gap-1 rounded-md pr-1 text-body transition-colors hover:bg-row-hover pointer-coarse:h-11",
-        active && "bg-accent text-accent-foreground hover:bg-accent",
+        "group/row flex h-8 items-center gap-1 rounded-lg pr-1 text-body transition-colors hover:bg-row-hover pointer-coarse:h-11",
+        active && rowChosen,
         drop.over && "bg-wash-brand",
       )}
     >
@@ -178,7 +179,7 @@ function PlaceRow({
         title={dir}
         aria-current={active ? "location" : undefined}
         onClick={() => onNavigate(dir)}
-        className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pl-2 text-left focus-ring-inset"
+        className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-lg pl-2 text-left focus-ring-inset"
       >
         <PlaceMark destination={destination} className="size-4.5" />
         <span className={cn("min-w-0 flex-1 truncate", active && "font-medium")}>

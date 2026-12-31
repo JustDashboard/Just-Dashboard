@@ -91,6 +91,8 @@ export function RemoteDesktopOverview() {
   }
 
   const empty = Boolean(data && data.computers.length === 0)
+  // Until the engine runs, starting it is the page's command and adding a computer goes grey.
+  const stopped = Boolean(data && data.engine.state !== "running")
   const identity = (
     <IdentityHeader
       className="animate-rise"
@@ -123,7 +125,7 @@ export function RemoteDesktopOverview() {
       // the header keeps the command in its loaded position.
       command={
         !empty && (
-          <Button size="sm" asChild>
+          <Button size="sm" variant={stopped ? "outline" : "default"} asChild>
             <Link href={NEW_HREF} aria-label="Add a computer">
               <Plus className="size-4" />
               <span className="max-sm:hidden">Add a computer</span>
@@ -160,7 +162,7 @@ export function RemoteDesktopOverview() {
               <Panel>
                 <PanelHeader title="Computers" count={<Bone className="w-20" />} />
                 <PanelBody flush>
-                  <ChoiceListSkeleton rows={2} lines={2} className="pt-3" />
+                  <ChoiceListSkeleton rows={2} lines={2} />
                 </PanelBody>
               </Panel>
             </div>
@@ -234,7 +236,7 @@ export function RemoteDesktopOverview() {
           />
           <PanelBody flush>
             {data.computers.length > 0 ? (
-              <ChoiceList aria-label="Computers" className="pt-3">
+              <ChoiceList aria-label="Computers">
                 {data.computers.map((computer, index) => (
                   <ComputerRow
                     key={computer.id}
@@ -253,7 +255,7 @@ export function RemoteDesktopOverview() {
                 title="No computers yet"
                 description="Add a PC or a Mac and the dashboard walks you through turning on its remote desktop, then opens its screen here."
                 action={
-                  <Button size="sm" asChild>
+                  <Button size="sm" variant={stopped ? "outline" : "default"} asChild>
                     <Link href={NEW_HREF}>
                       <Plus className="size-4" />
                       Add a computer
@@ -288,7 +290,15 @@ function Marks({ overview }: { overview: RdOverview }) {
   if (ids.length === 0) ids.push("guacamole")
   return (
     <span className="flex h-10 shrink-0 items-center">
-      <ProductLogos ids={ids} size="md" />
+      {/* On a phone the page's name takes the room of the second mark: with
+          both it was too long for its size, and shrank as the computers
+          landed. */}
+      <span className="contents sm:hidden">
+        <ProductLogos ids={ids.slice(0, 1)} size="md" />
+      </span>
+      <span className="contents max-sm:hidden">
+        <ProductLogos ids={ids} size="md" />
+      </span>
     </span>
   )
 }
@@ -375,7 +385,7 @@ function OnTheTailnet({
           reason={off ? "tailscale-stopped" : "tailscale-absent"}
           title={off ? "This server is off the tailnet" : "This server is not on Tailscale"}
           step={
-            <Button size="sm" asChild>
+            <Button size="sm" variant="outline" asChild>
               <Link href="/network/vpn">{off ? "Open Tailscale" : "Set up Tailscale"}</Link>
             </Button>
           }

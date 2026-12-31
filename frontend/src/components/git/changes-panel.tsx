@@ -29,6 +29,7 @@ import type { GitPreview } from "@/components/git/preview-panel"
 import type { GitRun } from "@/components/git/run"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -62,6 +63,7 @@ export function ChangesPanel({
   busy,
   canControl,
   canDestruct,
+  commitNext,
   run,
   confirm,
   onSelect,
@@ -74,6 +76,8 @@ export function ChangesPanel({
   busy?: string
   canControl: boolean
   canDestruct: boolean
+  /** Committing is the next step here, so Commit is the page's one blue command. */
+  commitNext: boolean
   run: GitRun
   confirm: (req: ConfirmRequest) => void
   onSelect: (p: GitPreview) => void
@@ -396,7 +400,7 @@ export function ChangesPanel({
       </div>
 
       {canControl && (
-        <div className="shrink-0 space-y-2 border-t border-hairline bg-surface-header/60 p-3">
+        <div className="shrink-0 space-y-2 p-3">
           {conflicts > 0 && (
             <FormNote tone="danger" role="status">
               <Warning aria-hidden className="message-mark" />
@@ -418,7 +422,7 @@ export function ChangesPanel({
               amend ? "New message — leave empty to keep the old one" : "Describe what you changed…"
             }
             rows={3}
-            className="max-h-32 resize-none font-mono text-xs"
+            className="max-h-32 resize-none"
           />
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2 @max-sm:min-h-11 @max-sm:basis-full">
@@ -473,6 +477,7 @@ export function ChangesPanel({
               <TooltipTrigger asChild>
                 <Button
                   size="sm"
+                  variant={commitNext ? "default" : "outline"}
                   disabled={!!busy || !canCommit}
                   pending={busy === "Committed"}
                   onClick={() => void commit(false)}
@@ -535,7 +540,7 @@ function Group({
         <span className="flex-1 @max-3xs:basis-full" />
         {action}
       </div>
-      {children}
+      <div className="px-1.5">{children}</div>
     </div>
   )
 }
@@ -563,8 +568,8 @@ function FileRow({
   return (
     <div
       className={cn(
-        "group flex min-w-0 items-center gap-2 pr-1.5 pl-3 transition-colors hover:bg-row-hover @max-3xs:gap-1 @max-3xs:px-1",
-        active && "bg-accent",
+        "group flex min-w-0 items-center gap-2 rounded-lg pl-1.5 transition-colors hover:bg-row-hover @max-3xs:gap-1 @max-3xs:pl-0",
+        active && rowChosen,
       )}
       style={gitStyle(tone)}
     >
@@ -623,8 +628,8 @@ function StashRow({
   return (
     <div
       className={cn(
-        "group flex min-w-0 items-center gap-2 pr-1.5 pl-3 transition-colors hover:bg-row-hover",
-        active && "bg-accent",
+        "group flex min-w-0 items-center gap-2 rounded-lg pl-1.5 transition-colors hover:bg-row-hover",
+        active && rowChosen,
       )}
     >
       <Archive className="size-3 shrink-0 text-muted-foreground" aria-hidden />

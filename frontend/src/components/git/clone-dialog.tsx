@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { SearchInput } from "@/components/search-input"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { Spinner } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { Tag } from "@/components/tag"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -157,7 +158,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
       }
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           {mode === "clone" ? (
@@ -178,7 +179,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
           mode="buttons"
           size="sm"
           label="Repository source"
-          className="-mx-4 -mt-4 border-b border-hairline px-2"
+          className="-mx-1 -mt-1"
           value={mode}
           onValueChange={(next) => {
             if (!busy) {
@@ -226,7 +227,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                 />
                 {repos.error && <FormNote tone="warning">{errorMessage(repos.error)}</FormNote>}
                 {repos.data && (
-                  <ul className="max-h-40 divide-y divide-hairline overflow-y-auto rounded-md border border-hairline">
+                  <ul className="max-h-40 divide-y divide-hairline overflow-y-auto rounded-lg border border-transparent bg-row-hover p-1">
                     {visible.map((r) => (
                       <li key={r.nameWithOwner}>
                         <button
@@ -236,8 +237,8 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                             setName(r.name)
                           }}
                           className={cn(
-                            "flex w-full min-w-0 items-center gap-2 px-2.5 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
-                            url === r.cloneUrl && "bg-accent",
+                            "flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
+                            url === r.cloneUrl && rowChosen,
                           )}
                         >
                           <span className="min-w-0 flex-1">

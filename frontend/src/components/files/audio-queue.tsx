@@ -185,8 +185,8 @@ export function PlayerLine({ className, landscape }: { className?: string; lands
         "flex h-6 min-w-0 flex-1 items-center gap-1.5 text-hint text-muted-foreground",
         // A phone's foot has room for one thing: while music plays, it is this.
         landscape
-          ? "absolute inset-0 z-raised h-auto bg-surface-header px-2"
-          : "max-sm:absolute max-sm:inset-0 max-sm:z-raised max-sm:h-auto max-sm:bg-surface-header max-sm:px-2",
+          ? "absolute inset-0 z-raised h-auto bg-card px-2"
+          : "max-sm:absolute max-sm:inset-0 max-sm:z-raised max-sm:h-auto max-sm:bg-card max-sm:px-2",
         className,
       )}
     >

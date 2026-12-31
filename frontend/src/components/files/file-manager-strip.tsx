@@ -28,7 +28,9 @@ import { FolderColourMenu } from "@/components/files/folder-colour"
 import type { TileSize } from "@/components/files/grid-view"
 import { PathBar } from "@/components/files/path-bar"
 import { PlacesMenu } from "@/components/files/places-menu"
-import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
+import { StripGroup } from "@/components/files/strip"
+import { JOINED_PART } from "@/components/joined-bar"
+import { KEYCAP } from "@/components/keycaps"
 import type { FileSearchMode } from "@/components/files/quick-open"
 import { homeFor } from "@/components/files/search"
 import { VerbMenu, type MenuVerb } from "@/components/verbs"
@@ -150,10 +152,13 @@ export function FileManagerStrip(props: StripProps) {
         </div>
       )}
 
-      <StripGroup aria-label="Folder navigation">
+      <StripGroup
+        label="Folder navigation"
+        className={cn(compact && "[&>:first-child]:rounded-full")}
+      >
         <IconAction
           label="Back to previous folder"
-          className={STRIP_SEGMENT}
+          className={JOINED_PART}
           disabled={!navigation.canBack}
           onClick={navigation.back}
         >
@@ -161,7 +166,7 @@ export function FileManagerStrip(props: StripProps) {
         </IconAction>
         <IconAction
           label="Forward to next folder"
-          className={cn(STRIP_SEGMENT, wideOnly)}
+          className={cn(JOINED_PART, wideOnly)}
           disabled={!navigation.canForward}
           onClick={navigation.forward}
         >
@@ -169,13 +174,13 @@ export function FileManagerStrip(props: StripProps) {
         </IconAction>
         <IconAction
           label="Go to parent folder"
-          className={cn(STRIP_SEGMENT, wideOnly)}
+          className={cn(JOINED_PART, wideOnly)}
           disabled={!props.up}
           onClick={() => props.up && props.navigate(props.up)}
         >
           <ArrowUp />
         </IconAction>
-        <IconAction label="Refresh" className={cn(STRIP_SEGMENT, wideOnly)} onClick={props.reload}>
+        <IconAction label="Refresh" className={cn(JOINED_PART, wideOnly)} onClick={props.reload}>
           <RefreshClockwise />
         </IconAction>
       </StripGroup>
@@ -201,7 +206,7 @@ export function FileManagerStrip(props: StripProps) {
                 type="button"
                 aria-label="Colour all folders"
                 className={cn(
-                  "hit-area inline-flex size-7 shrink-0 items-center justify-center rounded-md focus-ring-inset transition-colors hover:bg-accent pointer-coarse:size-10",
+                  "hit-area inline-flex size-7 shrink-0 items-center justify-center rounded-full focus-ring-inset transition-colors hover:bg-fill pointer-coarse:size-10",
                   wideOnly,
                 )}
               >
@@ -237,7 +242,10 @@ export function FileManagerStrip(props: StripProps) {
         )}
       </div>
 
-      <StripGroup aria-label="Search" className={cn(compact && "col-span-2 justify-self-start")}>
+      <StripGroup
+        label="Search"
+        className={cn(compact && "col-span-2 justify-self-start [&>:first-child]:rounded-full")}
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -258,12 +266,7 @@ export function FileManagerStrip(props: StripProps) {
               <span className={cn("flex-1 text-left @max-xs/files:inline", wideOnly)}>
                 Find files
               </span>
-              <kbd
-                className={cn(
-                  "rounded-sm border border-hairline px-1 font-mono text-micro pointer-coarse:sr-only",
-                  wideOnly,
-                )}
-              >
+              <kbd className={cn(KEYCAP, "font-normal pointer-coarse:sr-only", wideOnly)}>
                 Ctrl P
               </kbd>
             </Button>
@@ -272,7 +275,7 @@ export function FileManagerStrip(props: StripProps) {
         </Tooltip>
         <IconAction
           label="Search inside files"
-          className={cn(STRIP_SEGMENT, wideOnly)}
+          className={cn(JOINED_PART, wideOnly)}
           onClick={() => props.search("content")}
         >
           <PreviewDocument />

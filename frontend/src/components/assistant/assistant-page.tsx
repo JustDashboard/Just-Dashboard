@@ -239,7 +239,7 @@ export function AssistantPage() {
           replace
           className={chatting ? "min-h-0 flex-1" : undefined}
           panelClassName="flex flex-col"
-          // The pane bar takes over. Hiding the trigger with CSS leaves its portal open.
+          // The pane switcher takes over. Hiding the trigger with CSS leaves its portal open.
           hideControls={chatting && phone}
         >
           {chatting ? (
@@ -445,7 +445,7 @@ function AssistantSettingsView({
                 <ModelPicker
                   settings={view}
                   onChanged={agentModelChanged}
-                  className="h-8 border border-hairline"
+                  className="h-8 rounded-full bg-fill px-3 hover:bg-fill-hover"
                 />
               )
             }

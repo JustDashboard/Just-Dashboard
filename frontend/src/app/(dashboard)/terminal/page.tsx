@@ -870,18 +870,18 @@ export default function TerminalPage() {
   )
 
   return (
-    <Page fill="workspace" className="gap-2">
+    <Page fill="workspace">
       {/* A workbench draws no page header, so its name is said, not drawn. */}
       <h1 className="sr-only">Terminal</h1>
       {data.persistenceError && (
-        <div className="px-2 pt-2">
+        <div className="p-2">
           <Notice icon={ShieldOff} tone="danger" live="alert" title="New terminals are unavailable">
             {data.persistenceError}. Existing sessions keep running on the server.
           </Notice>
         </div>
       )}
       {data.login.error && (
-        <div className="px-2 pt-2">
+        <div className="p-2">
           <Notice icon={ShieldOff} tone="danger" title="No account to log in as">
             {data.login.error} Set <code className="font-mono">JD_TERMINAL_USER</code> to an account
             that exists.
@@ -952,7 +952,6 @@ export default function TerminalPage() {
                     className={cn(
                       "absolute flex min-h-0 min-w-0 overflow-hidden",
                       !rect && "hidden",
-                      visibleWindows.length > 1 && focused && "ring-1 ring-primary/60 ring-inset",
                     )}
                     style={
                       rect
@@ -1284,8 +1283,8 @@ function WorkspaceToggle({
       tooltip={chord ? `${label} · ${formatChord(chord)}` : label}
       aria-pressed={active}
       className={cn(
-        "shrink-0 rounded-md p-0 pointer-fine:size-7",
-        active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+        "shrink-0 pointer-fine:size-7",
+        !active && "text-muted-foreground hover:text-foreground",
         className,
       )}
       onClick={onClick}

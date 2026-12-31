@@ -17,6 +17,7 @@ import { notify } from "@/lib/toast"
 import { post } from "@/lib/api"
 import type { TileSize } from "@/components/files/grid-view"
 import { joinPath } from "@/components/files/media"
+import { Field } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { IconAction } from "@/components/icon-action"
 import { EmptyState } from "@/components/state"
@@ -178,7 +179,7 @@ export function SelectionBar({
     <div
       role="toolbar"
       aria-label="Selection actions"
-      className="flex flex-wrap items-center gap-1.5 rounded-md border border-hairline bg-popover px-2.5 py-2 @max-2xs/actions:gap-1! @max-2xs/actions:p-1! pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:py-1.5 @max-xl/actions:pointer-coarse:px-2"
+      className="glass-bar flex flex-wrap items-center gap-1.5 py-2 pr-2.5 pl-4 @max-2xs/actions:gap-1! @max-2xs/actions:p-1! pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:py-1.5 @max-xl/actions:pointer-coarse:px-2"
     >
       {/* On touch the footer carries the count, leaving a single row for the commands. */}
       <span className="numeric mr-1 text-body font-medium pointer-coarse:hidden" aria-live="polite">
@@ -340,7 +341,7 @@ function SymlinkBody({
       title="New symlink"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={create} disabled={busy || !target.trim() || !name.trim()}>
@@ -350,35 +351,29 @@ function SymlinkBody({
       }
     >
       <div className="space-y-3">
-        <div className="space-y-1.5">
-          <label htmlFor="symlink-target" className="text-xs text-muted-foreground">
-            Points at
-          </label>
+        <Field label="Points at" htmlFor="symlink-target">
           <Input
             id="symlink-target"
             autoFocus
             value={target}
             onChange={(e) => setTarget(e.target.value)}
             placeholder="/path/it/points/to"
-            className="font-id text-xs"
+            className="font-id"
           />
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor="symlink-name" className="text-xs text-muted-foreground">
-            Link name
-          </label>
+        </Field>
+        <Field label="Link name" htmlFor="symlink-name">
           <Input
             id="symlink-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && create()}
             placeholder="link-name"
-            className="font-id text-xs"
+            className="font-id"
           />
           <p className="font-id text-hint break-all text-muted-foreground">
             {joinPath(dir, name || "…")} → {target || "…"}
           </p>
-        </div>
+        </Field>
       </div>
     </Modal>
   )

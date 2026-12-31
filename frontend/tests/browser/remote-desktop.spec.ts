@@ -1502,9 +1502,11 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
   await expectPane(bar, page.locator("[data-slot=remote-screen-pane]"))
   // No sheet and no button for one: the bar has the stop.
   await expect(page.getByRole("button", { name: /the session tools$/ })).toBeHidden()
-  // The strip is one row, and the name is whole in it.
-  const strip = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
-  expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(44)
+  // The strip is one row over the bar, so the name comes first, and it is whole in it.
+  const strip = page.locator("[data-slot=remote-workspace] [data-slot=pane-header]")
+  const stripBox = (await strip.boundingBox())!
+  expect(stripBox.height).toBeLessThanOrEqual(44)
+  expect(stripBox.y + stripBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
   const name = strip.getByText("studio-mac", { exact: true })
   await expect(name).toBeVisible()
   expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
@@ -1588,7 +1590,7 @@ test("large type keeps the session and tools controls separate before and after 
   const strip = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
   const toggle = strip.getByRole("button", { name: "Show the session tools" })
   const disconnect = strip.getByRole("link", { name: "Disconnect" })
-  for (const width of [1440, 1280]) {
+  for (const width of [1440, 1200]) {
     await page.setViewportSize({ width, height: 900 })
     // With the shell rail folded only the wider desk still has 40rem to
     // keep Computers beside the session. Both use a sheet for the tools.
@@ -1733,7 +1735,7 @@ test("a failed stream read offers one retry on the phone and still names the com
   )
   await page.goto(`/remote-desktop/${MAC}?mode=stream`)
   await expect(page.getByText("Stream unavailable", { exact: true })).toBeVisible()
-  const header = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
+  const header = page.locator("[data-slot=remote-workspace] [data-slot=pane-header]")
   await expect(header.getByText("studio-mac", { exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Disconnect" })).toBeInViewport()
   const retry = page.getByRole("button", { name: "Try again" })

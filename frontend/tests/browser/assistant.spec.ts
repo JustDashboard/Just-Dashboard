@@ -2889,7 +2889,8 @@ test("the head of an assistant that is off reads across a phone", async ({ page 
   // One line of the title's 28px, not three.
   expect(words.height).toBeLessThanOrEqual(30)
   expect(button.y).toBeGreaterThanOrEqual(words.y + words.height)
-  expect(button.width).toBeGreaterThan(frame.width - 40)
+  // As wide as its card, inside the card's own 20px and its edge.
+  expect(button.width).toBeGreaterThanOrEqual(frame.width - 42)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
