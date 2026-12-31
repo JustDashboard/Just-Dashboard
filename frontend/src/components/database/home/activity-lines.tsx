@@ -79,8 +79,14 @@ export const ActivityLines = memo(function ActivityLines({
         actions={
           <>
             {error && samples.length > 0 && <Stale error={error} />}
-            {performance && <SectionLink href={performance}>Performance</SectionLink>}
             <HistoryRange hours={hours} onHours={onHours} retentionHours={retentionHours} />
+            {/* On a phone the range takes the title's line, and every reading
+                under it is the same way on. */}
+            {performance && (
+              <SectionLink href={performance} className="max-sm:hidden">
+                Performance
+              </SectionLink>
+            )}
           </>
         }
       >
