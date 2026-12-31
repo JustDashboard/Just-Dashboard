@@ -283,7 +283,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
             <span
               data-slot="group-gives"
               title={reach.text || undefined}
-              className={cn("w-88 truncate", REACH_INK[reach.tone])}
+              className={cn("w-102 truncate", REACH_INK[reach.tone])}
             >
               {reach.text || <span className="text-faint">Nothing by itself</span>}
             </span>
