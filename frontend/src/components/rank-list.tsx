@@ -4,6 +4,7 @@ import Link from "next/link"
 import { sharePercent } from "@/lib/format"
 import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import { Skeleton } from "@/components/ui/skeleton"
 
 /**
@@ -111,7 +112,7 @@ export function RankList({
               "flex min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover",
               !wrapHint && "h-8 pointer-coarse:has-[:is(a,button)]:h-11",
               "@max-3xs/ranks:h-auto! @max-3xs/ranks:flex-wrap @max-3xs/ranks:justify-end @max-3xs/ranks:gap-x-1.5 @max-3xs/ranks:gap-y-0",
-              item.pressed && "bg-accent",
+              item.pressed && [rowChosen, "rounded-sm"],
             )}
           >
             <Name
@@ -435,7 +436,7 @@ export function SplitBar({
                   onClick={() => onPick(part.key)}
                   className={cn(
                     "-mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 focus-ring transition-colors hover:bg-row-hover",
-                    pressed && "bg-accent hover:bg-accent",
+                    pressed && [rowChosen, "rounded-sm"],
                   )}
                 >
                   {words}
