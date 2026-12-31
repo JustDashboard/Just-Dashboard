@@ -9,6 +9,7 @@ import { mockNewProject, mockProject } from "./deploy-fixture"
 import { mockGame } from "./deploy-game-fixture"
 import { mockSections } from "./deploy-section-fixture"
 import { mockNewStack, mockStackProject, mockStackSources } from "./deploy-stack-fixture"
+import { currentDashboard } from "./current-dashboard"
 import { mockEvents } from "./docker-events-fixture"
 import { mockDockerHost } from "./docker-fixture"
 import { mockImages } from "./docker-images-fixture"
@@ -92,7 +93,7 @@ async function mockShell(page: Page) {
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     if (path === "/auth/session") return json(route, session)
-    if (path === "/updates/self") return json(route, { current: "0.9.0", latest: "0.9.0" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.9.0"))
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "27.0.0" })
     return json(route, [])
   })

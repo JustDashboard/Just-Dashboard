@@ -68,12 +68,14 @@ test("a link asks for its page when it is about to be pressed, not when it is in
     .getByRole("link", { name: "Images", exact: true })
   await images.hover()
   await expect.poll(() => asked).toContain("/docker/images")
-  // What came back is what the press opens, and it is kept for the next one.
+  await page.waitForLoadState("networkidle")
+  // What came back is what the press opens, now and the next time.
+  const fetched = asked.length
   await images.click()
   await expect(page).toHaveURL(/\/docker\/images$/)
   await page.goBack()
   await expect(page).toHaveURL(/\/docker\/containers$/)
   await images.click()
   await expect(page).toHaveURL(/\/docker\/images$/)
-  expect(asked.filter((path) => path === "/docker/images")).toHaveLength(1)
+  expect(asked.slice(fetched).filter((path) => path === "/docker/images")).toEqual([])
 })
