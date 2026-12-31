@@ -56,8 +56,13 @@ the time a request takes, and never wrong about what this person just did or may
   drops what it can have reached, as it leaves and as it ends. That is everything, except for the
   few sections whose changes stay inside them (`CONTAINED`: an account's own settings, boards, the
   map's layout, pinned folders, the usage ping), which drop themselves and the audit log. A read that left before the
-  change and lands after it is not kept, and not joined. A POST that only asks (a preview, a count)
-  drops nothing (`ASKS_ONLY`).
+  change and lands after it is not kept, and not joined; nor is one that a later read of the same
+  address has passed. A POST that only asks (a preview, a count) drops nothing (`ASKS_ONLY`), unless it
+  acts all the same (`ACTS`: a pull request's preview is an environment, a measured plan runs its
+  statement). `answers.test.js` holds both lists against every POST the source sends, so a new one is
+  sorted by hand.
+- *Before what the assistant did.* It changes things on the server, past this tab. Each step of it that
+  reports a success drops everything, and so does the end of its turn (`assistant/agent/sessions.ts`).
 - *After a refusal.* A 401, or a 403 on an address that answered before, drops everything: which other
   permissions went with it is not known. A 404 drops the address.
 - *For another account.* Signing out, another account and a changed role or capability drop

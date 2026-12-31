@@ -119,6 +119,29 @@ test("a read from before a change is neither joined nor kept", async () => {
   expect(answers.recall("/deploy/")).toBeUndefined()
 })
 
+test("a read that a later one has passed is not kept over it", async () => {
+  const slow = reads("/deploy/")
+  const middle = reads("/deploy/", nextStep())
+  const quick = reads("/deploy/", nextStep())
+  sent[2].answer(["newest"])
+  await quick.answer
+  sent[0].answer(["oldest"])
+  sent[1].answer(["older"])
+  // Whoever waited for it still has what it said.
+  expect(await slow.answer).toEqual(["oldest"])
+  expect(await middle.answer).toEqual(["older"])
+  expect(answers.recall("/deploy/").text).toBe('["newest"]')
+  // One that came to nothing passes nobody.
+  answers.forget()
+  const first = reads("/docker/ping")
+  const second = reads("/docker/ping", nextStep())
+  sent[4].answer({ error: "bad gateway" }, 502)
+  await expect(second.answer).rejects.toThrow()
+  sent[3].answer(["here"])
+  await first.answer
+  expect(answers.recall("/docker/ping").text).toBe('["here"]')
+})
+
 test("an answer that was there before it was asked for is dated by when it was given", async () => {
   const at = Date.now() - 1000
   answers.keep("/deploy/", { text: "[1]", size: 3, at }, answers.mark())

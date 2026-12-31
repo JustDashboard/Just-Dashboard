@@ -75,6 +75,10 @@ type Flight<A> = {
   landed: boolean
   controller: AbortController
   answer: Promise<A>
+  /** The one it set off beside, for the same address, if that one was still out. */
+  before?: Flight<A>
+  /** One that set off later has landed first: this one's answer is the older of the two. */
+  overtaken?: boolean
 }
 
 /** `send` makes the request; `path` and `query` are its own business. */
@@ -96,6 +100,7 @@ export function createFlights<A extends { text: string; tag?: string }, Q>(
       landed: false,
       controller,
       answer: ask(controller.signal, () => flight),
+      before: flights.get(address),
     }
     flights.set(address, flight)
     const land = () => {
@@ -104,7 +109,9 @@ export function createFlights<A extends { text: string; tag?: string }, Q>(
     }
     flight.answer.then(({ text, tag, at }: A & { at?: number }) => {
       land()
-      if (text && mayKeep(address))
+      // Those still out from before it are slower, not newer, and may not take its place.
+      for (let one = flight.before; one; one = one.before) one.overtaken = true
+      if (text && !flight.overtaken && mayKeep(address))
         kept.keep(
           address,
           { text, tag, size: text.length, ...(at && { at, early: flight.aboard === 0 }) },
