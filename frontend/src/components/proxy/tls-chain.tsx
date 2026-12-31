@@ -110,7 +110,7 @@ function ChainStep({
           data-slot="chain-title"
           title={node.title}
           className={cn(
-            node.mono && "code-inline",
+            node.mono && "font-id",
             node.tone === "neutral" && node.title === "—" && "text-muted-foreground",
           )}
         >

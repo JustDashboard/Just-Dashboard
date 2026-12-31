@@ -186,7 +186,7 @@ export function RequestTester() {
             <span
               role="heading"
               aria-level={2}
-              className={cn("wrap-anywhere", (hop || url) && "code-inline")}
+              className={cn("wrap-anywhere", (hop || url) && "font-id")}
             >
               {hop?.url ?? (url || "Request tester")}
             </span>
@@ -405,7 +405,7 @@ export function RequestTester() {
                           {index + 1}
                         </span>
                       }
-                      title={<span className="code-inline">{entry.url}</span>}
+                      title={<span className="font-id">{entry.url}</span>}
                       description={`${entry.method} · site ${entry.site}`}
                       trailing={<Status verdict={hopVerdict(entry)} label={hopLabel(entry)} />}
                     />

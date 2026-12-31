@@ -255,7 +255,7 @@ function Connected({
                   .filter(Boolean)
                   .join(" · ")}
               >
-                cloudflared <span className="code-inline">{connector.version}</span>
+                cloudflared <span className="font-id">{connector.version}</span>
                 {connector.state === "running" && !connector.foreign
                   ? up > 60
                     ? `, up ${duration(up).split(" ")[0]}`

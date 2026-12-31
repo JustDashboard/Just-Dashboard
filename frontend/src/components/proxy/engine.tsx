@@ -262,7 +262,7 @@ export function EngineIdentity({
           {urgent}
           {status.ingressContainer && (
             <Fact product="docker">
-              ingress <span className="code-inline">{status.ingressContainer}</span>
+              ingress <span className="font-id">{status.ingressContainer}</span>
             </Fact>
           )}
           {/* certbot is Let's Encrypt's client, and the mark says what it
