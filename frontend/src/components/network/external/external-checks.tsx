@@ -112,7 +112,7 @@ export function ExternalChecks({
                   <TableHead className="w-28">DNS</TableHead>
                   <TableHead className="w-28">TCP</TableHead>
                   <TableHead className="w-28">TLS</TableHead>
-                  <TableHead className="w-28">When</TableHead>
+                  <TableHead className="w-32">When</TableHead>
                   <TableHead className="w-14">
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -181,7 +181,7 @@ export function ExternalChecks({
             <ul
               aria-label="Checks"
               data-slot="external-checks"
-              className="@container/checks divide-y divide-hairline @4xl/results:hidden"
+              className="@container/checks divide-y divide-hairline py-1 @4xl/results:hidden"
             >
               {loading &&
                 [0, 1, 2].map((i) => (
