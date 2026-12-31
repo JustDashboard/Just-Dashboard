@@ -22,16 +22,17 @@ says how many edits the page holds, where they are and when they take effect.
 - **`SettingForm`** (`components/settings/setting-card.tsx`): one `<form>` and one write. It draws
   no Save. It puts itself on the page's bar with whether it is dirty, how many edits it holds and
   its `onSave`, which resolves true when the write went through. It may span several sections.
-- **`SettingSection`**: a section's head (title, what the section is now as data, one status at
-  the far end, small outline actions) and its fields ([`sections.md`](sections.md)).
+- **`SettingSection`**: one group holding a section's head (title, what the section is now as data, one
+  status at the far end, small grey actions) and its fields ([`sections.md`](sections.md)). Sections
+  stand 14px apart.
 - **The bar** (`components/settings/save-bar.tsx`, drawn with `FloatingBar`): the one thing on a
-  settings page that floats, so it takes a popover's surface and shadow. Save writes each dirty
-  form in page order. Ctrl+S or ⌘S (`SaveKey`) and Enter in a field are the same Save.
+  settings page that floats, so it is glass. It slides in once something is edited. Save is its blue
+  command, at the trailing end. Save writes each dirty form in page order. Ctrl+S or ⌘S (`SaveKey`) and Enter in a field are the same Save.
 - **`PendingStrip`** (`components/settings/pending-strip.tsx`): a headline, a line of detail and
   the pending items, each a link to where it is changed. It has no button of its own: the page's
   command takes the items live.
-- **`DangerRows`** and **`DangerRow`**: the page's only framed block, one edge around every
-  destructive act, each with its sentence and its one button.
+- **`DangerRows`** and **`DangerRow`**: the last group on the page, under a red title. Each row is one
+  destructive act with its sentence and its one button, parted by a hairline.
 
 ## The rules
 
@@ -59,7 +60,7 @@ says how many edits the page holds, where they are and when they take effect.
 
 ## The phone
 
-The column is the screen's width. The bar stands above a pane bar when the page has one (the bottom
+The column is the screen's width. The bar stands above the tab bar (the bottom
 stack, [`../components/overlays-confirm.md`](../components/overlays-confirm.md)), and the strip's
 items fold under its headline so the first field stays on the first screen.
 

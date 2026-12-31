@@ -11,7 +11,7 @@ failure, not for a second line that appears on hover, and not while it loads.
 
 | Row | Height | File |
 | --- | --- | --- |
-| `ChoiceRow`, a thing you open | 58px inside its edge (`CHOICE_ROW_BOX`) | `components/choice-row.tsx` |
+| `ChoiceRow`, a thing you open | 58px (`CHOICE_ROW_BOX`) | `components/choice-row.tsx` |
 | `Row`, a thing you read | one pitch at the chosen width. In a `RowList` with `reflow`, the label wraps and the trailing slot moves below it under `16rem` | `components/row-list.tsx` |
 | `RailRow` | 48px (`railRowClass`) | `components/rail.tsx` |
 | A table row | one line; a cell truncates, it does not wrap | `components/ui/table.tsx` |

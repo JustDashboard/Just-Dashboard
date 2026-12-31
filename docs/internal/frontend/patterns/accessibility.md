@@ -21,8 +21,9 @@ The target is WCAG 2.2 AA. The numbers in brackets are its success criteria.
 
 | Landmark | What it is | From |
 | --- | --- | --- |
-| `banner` | the rail's head; on a phone the strip across the top | the shell |
-| `navigation` "Sidebar" | the rail | the shell |
+| `banner` | the sidebar's head; the strip across the top of a tablet; a phone page's head with its way back | the shell |
+| `navigation` "Sidebar" | the sidebar | the shell |
+| `navigation` "Main" | a phone's tab bar | the shell |
 | `main` | the page. One on every screen, sign-in, the welcome page, `StandaloneState` and the starting splash included. It is never focusable | the shell |
 | `navigation` named by its list | the media source catalogue and a phone’s `PaneBar` | the component |
 | `region` named "About …" | the identity line, when it is given a `label` | `IdentityHeader label` |
@@ -33,7 +34,7 @@ The target is WCAG 2.2 AA. The numbers in brackets are its success criteria.
   `h1`.
 - **Order.** A detail page starts with the way back, then the identity, views and controls.
   In the media source chooser, the form precedes the catalogue in document order.
-- **Where you are.** `aria-current="page"` on the rail's lit row, in the account menu, on a
+- **Where you are.** `aria-current="page"` on the sidebar's current row, on a tab of the phone's bar, in the account menu, on a
   `RailRow`, on a `PaneBar` stop and on a route-level link strip. A section or group you are inside,
   seen from a level above, carries `aria-current="true"`.
 
@@ -41,7 +42,7 @@ The target is WCAG 2.2 AA. The numbers in brackets are its success criteria.
 
 | Level | Who draws it |
 | --- | --- |
-| `h1` | `PageContext title` (screen-reader only), `FlowHeader question`, `WorkbenchHeader heading`, `PageState` |
+| `h1` | `PageContext title` (drawn on a phone, for a screen reader only beside the sidebar), `FlowHeader question`, `WorkbenchHeader heading`, `PageState` |
 | `h2` | `PanelHeader` (default), `Section`, `FormSection`, `SettingSection`, `FlowPanelHeader`, a `PaneSection level={2}` at the top of a page |
 | `h3` | `PanelHeader level={3}` (a section inside a section or a dialog), `PaneSection` (default), a `DangerRow`'s title |
 | `h4` | `PaneSection level={4}`, under a pane whose own head is an `h3` |
@@ -197,16 +198,18 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
 
 - **Three inks, none faded.** `--faint` keeps 4.5:1 on every ground, and text is never dimmed with
   opacity (1.4.3). A disabled control is the exception the standard allows.
-- **A field is visible on every surface.** `--field-edge` has at least 3:1 contrast with
-  `--field` and with the page, flow, card and popover around it. Hover strengthens the edge.
-  Select triggers and outline buttons use `--border` on `--control` and `--border-strong` on
-  hover. Checkboxes and unchecked switches use `--border-strong`. These default hairlines
-  fall below 3:1. With `prefers-contrast: more`, controls use stronger borders. Checked and
-  invalid states retain their own colours. A glyph that carries meaning keeps 3:1.
+- **A field is found by its label, its fill and its edge.** At rest its edge is soft. It reaches 3:1
+  under the pointer, with focus and under `prefers-contrast: more`. A switch that is off keeps 3:1
+  between its track and the group it stands on. A grey button is a flat fill with a word in full ink
+  and gets a visible edge under increased contrast. Checked and invalid states keep their own colours. A
+  glyph that carries meaning keeps 3:1.
+- **Glass is readable over anything.** Words on a glass surface keep 4.5:1 over the lightest thing that
+  can pass under it, and `tests/browser/ink-contrast.ts` measures it there. With *Reduce transparency*
+  or increased contrast every glass surface becomes its solid colour, with an edge.
 - **A state is a word as well as a colour.** A dot stands beside its word, a failed line is washed
   and says so, in and out are named as well as coloured (1.4.1).
-- **Small text** (T1). `text-hint` is 12px and `text-micro` is 11px on every pointer.
-  On touch, the micro line height increases from 14px to 15px.
+- **Small text** (T1). `text-hint` is 13px and `text-micro` is 12px on every pointer. On a phone their
+  lines are taller ([`../foundations/type.md`](../foundations/type.md)). Nothing is drawn below 11px.
 - **Motion can be stopped** (2.2.2, 2.3.3). The system's reduced-motion setting and Pause animations
   in the account menu stop every animation; nothing depends on having seen one
   ([`../foundations/motion.md`](../foundations/motion.md)).
@@ -219,7 +222,7 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
 | --- | --- |
 | `eslint.config.mjs`, `jsx-a11y` recommended, as errors | a field has a label, what a pointer presses a keyboard reaches, no positive `tabindex` |
 | `design-system/primitives` (`field-group`) | a `Field` of several controls is a `group`, so no two of them share its id |
-| `tests/browser/shell-phone.spec.ts` | the landmarks, the skip link, the current page, label in name in the shell, Pause animations, the phone strip's sizes |
+| `tests/browser/shell-phone.spec.ts` | the landmarks, the skip link, the current page, label in name in the shell, Pause animations, the sizes of the tab bar and the tablet's strip |
 | `tests/browser/field-a11y.spec.ts` | a field's label, hint and error reach its control |
 | `tests/browser/touch-targets.spec.ts`, `touch-targets-pages.spec.ts` | press boxes, and that none is cut or leaves its scroller |
 | `tests/browser/design-system.spec.ts` | the inks' contrast, hover, selection and focus as three marks, row actions without a pointer, reduced motion, one register a page, a settings page's heading levels |
