@@ -341,15 +341,17 @@ export function FleetCard({
                     backedUp.tone,
                   )}
                 >
-                  {backedUp.words.split(" · ").map((part, index) => (
-                    <Fragment key={part}>
-                      {index > 0 && " "}
-                      <span className="whitespace-nowrap @max-3xs/choice:whitespace-normal">
-                        {index > 0 && "· "}
-                        {part}
-                      </span>
-                    </Fragment>
-                  ))}
+                  {backedUp.words.includes(" · ")
+                    ? backedUp.words.split(" · ").map((part, index) => (
+                        <Fragment key={part}>
+                          {index > 0 && " "}
+                          <span className="whitespace-nowrap @max-3xs/choice:whitespace-normal">
+                            {index > 0 && "· "}
+                            {part}
+                          </span>
+                        </Fragment>
+                      ))
+                    : backedUp.words}
                 </span>
               )}
             </p>
