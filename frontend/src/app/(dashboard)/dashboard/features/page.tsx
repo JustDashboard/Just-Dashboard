@@ -165,12 +165,6 @@ function Editor({ initial }: { initial: ServerFeatures }) {
         <SettingSection
           title={canChooseScope ? (server ? "Pages" : "Pages and tabs") : "My workspace"}
           state={server && "Existing workspaces and running services stay as they are."}
-          actions={
-            <Explain label="What changes when I hide a feature?" layout="control">
-              Hiding a feature keeps its data and scheduled work. Search and direct links still
-              work. Showing a feature installs no software.
-            </Explain>
-          }
         >
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             {canChooseScope && (
@@ -190,7 +184,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
                 }}
               />
             )}
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
               <Segments
                 activation="manual"
                 label="Starting point"
@@ -235,6 +229,10 @@ function Editor({ initial }: { initial: ServerFeatures }) {
               />
             ))}
           </SwitchRows>
+          <p className="text-hint text-muted-foreground">
+            Hiding a feature keeps its data and scheduled work, and search and direct links still
+            open it. Showing one installs no software.
+          </p>
           {!server && (
             <Link className={cn("self-start text-body", INLINE_LINK)} href="/account/workspace">
               Customize the entire sidebar

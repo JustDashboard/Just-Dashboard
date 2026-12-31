@@ -3,7 +3,7 @@
 import { useMemo } from "react"
 import Link from "next/link"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
-import { ArrowCircleUp, ChevronDown, ShieldCheck } from "@/components/icons"
+import { ChevronDown, ShieldCheck } from "@/components/icons"
 import { packageHref } from "@/components/packages/inventory"
 import { OriginFact, PackageMark, PackageVersions } from "@/components/packages/marks"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -121,7 +121,7 @@ export function UpdatesView({
                   disabled={applying}
                   onClick={() => onUpgrade(true)}
                 >
-                  <ShieldCheck className="size-4" /> Install security updates
+                  Install security updates
                 </Button>
               )}
               <Button
@@ -130,7 +130,7 @@ export function UpdatesView({
                 disabled={applying}
                 onClick={() => onUpgrade(false)}
               >
-                <ArrowCircleUp className="size-4" /> Upgrade all {count}
+                Upgrade all {count}
               </Button>
             </>
           )
