@@ -60,14 +60,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ShortcutsDialog } from "@/components/terminal/shortcuts-dialog"
 import { TerminalActionsMenu, type TerminalMenuActions } from "@/components/terminal/actions-menu"
 import { Modal } from "@/components/modal"
-import { Pane, PANE_SUNKEN } from "@/components/panel"
+import { Pane, PANE_SUNKEN, Well } from "@/components/panel"
 import { overlayOpen } from "@/components/workspace/keys"
 import { copyText, copyTextQuietly, pasteText } from "@/lib/clipboard"
 
@@ -1522,7 +1521,7 @@ export function XtermPane({
     >
       {/* Keep the account and its switch clear of the touch toolbar as it wraps. */}
       {(!hideToolbar || headerContent || searching) && (
-        <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 px-2 py-0.5">
+        <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 px-[calc(var(--tool-inset,0.75rem)-0.25rem)] py-0.5">
           {headerContent ? (
             <div className="flex min-w-0 flex-1 items-center gap-1 pointer-coarse:basis-36">
               {headerContent}
@@ -1597,7 +1596,7 @@ export function XtermPane({
               </PaneButton>
             </div>
           ) : !hideToolbar ? (
-            <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:items-center pointer-coarse:gap-1">
+            <div className="contents pointer-coarse:-mr-[calc(var(--tool-inset,0.75rem)-0.75rem)] pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:items-center pointer-coarse:gap-1">
               {!minimalToolbar && (
                 <>
                   <PaneButton
@@ -1672,10 +1671,11 @@ export function XtermPane({
         <div
           ref={hostRef}
           className={cn(
-            "absolute inset-3 z-0 overflow-hidden transition-colors duration-150 motion-reduce:transition-none",
-            bell && "bg-mark",
+            "absolute inset-x-[var(--tool-inset,0.75rem)] inset-y-3 z-0 overflow-hidden transition-colors duration-150 motion-reduce:transition-none",
+            // The emulator's own ground, which this shows at the foot where the
+            // height left over is less than a row.
+            bell ? "bg-mark" : "bg-surface-sunken",
           )}
-          style={bell ? undefined : { backgroundColor: "var(--background)" }}
           // Click-to-focus-a-pane is a native capture listener installed with
           // the terminal, not a prop here: xterm stops the event before it
           // reaches React. See `onMouseDownCapture` in the connect effect.
@@ -1725,16 +1725,12 @@ export function XtermPane({
             }}
           />
         )}
-        {imageDrag && (
-          <div className="pointer-events-none absolute inset-2 z-raised flex items-center justify-center rounded-md border border-dashed border-primary bg-background/90 text-xs font-medium text-primary shadow-sm">
-            Drop image to upload and paste its path
-          </div>
-        )}
+        {imageDrag && <ImageDropHint />}
         {(!atBottom || scrolledBack) && (
           <Button
             size="xs"
-            variant="outline"
-            className="pointer-events-auto absolute right-7 bottom-4 z-sticky shadow-md"
+            variant="ghost"
+            className="glass-bar pointer-events-auto absolute right-7 bottom-4 z-sticky rounded-full px-3"
             onClick={() => {
               // Two scrollbacks can be behind this: the emulator's, when
               // there is no tmux, and tmux's own. Ending both is what "the
@@ -1777,6 +1773,17 @@ export function XtermPane({
   )
 }
 
+/** Where a dragged image lands, over the whole of the terminal. */
+function ImageDropHint() {
+  return (
+    <div className="pointer-events-none absolute inset-2 z-raised flex items-center justify-center rounded-lg border-2 border-ring bg-wash-brand p-2">
+      <span className="rounded-lg bg-popover px-3 py-2 text-center text-xs font-medium text-popover-foreground shadow-md">
+        Drop image to upload and paste its path
+      </span>
+    </div>
+  )
+}
+
 /**
  * The control keys, as buttons. Ctrl+C is unremarkable on a keyboard and
  * impossible on a phone, and this panel is reached from a phone more often
@@ -1803,7 +1810,7 @@ function ControlKeys({
       onScroll={onScroll}
       onFocus={onFocus}
       className={cn(
-        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-2 py-1 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
+        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-[calc(var(--tool-inset,0.875rem)-0.375rem)] py-1 pointer-coarse:px-2 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
         edge,
       )}
     >
@@ -1853,7 +1860,7 @@ function PaneButton({
       aria-pressed={pressed}
       className={cn(
         "pointer-fine:size-7",
-        pressed ? "bg-plot-primary text-primary" : "text-muted-foreground hover:text-foreground",
+        !pressed && "text-muted-foreground hover:text-foreground",
       )}
       onClick={onClick}
     >
@@ -1889,10 +1896,7 @@ function SnippetMenu({
         <TooltipContent>Send one of your saved commands to this shell</TooltipContent>
       </Tooltip>
       <DropdownMenuContent phoneTitle="Send a saved command" align="end" className="w-60">
-        <DropdownMenuLabel className="text-xs phone-screen:hidden">
-          Send a command
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator className="phone-screen:hidden" />
+        <DropdownMenuLabel className="phone-screen:hidden">Send a command</DropdownMenuLabel>
         {snippets.map((snippet) => (
           <DropdownMenuItem key={snippet.id} onSelect={() => onSend(snippet.command)}>
             <MenuItemText
@@ -2042,7 +2046,7 @@ function PasteConfirmation({
             terminal. Review every line before sending it."
       footer={
         <>
-          <Button size="sm" variant="ghost" onClick={onCancel}>
+          <Button size="sm" variant="outline" onClick={onCancel}>
             Cancel
           </Button>
           <Button size="sm" onClick={onConfirm}>
@@ -2051,9 +2055,7 @@ function PasteConfirmation({
         </>
       }
     >
-      <pre className="max-h-56 overflow-auto rounded-lg bg-surface-sunken p-3 font-mono text-hint whitespace-pre-wrap">
-        {paste?.text}
-      </pre>
+      <Well className="max-h-56 text-hint whitespace-pre-wrap">{paste?.text}</Well>
     </Modal>
   )
 }

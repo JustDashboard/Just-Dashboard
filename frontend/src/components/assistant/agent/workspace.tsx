@@ -26,10 +26,10 @@ export type AgentPane = "chat" | "chats" | "activity"
 
 /**
  * A chat as a page: the conversation, and beside it a rail of the person's chats
- * and what this one has read. Nothing is boxed: the
- * conversation is the page's own ground down to the window's foot, and the rail is a
- * column after a hairline. On a phone they are one full-height pane at a time with a
- * bar to switch (`phone-panes.tsx`, the Git workspace's pattern), never stacked.
+ * and what this one has read. Nothing is boxed: the conversation is the page's own
+ * ground down to the window's foot, and the rail is a column after a hairline. On a
+ * phone they are one full-height pane at a time, picked in the switcher under the
+ * page's head (`phone-panes.tsx`, the Git workspace's pattern), never stacked.
  */
 export function AgentWorkspace({
   session,
@@ -45,7 +45,7 @@ export function AgentWorkspace({
   chats: React.ComponentProps<typeof AgentChatList>
   /**
    * The assistant's own page has a second view, its settings. On a phone
-   * that is the bar's last stop rather than a strip of tabs over the chat,
+   * that is the switcher's last stop rather than a strip of tabs over it,
    * so one strip picks what is shown.
    */
   onSettings?: () => void
@@ -53,7 +53,7 @@ export function AgentWorkspace({
 }) {
   const [picked, setPicked] = useState<AgentPane>("chat")
   // A chat that has read nothing and cost nothing has nothing for the phone's
-  // "What it read" stop to open, so the bar leaves it out until it has (a fresh
+  // "What it read" stop to open, so the switcher leaves it out until it has (a fresh
   // chat's pane was its status line alone); one left on it goes back to the chat.
   const reads = useMemo(() => readsOf(session.transcript), [session.transcript])
   const usage = totalUsage(session.transcript)
@@ -69,8 +69,9 @@ export function AgentWorkspace({
         <section
           aria-label="Chat"
           className={cn(
-            // The pane bar is already in the layout. Reserve only the part
-            // above it so another session cannot cover the Send button.
+            // Whatever stands at the foot of the screen already has its own
+            // space. Reserve just the docks above it, so another session
+            // cannot cover the Send button.
             "min-h-0 min-w-0 flex-1 flex-col pb-[calc(var(--bottom-stack,0px)-var(--bottom-occupied,0px))]",
             pane === "chat" ? "flex" : "hidden lg:flex",
           )}
@@ -105,8 +106,8 @@ export function AgentWorkspace({
             className={cn("flex-1", pane === "chats" && "max-lg:hidden")}
           />
         </aside>
-        {/* Out to the screen's edges through the page's gutter, as every
-            other bar runs: inside it the bar began 20px in. */}
+        {/* Out through the page's gutter, since the switcher keeps a gutter
+            of its own for the pages that have none. */}
         <PaneBar<AgentPane | "settings">
           label="Assistant panes"
           active={pane}
@@ -164,9 +165,8 @@ function RailHead({ session, product }: { session: AgentSession; product: string
   )
 }
 
-// The shared pane head, on the rail's own inset: the rail is one column, so its
-// groups are spaced rather than ruled.
-const ACTIVITY_GROUP = "space-y-2 border-b-0 p-0"
+// The shared pane head, on the rail's own inset.
+const ACTIVITY_GROUP = "space-y-2 p-0"
 
 /** What a chat has read, one row a label, newest first. */
 function readsOf(transcript: AgentTranscript): AgentStep[] {

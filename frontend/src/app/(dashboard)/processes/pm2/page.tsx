@@ -28,6 +28,7 @@ import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo, ProductLogos, hasProductLogo, pm2Product } from "@/components/product-logo"
 import { Row, RowList, ROW_BLEED } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -84,6 +85,7 @@ import {
   savedDrift,
 } from "@/components/procs/pm2-shared"
 import { cpuTone } from "@/components/procs/shared"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** PM2 reads its list every five seconds, and so does this page. */
 const POLL = 5000
@@ -313,7 +315,9 @@ function PM2Applications() {
               {can("system.admin") && daemons.length > 0 && (
                 <Button size="sm" aria-label="Start application" onClick={() => setStarting(true)}>
                   <Plus className="size-3.5" />
-                  Start<span className="max-sm:hidden"> application</span>
+                  <span>
+                    Start<span className="max-sm:hidden"> application</span>
+                  </span>
                 </Button>
               )}
             </>
@@ -365,14 +369,14 @@ function PM2Applications() {
           </Panel>
         )}
 
-        {/* Framed, because it is a table: the grid owns a scroll region and the
-          edge is what says so (§2). Everything above it stays plain. */}
-        <Panel framed>
-          <PanelHeader title="Applications" actions={<WorkspaceHelp />}>
-            {/* The states sit beside the title as what it counts and as
-              filters: Online and Not running were two of the four tiles, and
-              a chip says the number and narrows the table to it. */}
-            {processes.length > 0 && (
+        <Section
+          grouped
+          title="Applications"
+          actions={<WorkspaceHelp />}
+          // The states sit beside the title as what it counts and as filters:
+          // a chip says the number and narrows the table to it.
+          strip={
+            processes.length > 0 && (
               <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
                 {STATES.map(({ value, label }) => {
                   const count = counts[value]
@@ -404,28 +408,33 @@ function PM2Applications() {
                   )
                 })}
               </ChipStrip>
-            )}
-          </PanelHeader>
-          {/* Nothing to search or narrow while PM2 runs nothing. */}
-          <PanelToolbar className={cn(processes.length === 0 && "hidden")}>
-            <SearchInput
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search PM2 applications"
-              placeholder="Name, script or account"
-              containerClassName="sm:w-64"
-            />
-            {apps.length > 1 && (
-              <PM2AppMenu
-                apps={apps}
-                app={app}
-                total={processes.length}
-                several={daemons.length > 1}
-                onApp={setApp}
-              />
-            )}
-            <BusyOrderMenu order={order} onOrder={setOrder} usual="Crashing first" />
-          </PanelToolbar>
+            )
+          }
+          toolbar={
+            // Nothing to search or narrow while PM2 runs nothing.
+            processes.length > 0 && (
+              <PanelToolbar className="p-0">
+                <SearchInput
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Search PM2 applications"
+                  placeholder="Name, script or account"
+                  containerClassName="sm:w-64"
+                />
+                {apps.length > 1 && (
+                  <PM2AppMenu
+                    apps={apps}
+                    app={app}
+                    total={processes.length}
+                    several={daemons.length > 1}
+                    onApp={setApp}
+                  />
+                )}
+                <BusyOrderMenu order={order} onOrder={setOrder} usual="Crashing first" />
+              </PanelToolbar>
+            )
+          }
+        >
           <PanelBody flush>
             {processes.length === 0 ? (
               <EmptyState
@@ -445,7 +454,6 @@ function PM2Applications() {
                     </Button>
                   ) : undefined
                 }
-                className="m-4 border-0"
               />
             ) : visible.length === 0 ? (
               <EmptyState
@@ -476,11 +484,11 @@ function PM2Applications() {
                 {plural(processes.length, "worker")} · all applications use{" "}
                 {bytes(apps.reduce((s, a) => s + a.memory, 0))}
               </span>
-              <span className="text-faint">·</span>
+              <span className="text-faint max-sm:hidden">·</span>
               <span>read from PM2 every {POLL / 1000}s</span>
             </PanelFooter>
           )}
-        </Panel>
+        </Section>
 
         {scaling && (
           <PM2ScaleDialog
@@ -676,11 +684,11 @@ function PM2Rows({
           </TableBody>
         </Table>
       ) : (
-        <ul className="@container/processes divide-y divide-hairline px-4">
+        <RowList className="@container/processes">
           {rows.map((process) => (
             <PM2NarrowRow key={pm2Key(process)} {...props(process)} />
           ))}
-        </ul>
+        </RowList>
       )}
     </div>
   )
@@ -845,7 +853,7 @@ function PM2NarrowRow(props: RowProps) {
           {unsaved && <Tag tone="warning">not saved</Tag>}
         </div>
         <p className="font-id text-hint wrap-anywhere text-muted-foreground">
-          {process.scriptPath}
+          <MonoValue value={process.scriptPath} />
         </p>
       </div>
       <WorkerActions row={props} />

@@ -8,6 +8,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { Disclosure } from "@/components/form"
 import { Meter } from "@/components/meter"
 import { Detail, DetailList } from "@/components/detail-list"
+import { FILE_FACTS } from "@/components/database/ops/fact-columns"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -418,8 +419,8 @@ export function FileView() {
         <Read patience poll={file} what="the file" skeleton={<LoadingPanel plain rows={8} />}>
           {(data) => (
             <PanelBody className="animate-rise space-y-5">
-              <DetailList>
-                <Detail label="Path" className="font-id wrap-anywhere">
+              <DetailList className={FILE_FACTS}>
+                <Detail label="Path" mono>
                   {data.path}
                 </Detail>
                 <Detail label="Size">{bytes(data.fileBytes)}</Detail>
@@ -447,7 +448,7 @@ export function FileView() {
               </DetailList>
               <section className="space-y-2">
                 <p className="eyebrow">How it is kept</p>
-                <DetailList>
+                <DetailList className={FILE_FACTS}>
                   <Detail label="Journal" className="font-id">
                     {data.journalMode}
                   </Detail>
@@ -471,12 +472,13 @@ export function FileView() {
               {data.attached.length > 0 && (
                 <section className="space-y-2">
                   <p className="eyebrow">Attached</p>
-                  <DetailList>
+                  <DetailList className={FILE_FACTS}>
                     {data.attached.map((entry) => (
                       <Detail
                         key={entry.name}
                         label={<span className="font-id">{entry.name}</span>}
-                        className="font-id wrap-anywhere"
+                        mono
+                        className="wrap-anywhere"
                       >
                         {entry.file || "in memory"}
                       </Detail>

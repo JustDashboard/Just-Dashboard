@@ -39,7 +39,7 @@ export function AssistantOff({
     return (
       <div className={className}>
         <EmptyState
-          className="border-0 px-3 py-10"
+          className="px-3 py-10"
           icon={Sparkles}
           title="The assistant did not answer"
           description="Its settings could not be read just now. Nothing was changed."
@@ -67,7 +67,7 @@ export function AssistantOff({
         </Notice>
       )}
       <EmptyState
-        className="border-0 px-3 py-10"
+        className="px-3 py-10"
         icon={Sparkles}
         title="The assistant is off"
         description={

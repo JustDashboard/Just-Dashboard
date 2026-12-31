@@ -4,7 +4,9 @@ import Link from "@/components/link"
 import { TextLink } from "@/components/inline-link"
 import { Globe, LockClosed, Logs, SettingsSliders } from "@/components/icons"
 import { duration, relativeTime } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { MessageMark } from "@/components/message-mark"
+import { GROUP } from "@/components/panel"
 import type {
   DeploymentEngineRun,
   DeploymentFailureCause,
@@ -89,12 +91,12 @@ export function RunFailure({
   return (
     <section
       aria-label={rolledBack ? "Why this deployment rolled back" : "Why this deployment failed"}
-      className="min-w-0 animate-rise overflow-hidden rounded-lg border border-hairline"
+      className={cn(GROUP, "min-w-0 animate-rise overflow-hidden")}
     >
-      <div className="flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-start">
+      <div className="flex min-w-0 flex-col gap-4 p-5 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-title leading-tight font-semibold tracking-tight">
+            <span className="text-title leading-tight font-semibold">
               <MessageMark tone={rolledBack ? "warning" : "danger"} />
               {headline}
             </span>
@@ -121,7 +123,7 @@ export function RunFailure({
             </p>
           )}
           {run.terminalReason && (
-            <p className="pt-0.5 text-body leading-relaxed text-foreground">{run.terminalReason}</p>
+            <p className="pt-0.5 text-body text-foreground">{run.terminalReason}</p>
           )}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -148,11 +150,11 @@ export function RunFailure({
         </div>
       </div>
       {(tail.length > 0 || changedSince) && (
-        <div className="space-y-3 px-4 pb-4">
+        <div className="space-y-3 px-5 pb-5">
           {tail.length > 0 && (
             <ol
               aria-label={`Output from ${step ? stepName(step.key, stepOperation(run)) : "the run"}`}
-              className="overflow-hidden rounded-md border border-hairline bg-surface-sunken py-1.5 font-mono text-xs leading-6"
+              className="overflow-hidden rounded-lg bg-surface-sunken py-1.5 font-mono text-xs leading-6"
             >
               {tail.map((row) => (
                 <TranscriptRow
@@ -217,7 +219,7 @@ export function RunReady({
       className="flex min-w-0 animate-rise flex-wrap items-center justify-between gap-4"
     >
       <div className="min-w-0 space-y-1">
-        <p className="text-title leading-tight font-semibold tracking-tight">
+        <p className="text-title leading-tight font-semibold">
           {serving ? (
             <MessageMark tone="success" />
           ) : (
@@ -245,7 +247,7 @@ export function RunReady({
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm font-id text-foreground focus-ring hover:text-foreground hover:underline"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm font-id text-foreground focus-ring hover:underline"
               >
                 {url.startsWith("https:") ? (
                   <LockClosed aria-hidden className="size-3.5 shrink-0 text-success" />

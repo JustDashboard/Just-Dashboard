@@ -26,14 +26,22 @@ export const NAT_WORDS = "Forwarded by Docker's NAT rules; no process listens"
  * The owner as the product it is, on the tile the identity line draws a host's
  * facts with — a deployment's release by its project's website icon first.
  */
-export function ProcessMark({ listener, className }: { listener: Listener; className?: string }) {
+export function ProcessMark({
+  listener,
+  size = "sm",
+  className,
+}: {
+  listener: Listener
+  size?: "sm" | "md"
+  className?: string
+}) {
   const favicon = useProjectFavicon(listener.container?.deployment?.projectId)
   if (listener.self) return <DashboardMark />
   return (
     <ProductLogo
       id={listenerProduct(listener)}
       favicon={favicon}
-      size="sm"
+      size={size}
       fallback={Router}
       className={className}
     />

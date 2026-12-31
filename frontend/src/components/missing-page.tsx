@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { nearestPage } from "@/components/missing-page-model"
 import { Button } from "@/components/ui/button"
 import { NAMES_PAGE } from "@/components/names-page"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * An address no page claims: the page opens on what happened and the address
@@ -28,8 +29,8 @@ export function MissingPage() {
     >
       <div className="w-full min-w-0 space-y-2">
         <p className="text-page font-bold">Page not found</p>
-        <p className="mx-auto max-w-md font-id text-sm break-all text-muted-foreground">
-          {pathname}
+        <p className="mx-auto max-w-md font-id text-sm wrap-anywhere text-muted-foreground">
+          <MonoValue value={pathname} />
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">

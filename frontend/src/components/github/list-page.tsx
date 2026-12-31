@@ -87,6 +87,8 @@ import {
 } from "@/components/github/home/model"
 import { AccessList, ProfileDetails } from "@/components/github/home/profile"
 import { REPO_CARD_GRID, RepoCard, RepoCardSkeleton } from "@/components/github/home/repo-card"
+import { cn } from "@/lib/utils"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const STATES: { key: GitHubListState; label: string }[] = [
   { key: "all", label: "All" },
@@ -486,15 +488,13 @@ export function GitHubListPage() {
     />
   )
 
-  const connectHelp = (
+  const connectHelp = (centred?: boolean) => (
     <ConnectHelp
+      centred={centred}
       origin={origin}
       setup={setup.data}
       admin={admin}
-      onCode={() => {
-        setHelpOpen(false)
-        setDeviceOpen(true)
-      }}
+      onCode={() => (setHelpOpen(false), setDeviceOpen(true))}
       onAdded={setup.refresh}
     />
   )
@@ -547,7 +547,7 @@ export function GitHubListPage() {
               Connect GitHub
             </Button>
           ) : (
-            <div className="w-full max-w-lg text-left">{connectHelp}</div>
+            <div className="w-full max-w-lg">{connectHelp(true)}</div>
           )
         }
       />
@@ -571,7 +571,7 @@ export function GitHubListPage() {
             </span>
             {control && (
               <Button
-                size="xs"
+                size="sm"
                 className="mt-2"
                 onClick={() => void connect()}
                 pending={connecting}
@@ -691,7 +691,7 @@ export function GitHubListPage() {
           }}
         />
         <Modal open={helpOpen} onOpenChange={setHelpOpen} title="Connect GitHub" size="md">
-          {connectHelp}
+          {connectHelp()}
         </Modal>
         {current && active && (
           <CreateRepositoryDialog
@@ -734,12 +734,7 @@ function overviewIdentity(account?: GitHubConnection, profile?: GitHubProfile) {
         title={link}
         className="hit-area shrink-0 rounded-full focus-ring max-sm:pointer-coarse:after:-inset-2"
       >
-        <ForgeFace
-          login={account.login}
-          provider="github"
-          account
-          className="size-10 border border-hairline"
-        />
+        <ForgeFace login={account.login} provider="github" account className="size-10" />
       </a>
     ),
     title:
@@ -819,12 +814,15 @@ export function GitHubListSkeleton() {
  * dashboard it was added.
  */
 function ConnectHelp({
+  centred,
   origin,
   setup,
   admin,
   onCode,
   onAdded,
 }: {
+  /** On the page it stands under a centred title; in its dialog it reads from the left. */
+  centred?: boolean
   origin: string
   setup?: GitHubSetup
   admin: boolean
@@ -846,10 +844,10 @@ function ConnectHelp({
     }
   }
   return (
-    <div data-slot="github-connect-help" className="space-y-3">
+    <div data-slot="github-connect-help" className={cn("space-y-3", centred && "text-center")}>
       <p className="text-body">
         GitHub only sends a sign-in back to the addresses registered on the App, and{" "}
-        <span className="font-id wrap-anywhere">{origin}</span> is not one of them.
+        <MonoValue value={origin} /> is not one of them.
       </p>
       {registeredUrls.length > 0 && (
         <ul
@@ -858,12 +856,17 @@ function ConnectHelp({
         >
           {registeredUrls.map((url) => (
             <li key={url} className="wrap-anywhere">
-              {url}
+              {url} is registered
             </li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4",
+          centred && "justify-center",
+        )}
+      >
         <Button size="sm" onClick={onCode}>
           <GitHubMark className="size-4" />
           Sign in with a code
@@ -995,7 +998,7 @@ function RepositoryList({
         description={`Nothing the App can reach for @${connection.login}. Create one, or install the App on more repositories.`}
         action={
           control && (
-            <Button size="sm" onClick={onNew}>
+            <Button size="sm" variant="outline" onClick={onNew}>
               <Plus className="size-4" />
               New
             </Button>
@@ -1021,13 +1024,15 @@ function RepositoryList({
           />
         }
         sort={
-          <>
+          // On a phone each filter keeps its words and takes the line's rest:
+          // three in one row read "Ever…", "Ever…" and "Rece…".
+          <div className="contents max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:gap-2">
             {owners.length > 1 && (
               <Select
                 value={filters.owner || ANY}
                 onValueChange={(value) => set({ owner: value === ANY ? "" : value })}
                 size="sm"
-                className="w-36 max-w-full"
+                className="max-w-full max-sm:flex-auto sm:w-36"
                 aria-label="Owner"
               >
                 <SelectItem value={ANY}>Every owner</SelectItem>
@@ -1043,7 +1048,7 @@ function RepositoryList({
                 value={filters.language || ANY}
                 onValueChange={(value) => set({ language: value === ANY ? "" : value })}
                 size="sm"
-                className="w-36 max-w-full"
+                className="max-w-full max-sm:flex-auto sm:w-40"
                 aria-label="Language"
               >
                 <SelectItem value={ANY}>Every language</SelectItem>
@@ -1058,7 +1063,7 @@ function RepositoryList({
               value={filters.sort}
               onValueChange={(value) => set({ sort: value as GitHubListSort })}
               size="sm"
-              className="w-40 max-w-full"
+              className="max-w-full max-sm:flex-auto sm:w-40"
               aria-label="Sort repositories"
             >
               {(Object.keys(GITHUB_SORT_LABEL) as GitHubListSort[]).map((key) => (
@@ -1067,18 +1072,16 @@ function RepositoryList({
                 </SelectItem>
               ))}
             </Select>
-          </>
-        }
-        actions={
-          <IconAction
-            label="Refresh from GitHub"
-            variant="outline"
-            size="icon-sm"
-            onClick={onRefresh}
-            disabled={refreshing}
-          >
-            <RefreshClockwise className="size-4" />
-          </IconAction>
+            <IconAction
+              label="Refresh from GitHub"
+              variant="outline"
+              size="icon-sm"
+              onClick={onRefresh}
+              disabled={refreshing}
+            >
+              <RefreshClockwise className="size-4" />
+            </IconAction>
+          </div>
         }
         chips={
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 pointer-coarse:gap-y-4">

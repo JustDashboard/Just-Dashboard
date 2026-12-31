@@ -58,24 +58,57 @@ export function FlowHeader({
 }) {
   return (
     <div data-slot="flow-header" className={cn("flex min-w-0 flex-col gap-4", className)}>
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 space-y-1.5">
+      {/* On a phone the actions stand at the end of the way back's line, as a
+          navigation bar's do, rather than on a line of their own under the
+          question. */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3",
+          back && actions && "max-sm:grid max-sm:grid-cols-main-end max-sm:gap-y-0",
+        )}
+      >
+        <div
+          className={cn(
+            "min-w-0 space-y-1.5",
+            back && actions && "max-sm:contents max-sm:[&>:not(:first-child)]:col-span-full",
+          )}
+        >
           {back && (
             <p className="flex min-w-0 text-body text-muted-foreground">
               <BackLink href={back.href}>{back.label}</BackLink>
             </p>
           )}
           {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <h1 className="min-w-0 text-2xl font-semibold text-balance wrap-anywhere">{question}</h1>
+          <h1 className="min-w-0 text-page font-bold text-balance wrap-anywhere">{question}</h1>
         </div>
         {actions && (
-          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          <div
+            className={cn(
+              "flex max-w-full shrink-0 flex-wrap items-center gap-2",
+              back && "max-sm:col-start-2 max-sm:row-start-1 max-sm:self-start",
+            )}
+          >
+            {actions}
+          </div>
         )}
       </div>
       {steps}
     </div>
   )
 }
+
+// Where the names no longer fit beside each other, by how many there are: the
+// names step aside and the current one takes a line of its own.
+const ASIDE = {
+  phone: "@max-sm/steps:sr-only",
+  "large-text": "@max-xs/steps:sr-only",
+  words: "@max-3xs/steps:sr-only",
+} as const
+const NAMED = {
+  phone: "@max-sm/steps:flex",
+  "large-text": "@max-xs/steps:flex",
+  words: "@max-3xs/steps:flex",
+} as const
 
 /**
  * The spine: which step this is, what is behind it, what is left.
@@ -103,7 +136,8 @@ export function FlowSteps({
 }) {
   // At large text sizes even a short name can be wider than its segment.
   // Keep every step in the list and give the current name the whole line.
-  const long = steps.length > 3
+  // Five names do not fit a phone's line either, so there they step aside sooner.
+  const room = steps.length > 4 ? "phone" : steps.length > 3 ? "large-text" : "words"
   return (
     <div className="@container/steps min-w-0">
       <ol
@@ -134,7 +168,7 @@ export function FlowSteps({
               <span
                 className={cn(
                   "flex min-w-0 items-center gap-1 truncate text-hint transition-colors",
-                  long ? "@max-xs/steps:sr-only" : "@max-3xs/steps:sr-only",
+                  ASIDE[room],
                   here ? "font-medium text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -151,7 +185,7 @@ export function FlowSteps({
               key={step.key}
               // The current step is the one worth room on a phone; the rest
               // keep their rule and let their name shrink.
-              className={cn("flex min-w-0 flex-col gap-1.5", here ? "flex-[2]" : "flex-1")}
+              className={cn("flex min-w-0 flex-col gap-1.5", here ? "flex-[1.4]" : "flex-1")}
               aria-current={here ? "step" : undefined}
             >
               {label}
@@ -164,7 +198,7 @@ export function FlowSteps({
           aria-hidden
           className={cn(
             "mt-1.5 hidden items-baseline justify-between gap-2 text-hint",
-            long ? "@max-xs/steps:flex" : "@max-3xs/steps:flex",
+            NAMED[room],
           )}
         >
           <span className="min-w-0 font-medium wrap-anywhere">{steps[current].label}</span>
@@ -256,6 +290,8 @@ export function StickyFlowFooter({ className, ...props }: React.ComponentPropsWi
         // The glass keeps its light where the bar is even when a caller takes the bar out of its
         // pinned place: containment stands in for the position the light is placed by.
         "max-xl:not-data-inline:sticky max-xl:not-data-inline:bottom-[calc(var(--flow-edge)+0.5rem)] max-xl:not-data-inline:z-sticky max-xl:not-data-inline:m-2 max-xl:not-data-inline:contain-layout",
+        // Its corners follow the panel's: the same curve, less the space between them.
+        "max-xl:not-data-inline:rounded-[calc(var(--radius-group)-0.5rem)]",
         // Even above and below what it holds, and no taller than that: it covers the choices.
         "max-xl:not-data-inline:[--foot-y:0.625rem]",
         className,
@@ -305,7 +341,8 @@ export function FlowPanelBody({
       data-slot="flow-panel-body"
       className={cn(
         "min-w-0",
-        flush ? "" : "p-5 [[data-slot=flow-panel-header]+&]:pt-2",
+        // From xl it is the scroller, and its choices dissolve before the commands under it.
+        flush ? "" : "p-5 xl:scroll-fade [[data-slot=flow-panel-header]+&]:pt-2",
         className,
       )}
       {...props}
@@ -349,7 +386,8 @@ export function FlowActions({
           own, under the two ways out. The note shrinks and wraps; the buttons
           stay together unless their own group is wider than the panel. */}
       {note && <p className="min-w-0 flex-1 basis-48 text-hint text-muted-foreground">{note}</p>}
-      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      {/* On a phone they share the whole line, as a dialog's do (OVERLAY_FOOTER). */}
+      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:w-full max-sm:gap-x-2 max-sm:[&>[data-slot=button]:not([data-size^=icon])]:flex-auto">
         {secondary}
         {children}
       </div>

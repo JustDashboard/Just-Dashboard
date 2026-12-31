@@ -4,6 +4,7 @@ import Link from "@/components/link"
 import { LockClosed } from "@/components/icons"
 import { Page, PageContext } from "@/components/page"
 import { EmptyState, ErrorState } from "@/components/state"
+import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
 import { ApiError } from "@/lib/api"
 
@@ -21,9 +22,9 @@ function Closed() {
       title="The host's accounts are an administrator's to read"
       description="This section shows who can sign in to the server and how far each reaches, so it is kept to dashboard accounts with the administrator role."
       action={
-        <Link href="/" className="text-body font-medium text-brand hover:underline">
-          Back to the overview
-        </Link>
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/">Back to the overview</Link>
+        </Button>
       }
     />
   )

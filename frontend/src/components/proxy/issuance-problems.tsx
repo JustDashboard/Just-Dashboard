@@ -27,7 +27,7 @@ export function IssuanceProblems({ problems }: { problems: IssuanceProblem[] }) 
               {p.owner}
             </p>
             <p className="text-body break-words">{p.action}</p>
-            <p className="font-id text-hint break-all text-muted-foreground">
+            <p className="font-id text-hint wrap-anywhere text-muted-foreground">
               {p.address &&
                 (p.here === undefined
                   ? `${p.address}: `

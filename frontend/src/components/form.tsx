@@ -225,11 +225,17 @@ export function Field({
           shownHint &&
           (holdsChecks(shownHint) ? (
             // A run of checks is a block of its own and cannot sit in a <p>.
-            <div id={ids.hint} className="text-hint leading-relaxed text-muted-foreground">
+            <div
+              id={ids.hint}
+              className="text-hint leading-relaxed text-pretty wrap-anywhere text-muted-foreground"
+            >
               {shownHint}
             </div>
           ) : (
-            <p id={ids.hint} className="text-hint leading-relaxed text-muted-foreground">
+            <p
+              id={ids.hint}
+              className="text-hint leading-relaxed text-pretty wrap-anywhere text-muted-foreground"
+            >
               {shownHint}
             </p>
           ))
@@ -291,8 +297,8 @@ export function FieldCheck({ met, children }: { met: boolean; children: React.Re
   const Mark = met ? Check : Minus
   const tone = met ? "text-success" : "text-muted-foreground"
   return (
-    <span aria-atomic="true" className="inline-flex items-center gap-1 text-hint">
-      <Mark aria-hidden className={cn("size-3 transition-colors", tone)} />
+    <span aria-atomic="true" className="inline-flex min-w-0 items-start gap-1 text-hint">
+      <Mark aria-hidden className={cn("h-[1lh] w-3 shrink-0 transition-colors", tone)} />
       {/* Its own element, carrying the tone, so the visible words are exactly
           the rule and are what turns green; the state word beside it is for a
           screen reader. */}
@@ -311,7 +317,7 @@ export function FieldRow({
   return (
     <div
       className={cn(
-        "grid gap-3 [&>*]:min-w-0",
+        "grid gap-x-3 gap-y-5 [&>*]:min-w-0",
         columns === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3",
         className,
       )}
@@ -323,10 +329,10 @@ export function FieldRow({
 /**
  * A titled part of a longer form.
  *
- * Its head is the section head, `PanelHeader` plain: `text-title` at 600. A
- * heading set at the size of the rows under it is legible but is not a
- * heading, so the run reads section, option (`text-sm`), field (`text-body`),
- * hint (`text-hint`): four visible steps, none of them invented here.
+ * Its head is the section head, `PanelHeader` plain, at 600: `text-title` on a
+ * page, and `text-sm` in a dialog, whose own title is already `text-title`.
+ * The run under it reads option (`text-sm` at 500), field (`text-body`), hint
+ * (`text-hint`), none of them invented here.
  */
 export function FormSection({
   id,
@@ -379,7 +385,7 @@ export function FormSection({
       level={level ?? (aside ? 2 : 3)}
       title={title}
       actions={actions}
-      className={aside ? "pb-0" : undefined}
+      className="pb-0"
       hint={
         hint && (
           // Under the title in its own column, so the
@@ -411,7 +417,11 @@ export function FormSection({
       >
         <InGroup>
           {head}
-          <div className="min-w-0 space-y-5">{children}</div>
+          {/* A section whose fields are not there yet is its head alone, with no
+              gap under it for a body that draws nothing. */}
+          {Children.toArray(children).length > 0 && (
+            <div className="min-w-0 space-y-5">{children}</div>
+          )}
         </InGroup>
       </section>
     )
@@ -538,7 +548,7 @@ export function Disclosure({
               // section's head it was one, and a chevron at the far end of a
               // wide row is not enough to say "press me". So it is what it
               // is, a wide button.
-              "rounded-lg border border-transparent bg-control px-3 py-2 text-title font-semibold hover:bg-control-hover active:bg-control-active sm:pointer-fine:min-h-10",
+              "rounded-lg border border-transparent bg-control px-3 py-2 text-sm font-semibold hover:bg-control-hover active:bg-control-active sm:pointer-fine:min-h-10",
         )}
       >
         {/* A quiet fold is a peek, not a section, so its marker leads: at the
@@ -551,13 +561,14 @@ export function Disclosure({
         )}
         <span className="min-w-0 flex-1 wrap-anywhere @xs/disclosure:truncate">{summary}</span>
         {facts && (
-          // A third of the row, never more: `flex-1` gives the title a flex
-          // base of zero, so a facts line sized by its own content claimed the
-          // width it wanted first and left the title to truncate — a long
-          // build summary squeezed "Build & output settings" towards nothing.
+          // Its own width up to half the row, more of a wide one: `flex-1`
+          // gives the title a flex base of zero, so a facts line with no limit
+          // claimed the width it wanted first and left the title to truncate:
+          // a long build summary squeezed "Build & output settings" towards
+          // nothing.
           // In a narrow column the title takes the whole width and can
           // wrap. Once open, the fields themselves say what was chosen.
-          <span className="min-w-0 shrink basis-1/3 truncate text-right text-hint font-normal text-muted-foreground group-open/disclosure:hidden max-sm:hidden @max-xs/disclosure:hidden">
+          <span className="max-w-1/2 min-w-0 shrink truncate text-right text-hint font-normal text-muted-foreground group-open/disclosure:hidden max-sm:hidden @max-xs/disclosure:hidden @md/disclosure:max-w-3/5">
             {facts}
           </span>
         )}
@@ -669,7 +680,7 @@ export function OptionRow({
       </label>
       {/* What the switch reveals rises into place (§11's *arrived*) rather
           than snapping in under the reader's pointer. */}
-      {children && checked && <div className="mt-2 animate-rise pl-5">{children}</div>}
+      {children && checked && <div className="mt-2 animate-rise pb-2.5 pl-5">{children}</div>}
     </div>
   )
 }

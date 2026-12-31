@@ -13,6 +13,8 @@ import { useCopy } from "@/hooks/use-copy"
 import { Page, PageContext } from "@/components/page"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { Section } from "@/components/section"
+import { rowChosen } from "@/components/row-list"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
@@ -30,6 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem } from "@/components/ui/select"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const METHODS = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]
 
@@ -185,7 +188,7 @@ export function RequestTester() {
             <span
               role="heading"
               aria-level={2}
-              className={cn("break-all", (hop || url) && "code-inline")}
+              className={cn("wrap-anywhere", (hop || url) && "font-id")}
             >
               {hop?.url ?? (url || "Request tester")}
             </span>
@@ -210,15 +213,13 @@ export function RequestTester() {
               <Status tone="stopped" label="Nothing sent" />
             )
           }
-          facts={
-            <TesterFacts
-              hop={hop}
-              busy={busy}
-              connectTo={result?.connectTo ?? fields.connectTo}
-              admin={admin}
-              missing={missing}
-            />
-          }
+          facts={testerFacts({
+            hop,
+            busy,
+            connectTo: result?.connectTo ?? fields.connectTo,
+            admin,
+            missing,
+          })}
         />
       }
     >
@@ -261,6 +262,7 @@ export function RequestTester() {
             </Field>
             <Field label="Scheme">
               <Segments
+                size="field"
                 className="pointer-coarse:min-h-11"
                 label="Scheme"
                 value={fields.scheme}
@@ -274,6 +276,7 @@ export function RequestTester() {
             </Field>
             <Field label="Connect to" info="nginx on this machine; DNS is not asked.">
               <Segments
+                size="field"
                 label="Connect to"
                 value={fields.connectTo}
                 onChange={(connectTo) => edit({ connectTo })}
@@ -398,13 +401,13 @@ export function RequestTester() {
                       key={index}
                       verb={`Show ${entry.method} ${entry.url}`}
                       onSelect={() => setSelected(index)}
-                      className={cn(index === selected && "ring-2 ring-ring")}
+                      className={cn(index === selected && rowChosen)}
                       leading={
                         <span className="numeric flex size-8 items-center justify-center text-hint text-muted-foreground">
                           {index + 1}
                         </span>
                       }
-                      title={<span className="code-inline">{entry.url}</span>}
+                      title={<span className="font-id">{entry.url}</span>}
                       description={`${entry.method} · site ${entry.site}`}
                       trailing={<Status verdict={hopVerdict(entry)} label={hopLabel(entry)} />}
                     />
@@ -435,9 +438,10 @@ export function RequestTester() {
 /**
  * The answer on the identity line: its status in its colour, the protocol it
  * came over, how long it took and how much was read. Before a send it says
- * where the request will go.
+ * where the request will go. A list rather than a component, so the line sees
+ * each fact and drops the dot before the first of a row.
  */
-function TesterFacts({
+function testerFacts({
   hop,
   busy,
   connectTo,
@@ -550,64 +554,60 @@ function HopDetail({
         )}
       </div>
       <div className="min-w-0 space-y-8">
-        <Panel>
-          <PanelHeader title="Request" />
-          <PanelBody>
-            <DetailList>
-              <Detail label="Site">
-                <Link
-                  href={sitePath(hop.site)}
-                  className="font-id wrap-anywhere underline-offset-4 hover:underline"
-                >
-                  {hop.site}
-                </Link>
+        <Section title="Request" grouped>
+          <DetailList ruled size="body" labelWidth="fixed" stackOnNarrow className="px-5 py-2">
+            <Detail label="Site">
+              <Link
+                href={sitePath(hop.site)}
+                className="font-id wrap-anywhere underline-offset-4 hover:underline"
+              >
+                <MonoValue value={hop.site} />
+              </Link>
+            </Detail>
+            <Detail label="Connected to">
+              <span className="font-id">
+                {connectTo.includes(":") ? `[${connectTo}]` : connectTo}:{port}
+              </span>
+            </Detail>
+            <Detail label="Timings">
+              <span className="numeric">
+                connect {millis(hop.timings.connect)}
+                {hop.timings.tls ? ` · TLS ${millis(hop.timings.tls)}` : ""}
+                {hop.timings.firstByte ? ` · first byte ${millis(hop.timings.firstByte)}` : ""}
+                {` · total ${millis(hop.timings.total)}`}
+              </span>
+            </Detail>
+            {hop.location && (
+              <Detail label="Redirects to">
+                <MonoValue value={hop.location} />
               </Detail>
-              <Detail label="Connected to">
-                <span className="font-id">
-                  {connectTo.includes(":") ? `[${connectTo}]` : connectTo}:{port}
+            )}
+            {hop.tls && (
+              <Detail label="Cipher">
+                <MonoValue value={hop.tls.cipherSuite} />
+              </Detail>
+            )}
+            {cert && (
+              <Detail label="Certificate">
+                <span className="block wrap-anywhere">{cert.domains.join(", ")}</span>
+                <span className="block text-muted-foreground">
+                  {cert.issuer} · {cert.expired ? "expired" : "expires"} {timestamp(cert.notAfter)}
                 </span>
-              </Detail>
-              <Detail label="Timings">
-                <span className="numeric">
-                  connect {millis(hop.timings.connect)}
-                  {hop.timings.tls ? ` · TLS ${millis(hop.timings.tls)}` : ""}
-                  {hop.timings.firstByte ? ` · first byte ${millis(hop.timings.firstByte)}` : ""}
-                  {` · total ${millis(hop.timings.total)}`}
+                <span className="block">
+                  <Status
+                    verdict={cert.error ? "critical" : "ok"}
+                    label={cert.error ? "not trusted for this name" : "trusted for this name"}
+                  />
                 </span>
+                {cert.error && (
+                  <span className="block text-hint wrap-anywhere text-muted-foreground">
+                    {cert.error}
+                  </span>
+                )}
               </Detail>
-              {hop.location && (
-                <Detail label="Redirects to">
-                  <span className="font-id wrap-anywhere">{hop.location}</span>
-                </Detail>
-              )}
-              {hop.tls && (
-                <Detail label="Cipher">
-                  <span className="font-id wrap-anywhere">{hop.tls.cipherSuite}</span>
-                </Detail>
-              )}
-              {cert && (
-                <Detail label="Certificate">
-                  <span className="block wrap-anywhere">{cert.domains.join(", ")}</span>
-                  <span className="block text-muted-foreground">
-                    {cert.issuer} · {cert.expired ? "expired" : "expires"}{" "}
-                    {timestamp(cert.notAfter)}
-                  </span>
-                  <span className="block">
-                    <Status
-                      verdict={cert.error ? "critical" : "ok"}
-                      label={cert.error ? "not trusted for this name" : "trusted for this name"}
-                    />
-                  </span>
-                  {cert.error && (
-                    <span className="block text-hint wrap-anywhere text-muted-foreground">
-                      {cert.error}
-                    </span>
-                  )}
-                </Detail>
-              )}
-            </DetailList>
-          </PanelBody>
-        </Panel>
+            )}
+          </DetailList>
+        </Section>
         {hop.tls?.origin && (
           <TLSServedBy origin={hop.tls.origin} onRescan={onReloaded} admin={admin} />
         )}

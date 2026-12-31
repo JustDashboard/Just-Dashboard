@@ -294,6 +294,8 @@ describe("NeedsAdmin", () => {
     expect(needsVerb("Socket history")).toBe("needs")
     expect(needsVerb("Access")).toBe("needs")
     expect(needsVerb("Status")).toBe("needs")
+    expect(needsVerb("Creating virtual machines")).toBe("needs")
+    expect(needsVerb("Importing backups")).toBe("needs")
   })
 })
 

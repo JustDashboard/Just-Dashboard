@@ -65,7 +65,7 @@ export function SSHIdentity({
           )}
           <Fact mono className="numeric">
             {ports.length === 1 ? "port" : "ports"}{" "}
-            <span className="text-tag-pink">{ports.join(", ")}</span>
+            <span className="text-foreground">{ports.join(", ")}</span>
           </Fact>
           {config.socket?.unit && (
             <Fact title="The systemd socket that holds the listener">

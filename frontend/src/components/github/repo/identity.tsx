@@ -5,6 +5,7 @@ import { Archive, ArrowUpRight, Copy, Download, Eye, FolderOpen, Trash } from "@
 import { Fact } from "@/components/fact-line"
 import { ForgeFace } from "@/components/git/marks"
 import { IdentityHeader } from "@/components/identity-header"
+import { TILE } from "@/components/tile"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
@@ -28,7 +29,9 @@ import { cn } from "@/lib/utils"
  * About.
  *
  * The command is getting the code onto this server (**Clone**), or opening
- * it in Local Git once it is there; until Local Git has said which, its
+ * it in Local Git once it is there. It is grey over a view whose pane has a
+ * command of its own (Merge, Run, Save), so one thing is blue at a time.
+ * Until Local Git has said which of the two it is, its
  * place is held rather than offering Clone for a repository that may well be
  * here already. Every other verb is behind `⋯`, Delete
  * last in the destructive ink. A verb the repository's abilities hold back
@@ -38,10 +41,13 @@ import { cn } from "@/lib/utils"
 export function RepoIdentity({
   checkouts,
   checkoutsLoading = false,
+  quiet = false,
   onClone,
 }: {
   /** This repository's checkouts on this server, matched by remote. */
   checkouts: GitRepo[]
+  /** The view under it has the page's command. */
+  quiet?: boolean
   /** Local Git's list is still being read, so neither Open nor Clone is known yet. */
   checkoutsLoading?: boolean
   onClone: () => void
@@ -51,11 +57,12 @@ export function RepoIdentity({
   const pushed = repo.pushedAt ?? repo.updatedAt
   const now = useNow(60_000)
   const local = checkouts[0]
+  const face = quiet ? "outline" : "default"
   return (
     <IdentityHeader
       label={`About ${repo.fullName}`}
       slot="github-repo-identity"
-      // The views strip under it draws the rule, so the line draws none of its own. className="animate-rise"
+      className="animate-rise"
       logo={<OwnerFace login={repo.owner.login} />}
       title={<RepoName owner={repo.owner.login} name={repo.name} />}
       facts={
@@ -82,14 +89,14 @@ export function RepoIdentity({
         checkoutsLoading ? (
           <CommandWaiting />
         ) : local ? (
-          <Button asChild size="sm" aria-label="Open in Local Git">
+          <Button asChild size="sm" variant={face} aria-label="Open in Local Git">
             <Link href={localGitHref(local.path)}>
               <FolderOpen className="size-3.5" />
               Open
             </Link>
           </Button>
         ) : controlReason ? undefined : (
-          <Button size="sm" aria-label="Clone to server" onClick={onClone}>
+          <Button size="sm" variant={face} aria-label="Clone to server" onClick={onClone}>
             <Download className="size-3.5" />
             Clone
           </Button>
@@ -157,7 +164,7 @@ function RepoMenu({
 }
 
 function OwnerFace({ login }: { login: string }) {
-  return <ForgeFace login={login} provider="github" className="size-10 rounded-lg max-sm:size-8" />
+  return <ForgeFace login={login} provider="github" className={cn(TILE.md, "max-sm:size-8")} />
 }
 
 function RepoName({ owner, name }: { owner: string; name: string }) {
@@ -186,7 +193,7 @@ function CommandWaiting() {
   return (
     <Skeleton
       data-waiting="command"
-      className="h-(--control-compact) w-[4.5rem] rounded-md max-sm:size-8"
+      className="h-(--control-compact) w-[4.5rem] rounded-full max-sm:size-8"
     />
   )
 }
@@ -208,7 +215,7 @@ export function RepoIdentityWaiting({ fullName }: { fullName: string }) {
         </>
       }
       command={<CommandWaiting />}
-      menu={<Skeleton className="size-(--control-compact) rounded-md max-sm:size-8" />}
+      menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
     />
   )
 }

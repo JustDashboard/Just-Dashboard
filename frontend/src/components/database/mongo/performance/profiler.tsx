@@ -113,7 +113,7 @@ export function ProfilerView({
       contentClassName="[--menu-limit:--spacing(72)]"
     >
       {listed.map((name) => (
-        <SelectItem key={name} value={name} className="font-id text-xs">
+        <SelectItem key={name} value={name} className="font-id">
           <NameMark name={name} />
           {name}
         </SelectItem>
@@ -234,7 +234,7 @@ export function ProfilerView({
         {entries.length === 0 ? (
           <EmptyState
             mark={<EngineMark engine={engine} />}
-            className="mx-4 border-0"
+            className="mx-4"
             title={
               data.level === 0
                 ? `The profiler of ${data.database} is off`
@@ -323,7 +323,7 @@ export function ProfilerView({
                     <TableCell className="numeric text-right">{grouped(entry.returned)}</TableCell>
                     <TableCell
                       className={cn(
-                        "max-w-56 truncate font-id max-lg:hidden",
+                        "max-w-56 truncate font-mono max-lg:hidden",
                         entry.planSummary.startsWith("COLLSCAN")
                           ? "text-warning"
                           : "text-muted-foreground",
@@ -352,7 +352,7 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
   const who = entry.appName || entry.user
   return (
     <div className="space-y-2 text-xs">
-      <Well className="max-h-48 overflow-auto text-hint leading-relaxed break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
+      <Well className="max-h-48 overflow-auto text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
         {entry.command}
         {entry.commandTruncated ? "…" : ""}
       </Well>
@@ -364,7 +364,7 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
             {entry.client ? <span className="font-id"> · {entry.client}</span> : ""}
           </Detail>
           <Detail label="Plan">
-            <span className="font-id">{entry.planSummary || "—"}</span>
+            <span className="font-mono">{entry.planSummary || "—"}</span>
           </Detail>
         </DetailList>
         <DetailList>

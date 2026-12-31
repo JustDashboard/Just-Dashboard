@@ -259,7 +259,11 @@ export function EdgeRulesForm({
                   </WirePlaceholder>
                 }
                 title="Add a rule"
-                description="No rules: every request reaches the application"
+                description={
+                  <span className="whitespace-normal">
+                    No rules: every request reaches the application
+                  </span>
+                }
               />
             </ChoiceList>
           ) : (

@@ -124,7 +124,7 @@ export function PullPreview({
         {pull.error && <ErrorState error={pull.error} className="m-3" />}
         {pull.loading && !p && <LoadingRows className="p-3" rows={5} />}
         {p && (
-          <div className="animate-rise space-y-3 px-4 py-3">
+          <div className="animate-rise space-y-3 p-3">
             {/* Who wants what. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-hint text-muted-foreground">
               <PullStateWord pull={p} />
@@ -202,19 +202,28 @@ export function PullPreview({
                   Check out
                 </Button>
               )}
-              <Button size="sm" variant="ghost" asChild>
-                <a href={p.url} target="_blank" rel="noreferrer">
-                  <External className="size-4" />
-                  Open on GitHub
-                </a>
-              </Button>
+              {/* First on its line, its glyph stands on the text's edge. A phone
+                  has no room for it beside Merge and Check out. */}
+              <span
+                className={cn(
+                  "flex max-sm:-ml-2.5 max-sm:basis-full",
+                  !(ctx.canControl && open) && "-ml-2.5",
+                )}
+              >
+                <Button size="sm" variant="ghost" asChild>
+                  <a href={p.url} target="_blank" rel="noreferrer">
+                    <External className="size-4" />
+                    Open on GitHub
+                  </a>
+                </Button>
+              </span>
             </div>
 
-            <div className="border-t border-hairline pt-3">
+            <div className="pt-1">
               {p.body?.trim() ? (
                 <Markdown source={p.body} repoUrl={repoUrl} />
               ) : (
-                <p className="text-hint text-muted-foreground italic">No description provided.</p>
+                <p className="text-hint text-muted-foreground">No description provided.</p>
               )}
             </div>
           </div>
@@ -223,7 +232,9 @@ export function PullPreview({
         {p?.headSha ? (
           <ChecksSection checks={checks} />
         ) : p ? (
-          <EmptyNote dense>Checks unavailable without the head commit.</EmptyNote>
+          <EmptyNote dense className="px-3 text-left">
+            Checks unavailable without the head commit.
+          </EmptyNote>
         ) : null}
 
         {/* Checks can resolve to a single note or a list. Start the conversation
@@ -349,14 +360,17 @@ function ChecksSection({
   const needsReading = failed > 0 || rows.some((c) => c.status !== "completed")
   const [pressed, setPressed] = useState<boolean>()
   const open = pressed ?? needsReading
+  // A check with no page of its own keeps the button's room, so every word
+  // ends on one edge and every row is one height.
+  const linked = rows.some((c) => c.url)
   return (
-    <section className="border-t border-hairline">
+    <section>
       <button
         type="button"
         aria-expanded={open}
         disabled={rows.length === 0}
         onClick={() => setPressed(!open)}
-        className="flex min-h-9 w-full items-center gap-2 px-4 text-left focus-ring-inset enabled:hover:bg-row-hover pointer-coarse:min-h-11"
+        className="mx-1.5 flex min-h-9 w-[calc(100%-0.75rem)] items-center gap-2 rounded-lg px-1.5 text-left focus-ring-inset enabled:hover:bg-row-hover pointer-coarse:min-h-11"
       >
         {rows.length > 0 && (
           <ChevronRight
@@ -387,16 +401,18 @@ function ChecksSection({
         <LoadingRows label="Reading checks" className="px-3 pb-2" rows={2} />
       )}
       {!checks.error && checks.data && rows.length === 0 && (
-        <EmptyNote dense>No checks on this commit.</EmptyNote>
+        <EmptyNote dense className="px-3 pt-0 pb-2 text-left">
+          No checks on this commit.
+        </EmptyNote>
       )}
       {open && rows.length > 0 && (
-        <ul className="divide-y divide-hairline border-t border-hairline">
+        <ul className="divide-y divide-hairline px-3">
           {rows.map((check, i) => {
             const mark = checkMark(check)
             return (
               <li
                 key={`${check.app ?? ""}:${check.name}:${i}`}
-                className="group flex min-w-0 items-center gap-2 px-4 py-1.5"
+                className="group flex min-w-0 items-center gap-2 py-1.5"
               >
                 <mark.Glyph aria-hidden className={cn("size-4 shrink-0", mark.tone)} />
                 <span className="min-w-0 flex-1 truncate text-xs">{check.name}</span>
@@ -406,7 +422,7 @@ function ChecksSection({
                     {check.app}
                   </span>
                 )}
-                {check.url && (
+                {check.url ? (
                   <IconAction
                     label={`Open ${check.name}`}
                     reveal
@@ -414,6 +430,8 @@ function ChecksSection({
                   >
                     <External />
                   </IconAction>
+                ) : (
+                  linked && <span aria-hidden className="size-8 shrink-0 pointer-coarse:size-10" />
                 )}
               </li>
             )

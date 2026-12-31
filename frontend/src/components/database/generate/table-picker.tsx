@@ -57,7 +57,9 @@ export function TablePicker({
           size="sm"
           variant="outline"
           title={disabledWhy}
-          className="h-7 shrink-0 gap-1.5 px-2.5 text-xs max-sm:h-10 pointer-coarse:min-h-11"
+          // A chip among the chips it stands with: their height and their capsule,
+          // and the button's own press box around it.
+          className="h-7 shrink-0 gap-1.5 px-2.5 text-hint"
           disabled={Boolean(disabledWhy) || loading || names.length === 0}
         >
           {disabledWhy ? (
@@ -77,7 +79,7 @@ export function TablePicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
-        <div className="border-b border-hairline p-1.5">
+        <div className="p-1.5 pb-0.5">
           <SearchInput
             dense
             value={find}
@@ -97,7 +99,7 @@ export function TablePicker({
             const last = on && selected.length === 1
             return (
               <li key={name}>
-                <label className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-menu-hover has-disabled:cursor-not-allowed pointer-coarse:h-11">
+                <label className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 hover:glass-hover has-disabled:cursor-not-allowed pointer-coarse:h-11">
                   {/* The label names it for a reader; the attribute, for tooling that reads only attributes. */}
                   <Checkbox
                     checked={on}
@@ -105,14 +107,14 @@ export function TablePicker({
                     aria-label={name}
                     onCheckedChange={() => toggle(name)}
                   />
-                  <span className="min-w-0 truncate font-id text-xs">{name}</span>
+                  <span className="min-w-0 truncate font-id text-body">{name}</span>
                 </label>
               </li>
             )
           })}
           {listed.length === 0 && <RailNoMatch as="li" onClear={() => setFind("")} />}
         </ul>
-        <div className="flex items-center justify-between gap-2 border-t border-hairline p-1.5">
+        <div className="flex items-center justify-between gap-2 p-1.5 pt-0.5">
           <span className="px-1 text-hint text-muted-foreground">
             {every ? `All are ${what}` : `${picked.length} ${what}`}
           </span>

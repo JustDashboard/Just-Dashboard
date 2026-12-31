@@ -112,7 +112,13 @@ export function DockerIdentity({
       }
       facts={
         <>
-          {page && <Fact>{version ? `Docker ${version}` : "Docker"}</Fact>}
+          {/* On a phone the page's own counts come first: beside a verdict the
+              line has room for two of them, and the version is the overview's. */}
+          {page && (
+            <Fact className={facts ? "max-sm:order-last" : undefined} dotted>
+              {version ? `Docker ${version}` : "Docker"}
+            </Fact>
+          )}
           {/* Second in the line from `lg`, drawn last below it (`order`), so
               the one line leaves it off before the page's own facts; one
               element, so a reader finds the server once. */}

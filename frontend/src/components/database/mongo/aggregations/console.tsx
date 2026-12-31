@@ -219,7 +219,7 @@ export function ConsoleView({
       ),
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{verdict.target ?? verdict.command}</span>,
+        name: verdict.target ?? <span className="font-mono">{verdict.command}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Database" mono>
@@ -280,6 +280,7 @@ export function ConsoleView({
       <div className="shrink-0 border-b border-hairline p-1.5">
         <SearchInput
           dense
+          className="sm:h-7"
           value={filter}
           placeholder="Find a command"
           aria-label="Find a command"
@@ -311,7 +312,7 @@ export function ConsoleView({
                       setReferenceOpen(false)
                     }
                   }}
-                  className="h-7 w-full rounded-md px-2 py-0 text-left font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
+                  className="h-7 w-full rounded-lg px-2 py-0 text-left font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
                 >
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{entry.command}</span>
                   <span
@@ -354,15 +355,15 @@ export function ConsoleView({
           {!canRun ? (
             <EmptyState
               icon={LockClosed}
-              className="border-0"
               title="Your role cannot run commands"
               description="Running a command takes the permission to control services. The command reference explains what each command does."
             />
           ) : log.length === 0 ? (
             <EmptyNote className="py-10 text-pretty">
-              Type a command document below — <span className="font-mono">{"{ ping: 1 }"}</span>,{" "}
-              <span className="font-mono">{'{ collStats: "orders" }'}</span> — and its reply is
-              drawn here. What a command does is said before it runs.
+              Type a command document below —{" "}
+              <span className="font-mono whitespace-nowrap">{"{ ping: 1 }"}</span>,{" "}
+              <span className="font-mono whitespace-nowrap">{'{ collStats: "orders" }'}</span> — and
+              its reply is drawn here. What a command does is said before it runs.
             </EmptyNote>
           ) : (
             log.map((entry) => (
@@ -381,7 +382,7 @@ export function ConsoleView({
 
         {/* No prompt for a role that cannot run what is typed into it. */}
         {canRun && (
-          <div className="shrink-0 space-y-1.5 border-t border-hairline bg-surface-header p-2.5">
+          <div className="shrink-0 space-y-1.5 border-t border-hairline p-2.5">
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex">
               <Select
                 value={database}
@@ -392,7 +393,7 @@ export function ConsoleView({
                 contentClassName="[--menu-limit:--spacing(72)]"
               >
                 {listedDatabases.map((name) => (
-                  <SelectItem key={name} value={name} className="font-id text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     <NameMark name={name} />
                     {name}
                   </SelectItem>
@@ -506,7 +507,7 @@ function TranscriptEntry({ entry, onAgain }: { entry: Entry; onAgain: () => void
           {entry.database}&gt;
         </span>
         <code
-          className="min-w-0 flex-1 font-mono text-xs break-all whitespace-pre-wrap"
+          className="min-w-0 flex-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap"
           title={entry.command}
         >
           {entry.verdict && word ? (
@@ -543,7 +544,9 @@ function TranscriptEntry({ entry, onAgain }: { entry: Entry; onAgain: () => void
           {tree ? (
             <BsonTree root={tree} expand={1} />
           ) : (
-            <pre className="font-mono text-hint break-all whitespace-pre-wrap">{entry.reply}</pre>
+            <pre className="font-mono text-hint wrap-anywhere whitespace-pre-wrap">
+              {entry.reply}
+            </pre>
           )}
           {entry.more && (
             <p className="pt-1.5 font-sans text-hint text-warning">

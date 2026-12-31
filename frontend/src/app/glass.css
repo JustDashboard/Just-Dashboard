@@ -24,7 +24,8 @@
   /* Ink on glass. The page's secondary grey and its blue need a backdrop no
      lighter than #393939, which glass over arbitrary content cannot promise. */
   --glass-ink: var(--foreground);
-  --glass-ink-2: #b8b8c0; /* menus, dialogs, the sidebar */
+  --glass-ink-2: #b8b8c0; /* menus, dialogs */
+  --glass-panel-ink-2: #c2c2ca; /* the sidebar, whose Search stands on a fill in the light */
   --glass-bar-ink-2: #e8e8ec; /* bars, which let more light through */
   --glass-accent: #6cb6ff;
   --glass-danger: #ff948c;
@@ -76,6 +77,7 @@
 @media (prefers-contrast: more) {
   :root {
     --glass-ink-2: #d6d6dc;
+    --glass-panel-ink-2: #d6d6dc;
     --glass-accent: #8cc8ff;
     --glass-danger: #ffa8a2;
     --glass-chosen: #4a4a52;
@@ -83,7 +85,7 @@
     --glass-rim: linear-gradient(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.6));
     --glass-rim-inset: inset 0 0 0 1px rgb(255 255 255 / 0.6);
     --glass-glow: 0 0 #0000;
-    --command-face: linear-gradient(180deg, #0a5fcf, #0a5fcf);
+    --command-face: linear-gradient(180deg, #0954b8, #0954b8);
     --command-face-hover: linear-gradient(180deg, #084ca6, #084ca6);
   }
 }
@@ -134,8 +136,8 @@
   background: var(--glass-panel-tint) border-box;
   color: var(--glass-ink);
   --panel-ground: var(--card);
-  --muted-foreground: var(--glass-ink-2);
-  --faint: var(--glass-ink-2);
+  --muted-foreground: var(--glass-panel-ink-2);
+  --faint: var(--glass-panel-ink-2);
   --brand: var(--glass-accent);
   --destructive: var(--glass-danger);
   box-shadow: var(--glass-rim-inset), var(--glass-lift-panel);
@@ -389,6 +391,43 @@
   }
 }
 
+/* What scrolls between a title and its commands dissolves before it reaches
+ * them, where no floating bar covers the edge. The fade is cut from the box's
+ * own padding (8px above, 12px below, so the box needs at least that), and
+ * nothing at rest is ever dimmed by it. A mask, because the ground under a
+ * sheet is glass and has no one colour to fade to. `scroll-fade-foot` is for a
+ * list that starts at its box's very top. */
+@utility scroll-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 0.5rem,
+    black calc(100% - 0.75rem),
+    transparent
+  );
+  @variant glass-solid {
+    mask-image: none;
+  }
+  @media (forced-colors: active) {
+    mask-image: none;
+  }
+  @media print {
+    mask-image: none;
+  }
+}
+@utility scroll-fade-foot {
+  mask-image: linear-gradient(to top, transparent, black 0.75rem);
+  @variant glass-solid {
+    mask-image: none;
+  }
+  @media (forced-colors: active) {
+    mask-image: none;
+  }
+  @media print {
+    mask-image: none;
+  }
+}
+
 /* Concentric corners: the outer says how far in its children sit, and a child
  * takes what is left of the radius.
  *     <div class="glass-menu p-1.5 concentric-1.5"><a class="rounded-concentric"> */
@@ -397,18 +436,75 @@
   --concentric: max(calc(var(--surface-radius) - --spacing(--value(number))), 0.375rem);
 }
 @utility rounded-concentric {
-  border-radius: var(--concentric, var(--radius-lg));
+  border-radius: calc(var(--concentric, var(--radius)) * var(--corner-k));
+  corner-shape: var(--corner-bend);
 }
 
-/* The corner of a group. Apple's corner bends sooner and longer than a quarter
- * circle; 1.3 times the radius on a 1.5 superellipse stays within a third of a
- * pixel of the round one, so nothing moves where a browser cannot draw it.
- * Never on a capsule, and never beside a `backdrop-filter` (WebKit 336500). */
+/* Apple's corner (`--corner-bend`, in globals.css) on every opaque box of 12px
+ * and up. Under that nobody can see it, and a plain corner is cheaper to draw.
+ * The theme's own utilities carry the radius; these only add the shape, and
+ * say what `concentric-*` counts from inside the box. Never on a capsule, and
+ * never beside a `backdrop-filter` (WebKit 336500). */
+@utility rounded-lg {
+  --surface-radius: var(--radius);
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-xl {
+  --surface-radius: var(--radius-group);
+  corner-shape: var(--corner-bend);
+}
 @utility rounded-group {
   --surface-radius: var(--radius-group);
-  border-radius: var(--surface-radius);
-  @supports (corner-shape: superellipse(1.5)) {
-    border-radius: calc(var(--surface-radius) * 1.3);
-    corner-shape: superellipse(1.5);
-  }
+  border-radius: calc(var(--radius-group) * var(--corner-k));
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-choice {
+  --surface-radius: 1rem;
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-tile-md {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-tile-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-t-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-r-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-b-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-l-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-t-xl {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-r-xl {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-b-xl {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-l-xl {
+  corner-shape: var(--corner-bend);
+}
+/* What squares or rounds a corner on the way (`sm:rounded-full`) must take the
+ * bend away with the radius. */
+@utility rounded-full {
+  corner-shape: round;
+}
+@utility rounded-md {
+  corner-shape: round;
+}
+@utility rounded-sm {
+  corner-shape: round;
+}
+/* A frame laid over a box, or a child that fills it, takes the box's corner. */
+@utility rounded-inherit {
+  border-radius: inherit;
+  corner-shape: inherit;
 }

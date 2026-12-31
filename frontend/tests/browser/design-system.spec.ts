@@ -1049,6 +1049,9 @@ test("every page declares one register, and only a flow page has a foreground", 
     await page.waitForLoadState("networkidle")
     await expect(page.locator("[data-slot=page]").first()).toBeVisible({ timeout: 15_000 })
     expectOneRegister(path, await registers(page))
+    expect(await misranked(page), `a heading as large as the one it is under on ${path}`).toEqual(
+      [],
+    )
   }
 })
 
@@ -1068,6 +1071,9 @@ test("the deployment pages are reading pages with no foreground", async ({ page 
     const seen = await registers(page)
     expectOneRegister(path, seen)
     expect(seen.registers, `${path} is not a reading page`).not.toContain("flow")
+    expect(await misranked(page), `a heading as large as the one it is under on ${path}`).toEqual(
+      [],
+    )
   }
 })
 
@@ -1099,6 +1105,37 @@ const headings = (page: Page) =>
       .filter((node) => !node.closest("[hidden], [aria-hidden=true], [role=dialog]"))
       .map((node) => ({ level: Number(node.tagName[1]), text: node.textContent?.trim() ?? "" })),
   )
+
+/**
+ * The drawn headings that are as large as the heading they stand under. The
+ * eye reads a page's order from size first, so a block inside a section is a
+ * step under the section's own title (`foundations/type.md`). Only a heading
+ * already at the size of the text under it may match the one above, which is
+ * how the last ranks of a rendered document are told apart by weight and ink.
+ */
+const misranked = (page: Page) =>
+  page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement)
+    const body = parseFloat(root.getPropertyValue("--text-body")) * parseFloat(root.fontSize)
+    const above: { level: number; size: number; text: string }[] = []
+    const bad: string[] = []
+    for (const node of document.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
+      if (node.closest("[hidden], [aria-hidden=true], [role=dialog]")) continue
+      const box = node.getBoundingClientRect()
+      // A page's name can be the identity line's, with its h1 kept for a screen reader.
+      if (box.width < 2 || box.height < 2) continue
+      const text = node.textContent?.trim() ?? ""
+      const level = Number(node.tagName[1])
+      const size = parseFloat(getComputedStyle(node).fontSize)
+      while (above.length && above[above.length - 1].level >= level) above.pop()
+      const parent = above[above.length - 1]
+      if (parent && (size > parent.size || (size === parent.size && size > body))) {
+        bad.push(`"${text}" ${size}px under "${parent.text}" ${parent.size}px`)
+      }
+      above.push({ level, size, text })
+    }
+    return bad
+  })
 
 for (const [path, name] of [
   ["/files", "Files"],
@@ -1301,14 +1338,32 @@ test("a row's verb at rest and a tab's count are still text: 4.5:1", async ({ pa
   const verb = page.getByText("Sign out", { exact: true }).first()
   await expect(verb).toBeVisible()
   await risen(page)
-  // At rest, with the pointer nowhere near the row: the red verb drawn at 55%
-  // measured 2.3:1.
+  const colour = (words: Locator) => words.evaluate((node) => getComputedStyle(node).color)
+  // At rest, with the pointer nowhere near the row: red words on a grey button
+  // are not dimmed with the row, which would leave faint words on a filled face.
   await page.mouse.move(0, 0)
-  await expectReadable(verb, "a row's verb at rest")
-  // On the row it is the verb's own colour again.
-  const resting = await verb.evaluate((node) => getComputedStyle(node).color)
+  await expectReadable(verb, "a row's red verb at rest")
+  const red = await colour(verb)
   await verb.hover()
-  await expect.poll(() => verb.evaluate((node) => getComputedStyle(node).color)).not.toBe(resting)
+  await page.waitForTimeout(300)
+  expect(await colour(verb)).toBe(red)
+
+  // A verb with no face of its own is faint until the pointer is on its row,
+  // and faint is still text: drawn at 55%, a red one measured 2.3:1.
+  await page.evaluate(() => {
+    const row = document.createElement("div")
+    row.className = "group"
+    row.innerHTML =
+      '<span class="row-dim"><button id="jd-verb-probe" data-variant="ghost" class="text-foreground">Edit</button></span>'
+    document.querySelector('[data-slot="page"]')!.append(row)
+  })
+  const quiet = page.locator("#jd-verb-probe")
+  await quiet.scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
+  await expectReadable(quiet, "a row's verb at rest")
+  const resting = await colour(quiet)
+  await quiet.hover()
+  await expect.poll(() => colour(quiet)).not.toBe(resting)
 
   // The count in an unselected chip: 60% of the muted ink was 3.4:1 at 10px.
   await page.evaluate(() => {
@@ -1959,7 +2014,8 @@ for (const [path, mock] of FULL_WIDTH_DETAILS) {
         sheet.clientWidth -
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight) -
-        el.getBoundingClientRect().width
+        // Its scrollbar stands in the page's gutter, not in the reading's width.
+        el.clientWidth
       )
     })
     expect(Math.abs(unused)).toBeLessThanOrEqual(1)

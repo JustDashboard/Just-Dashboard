@@ -20,6 +20,7 @@ import { Field, FormFact } from "@/components/form"
 import { CopyValue } from "@/components/copy"
 import { ProductLogo } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { TILE } from "@/components/tile"
 import { ErrorState, Notice } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { LoadingRows } from "@/components/loading"
@@ -170,7 +171,7 @@ export function AccountFace({ account, className }: { account: string; className
         login={account}
         provider="github"
         size="sm"
-        className="size-full rounded-[inherit]"
+        className="size-full rounded-inherit"
       />
     </span>
   )
@@ -255,12 +256,7 @@ function InstallationRow({
   const projects = credential ? projectsUsing(credential) : 0
   return (
     <Row
-      leading={
-        <AccountFace
-          account={installation.account}
-          className="size-8 rounded-lg border border-hairline"
-        />
-      }
+      leading={<AccountFace account={installation.account} className={TILE.sm} />}
       title={
         <a
           href={installation.htmlUrl}
@@ -551,7 +547,7 @@ export function GitHubAppPanel({
                       <InputGroup className="flex-1">
                         <InputGroupAddon className="gap-0 border-r-0 pr-0">
                           {/* At the field's own size, so the two read as one path. */}
-                          <InputGroupText className="text-base sm:text-body">
+                          <InputGroupText className="text-body max-sm:text-base pointer-coarse:text-base">
                             github.com/
                           </InputGroupText>
                         </InputGroupAddon>

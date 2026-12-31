@@ -7,12 +7,14 @@ import { timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { Certificate, ProxyReloadResult, ProxyValidation, TLSOrigin } from "@/lib/types"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Status, type Verdict } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { reloadToast } from "@/components/proxy/load-proof"
 import { sitePath } from "@/components/proxy/site-verbs"
 import { certificateFileHref } from "@/components/proxy/certificate-paths"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const STATE: Record<TLSOrigin["state"], { verdict: Verdict; label: string }> = {
   current: { verdict: "ok", label: "Serving the current file" },
@@ -55,56 +57,51 @@ export function TLSServedBy({
   const state = STATE[origin.state]
 
   return (
-    <Panel>
-      <PanelHeader
-        title="Served by"
-        actions={<Status verdict={state.verdict} label={state.label} />}
-      />
-      <PanelBody>
-        <div className="min-w-0 space-y-4">
-          <p className="text-body break-words">{origin.detail}</p>
-          <DetailList>
-            <Detail label="Site">
-              {origin.site ? (
-                <Link
-                  href={sitePath(origin.site)}
-                  className="font-id wrap-anywhere underline-offset-4 hover:underline"
-                >
-                  {origin.site}
-                </Link>
-              ) : (
-                "none"
-              )}
-            </Detail>
-            {origin.match && (
-              <Detail label="Chosen by">
-                {origin.match === "default" && !origin.defaultFlag
-                  ? "first site loaded for the port, none is marked default_server"
-                  : MATCH[origin.match]}
-              </Detail>
+    <Section title="Served by" actions={<Status verdict={state.verdict} label={state.label} />}>
+      <p className="text-body break-words">{origin.detail}</p>
+      <Panel framed>
+        <DetailList ruled size="body" labelWidth="fixed" stackOnNarrow className="px-5 py-2">
+          <Detail label="Site">
+            {origin.site ? (
+              <Link
+                href={sitePath(origin.site)}
+                className="font-id wrap-anywhere underline-offset-4 hover:underline"
+              >
+                <MonoValue value={origin.site} />
+              </Link>
+            ) : (
+              "none"
             )}
-            {origin.file && <CertificateFact label="File" cert={origin.file} />}
-            {origin.served && <CertificateFact label="Answered with" cert={origin.served} />}
-          </DetailList>
-          {admin && origin.state === "stale" && (
-            <Button
-              type="button"
-              size="xs"
-              onClick={() => void reload()}
-              disabled={reloading}
-              pending={reloading}
-            >
-              Reload nginx
-            </Button>
+          </Detail>
+          {origin.match && (
+            <Detail label="Chosen by">
+              {origin.match === "default" && !origin.defaultFlag
+                ? "first site loaded for the port, none is marked default_server"
+                : MATCH[origin.match]}
+            </Detail>
           )}
-          {admin && origin.state === "unserved" && (
-            <Button variant="outline" size="xs" asChild>
-              <Link href="/proxy/sites">Create a site on the Sites page</Link>
-            </Button>
-          )}
-        </div>
-      </PanelBody>
-    </Panel>
+          {origin.file && <CertificateFact label="File" cert={origin.file} />}
+          {origin.served && <CertificateFact label="Answered with" cert={origin.served} />}
+        </DetailList>
+      </Panel>
+      {admin && origin.state === "stale" && (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          onClick={() => void reload()}
+          disabled={reloading}
+          pending={reloading}
+        >
+          Reload nginx
+        </Button>
+      )}
+      {admin && origin.state === "unserved" && (
+        <Button variant="outline" size="xs" asChild>
+          <Link href="/proxy/sites">Create a site on the Sites page</Link>
+        </Button>
+      )}
+    </Section>
   )
 }
 
@@ -146,9 +143,9 @@ function CertificateFact({ label, cert }: { label: string; cert: Certificate }) 
     <Detail label={label}>
       <Link
         href={certificateFileHref(cert)}
-        className="font-id break-all underline-offset-4 hover:underline"
+        className="font-id wrap-anywhere underline-offset-4 hover:underline"
       >
-        {cert.path}
+        <MonoValue value={cert.path} />
       </Link>
       {!cert.error && (
         <span className="block text-muted-foreground">

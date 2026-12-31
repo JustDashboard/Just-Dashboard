@@ -1,7 +1,12 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { EditorLoading, loadEditorModule } from "@/components/monaco-runtime"
+import {
+  EditorLoading,
+  loadEditorModule,
+  defineEditorTheme,
+  EDITOR_THEME,
+} from "@/components/monaco-runtime"
 import { CODE_FONT } from "@/lib/code-font"
 import { cn } from "@/lib/utils"
 
@@ -9,6 +14,15 @@ const DiffEditor = dynamic(() => loadEditorModule().then((mod) => mod.DiffEditor
   ssr: false,
   loading: EditorLoading,
 })
+
+/**
+ * Monaco's own red and olive are not the two colours every other diff here
+ * uses. A line takes the wash `DiffView` gives it, and what changed inside it
+ * the same colour once more. Monaco writes these on its own elements in a
+ * sheet outside every layer, so they are set there, and as important.
+ */
+const DIFF_COLOURS =
+  "[&_:is(.monaco-editor,.monaco-diff-editor)]:[--vscode-diffEditor-insertedLineBackground:color-mix(in_oklab,var(--git-added)_9%,transparent)]! [&_:is(.monaco-editor,.monaco-diff-editor)]:[--vscode-diffEditor-insertedTextBackground:color-mix(in_oklab,var(--git-added)_18%,transparent)]! [&_:is(.monaco-editor,.monaco-diff-editor)]:[--vscode-diffEditor-removedLineBackground:color-mix(in_oklab,var(--git-deleted)_9%,transparent)]! [&_:is(.monaco-editor,.monaco-diff-editor)]:[--vscode-diffEditor-removedTextBackground:color-mix(in_oklab,var(--git-deleted)_18%,transparent)]!"
 
 /**
  * Two contents of one file side by side, the older on the left, read-only.
@@ -27,11 +41,12 @@ export function VersionDiff({
   className?: string
 }) {
   return (
-    <div data-version-diff className={cn("monaco-host min-h-0 flex-1", className)}>
+    <div data-version-diff className={cn("monaco-host min-h-0 flex-1", DIFF_COLOURS, className)}>
       <DiffEditor
         loading={<EditorLoading />}
         height="100%"
-        theme="vs-dark"
+        theme={EDITOR_THEME}
+        beforeMount={defineEditorTheme}
         language={language}
         original={original}
         modified={modified}

@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckCircle, Cpu, Globe, Layers, Warning } from "@/components/icons"
+import { CheckCircle, Cpu, Globe, Layers, Warning, type Icon } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, percent } from "@/lib/format"
 import { perMinute } from "@/lib/requests"
@@ -8,11 +8,10 @@ import { useContainerLive } from "@/hooks/use-container-live"
 import { usePoll } from "@/hooks/use-poll"
 import type { ContainerHistory, TrafficPulse } from "@/lib/types"
 import { utilisationTone } from "@/components/meter"
-import { NoReading, ReadingLine } from "@/components/reading-line"
+import { NoReading, ReadingLine, ReadingMark } from "@/components/reading-line"
 import { StatusDot } from "@/components/status-dot"
 import { HUE, LiveBytes } from "@/components/live-figure"
 import { NumberTicker } from "@/components/ui/number-ticker"
-import { WireMark } from "@/components/wire/wire"
 import { failingTone } from "@/components/deploy/fleet"
 
 /*
@@ -38,7 +37,11 @@ export function TrafficReadings({ projectId }: { projectId: number }) {
   )
   const mine = pulse.data?.[String(projectId)]
   const ready = mine?.status === "available" ? mine : undefined
-  const waiting = pulse.data ? "No requests recorded yet" : "Reading the request record…"
+  const waiting = pulse.data
+    ? "No requests recorded yet"
+    : pulse.error
+      ? "The request record could not be read"
+      : "Reading the request record…"
   const base = `/deploy/${projectId}/logs`
   const tone = ready ? failingTone(ready.errorRate) : "default"
   const rate = Number(ready?.perMinute ? perMinute(ready.perMinute) : 0)
@@ -47,11 +50,7 @@ export function TrafficReadings({ projectId }: { projectId: number }) {
       <ReadingLine
         href={base}
         label="Traffic on Logs"
-        mark={
-          <WireMark size="md" hue={HUE.net}>
-            <Globe aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.net} glyph={Globe} />}
         name="Traffic"
         hint={ready ? `${ready.pages.toLocaleString()} page views in the last hour` : waiting}
       >
@@ -72,17 +71,14 @@ export function TrafficReadings({ projectId }: { projectId: number }) {
         href={`${base}?view=insights`}
         label="Errors on Logs"
         mark={
-          ready ? (
-            <WireMark
-              size="md"
-              tone={tone === "default" ? "success" : tone === "danger" ? "danger" : "warning"}
-            >
-              {tone === "default" ? <CheckCircle aria-hidden /> : <Warning aria-hidden />}
-            </WireMark>
-          ) : (
-            <WireMark size="md">
+          !ready ? (
+            <ReadingMark>
               <CheckCircle aria-hidden className="text-muted-foreground" />
-            </WireMark>
+            </ReadingMark>
+          ) : tone === "default" ? (
+            <ReadingMark hue="var(--success)" glyph={CheckCircle} />
+          ) : (
+            <ReadingMark tone={tone === "danger" ? "danger" : "warning"} glyph={Warning} />
           )
         }
         name="Errors"
@@ -139,25 +135,20 @@ export function UsageReadings({
   const cpu = streamedCpu ?? recorded?.cpu ?? undefined
   const memory = stats?.memUsage ?? recorded?.memBytes
   const memoryShare = stats?.memLimited ? stats.memPercent : undefined
-  const mark = (share: number | undefined, hue: string, glyph: React.ReactNode) => {
-    const tone = share === undefined ? "default" : utilisationTone(share)
-    return tone === "default" ? (
-      <WireMark size="md" hue={hue}>
-        {glyph}
-      </WireMark>
-    ) : (
-      <WireMark size="md" tone={tone === "danger" ? "danger" : "warning"}>
-        {glyph}
-      </WireMark>
-    )
-  }
+  const mark = (share: number | undefined, hue: string, glyph: Icon) => (
+    <ReadingMark
+      tone={share === undefined ? "default" : utilisationTone(share)}
+      hue={hue}
+      glyph={glyph}
+    />
+  )
 
   return (
     <>
       <ReadingLine
         href={href}
         label="CPU on Runtime"
-        mark={mark(cpuShare, HUE.cpu, <Cpu aria-hidden />)}
+        mark={mark(cpuShare, HUE.cpu, Cpu)}
         name={
           <>
             CPU
@@ -189,7 +180,7 @@ export function UsageReadings({
       <ReadingLine
         href={href}
         label="Memory on Runtime"
-        mark={mark(memoryShare, HUE.mem, <Layers aria-hidden />)}
+        mark={mark(memoryShare, HUE.mem, Layers)}
         name="Memory"
         hint={
           !containerId

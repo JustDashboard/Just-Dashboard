@@ -91,12 +91,12 @@ export function ValueType({
         {
           value: "secret",
           label: "Secret",
-          icon: <LockClosed className={cn("size-3.5", value === "secret" && "text-brand")} />,
+          icon: <LockClosed className="size-3.5" />,
         },
         {
           value: "plain",
           label: "Config",
-          icon: <Code className={cn("size-3.5", value === "plain" && "text-brand")} />,
+          icon: <Code className="size-3.5" />,
         },
       ]}
       className="max-sm:w-full max-sm:[&>button]:flex-1"

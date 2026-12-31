@@ -81,11 +81,20 @@ export function Panel({
   )
 }
 
+const Sectioned = createContext(false)
+
+/** Says that what is inside stands under a section's title. `Section` wraps its body in it. */
+export function InSection({ children }: { children: React.ReactNode }) {
+  return <Sectioned.Provider value={true}>{children}</Sectioned.Provider>
+}
+
 /**
  * A section head's title: the surface title at 600, the weight every other
- * surface title (a dialog's, a sheet's, a form section's) has.
+ * surface title (a dialog's, a sheet's, a form section's) has. A head under
+ * another head is one step smaller, or "Sessions" would rank with the
+ * "Activity" it is a part of.
  */
-const HEAD_TITLE = "flex min-w-0 items-center gap-1.5 text-title font-semibold"
+const HEAD_TITLE = "flex min-w-0 items-center gap-1.5 font-semibold"
 
 /**
  * A panel's header: what this block is, and what you can do to it.
@@ -97,7 +106,8 @@ const HEAD_TITLE = "flex min-w-0 items-center gap-1.5 text-title font-semibold"
 export function PanelHeader({
   title,
   eyebrow,
-  level = 2,
+  level,
+  quiet,
   count,
   link,
   actions,
@@ -110,11 +120,13 @@ export function PanelHeader({
   title?: React.ReactNode
   eyebrow?: React.ReactNode
   /**
-   * The heading element, and only that: an h3 looks exactly like an h2. A
-   * head under another section head (a group of panels, a page that is a
-   * form) is one level down, so a screen reader's outline keeps its order.
+   * The rank. A head under another section head is an h3, and is drawn one
+   * step smaller, so the outline reads the same to the eye and to a screen
+   * reader. Inside a `Section` it is 3 without being asked.
    */
   level?: 2 | 3
+  /** Whether it is drawn as the smaller rank. Follows `level`. */
+  quiet?: boolean
   /**
    * How many there are: tabular, the hint size, muted, at the far end of the
    * title line before the actions. It stays outside the heading, so the
@@ -153,7 +165,9 @@ export function PanelHeader({
   className?: string
   children?: React.ReactNode
 }) {
-  const Heading = level === 3 ? "h3" : "h2"
+  const sectioned = useContext(Sectioned)
+  const under = level === 3 || (level === undefined && sectioned)
+  const Heading = under ? "h3" : "h2"
   const counted = count !== undefined && count !== null && count !== false
   return (
     <header
@@ -171,13 +185,13 @@ export function PanelHeader({
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-0.5">{eyebrow}</p>}
         {title && (
-          <Heading className={HEAD_TITLE}>
+          <Heading className={cn(HEAD_TITLE, (quiet ?? under) ? "text-sm" : "text-title")}>
             {/* A form heading names the fields below it. Let the words wrap
                 without clipping an adjacent help button's press box. */}
             <span
               className={cn(
                 "min-w-0",
-                plain && typeof title === "string"
+                typeof title === "string"
                   ? "wrap-anywhere"
                   : "truncate has-[[data-slot=explain]]:overflow-visible",
               )}
@@ -203,7 +217,10 @@ export function PanelHeader({
       {(counted || actions || link) && (
         <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4">
           {counted && (
-            <span data-slot="panel-count" className="numeric mr-1 text-hint text-muted-foreground">
+            <span
+              data-slot="panel-count"
+              className="numeric mr-1 text-hint text-muted-foreground last:mr-0"
+            >
               {count}
             </span>
           )}
@@ -258,7 +275,7 @@ export function PanelBody({
         "min-w-0",
         "group-data-[plain]/panel:pt-0",
         !flush &&
-          "p-5 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pb-4 group-data-[framed]/panel:[[data-slot=panel-header]+&]:pt-2",
+          "p-5 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pb-0 group-data-[framed]/panel:[[data-slot=panel-header]+&]:pt-2",
         scroll && "min-h-0 flex-1 overflow-auto",
         className,
       )}
@@ -392,8 +409,8 @@ export function PaneSection({
       aria-label={title}
       className={cn("min-w-0 space-y-2.5 px-4 py-3.5", className)}
     >
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <Heading className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <Heading className="flex max-w-full min-w-0 items-center gap-2">
           <span className="eyebrow truncate">{title}</span>
           {count !== undefined && (
             <span className="numeric text-hint text-muted-foreground">{count}</span>

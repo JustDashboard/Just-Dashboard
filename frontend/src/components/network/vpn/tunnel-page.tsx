@@ -284,7 +284,10 @@ function RemovedTunnel({
           title={`No tunnel named ${name || "that"} on this server`}
           description="It was never set up here, or the name in the link is misspelt."
           action={
-            <Link href="/network/vpn" className="text-body font-medium text-brand hover:underline">
+            <Link
+              href="/network/vpn"
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
+            >
               Back to the VPN
             </Link>
           }

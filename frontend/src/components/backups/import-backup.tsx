@@ -12,7 +12,7 @@ import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-r
 import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody, FlowSteps } from "@/components/flow"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Page } from "@/components/page"
-import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
+import { ProductLogo } from "@/components/product-logo"
 import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -35,6 +35,7 @@ import {
   type ImportResult,
   type KnownDestination,
 } from "@/components/backups/import-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Source = { kind: "job"; destination: KnownDestination } | { kind: "entered" }
 
@@ -234,13 +235,11 @@ function ImportFlow() {
                           key={destination.key}
                           verb={`Read ${destination.service} ${destination.place}`}
                           leading={
-                            hasProductLogo(product) ? (
-                              <ProductGlyph id={product} className="size-5" />
-                            ) : destination.kind === "local" ? (
-                              <Servers aria-hidden className="size-5 text-muted-foreground" />
-                            ) : (
-                              <CloudUpload aria-hidden className="size-5 text-muted-foreground" />
-                            )
+                            <ProductLogo
+                              id={product}
+                              size="sm"
+                              fallback={destination.kind === "local" ? Servers : CloudUpload}
+                            />
                           }
                           title={destination.service}
                           description={
@@ -268,9 +267,7 @@ function ImportFlow() {
                     })}
                     <ChoiceRow
                       verb="Read another destination"
-                      leading={
-                        <CloudDownload aria-hidden className="size-5 text-muted-foreground" />
-                      }
+                      leading={<ProductLogo size="sm" fallback={CloudDownload} />}
                       title="Another destination"
                       description={
                         <span className="whitespace-normal">
@@ -307,7 +304,12 @@ function ImportFlow() {
               }
             >
               {result && source ? (
-                <Button disabled={reading} pending={reading} onClick={() => void read(source)}>
+                <Button
+                  variant="outline"
+                  disabled={reading}
+                  pending={reading}
+                  onClick={() => void read(source)}
+                >
                   Read again
                 </Button>
               ) : review ? (
@@ -362,13 +364,17 @@ function Review({
         <h2 className="text-title font-semibold wrap-anywhere">
           {selection.job.name} · {originTitle(selection.origin)}
         </h2>
-        <p className="font-id text-body wrap-anywhere">{catalogue.destination}</p>
+        <p className="font-id text-body wrap-anywhere">
+          <MonoValue value={catalogue.destination} />
+        </p>
         <p className="numeric text-body">
           {plural(review.archives.length, "archive")} selected · {bytes(review.bytes)}
           {review.skipped > 0 && ` · ${review.skipped} cannot be imported from this job`}
         </p>
         {selection.archive && (
-          <p className="font-id text-hint wrap-anywhere">{selection.archive.key}</p>
+          <p className="font-id text-hint wrap-anywhere">
+            <MonoValue value={selection.archive.key} />
+          </p>
         )}
         {catalogue.hostKeyFingerprint && (
           <FormNote>
@@ -419,11 +425,14 @@ function Review({
 function ImportComplete({ result }: { result: ImportResult }) {
   return (
     <>
-      <p className="font-id text-body wrap-anywhere">{result.destination}</p>
+      <p className="font-id text-body wrap-anywhere">
+        <MonoValue value={result.destination} />
+      </p>
       {result.jobs.map((job) => {
         const run = result.runs.findLast((item) => item.jobId === job.id)
         return (
-          <Button key={job.id} variant="outline" asChild>
+          // One job's runs are the next step; among several, none is ahead.
+          <Button key={job.id} variant={result.jobs.length > 1 ? "outline" : "default"} asChild>
             <Link href={`/backups/${job.id}${run ? `?run=${run.id}` : ""}`}>
               View imported runs
             </Link>

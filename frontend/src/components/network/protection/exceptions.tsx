@@ -103,9 +103,10 @@ export function ExceptionList({
               }
               subtitle={
                 <>
-                  {/* The figure has a column from `sm`; on a phone it leads
-                      the line, which is cut at its end. */}
+                  {/* The state and the figure have columns from `sm`; on a
+                      phone they lead the line, which is cut at its end. */}
                   <span className="numeric sm:hidden">
+                    <Status tone={state.tone} label={state.label} className="align-top" /> ·{" "}
                     {compactCount(e.packets)} let through ·{" "}
                   </span>
                   {[
@@ -122,12 +123,8 @@ export function ExceptionList({
                   <span className="numeric w-28 text-right font-id text-micro text-muted-foreground max-sm:hidden">
                     {compactCount(e.packets)} let through
                   </span>
-                  <span className="flex sm:w-44">
-                    <Status
-                      tone={state.tone}
-                      label={state.label}
-                      className="@max-3xs/rows:whitespace-normal"
-                    />
+                  <span className="hidden w-44 sm:flex">
+                    <Status tone={state.tone} label={state.label} />
                   </span>
                   {removable && (
                     <DimActions>
@@ -152,9 +149,10 @@ export function ExceptionList({
 
 /**
  * A row of an address list at one height, whether or not it has a second
- * line: its title and a line under it, and the row's own padding.
+ * line: its title and a line under it, and the row's own padding. A
+ * phone's hint line is 2px taller.
  */
-export const ROW_HEIGHT = "min-h-[3.75rem]"
+export const ROW_HEIGHT = "min-h-[3.75rem] phone-screen:min-h-[3.875rem]"
 
 // Below 16rem the status and menu would leave no room for the address.
 export const ADDRESS_ROW = `${ROW_HEIGHT} ${NETWORK_ROW}`

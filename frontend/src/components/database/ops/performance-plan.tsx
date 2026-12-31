@@ -4,7 +4,7 @@ import { useState } from "react"
 import { CodeBracket, Route } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { FormNote } from "@/components/form"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import {
@@ -132,7 +132,7 @@ export function StatementPlan({
                   placeholder="NULL"
                   autoComplete="off"
                   spellCheck={false}
-                  className="font-id sm:text-xs"
+                  className="font-id"
                   onChange={(event) =>
                     setValues((held) => ({ ...held, [field.key]: event.target.value }))
                   }
@@ -190,7 +190,7 @@ function Plan({ answer }: { answer: DbExplainResponse }) {
   }
   return (
     // Framed: the plan is a table with a scroll of its own.
-    <div className="animate-rise overflow-hidden rounded-lg border">
+    <Panel framed className="animate-rise">
       <Table containerClassName="max-h-96">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -213,6 +213,6 @@ function Plan({ answer }: { answer: DbExplainResponse }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+    </Panel>
   )
 }

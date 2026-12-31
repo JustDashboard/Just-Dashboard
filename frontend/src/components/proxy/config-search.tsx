@@ -84,12 +84,12 @@ export function EffectiveConfigView({
           aria-invalid={result?.error ? true : undefined}
           className="font-id"
         />
-        <Segments label="Search by" value={mode} options={MODES} onChange={setMode} />
+        <Segments label="Search by" scrollable value={mode} options={MODES} onChange={setMode} />
         <span className="flex items-center gap-1 sm:ml-auto">
           {config && !reading && (
             <Ago at={config.checkedAt} verb="read" className="text-hint text-muted-foreground" />
           )}
-          <Button size="xs" variant="ghost" onClick={readAgain} pending={reading}>
+          <Button size="xs" variant="outline" onClick={readAgain} pending={reading}>
             <RefreshClockwise />
             {reading ? "Reading…" : "Read again"}
           </Button>

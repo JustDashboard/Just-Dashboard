@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { webBindings } from "@/lib/server-discovery"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid, ChoiceMark } from "@/components/choice-card"
 import {
   FlowActions,
   FlowHeader,
@@ -11,16 +11,7 @@ import {
   FlowPanelHeader,
   FlowSteps,
 } from "@/components/flow"
-import {
-  ArrowLeftRight,
-  Box,
-  Check,
-  Database,
-  Globe,
-  GridMasonry,
-  Home,
-  Router,
-} from "@/components/icons"
+import { ArrowLeftRight, Box, Database, Globe, GridMasonry, Home, Router } from "@/components/icons"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -195,9 +186,7 @@ export function FoundServices({
                       {detail}
                     </span>
                   </span>
-                  {selected.href === href && (
-                    <Check aria-hidden className="size-4 shrink-0 text-brand" />
-                  )}
+                  {selected.href === href && <ChoiceMark />}
                 </ChoiceCard>
               ))}
             </ChoiceGrid>

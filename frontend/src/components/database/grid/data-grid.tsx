@@ -1658,7 +1658,7 @@ export function DataGrid({
               value={find}
               placeholder="Find in these rows"
               aria-label="Find in these rows"
-              className="h-6"
+              className="sm:h-7"
               // Alone in the strip it spans it; beside a toolbar it keeps a fixed width.
               containerClassName={toolbar === undefined ? "flex-1 sm:w-auto" : "sm:w-56"}
               onChange={(event) => setFind(event.target.value)}

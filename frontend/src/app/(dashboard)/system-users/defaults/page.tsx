@@ -33,6 +33,7 @@ import { get, put } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { AccountDefaults, AccountTemplate } from "@/lib/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** What the form holds before the host has answered: its shape, with nothing in it. */
 const WAITING: AccountDefaults = {
@@ -153,7 +154,7 @@ function FileFact({ path }: { path: string }) {
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
       <FileText aria-hidden className="size-3.5 shrink-0" />
-      <span className="font-id wrap-anywhere">{path}</span>
+      <MonoValue value={path} />
     </span>
   )
 }
@@ -290,7 +291,7 @@ function DefaultsForm({
         </FieldRow>
         <div
           data-slot="skel"
-          className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-hairline pt-4"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-1"
         >
           <div className="min-w-0 space-y-1">
             <p className="text-body font-medium">Every new home starts with</p>
@@ -397,6 +398,7 @@ function DefaultsForm({
             >
               <Segments
                 label="Kinds of character a password has to use"
+                size="field"
                 scrollable
                 value={draft.minClasses}
                 onChange={(minClasses) => set({ minClasses })}
@@ -443,7 +445,7 @@ function Templates() {
       },
     })
   return (
-    <FormSections className="border-t border-hairline pt-8">
+    <FormSections>
       <SettingSection
         title="Your templates"
         state={<span className="numeric">{plural(own.length, "template")}</span>}

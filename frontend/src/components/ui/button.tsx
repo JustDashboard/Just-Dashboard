@@ -25,6 +25,13 @@ const hitAreaClasses = "hit-area"
 const pressed =
   "aria-pressed:bg-[linear-gradient(var(--chosen)_0_0)] aria-pressed:text-foreground aria-pressed:forced-colors:bg-[Highlight] aria-pressed:forced-colors:text-[HighlightText] aria-pressed:forced-colors:forced-color-adjust-none"
 
+// Grey, for everything that is not the command. The line is there and clear, so
+// forced colours draw an edge; a reader who asks for more contrast gets it in
+// ink. The rim is the thin light edge of a control in a bar or a page's command
+// row, whose parent sets `--control-rim`.
+const grey =
+  "border border-transparent bg-fill shadow-rim hover:bg-fill-hover active:bg-fill-active contrast-more:border-border"
+
 const buttonVariants = cva(
   // The label is the body size, the size of the field and the menu item beside
   // it: a 14px word next to a 13px field read as two type scales in one row.
@@ -53,18 +60,21 @@ const buttonVariants = cva(
         // The page's one command, and the only blue face on it. The utility
         // carries its own hover and press steps, which go deeper rather than
         // lighter, so the white label keeps its contrast.
-        default: "command-face",
-        // The same three steps in red. White on the red ink itself is under
-        // 3:1, so the face starts from a deeper red and only goes deeper.
+        default: "command-face [--count-ink:currentColor]",
+        // The same three steps in red, for the button that confirms: the last
+        // step of a dialog or a sheet that asked. White on the red ink itself
+        // is under 3:1, so the face starts from a deeper red and only goes
+        // deeper.
         destructive:
           "bg-destructive-face text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--destructive-face),var(--destructive-active))] active:bg-destructive-active",
-        // Grey, for everything that is not the command. The line is there and
-        // clear, so forced colours draw an edge; a reader who asks for more
-        // contrast gets it in ink. The rim is the thin light edge of a control
-        // in a bar or a page's command row, whose parent sets `--control-rim`.
         // The ink is its own: a notice hands its muted ink down, and that is
         // 4.35:1 on this grey over the notice's red.
-        outline: `border border-transparent bg-fill text-foreground shadow-rim hover:bg-fill-hover active:bg-fill-active contrast-more:border-border ${pressed}`,
+        outline: `${grey} text-foreground ${pressed}`,
+        // A destructive command where it stands, in a row or on a page: the
+        // face of the commands beside it with its words in red. It opens the
+        // question; the red face is for the answer, so a page at rest is never
+        // louder than its one blue command.
+        danger: `${grey} text-destructive-on-fill`,
         ghost: `hover:bg-fill active:bg-fill-active ${pressed}`,
         // Press steps the ink down to the muted one rather than fading it:
         // text never takes an opacity.
@@ -79,7 +89,7 @@ const buttonVariants = cva(
       size: {
         default:
           "px-4 py-2 [--control-h:2.25rem] has-[>svg]:px-3 pointer-coarse:[--control-h:2.75rem]",
-        xs: `gap-1 rounded-sm px-2 text-xs [--control-h:1.5rem] has-[>svg]:px-1.5 pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
+        xs: `gap-1 rounded-sm px-2 text-xs [--control-h:1.5rem] has-[>svg]:px-1.5 pointer-coarse:rounded-full pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
         sm: `gap-1.5 px-3 [--control-h:2rem] has-[>svg]:px-2.5 pointer-coarse:[--control-h:2.5rem] [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,
         lg: "px-6 [--control-h:2.5rem] has-[>svg]:px-4 pointer-coarse:[--control-h:3rem]",
         icon: "size-(--control-h) [--control-h:2.25rem] pointer-coarse:[--control-h:2.75rem]",

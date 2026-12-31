@@ -15,6 +15,7 @@ import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { EmptyState, ErrorState } from "@/components/state"
+import { Status } from "@/components/status-dot"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Tag } from "@/components/tag"
@@ -22,6 +23,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { processHref } from "@/components/procs/process-facts"
 import {
   findPort,
@@ -189,13 +191,17 @@ function PortMain({
           loading ? (
             true
           ) : error ? (
-            <span className="text-xs text-destructive">not read</span>
+            <Status verdict="critical" label="not read" />
           ) : (
-            <span className="text-xs font-medium">not listening</span>
+            <Status tone="stopped" label="not listening" />
           )
         }
         command={loading ? true : undefined}
-        menu={loading ? false : undefined}
+        menu={
+          loading ? (
+            <Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />
+          ) : undefined
+        }
         facts={
           loading ? (
             <TextShimmer>Reading the sockets…</TextShimmer>
@@ -262,7 +268,7 @@ function PortTitle({ port, protocol }: { port: number; protocol: string }) {
   return (
     <span className="inline-flex max-w-full shrink-0 items-baseline gap-2 @max-3xs/identity:flex-wrap @max-3xs/identity:gap-x-1 @max-3xs/identity:gap-y-0 @max-3xs/identity:whitespace-nowrap">
       <span className="numeric font-id">{port}</span>
-      <span className="text-body font-normal text-muted-foreground uppercase">{protocol}</span>
+      <span className="text-body font-normal text-muted-foreground">{protocol.toUpperCase()}</span>
     </span>
   )
 }
@@ -292,13 +298,13 @@ function PortIdentity({
   const seen = firstSeen(socket)
   return (
     <IdentityHeader
-      logo={<ProcessMark listener={socket} className="size-10 rounded-lg [&_img]:size-6" />}
+      logo={<ProcessMark listener={socket} size="md" />}
       title={
         <span className="inline-flex max-w-full min-w-0 items-baseline gap-2 @max-2xs/identity:flex-wrap @max-2xs/identity:gap-y-0">
           <PortTitle port={socket.port} protocol={socket.protocol} />
           <span className="truncate">{ownerTitle(socket)}</span>
           {socket.self && (
-            <Tag className="@max-3xs/identity:max-w-full @max-3xs/identity:tracking-normal @max-3xs/identity:whitespace-normal @max-3xs/identity:normal-case">
+            <Tag className="@max-3xs/identity:max-w-full @max-3xs/identity:whitespace-normal">
               This dashboard
             </Tag>
           )}

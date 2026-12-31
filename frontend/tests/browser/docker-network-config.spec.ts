@@ -87,7 +87,10 @@ test("Settings says only what is not Docker's default, in words", async ({ page 
   // The default bridge: only its pool (plus the collapsed Docker inspect section).
   await openConfiguration(page, "bridge")
   await expect(section(page, "Addresses").getByText("172.17.0.0/16")).toBeVisible()
-  await expect(settings(page).locator("section")).toHaveCount(2)
+  await expect(settings(page).getByRole("heading", { level: 2 })).toHaveText([
+    "Addresses",
+    "Docker inspect",
+  ])
   await expect(settings(page).getByText("docker0")).toHaveCount(0)
 
   // A macvlan: its driver and the interface it rides on.

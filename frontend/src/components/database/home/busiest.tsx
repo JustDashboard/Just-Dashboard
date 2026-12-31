@@ -363,7 +363,7 @@ export function FileFacts() {
       <Read rise poll={file} what="the file" skeleton={<FactsSkeleton rows={7} />}>
         {(data) => (
           <DetailList ruled size="body">
-            <Detail label="Path" className="font-id wrap-anywhere">
+            <Detail label="Path" mono>
               {data.path}
             </Detail>
             <Detail label="Size">

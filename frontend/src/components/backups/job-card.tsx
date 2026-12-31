@@ -3,8 +3,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { get } from "@/lib/api"
 import { bytes, relativeTime } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import type { BackupJob, BackupRun } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceRow } from "@/components/choice-row"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -74,11 +74,6 @@ export function JobCard({
   // Leave room for the outcome, fourteen attempts and the row's controls
   // before putting both the destination and the next run under the name.
   const wide = width >= 896 && !note
-  // One folder can name several products. Reserve two overlapping tiles
-  // (32 + 20px), or three for a wide card with many sources. The job
-  // already tells us that much before coverage or Docker answers.
-  const sources = (job.sources?.length ?? 0) + (job.databaseDumps?.length ?? 0)
-  const room = wide && sources > 2 ? 3 : 2
 
   const contents = contentsLabel(job)
   const timing = jobTiming(job)
@@ -118,8 +113,8 @@ export function JobCard({
       busy={working}
       index={index}
       leading={
-        <span ref={mark} className={cn("flex justify-center", room === 3 ? "w-18" : "w-13")}>
-          <JobMark products={products} project={project} room={room} ring="ring-card" />
+        <span ref={mark} className="flex">
+          <JobMark products={products} project={project} ring="ring-card" />
         </span>
       }
       title={job.name}
@@ -140,7 +135,7 @@ export function JobCard({
       }
     >
       {!wide && (
-        <div className="min-w-0 space-y-2 text-hint text-muted-foreground sm:pl-16">
+        <div className="min-w-0 space-y-2 text-hint text-muted-foreground sm:pl-11">
           {facts}
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
             {outcome}
@@ -203,8 +198,10 @@ function contentWidth(card: Element) {
  * The last run's outcome, in its colour, beside the name. Exported for the
  * other surfaces that draw a backup job — a project's runtime, its database
  * settings — so the words and colours are this card's rather than a copy.
+ * `brief` leaves "backed up" to the green dot and a screen reader on a phone,
+ * for a row whose name would be cut to make room for it.
  */
-export function LastRun({ job }: { job: BackupJob }) {
+export function LastRun({ job, brief }: { job: BackupJob; brief?: boolean }) {
   if (job.imported) return <Status state="stopped" label="imported" />
   const paused = !job.enabled && job.schedule && <Status state="stopped" label="paused" />
   if (paused && (!job.lastRun || job.lastRun.status === "success")) return paused
@@ -217,9 +214,16 @@ export function LastRun({ job }: { job: BackupJob }) {
         tone={status === "failed" ? "danger" : undefined}
         live={status === "running"}
         label={
-          status === "running"
-            ? "running now"
-            : `${status === "success" ? "backed up" : "failed"} ${relativeTime(startedAt)}`
+          status === "running" ? (
+            "running now"
+          ) : status === "success" ? (
+            <>
+              <span className={cn(brief && "max-sm:sr-only")}>backed up </span>
+              {relativeTime(startedAt)}
+            </>
+          ) : (
+            `failed ${relativeTime(startedAt)}`
+          )
         }
       />
       {/* A paused schedule can still have a failed or active manual run. */}

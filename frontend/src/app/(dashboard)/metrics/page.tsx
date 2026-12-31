@@ -306,13 +306,13 @@ export default function MetricsPage() {
             <Resources
               controls={controls}
               span={span}
-              pause={live && <Skeleton className="size-8 rounded-md pointer-coarse:size-10" />}
+              pause={live && <Skeleton className="size-8 rounded-full pointer-coarse:size-10" />}
             >
               <ReadingLines reflow aria-hidden>
                 {Array.from({ length: 5 }).map((_, i) => (
                   <ReadingLine
                     key={i}
-                    mark={<Skeleton className="size-11 rounded-xl" />}
+                    mark={<Skeleton className="size-11 rounded-full" />}
                     name={<Bone className="w-12" />}
                     hint={<Bone className="w-40" />}
                   >
@@ -321,8 +321,8 @@ export default function MetricsPage() {
                 ))}
               </ReadingLines>
             </Resources>
-            <Skeleton className="h-64 rounded-xl" />
-            <Skeleton className="h-64 rounded-xl" />
+            <Skeleton className="h-64 rounded-group" />
+            <Skeleton className="h-64 rounded-group" />
           </>
         }
       />

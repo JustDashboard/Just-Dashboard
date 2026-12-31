@@ -10,6 +10,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { defaultRoute, forwardingState } from "./route-reading"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What the page is about, on the line every page opens on: the way out this
@@ -75,9 +76,7 @@ export function RoutingIdentity({
                   {way.gateway && (
                     <>
                       <span className="max-sm:sr-only">via</span>{" "}
-                      <span className="min-w-0 font-id break-all text-foreground">
-                        {way.gateway}
-                      </span>{" "}
+                      <MonoValue value={way.gateway} className="min-w-0 text-foreground" />{" "}
                     </>
                   )}
                   {way.device && (

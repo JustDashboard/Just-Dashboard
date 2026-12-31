@@ -208,7 +208,12 @@ export function ReleaseComparisonPage({
             Comparison unavailable. One or both releases could not be found in this environment.
           </EmptyNote>
         ) : result.error ? (
-          <ErrorState error={result.error} onRetry={result.refresh} retryable />
+          <ErrorState
+            what="the comparison"
+            error={result.error}
+            onRetry={result.refresh}
+            retryable
+          />
         ) : !result.data ? (
           <LoadingRows />
         ) : (
@@ -313,7 +318,7 @@ function ChangeRow({ change }: { change: Change }) {
         <span
           className={cn(
             "min-w-0 flex-1 truncate @max-3xs/comparison:basis-1/2 @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal",
-            change.mono ? "font-id text-xs" : "text-body font-medium",
+            change.mono ? "font-id text-body" : "text-body font-medium",
           )}
         >
           {change.name}
@@ -325,7 +330,7 @@ function ChangeRow({ change }: { change: Change }) {
         )}
       </div>
       <p
-        className="ml-5 rounded-sm px-1.5 py-0.5 font-id text-hint wrap-anywhere"
+        className="ml-5 rounded-sm px-1.5 py-0.5 font-mono text-hint wrap-anywhere"
         style={{ background: WASH[change.change] ?? "var(--surface-sunken)" }}
       >
         <Value
@@ -362,7 +367,7 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
       <ProductLogo id={update.reference ? imageProduct(update.reference) : undefined} size="sm" />
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="min-w-0 truncate font-id text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
+          <span className="min-w-0 truncate font-id text-body @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
             {update.reference ?? "Upstream image"}
           </span>
           {update.status !== "available" || !status ? (
@@ -401,9 +406,7 @@ function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse
   return (
     <section className="min-w-0 space-y-1" aria-label="Retained artifacts">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 pb-2">
-        <h2 className="text-title leading-tight font-semibold tracking-tight">
-          Retained artifacts
-        </h2>
+        <h2 className="text-title font-semibold">Retained artifacts</h2>
         <Button variant="ghost" size="xs" asChild>
           <Link href="/docker/images">
             Docker images <ArrowRight className="size-3" />
@@ -422,7 +425,7 @@ function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse
               <ProductLogo id={imageProduct(artifact.reference)} size="sm" />
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="min-w-0 truncate font-id text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
+                  <span className="min-w-0 truncate font-id text-body @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
                     {artifact.reference}
                   </span>
                   <Tag>{artifact.kind}</Tag>

@@ -40,10 +40,10 @@ import {
   JsonCode,
   dockerfileLines,
 } from "@/components/code"
-import { tokenClass } from "@/components/logs/log-text"
 import { cn } from "@/lib/utils"
 import type { DeploymentStep, DeploymentSummary } from "@/lib/types"
 import { GroupRule } from "@/components/choice-row"
+import { Well } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { AuthorMark, ShortSha } from "@/components/git/marks"
@@ -67,6 +67,7 @@ import {
 import { checkAttemptCount } from "@/components/deploy/check-attempts-model"
 import { rehearsalOf, rehearsalSummary } from "@/components/deploy/rehearsal-model"
 import { replayOf, replaySummary } from "@/components/deploy/replay-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a run's steps recorded, drawn as what each thing is.
@@ -249,14 +250,10 @@ export function StepTile({
         id={stepProduct(step, deployment)}
         fallback={STEP_GLYPH[step.key] ?? Box}
         size={size}
-        className={cn(
-          state === "pending" && "opacity-45",
-          (state === "failed" || state === "blocked") && "border-rule-danger",
-          state === "running" && "border-rule-brand",
-        )}
+        className={cn(state === "pending" && "opacity-45")}
       />
       {state !== "pending" && (
-        <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background">
+        <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]">
           <StepMark state={state} className="size-3 [&_svg]:size-3" />
         </span>
       )}
@@ -527,11 +524,7 @@ function FactValue({ name, value }: { name: string; value: unknown }) {
       </>
     )
   if (PATH.test(string) || URL_TEXT.test(string))
-    return (
-      <span className={cn("min-w-0 font-id text-xs wrap-anywhere", tokenClass("path"))}>
-        {string}
-      </span>
-    )
+    return <MonoValue value={string} className="min-w-0" />
   const product = factProduct(name, string)
   return (
     <>
@@ -594,12 +587,12 @@ function ObjectList({ name, items, depth }: { name: string; items: Json[]; depth
       ) : (
         <div className="space-y-3">
           {items.map((item, index) => (
-            <div key={index} className="min-w-0 rounded-lg border border-hairline p-3">
+            <Well key={index} plain>
               <Block
                 entries={Object.entries(item).filter(([, value]) => present(value))}
                 depth={depth + 1}
               />
-            </div>
+            </Well>
           ))}
         </div>
       )}
@@ -624,7 +617,7 @@ function ImageRow({ image }: { image: Json }) {
       <ProductLogo id={imageProduct(reference)} size="sm" />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-id text-xs text-foreground">{reference}</span>
+          <span className="truncate font-id text-body text-foreground">{reference}</span>
           {text(image.kind) && <Tag>{String(image.kind)}</Tag>}
         </p>
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
@@ -708,7 +701,7 @@ function CommandBlock({ argv }: { argv: string[] }) {
       copy={argv.map(quote).join(" ")}
     >
       <span className="wrap-anywhere whitespace-pre-wrap">
-        <span className="text-brand select-none">$ </span>
+        <span className="text-muted-foreground select-none">$ </span>
         {argv.map((word, index) => (
           <Fragment key={index}>
             {index > 0 && " "}

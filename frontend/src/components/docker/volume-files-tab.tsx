@@ -5,9 +5,11 @@ import Link from "@/components/link"
 import { Box, Database } from "@/components/icons"
 import { bytes } from "@/lib/format"
 import type { VolumeDetail, VolumeUser } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { Explain } from "@/components/explain"
 import { FileManager, type FileManagerScope, type ScopeAt } from "@/components/files/file-manager"
 import { StateMark } from "@/components/product-logo"
+import { rowChosen } from "@/components/row-list"
 import { toneFor } from "@/components/status-dot"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
@@ -175,7 +177,7 @@ function VolumePlaces({
   return (
     <nav
       aria-label="Volume"
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2 py-2"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-[calc(var(--tool-inset)-0.5rem)] py-2"
     >
       <ul>
         <li>
@@ -186,7 +188,10 @@ function VolumePlaces({
               disabled={!volume}
               title={volume?.name}
               onClick={onPick}
-              className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md bg-accent px-2 text-left text-accent-foreground focus-ring-inset"
+              className={cn(
+                "flex h-11 w-full min-w-0 items-center gap-2.5 px-2 text-left focus-ring-inset",
+                rowChosen,
+              )}
             >
               <Database aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
@@ -209,7 +214,7 @@ function VolumePlaces({
         </li>
       </ul>
       {users.length > 0 && (
-        <section aria-label="Mounted by" className="mt-2 border-t border-hairline pt-2">
+        <section aria-label="Mounted by" className="mt-3">
           <h3 className="px-2 pb-1 text-hint text-faint">Mounted by</h3>
           <ul className="space-y-px">
             {users.map((user) => (
@@ -232,7 +237,7 @@ function MountedBy({ user, product }: { user: VolumeUser; product?: string }) {
     <li>
       <Link
         href={`/docker/containers/${user.id}?tab=mounts`}
-        className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md px-2 focus-ring-inset hover:bg-row-hover"
+        className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 focus-ring-inset hover:bg-row-hover"
       >
         <StateMark
           product={product}

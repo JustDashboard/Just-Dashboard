@@ -1505,7 +1505,7 @@ test("the workloads hold their place while the first read is out", async ({ page
   // was held while there was nothing to sum.
   const totals = picture.locator("[data-slot='activity-totals']")
   await expect(totals.getByRole("columnheader")).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
-  await expect(totals.getByRole("row", { name: /Every workload/ })).toBeVisible()
+  await expect(totals.getByRole("row", { name: /Total/ })).toBeVisible()
   await risen(page)
   expect(await picture.boundingBox()).toEqual(before)
 })
@@ -1808,7 +1808,7 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
   await expect(readings).toHaveCount(4)
   await readings.first().scrollIntoViewIfNeeded()
   await expect(readings.first()).toContainText("45.6% of one core")
-  await expect(readings.nth(1)).toContainText("of the 300 MB")
+  await expect(readings.nth(1)).toContainText("of its 300 MB limit")
   await expect(readings.nth(3)).toContainText("Restarted 6 times")
   await expect(readings.locator("svg[role=img]")).toHaveCount(0)
   const picture = page.getByRole("group", { name: "Where it runs" })
@@ -2007,7 +2007,7 @@ test("scheduled says what each schedule means and builds a new one in words", as
   ).toContainText("Next run")
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   const line = page.locator("[data-slot='host-identity']")
-  await expect(line.getByRole("button", { name: "Disable" })).toBeVisible()
+  await expect(line.getByRole("button", { name: "Edit" })).toBeVisible()
   const facts = line.locator("[data-slot=fact-line]")
   await expect(facts).toContainText(/root's crontab · next in /)
   await expect(facts.locator("[data-slot=fact]")).toHaveCount(2)
@@ -2126,8 +2126,9 @@ test("scheduled says what systemd runs instead and when each timer fires", async
   // example is no job, the daily line is the daily scripts, and certbot's
   // line says the timer runs its work.
   const files = page
-    .locator("[data-slot=panel]")
+    .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^System cron files/ }) })
+    .last()
   await expect(files.getByRole("table")).toHaveCount(1)
   await expect(files).not.toContainText("command to be executed")
   await expect(files.getByRole("row", { name: /Daily scripts/ })).toContainText(
@@ -3158,9 +3159,13 @@ for (const surface of ["pm2", "services"] as const) {
     expect(await table.evaluate((element) => element.isConnected)).toBe(true)
     await expect(row.getByRole("button", { name: /^(Restart|Stop)$/ })).toHaveCount(0)
     await row.getByRole("button", { name: /More actions for/ }).click()
-    for (const name of ["Restart", "Stop"]) {
+    // Red is for what stops or removes: a restart brings its own subject back.
+    for (const [name, variant] of [
+      ["Restart", "default"],
+      ["Stop", "destructive"],
+    ]) {
       const item = page.getByRole("menuitem", { name, exact: true })
-      await expect(item).toHaveAttribute("data-variant", "destructive")
+      await expect(item).toHaveAttribute("data-variant", variant)
       await expect(item.locator("svg")).toHaveCount(0)
     }
     await page.getByRole("menuitem", { name: "Stop", exact: true }).click()
@@ -3215,10 +3220,9 @@ test("a cron job's page follows its job when an edit adds or removes its note", 
   })
   const line = page.locator("[data-slot='host-identity']")
   const form = page.getByRole("dialog", { name: "Edit cron job" })
-  // Edit is in the line's menu at this width, beside Disable.
+  // Edit is the line's one command; Disable is in the menu beside it.
   const edit = async () => {
-    await line.getByRole("button", { name: /^More actions for / }).click()
-    await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
+    await line.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(form).toBeVisible()
   }
 

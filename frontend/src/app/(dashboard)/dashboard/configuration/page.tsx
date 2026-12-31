@@ -40,6 +40,7 @@ import {
 } from "@/components/settings/settings-column"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { Tile } from "@/components/tile"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -191,7 +192,7 @@ function Configuration() {
           {draft.site === "localhost" && !isLocalhost && (
             <div className="space-y-1">
               <p>This address stops answering. Reach it with a tunnel:</p>
-              <Well className="text-hint break-all">
+              <Well className="text-hint wrap-anywhere">
                 ssh -N -L {draft.port}:localhost:{draft.port} you@{currentHost}
               </Well>
             </div>
@@ -246,8 +247,8 @@ function Configuration() {
         skeleton={
           <>
             <ConfigurationIdentity />
-            <Skeleton className="settings-column h-64 rounded-xl" />
-            <Skeleton className="settings-column h-96 rounded-xl" />
+            <Skeleton className="settings-column h-64 rounded-group" />
+            <Skeleton className="settings-column h-96 rounded-group" />
           </>
         }
       />
@@ -474,7 +475,7 @@ function Configuration() {
                 verb="Use a self-signed certificate"
                 title="Self-signed"
                 logo={<ProductLogo id="caddy" />}
-                description="Encrypted. Browsers may warn about Caddy’s CA."
+                description="Encrypted. Browsers may warn before opening it."
                 trailing={<ModeReading>any address · HTTPS</ModeReading>}
                 index={1}
                 selected={draft.tls === "internal"}
@@ -751,12 +752,9 @@ function ConfigurationIdentity({
       label="About configuration"
       title="Configuration"
       logo={
-        <span
-          aria-hidden
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-        >
+        <Tile aria-hidden>
           <LogoGlyph className="h-5 w-auto text-brand" />
-        </span>
+        </Tile>
       }
       state={report ? state : true}
       facts={
@@ -826,7 +824,11 @@ function PendingSettings({
         <Status
           tone="warning"
           className="whitespace-normal"
-          label=".env differs from what is running"
+          label={
+            <>
+              <span className="font-id">.env</span> differs from what is running
+            </>
+          }
         />
       }
       detail={

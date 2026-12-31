@@ -348,7 +348,6 @@ export function SqlSchema() {
                   // A schema that is not there is not an empty one: nothing can
                   // be made in it, and the way on is the one that exists.
                   <EmptyState
-                    className="border-0"
                     title={`No ${engine.nouns.container} called ${listed}`}
                     description={`This connection has no such ${engine.nouns.container}. It may have been dropped since the link was made.`}
                     action={

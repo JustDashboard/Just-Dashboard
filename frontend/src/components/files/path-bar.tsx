@@ -136,7 +136,7 @@ export function PathBar({
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
+          className="hit-area flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring-inset transition-colors hover:bg-fill hover:text-foreground pointer-coarse:size-11"
           onClick={() => onNavigate(home ?? "/")}
         >
           <Home className="size-3.5" />
@@ -155,7 +155,8 @@ export function PathBar({
         onScroll={onScroll}
         onFocus={onFocus}
         className={cn(
-          "flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto",
+          // The scroller stops on whole pixels, so the last chevron needs one to spare.
+          "flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto pr-0.5",
           shade,
         )}
       >
@@ -215,7 +216,7 @@ function Crumb({
       type="button"
       {...drop.handlers}
       className={cn(
-        "min-w-6 rounded-md px-1.5 py-0.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-1",
+        "min-w-6 rounded-md px-1.5 py-0.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-fill hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-1",
         last && "font-medium text-foreground",
         drop.over && "bg-wash-brand",
       )}
@@ -249,7 +250,8 @@ function SiblingMenu({ dir, onNavigate }: { dir: string; onNavigate: (path: stri
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-faint focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
+          // The face is round, and a round box gives its corners away: the press box is square.
+          className="hit-area flex size-6 shrink-0 items-center justify-center rounded-full text-faint focus-ring-inset transition-colors hover:bg-fill hover:text-foreground pointer-coarse:size-11"
           aria-label={`Folders in ${dir}`}
         >
           <ChevronRight className="size-3.5" />
@@ -392,15 +394,15 @@ function PathInput({
       {matches.length > 0 && (
         <div
           data-path-suggestions
-          className="absolute top-full right-0 left-0 z-overlay mt-1 max-h-72 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md pointer-coarse:max-h-[min(--spacing(72),40svh)]"
+          className="absolute top-full right-0 left-0 z-overlay mt-1.5 max-h-72 overflow-y-auto glass-menu p-1.5 concentric-1.5 pointer-coarse:max-h-[min(--spacing(72),40svh)]"
         >
           {matches.map((entry, i) => (
             <button
               key={entry.path}
               type="button"
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left font-id text-xs pointer-coarse:min-h-11",
-                i === highlight ? "bg-accent text-accent-foreground" : "hover:bg-menu-hover",
+                "flex w-full items-center gap-2 rounded-concentric px-2 py-1 text-left font-id text-xs pointer-coarse:min-h-11",
+                i === highlight ? "glass-hover" : "hover:glass-hover",
               )}
               onMouseEnter={() => setHighlight(i)}
               onMouseDown={(event) => event.preventDefault()}

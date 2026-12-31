@@ -48,6 +48,7 @@ import { EngineMark } from "@/components/database/kit"
 import { supportWords } from "@/components/database/support"
 import { MIB, coresWord, defaultLimitsFor, sizeOf } from "@/components/database/kit/limits"
 import { useDatabases } from "@/components/database/shell/databases-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** How long a started engine is asked for before the page says it has not answered. */
 const READY_WITHIN_MS = 3 * 60_000
@@ -435,7 +436,9 @@ export function DatabaseCreation({
         >
           {work && <BorderBeam size={80} duration={6} />}
           <FlowPanelHeader
-            className="shrink-0 gap-x-2 [&>div]:max-w-full max-xl:[&>div]:grow"
+            // A phone has the name and Change on one line and the image under them, for
+            // every engine: a long image took Change down with it.
+            className="shrink-0 gap-x-2 [&>div]:max-w-full max-xl:[&>div]:grow max-sm:[&>div]:contents"
             title={
               <span className="flex min-w-0 items-center gap-2">
                 <EngineMark engine={engineOf(template.flavor, drivers)} size="sm" />
@@ -445,9 +448,11 @@ export function DatabaseCreation({
             actions={
               <>
                 {(!container || startedHere) && (
-                  <Tag mono className="min-w-0 shrink wrap-anywhere whitespace-normal">
-                    {image}
-                  </Tag>
+                  <span className="flex min-w-0 shrink max-sm:order-last max-sm:basis-full">
+                    <Tag mono className="min-w-0 shrink wrap-anywhere whitespace-normal">
+                      {image}
+                    </Tag>
+                  </span>
                 )}
                 {!work && !container && (
                   <Button
@@ -507,8 +512,8 @@ export function DatabaseCreation({
               )}
               {container && !failure && (
                 <Notice title="Database container already created">
-                  Retry connects to <span className="font-id wrap-anywhere">{container}</span>{" "}
-                  without starting another container.
+                  Retry connects to <MonoValue value={container} /> without starting another
+                  container.
                 </Notice>
               )}
               {failure && (

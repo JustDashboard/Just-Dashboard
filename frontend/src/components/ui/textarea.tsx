@@ -21,6 +21,8 @@ function Textarea({ className, ...rest }: React.ComponentProps<"textarea">) {
         fieldSurface,
         "flex field-sizing-content min-h-16 w-full rounded-lg px-3 py-2 text-base text-foreground focus-ring transition-[background-color,border-color,color] duration-fast placeholder:text-faint disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-destructive aria-invalid:hover:border-destructive sm:text-body",
         className,
+        // The box grows with its text; a finger has no use for the corner.
+        "pointer-coarse:resize-none",
         "max-sm:text-base pointer-coarse:text-base",
       )}
       {...props}

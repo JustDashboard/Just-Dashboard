@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Route, Warning } from "@/components/icons"
@@ -7,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth"
 import type { ContainerDetail, PortRoute, PortSite } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Explain } from "@/components/explain"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -74,11 +75,7 @@ export function PortsTable({
   const skippable = rows.some(({ route }) => route?.reach === "external" && route.vhost)
   return (
     <div className="@container/ports flex min-w-0 flex-col gap-3">
-      <Panel
-        // Framed: a table in the flow of a reading page (D7).
-        framed
-      >
-        <PanelHeader title={<Definition name="port">Ports</Definition>} count={rows.length} />
+      <Section grouped title={<Definition name="port">Ports</Definition>} count={rows.length}>
         {/* At large type put Trace below the mapping so the binding stays pressable. */}
         <Table aria-label="Published ports" className="table-fixed @max-3xs/ports:block">
           <TableHeader className="@max-3xs/ports:sr-only">
@@ -180,7 +177,7 @@ export function PortsTable({
             })}
           </TableBody>
         </Table>
-      </Panel>
+      </Section>
       {bypassed && (
         <p className="text-hint text-warning">
           <Warning aria-hidden className="message-mark" />
@@ -253,7 +250,7 @@ export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) 
             <li key={site.name}>
               <Link
                 href={`/proxy/sites/${encodeURIComponent(site.name)}`}
-                className="flex min-w-0 flex-col justify-center rounded-md px-2 py-1.5 focus-ring hover:bg-row-hover in-[[data-screen-content]]:min-h-11"
+                className="flex min-w-0 flex-col justify-center rounded-lg px-2 py-1.5 focus-ring hover:bg-row-hover in-[[data-screen-content]]:min-h-11"
               >
                 <span className="truncate text-body font-medium in-[[data-screen-content]]:wrap-anywhere in-[[data-screen-content]]:whitespace-normal">
                   {site.name}
@@ -287,12 +284,12 @@ export function NetworksTable({
   const gateway = rows.some((row) => row.gateway)
   const aliases = rows.some((row) => row.aliases.length)
   return (
-    <Panel
-      // Framed: a table in the flow of a reading page (D7).
-      framed
+    <Section
+      grouped
       className="@container/networks"
+      title={<Definition name="network">Networks</Definition>}
+      count={rows.length}
     >
-      <PanelHeader title={<Definition name="network">Networks</Definition>} count={rows.length} />
       <Table aria-label="Networks" className="table-fixed">
         <TableHeader>
           <TableRow>
@@ -321,7 +318,16 @@ export function NetworksTable({
                   href={networkHref(row.name)}
                   title={row.name}
                 >
-                  <span className="block truncate">{row.name}</span>
+                  {/* Beside the address and its gateway a narrow name has two lines to stand
+                      on, and breaks after a separator where it has one. */}
+                  <span className="block wrap-anywhere whitespace-normal @xl/networks:truncate">
+                    {row.name.split(/(?<=[_-])/).map((part, index) => (
+                      <Fragment key={index}>
+                        {index > 0 && <wbr />}
+                        {part}
+                      </Fragment>
+                    ))}
+                  </span>
                 </Link>
               </TableCell>
               <TableCell className="px-2 py-3">
@@ -354,7 +360,7 @@ export function NetworksTable({
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 

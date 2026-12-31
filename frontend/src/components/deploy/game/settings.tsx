@@ -156,7 +156,13 @@ function PropertiesForm({
   }
 
   if (properties.error && !data)
-    return <ErrorState error={properties.error} onRetry={properties.refresh} />
+    return (
+      <ErrorState
+        what="the server settings"
+        error={properties.error}
+        onRetry={properties.refresh}
+      />
+    )
   if (!data) return <PropertiesSkeleton />
   if (data.status !== "available")
     return (

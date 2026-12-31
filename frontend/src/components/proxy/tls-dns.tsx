@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group"
 import { Disclosure, Field } from "@/components/form"
 import { Section } from "@/components/section"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The DNS behind a scan: each address with its TTL and whose it is, the alias
@@ -81,7 +82,7 @@ export function TLSDNSPanel({ domain, openAtFirst }: { domain: string; openAtFir
                     {dns.cnameChain.map((alias) => (
                       <Row
                         key={`cname-${alias.name}`}
-                        title={<span className="font-id text-xs wrap-anywhere">{alias.name}</span>}
+                        title={<MonoValue value={alias.name} />}
                         subtitle={`CNAME to ${alias.value} · TTL ${duration(alias.ttl)}`}
                         mono
                         className="py-2"
@@ -90,7 +91,7 @@ export function TLSDNSPanel({ domain, openAtFirst }: { domain: string; openAtFir
                     {dns.addresses.map((address) => (
                       <Row
                         key={`${address.type}-${address.address}`}
-                        title={<span className="font-id text-xs">{address.address}</span>}
+                        title={<span className="font-id">{address.address}</span>}
                         subtitle={`${address.type} · TTL ${duration(address.ttl)}`}
                         trailing={
                           <Tag tone={OWNER[address.owner].tone}>{OWNER[address.owner].label}</Tag>
@@ -276,7 +277,7 @@ function ResolverSetting({ saved, onSaved }: { saved: string[]; onSaved: () => v
                 aria-invalid={error ? true : undefined}
                 autoComplete="off"
                 spellCheck={false}
-                className="font-id sm:text-xs"
+                className="font-id"
               />
             </InputGroup>
             <Button type="submit" size="sm" disabled={saving} pending={saving}>

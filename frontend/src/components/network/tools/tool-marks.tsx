@@ -101,10 +101,10 @@ export function ToolMark({
       data-slot="tool-mark"
       className={cn(
         "flex shrink-0 items-center justify-center",
-        size === "sm" && "size-6 rounded-md [&>svg]:size-3.5",
-        size === "md" && "size-8 rounded-lg [&>svg]:size-4",
-        size === "lg" && "size-14 rounded-xl [&>svg]:size-6",
-        !hue && "border border-hairline bg-control text-foreground",
+        size === "sm" && "size-6 rounded-sm [&>svg]:size-3.5",
+        size === "md" && "size-8 rounded-md [&>svg]:size-4",
+        size === "lg" && "size-14 rounded-tile-lg [&>svg]:size-6",
+        !hue && "bg-fill text-muted-foreground",
         className,
       )}
       style={

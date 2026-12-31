@@ -232,10 +232,11 @@ test("the feed has dividers between rows and scrolls with the page", async ({ pa
     .getByRole("listitem")
     .filter({ hasText: "pulled grafana/grafana:11.2.0" })
   await expect(pull.locator('img[src="/logos/grafana.svg"]')).toBeVisible()
-  // The containers are a table, and keep the frame a table has.
-  await expect(page.getByRole("region", { name: "Containers", exact: true })).not.toHaveAttribute(
-    "data-plain",
-  )
+  // The containers are a table, in a group of its own under the section's head.
+  const containers = page.getByRole("region", { name: "Containers", exact: true })
+  const group = containers.locator("[data-slot=panel][data-framed]")
+  await expect(group.getByRole("table")).toBeVisible()
+  await expect(group.locator("[data-slot=panel-header]")).toHaveCount(0)
   const feed = page.getByRole("region", { name: "Event feed" })
   await expect(feed.getByText("worker ran out of memory")).toBeVisible()
   // A hairline between every two rows of an hour, whichever of the two draws it.

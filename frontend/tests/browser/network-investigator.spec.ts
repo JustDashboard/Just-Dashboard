@@ -170,7 +170,8 @@ test("keeps model and selected-source measurement distinct with provider layers 
     measure: true,
   })
   await expect(page.locator('[data-slot="page"]')).toHaveAttribute("data-register", "reading")
-  await expect(page.locator('[data-slot="panel"]:not([data-plain])')).toHaveCount(0)
+  // A group stands on the page, never in another group.
+  await expect(page.locator("[data-framed] [data-framed]")).toHaveCount(0)
   // The four counts were a row of tiles; they are the key to the chain's colours.
   await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
   const kinds = result.getByRole("list", { name: "Evidence kinds" })

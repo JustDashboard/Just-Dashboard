@@ -315,7 +315,7 @@ export function SqlSearch() {
         >
           <SearchInput
             value={draft}
-            placeholder="An id, an email, an order number…"
+            placeholder="An id, an email, a name…"
             aria-label="The value to find"
             containerClassName="sm:w-[28rem] sm:max-w-full"
             clearable
@@ -340,7 +340,7 @@ export function SqlSearch() {
         </form>
 
         {/* Where it looks, said before it looks: the schema, then the tables of it. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pointer-coarse:gap-y-4 pointer-coarse:pb-2">
           {scoped && (
             <SchemaChips
               mode="one"
@@ -762,16 +762,13 @@ function TableGroup({
       data-slot="search-table"
       className="@container/result min-w-0 space-y-2"
     >
-      {/* `GroupRule`'s anatomy — a mark, a name, a count, a rule running right
-          — drawn here because its name is a small-caps eyebrow, and a table's
-          name is somebody's own word: `Mixed Case Table` in capitals is another
-          table. So the name is mono, as typed, and the rule ends on the way to
-          every match. */}
+      {/* `GroupRule`'s anatomy, a mark, a name and a count, drawn here because
+          the head ends on the way to every match. */}
       <div className="flex min-w-0 items-center gap-2.5 @max-3xs/result:grid @max-3xs/result:grid-cols-start-main-end @max-3xs/result:gap-1.5">
         <span className="flex shrink-0 items-center">
           <KindGlyph kind="table" />
         </span>
-        <h2 className="flex min-w-0 items-baseline font-id text-xs font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
+        <h2 className="flex min-w-0 items-baseline font-id text-body font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
           {qualified && group.schema && (
             <span className="shrink-0 text-muted-foreground">{group.schema}.</span>
           )}
@@ -783,12 +780,11 @@ function TableGroup({
         >
           {countText(group)}
         </span>
-        <span aria-hidden className="h-px min-w-0 flex-1 bg-hairline @max-3xs/result:hidden" />
         <Button
           size="xs"
           variant="outline"
           asChild
-          className="@max-3xs/result:col-span-full @max-3xs/result:justify-self-end"
+          className="ml-auto @max-3xs/result:col-span-full @max-3xs/result:justify-self-end"
         >
           <Link href={everyHref} aria-label={`Every row of ${group.table} that matches`}>
             Every match

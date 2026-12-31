@@ -150,7 +150,7 @@ export function ScopeSection({
           >
             Change to {scopeName(draft)}
           </Button>
-          <Button variant="ghost" onClick={() => setPick(null)} disabled={busy}>
+          <Button variant="outline" onClick={() => setPick(null)} disabled={busy}>
             Discard
           </Button>
         </div>

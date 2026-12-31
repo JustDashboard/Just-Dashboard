@@ -29,10 +29,11 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
   const trips = roundTripWords(live.latency)
   const waiting = live.now === 0 && !live.error
   return (
-    <section className="min-w-0 border-t border-hairline pt-5">
-      <PanelHeader plain level={3} title="Live on this server" />
+    <section className="min-w-0">
+      <PanelHeader plain title="Live on this server" />
       <ReadingLines reflow aria-label="Live context" role="group">
         <ReadingLine
+          wrap
           mark={
             <WireMark size="md" hue="var(--chart-1)">
               <ArrowUpDown />
@@ -48,9 +49,10 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
           )}
         </ReadingLine>
         <ReadingLine
+          wrap
           mark={
             tcp.warning ? (
-              <WireMark size="md" tone="warning">
+              <WireMark size="md" tone="warning" shape="round">
                 <Monitoring />
               </WireMark>
             ) : (
@@ -69,6 +71,7 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
           )}
         </ReadingLine>
         <ReadingLine
+          wrap
           mark={
             <WireMark size="md" hue="var(--chart-2)">
               <Stopwatch />

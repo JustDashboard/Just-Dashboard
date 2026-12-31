@@ -4,7 +4,7 @@ import Link from "@/components/link"
 import type { ResolverOwner } from "@/lib/types"
 import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 
@@ -48,57 +48,57 @@ export function OwnerHandoff({ owner }: { owner: ResolverOwner }) {
  */
 export function ResolverOwnerPanel({ owner }: { owner: ResolverOwner }) {
   return (
-    <Panel className="animate-rise">
-      <PanelHeader
-        title="Resolver owner"
-        actions={
-          <Status
-            tone={
-              owner.confidence === "confirmed"
-                ? "running"
-                : owner.confidence === "unknown"
-                  ? "warning"
-                  : "notice"
-            }
-            label={CONFIDENCE[owner.confidence]}
-          />
-        }
-      />
-      <PanelBody className="flex min-w-0 flex-col gap-4">
-        <DetailList aria-label="Resolver owner" stackOnNarrow>
-          <Detail label="Writes /etc/resolv.conf">{owner.name}</Detail>
-          <Detail label="Programs ask">
-            {owner.chain === "local-cache" ? owner.resolver : CHAIN[owner.chain]}
-          </Detail>
-          <Detail label="This page's drop-in">
-            {owner.dashboardWrites
-              ? "Reaches what programs ask"
-              : "Does not reach what programs ask"}
-          </Detail>
-          <Detail label="Change DNS" className="break-words">
-            {owner.handoff} <OwnerHandoff owner={owner} />
-          </Detail>
-        </DetailList>
-        {owner.conflicts.length > 0 && (
-          <Notice title="The sources disagree" tone="warning">
-            <ul className="list-inside list-disc space-y-1">
-              {owner.conflicts.map((conflict) => (
-                <li key={conflict}>{conflict}</li>
-              ))}
-            </ul>
-          </Notice>
-        )}
-        <ul aria-label="Owner evidence" className="flex min-w-0 flex-col gap-1">
-          {owner.evidence.map((fact, index) => (
-            <li
-              key={`${fact.source}:${index}`}
-              className="text-hint break-words text-muted-foreground"
-            >
-              <span className="font-id">{fact.source}</span> · {fact.detail}
-            </li>
-          ))}
-        </ul>
-      </PanelBody>
-    </Panel>
+    <GroupSection
+      className="animate-rise"
+      title="Resolver owner"
+      actions={
+        <Status
+          tone={
+            owner.confidence === "confirmed"
+              ? "running"
+              : owner.confidence === "unknown"
+                ? "warning"
+                : "notice"
+          }
+          label={CONFIDENCE[owner.confidence]}
+        />
+      }
+      bodyClassName="flex min-w-0 flex-col gap-4"
+    >
+      <DetailList
+        aria-label="Resolver owner"
+        className="max-sm:grid-cols-1 max-sm:gap-y-0.5 max-sm:[&>dt:not(:first-child)]:mt-2.5"
+      >
+        <Detail label="Writes /etc/resolv.conf">{owner.name}</Detail>
+        <Detail label="Programs ask">
+          {owner.chain === "local-cache" ? owner.resolver : CHAIN[owner.chain]}
+        </Detail>
+        <Detail label="This page's drop-in">
+          {owner.dashboardWrites ? "Reaches what programs ask" : "Does not reach what programs ask"}
+        </Detail>
+        <Detail label="Change DNS" className="break-words">
+          {owner.handoff} <OwnerHandoff owner={owner} />
+        </Detail>
+      </DetailList>
+      {owner.conflicts.length > 0 && (
+        <Notice title="The sources disagree" tone="warning">
+          <ul className="list-inside list-disc space-y-1">
+            {owner.conflicts.map((conflict) => (
+              <li key={conflict}>{conflict}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+      <ul aria-label="Owner evidence" className="flex min-w-0 flex-col gap-1">
+        {owner.evidence.map((fact, index) => (
+          <li
+            key={`${fact.source}:${index}`}
+            className="text-hint break-words text-muted-foreground"
+          >
+            <span className="font-id">{fact.source}</span> · {fact.detail}
+          </li>
+        ))}
+      </ul>
+    </GroupSection>
   )
 }

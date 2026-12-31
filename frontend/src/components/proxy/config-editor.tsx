@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { CheckCircle, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
@@ -72,6 +72,9 @@ export function ConfigEditor(props: ConfigEditorProps) {
   return <ConfigEditorBody key={props.open ? `${props.kind}:${props.path}` : ""} {...props} />
 }
 
+/** On a phone the four commands stand two by two, each half the foot wide. */
+const COMMANDS = "contents phone-screen:[&>button]:grow phone-screen:[&>button]:basis-2/5"
+
 /** A test's result as the editor shows it: Test config's, or the one that refused a save. */
 type Shown = { from: "test" | "save"; validation: ProxyValidation }
 
@@ -91,6 +94,39 @@ function useConfigReview() {
     setReview(null)
   }
   return { review, setReview, editorFocusRef, resume }
+}
+
+/**
+ * Ctrl+S while the review is shown. It takes the key on the way down: the
+ * editor under the review is hidden but keeps the focus for an instant, and its
+ * own Ctrl+S would only ask for the review that is already there. A key held
+ * down asks once.
+ */
+function useReviewSaveKey(shown: boolean, save: () => void) {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) save()
+  })
+  useEffect(() => {
+    if (!shown) return
+    const listener = (event: KeyboardEvent) => press(event)
+    window.addEventListener("keydown", listener, true)
+    return () => window.removeEventListener("keydown", listener, true)
+  }, [shown])
+}
+
+/** The file being edited, with its copy. A long path scrolls rather than push the editor down. */
+function FilePath({ path }: { path: string }) {
+  return (
+    <CopyValue
+      className="max-h-[15dvh] overflow-y-auto text-muted-foreground [&_code]:text-hint"
+      wrap="anywhere"
+      value={path}
+      label="Copy file path"
+    />
+  )
 }
 
 /**
@@ -317,16 +353,8 @@ function ConfigEditorBody({
   }
 
   // Only a visible review owns Ctrl+S. History can cover a mounted draft.
-  useEffect(() => {
-    if (!review || view !== "file" || !open) return
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault()
-        if (!busy && !leaving) void save(review.reload)
-      }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+  useReviewSaveKey(open && view === "file" && review !== null, () => {
+    if (review && !busy && !leaving) void save(review.reload)
   })
 
   const requestClose = (next: boolean) => {
@@ -417,7 +445,7 @@ function ConfigEditorBody({
           {/* Keep the editor mounted under the diff so Back to editing
               preserves its undo history, caret and scroll position. */}
           <Pane
-            className={cn("min-h-0 flex-1", review && "hidden")}
+            className={cn("min-h-0 flex-1 rounded-lg", review && "hidden")}
             aria-busy={!loaded || undefined}
             onFocusCapture={(event) => {
               editorFocusRef.current = event.target
@@ -478,11 +506,7 @@ function ConfigEditorBody({
         actions={
           open && (
             <>
-              <CopyValue
-                className="max-h-[15dvh] overflow-y-auto text-muted-foreground"
-                value={path}
-                label="Copy file path"
-              />
+              <FilePath path={path} />
               {actions?.(busy !== undefined)}
             </>
           )
@@ -500,13 +524,13 @@ function ConfigEditorBody({
               >
                 Back to editing
               </Button>
-              <span className="flex-1" />
+              <span className="flex-1 phone-screen:hidden" />
               <Button size="sm" onClick={() => void save(review.reload)} pending={saving}>
                 {saveLabel(review.reload, saving)}
               </Button>
             </>
           ) : (
-            <>
+            <div className={COMMANDS}>
               <Button
                 size="sm"
                 variant="outline"
@@ -516,7 +540,7 @@ function ConfigEditorBody({
               >
                 {busy === "test" ? "Testing…" : "Test config"}
               </Button>
-              <span className="flex-1" />
+              <span className="flex-1 phone-screen:hidden" />
               <Button
                 size="sm"
                 variant="outline"
@@ -540,7 +564,7 @@ function ConfigEditorBody({
               >
                 Save and reload
               </Button>
-            </>
+            </div>
           )
         }
       >
@@ -552,7 +576,7 @@ function ConfigEditorBody({
           >
             <ViewTabs
               size="sm"
-              className="-mt-1"
+              className="-mt-1 border-b-0"
               label={`Views of ${name}`}
               views={[
                 { key: "file", label: "File" },
@@ -642,7 +666,7 @@ function ConfigReview({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="shrink-0 space-y-1 text-hint wrap-anywhere">
         <p>
-          <span className="font-id">{name}</span>{" "}
+          <span className="font-id font-medium">{name}</span>{" "}
           {stat && (stat.added > 0 || stat.removed > 0) && (
             <>
               <span className="numeric font-medium text-success">+{stat.added}</span>{" "}
@@ -673,7 +697,7 @@ function ConfigReview({
           The last line gains or loses its line feed. Every line reads as it did.
         </Notice>
       ) : (
-        <Pane className="min-h-[min(12rem,34dvh)] flex-1 overflow-hidden">
+        <Pane className="min-h-[min(12rem,34dvh)] flex-1 overflow-hidden rounded-lg">
           <ConfigDiff body={diff ?? ""} />
         </Pane>
       )}

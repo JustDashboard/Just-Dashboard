@@ -29,17 +29,18 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { Well } from "@/components/panel"
 import { unitProduct } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
+import { Section } from "@/components/section"
 import { Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { unitRunsView } from "@/components/procs/unit-runs"
 import { KIND } from "@/components/procs/schedule-band"
 import {
   ScheduleSummary,
-  SheetSection,
   WeekStrip,
   ScheduleInstant,
   WhenItRuns,
 } from "@/components/procs/schedule-sheet"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const DAY = 24 * 3600_000
 
@@ -130,9 +131,8 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
   const next = !stopped && ahead ? confirmed : undefined
 
   return (
-    <div className="flex animate-rise flex-col pb-2">
+    <div className="flex animate-rise flex-col gap-8 pb-6">
       <ScheduleSummary
-        flush
         sentence={sentence ?? <span className="text-muted-foreground">Reading the timer…</span>}
         expression={triggers.length > 0 ? triggers.map((t) => t.spec).join(" · ") : undefined}
         facts={[zone ? `${zone} time` : "Browser time (server time zone unknown)"]}
@@ -149,7 +149,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
       {/* When it next runs, how the last run went and how long it took, as
           reading lines: they were three `StatTile`s, and a schedule's page
           carries no row of tiles (§15 pass 2). */}
-      <ReadingLines data-testid="schedule-readings" className="border-t border-hairline pt-1">
+      <ReadingLines reflow data-testid="schedule-readings">
         <ReadingLine
           mark={<ReadingMark glyph={Clock} hue={KIND.timer.color} />}
           name="Next run"
@@ -212,7 +212,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
       </ReadingLines>
 
       {(weekly || stopped || (props && runs.times.length > 1) || delay || !next) && (
-        <SheetSection flush title="When it runs">
+        <Section title="When it runs">
           <WhenItRuns
             times={stopped || !props ? [] : runs.times}
             next={next}
@@ -238,12 +238,11 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
               {weekly && Boolean(spread) && " Shading shows when each run could start."}
             </p>
           )}
-        </SheetSection>
+        </Section>
       )}
 
       {timer.activates && (
-        <SheetSection
-          flush
+        <Section
           title="Command"
           actions={
             command && (
@@ -257,7 +256,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
           }
         >
           {command ? (
-            <Well className="max-h-48 text-xs leading-relaxed break-all whitespace-pre-wrap">
+            <Well className="max-h-48 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
               <ShellWords command={command} />
             </Well>
           ) : service.data ? (
@@ -267,10 +266,10 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
           ) : (
             <LoadingRows rows={1} />
           )}
-        </SheetSection>
+        </Section>
       )}
 
-      <SheetSection flush title="Details">
+      <Section title="Details">
         <DetailList stackOnNarrow className="gap-y-2.5">
           {(timer.description || run?.Description) && (
             <Detail label="What it is">{timer.description || run?.Description}</Detail>
@@ -297,14 +296,14 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
             <Detail label="Unit file">
               <Link
                 href={`/files?path=${encodeURIComponent(props.FragmentPath)}`}
-                className="font-id break-all hover:underline"
+                className="font-id wrap-anywhere hover:underline"
               >
-                {props.FragmentPath}
+                <MonoValue value={props.FragmentPath} />
               </Link>
             </Detail>
           )}
         </DetailList>
-      </SheetSection>
+      </Section>
     </div>
   )
 }

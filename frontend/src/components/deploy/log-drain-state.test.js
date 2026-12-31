@@ -4,7 +4,7 @@ import {
   drainState,
   drainStateWord,
   drainTakes,
-  drainsCount,
+  drainsState,
   uncopiedProjects,
 } from "./log-drain-state"
 import { shortAge } from "./short-age"
@@ -92,11 +92,19 @@ describe("drainFigure", () => {
   })
 })
 
-describe("drainsCount", () => {
-  test("the count, then what needs a look", () => {
-    expect(drainsCount([shipping])).toBe("1 drain")
-    expect(drainsCount([shipping, failing])).toBe("2 drains · 1 failing")
-    expect(drainsCount([shipping, failing, paused, fresh])).toBe("4 drains · 1 failing · 1 paused")
+describe("drainsState", () => {
+  test("a failing drain before the ones that ship", () => {
+    expect(drainsState([shipping, failing, paused, fresh])).toEqual({
+      tone: "warning",
+      label: "1 failing",
+    })
+    expect(drainsState([shipping])).toEqual({ tone: "running", label: "All shipping" })
+    expect(drainsState([shipping, paused])).toEqual({ tone: "running", label: "1 shipping" })
+  })
+
+  test("nothing shipping is said for what it is", () => {
+    expect(drainsState([paused])).toEqual({ tone: "stopped", label: "All paused" })
+    expect(drainsState([paused, fresh])).toEqual({ tone: "unknown", label: "Nothing sent" })
   })
 })
 

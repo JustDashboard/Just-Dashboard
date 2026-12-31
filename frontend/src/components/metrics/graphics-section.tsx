@@ -274,7 +274,7 @@ function GraphicsCards({
   const meta = new Map(series.map((s) => [s.id, s]))
   return (
     <Panel>
-      <PanelHeader title="Cards" />
+      <PanelHeader title="Cards" level={3} />
       <PanelBody>
         <RankList
           items={cards.map((g) => ({
@@ -310,7 +310,7 @@ function GraphicsProcesses({ graphics }: { graphics: Graphics }) {
   if (ranked.length === 0) return null
   return (
     <Panel>
-      <PanelHeader title="On the GPU" />
+      <PanelHeader title="On the GPU" level={3} />
       <PanelBody>
         <RankList
           items={ranked.map((p) => ({

@@ -56,8 +56,19 @@
   --radius: 0.75rem;
   /* The corner of a group. A phone's is rounder, as its own glass is. */
   --radius-group: 1.25rem;
-  /* How far the sidebar stands off the window. Zero runs it to the edges. */
+  /* Apple's corner bends sooner and longer than a quarter circle. A browser
+     that can draw it gets a superellipse at 1.3 times the radius, which stays
+     within a third of a pixel of the round one, so nothing moves in a browser
+     that cannot. `glass.css` puts the shape on the radius utilities. */
+  --corner-k: 1;
+  --corner-bend: round;
+  /* How far the sidebar, and a panel that slides in from a side, stands off the
+     window: zero for a reader who switched "Floating sidebar" off. There the panel
+     is square, and one pixel further out, so the light edges against the window are
+     past it and only the one beside the page is left. */
   --shell-inset: 0.625rem;
+  --panel-inset: min(var(--shell-inset), calc(var(--shell-inset) * 99 - 1px));
+  --panel-corner: min(var(--radius-panel), calc(var(--shell-inset) * 99));
 
   /* Radix positions portalled menus in pixels, beyond the body's own padding. */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -110,6 +121,9 @@
   --destructive-foreground: oklch(1 0 0);
   --destructive-face: oklch(0.561 0.1964 28.08); /* #cf3029 */
   --destructive-active: oklch(0.4793 0.1691 28.21); /* #a8241e */
+  /* The red words of a grey button. The red ink is 4.3:1 on that fill over a
+     phone's group and 3.9:1 over a menu's ground, so on a fill it is lighter. */
+  --destructive-on-fill: oklch(0.74 0.15 25); /* #fb817a */
 
   /* ---- Blue ---------------------------------------------------------------
    *
@@ -197,7 +211,17 @@
   --contribution-3: color-mix(in oklab, var(--tag-green) 74%, var(--card));
   --contribution-4: var(--tag-green);
 
-  --tracking-normal: -0.006em;
+  /* Letter spacing follows the size, as Apple's own does: none at 12px, a
+     little closer at every step up. These are Inter's; San Francisco brings
+     its own with the face, so there every one of them is nothing. The files
+     carry Inter's optical sizes, which tighten a large size by themselves. */
+  --track-micro: 0em;
+  --track-hint: -0.003em;
+  --track-body: -0.006em;
+  --track-sm: -0.009em;
+  --track-title: -0.013em;
+  --track-page: -0.016em;
+  --tracking-normal: var(--track-body);
 
   /* A shadow means the thing floats: a bar, a menu, a dialog. Nothing in the
      page has one. The `glass-*` utilities carry their own; these are for the
@@ -297,12 +321,11 @@
   --accent: oklch(0.283 0.0091 285.81);
   --accent-foreground: var(--foreground);
 
-  /* The highlighted row of a menu that is not glass. On glass, `--glass-hover`. */
-  --menu-hover: oklch(1 0 0 / 0.1);
-
   /* The chosen face of a switcher, and the track it slides in. White at a low
      alpha, so each is one step up from whatever it sits on, with no outline. */
   --chosen: oklch(1 0 0 / 0.16);
+  /* The quiet ink inside a chosen row: the usual one is 4.2:1 on that face. */
+  --chosen-note: oklch(0.785 0.0115 286.1);
   --track: oklch(1 0 0 / 0.08);
 
   /* A field is a step up from its group with a soft edge; hover and focus
@@ -518,11 +541,38 @@
     --text-title--line-height: 1.5625rem;
     --text-page: 1.75rem;
     --text-page--line-height: 2.125rem;
+    --track-hint: -0.003em;
+    --track-body: -0.009em;
+    --track-sm: -0.011em;
+    --track-title: -0.015em;
   }
 }
 
-/* Keep the field boundary visible when the reader asks for more contrast.
-   Change the neutral tokens so error and checked colours still win. */
+/* "Floating sidebar" switched off (`components/shell/flush-sidebar.ts`). */
+:root[data-shell="flush"] {
+  --shell-inset: 0px;
+}
+
+/* `lib/themes.ts` marks an Apple device before the first paint. */
+:root[data-face="system"] {
+  --track-micro: 0em;
+  --track-hint: 0em;
+  --track-body: 0em;
+  --track-sm: 0em;
+  --track-title: 0em;
+  --track-page: 0em;
+}
+
+@supports (corner-shape: superellipse(1.5)) {
+  :root {
+    --corner-k: 1.3;
+    --corner-bend: superellipse(1.5);
+  }
+}
+
+/* A reader who asks for more contrast gets the quiet inks at 7:1 on every ground
+   they stand on, and a field boundary that can be seen. Change the neutral
+   tokens so error and checked colours still win. */
 @media (prefers-contrast: more) {
   .bg-field,
   .bg-control,
@@ -532,6 +582,22 @@
     --field-edge-hover: var(--foreground);
     --border: var(--faint);
     --border-strong: var(--muted-foreground);
+  }
+  :root {
+    --muted-foreground: oklch(0.8532 0.0082 286.22); /* #ceced4 */
+    --faint: oklch(0.8165 0.0111 286.15); /* #c2c2ca */
+  }
+}
+
+/* Forced colours leave a drawing the colour it was given, so a grey glyph stayed
+   grey on whatever ground the reader chose. A glyph takes the words' colour; a
+   product's own mark names its fills and keeps them. */
+@media (forced-colors: active) {
+  svg {
+    color: inherit !important;
+  }
+  [data-slot="user-avatar"] {
+    forced-color-adjust: none;
   }
 }
 
@@ -582,6 +648,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-face: var(--destructive-face);
   --color-destructive-active: var(--destructive-active);
+  --color-destructive-on-fill: var(--destructive-on-fill);
   /* The blue as ink, as the face of the command, and lit: see the note above. */
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
@@ -659,7 +726,6 @@
      second one did anything — which is why the terminal rail's rows and the
      window strip's tabs had no hover state at all. */
   --color-row-hover: var(--row-hover);
-  --color-menu-hover: var(--menu-hover);
   --color-chosen: var(--chosen);
   --color-track: var(--track);
 
@@ -700,11 +766,11 @@
   --radius-check: 0.375rem;
   --radius-sm: 0.5rem;
   --radius-md: 0.625rem;
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius-group);
-  --radius-choice: 1rem;
-  --radius-tile-md: 0.75rem;
-  --radius-tile-lg: 0.875rem;
+  --radius-lg: calc(var(--radius) * var(--corner-k));
+  --radius-xl: calc(var(--radius-group) * var(--corner-k));
+  --radius-choice: calc(1rem * var(--corner-k));
+  --radius-tile-md: calc(0.75rem * var(--corner-k));
+  --radius-tile-lg: calc(0.875rem * var(--corner-k));
   --radius-menu: 1.25rem;
   --radius-panel: 1.375rem;
 
@@ -722,8 +788,9 @@
   /* The thin light edge of a control in a bar or a page's command row. */
   --shadow-rim: var(--control-rim);
   --tracking-normal: var(--tracking-normal);
-  --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
-  --tracking-tight: calc(var(--tracking-normal) - 0.025em);
+  /* No tighter step: a size brings the spacing it wants (`--track-*`). */
+  --tracking-tight: initial;
+  --tracking-tighter: initial;
   --tracking-wide: calc(var(--tracking-normal) + 0.025em);
   --tracking-wider: calc(var(--tracking-normal) + 0.05em);
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
@@ -835,20 +902,42 @@
  * The breakpoints are Tailwind's own, written out because `lib/breakpoints.ts`
  * mirrors them for script and its test reads them from here. */
 @theme {
+  /* Tailwind's own steps above the scale are off; `text-base` stays, the 16px
+     a field needs under a finger so iOS does not zoom the page into it. */
+  --text-lg: initial;
+  --text-xl: initial;
+  --text-2xl: initial;
+  --text-3xl: initial;
+  --text-4xl: initial;
+  --text-5xl: initial;
+  --text-6xl: initial;
+  --text-7xl: initial;
+  --text-8xl: initial;
+  --text-9xl: initial;
   --text-micro: 0.75rem; /* 12px: a tag, a unit, the smallest mark */
   --text-micro--line-height: 0.875rem; /* 14, 16 on a phone */
+  --text-micro--letter-spacing: var(--track-micro);
   --text-hint: 0.8125rem; /* 13px: a row's second line, a field's help */
   --text-hint--line-height: 1rem; /* 16, 18 on a phone */
+  --text-hint--letter-spacing: var(--track-hint);
   --text-xs: 0.8125rem; /* 13px: a table cell, a status word */
   --text-xs--line-height: 1rem; /* 16, 18 on a phone */
+  --text-xs--letter-spacing: var(--track-hint);
   --text-body: 0.875rem; /* 14px, 15 on a phone: the product's default */
   --text-body--line-height: 1.25rem; /* 20 */
+  --text-body--letter-spacing: var(--track-body);
   --text-sm: 0.9375rem; /* 15px, 16 on a phone: an option's title */
   --text-sm--line-height: 1.25rem; /* 20, 21 on a phone */
+  --text-sm--letter-spacing: var(--track-sm);
   --text-title: 1.0625rem; /* 17px, 20 on a phone: a section's head, a dialog's */
   --text-title--line-height: 1.375rem; /* 22, 25 on a phone */
+  --text-title--letter-spacing: var(--track-title);
+  --text-name: 1.375rem; /* 22px: a page's name too long for a phone at 28 */
+  --text-name--line-height: 1.75rem; /* 28 */
+  --text-name--letter-spacing: var(--track-page);
   --text-page: 1.625rem; /* 26px, 28 on a phone: the page's name */
   --text-page--line-height: 2rem; /* 32, 34 on a phone */
+  --text-page--letter-spacing: var(--track-page);
 
   --breakpoint-sm: 40rem; /* 640 — a field row stops stacking */
   --breakpoint-md: 48rem; /* 768 — the sheet gains its edge and the page gutter becomes 32px */
@@ -963,6 +1052,20 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* What has no ring of its own still wears the house one: a heading a link leads
+     to, a page's body. The browser's own is a white box with square corners. */
+  :where(:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  :where([tabindex="-1"]:focus-visible) {
+    border-radius: var(--radius-sm);
+  }
+  /* The scale's emphasis is semibold; a browser's own bold is the page name's weight. */
+  b,
+  strong {
+    font-weight: 600;
+  }
   ::selection {
     background-color: var(--selection);
     color: oklch(1 0 0);
@@ -1052,14 +1155,6 @@
     cursor: pointer;
   }
 
-  /* Headings in this product are UI labels, not prose. They sit tight and
-     never carry the browser's default weight jump. */
-  h1,
-  h2,
-  h3 {
-    letter-spacing: -0.015em;
-  }
-
   /* A dashboard is mostly scrolling regions — log panes, tables, source lists,
      side sheets. The platform scrollbar is a light-grey slab that ignores the
      palette entirely, which on the dark mode is the brightest thing on
@@ -1086,6 +1181,18 @@
   }
   ::-webkit-scrollbar-corner {
     background: transparent;
+  }
+  /* A field with suggestions shows the chevron a select has. Chromium draws a
+     solid black or white triangle of its own there. */
+  input[list]::-webkit-calendar-picker-indicator {
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    padding: 0;
+    background: var(--muted-foreground);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      center / contain no-repeat;
   }
 }
 
@@ -1179,6 +1286,26 @@
   }
   @media (forced-colors: active) {
     &:not(:has(:focus-visible)) {
+      outline-style: none;
+    }
+  }
+}
+
+/* The ring for a card opened by the name inside it. The press covers only the
+ * name, so its own ring said "this word" where Enter opens the whole card.
+ * Only the name's press paints it: a menu or a copy button at the card's end
+ * keeps its own. */
+@utility focus-ring-card {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  & [data-slot="choice-press"] {
+    outline: none;
+  }
+  &:has([data-slot="choice-press"]:focus-visible) {
+    outline-color: var(--ring);
+  }
+  @media (forced-colors: active) {
+    &:not(:has([data-slot="choice-press"]:focus-visible)) {
       outline-style: none;
     }
   }
@@ -1354,9 +1481,9 @@
  * words to 55%: a red "Sign out" measured 2.3:1 at rest. The glyphs keep the
  * fade and the words take the faint ink, so a resting verb still reads at
  * 4.5:1 and gets its own colour back with the row's hover, its focus, or an
- * open menu. A filled button is left as it is: faint words on a filled face
- * would be the unreadable thing. Without a pointer to hover with, nothing is
- * dimmed. */
+ * open menu. A filled button is left as it is, and so are red words on grey:
+ * faint words on a filled face would be the unreadable thing. Without a
+ * pointer to hover with, nothing is dimmed. */
 @utility row-dim {
   &:is(svg),
   & svg {
@@ -1372,11 +1499,30 @@
         :is(button, a):not(
           [data-variant="default"],
           [data-variant="destructive"],
+          [data-variant="danger"],
           [aria-pressed="true"]
         ) {
         color: var(--faint);
       }
     }
+  }
+}
+
+/* The line between two rows of a list drawn without a table. A row's wash has
+ * round corners, and a border on the row would curl up with them: Apple's
+ * separators are straight and start where the words do. The transparent edge
+ * keeps the row's height, and is the line that forced colours draw. */
+@utility row-line {
+  position: relative;
+  border-bottom: 1px solid transparent;
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--row-line-inset, 0.75rem);
+    bottom: -1px;
+    height: 1px;
+    background: var(--hairline);
+    pointer-events: none;
   }
 }
 
@@ -1492,7 +1638,6 @@
    * digits stop a table of numbers from shimmering as it polls. */
   .numeric {
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
   }
 }
 
@@ -1715,6 +1860,19 @@
   background-attachment: local, local, scroll, scroll;
 }
 
+/* A strip of chips has gaps, and the shade above showed through them as a dark
+   block at each end. Its chips fade over the strip's own end padding instead. */
+[data-chip-strip].scroll-affordance {
+  background-image: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--strip-edge, 0px),
+    black calc(100% - var(--strip-edge, 0px)),
+    transparent
+  );
+}
+
 /* A chip strip under a finger (`ChipStrip`, components/chips.tsx).
 
    There a chip's press box (`hit-area`) reaches 8px above and below its 28px
@@ -1782,13 +1940,6 @@
   }
   [data-chip-strip] > * > .hit-area {
     pointer-events: auto;
-  }
-  [data-chip-strip].scroll-affordance {
-    background-size:
-      28px calc(100% - 1rem),
-      28px calc(100% - 1rem),
-      24px calc(100% - 1rem),
-      24px calc(100% - 1rem);
   }
   [data-chip-strip] .hit-area::after,
   [data-chip-strip] > span[aria-hidden]:empty::after {
@@ -2062,12 +2213,12 @@
   background: var(--map-head);
 }
 [data-slot="server-map"] .map-frame .map-frame-rule {
-  border-color: color-mix(in oklab, var(--map-tint, var(--line)) 55%, var(--line));
+  border-color: color-mix(in oklab, var(--map-tint, var(--line)) 20%, var(--line));
 }
 /* The system being read: its edge in the brand's own blue, the chosen box's,
- * and a pixel more of it outside, which moves nothing inside. It was the pale
- * --rule-brand, as faint as a coloured frame's resting edge (1.0 to 1.3:1
- * against it); the blue stands 4.4:1 or more from every colour's. */
+ * and a pixel more of it outside, which moves nothing inside. The blue stands
+ * 3:1 or more from every colour's, which is why a resting edge takes only a
+ * fifth of its colour. */
 [data-slot="server-map"] .map-frame[data-chosen] .map-frame-box {
   border-color: var(--brand);
   box-shadow: 0 0 0 1px var(--brand);

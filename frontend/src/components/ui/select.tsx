@@ -146,8 +146,8 @@ function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.G
 }
 
 /**
- * The select's text is the field's text: the 13px body, and 16px on a phone
- * or under a finger, where `Input` goes to 16 for iOS's sake. It was 14px
+ * The select's text is the field's text: the 14px body, and 16px on a phone
+ * or under a finger, where `Input` goes to 16 for iOS's sake. It was one size
  * throughout, so a `FieldRow` of an `Input` and a `Select` read in two sizes
  * side by side (§8). The phone size is the variant rather than the base so
  * that a toolbar's compact select, which passes `text-xs`, keeps it from `sm`
@@ -179,7 +179,7 @@ function SelectTrigger({
           // cannot extend the scrollable area from the button's far edge.
           "[&+select[aria-hidden=true]]:start-0 [&+select[aria-hidden=true]]:appearance-none",
           fieldSurface,
-          "w-fit min-w-0 justify-between rounded-lg text-body font-normal active:scale-100! data-[placeholder]:text-faint *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate max-sm:h-11 max-sm:text-base pointer-coarse:text-base [&_svg:not([class*='text-'])]:text-muted-foreground",
+          "w-fit min-w-0 justify-between rounded-lg text-body font-normal active:scale-100! data-[placeholder]:text-faint *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate *:data-[slot=select-value]:text-start *:data-[slot=select-value]:not-has-[*]:block max-sm:h-11 max-sm:text-base pointer-coarse:text-base [&_svg:not([class*='text-'])]:text-muted-foreground",
           size === "sm" && "max-sm:h-10",
           className,
         )}

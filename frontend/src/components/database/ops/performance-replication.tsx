@@ -312,8 +312,16 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
     <section className="space-y-1">
       <p className="eyebrow">{title}</p>
       {/* A container: the tables inside give up a column by this block's
-          width, not the window's. */}
-      <div className={cn("@container", FIT_COLUMN)}>{children}</div>
+          width, not the window's. The three left on a phone stand closer, and
+          the last of them ends at the page's edge. */}
+      <div
+        className={cn(
+          "@container @max-stack:[&_tr>*:first-child]:pr-2 @max-stack:[&_tr>*:nth-child(3)]:pr-0",
+          FIT_COLUMN,
+        )}
+      >
+        {children}
+      </div>
     </section>
   )
 }
@@ -400,7 +408,7 @@ function Sources({ sources }: { sources: DbReplicaSource[] }) {
               {source.user && <Detail label="Signs in as">{source.user}</Detail>}
               {source.state && <Detail label="State">{source.state}</Detail>}
               {source.position && (
-                <Detail label="Position" className="font-id wrap-anywhere">
+                <Detail label="Position" mono>
                   {source.position}
                 </Detail>
               )}

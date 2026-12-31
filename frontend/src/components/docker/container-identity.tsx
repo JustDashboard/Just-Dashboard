@@ -34,11 +34,7 @@ export function ContainerMark({
 }) {
   return (
     <span className="relative flex shrink-0">
-      <ProductLogo
-        id={containerProduct(detail)}
-        fallback={Box}
-        className={size === "lg" ? "size-12 rounded-xl [&_img]:size-7" : undefined}
-      />
+      <ProductLogo id={containerProduct(detail)} fallback={Box} size={size} />
       <StatusDot tone={verdict.tone} live={verdict.live} corner="lg" />
     </span>
   )
@@ -84,7 +80,8 @@ export function ContainerIdentity({
 
   return (
     <IdentityHeader
-      // The views strip under it draws the rule, so the line draws none of its own. className="animate-rise"
+      // The views strip under it draws the rule, so the line draws none of its own.
+      className="animate-rise"
       logo={<ContainerMark detail={detail} verdict={verdict} />}
       title={detail.name}
       facts={

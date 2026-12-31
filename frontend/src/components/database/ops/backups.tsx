@@ -68,14 +68,17 @@ import { notify } from "@/lib/toast"
 import type { BackupJob, DbConnection, Job } from "@/lib/types"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Stale } from "@/components/database/kit/read"
 import { Detail, DetailList } from "@/components/detail-list"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Allow for the filename's suffix beside a safety tag and two touch controls. */
 const TABLE_FROM = 44
 
 // Each missing line of height is repeated four times above recovery. Keep
 // the loading cards on the same two rows as a dump with actions and a tag.
+const DUMP_ROW = cn(COMPACT_ROW, "group py-2 text-xs")
 const DUMP_NAME_ROW = "flex min-h-8 min-w-0 items-center gap-2 pointer-coarse:min-h-11"
 const DUMP_DETAILS_ROW = "flex min-h-5 min-w-0 items-center gap-2 text-hint text-muted-foreground"
 
@@ -511,16 +514,12 @@ export function Backups() {
                 </Table>
               </Panel>
             ) : (
-              // Too narrow for columns: a dump is a card of two lines, its
+              // Too narrow for columns: a dump is a row of two lines, its
               // name with its commands over when, how big and what it holds.
               // Let the name and commands separate when text is enlarged.
-              <ul className="@container/dumps space-y-2">
+              <CompactList className="@container/dumps">
                 {files.map((file) => (
-                  <li
-                    key={file.file}
-                    data-slot="dump-card"
-                    className="group min-w-0 rounded-xl border bg-card px-3 py-2 text-xs"
-                  >
+                  <li key={file.file} data-slot="dump-card" className={DUMP_ROW}>
                     <div
                       className={cn(
                         DUMP_NAME_ROW,
@@ -554,7 +553,7 @@ export function Backups() {
                     </p>
                   </li>
                 ))}
-              </ul>
+              </CompactList>
             )}
           </div>
         )}
@@ -606,9 +605,9 @@ export function Backups() {
 
 /**
  * The list before it has come, in the shape it will have: the framed table's
- * head and four lines, or four cards where there is no room for columns. It
- * was rows on hairlines, a different height from the table that took their
- * place, so everything under the dumps moved when they landed.
+ * head and four lines, or a group of four rows where there is no room for
+ * columns. A different height from what takes its place would move everything
+ * under the dumps when they land.
  */
 function DumpsSilhouette({ table }: { table: boolean }) {
   const rows = [0, 1, 2, 3]
@@ -632,16 +631,16 @@ function DumpsSilhouette({ table }: { table: boolean }) {
           ))}
         </Panel>
       ) : (
-        <ul aria-hidden className="space-y-2">
+        <CompactList aria-hidden>
           {rows.map((row) => (
-            <li key={row} className="rounded-xl border bg-card px-3 py-2 text-xs">
+            <li key={row} className={DUMP_ROW}>
               <div className={DUMP_NAME_ROW}>
                 <Skeleton className={row % 2 ? "h-3 w-40" : "h-3 w-52"} />
               </div>
               <p className={DUMP_DETAILS_ROW}>&nbsp;</p>
             </li>
           ))}
-        </ul>
+        </CompactList>
       )}
     </div>
   )
@@ -742,7 +741,9 @@ function DumpName({ file, bare }: { file: DbBackupFile; bare?: boolean }) {
           {tail && <span className="shrink-0">{tail}</span>}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80 space-y-2 p-3 text-xs">
-          <p className="font-id break-all">{file.file}</p>
+          <p className="font-id wrap-anywhere">
+            <MonoValue value={file.file} />
+          </p>
           <DetailList>
             <Detail label="Taken">
               {timestamp(file.takenAt)}

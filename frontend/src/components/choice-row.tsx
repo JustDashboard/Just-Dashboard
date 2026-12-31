@@ -3,7 +3,7 @@
 import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Bone } from "@/components/bone"
-import { PickSurface } from "@/components/pick-surface"
+import { ChoiceMark, PickSurface } from "@/components/pick-surface"
 import { TILE } from "@/components/tile"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
@@ -47,16 +47,17 @@ export function useChoicePress({
  * gives way there. Shared with `ChoiceListSkeleton`, which is the reason it is
  * a constant.
  */
-export const CHOICE_ROW_BOX =
-  "flex min-h-14 min-w-0 rounded-[inherit] px-3 py-2.5 phone-screen:py-2"
+export const CHOICE_ROW_BOX = "flex min-h-14 min-w-0 rounded-inherit px-3 py-2.5 phone-screen:py-2"
 
 /**
  * A row's name. One in mono (a store's, a variable's) is set at its own
  * size's height, as a literal in the description is: at the line's height the
  * other face's taller ascent grew the line a pixel, and the row past the 58px
- * its ghost keeps.
+ * its ghost keeps. One that is cut with an ellipsis clips what hangs below the
+ * line, so it keeps room for the tail of a "g".
  */
-const CHOICE_ROW_TITLE = "text-body font-medium [&_.font-id]:leading-none"
+const CHOICE_ROW_TITLE =
+  "text-body font-medium [&_.font-id]:leading-none [&_.font-id.truncate]:leading-tight"
 
 /**
  * One *instance* among many of the same kind: a repository, an image tag, a
@@ -82,6 +83,7 @@ export function ChoiceRow({
   actions,
   onSelect,
   href,
+  chosen,
   disabled,
   busy,
   index,
@@ -123,6 +125,8 @@ export function ChoiceRow({
   onSelect?: () => void
   /** Where the row goes, when it navigates rather than choosing in place. */
   href?: string
+  /** The one taken, in a list you choose from: the blue edge and the tick at its end. */
+  chosen?: boolean
   /**
    * A row that names something with nowhere to go yet — a service compose has
    * not created. It keeps its card and its actions, and loses the pointer and
@@ -208,7 +212,7 @@ export function ChoiceRow({
                   href={href}
                   aria-label={verb}
                   onClick={(event) => event.stopPropagation()}
-                  className="absolute inset-0 rounded-sm focus-ring"
+                  className="absolute inset-0"
                 />
               ) : (
                 <button
@@ -223,7 +227,7 @@ export function ChoiceRow({
                     event.stopPropagation()
                     press.go()
                   }}
-                  className="absolute inset-0 rounded-sm focus-ring"
+                  className="absolute inset-0"
                 />
               )}
             </span>
@@ -237,7 +241,7 @@ export function ChoiceRow({
             // baseline, the shorter mono inside it lifted it 1.5px.
             <span
               className={cn(
-                "block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-id]:leading-none [&>.inline-flex]:align-top",
+                "block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-id]:leading-none [&_.font-id.truncate]:leading-tight [&>.inline-flex]:align-top",
                 whole && "@3xs/choice:@max-xs/choice:contain-inline-size",
               )}
             >
@@ -246,8 +250,9 @@ export function ChoiceRow({
           )}
         </span>
       </span>
-      <span className="ml-auto flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
+      <span className="ml-auto flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
         {trailing}
+        {chosen && <ChoiceMark />}
         {actions && (
           // The row around these is a click target, so a press that lands
           // on one of them must not also fire it: discarding a draft
@@ -266,7 +271,7 @@ export function ChoiceRow({
   const body = (
     <>
       {busy && (
-        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-[inherit]">
+        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={80} duration={4} />
         </span>
       )}
@@ -299,7 +304,11 @@ export function ChoiceRow({
       </div>
     </>
   )
-  const card = <PickSurface inert={disabled}>{body}</PickSurface>
+  const card = (
+    <PickSurface chosen={chosen} inert={disabled}>
+      {body}
+    </PickSurface>
+  )
   return (
     <li data-slot="choice-row" className="@container/choice min-w-0">
       {/* Capped, so the rows past the first screen arrive together rather

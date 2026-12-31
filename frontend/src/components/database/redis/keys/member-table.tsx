@@ -101,10 +101,11 @@ export function MemberTable<R>({
   const stacked = width > 0 && width < fits * scale && columns.length > 1
   // The virtual window counts the room each control actually takes. On
   // touch the menu on the first line and the edit on the next each need 44px.
-  const rowHeight = Math.ceil((stacked ? (menu ? 92 : 52) : menu ? 48 : 32) * scale)
-  const { attach, onScroll, slice, height, offset } = useRowWindow(rows.length, rowHeight)
   const leads = columns.filter((column, at) => at === 0 || column.lead)
   const under = columns.filter((column, at) => at !== 0 && !column.lead)
+  const twoLines = stacked && under.length > 0
+  const rowHeight = Math.ceil((twoLines ? (menu ? 92 : 52) : menu ? 48 : 32) * scale)
+  const { attach, onScroll, slice, height, offset } = useRowWindow(rows.length, rowHeight)
   const template = {
     gridTemplateColumns: [
       ...columns.map((column) => column.width),
@@ -172,7 +173,13 @@ export function MemberTable<R>({
                         style={{ height: rowHeight }}
                         className="group/row flex flex-col justify-center border-b border-hairline px-3 font-id text-xs transition-colors hover:bg-row-hover"
                       >
-                        <div role="presentation" className="flex h-1/2 min-w-0 items-center gap-3">
+                        <div
+                          role="presentation"
+                          className={cn(
+                            "flex min-w-0 items-center gap-3",
+                            twoLines ? "h-1/2" : "h-full",
+                          )}
+                        >
                           {leads.map((column, at) => (
                             <div
                               key={column.id}
@@ -187,33 +194,38 @@ export function MemberTable<R>({
                           ))}
                           {rowActions(row)}
                         </div>
-                        <div role="presentation" className="flex h-1/2 min-w-0 items-center gap-4">
-                          {under.map((column, at) => {
-                            const word =
-                              typeof column.word === "function" ? column.word(row) : column.word
-                            return (
-                              <div
-                                key={column.id}
-                                role="cell"
-                                className={cn(
-                                  "flex min-w-0 items-center gap-1.5",
-                                  // A figure that ended its column on the
-                                  // right stands after its word here, not a
-                                  // pane's width away from it.
-                                  at === 0 && column.align !== "right" && "flex-1",
-                                  at !== 0 && "ml-auto shrink-0",
-                                )}
-                              >
-                                {word && (
-                                  <span className="shrink-0 font-sans text-hint text-muted-foreground">
-                                    {word}
-                                  </span>
-                                )}
-                                {column.cell(row)}
-                              </div>
-                            )
-                          })}
-                        </div>
+                        {twoLines && (
+                          <div
+                            role="presentation"
+                            className="flex h-1/2 min-w-0 items-center gap-4"
+                          >
+                            {under.map((column, at) => {
+                              const word =
+                                typeof column.word === "function" ? column.word(row) : column.word
+                              return (
+                                <div
+                                  key={column.id}
+                                  role="cell"
+                                  className={cn(
+                                    "flex min-w-0 items-center gap-1.5",
+                                    // A figure that ended its column on the
+                                    // right stands after its word here, not a
+                                    // pane's width away from it.
+                                    at === 0 && column.align !== "right" && "flex-1",
+                                    at !== 0 && "ml-auto shrink-0",
+                                  )}
+                                >
+                                  {word && (
+                                    <span className="shrink-0 font-sans text-hint text-muted-foreground">
+                                      {word}
+                                    </span>
+                                  )}
+                                  {column.cell(row)}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div
@@ -245,7 +257,7 @@ export function MemberTable<R>({
         </div>
       </div>
       {paged.state !== undefined && (
-        <PaneFooter className="gap-2 text-hint text-muted-foreground pointer-coarse:min-h-11">
+        <PaneFooter className="gap-2 px-3 text-hint text-muted-foreground pointer-coarse:min-h-11">
           <span data-slot="redis-member-count" className="numeric min-w-0 flex-1 truncate">
             {paged.error
               ? `${paged.error.message}`

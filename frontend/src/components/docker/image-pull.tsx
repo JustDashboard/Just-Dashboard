@@ -171,7 +171,7 @@ export function PullDialog({
       </Field>
       {started && (
         <section aria-label="Pull progress" className="space-y-3">
-          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-3 border-b border-hairline pb-2">
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-3">
             <p className="min-w-0 text-body wrap-anywhere">
               {pull.error ? (
                 <span className="text-destructive">{pull.error}</span>

@@ -10,10 +10,8 @@ import {
   useRef,
   useState,
 } from "react"
-import Link from "@/components/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft } from "@/components/icons"
-import { get } from "@/lib/api"
+import { ApiError, get } from "@/lib/api"
 import { useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
@@ -31,15 +29,20 @@ import type {
   DeploymentRunsPage,
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
-import { ErrorState } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { Button } from "@/components/ui/button"
 import { IdentityHeader } from "@/components/identity-header"
 import { useProjectStart } from "@/components/deploy/project-verbs"
 import { RUN_IN_FLIGHT_POLL_MS, isActiveRun, projectProduct } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { EnvironmentChoice, INLINE_ENVIRONMENT_WIDTH } from "@/components/deploy/environment-choice"
 import { OverviewSkeleton } from "@/components/deploy/overview-skeleton"
+import { SettingsSkeleton } from "@/components/deploy/settings/settings-skeleton"
+
+/** A read of something that is gone, which the server's own words say best. */
+export function notFound(error: Error) {
+  return error instanceof ApiError && error.status === 404
+}
 
 /**
  * One project, read once for every page under it.
@@ -103,9 +106,13 @@ export type ProjectContextValue = {
   markUnarchived: () => void
   runs: DeploymentEngineRun[]
   runsLoading: boolean
+  /** Why the runs are not here, while none have ever been read: an empty list is not "none yet". */
+  runsError?: Error
   /** The newest page did not reach the oldest run, so an older page can be asked for. */
   hasOlderRuns: boolean
   releases: DeploymentRelease[]
+  /** The same for the releases. */
+  releasesError?: Error
   operations?: DeploymentOperations
   operationsLoading: boolean
   /**
@@ -379,8 +386,10 @@ export function ProjectProvider({
       markUnarchived,
       runs: runList,
       runsLoading: runs.loading && !runs.data,
+      runsError: runs.data ? undefined : runs.error,
       hasOlderRuns: runs.data?.nextBefore !== undefined,
       releases: releases.data ?? [],
+      releasesError: releases.data ? undefined : releases.error,
       operations: operations.data,
       operationsLoading: operations.loading && !operations.data,
       configuration: configuration.data,
@@ -402,7 +411,9 @@ export function ProjectProvider({
     detail.data,
     runs.data,
     runs.loading,
+    runs.error,
     releases.data,
+    releases.error,
     operations.data,
     operations.loading,
     operations.refresh,
@@ -444,7 +455,8 @@ export function ProjectProvider({
   if (!valid || missingEnvironment || (detail.error && !detail.data)) {
     return (
       <Page>
-        <PageContext title="Deployment unavailable" />
+        <PageContext back={{ href: "/deploy", label: "Projects" }} title="Deployment unavailable" />
+        {!valid && <Notice title="This address names no project" />}
         {missingEnvironment ? (
           <ErrorState
             what="deployment environments"
@@ -452,13 +464,16 @@ export function ProjectProvider({
             onRetry={environmentList.refresh}
           />
         ) : (
-          detail.error && <ErrorState error={detail.error} onRetry={detail.refresh} />
+          // A project that is gone says so in its own words; any other failed
+          // read is named, so it offers another try.
+          detail.error && (
+            <ErrorState
+              what={notFound(detail.error) ? undefined : "this project"}
+              error={detail.error}
+              onRetry={detail.refresh}
+            />
+          )
         )}
-        <Button variant="outline" size="sm" asChild className="w-fit">
-          <Link href="/deploy">
-            <ArrowLeft className="size-3.5" /> Back to deployments
-          </Link>
-        </Button>
       </Page>
     )
   }
@@ -491,7 +506,7 @@ function ShellSkeleton({
   environment?: ProjectEnvironmentKind
 }) {
   const [column, width] = useColumnWidth("rem")
-  const overview = usePathname() === `/deploy/${projectId}`
+  const path = usePathname()
   return (
     <Page ref={column} aria-busy="true">
       <h1 className="sr-only">Loading deployment</h1>
@@ -508,7 +523,13 @@ function ShellSkeleton({
       {environment && width < INLINE_ENVIRONMENT_WIDTH && (
         <EnvironmentChoice value={environment} className="-mt-2" />
       )}
-      {overview ? <OverviewSkeleton /> : <LoadingPanel plain />}
+      {path === `/deploy/${projectId}` ? (
+        <OverviewSkeleton />
+      ) : path.startsWith(`/deploy/${projectId}/settings/`) ? (
+        <SettingsSkeleton />
+      ) : (
+        <LoadingPanel plain />
+      )}
     </Page>
   )
 }

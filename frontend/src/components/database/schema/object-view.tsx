@@ -199,7 +199,7 @@ export function ObjectView({
             </Button>
           )}
           {mayAuthor && data && (
-            <Button size="sm" variant="outline" onClick={drop}>
+            <Button size="sm" variant="danger" onClick={drop}>
               <Trash />
               Drop
             </Button>
@@ -217,7 +217,7 @@ export function ObjectView({
           )}
         </HeadVerbs>
       )}
-      <div className="flex min-h-10 shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-header pr-1.5 pl-3">
+      <div className="flex min-h-10 shrink-0 items-center gap-1.5 border-b border-hairline pr-1.5 pl-3">
         <GroupGlyph group={group} />
         <h2
           aria-label={routine ? `${full}(${selected.signature})` : full}
@@ -240,7 +240,6 @@ export function ObjectView({
       {missing ? (
         <div className="flex min-h-0 flex-1 items-center justify-center p-6">
           <EmptyState
-            className="border-0"
             title={`No ${kindWord(selected.kind)} called ${selected.name}`}
             description={`${selected.schema || `This ${engine.nouns.container}`} has nothing of that name and kind. It may have been dropped or replaced since the link was made.`}
             action={
@@ -257,7 +256,7 @@ export function ObjectView({
           <ErrorState retryable error={read.error} onRetry={read.refresh} />
         </div>
       ) : !data ? (
-        <div aria-hidden className="space-y-5 p-4">
+        <div aria-hidden className="space-y-5 px-3 py-4">
           <div className="flex gap-8">
             {["w-16", "w-12", "w-20"].map((width) => (
               <div key={width} className="space-y-2">
@@ -275,17 +274,19 @@ export function ObjectView({
       ) : (
         <div className="flex min-h-0 flex-1 animate-rise flex-col">
           {mayAuthor && !editable.data && editable.error && (
-            <p className="shrink-0 border-b border-hairline px-4 py-2 text-hint text-muted-foreground">
+            <p className="shrink-0 border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
               This {kindWord(selected.kind)} could not be read for editing: {editable.error.message}
             </p>
           )}
           {mayAuthor && editable.data && !editable.data.editable && (
-            <p className="shrink-0 border-b border-hairline px-4 py-2 text-hint text-muted-foreground">
-              Not editable here: {editable.data.reason}. Change it in Query.
+            <p className="shrink-0 border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
+              Not editable here
+              {editable.data.reason ? `: ${editable.data.reason.replace(/\.$/, "")}` : ""}. Change
+              it in Query.
             </p>
           )}
           {(facts.length > 0 || data.comment || data.table) && (
-            <div className="shrink-0 space-y-3 border-b border-hairline px-4 py-3">
+            <div className="shrink-0 space-y-3 border-b border-hairline p-3">
               {data.comment && (
                 <p className="max-w-3xl text-body text-muted-foreground">{data.comment}</p>
               )}
@@ -313,7 +314,7 @@ export function ObjectView({
             </div>
           )}
           {data.values && data.values.length > 0 && (
-            <div className="shrink-0 border-b border-hairline px-4 py-3">
+            <div className="shrink-0 border-b border-hairline p-3">
               <p className="eyebrow pb-1.5">Labels, in their order</p>
               <ol className="flex flex-wrap gap-x-3 gap-y-1.5">
                 {data.values.map((label, index) => (
@@ -334,7 +335,7 @@ export function ObjectView({
               filename={`${selected.name}.sql`}
               label={
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-mono">{selected.name}.sql</span>
+                  <span className="truncate font-id">{selected.name}.sql</span>
                   {data.source === "generated" && (
                     <Tag title="Assembled by the dashboard from the catalogue: the engine keeps no CREATE text">
                       generated
@@ -342,7 +343,7 @@ export function ObjectView({
                   )}
                 </span>
               }
-              className="h-auto min-h-0 flex-1 rounded-none border-0"
+              className="h-auto min-h-0 flex-1 rounded-none"
             />
           ) : (
             <div className="flex min-h-0 flex-1 items-center justify-center p-6">
@@ -353,7 +354,7 @@ export function ObjectView({
             </div>
           )}
           {data.definition && data.note && (
-            <p className="shrink-0 border-t border-hairline px-4 py-2 text-hint text-muted-foreground">
+            <p className="shrink-0 border-t border-hairline px-3 py-2 text-hint text-muted-foreground">
               {data.note}
             </p>
           )}

@@ -35,6 +35,7 @@ import { EmptyMark, OverviewEmpty } from "@/components/proxy/overview-empty"
 import { TLSTools } from "@/components/proxy/request-tester"
 import { TLSReportPage } from "@/components/proxy/tls-report"
 import { saveText } from "@/lib/download"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The TLS page's views, kept in the address: ?view=fleet for every site and
@@ -310,7 +311,7 @@ function TLSFleetPage() {
             </div>
           }
         />
-        <Toolbar className="justify-between gap-x-4 pt-3">
+        <Toolbar className="justify-between gap-x-4">
           <div className="flex min-w-0 items-center gap-1.5">
             {admin && (
               <span className="flex size-11 shrink-0 items-center justify-center">
@@ -341,7 +342,7 @@ function TLSFleetPage() {
               ))}
           </ChipStrip>
         </Toolbar>
-        <PanelBody className="pt-3">
+        <PanelBody className="mt-3">
           {loading ? (
             // The list's own rows, held while the reports are read.
             <ChoiceListSkeleton rows={3} />
@@ -472,22 +473,18 @@ function FleetRow({
             fallback={Globe}
             size="sm"
           />
-          <span className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-background">
+          <span className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]">
             <StatusDot tone={TONE_DOT[verdict]} />
           </span>
         </span>
       }
       wrapTitle
-      title={
-        <span className="font-id text-xs wrap-anywhere whitespace-normal" title={servedBy}>
-          {label}
-        </span>
-      }
+      title={<MonoValue title={servedBy} value={label} className="whitespace-normal" />}
       description={
         <>
           <span className="hidden @2xl/choice:inline">{servedBy}</span>
           <span
-            className="flex flex-wrap items-baseline gap-x-2 whitespace-normal @2xl/choice:hidden"
+            className="flex flex-wrap items-baseline justify-between gap-x-2 whitespace-normal @2xl/choice:hidden"
             title={scan?.summary}
           >
             <span className={cn("wrap-anywhere", TONE_TEXT[life.tone])}>{life.words}</span>

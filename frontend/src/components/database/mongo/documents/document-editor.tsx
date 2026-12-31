@@ -331,8 +331,8 @@ function EditDocument({
         <LoadingRows rows={8} />
       ) : (
         <>
-          {/* A frame because the editor is a working region with its own scroll. */}
-          <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-hairline bg-surface-sunken">
+          {/* A well, because the editor is a working region with its own scroll. */}
+          <div className="min-h-0 flex-1 overflow-hidden rounded-lg bg-surface-sunken">
             <CodeEditor
               value={text}
               language={grammarOf(reading)}
@@ -517,7 +517,7 @@ function InsertDocument({
         </Notice>
       )}
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-hairline bg-surface-sunken">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-lg bg-surface-sunken">
         <CodeEditor
           value={text}
           language={grammarOf(reading)}

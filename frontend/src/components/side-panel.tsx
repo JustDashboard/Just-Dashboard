@@ -133,7 +133,7 @@ export function SidePanel({
         backLabel={backLabel}
         onEscapeKeyDown={keepSearchOpen}
         className={cn(
-          "top-[calc(var(--overlay-top,0px)+var(--shell-inset))] right-[calc(env(safe-area-inset-right,0px)+var(--shell-inset))] bottom-auto h-[calc(var(--overlay-height,100dvh)-2*var(--shell-inset))] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)-2*var(--shell-inset))] gap-0 p-0",
+          "top-[calc(var(--overlay-top,0px)+var(--panel-inset))] right-[calc(env(safe-area-inset-right,0px)+var(--panel-inset))] bottom-auto h-[calc(var(--overlay-height,100dvh)-2*var(--panel-inset))] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)-2*var(--panel-inset))] gap-0 p-0",
           WIDTHS[size ?? "lg"],
           OVERLAY_FORM,
           className,
@@ -160,8 +160,8 @@ export function SidePanel({
             <div className="min-w-0 flex-1">
               <SheetTitle
                 ref={heading}
-                tabIndex={initialFocus === "heading" ? -1 : undefined}
-                className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight"
+                tabIndex={-1}
+                className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight outline-none"
               >
                 {title}
               </SheetTitle>
@@ -178,7 +178,7 @@ export function SidePanel({
         <div
           ref={body}
           tabIndex={initialFocus === "body" ? -1 : undefined}
-          className={cn(OVERLAY_BODY, bodyClassName ?? "p-4")}
+          className={cn(OVERLAY_BODY, bodyClassName ?? "scroll-fade p-4")}
         >
           <FooterSlot.Provider value={{ node: slot }}>{children}</FooterSlot.Provider>
         </div>

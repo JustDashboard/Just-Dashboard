@@ -121,7 +121,7 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
       footer={
         succeeded ? (
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
             {landed && (
@@ -135,7 +135,7 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
           </>
         ) : (
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={starting}>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={starting}>
               {running ? "Close" : "Cancel"}
             </Button>
             <Button

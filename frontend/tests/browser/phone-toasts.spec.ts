@@ -174,6 +174,21 @@ test.describe("a long refusal above Save", () => {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
     await expect.poll(() => copy.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
     await expect(toast).toHaveAttribute("data-swiping", "false")
+    // The words coast on after the finger lifts, and a tap in that time only
+    // stops them, wherever it lands, as on any phone.
+    await copy.evaluate(
+      (el) =>
+        new Promise<void>((done) => {
+          let [last, still] = [-1, 0]
+          const look = () => {
+            still = el.scrollTop === last ? still + 1 : 0
+            last = el.scrollTop
+            if (still > 10) done()
+            else requestAnimationFrame(look)
+          }
+          look()
+        }),
+    )
     const close = toast.getByRole("button", { name: "Close toast", exact: true })
     await expectTarget(close, 44)
     await save.tap()

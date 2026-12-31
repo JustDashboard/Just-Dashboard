@@ -231,7 +231,7 @@ function Lines({ lines, waiting }: { lines: Held[]; waiting: boolean }) {
                 >
                   {line.timestamp ? formatLogTime(line.timestamp, "clock") : ""}
                 </span>
-                <span className={cn("w-8 shrink-0 uppercase select-none", LEVEL_WORD[level])}>
+                <span className={cn("w-8 shrink-0 select-none", LEVEL_WORD[level])}>
                   {LEVEL_MARK[level]}
                 </span>
                 <LogText

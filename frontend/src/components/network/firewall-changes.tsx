@@ -1,5 +1,6 @@
 "use client"
 
+import { RowList } from "@/components/row-list"
 import { Explain } from "@/components/explain"
 import { useRef, useState } from "react"
 import { get, post } from "@/lib/api"
@@ -15,6 +16,7 @@ import { usePoll } from "@/hooks/use-poll"
 
 import { IconAction } from "@/components/icon-action"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, type DotTone } from "@/components/status-dot"
@@ -24,6 +26,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 import { ClockRewind, Trash, Warning } from "@/components/icons"
 import { accessLosses, planOperations, type StagedChange } from "./firewall-reading"
 import { ruleWords } from "./firewall-words"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const OUTCOME_TONE: Record<FirewallRuleEvent["outcome"], DotTone> = {
   applied: "running",
@@ -43,7 +46,7 @@ function Request({ label, rule }: { label: string; rule: Record<string, unknown>
         {Object.entries(rule).map(([key, value]) => (
           <div key={key} className="contents">
             <dt className="text-muted-foreground">{key}</dt>
-            <dd className="font-mono break-all">
+            <dd className="font-id wrap-anywhere">
               {typeof value === "string" ? value : JSON.stringify(value)}
             </dd>
           </div>
@@ -95,7 +98,7 @@ function ChangeLine({ event }: { event: FirewallRuleEvent }) {
       <Status
         tone={OUTCOME_TONE[event.outcome] ?? "unknown"}
         label={event.outcome}
-        className="w-24 shrink-0"
+        className="shrink-0 sm:w-24"
       />
       <p className="min-w-0 flex-1 truncate text-body">
         <span className="font-medium">{event.operation}</span>
@@ -183,7 +186,7 @@ export function RuleHistory({ rule }: { rule: FirewallRule }) {
     <>
       <div className="space-y-1">
         <p className="text-sm font-medium">{`History of rule ${rule.number ?? ""}`.trim()}</p>
-        <p className="font-mono text-hint break-all text-muted-foreground">{rule.raw}</p>
+        <p className="font-mono text-hint wrap-anywhere text-muted-foreground">{rule.raw}</p>
       </div>
       {history.error ? (
         <ErrorState error={history.error} onRetry={history.refresh} />
@@ -209,7 +212,7 @@ export function RuleHistory({ rule }: { rule: FirewallRule }) {
         </ol>
       )}
       {history.data && history.data.limits.length > 0 && (
-        <ul className="space-y-1 border-t border-hairline pt-3 text-hint text-muted-foreground">
+        <ul className="space-y-1 pt-1 text-hint text-muted-foreground">
           {history.data.limits.map((limit) => (
             <li key={limit}>{limit}</li>
           ))}
@@ -231,40 +234,39 @@ export function FirewallHistoryPanel() {
   )
   const limits = history.data?.limits ?? []
   return (
-    <Panel>
-      <PanelHeader
-        title={
-          <span className="inline-flex items-center gap-1.5">
-            Recent firewall changes
-            {limits.length > 0 && (
-              <Explain label="What the record cannot see">{limits.join(" ")}</Explain>
-            )}
+    <GroupSection
+      title={
+        <span className="inline-flex items-center gap-1.5">
+          Recent firewall changes
+          {limits.length > 0 && (
+            <Explain label="What the record cannot see">{limits.join(" ")}</Explain>
+          )}
+        </span>
+      }
+      actions={
+        history.data && (
+          <span className="numeric text-hint text-muted-foreground">
+            {history.data.events.length}
           </span>
-        }
-        actions={
-          history.data && (
-            <span className="numeric text-hint text-muted-foreground">
-              {history.data.events.length}
-            </span>
-          )
-        }
-      />
-      <PanelBody flush={Boolean(history.data?.events.length)}>
-        {history.error && !history.data ? (
-          <ErrorState error={history.error} onRetry={history.refresh} />
-        ) : !history.data ? (
-          <LoadingRows rows={3} />
-        ) : history.data.events.length === 0 ? (
-          <EmptyNote>No change from the dashboard is recorded.</EmptyNote>
-        ) : (
-          <ol className="divide-y divide-hairline">
-            {history.data.events.map((event) => (
-              <ChangeLine key={event.id} event={event} />
-            ))}
-          </ol>
-        )}
-      </PanelBody>
-    </Panel>
+        )
+      }
+      bare={history.data?.events.length === 0}
+      bodyClassName="px-5 py-2"
+    >
+      {history.error && !history.data ? (
+        <ErrorState error={history.error} onRetry={history.refresh} />
+      ) : !history.data ? (
+        <LoadingRows rows={3} />
+      ) : history.data.events.length === 0 ? (
+        <EmptyNote>No change from the dashboard is recorded.</EmptyNote>
+      ) : (
+        <ol className="divide-y divide-hairline">
+          {history.data.events.map((event) => (
+            <ChangeLine key={event.id} event={event} />
+          ))}
+        </ol>
+      )}
+    </GroupSection>
   )
 }
 
@@ -341,6 +343,7 @@ export function FirewallPlanTray({
             </Button>
             <Button
               size="sm"
+              variant="outline"
               onClick={apply}
               disabled={busy || !current || Boolean(current.refusal)}
               pending={busy && Boolean(current)}
@@ -351,28 +354,30 @@ export function FirewallPlanTray({
         }
       />
       <PanelBody className="space-y-3">
-        <ol
-          className="divide-y divide-hairline rounded-lg border border-hairline"
-          aria-label="Staged changes"
-        >
-          {staged.map((change, index) => (
-            <li key={`${change.op}:${index}`} className="flex min-w-0 items-center gap-3 px-3 py-2">
-              <Tag tone={change.op === "delete" ? "danger" : "success"}>
-                {change.op === "delete" ? "remove" : "add"}
-              </Tag>
-              <span className="min-w-0 flex-1 font-id text-xs break-all">{change.label}</span>
-              <IconAction
-                size="icon-xs"
-                variant="ghost"
-                className="[&_svg:not([class*='size-'])]:size-3"
-                label={`Unstage ${change.label}`}
-                onClick={() => onUnstage(index)}
+        <Panel framed>
+          <RowList aria-label="Staged changes">
+            {staged.map((change, index) => (
+              <li
+                key={`${change.op}:${index}`}
+                className="flex min-w-0 items-center gap-3 px-5 py-2"
               >
-                <Trash aria-hidden />
-              </IconAction>
-            </li>
-          ))}
-        </ol>
+                <Tag tone={change.op === "delete" ? "danger" : "success"}>
+                  {change.op === "delete" ? "remove" : "add"}
+                </Tag>
+                <MonoValue value={change.label} className="min-w-0 flex-1 text-body" />
+                <IconAction
+                  size="icon-xs"
+                  variant="ghost"
+                  className="[&_svg:not([class*='size-'])]:size-3"
+                  label={`Unstage ${change.label}`}
+                  onClick={() => onUnstage(index)}
+                >
+                  <Trash aria-hidden />
+                </IconAction>
+              </li>
+            ))}
+          </RowList>
+        </Panel>
         {!current && (
           <p className="text-hint text-muted-foreground">
             Review the plan to see the order the server runs it in and which ways in it keeps.

@@ -79,12 +79,17 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** A framed panel that is not a table: everything but a table stays plain (§2). */
-function framedNonTables(page: Page) {
+/**
+ * A box in a box says the same thing twice: whatever paints the group's ground
+ * and corner stands on the page, and nothing in it paints them again.
+ */
+function groupsInGroups(page: Page) {
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll("[data-slot=page] [data-slot=panel]:not([data-plain])"))
-      .filter((el) => !el.querySelector("[data-slot=table-container]"))
-      .map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(
+      document.querySelectorAll(
+        "[data-slot=page] :is([data-framed], .rounded-group) :is([data-framed], .rounded-group)",
+      ),
+    ).map((el) => el.outerHTML.slice(0, 120)),
   )
 }
 
@@ -95,7 +100,7 @@ for (const path of PAGES) {
     await loaded(page)
     expect(await unnamedControls(page), "icon-only controls without a name").toEqual([])
     expect(await colouredPills(page), "coloured pills").toEqual([])
-    expect(await framedNonTables(page), "a framed block that is not a table").toEqual([])
+    expect(await groupsInGroups(page), "a group inside a group").toEqual([])
   })
 }
 

@@ -20,7 +20,6 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu } from "@/components/verbs"
 import { read } from "@/components/database/home/read"
 import {
-  CategoryGlyph,
   DisableExtension,
   EnableExtension,
   ExtensionMark,
@@ -106,7 +105,7 @@ function ExtensionRow({
             </Tag>
           )}
           {newer && (
-            <Tag tone="warning" className="shrink-0">
+            <Tag tone="warning" className="shrink-0 @max-md/extensions:hidden">
               {newer} available
             </Tag>
           )}
@@ -115,6 +114,11 @@ function ExtensionRow({
           className="truncate text-xs text-muted-foreground @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal"
           title={[state?.text, where && `in ${where}`, said].filter(Boolean).join(" · ")}
         >
+          {newer && (
+            <span className="hidden text-warning @max-md/extensions:inline">
+              {newer} available{(state || where || said) && " · "}
+            </span>
+          )}
           {state && (
             <>
               <span
@@ -382,17 +386,12 @@ function Extensions() {
             </p>
           ) : (
             <>
-              <div className="space-y-4">
+              {/* As far under the chips as one category is under the last. */}
+              <div className="space-y-4 pt-1">
                 {groupExtensions(listed).map((group, _, groups) => (
                   <div key={group.category}>
                     {groups.length > 1 && (
                       <GroupRule
-                        leading={
-                          <CategoryGlyph
-                            category={group.category === OTHER ? undefined : group.category}
-                            className="size-3.5 text-muted-foreground"
-                          />
-                        }
                         label={group.category}
                         count={
                           shown.filter((one) => (one.category ?? OTHER) === group.category).length

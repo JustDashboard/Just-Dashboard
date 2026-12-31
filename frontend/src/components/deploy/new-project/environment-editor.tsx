@@ -162,7 +162,7 @@ export function EnvironmentEditor({
               key={index}
               role="group"
               aria-label={`Environment variable ${index + 1}`}
-              className="min-w-0 gap-y-2 wrap-anywhere max-sm:not-first:border-t max-sm:not-first:border-hairline max-sm:not-first:pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]"
+              className="min-w-0 gap-y-2 wrap-anywhere max-sm:not-first:pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]"
             >
               <Field
                 label={
@@ -218,7 +218,6 @@ export function EnvironmentEditor({
                   <InputGroupAddon align="inline-end" className="gap-0 p-0">
                     {canGenerateSecret(row.name) && !row.value && row.setup !== "generate" && (
                       <InputGroupButton
-                        className="text-brand"
                         aria-description={keyName}
                         onClick={() => {
                           focusAfterEdit.current = `env-value-${index}`

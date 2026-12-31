@@ -10,7 +10,7 @@ import { Modal } from "@/components/modal"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { AccountActions } from "@/components/system-users/form-parts"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { SearchInput } from "@/components/search-input"
@@ -89,86 +89,82 @@ export function RootPanel() {
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Panel aria-label="Root access">
-        <PanelHeader title="Root access" />
-        <PanelBody flush>
-          {user.rootRoutes.length === 0 ? (
-            <p className="py-3 text-body text-muted-foreground">
-              None. This account cannot become root.
-            </p>
-          ) : (
-            <RowList className="@container/access animate-rise">
-              {user.rootRoutes.map((route, index) => (
-                <RootRouteRow
-                  key={route.ruleId ?? route.via ?? index}
-                  route={route}
-                  rule={ruleOf(route)}
-                  readOnly={readOnly}
-                  onLeave={leaveGroup}
-                  onRemove={removeRule}
-                />
-              ))}
-            </RowList>
-          )}
-          {!isRoot && !readOnly && data && (
-            <div className="space-y-3 pt-4">
-              <Field label="This account's own rule">
-                <Segments
-                  activation="manual"
-                  label="This account's own sudo rule"
-                  scrollable
-                  value={data.managed.level}
-                  onChange={(level) => void setLevel(level)}
-                  options={[
-                    { value: "none", label: "None" },
-                    { value: "password", label: "Asks for password" },
-                    { value: "nopassword", label: "No password" },
-                  ]}
-                />
-              </Field>
-              {data.managed.level !== "none" && (
-                <CommandsFold
-                  commands={data.managed.commands}
-                  onSave={(commands) => setLevel(data.managed.level, commands)}
-                />
-              )}
-            </div>
-          )}
-        </PanelBody>
-      </Panel>
-
-      <Panel aria-label="Groups">
-        <PanelHeader
-          title="Groups"
-          actions={
-            !readOnly && (
-              <Button size="xs" variant="outline" onClick={() => setEditingGroups(true)}>
-                <Pencil className="size-3" />
-                Edit
-              </Button>
-            )
-          }
-        />
-        <PanelBody className="pt-3">
-          <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-body">
-            {user.groups.map((group) => (
-              <span
-                key={group}
-                className={cn(
-                  "inline-flex items-center",
-                  group === user.primaryGroup && "text-muted-foreground",
-                )}
-                title={group === user.primaryGroup ? "Main group" : groupGrant(group)}
-              >
-                <GroupWord
-                  name={group}
-                  sudo={user.rootRoutes.some((r) => r.kind === "sudo" && r.via === group)}
-                />
-              </span>
-            ))}
+      <Section label="Root access" title="Root access" grouped>
+        {user.rootRoutes.length === 0 ? (
+          <p className="px-5 py-3.5 text-body text-muted-foreground">
+            None. This account cannot become root.
           </p>
-        </PanelBody>
-      </Panel>
+        ) : (
+          <RowList className="@container/access animate-rise">
+            {user.rootRoutes.map((route, index) => (
+              <RootRouteRow
+                key={route.ruleId ?? route.via ?? index}
+                route={route}
+                rule={ruleOf(route)}
+                readOnly={readOnly}
+                onLeave={leaveGroup}
+                onRemove={removeRule}
+              />
+            ))}
+          </RowList>
+        )}
+        {!isRoot && !readOnly && data && (
+          <div className="space-y-3 px-5 pt-2 pb-5">
+            <Field label="This account's own rule">
+              <Segments
+                activation="manual"
+                label="This account's own sudo rule"
+                scrollable
+                value={data.managed.level}
+                onChange={(level) => void setLevel(level)}
+                options={[
+                  { value: "none", label: "None" },
+                  { value: "password", label: "Asks for password" },
+                  { value: "nopassword", label: "No password" },
+                ]}
+              />
+            </Field>
+            {data.managed.level !== "none" && (
+              <CommandsFold
+                commands={data.managed.commands}
+                onSave={(commands) => setLevel(data.managed.level, commands)}
+              />
+            )}
+          </div>
+        )}
+      </Section>
+
+      <Section
+        label="Groups"
+        title="Groups"
+        actions={
+          !readOnly && (
+            <Button size="xs" variant="outline" onClick={() => setEditingGroups(true)}>
+              <Pencil className="size-3" />
+              Edit
+            </Button>
+          )
+        }
+        grouped
+      >
+        <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-5 py-3.5 text-body">
+          {user.groups.map((group) => (
+            <span
+              key={group}
+              className={cn(
+                "inline-flex items-center",
+                group === user.primaryGroup && "text-muted-foreground",
+              )}
+              title={group === user.primaryGroup ? "Main group" : groupGrant(group)}
+            >
+              <GroupWord
+                name={group}
+                sudo={user.rootRoutes.some((r) => r.kind === "sudo" && r.via === group)}
+              />
+            </span>
+          ))}
+        </p>
+      </Section>
       {editingGroups && (
         <GroupsDialog onClose={() => setEditingGroups(false)} onChanged={changed} />
       )}
@@ -254,7 +250,7 @@ function RootRouteRow({
         ) : (
           kind === "sudo" &&
           rule && (
-            <Button size="xs" variant="outline" onClick={() => onRemove(rule)}>
+            <Button size="xs" variant="danger" onClick={() => onRemove(rule)}>
               <Trash className="size-3" />
               Remove
             </Button>

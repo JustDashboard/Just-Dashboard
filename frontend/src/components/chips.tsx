@@ -117,6 +117,14 @@ export function ChipStrip({
   return (
     <div
       data-chip-strip=""
+      // A chip cut off at the edge, once pressed, is the one in force: all of it shows. The chip is
+      // the control and answers the key too; the strip only watches the press go by.
+      onClickCapture={(event) => {
+        const strip = event.currentTarget
+        const chip = (event.target as Element).closest("button, a")
+        if (chip && strip.contains(chip) && strip.scrollWidth > strip.clientWidth)
+          chip.scrollIntoView({ block: "nearest", inline: "nearest" })
+      }}
       role={props["aria-label"] || props["aria-labelledby"] ? "group" : undefined}
       className={cn(
         "flex min-w-0 scroll-px-(--strip-edge) [scrollbar-width:none] items-center gap-x-(--strip-gap) gap-y-1.5 overflow-x-auto overflow-y-hidden [--strip-gap:0.375rem] [&::-webkit-scrollbar]:hidden",

@@ -1,6 +1,6 @@
 import { RotateClockwise } from "@/components/icons"
 import { Logo } from "@/components/logo"
-import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 
 /**
@@ -32,49 +32,43 @@ export function StandaloneState({
   )
 }
 
-/**
- * All render boundaries keep the diagnostic and retry. When the shell is
- * gone, offer a full navigation too: a router link could reuse the layout
- * that failed.
- */
-export function RenderFailure({
-  error,
-  reset,
-  inShell = false,
-}: {
-  error: Error & { digest?: string }
-  reset: () => void
-  inShell?: boolean
-}) {
-  const title = "The dashboard couldn’t display this page"
-  const retry = (
-    <Button size="sm" onClick={reset}>
-      <RotateClockwise className="size-3.5" />
-      Try again
-    </Button>
-  )
-  const diagnostic = (
+type Failure = { error: Error & { digest?: string }; reset: () => void }
+
+export const RENDER_FAILURE_TITLE = "The dashboard couldn’t display this page"
+
+/** What every render boundary keeps: the message and, where the server logged it, its digest. */
+export function RenderDiagnostic({ error }: Pick<Failure, "error">) {
+  return (
     <Well className="wrap-anywhere whitespace-pre-wrap">
       {error.message}
       {error.digest ? `\n\ndigest: ${error.digest}` : ""}
     </Well>
   )
-  if (inShell) {
-    return (
-      <Panel>
-        <PanelHeader title={title} actions={retry} />
-        <PanelBody>{diagnostic}</PanelBody>
-      </Panel>
-    )
-  }
+}
+
+export function RenderRetry({ reset }: Pick<Failure, "reset">) {
+  return (
+    <Button size="sm" onClick={reset}>
+      <RotateClockwise className="size-3.5" />
+      Try again
+    </Button>
+  )
+}
+
+/**
+ * A render that failed above the shell. It offers a full navigation too: a
+ * router link could reuse the layout that failed. Inside the shell the page
+ * says the same itself (`app/(dashboard)/error.tsx`).
+ */
+export function RenderFailure({ error, reset }: Failure) {
   return (
     <>
       <title>Something went wrong · Just Dashboard</title>
       <StandaloneState
-        title={title}
+        title={RENDER_FAILURE_TITLE}
         actions={
           <>
-            {retry}
+            <RenderRetry reset={reset} />
             <Button size="sm" variant="outline" asChild>
               {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- see above */}
               <a href="/">Back to the Overview</a>
@@ -82,7 +76,7 @@ export function RenderFailure({
           </>
         }
       >
-        {diagnostic}
+        <RenderDiagnostic error={error} />
       </StandaloneState>
     </>
   )

@@ -26,7 +26,7 @@ test("Back keeps the flow header's line and a mouse target on a desk", async ({ 
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockNewProject(page)
   await page.goto("/deploy/new")
-  const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Deployments" })
+  const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Projects" })
   await expectPressBox(back, 24)
   expect((await back.boundingBox())!.height).toBe(20)
 })
@@ -164,7 +164,7 @@ test.describe("under a finger", () => {
   test("Back in a setup takes a full press without moving the question", async ({ page }) => {
     await mockNewProject(page)
     await page.goto("/deploy/new")
-    const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Deployments" })
+    const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Projects" })
     await expect(back).toHaveAttribute("href", "/deploy")
     await expectPressBox(back)
     expect((await back.boundingBox())!.height).toBe(20)
@@ -399,13 +399,15 @@ test.describe("above a phone's home indicator", () => {
     await page.keyboard.press("Escape")
     await expect(shortcuts).toBeFocused()
 
-    // In portrait the dock clears both cutouts. In landscape it folds to one
-    // control and the open panel must clear the same safe edges.
+    // In portrait the dock clears both cutouts, on the tab bar's own edges. In
+    // landscape it folds to one control and the open panel must clear the same
+    // safe edges.
     const cdp = await page.context().newCDPSession(page)
     await cdp.send("Emulation.setSafeAreaInsetsOverride", {
-      insets: { left: 20, right: 44, bottom: INSET },
+      insets: { left: 40, right: 44, bottom: INSET },
     })
-    await expect.poll(() => dock.evaluate((el) => el.getBoundingClientRect().left)).toBe(20 + 16)
+    await expect.poll(() => dock.evaluate((el) => el.getBoundingClientRect().left)).toBe(40)
+    expect((await tabBar(page).boundingBox())!.x).toBe(40)
     await page.setViewportSize({ width: 844, height: 390 })
     const open = page.getByRole("button", { name: "Remote sessions" })
     await expectPressBox(open)
@@ -416,7 +418,7 @@ test.describe("above a phone's home indicator", () => {
     await expectPressBox(screen.getByRole("button", { name: "Close", exact: true }))
     await expectPressBox(dock.getByRole("link", { name: "Open office-pc" }))
     const rect = (await dock.boundingBox())!
-    expect(rect.x).toBeGreaterThanOrEqual(20)
+    expect(rect.x).toBeGreaterThanOrEqual(40)
     expect(rect.x + rect.width).toBeLessThanOrEqual(844 - 44)
     expect(rect.y + rect.height).toBeLessThanOrEqual(390 - INSET)
     await page.keyboard.press("Escape")

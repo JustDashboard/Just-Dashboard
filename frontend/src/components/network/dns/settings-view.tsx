@@ -69,7 +69,7 @@ export function SettingsView({
   return (
     <SaveBarProvider guard="page">
       {/* The room at the foot is the save bar's, so it never lies over the last field. */}
-      <div className="settings-column space-y-8 pb-(--form-foot)">
+      <div className="settings-column space-y-3.5 pb-(--form-foot)">
         {outcome && <ResolverOutcomeNote outcome={outcome} />}
         {!can("system.admin") && (
           <FormNote>
@@ -102,7 +102,6 @@ export function SettingsView({
             <FormSection
               aside
               title="Host records"
-              className="py-8"
               hint={hosts.error ? undefined : <Bar className="w-40" />}
             >
               {hosts.error ? (

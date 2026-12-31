@@ -39,6 +39,7 @@ import { useSourceInspection } from "./use-source-inspection"
 import { BlueprintField, useSuggestedDomain } from "./blueprint-field"
 import { templateDraftSource, templateInputErrors } from "./template-inputs"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a template is *for*, which is how somebody looking for one thinks.
@@ -436,7 +437,7 @@ export function SourceTemplate({
           {/* Padded by the cards' own lit edge, which would otherwise run
               under the scrollbar, and pulled back out so the cards still start
               where the search field does. */}
-          <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+          <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:scroll-fade-foot">
             {catalogue.data && showYours && (yoursMatched.length > 0 || !needle) && (
               <section aria-label="Your templates">
                 {yoursMatched.length > 0 ? (
@@ -672,7 +673,7 @@ export function SourceTemplate({
 
 function TemplateProvenance({ definition }: { definition: BlueprintDetail }) {
   return (
-    <div className="space-y-1 border-t border-hairline pt-3 text-hint text-muted-foreground">
+    <div className="space-y-1 text-hint text-muted-foreground">
       <p>{templateProvenance(definition)}</p>
       <p>Licence · {definition.provenance.license}</p>
       {definition.update.notes && <p>{definition.update.notes}</p>}
@@ -814,7 +815,7 @@ function StackServices({ services }: { services: BlueprintService[] }) {
   return (
     <div className="min-w-0 space-y-2">
       <p className="eyebrow">Services</p>
-      <ul className="min-w-0 divide-y divide-border/60" aria-label="Services this template runs">
+      <ul className="min-w-0 divide-y divide-hairline" aria-label="Services this template runs">
         {services.map((service) => {
           const owner = service === publicService
           return (
@@ -833,9 +834,10 @@ function StackServices({ services }: { services: BlueprintService[] }) {
                 <span className="block text-hint leading-relaxed text-muted-foreground">
                   {service.purpose}
                 </span>
-                <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-                  {service.image.reference}
-                </span>
+                <MonoValue
+                  value={service.image.reference}
+                  className="block text-hint text-muted-foreground"
+                />
               </span>
             </li>
           )
@@ -1062,7 +1064,7 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
             ).map(([label, values]) => (
               <div key={label} className="contents">
                 <dt className="text-muted-foreground">{label}</dt>
-                <dd className="min-w-0 break-all">
+                <dd className="min-w-0 wrap-anywhere">
                   {values.length === 0 ? "None found" : values.join(", ")}
                 </dd>
               </div>
@@ -1073,7 +1075,7 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
               <p className="text-muted-foreground">How it was identified</p>
               <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
                 {preview.evidence.map((item) => (
-                  <li key={item.path + item.reason} className="break-all">
+                  <li key={item.path + item.reason} className="wrap-anywhere">
                     <span className="font-id">{item.path}</span> — {item.reason}
                   </li>
                 ))}

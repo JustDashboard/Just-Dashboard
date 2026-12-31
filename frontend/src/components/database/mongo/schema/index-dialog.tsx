@@ -311,6 +311,7 @@ export function CreateIndexDialog({
           <Button
             size="xs"
             variant="ghost"
+            className="-ml-1.5"
             disabled={draft.keys.length >= 32}
             onClick={() => {
               set({ keys: [...draft.keys, { id: serial, field: "", type: "asc" }] })

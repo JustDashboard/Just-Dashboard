@@ -33,6 +33,7 @@ import { SectionFrame } from "@/components/database/kit"
 import { DatabaseQueries } from "@/components/database/ops/queries-view"
 import { queryNoun } from "@/components/database/ops/queries"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The server's own log, read on the database's page.
@@ -83,11 +84,8 @@ export function Logs() {
 
   return (
     // Below `lg` the log is the screen under the header, edge to edge, with
-    // its views on a bar at the foot, as a project's Logs is: in the page's
-    // gutter it was a framed box with its views as a strip across its top.
-    // From `lg` the framed pane keeps the page's gutter at its foot as at its
-    // sides; 12px over the sheet's foot, its bottom edge was a second line
-    // along the sheet's own.
+    // its views on the switcher over it, as a project's Logs is. From `lg`
+    // the framed pane keeps the page's gutter at its foot as at its sides.
     <SectionFrame section="logs" className="max-lg:gap-0 max-lg:p-0 lg:pb-8">
       {found.error && !latest ? (
         // Where the server's log is could not be found out: said, with the
@@ -202,7 +200,7 @@ function ServerLogs({
           key={r.path}
           className="shrink-0 text-hint text-pretty text-muted-foreground max-lg:px-3 max-lg:py-2"
         >
-          Also writes <span className="font-id wrap-anywhere">{r.path}</span>, which is {r.reason}
+          Also writes <MonoValue value={r.path} />, which is {r.reason}
         </p>
       ))}
       <ServiceLogs
@@ -220,9 +218,10 @@ function ServerLogs({
         readings="chips"
         insightTiles={false}
         pickerLabel="Server log"
-        // The strip's views are the bar's on a phone.
+        // The strip's views are the bar's on a phone. Without them its row holds the export
+        // alone, which stands at the end of the source's own row then.
         flush={phone}
-        className="min-h-0 flex-1 max-lg:[&_nav[aria-label='Log_mode']]:hidden"
+        className="min-h-0 flex-1 max-lg:[&_div:has(>nav[aria-label='Log_mode'])]:w-auto max-lg:[&_nav[aria-label='Log_mode']]:hidden"
       />
       <PaneBar
         label="Log views"
@@ -255,7 +254,8 @@ function QueriesAlone({
 }) {
   const why = reason ?? (refused?.length ? `${refused[0].path} is ${refused[0].reason}.` : "")
   return (
-    <Pane className={cn("min-h-[24rem] flex-1", EDGE)}>
+    // No switcher stands over it on a phone, so it keeps its own step from the header.
+    <Pane className={cn("min-h-[24rem] flex-1 max-lg:mt-3", EDGE)}>
       <DatabaseQueries conn={conn} engine={engine} onQuery={onQuery} heading={{ why }} />
     </Pane>
   )

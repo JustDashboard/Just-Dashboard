@@ -25,6 +25,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { useCommandPalette } from "@/components/shell/command-palette"
+// Followed from every page, so a switch thrown in another tab moves this one's sidebar too.
+import "@/components/shell/flush-sidebar"
 import { useMotionPaused } from "@/components/shell/motion-pause"
 import { useSolidGlass } from "@/components/shell/solid-glass"
 import { KEYCAP, useLauncherKeys } from "@/components/keycaps"
@@ -733,7 +735,7 @@ function SearchButton() {
     // shortcut is said. The button's `::after` covers the whole well, so a
     // press anywhere on it, the caps included, is a press on Search, and the
     // well draws the ring for the button inside it.
-    <div className="group/search relative flex h-11 w-full min-w-0 items-center gap-2 rounded-full bg-fill pr-1.5 text-body text-muted-foreground focus-ring-within transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 hover:bg-fill-hover hover:text-foreground md:pointer-fine:h-8">
+    <div className="group/search relative flex h-11 w-full min-w-0 items-center gap-2 rounded-full bg-fill pr-1.5 text-body text-muted-foreground focus-ring-within transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 hover:bg-fill-hover hover:text-foreground forced-colors:border md:pointer-fine:h-8">
       <button
         type="button"
         onClick={(event) => palette.open(event.currentTarget)}
@@ -741,7 +743,7 @@ function SearchButton() {
         aria-haspopup="dialog"
         aria-keyshortcuts={keys.replace("⌘", "Meta")}
         // The magnifier lands on the rows' glyph line, 8px in from the edge.
-        className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch pl-2 text-left outline-hidden group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:pl-0 after:absolute after:inset-0 after:rounded-full"
+        className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch pl-2 text-left outline-hidden group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:pl-0 after:absolute after:inset-0 after:rounded-full forced-colors:border-0"
       >
         <MagnifyingGlass className="size-4 shrink-0" />
         <span className="flex-1 truncate group-data-[collapsible=icon]:hidden">Search…</span>

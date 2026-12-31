@@ -4,6 +4,7 @@ import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { Copy, Download, Layers, Pencil, RefreshClockwise, Trash } from "@/components/icons"
 import { ApiError } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { bytes, duration, grouped } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -162,6 +163,7 @@ export function KeyPane({
       onDone: onClose,
     })
 
+  const phone = useBelow("sm")
   const verbs: Verb[] = [
     {
       key: "refresh",
@@ -219,7 +221,6 @@ export function KeyPane({
       <Blank>
         <EmptyState
           mark={<EngineMark engine={engine} />}
-          className="border-0"
           title="This key is gone"
           description={
             <>
@@ -263,9 +264,9 @@ export function KeyPane({
         name={label || "(empty name)"}
         title={label}
         kind={
-          (read || isBinary(name)) && (
+          ((read && !phone) || isBinary(name)) && (
             <span className="flex items-center gap-1.5">
-              {read && <KindTag type={read.type} />}
+              {read && !phone && <KindTag type={read.type} />}
               {isBinary(name) && <Tag>binary name</Tag>}
             </span>
           )
@@ -282,6 +283,12 @@ export function KeyPane({
               className="min-w-0 animate-rise text-body text-muted-foreground"
             >
               <FactLine>
+                {phone && (
+                  // Beside the name it and four commands left "leaderboard" cut.
+                  <LineFact title="Type">
+                    <span className="text-foreground">{kindLabel(read.type)}</span>
+                  </LineFact>
+                )}
                 <LineFact title="Expiry">
                   <span className="text-foreground">
                     <TtlFact
@@ -386,7 +393,7 @@ export function KeyPane({
       ) : (
         <EmptyState
           mark={<EngineMark engine={engine} />}
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title={`${read.type} is a module's own type`}
           description="The dashboard has no reader for it. Its module's commands read it from the Console."
           action={
@@ -469,9 +476,7 @@ function keyFact({
       <span className="inline-flex items-center gap-1">
         {(lead || (value === undefined && !tail)) && <span>{lead ?? label.toLowerCase()}</span>}
         {value !== undefined ? (
-          <span className={cn("text-foreground", mono ? "font-id text-xs" : "numeric")}>
-            {value}
-          </span>
+          <span className={cn("text-foreground", mono ? "font-id" : "numeric")}>{value}</span>
         ) : (
           <span>{tail ? `${label.toLowerCase()} —` : "—"}</span>
         )}

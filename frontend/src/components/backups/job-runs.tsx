@@ -19,16 +19,19 @@ import { CopyAction } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
 import { IconAction } from "@/components/icon-action"
 import { Segment } from "@/components/deploy/run-pipeline"
+import { Well } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
+import { ReadingMark } from "@/components/reading-line"
 import { SearchInput } from "@/components/search-input"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { TranscriptRow } from "@/components/transcript-line"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { WireMark } from "@/components/wire/wire"
 import { PickSurface } from "@/components/pick-surface"
 import { engineProduct } from "@/components/backups/marks"
 import { backupLines, runPage, runTime } from "@/components/backups/run-model"
+import { useLogSize } from "@/components/logs/use-log-size"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Deploy's path, with a segment per recorded attempt. Backups have no step
@@ -48,12 +51,17 @@ export function RunHistory({
 }) {
   // Leave room for the run number beside its status when the sidebar is open.
   const compact = useBelow("xl")
-  const { start, visible, newer, older } = runPage(runs, selectedId, compact ? 3 : 5)
+  // Large text needs the same room on any screen: five cards at double size
+  // read "Ru…" and "Dec 30, 2026 …".
+  const { width, measure: ruler } = useLogSize()
+  const few = compact || (width > 0 && width < 56)
+  const { start, visible, newer, older } = runPage(runs, selectedId, few ? 3 : 5)
   const failed = runs.filter((run) => run.status === "failed").length
   return (
-    <section className="min-w-0 space-y-3">
+    <section className="relative min-w-0 space-y-3">
+      {ruler}
       <header className="flex min-h-6 items-center justify-between gap-2">
-        <h2 className="text-title font-semibold tracking-tight">Runs</h2>
+        <h2 className="text-title font-semibold">Runs</h2>
         <div className="flex items-center gap-2 text-hint text-muted-foreground">
           <span className="numeric">
             {plural(runs.length, "run")}
@@ -93,7 +101,11 @@ export function RunHistory({
         aria-label="Runs"
         className={cn(
           "grid min-w-0 gap-2 lg:gap-3",
-          newer || older ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:auto-cols-fr lg:grid-flow-col",
+          !(newer || older)
+            ? "lg:auto-cols-fr lg:grid-flow-col"
+            : few
+              ? "lg:grid-cols-3"
+              : "lg:grid-cols-5",
         )}
       >
         {(phone ? runs : visible).map((run) => {
@@ -141,7 +153,7 @@ export function RunHistory({
                   aria-current={selected || undefined}
                   aria-label={`Run ${run.id}, ${run.status}, ${when}${encrypted ? ", encrypted" : ""}`}
                   onClick={() => onSelect(run.id)}
-                  className="absolute inset-0 cursor-pointer rounded-xl focus-ring-inset"
+                  className="absolute inset-0 cursor-pointer rounded-choice focus-ring-inset"
                 />
               </PickSurface>
             </li>
@@ -184,9 +196,7 @@ export function RunLog({ log, running }: { log: string; running: boolean }) {
       <div className="min-w-0 space-y-4">
         <Segment state="running" />
         <div className="flex items-center gap-3">
-          <WireMark size="md">
-            <Logs aria-hidden className="text-muted-foreground" />
-          </WireMark>
+          <ReadingMark glyph={Logs} />
           <div className="min-w-0">
             <TextShimmer className="text-body font-medium">Waiting for backup output…</TextShimmer>
             <p className="text-hint text-muted-foreground">
@@ -198,9 +208,9 @@ export function RunLog({ log, running }: { log: string; running: boolean }) {
     )
   }
   return (
-    <figure className="min-w-0 rounded-xl border border-hairline bg-surface-sunken">
-      <figcaption className="flex min-w-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2 text-hint text-muted-foreground sm:px-4">
-        <span className="text-body font-medium text-foreground">Backup log</span>
+    <figure className="min-w-0 space-y-3">
+      <figcaption className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 text-hint text-muted-foreground">
+        <span className="text-title font-semibold text-foreground">Backup log</span>
         <span className="numeric">
           {visible.length !== lines.length ? `${visible.length} of ` : ""}
           {plural(lines.length, "line")}
@@ -230,19 +240,21 @@ export function RunLog({ log, running }: { log: string; running: boolean }) {
         />
       </figcaption>
       {visible.length ? (
-        <ol className="py-2 font-mono text-xs leading-6">
-          {visible.map((line) => (
-            <TranscriptRow
-              key={line.number}
-              line={line}
-              needle={needle}
-              wrap
-              gutter={String(lines.length).length}
-            />
-          ))}
-        </ol>
+        <Well className="px-0 py-2">
+          <ol className="leading-6">
+            {visible.map((line) => (
+              <TranscriptRow
+                key={line.number}
+                line={line}
+                needle={needle}
+                wrap
+                gutter={String(lines.length).length}
+              />
+            ))}
+          </ol>
+        </Well>
       ) : (
-        <p className="p-4 text-hint text-muted-foreground">No matching lines.</p>
+        <p className="text-hint text-muted-foreground">No matching lines.</p>
       )}
     </figure>
   )
@@ -271,9 +283,10 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
                 {dump.name}
                 <span className="font-normal text-muted-foreground"> · {dump.database}</span>
               </span>
-              <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-                {dump.archivePath}
-              </span>
+              <MonoValue
+                value={dump.archivePath}
+                className="block text-hint text-muted-foreground"
+              />
             </span>
             <Tag>{dump.method}</Tag>
             <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground">
@@ -285,10 +298,11 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
           <li key={source.archivePath} className="flex min-w-0 items-center gap-3 py-2">
             <ProductLogo size="sm" fallback={FolderOpen} />
             <span className="min-w-0 flex-1">
-              <span className="block font-id text-xs wrap-anywhere">{source.path}</span>
-              <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-                {source.archivePath}
-              </span>
+              <MonoValue value={source.path} className="block text-body" />
+              <MonoValue
+                value={source.archivePath}
+                className="block text-hint text-muted-foreground"
+              />
             </span>
           </li>
         ))}
@@ -318,10 +332,10 @@ export function RunEncryption({ encryption }: { encryption: BackupArchiveEncrypt
         <code className="font-mono text-xs">age --decrypt</code> open it.
       </p>
       <DetailList>
-        <Detail label="Public key" className="font-id break-all">
+        <Detail label="Public key" mono>
           {encryption.recipient}
         </Detail>
-        <Detail label="Archive inside" className="font-mono break-all">
+        <Detail label="Archive inside" mono className="wrap-anywhere">
           {encryption.plaintextDigest} ·{" "}
           <span className="numeric">{bytes(encryption.plaintextBytes)}</span>
         </Detail>

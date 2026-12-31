@@ -11,9 +11,9 @@ import { CopyValue } from "@/components/copy"
 import { Code } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
-import { NETWORK_ROW } from "@/components/network/reading-layout"
 import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -35,6 +35,9 @@ import { facts } from "@/components/fact-line"
 import { DetailPage } from "@/components/detail-page"
 
 const num = (value: number) => value.toLocaleString()
+
+/** On a phone what it is attached as goes under the place, whichever kind the place is. */
+const ATTACHED_ROW = "@max-md/rows:grid @max-md/rows:grid-cols-1 @max-md/rows:gap-1"
 
 /**
  * One loaded eBPF program, as a place of its own and read-only like the
@@ -81,7 +84,10 @@ export function EBPFProgramPage() {
           icon={Code}
           title="That is not a program ID"
           action={
-            <Link href={back} className="text-body font-medium text-brand hover:underline">
+            <Link
+              href={back}
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
+            >
               Back to the programs
             </Link>
           }
@@ -110,7 +116,9 @@ function ProgramHeader({
           label={`About program ${id}`}
           mark="linux"
           fallback={Code}
-          title={<span className="truncate font-id">{d?.name || `program ${id}`}</span>}
+          title={
+            <span className="-ml-0.5 truncate pl-0.5 font-id">{d?.name || `program ${id}`}</span>
+          }
           state={
             d ? (
               places > 0 ? (
@@ -172,7 +180,10 @@ function ProgramBody({
         title={`No program with ID ${id} is loaded`}
         description="A program is unloaded when what loaded it lets go: a service that stopped, a tracer that exited."
         action={
-          <Link href={back} className="text-body font-medium text-brand hover:underline">
+          <Link
+            href={back}
+            className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
+          >
             Back to the programs
           </Link>
         }
@@ -195,109 +206,114 @@ function ProgramBody({
           {d.errors.join("; ")}
         </Notice>
       )}
-      <DetailList aria-label={`Program ${id} in the kernel`} className="max-w-2xl" stackOnNarrow>
-        <Detail label="Code" className="numeric font-id">
-          {num(d.bytesXlated)} B{d.jited ? `, ${num(d.bytesJited)} B native` : ", interpreted"}
-          {d.verifiedInsns ? ` · ${num(d.verifiedInsns)} instructions verified` : ""}
-        </Detail>
-        <Detail
-          label={
-            <span className="inline-flex items-center gap-1">
-              Time per run
-              <Explain label="How the kernel times eBPF programs">
-                The kernel records run times when <code>kernel.bpf_stats_enabled</code> is on.
-                Timing adds a little overhead to every run. The average needs at least one timed
-                run.
-              </Explain>
-            </span>
-          }
-          className="numeric font-id"
-        >
-          {d.avgRunNs !== undefined &&
-          d.avgRunNs > 0 &&
-          d.runCount !== undefined &&
-          d.runCount > 0 ? (
-            `${num(d.avgRunNs)} ns over ${plural(d.runCount, "run")}`
-          ) : (
-            <span className="font-sans text-muted-foreground">Timing unavailable</span>
-          )}
-        </Detail>
-        <Detail label="Locked memory" className="numeric font-id">
-          {bytes(d.memlock)}
-        </Detail>
-        <Detail label="Tag" className="font-id">
-          {d.tag ?? "—"}
-          {d.btfId ? ` · BTF ${d.btfId}` : ""}
-        </Detail>
-        <Detail label="Loaded by" className="font-id">
-          uid {d.uid} · {d.gplCompatible ? "GPL-compatible" : "not GPL-compatible"}
-        </Detail>
-        {d.pinned && d.pinned.length > 0 && (
-          <Detail label="Pinned at" className="font-id break-all">
-            {d.pinned.join(", ")}
-          </Detail>
-        )}
-      </DetailList>
-
-      <Panel aria-label={`Where program ${id} is attached`}>
-        <PanelHeader
-          title="Attached to"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(places, "place")}
-            </span>
-          }
-        />
-        <PanelBody flush>
-          {places === 0 ? (
-            <EmptyNote>Loaded and attached nowhere bpftool can see.</EmptyNote>
-          ) : (
-            <RowList className="@container/rows">
-              {d.devices.map((a) => (
-                <Row
-                  className={NETWORK_ROW}
-                  key={`dev-${a.device}-${a.kind}`}
-                  title={<span className="font-id">{a.device}</span>}
-                  subtitle={a.mode ? `${a.mode} mode` : "network device"}
-                  trailing={<Tag>{a.kind}</Tag>}
-                />
-              ))}
-              {d.cgroups.map((c) => (
-                <Row
-                  className="@max-md/rows:grid @max-md/rows:grid-cols-1 @max-md/rows:gap-1"
-                  key={`cg-${c.cgroup}-${c.attachType}`}
-                  title={
-                    <CopyValue
-                      value={c.cgroup}
-                      wrap="anywhere"
-                      label={`Copy cgroup path ${c.cgroup}`}
-                      className="whitespace-normal select-text"
-                    />
-                  }
-                  subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}
-                  trailing={<Tag>{c.attachType}</Tag>}
-                />
-              ))}
-              {d.links.map((l) => (
-                <Row
-                  className={NETWORK_ROW}
-                  key={`link-${l.id}`}
-                  title={<span className="font-id">link {l.id}</span>}
-                  subtitle={[
-                    l.type,
-                    l.cgroupId ? `cgroup ${l.cgroupId}` : "",
-                    l.ifindex ? `ifindex ${l.ifindex}` : "",
-                    l.netnsIno ? `netns ${l.netnsIno}` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  trailing={l.attachType ? <Tag>{l.attachType}</Tag> : undefined}
-                />
-              ))}
-            </RowList>
-          )}
+      {/* A group cuts what passes its corners, so the page's column could
+          squeeze it to nothing once the page is taller than the window. */}
+      <Panel framed className="shrink-0">
+        <PanelBody>
+          <DetailList aria-label={`Program ${id} in the kernel`} stackOnNarrow>
+            <Detail label="Code" className="numeric font-id">
+              {num(d.bytesXlated)} B{d.jited ? `, ${num(d.bytesJited)} B native` : ", interpreted"}
+              {d.verifiedInsns ? ` · ${num(d.verifiedInsns)} instructions verified` : ""}
+            </Detail>
+            <Detail
+              label={
+                <span className="inline-flex items-center gap-1">
+                  Time per run
+                  <Explain label="How the kernel times eBPF programs">
+                    The kernel records run times when <code>kernel.bpf_stats_enabled</code> is on.
+                    Timing adds a little overhead to every run. The average needs at least one timed
+                    run.
+                  </Explain>
+                </span>
+              }
+              className="numeric font-id"
+            >
+              {d.avgRunNs !== undefined &&
+              d.avgRunNs > 0 &&
+              d.runCount !== undefined &&
+              d.runCount > 0 ? (
+                `${num(d.avgRunNs)} ns over ${plural(d.runCount, "run")}`
+              ) : (
+                <span className="font-sans text-muted-foreground">Timing unavailable</span>
+              )}
+            </Detail>
+            <Detail label="Locked memory" className="numeric font-id">
+              {bytes(d.memlock)}
+            </Detail>
+            <Detail label="Tag" className="font-id">
+              {d.tag ?? "—"}
+              {d.btfId ? ` · BTF ${d.btfId}` : ""}
+            </Detail>
+            <Detail label="Loaded by" className="font-id">
+              uid {d.uid} · {d.gplCompatible ? "GPL-compatible" : "not GPL-compatible"}
+            </Detail>
+            {d.pinned && d.pinned.length > 0 && (
+              <Detail label="Pinned at" mono className="wrap-anywhere">
+                {d.pinned.join(", ")}
+              </Detail>
+            )}
+          </DetailList>
         </PanelBody>
       </Panel>
+
+      <GroupSection
+        aria-label={`Where program ${id} is attached`}
+        title="Attached to"
+        actions={
+          <span className="numeric text-hint text-muted-foreground">{plural(places, "place")}</span>
+        }
+        flush
+      >
+        {places === 0 ? (
+          <EmptyNote>Loaded and attached nowhere bpftool can see.</EmptyNote>
+        ) : (
+          <RowList className="@container/rows">
+            {d.devices.map((a) => (
+              <Row
+                className={ATTACHED_ROW}
+                key={`dev-${a.device}-${a.kind}`}
+                title={<span className="font-id">{a.device}</span>}
+                subtitle={a.mode ? `${a.mode} mode` : "network device"}
+                trailing={<Tag>{a.kind}</Tag>}
+              />
+            ))}
+            {d.cgroups.map((c) => (
+              <Row
+                className={ATTACHED_ROW}
+                key={`cg-${c.cgroup}-${c.attachType}`}
+                title={
+                  <CopyValue
+                    value={c.cgroup}
+                    wrap="anywhere"
+                    label={`Copy cgroup path ${c.cgroup}`}
+                    // The copy control's press box reaches past the line, not
+                    // into the row's height.
+                    className="whitespace-normal select-text pointer-coarse:-my-3"
+                  />
+                }
+                subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}
+                trailing={<Tag>{c.attachType}</Tag>}
+              />
+            ))}
+            {d.links.map((l) => (
+              <Row
+                className={ATTACHED_ROW}
+                key={`link-${l.id}`}
+                title={<span className="font-id">link {l.id}</span>}
+                subtitle={[
+                  l.type,
+                  l.cgroupId ? `cgroup ${l.cgroupId}` : "",
+                  l.ifindex ? `ifindex ${l.ifindex}` : "",
+                  l.netnsIno ? `netns ${l.netnsIno}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                trailing={l.attachType ? <Tag>{l.attachType}</Tag> : undefined}
+              />
+            ))}
+          </RowList>
+        )}
+      </GroupSection>
 
       <Panel aria-label={`Maps of program ${id}`}>
         <PanelHeader
@@ -312,43 +328,45 @@ function ProgramBody({
           {d.maps.length === 0 ? (
             <EmptyNote>The program holds no maps.</EmptyNote>
           ) : (
-            <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-right">ID</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead className="text-right max-sm:hidden">Entries</TableHead>
-                    <TableHead className="text-right">Memory</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {d.maps.map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell className="numeric text-right font-id">{m.id}</TableCell>
-                      <TableCell className="font-mono">{m.error ? "—" : m.type}</TableCell>
-                      <TableCell>
-                        {m.error ? (
-                          <span className="text-hint text-muted-foreground">{m.error}</span>
-                        ) : (
-                          <span className="font-id">
-                            {m.name || "unnamed"}
-                            {m.frozen && " · frozen"}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="numeric text-right max-sm:hidden">
-                        {m.error ? "—" : `${num(m.maxEntries)} × ${m.keyBytes}+${m.valueBytes} B`}
-                      </TableCell>
-                      <TableCell className="numeric text-right">
-                        {m.error ? "—" : bytes(m.memlock)}
-                      </TableCell>
+            <Panel framed>
+              <PanelBody flush>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="text-right">ID</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead className="text-right max-sm:hidden">Entries</TableHead>
+                      <TableHead className="text-right">Memory</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {d.maps.map((m) => (
+                      <TableRow key={m.id}>
+                        <TableCell className="numeric text-right font-id">{m.id}</TableCell>
+                        <TableCell className="font-id">{m.error ? "—" : m.type}</TableCell>
+                        <TableCell>
+                          {m.error ? (
+                            <span className="text-hint text-muted-foreground">{m.error}</span>
+                          ) : (
+                            <span className="font-id">
+                              {m.name || "unnamed"}
+                              {m.frozen && " · frozen"}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="numeric text-right max-sm:hidden">
+                          {m.error ? "—" : `${num(m.maxEntries)} × ${m.keyBytes}+${m.valueBytes} B`}
+                        </TableCell>
+                        <TableCell className="numeric text-right">
+                          {m.error ? "—" : bytes(m.memlock)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
+            </Panel>
           )}
         </PanelBody>
       </Panel>

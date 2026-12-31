@@ -323,7 +323,7 @@ export function ActorMark({ entry }: { entry: Pick<AuditEntry, "actor" | "userna
       {(entry.actor === "token" || entry.actor === "assistant") && (
         <span
           aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]"
         >
           {entry.actor === "token" ? (
             <Key className="size-2.5 text-muted-foreground" />

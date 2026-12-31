@@ -114,12 +114,13 @@ export type VerbSpec = MenuVerb & {
 export type Verb = VerbSpec & { run: () => void }
 
 /**
- * A danger verb drawn as a control of its own, in a row or a bar: the muted
+ * A danger verb drawn as an icon of its own, in a row or a bar: the muted
  * ink at rest at every width, the destructive ink only under the pointer or
  * the keyboard. A phone has no hover to keep a row's reveal grey, so a list
  * of dumps showed a red bin on every card, and the danger hue was the
  * loudest colour on the page; the red is for the moment of pressing, and for
- * the confirmation that follows.
+ * the confirmation that follows. One drawn with its word is a button's
+ * `danger` variant instead.
  */
 export const DANGER_AT_REST =
   "text-muted-foreground hover:text-destructive focus-visible:text-destructive"
@@ -241,23 +242,16 @@ export function VerbBar({
           </>
         )
         return verb.href ? (
-          <Button
-            key={verb.key}
-            asChild
-            size="xs"
-            variant="outline"
-            className={cn(verb.danger && DANGER_AT_REST)}
-          >
+          <Button key={verb.key} asChild size="xs" variant={verb.danger ? "danger" : "outline"}>
             <VerbLink verb={verb}>{face}</VerbLink>
           </Button>
         ) : (
           <Button
             key={verb.key}
             size="xs"
-            variant="outline"
+            variant={verb.danger ? "danger" : "outline"}
             disabled={verb.disabled}
             aria-label={verb.short ? verb.label : undefined}
-            className={cn(verb.danger && DANGER_AT_REST)}
             onClick={verb.run}
           >
             {face}

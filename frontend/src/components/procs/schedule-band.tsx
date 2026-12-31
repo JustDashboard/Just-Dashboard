@@ -187,7 +187,7 @@ export function ScheduleBand({
           )}
         </ChipStrip>
       </PanelHeader>
-      <PanelBody className="space-y-6 pt-4">
+      <PanelBody className="space-y-6">
         <DayChart
           columns={columns}
           now={now}
@@ -210,24 +210,24 @@ export function ScheduleBand({
             )}
           </div>
           {!settled ? (
-            <div aria-hidden className="divide-y divide-hairline border-t border-hairline">
+            <div aria-hidden className="divide-y divide-hairline">
               {Array.from({ length: SHOWN }, (_, i) => (
                 <div key={i} className="flex h-12 items-center gap-3">
                   <Skeleton className="h-3 w-10 rounded-sm bg-muted/60" />
-                  <Skeleton className="size-7 rounded-lg bg-muted/60" />
+                  <Skeleton className="size-7 bg-muted/60" />
                   <Skeleton className="h-3 w-48 rounded-sm bg-muted/60" />
                 </div>
               ))}
             </div>
           ) : listed.length === 0 ? (
-            <p className="border-t border-hairline py-6 text-body text-muted-foreground">
+            <p className="py-6 text-body text-muted-foreground">
               Nothing {kind ? `in ${KIND[kind].label.toLowerCase()} ` : ""}runs in the next 24
               hours.
             </p>
           ) : (
             <ol
               aria-label="Schedules"
-              className="@container/up-next border-t border-hairline"
+              className="@container/up-next"
               onMouseLeave={() => setPointed(null)}
             >
               {shown.map((lane) => (
@@ -246,7 +246,7 @@ export function ScheduleBand({
             </ol>
           )}
           {settled && (listed.length > SHOWN || later + atBoot + off + skipped > 0) && (
-            <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-hint text-muted-foreground">
+            <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 pt-2 text-hint text-muted-foreground">
               {listed.length > SHOWN && (
                 <Button
                   variant="ghost"
@@ -493,8 +493,12 @@ function DayChart({
                 // Leave room for Now even when the next tick is a marked hour.
                 i === 1 && "@max-3xl:invisible",
                 i === 2 && "@max-xs:invisible",
-                // At double text size the last tick needs the room on its left.
-                i > 0 && i < 6 && "@max-3xs:invisible",
+                // A label wider than its column starts on the column's left:
+                // the last two ran past the chart, on a phone off the screen.
+                i >= columns.length - 2 && "@max-3xl:justify-self-end",
+                // At double text size the last tick needs the room on its left,
+                // and six hours are narrower than the two times at their ends.
+                i > 0 && (i < 6 || col.hour % 12 !== 0) && "@max-3xs:invisible",
                 i === 0
                   ? "@max-3xs:justify-self-start"
                   : i >= columns.length - 3
@@ -550,7 +554,7 @@ function UpNextRow({
       data-lane={lane.key}
       onMouseEnter={onPoint}
       className={cn(
-        "group -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-hairline px-3 transition-colors last:border-b-0 hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
+        "group row-line -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-3 transition-colors last:after:hidden hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
         "@max-3xs/up-next:h-auto @max-3xs/up-next:compact-toolbar @max-3xs/up-next:grid-cols-main-end @max-3xs/up-next:gap-y-1 @max-3xs/up-next:py-2",
         pointed && "bg-row-hover",
         arrived && "animate-rise",

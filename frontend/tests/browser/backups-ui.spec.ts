@@ -233,7 +233,7 @@ for (const width of [390, 1024, 1280, 1440]) {
       await expect(nightly.getByRole("img", { name: "Last 14 runs: 2 failed" })).toBeVisible()
       await expect(paused).toContainText("every 6 hours at :00")
       await expect(paused).not.toContainText("next ")
-      expect((await paused.innerText()).match(/\bpaused\b/g)).toHaveLength(1)
+      expect((await paused.innerText()).match(/\bpaused\b/gi)).toHaveLength(1)
       for (const job of [nightly, cards.filter({ hasText: "Nginx configuration" })]) {
         await expect(job).toContainText(/next \d+h( \d+m)? from now/)
         await expect(job).not.toContainText(/every day|in \d+ archives/i)
@@ -268,7 +268,7 @@ test("pausing a schedule still leaves its last failure visible", async ({ page }
   await expect(nightly).toContainText(/failed \d+h/)
   await expect(nightly).toContainText("every day at 02:30")
   await expect(nightly).not.toContainText("next ")
-  expect((await nightly.innerText()).match(/\bpaused\b/g)).toHaveLength(1)
+  expect((await nightly.innerText()).match(/\bpaused\b/gi)).toHaveLength(1)
 })
 
 test("a job taking a backup is lit on its card and said on the identity line", async ({ page }) => {

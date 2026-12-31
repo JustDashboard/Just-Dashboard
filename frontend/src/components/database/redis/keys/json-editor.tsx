@@ -237,7 +237,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         <ViewTabs
           mode="buttons"
           label="How the document is read"
-          className="-ml-3 self-stretch"
+          className="self-stretch"
           value={view}
           onValueChange={setView}
           views={[
@@ -269,31 +269,34 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
             </Button>
           )}
         </form>
-        <span className="min-w-0 flex-1" />
-        {dirty && (
-          <>
-            <span className="text-hint font-medium text-git-modified">Unsaved changes</span>
-            <Button size="xs" variant="ghost" disabled={busy} onClick={discardText}>
-              Revert
+        {/* One group, as over a string: what does not fit beside the path wraps
+            together and stays against the right edge. */}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5">
+          {dirty && (
+            <>
+              <span className="text-hint font-medium text-git-modified">Unsaved changes</span>
+              <Button size="xs" variant="ghost" disabled={busy} onClick={discardText}>
+                Revert
+              </Button>
+            </>
+          )}
+          {root && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => void copyText(shownText, "Document copied")}
+            >
+              <Copy />
+              Copy
             </Button>
-          </>
-        )}
-        {root && (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => void copyText(shownText, "Document copied")}
-          >
-            <Copy />
-            Copy
-          </Button>
-        )}
-        {view === "text" && editable && (
-          <Button size="xs" pending={busy} disabled={!dirty} onClick={saveText}>
-            <FloppyDisk />
-            Save
-          </Button>
-        )}
+          )}
+          {view === "text" && editable && (
+            <Button size="xs" pending={busy} disabled={!dirty} onClick={saveText}>
+              <FloppyDisk />
+              Save
+            </Button>
+          )}
+        </div>
       </EditorStrip>
 
       {read.error && !read.data ? (
@@ -302,13 +305,13 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         <LoadingRows rows={6} className="p-3" />
       ) : json?.tooLarge ? (
         <EmptyState
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title={`This document is ${bytes(json.bytes)}`}
           description="It is too large to read whole. Give a path above to read a part of it, such as $.items[0]."
         />
       ) : !matches || matches.length === 0 ? (
         <EmptyState
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title="Nothing is at that path"
           description={`${path} matches no place in the document.`}
           action={
@@ -355,7 +358,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         </div>
       )}
 
-      <PaneFooter className="gap-x-4 text-hint text-muted-foreground">
+      <PaneFooter className="gap-x-4 px-3 text-hint text-muted-foreground">
         <span className="numeric">{json ? bytes(json.bytes) : ""}</span>
         <span className="min-w-0 flex-1 truncate">
           {matches && !single && matches.length > 0

@@ -81,11 +81,9 @@ export function AutomationSettings({
         {() =>
           project.normalized ? (
             <>
-              <SettingSection
-                id="wiring"
-                title="What deploys it"
-                state={<WhatDeploys automation={automation} watching={watching} />}
-              />
+              <SettingSection id="wiring" title="What deploys it">
+                <WhatDeploys automation={automation} watching={watching} />
+              </SettingSection>
               <Webhooks
                 projectId={projectId}
                 environmentId={environmentId}
@@ -140,7 +138,7 @@ export function AutomationSettings({
 }
 
 /**
- * What deploys it by itself, as the line under the section's title: the
+ * What deploys it by itself, as the one line the section holds: the
  * branch it watches, or that only Deploy does. Webhooks and schedules are
  * named by their own sections under it, so the line does not list them again.
  *
@@ -181,9 +179,9 @@ function WhatDeploys({
         ? "none"
         : String(line)
   return (
-    <span key={key} className={cn("block", line && "animate-rise")}>
+    <p key={key} className={cn("text-body text-muted-foreground", line && "animate-rise")}>
       {line ?? "\u00a0"}
-    </span>
+    </p>
   )
 }
 
@@ -222,7 +220,7 @@ function LegacyHook() {
         >
           {/* Whole, as it is copied and as the webhook sheets show theirs; the
               path is its own element, the part the hook is known by. */}
-          <Well className="break-all select-all">
+          <Well className="wrap-anywhere select-all">
             <span className="text-muted-foreground">{origin}</span>
             <span>{record.hookUrl}</span>
           </Well>

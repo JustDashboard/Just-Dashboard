@@ -5,6 +5,7 @@ import Link from "@/components/link"
 import { Bone } from "@/components/bone"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Detail, DetailList } from "@/components/detail-list"
+import { ConfigurationFacts, ConfigurationGroup } from "@/components/docker/docker-configuration"
 import { Modal } from "@/components/modal"
 import {
   EVIDENCE_KIND,
@@ -41,33 +42,35 @@ export function PublishedEvidence({
     <div className="@container min-w-0">
       <div className="grid min-w-0 items-start gap-8 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl:grid-rows-[auto_1fr] @4xl:gap-x-10">
         <Section title="Port mapping">
-          <DetailList stackOnNarrow size="body" className="gap-y-3 wrap-anywhere">
-            <Detail label="Host binding" mono>
-              {publication ? hostBinding(publication) : <Bone className="w-32" />}
-            </Detail>
-            <Detail label="Container port" mono>
-              {publication ? (
-                `${publication.containerPort}/${publication.protocol}`
+          <ConfigurationGroup className="wrap-anywhere">
+            <ConfigurationFacts>
+              <Detail label="Host binding" mono>
+                {publication ? hostBinding(publication) : <Bone className="w-32" />}
+              </Detail>
+              <Detail label="Container port" mono>
+                {publication ? (
+                  `${publication.containerPort}/${publication.protocol}`
+                ) : (
+                  <Bone className="w-16" />
+                )}
+              </Detail>
+              <Detail label="Target address" mono>
+                {result ? result.scope.address || "Unknown" : <Bone className="w-24" />}
+              </Detail>
+            </ConfigurationFacts>
+            <p className="border-t border-hairline py-3 text-body">
+              {!publication ? (
+                <>
+                  <Bone className="w-full" />
+                  <Bone className="w-2/3" />
+                </>
+              ) : publication.scope === "loopback" ? (
+                "Only this server can connect directly. A proxy can still forward requests to this port."
               ) : (
-                <Bone className="w-16" />
+                "The binding alone cannot confirm access from outside this server."
               )}
-            </Detail>
-            <Detail label="Target address" mono>
-              {result ? result.scope.address || "Unknown" : <Bone className="w-24" />}
-            </Detail>
-          </DetailList>
-          <p className="text-body">
-            {!publication ? (
-              <>
-                <Bone className="w-full" />
-                <Bone className="w-2/3" />
-              </>
-            ) : publication.scope === "loopback" ? (
-              "Only this server can connect directly. A proxy can still forward requests to this port."
-            ) : (
-              "The binding alone cannot confirm access from outside this server."
-            )}
-          </p>
+            </p>
+          </ConfigurationGroup>
         </Section>
         <Section
           title="Path evidence"
@@ -112,11 +115,11 @@ export function PublishedEvidence({
           count={result && <time dateTime={result.endedAt}>{timestamp(result.endedAt)}</time>}
         >
           {result && (
-            <>
+            <ConfigurationGroup className="gap-3 py-4">
               <EvidenceKinds evidence={result.evidence} />
               <p className="text-body wrap-anywhere">{result.comparison}</p>
               <Limits lines={result.scope.limitations} />
-            </>
+            </ConfigurationGroup>
           )}
         </Section>
       </div>

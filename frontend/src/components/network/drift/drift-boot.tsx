@@ -3,7 +3,7 @@
 import { Explain } from "@/components/explain"
 import { useNow } from "@/hooks/use-now"
 
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { LogoGlyph } from "@/components/logo"
@@ -13,6 +13,7 @@ import { duration } from "@/lib/format"
 import { driftReading, systemdInstant, type DriftReport } from "@/lib/network/drift"
 import { cn } from "@/lib/utils"
 import { ShortDigest } from "@/components/network/drift/marks"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Command = DriftReport["boot"]["execution"]["commands"][number]
 
@@ -79,131 +80,135 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
       : undefined,
   ].filter(Boolean)
   return (
-    <Panel aria-label="Boot unit">
-      <PanelHeader title="Boot unit" />
-      <PanelBody className="@container/boot">
-        <div
-          data-slot="boot-unit"
-          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card px-3 py-2.5 sm:min-h-14 sm:flex-nowrap"
-        >
-          <div className="flex min-w-0 flex-1 basis-64 items-center gap-3 @max-3xs/boot:flex-col @max-3xs/boot:items-start @max-3xs/boot:gap-1">
-            <ProductLogo id="systemd" size="sm" />
-            <div className="min-w-0">
-              <p
-                className="font-id text-body font-medium break-all sm:truncate @max-3xs/boot:break-normal @max-3xs/boot:wrap-anywhere"
-                title={boot.unit}
-              >
-                {boot.unit}
-              </p>
-              <p className="flex flex-wrap gap-x-3 text-hint text-muted-foreground sm:flex-nowrap sm:truncate">
-                {facts.map(([label, value]) => (
-                  <span key={label} className="shrink-0 @max-3xs/boot:max-w-full">
-                    {label}{" "}
-                    <span
-                      className={cn(
-                        "text-foreground",
-                        !value && "text-muted-foreground",
-                        (value === "disabled" || value === "masked" || value === "yes") &&
-                          "text-warning",
-                      )}
-                    >
-                      {value || "unknown"}
-                    </span>
+    <GroupSection aria-label="Boot unit" title="Boot unit" flush bodyClassName="@container/boot">
+      <div
+        data-slot="boot-unit"
+        className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2.5 sm:min-h-14 sm:flex-nowrap"
+      >
+        <div className="flex min-w-0 flex-1 basis-64 items-center gap-3 @max-3xs/boot:flex-col @max-3xs/boot:items-start @max-3xs/boot:gap-1">
+          <ProductLogo id="systemd" size="sm" />
+          <div className="min-w-0">
+            <p
+              className="font-id text-body font-medium wrap-anywhere sm:truncate"
+              title={boot.unit}
+            >
+              <MonoValue value={boot.unit} />
+            </p>
+            <p
+              className="flex flex-wrap gap-x-3 text-hint text-muted-foreground sm:block sm:truncate sm:[&>*+*]:ml-3"
+              title={facts.map(([label, value]) => `${label} ${value || "unknown"}`).join(" · ")}
+            >
+              {facts.map(([label, value]) => (
+                <span key={label} className="shrink-0 @max-3xs/boot:max-w-full">
+                  {label}{" "}
+                  <span
+                    className={cn(
+                      "text-foreground",
+                      !value && "text-muted-foreground",
+                      (value === "disabled" || value === "masked" || value === "yes") &&
+                        "text-warning",
+                    )}
+                  >
+                    {value || "unknown"}
                   </span>
-                ))}
-              </p>
-            </div>
-          </div>
-
-          <div aria-label="Last activation" role="group" className="min-w-0 sm:w-52 sm:shrink-0">
-            <p className="truncate text-xs font-medium @max-3xs/boot:whitespace-normal">
-              {activation.status === "unrecorded"
-                ? "No recorded activation"
-                : `Last activation ${activation.status}`}
-            </p>
-            <p
-              className="numeric truncate text-hint text-muted-foreground @max-3xs/boot:wrap-anywhere @max-3xs/boot:whitespace-normal"
-              title={when.length === 0 ? activation.reason : undefined}
-            >
-              {finished !== undefined ? (
-                <time dateTime={new Date(finished).toISOString()}>{when.join(" · ")}</time>
-              ) : when.length > 0 ? (
-                when.join(" · ")
-              ) : (
-                (activation.reason ?? "no outcome kept")
-              )}
+                </span>
+              ))}
             </p>
           </div>
-
-          <div className="min-w-0 sm:w-44 sm:shrink-0">
-            <p className="flex items-center gap-1.5">
-              <Status {...driftReading(boot.status)} />
-              <Explain label="What an activation does not establish">
-                Reboot attribution is unknown: a measured unit activation does not establish that it
-                ran at boot or that reboot restoration succeeded.
-              </Explain>
-            </p>
-            <p
-              className="truncate text-hint text-warning @max-3xs/boot:wrap-anywhere @max-3xs/boot:whitespace-normal"
-              title={boot.reason}
-            >
-              {boot.reason ?? "\u00a0"}
-            </p>
-          </div>
-
-          <Popover phoneTitle="Activation">
-            <PopoverTrigger asChild>
-              <Button size="xs" variant="outline" className="shrink-0">
-                Activation
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-96 space-y-4">
-              <section aria-label="Commands the unit ran" className="space-y-2">
-                <p className="text-xs font-medium">Commands the unit ran</p>
-                {activation.commands.length > 0 ? (
-                  <ol className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-1.5">
-                    {activation.commands.map((command, index) => (
-                      <CommandStep key={index} command={command} />
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="text-hint text-muted-foreground">
-                    {activation.reason ?? "No per-command execution outcomes are available."}
-                  </p>
-                )}
-              </section>
-              <section aria-label="Execution evidence" className="space-y-2">
-                <p className="text-xs font-medium">Execution evidence</p>
-                <dl className="grid grid-cols-start-main gap-x-4 gap-y-1.5 text-hint">
-                  <dt className="text-muted-foreground">Current boot</dt>
-                  <dd>
-                    <ShortDigest value={activation.bootId} />
-                  </dd>
-                  <dt className="text-muted-foreground">Invocation</dt>
-                  <dd>
-                    <ShortDigest value={activation.invocationId} />
-                  </dd>
-                  <dt className="text-muted-foreground">Measured start</dt>
-                  <dd className="min-w-0 font-id wrap-anywhere">
-                    {activation.startedAt || "unknown"}
-                  </dd>
-                  <dt className="text-muted-foreground">Measured finish</dt>
-                  <dd className="min-w-0 font-id wrap-anywhere">
-                    {activation.finishedAt || "unknown"}
-                  </dd>
-                  {activation.reason && (
-                    <>
-                      <dt className="text-muted-foreground">Reading</dt>
-                      <dd className="text-muted-foreground">{activation.reason}</dd>
-                    </>
-                  )}
-                </dl>
-              </section>
-            </PopoverContent>
-          </Popover>
         </div>
-      </PanelBody>
-    </Panel>
+
+        <div
+          aria-label="Last activation"
+          role="group"
+          className="min-w-0 sm:w-52 sm:shrink-0 @4xl/boot:w-64"
+        >
+          <p className="truncate text-xs font-medium @max-3xs/boot:whitespace-normal">
+            {activation.status === "unrecorded"
+              ? "No recorded activation"
+              : `Last activation ${activation.status}`}
+          </p>
+          <p
+            className="numeric truncate text-hint text-muted-foreground @max-3xs/boot:wrap-anywhere @max-3xs/boot:whitespace-normal"
+            title={when.length === 0 ? activation.reason : undefined}
+          >
+            {finished !== undefined ? (
+              <time dateTime={new Date(finished).toISOString()}>{when.join(" · ")}</time>
+            ) : when.length > 0 ? (
+              when.join(" · ")
+            ) : (
+              (activation.reason ?? "no outcome kept")
+            )}
+          </p>
+        </div>
+
+        <div className="min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0">
+          <p className="flex items-center gap-1.5">
+            <Status {...driftReading(boot.status)} />
+            <Explain label="What an activation does not establish">
+              Reboot attribution is unknown: a measured unit activation does not establish that it
+              ran at boot or that reboot restoration succeeded.
+            </Explain>
+          </p>
+          <p
+            className="truncate text-hint text-warning @max-3xs/boot:wrap-anywhere @max-3xs/boot:whitespace-normal"
+            title={boot.reason}
+          >
+            {boot.reason ?? "\u00a0"}
+          </p>
+        </div>
+
+        <Popover phoneTitle="Activation">
+          <PopoverTrigger asChild>
+            <Button size="xs" variant="outline" className="shrink-0">
+              Activation
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-96 space-y-4">
+            <section aria-label="Commands the unit ran" className="space-y-2">
+              <p className="text-xs font-medium">Commands the unit ran</p>
+              {activation.commands.length > 0 ? (
+                <ol className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-1.5">
+                  {activation.commands.map((command, index) => (
+                    <CommandStep key={index} command={command} />
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-hint text-muted-foreground">
+                  {activation.reason ?? "No per-command execution outcomes are available."}
+                </p>
+              )}
+            </section>
+            <section aria-label="Execution evidence" className="space-y-2">
+              <p className="text-xs font-medium">Execution evidence</p>
+              <dl className="grid grid-cols-start-main gap-x-4 gap-y-1.5 text-hint">
+                <dt className="text-muted-foreground">Current boot</dt>
+                <dd>
+                  <ShortDigest value={activation.bootId} />
+                </dd>
+                <dt className="text-muted-foreground">Invocation</dt>
+                <dd>
+                  <ShortDigest value={activation.invocationId} />
+                </dd>
+                <dt className="text-muted-foreground">Measured start</dt>
+                <dd className="min-w-0 font-id wrap-anywhere">
+                  {activation.startedAt || "unknown"}
+                </dd>
+                <dt className="text-muted-foreground">Measured finish</dt>
+                <dd className="min-w-0 font-id wrap-anywhere">
+                  {activation.finishedAt || "unknown"}
+                </dd>
+                {activation.reason && (
+                  <>
+                    <dt className="text-muted-foreground">Reading</dt>
+                    <dd className="text-muted-foreground">{activation.reason}</dd>
+                  </>
+                )}
+              </dl>
+            </section>
+          </PopoverContent>
+        </Popover>
+      </div>
+    </GroupSection>
   )
 }
 

@@ -8,7 +8,7 @@ import type { BackupCoverer, BackupJob, FileUsage, VolumeDetail } from "@/lib/ty
 import { usePoll } from "@/hooks/use-poll"
 import { destinations } from "@/components/backups/marks"
 import { scheduleLabel, targetLabel } from "@/components/backups/shared"
-import { holderHue, holderOf, prunable, standing, type Backup } from "@/components/docker/volumes"
+import { holderOf, prunable, standing, type Backup } from "@/components/docker/volumes"
 import { FileIcon } from "@/components/file-icon"
 import { TextLink } from "@/components/inline-link"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
@@ -116,10 +116,8 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
       <span>
         {s === "down" ? (
           <>
-            <span className="font-medium" style={{ color: holderHue(holder) }}>
-              {holder.name}
-            </span>{" "}
-            left this volume behind.
+            <span className="font-medium text-foreground">{holder.name}</span> left this volume
+            behind.
           </>
         ) : s === "anonymous" ? (
           "The container that used this volume was removed."
@@ -169,18 +167,13 @@ function MountedBy({
               <span title={user.name}>
                 {user.name}
                 {user.stack && (
-                  <span
-                    className="ml-2 text-hint"
-                    style={{ color: holderHue({ kind: "stack", name: user.stack }) }}
-                  >
-                    {user.stack}
-                  </span>
+                  <span className="ml-2 text-hint text-muted-foreground">{user.stack}</span>
                 )}
               </span>
             }
             description={
               <span className="flex items-center gap-2">
-                <span className="truncate font-id" title={user.destination}>
+                <span className="truncate" title={user.destination}>
                   {user.destination}
                 </span>
                 {user.readOnly && <span className="shrink-0">read-only</span>}
@@ -305,6 +298,7 @@ function Contents({
   const total = data?.bytes ?? 0
   return (
     <Section
+      grouped
       title="Contents"
       count={
         data ? (
@@ -324,7 +318,7 @@ function Contents({
     >
       {data ? (
         <RankList
-          className="-mt-1"
+          className={largest.length > 0 ? "mx-0 px-3 py-2" : "px-5"}
           emptyLabel={data.truncated ? "No entries measured yet" : "Empty volume"}
           items={largest.map((entry) => ({
             key: entry.path,
@@ -343,7 +337,7 @@ function Contents({
           }))}
         />
       ) : (
-        <RankSkeleton rows={4} className="-mt-1" />
+        <RankSkeleton rows={4} className="mx-0 px-3 py-2" />
       )}
     </Section>
   )

@@ -1,19 +1,20 @@
 "use client"
 
 import { useState } from "react"
-import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { TextLink } from "@/components/inline-link"
 import { Globe, Warning } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentDNSRecordPlan } from "@/lib/types"
 import { FormNote } from "@/components/form"
 import { BackLink } from "@/components/page"
-import { Well } from "@/components/panel"
+import { SettingSection } from "@/components/settings/setting-card"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -94,6 +95,7 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
   // What the write answered, which is the page's until it is asked again.
   const [written, setWritten] = useState<DeploymentDNSRecordPlan>()
   const [writing, setWriting] = useState(false)
+  const wide = useBreakpoint("sm")
   const plan = written?.hostname === hostname ? written : dryRun.data
 
   const write = async () => {
@@ -131,45 +133,48 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
         title={`No domain named ${hostname}`}
         description="It was removed from this project, or the link names one it never had."
         action={
-          <Link
+          <TextLink
             href={`/deploy/${projectId}/settings/domains`}
-            className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+            className="text-body font-medium"
           >
             Back to Domains
-          </Link>
+          </TextLink>
         }
       />
     )
+  const command = shown?.writable && (
+    <Button size="sm" className="max-sm:w-full" onClick={() => void write()} pending={writing}>
+      {recordButton(shown)}
+    </Button>
+  )
   return (
-    <section
-      aria-label={`DNS record for ${hostname}`}
-      className="settings-column grid grid-cols-1 items-center gap-5 sm:grid-cols-main-end"
-    >
-      <h2 className="min-w-0 font-id text-lg/6 font-semibold tracking-tight break-all">
-        {hostname}
-      </h2>
-      {dryRun.error && !shown ? (
-        <ErrorState
-          error={dryRun.error}
-          onRetry={dryRun.refresh}
-          retryable
-          className="col-span-full"
-        />
-      ) : !shown || !state ? (
-        <LoadingRows rows={3} className="col-span-full" />
-      ) : (
-        <div className="col-span-full min-w-0 space-y-5 wrap-anywhere">
-          <div className="space-y-1.5">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-              <p className="text-body font-medium">DNS record</p>
-              <Status
-                key={state.label}
-                tone={state.tone}
-                label={state.label}
-                className="animate-rise"
-              />
-            </div>
-            {where && <FormNote>{where}</FormNote>}
+    <section aria-label={`DNS record for ${hostname}`} className="settings-column wrap-anywhere">
+      <SettingSection
+        title="DNS record"
+        state={
+          <>
+            <span className="font-id">{hostname}</span>
+            {where && ` · ${where}`}
+          </>
+        }
+        status={
+          state && (
+            <Status
+              key={state.label}
+              tone={state.tone}
+              label={state.label}
+              className="animate-rise"
+            />
+          )
+        }
+        actions={wide && command}
+      >
+        {dryRun.error && !shown ? (
+          <ErrorState error={dryRun.error} onRetry={dryRun.refresh} retryable />
+        ) : !shown ? (
+          <LoadingRows rows={3} />
+        ) : (
+          <>
             {/* The summary repeats every proposed address. Keep its warning
                 about overwriting another owner's record beside the plan. */}
             {shown.writable && shown.foreign && (
@@ -177,95 +182,98 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
                 This replaces a record the dashboard did not write.
               </FormNote>
             )}
-          </div>
-
-          {shown.changes.length > 0 && (
-            <ul aria-label="Records" className="space-y-3">
-              {shown.changes.map((change) => {
-                const now = currentLine(change)
-                const values = change.want.length > 0 ? change.want : change.current
-                return (
-                  <li
+            {shown.changes.length > 0 && (
+              <ul aria-label="Records" className="divide-y divide-hairline">
+                {shown.changes.map((change) => (
+                  <RecordRow
                     key={`${change.type}:${change.action}`}
-                    className="min-w-0 animate-rise space-y-1"
-                  >
-                    <div className="flex min-w-0 items-center justify-between gap-3 text-xs">
-                      <span className="text-muted-foreground">
-                        {[
-                          ttlLabel(change.ttl ?? change.currentTtl),
-                          change.proxied ? "Proxied" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                      <Status tone={changeTone(change)} label={changeVerb(change)} />
-                    </div>
-                    <Well className="min-w-0 py-2 break-all whitespace-pre-wrap">
-                      {setLine({ type: change.type, name: change.name, values })}
-                    </Well>
-                    {now && (
-                      <FormNote tone={change.action === "stale" ? "warning" : "default"}>
-                        {now}
-                      </FormNote>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-
-          {byHand(shown).length > 0 && (
-            <ul aria-label="Records to create by hand" className="space-y-3">
-              {byHand(shown).map((set) => (
-                <li key={set.type} className="min-w-0 space-y-1">
-                  <div className="flex min-w-0 items-center justify-between gap-3 text-xs">
-                    <span className="text-muted-foreground">
-                      {[ttlLabel(set.ttl), set.proxied ? "Proxied" : ""]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    <Status tone="warning" label="To create by hand" />
-                  </div>
-                  <Well className="min-w-0 py-2 break-all whitespace-pre-wrap">{setLine(set)}</Well>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {managed && <p className="text-hint text-foreground">{managed}</p>}
-
-          {shown.refusal && (
-            <Notice
-              tone="warning"
-              icon={Warning}
-              title={refusalTitle(shown)}
-              className="animate-rise"
-            >
-              {shown.refusal}{" "}
-              {opensCertificates(shown) && (
-                <TextLink href="/proxy/certificates" className="text-foreground">
-                  Open Certificates
-                </TextLink>
-              )}
-              {shown.refusalCode === "tunnel_not_connected" && (
-                <TextLink href="/proxy/tunnel" className="text-foreground">
-                  Open Cloudflare Tunnel
-                </TextLink>
-              )}
-            </Notice>
-          )}
-        </div>
-      )}
-      {shown?.writable && (
-        <Button
-          size="sm"
-          className="sm:col-start-2 sm:row-start-1"
-          onClick={() => void write()}
-          pending={writing}
-        >
-          {recordButton(shown)}
-        </Button>
-      )}
+                    line={setLine({
+                      type: change.type,
+                      name: change.name,
+                      values: change.want.length > 0 ? change.want : change.current,
+                    })}
+                    status={<Status tone={changeTone(change)} label={changeVerb(change)} />}
+                    ttl={ttlLabel(change.ttl ?? change.currentTtl)}
+                    proxied={change.proxied}
+                    now={currentLine(change)}
+                    stale={change.action === "stale"}
+                  />
+                ))}
+              </ul>
+            )}
+            {byHand(shown).length > 0 && (
+              <ul aria-label="Records to create by hand" className="divide-y divide-hairline">
+                {byHand(shown).map((set) => (
+                  <RecordRow
+                    key={set.type}
+                    line={setLine(set)}
+                    status={<Status tone="warning" label="To create by hand" />}
+                    ttl={ttlLabel(set.ttl)}
+                    proxied={set.proxied}
+                  />
+                ))}
+              </ul>
+            )}
+            {managed && <p className="text-hint text-foreground">{managed}</p>}
+            {shown.refusal && (
+              <Notice
+                tone="warning"
+                icon={Warning}
+                title={refusalTitle(shown)}
+                className="animate-rise"
+              >
+                {shown.refusal}{" "}
+                {opensCertificates(shown) && (
+                  <TextLink href="/proxy/certificates" className="text-foreground">
+                    Open Certificates
+                  </TextLink>
+                )}
+                {shown.refusalCode === "tunnel_not_connected" && (
+                  <TextLink href="/proxy/tunnel" className="text-foreground">
+                    Open Cloudflare Tunnel
+                  </TextLink>
+                )}
+              </Notice>
+            )}
+            {/* On a phone the records are read before the command that writes them. */}
+            {!wide && command}
+          </>
+        )}
+      </SettingSection>
     </section>
+  )
+}
+
+/** One record: the line it should hold with what happens to it, then how long it is kept and what is there now. */
+function RecordRow({
+  line,
+  status,
+  ttl,
+  proxied,
+  now,
+  stale,
+}: {
+  line: string
+  status: React.ReactNode
+  ttl?: string | null
+  proxied?: boolean
+  now?: string | null
+  stale?: boolean
+}) {
+  const terms = [ttl, proxied ? "Proxied" : ""].filter(Boolean).join(" · ")
+  return (
+    <li className="min-w-0 animate-rise space-y-1 py-3 first:pt-0 last:pb-0">
+      <div className="flex min-w-0 items-start justify-between gap-3 @max-md:flex-wrap @max-md:gap-y-1">
+        <code className="text-code min-w-0 font-mono wrap-anywhere whitespace-pre-wrap">
+          {line}
+        </code>
+        <span className="shrink-0 text-xs">{status}</span>
+      </div>
+      <p className="text-hint text-muted-foreground">
+        {terms && <span>{terms}</span>}
+        {terms && now && <span aria-hidden> · </span>}
+        {now && <span className={cn("wrap-anywhere", stale && "text-warning")}>{now}</span>}
+      </p>
+    </li>
   )
 }

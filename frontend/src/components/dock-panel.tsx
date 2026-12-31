@@ -216,7 +216,7 @@ function DockFrame({
         // A growing list must scroll within its dock, leaving room for the
         // other dock and the page underneath even in landscape.
         "@container/dock overflow-y-auto overscroll-contain *:shrink-0",
-        "fixed right-[calc(1rem+env(safe-area-inset-right,0px))] z-float flex w-inspector max-w-[calc(100vw-2rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] flex-col gap-1 glass-menu p-2 transition-[bottom] duration-base ease-snappy",
+        "fixed right-[max(min(1.25rem,20px),var(--safe-right))] z-float flex w-inspector max-w-[calc(100vw-max(min(1.25rem,20px),var(--safe-left))-max(min(1.25rem,20px),var(--safe-right)))] flex-col gap-1 glass-menu p-2 transition-[bottom] duration-base ease-snappy",
         className,
       )}
     >

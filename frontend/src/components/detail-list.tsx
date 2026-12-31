@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react"
 import { cn } from "@/lib/utils"
+import { MonoValue } from "@/components/wire/mono-value"
 type Size = "xs" | "body"
 
 const SizeContext = createContext<Size>("xs")
@@ -40,15 +41,17 @@ export function DetailList({
         data-slot="detail-list"
         data-ruled={ruled || undefined}
         className={cn(
-          "grid gap-x-4",
+          "grid",
           labelWidth === "fixed"
             ? stackOnNarrow
               ? "grid-cols-[minmax(0,8rem)_minmax(0,1fr)]"
               : "grid-cols-[8rem_minmax(0,1fr)]"
             : "grid-cols-[minmax(0,auto)_minmax(0,1fr)]",
+          // The space between the two is the label's own where there is a rule, or the rule
+          // would break between them.
           ruled
-            ? "gap-y-0 *:border-t *:border-hairline *:py-2 [&>*:nth-child(-n+2)]:border-t-0"
-            : "gap-y-1.5",
+            ? "gap-0 *:border-t *:border-hairline *:py-2 [&>*:nth-child(-n+2)]:border-t-0 [&>dt]:pr-4"
+            : "gap-x-4 gap-y-1.5",
           stackOnNarrow && [
             "@container/details @max-3xs/details:*:col-span-full @max-3xs/details:*:wrap-anywhere",
             ruled
@@ -65,7 +68,8 @@ export function DetailList({
 
 /**
  * One row of a `DetailList`: the label, then the value. `mono` marks a name the
- * host gave (a path, an id), `code` a value that is code (a command, a hash),
+ * host gave (a path, an id), which wraps after its separators (`MonoValue`),
+ * `code` a value that is code (a command, a hash),
  * `icon` draws a glyph before the label, and `after` sits at the value's end (a
  * copy button, a link).
  */
@@ -109,7 +113,13 @@ export function Detail({
           className,
         )}
       >
-        {after !== undefined ? <span className="min-w-0 truncate">{children}</span> : children}
+        {after !== undefined ? (
+          <span className="min-w-0 truncate">{children}</span>
+        ) : mono && typeof children === "string" ? (
+          <MonoValue value={children} />
+        ) : (
+          children
+        )}
         {after}
       </dd>
     </>

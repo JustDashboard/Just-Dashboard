@@ -98,13 +98,13 @@ export function OffendersPanel({ onBlocked }: { onBlocked?: () => void }) {
           )
         }
       />
-      <PanelBody flush className="pt-1">
+      <PanelBody flush>
         {unavailable ? (
           <EmptyNote>fail2ban is not installed.</EmptyNote>
         ) : data && !data.source && offenders.length === 0 ? (
           <EmptyNote>fail2ban keeps no record on this host.</EmptyNote>
         ) : error && !data ? (
-          <ErrorState error={error} onRetry={refresh} className="mt-3" />
+          <ErrorState error={error} onRetry={refresh} />
         ) : loading && !data ? (
           <RankSkeleton rows={3} />
         ) : (

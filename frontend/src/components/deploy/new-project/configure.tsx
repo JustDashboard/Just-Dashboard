@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "@/components/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Check } from "@/components/icons"
+import { Check } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { usePoll } from "@/hooks/use-poll"
 import { useBelow } from "@/lib/breakpoints"
@@ -979,7 +979,6 @@ export function Configure({
                 pending={busy === "deploy"}
                 disabled={Boolean(busy) || assistant.working}
               >
-                <ArrowRight className="size-4" />
                 {blockers.length
                   ? "Re-check and deploy"
                   : outstanding.length
@@ -988,7 +987,6 @@ export function Configure({
               </Button>
             ) : (
               <Button className="max-sm:flex-1" onClick={advance} disabled={Boolean(busy)}>
-                <ArrowRight className="size-4" />
                 Continue
               </Button>
             )}
@@ -1056,7 +1054,7 @@ function ProjectOutcome({
       <FlowPanelBody className="space-y-4 xl:min-h-0 xl:overflow-y-auto">
         <div className="flex min-w-0 items-center gap-2">
           <Check aria-hidden className="size-5 shrink-0 text-success" />
-          <p className="text-title font-semibold tracking-tight wrap-anywhere">{name}</p>
+          <p className="text-title font-semibold wrap-anywhere">{name}</p>
         </div>
         {failure ? (
           <>
@@ -1086,7 +1084,6 @@ function ProjectOutcome({
         <Button className="max-sm:w-full" asChild>
           <Link href={savedOnly ? project : `${project}/deployments`}>
             {savedOnly ? "Open project" : "Open deployment"}
-            <ArrowRight className="size-4" />
           </Link>
         </Button>
       </FlowActions>

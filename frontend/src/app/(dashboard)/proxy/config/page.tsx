@@ -213,7 +213,7 @@ function ConfigurationPage() {
             }
             more={
               <Button asChild size="sm" variant="outline">
-                <Link href="/deploy">Deployments</Link>
+                <Link href="/deploy">Projects</Link>
               </Button>
             }
           >
@@ -243,7 +243,7 @@ function ConfigurationPage() {
             title="Deployments configure the Caddy ingress"
             step={
               <Button asChild size="sm" variant="outline">
-                <Link href="/deploy">Deployments</Link>
+                <Link href="/deploy">Projects</Link>
               </Button>
             }
           >

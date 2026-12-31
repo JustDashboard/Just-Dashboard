@@ -50,6 +50,7 @@ import { PlayableVideo } from "@/components/files/playable-video"
 import { ListenSection } from "@/components/files/listen-section"
 import { useHeldPlace } from "@/components/files/scope-guard"
 import { linkLeadsTo } from "@/components/files/scope"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export { rawUrl } from "@/components/files/media"
 
@@ -210,11 +211,11 @@ function LeadsOut({
       data-files-inspector
       className={cn("relative flex min-h-0 flex-col overflow-auto", className)}
     >
-      <div className="flex flex-col gap-3 border-b border-hairline p-4">
+      <div className="flex flex-col gap-3 p-4">
         <FileIcon entry={entry} detail className="mx-auto mt-2 size-24" />
         <div className="min-w-0 space-y-1 text-center">
           <h2
-            className="line-clamp-2 text-title leading-snug font-semibold break-all"
+            className="line-clamp-2 text-title leading-snug font-semibold wrap-anywhere"
             title={entry.name}
           >
             {entry.name}
@@ -225,11 +226,11 @@ function LeadsOut({
       <Section title="Details">
         <DetailList size="body" className="gap-y-2.5">
           <Detail icon={Linked} label="Links to">
-            <span className="font-id text-xs break-all">{entry.linkTarget}</span>
+            <MonoValue value={entry.linkTarget ?? ""} />
           </Detail>
           {linkLeadsTo(entry) !== entry.linkTarget && (
             <Detail icon={FolderOpen} label="On this server">
-              <span className="font-id text-xs break-all">{linkLeadsTo(entry)}</span>
+              <MonoValue value={linkLeadsTo(entry) ?? ""} />
             </Detail>
           )}
         </DetailList>
@@ -267,11 +268,11 @@ function Hero({
   ].filter(Boolean)
 
   return (
-    <div className="flex flex-col gap-3 border-b border-hairline p-4">
+    <div className="flex flex-col gap-3 p-4">
       {preview?.kind === "image" ? (
         <button
           type="button"
-          className="flex h-44 items-center justify-center overflow-hidden rounded-lg border border-hairline checkerboard p-2 focus-ring"
+          className="flex h-44 items-center justify-center overflow-hidden rounded-lg checkerboard p-2 focus-ring"
           onClick={() => onView(entry)}
           title="View full screen"
         >
@@ -287,15 +288,15 @@ function Hero({
           path={entry.path}
           name={entry.name}
           modified={preview.modified}
-          className="h-44 rounded-lg border border-hairline"
-          videoClassName="h-44 w-full rounded-lg border border-hairline bg-black object-contain"
+          className="h-44 rounded-lg"
+          videoClassName="h-44 w-full rounded-lg bg-black object-contain"
         />
       ) : (
         <FileIcon entry={entry} detail className="mx-auto mt-2 size-24" />
       )}
       <div className="min-w-0 space-y-1 text-center">
         <h2
-          className="line-clamp-2 text-title leading-snug font-semibold break-all"
+          className="line-clamp-2 text-title leading-snug font-semibold wrap-anywhere"
           title={entry.name}
         >
           {entry.name}
@@ -653,7 +654,7 @@ function Details({ entry, preview }: { entry: FileEntry; preview: FilePreview })
         </Detail>
         {preview.isSymlink && (
           <Detail icon={Linked} label="Links to" className="numeric">
-            <span className="font-id text-xs break-all">{preview.symlinkTarget}</span>
+            <MonoValue value={preview.symlinkTarget ?? ""} />
             {preview.linkBroken && <span className="ml-1 text-destructive">broken</span>}
           </Detail>
         )}
@@ -746,7 +747,7 @@ function Location({ entry, current, onNavigate }: PreviewProps) {
               disabled={current && crumb.path === dir}
               onClick={() => onNavigate(crumb.path)}
               className={cn(
-                "min-h-6 max-w-40 min-w-6 truncate rounded-sm px-1 py-0.5 font-id text-xs focus-ring transition-colors hover:bg-accent disabled:pointer-events-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+                "min-h-6 max-w-40 min-w-6 truncate rounded-sm px-1 py-0.5 font-id text-xs focus-ring transition-colors hover:bg-fill disabled:pointer-events-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                 crumb.path === dir ? "text-foreground" : "text-muted-foreground",
               )}
             >

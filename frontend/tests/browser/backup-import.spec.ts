@@ -97,7 +97,7 @@ test("a fresh server reads a destination's catalogue, grouped by server and job,
   await expect(old).toContainText("App files")
   await expect(old).toContainText("2 archives · 785.8 MB")
   await expect(old).toContainText("1 path · 1 volume")
-  await expect(old).toContainText("can import")
+  await expect(old.getByRole("button", { name: /^Review the archive of/ })).toHaveCount(2)
   await expect(old).toContainText("Postgres nightly")
   await expect(old).toContainText("2 database dumps")
   await expect(old).toContainText("needs its key")

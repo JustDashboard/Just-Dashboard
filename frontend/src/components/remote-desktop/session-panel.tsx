@@ -2,11 +2,17 @@
 
 import { useRef, useState } from "react"
 import { Clipboard, CloudUpload, Copy, Fullscreen } from "@/components/icons"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { Detail, DetailList } from "@/components/detail-list"
 import { IconAction } from "@/components/icon-action"
 import { Explain } from "@/components/explain"
-import { PaneSection } from "@/components/panel"
+import { InGroup, PaneSection } from "@/components/panel"
 import { KEYCAP } from "@/components/keycaps"
 import { ProductGlyph } from "@/components/product-logo"
 import { ComputerMark } from "@/components/remote-desktop/marks"
@@ -77,7 +83,7 @@ export function SessionPanel({
         docked ? "w-80 border-l" : "w-full",
       )}
     >
-      <div className="flex items-center gap-3 border-b border-hairline px-4 py-3.5">
+      <div className="flex items-center gap-3 px-4 py-3.5">
         <ComputerMark os={computer.os} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-title leading-tight font-semibold">{computer.name}</p>
@@ -89,45 +95,52 @@ export function SessionPanel({
         {latencyMs !== undefined && <RoundTrip ms={latencyMs} />}
       </div>
 
-      <ChoiceGrid
-        mode="single"
-        columns={2}
-        label="How the screen is drawn"
-        className="grid-cols-2 gap-2 border-b border-hairline p-4"
-      >
-        <ChoiceCard selected={mode === "control"} onClick={() => onMode("control")}>
-          <ProductGlyph id={osProduct(computer.os)} className="size-5" />
-          <ChoiceCardTitle>{protocolLabel(computer.protocol, computer.os)}</ChoiceCardTitle>
-          <ChoiceCardHint>No extra app</ChoiceCardHint>
-        </ChoiceCard>
-        <ChoiceCard selected={mode === "stream"} onClick={() => onMode("stream")}>
-          <ProductGlyph id="sunshine" className="size-5" />
-          <ChoiceCardTitle>Stream</ChoiceCardTitle>
-          <ChoiceCardHint>Sunshine</ChoiceCardHint>
-        </ChoiceCard>
-      </ChoiceGrid>
-
-      {mode === "control" && computer.os === "macos" && (
-        <div
-          data-slot="mac-control-note"
-          className="flex flex-col gap-2.5 border-b border-hairline px-4 py-3.5"
+      {/* The workspace this stands on is the ground a group has, so a choice takes the step
+          above it, as it does inside one. */}
+      <InGroup>
+        <ChoiceGrid
+          mode="single"
+          columns={2}
+          label="How the screen is drawn"
+          className="grid-cols-2 gap-2 px-4 pt-1 pb-3.5"
         >
-          <Notice tone="warning" title="Screen Sharing is slow outside Apple's app.">
-            Use Stream for smoother video, or set the Mac to 1920 × 1080.
-          </Notice>
-          <Button
-            size="xs"
-            variant="outline"
-            className="self-start"
-            onClick={() => onMode("stream")}
-          >
-            <ProductGlyph id="sunshine" className="size-3" />
-            {computer.streamPaired ? "Switch to Stream" : "Set up Stream"}
-          </Button>
-        </div>
-      )}
+          <ChoiceCard selected={mode === "control"} onClick={() => onMode("control")}>
+            <span className="flex w-full items-center justify-between gap-2">
+              <ProductGlyph id={osProduct(computer.os)} className="size-5" />
+              {mode === "control" && <ChoiceMark />}
+            </span>
+            <ChoiceCardTitle>{protocolLabel(computer.protocol, computer.os)}</ChoiceCardTitle>
+            <ChoiceCardHint>No extra app</ChoiceCardHint>
+          </ChoiceCard>
+          <ChoiceCard selected={mode === "stream"} onClick={() => onMode("stream")}>
+            <span className="flex w-full items-center justify-between gap-2">
+              <ProductGlyph id="sunshine" className="size-5" />
+              {mode === "stream" && <ChoiceMark />}
+            </span>
+            <ChoiceCardTitle>Stream</ChoiceCardTitle>
+            <ChoiceCardHint>Sunshine</ChoiceCardHint>
+          </ChoiceCard>
+        </ChoiceGrid>
 
-      {children}
+        {mode === "control" && computer.os === "macos" && (
+          <div data-slot="mac-control-note" className="flex flex-col gap-2.5 px-4 pb-3.5">
+            <Notice tone="warning" title="Screen Sharing is slow outside Apple's app.">
+              Use Stream for smoother video, or set the Mac to 1920 × 1080.
+            </Notice>
+            <Button
+              size="xs"
+              variant="outline"
+              className="self-start"
+              onClick={() => onMode("stream")}
+            >
+              <ProductGlyph id="sunshine" className="size-3" />
+              {computer.streamPaired ? "Switch to Stream" : "Set up Stream"}
+            </Button>
+          </div>
+        )}
+
+        {children}
+      </InGroup>
     </aside>
   )
 }
@@ -281,7 +294,7 @@ export function StreamSections({
             <span
               className={cn(
                 "rounded-sm px-1.5 py-0.5 font-sans text-micro font-semibold",
-                webrtc ? "bg-wash-success text-success" : "bg-control text-muted-foreground",
+                webrtc ? "bg-wash-success text-success" : "bg-fill text-muted-foreground",
               )}
             >
               {webrtc ? "WebRTC" : "WebSocket"}
@@ -325,7 +338,10 @@ export function StreamSections({
               onClick={() => onQuality(preset.key)}
               className="gap-0.5"
             >
-              <ChoiceCardTitle>{preset.label}</ChoiceCardTitle>
+              <span className="flex w-full items-center justify-between gap-2">
+                <ChoiceCardTitle className="min-w-0">{preset.label}</ChoiceCardTitle>
+                {preset.key === quality && <ChoiceMark />}
+              </span>
               <ChoiceCardHint className="numeric">
                 {preset.size} · {preset.fps} fps
               </ChoiceCardHint>
@@ -491,9 +507,11 @@ export function ControlSections({
           Send to {computer.name}
         </Button>
         {remoteClip && (
-          <div className="flex min-w-0 items-start gap-2 rounded-lg border border-rule-brand bg-wash-brand p-2.5">
+          <div className="flex min-w-0 items-start gap-2 rounded-lg border border-transparent bg-row-hover p-2.5">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="text-micro font-semibold text-brand">Copied on {computer.name}</p>
+              <p className="text-micro font-semibold text-muted-foreground">
+                Copied on {computer.name}
+              </p>
               <p className="line-clamp-3 font-id text-hint break-words">{remoteClip}</p>
             </div>
             <IconAction
@@ -514,9 +532,9 @@ export function ControlSections({
             type="button"
             disabled={!drive}
             onClick={() => picker.current?.click()}
-            className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong px-3 py-4 text-center text-hint text-muted-foreground focus-ring transition-colors hover:text-foreground disabled:opacity-50"
+            className="flex flex-col items-center gap-2 rounded-lg bg-fill px-3 py-4 text-center text-hint text-muted-foreground focus-ring transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
           >
-            <CloudUpload className="size-5 text-brand" />
+            <CloudUpload className="size-5" />
             {drive
               ? `Drop files on the screen, or choose them, for the Just Dashboard drive on ${computer.name}`
               : "Files can be sent once the session is open"}

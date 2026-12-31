@@ -31,7 +31,7 @@ import {
 } from "@/components/docker/volumes"
 import { IdentityVerbs } from "@/components/identity-header"
 import { DetailHead, READING } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { containerProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -301,7 +301,7 @@ function VolumeBody({ name }: { name: string }) {
             )}
           </TabsContent>
 
-          <TabsContent value="configuration" className={DOCKER_TOOL}>
+          <TabsContent value="configuration" className={DOCKER_SECTIONS}>
             {tab === "configuration" && (
               <VolumeConfiguration
                 key={asked}

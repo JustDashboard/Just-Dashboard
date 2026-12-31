@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { GhostLine, NarrowInventoryGhosts, WideInventoryGhosts } from "./inventory-ghosts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ROW_NAME } from "@/components/ui/table"
-import { BLEED, ROW, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
+import { BLEED, ROW, rowGround, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
 import { pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -251,7 +251,7 @@ function WideRow({ image, columns, arrived, ...rest }: RowProps & { columns: str
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        rowGround(chosen),
         arrived && "animate-rise",
       )}
     >
@@ -317,7 +317,8 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
       className={cn(
         // The menu stands beside the name only: the readings take the row's
         // whole width under them, and its verbs are words in the menu.
-        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors",
+        rowGround(false),
         CARD,
         arrived && "animate-rise",
       )}
@@ -346,7 +347,7 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
             </span>
           ) : (
             <span className="shrink-0 text-muted-foreground">
-              {image.containers > 0 ? plural(image.containers, "container") : "not in use"}
+              {image.containers > 0 ? plural(image.containers, "container") : "Not in use"}
             </span>
           )}
           {state !== "unused" && state !== "untagged" && (
@@ -465,7 +466,7 @@ function Users({ image, users }: { image: DockerImage; users: Container[] }) {
   if (users.length === 0) {
     return (
       <div className="min-w-0">
-        <p className="flex h-5 items-center text-muted-foreground">
+        <p className="flex h-5 items-center text-xs text-muted-foreground">
           {image.containers > 0 ? plural(image.containers, "container") : "Not in use"}
         </p>
         <p className="h-4 text-hint leading-4"> </p>
@@ -475,7 +476,7 @@ function Users({ image, users }: { image: DockerImage; users: Container[] }) {
   const shown = users.slice(0, NAMED)
   return (
     <div className="min-w-0">
-      <p className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden">
+      <p className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden text-xs">
         {shown.map((c) => (
           <Link
             key={c.id}
@@ -532,7 +533,7 @@ function Registry({
     state === "untagged" ? (
       <span className="text-xs text-muted-foreground">—</span>
     ) : state === "unused" ? (
-      <span className="text-xs font-medium text-muted-foreground">not asked</span>
+      <span className="text-xs font-medium text-muted-foreground">Not asked</span>
     ) : (
       <RegistryState state={state} pulling={pulling} />
     )

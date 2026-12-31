@@ -281,7 +281,7 @@ function SessionRow({
       <div role="cell" className="min-w-0">
         <Account session={session} />
       </div>
-      <div role="cell" className="min-w-0 truncate">
+      <div role="cell" className="flex min-w-0 items-center">
         <From session={session} />
       </div>
       <div role="cell" className="min-w-0 truncate font-id text-muted-foreground">
@@ -347,11 +347,13 @@ function SessionItem({
           </span>
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-8.5 text-hint text-muted-foreground @max-xs/sessions:col-span-full @max-xs/sessions:row-start-2 @max-xs/sessions:pl-0">
-          <span className="min-w-0 truncate @max-xs/sessions:basis-full">
+          <span className="min-w-0 truncate @max-xs/sessions:basis-full [&>*]:align-top">
             <From session={session} />
           </span>
           <span className="shrink-0 font-id">{session.tty}</span>
-          <span className="shrink-0">{howWords(session)}</span>
+          {/* A session with no address is named by its way in already ("this
+              dashboard"), and the way in again took the row a third line. */}
+          {session.from.trim() && <span className="shrink-0">{howWords(session)}</span>}
           <span className="numeric shrink-0">{idleWords(session)}</span>
         </span>
         {session.running && (

@@ -456,7 +456,9 @@ function Address({
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:underline"
+      // A block of its own on a phone, where the title is one: inline, it sat on
+      // the baseline of a taller line and off the centre of its row.
+      className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:underline max-sm:flex max-sm:w-fit"
     >
       <span title={domain ? CERTIFICATE_LABEL[domain.certificate] : undefined} className="flex">
         <Lock

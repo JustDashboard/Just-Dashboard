@@ -46,7 +46,6 @@ export function InterfaceValues({
       aside
       id="per-interface"
       data-slot="setting"
-      className="border-t border-hairline pt-8"
       title="Per-interface values"
       actions={
         <>

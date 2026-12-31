@@ -1792,7 +1792,8 @@ test("Test this pull request posts the exact head with the variable choice", asy
   await expect(
     dialog.getByRole("checkbox", { name: "Copy production variables into this preview" }),
   ).toBeChecked()
-  await expect(dialog).toContainText("on your tailnet at vps.tail.ts.net")
+  await expect(dialog).toContainText("reachable only on your tailnet at")
+  await expect(dialog).toContainText("vps.tail.ts.net")
   await expect(dialog).toContainText("Production environment 9")
   await expect(dialog).toContainText(sha)
   await dialog.getByRole("button", { name: "Build preview" }).click()
@@ -2009,11 +2010,12 @@ test("inline file drafts survive another preview and retain their opened revisio
   await page.getByRole("button", { name: "Discard draft and reload", exact: true }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click()
   await expect(page.getByRole("button", { name: "1 unsaved file", exact: true })).toHaveCount(0)
-  expect(
-    await page.evaluate(
-      () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
-    ),
-  ).toBe(false)
+  // The guard goes in an effect, a moment after the button has left the head.
+  await expect
+    .poll(() =>
+      page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }))),
+    )
+    .toBe(false)
 })
 
 test("progress: cloning a repository keeps the task and elapsed time visible", async ({ page }) => {

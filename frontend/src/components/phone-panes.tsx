@@ -188,7 +188,7 @@ function PaneTrack<K extends string>({
             // its word whether or not anything is waiting there.
             aria-description={count > 0 ? `${count}` : undefined}
             onClick={() => onPick(stop.key)}
-            className="relative flex min-w-max flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-body font-medium text-muted-foreground focus-ring-inset transition-colors after:absolute after:inset-x-0 after:-inset-y-0.5 active:opacity-60 aria-[current]:text-foreground forced-colors:aria-[current]:text-[HighlightText] forced-colors:aria-[current]:forced-color-adjust-none"
+            className="relative flex min-w-max flex-1 items-center justify-center gap-1.5 rounded-full px-[min(0.75rem,12px)] text-body font-medium text-muted-foreground focus-ring-inset transition-colors after:absolute after:inset-x-0 after:-inset-y-0.5 active:opacity-60 aria-[current]:text-foreground forced-colors:aria-[current]:text-[HighlightText] forced-colors:aria-[current]:forced-color-adjust-none"
           >
             <span aria-hidden className="hidden @pane-row/panes:flex [&_svg]:size-4">
               {stop.icon}

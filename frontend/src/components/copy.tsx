@@ -3,6 +3,7 @@
 import { Check, Copy } from "@/components/icons"
 import { IconAction, rowReveal } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 import { useCopy } from "@/hooks/use-copy"
 import { cn } from "@/lib/utils"
 
@@ -101,7 +102,7 @@ export function CopyIdentifier({
       className={cn(
         "group relative font-id focus-ring select-text",
         framed
-          ? "w-full rounded-md border border-transparent bg-surface-sunken p-2 text-left text-micro break-all transition-colors hover:bg-muted pointer-coarse:min-h-[44px]"
+          ? "w-full rounded-md border border-transparent bg-surface-sunken p-2 text-left text-micro wrap-anywhere transition-colors hover:bg-muted pointer-coarse:min-h-[44px]"
           : // A drag has to start on the text, above the enlarged press box.
             "hit-area isolate inline-flex shrink-0 items-center gap-1 rounded-sm hover:text-foreground [&>span]:z-raised",
         className,
@@ -146,12 +147,12 @@ export function CopyAction({
 }
 
 /**
- * A literal value in mono with its copy action beside it: a fingerprint, a
- * path, an address. An inline action stays beside its value even on a wide
+ * A literal value with its copy action beside it: a fingerprint in mono, a
+ * path or an address in the interface's face. An inline action stays beside its value even on a wide
  * screen. `framed` is the recessed ground a value stands on
  * when it is the block's subject rather than one fact of a list. `wrap` is
- * how a long value breaks: anywhere for a hash with no word in it, `anywhere`
- * (at a break opportunity first) for a path or a URL.
+ * how a long value breaks: `all` for a command, a hash or a fingerprint, `anywhere` for
+ * a name, a path or a URL, which break after a separator (`MonoValue`).
  */
 export function CopyValue({
   value,
@@ -178,11 +179,22 @@ export function CopyValue({
     >
       <code
         className={cn(
-          "min-w-0 flex-1 font-mono text-hint",
-          wrap === "all" ? "break-all" : "wrap-anywhere",
+          "min-w-0 flex-1",
+          // A path or an address is a name, in the interface's face and at
+          // the size of the words beside it: the detail list's own, or body.
+          wrap === "all"
+            ? "font-mono text-hint wrap-anywhere"
+            : "font-id text-body wrap-anywhere in-[dd]:text-[length:inherit] in-[dd]:leading-[inherit]",
         )}
       >
-        {value}
+        {wrap === "anywhere" ? (
+          <MonoValue value={value} />
+        ) : /\s/.test(value) ? (
+          // A command breaks at its spaces.
+          value
+        ) : (
+          <MonoValue value={value} className="font-mono" />
+        )}
       </code>
       <CopyAction
         text={value}

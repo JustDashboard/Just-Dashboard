@@ -6,6 +6,7 @@ import { Fact } from "@/components/fact-line"
 import { Field } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { PullStateMark, PullStateWord } from "@/components/git/pull-state"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Segments } from "@/components/segments"
@@ -52,6 +53,7 @@ import type {
   GitHubPullDetail,
   GitHubPullPage,
 } from "@/lib/github-types"
+import { cn } from "@/lib/utils"
 
 type PullFilter = "open" | "closed" | "merged" | "all"
 const FILTERS: { value: PullFilter; label: string }[] = [
@@ -333,6 +335,7 @@ function PullVerbs({
     confirm({
       title: open ? `Close #${pull.number}` : `Reopen #${pull.number}`,
       confirmLabel: open ? "Close" : "Reopen",
+      tone: open ? undefined : "command",
       description: (
         <p className="wrap-anywhere">
           <span className="block font-medium">{pull.title}</span>
@@ -416,7 +419,7 @@ function PullChecks({ pull }: { pull: GitHubPullDetail }) {
                   <a
                     href={check.detailsUrl}
                     rel="noopener noreferrer"
-                    className="hit-area shrink-0 rounded-sm text-hint text-brand focus-ring hover:underline"
+                    className={cn("hit-area shrink-0 text-hint text-muted-foreground", INLINE_LINK)}
                   >
                     Details
                   </a>
@@ -557,7 +560,7 @@ function MergeDialog({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={merge} pending={busy} disabled={changed}>

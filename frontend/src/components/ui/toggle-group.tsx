@@ -102,7 +102,15 @@ function ToggleGroup({
     const el = root.current
     const viewport = el?.parentElement
     if (!el || !viewport || viewport.scrollWidth <= viewport.clientWidth) return
-    const room = parseFloat(getComputedStyle(viewport).scrollPaddingLeft)
+    // The fade is kept clear on both sides, as far as the viewport has the
+    // room: a choice nearly as wide as it is stands in the middle.
+    const room = Math.max(
+      0,
+      Math.min(
+        parseFloat(getComputedStyle(viewport).scrollPaddingLeft),
+        (viewport.clientWidth - on.offsetWidth) / 2,
+      ),
+    )
     const left = el.clientLeft + on.offsetLeft
     const right = left + on.offsetWidth
     if (left < viewport.scrollLeft + room) viewport.scrollLeft = left - room

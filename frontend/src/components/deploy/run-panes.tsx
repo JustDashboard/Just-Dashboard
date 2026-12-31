@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import type { DeploymentEngineRun } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { isActiveRun, RunStatus, runSubject } from "./vocabulary"
+import { NAMES_PAGE } from "@/components/names-page"
 
 export type RunStop = "logs" | "steps" | "step"
 type PhoneStop = RunStop | "summary"
@@ -80,15 +81,11 @@ export function RunPanes({
   }
 
   return (
-    <div
-      data-slot="run-panes"
-      className={cn(
-        "-mx-(--page-inset) flex min-h-0 flex-1 flex-col",
-        !compact && "border-t border-hairline",
-      )}
-    >
+    <div data-slot="run-panes" className="-mx-(--page-inset) flex min-h-0 flex-1 flex-col">
+      {/* On a short screen this row says which deployment it is, so the page
+          draws no title over it. */}
       {compact && (
-        <PaneHeader className="gap-2 px-2 py-1">
+        <PaneHeader {...NAMES_PAGE} className="gap-2 px-2 py-1">
           {summary ? (
             <PaneBack
               label={stop === "step" ? "Back to step details" : `Back to ${stop}`}
@@ -120,7 +117,11 @@ export function RunPanes({
           and rotation. A different stop must never remount the console. */}
       <div
         id="build-logs"
-        className={cn("flex min-h-0 flex-1 flex-col", shown !== "logs" && "hidden")}
+        className={cn(
+          // The console's own footer is its last line, so it ends above the tab bar.
+          "flex min-h-0 flex-1 flex-col pb-(--bottom-stack)",
+          shown !== "logs" && "hidden",
+        )}
       >
         {children}
       </div>
@@ -135,7 +136,7 @@ export function RunPanes({
                 }
               : undefined
           }
-          className="min-h-0 flex-1 space-y-6 overflow-y-auto px-(--page-inset) py-4"
+          className="min-h-0 flex-1 space-y-6 overflow-y-auto px-(--page-inset) pt-4 pb-[calc(var(--bottom-stack,0px)+1rem)]"
         >
           {shown === "summary" ? (
             identity

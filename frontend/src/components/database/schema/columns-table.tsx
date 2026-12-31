@@ -23,9 +23,10 @@ import {
   columnDefault,
   columnMarks,
 } from "@/components/database/schema/columns-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
-const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
-const CELL = "px-3 py-1 first:pl-4 last:pr-4"
+const HEAD = "h-8 px-3"
+const CELL = "px-3 py-1"
 
 /** What can be done to each column, where the reader may change the table. */
 export type ColumnActions = { verbsFor: (column: DbColumn) => Verb[] }
@@ -96,7 +97,7 @@ export function ColumnsTable({
                   })
                 : href("schema", tableParams(reference.schema, reference.table))
             }
-            className="hit-area flex items-center gap-1 rounded-sm font-id text-xs text-muted-foreground focus-ring transition-colors hover:text-foreground pointer-coarse:min-h-9"
+            className="hit-area flex items-center gap-1 rounded-sm font-id text-xs text-muted-foreground focus-ring transition-colors hover:text-foreground"
           >
             <Linked aria-hidden className="size-3 text-chart-1" />
             {/* A key into another schema says which: the name alone would be
@@ -117,10 +118,10 @@ export function ColumnsTable({
             const verbs = actions?.verbsFor(column) ?? []
             const said = columnDefault(column)
             return (
-              <li key={column.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
+              <li key={column.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-id text-xs font-medium break-all">{column.name}</span>
+                    <MonoValue value={column.name} className="text-body font-medium" />
                     <Tag mono className="block max-w-full truncate" title={column.type}>
                       {column.type}
                     </Tag>
@@ -128,8 +129,8 @@ export function ColumnsTable({
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                     <span>{column.nullable ? "takes NULL" : "not null"}</span>
                     {said && (
-                      <span className="max-w-full min-w-0 truncate font-id" title={said}>
-                        {column.generated ? "" : "default "}
+                      <span className="max-w-full min-w-0 truncate font-mono" title={said}>
+                        {column.generated ? "" : <span className="font-sans">default </span>}
                         {said}
                       </span>
                     )}
@@ -209,7 +210,7 @@ export function ColumnsTable({
                   <TableCell
                     className={cn(
                       CELL,
-                      "max-w-64 truncate font-id text-muted-foreground @4xl:max-w-[26rem]",
+                      "max-w-64 truncate font-mono text-muted-foreground @4xl:max-w-[26rem]",
                     )}
                     title={said}
                   >

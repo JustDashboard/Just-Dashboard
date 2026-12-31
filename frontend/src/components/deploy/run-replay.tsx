@@ -58,7 +58,7 @@ export function ReplayView({ step, report }: { step: DeploymentStep; report: Rep
               className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-body"
             >
               <Tag mono>{drift.method}</Tag>
-              <span className="min-w-0 font-id text-xs wrap-anywhere">
+              <span className="min-w-0 font-id wrap-anywhere">
                 {drift.path}
                 {drift.query && <span className="text-muted-foreground">?{drift.query}</span>}
               </span>

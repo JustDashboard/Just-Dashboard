@@ -121,8 +121,9 @@ export function ConsoleView({
         />
         {detail && <span className="numeric text-hint text-muted-foreground">{detail}</span>}
         {running && onCancel && (
-          <Button size="xs" variant="ghost" className="text-destructive" onClick={onCancel}>
-            <Slash className="size-3" />
+          <Button size="xs" variant="danger" onClick={onCancel}>
+            {/* On a phone the word alone: the glyph's width is the end of the run's name. */}
+            <Slash className="size-3 max-sm:hidden" />
             Stop
           </Button>
         )}

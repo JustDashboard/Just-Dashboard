@@ -7,6 +7,7 @@ import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { ImageDetail, ImageUpdateStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Detail, DetailList } from "@/components/detail-list"
+import { ConfigurationGroup } from "@/components/docker/docker-configuration"
 import { Definition } from "@/components/docker/explain"
 import {
   imageVersion,
@@ -25,7 +26,6 @@ import {
   verbHue,
 } from "@/components/docker/image-page-model"
 
-import { Panel, PanelHeader } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, hostProduct } from "@/components/product-logo"
 import { RankList } from "@/components/rank-list"
 import { Section } from "@/components/section"
@@ -140,61 +140,64 @@ function Source({
         )
       }
     >
-      <DetailList
-        ruled
-        labelWidth="fixed"
-        size="body"
-        className="grid-cols-[6rem_minmax(0,1fr)] wrap-anywhere"
-      >
-        <Detail label="Registry">
-          <Origin detail={detail} tag={tag} origin={reading.origin} />
-        </Detail>
-        {(pulling || checking || reading.answer || checkedAt) && (
-          <Detail label="Checked">
-            {pulling ? (
-              <TextShimmer>Pulling…</TextShimmer>
-            ) : checking ? (
-              <TextShimmer>Asking…</TextShimmer>
-            ) : (
-              <span className="numeric text-muted-foreground">
-                {reading.answer && (
-                  <span
-                    className={cn(reading.answer.tone === "success" && "text-success")}
-                    title={reading.answer.reason}
-                  >
-                    {reading.answer.words}
-                  </span>
-                )}
-                {checkedAt && (
-                  <>
-                    {reading.answer && " · "}
-                    <time dateTime={checkedAt} title={timestamp(checkedAt)}>
-                      {relativeTime(checkedAt)}
-                    </time>
-                  </>
-                )}
-              </span>
-            )}
+      <ConfigurationGroup>
+        <DetailList
+          ruled
+          stackOnNarrow
+          labelWidth="fixed"
+          size="body"
+          className="grid-cols-[6rem_minmax(0,1fr)] wrap-anywhere"
+        >
+          <Detail label="Registry">
+            <Origin detail={detail} tag={tag} origin={reading.origin} />
           </Detail>
-        )}
-        {detail.movingTag && tag && (
-          <Detail
-            label={
-              <Definition name="movingTag" className="text-left pointer-coarse:min-w-11">
-                Tag
-              </Definition>
-            }
-          >
-            <span className="font-id">{splitReference(tag).tag ?? "latest"}</span>
-            <span className="text-muted-foreground"> moves</span>
-          </Detail>
-        )}
-        {version && (
-          <Detail label="Version" mono>
-            {version}
-          </Detail>
-        )}
-      </DetailList>
+          {(pulling || checking || reading.answer || checkedAt) && (
+            <Detail label="Checked">
+              {pulling ? (
+                <TextShimmer>Pulling…</TextShimmer>
+              ) : checking ? (
+                <TextShimmer>Asking…</TextShimmer>
+              ) : (
+                <span className="numeric text-muted-foreground">
+                  {reading.answer && (
+                    <span
+                      className={cn(reading.answer.tone === "success" && "text-success")}
+                      title={reading.answer.reason}
+                    >
+                      {reading.answer.words}
+                    </span>
+                  )}
+                  {checkedAt && (
+                    <>
+                      {reading.answer && " · "}
+                      <time dateTime={checkedAt} title={timestamp(checkedAt)}>
+                        {relativeTime(checkedAt)}
+                      </time>
+                    </>
+                  )}
+                </span>
+              )}
+            </Detail>
+          )}
+          {detail.movingTag && tag && (
+            <Detail
+              label={
+                <Definition name="movingTag" className="text-left pointer-coarse:min-w-11">
+                  Tag
+                </Definition>
+              }
+            >
+              <span className="font-id">{splitReference(tag).tag ?? "latest"}</span>
+              <span className="text-muted-foreground"> moves</span>
+            </Detail>
+          )}
+          {version && (
+            <Detail label="Version" mono>
+              {version}
+            </Detail>
+          )}
+        </DetailList>
+      </ConfigurationGroup>
     </Section>
   )
 }
@@ -257,7 +260,7 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
         title="Containers"
         actions={
           onRemove && (
-            <Button size="xs" variant="outline" onClick={onRemove}>
+            <Button size="xs" variant="danger" onClick={onRemove}>
               Remove
             </Button>
           )
@@ -270,22 +273,18 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
     )
   }
   return (
-    <Panel
-      // Framed: a table: the frame is the edge of its scroll (§2).
-      framed
-      data-slot="image-containers"
-      className="in-data-[slot=page]:max-sm:mx-0"
-      aria-label="Containers made from it"
+    <Section
+      grouped
+      label="Containers made from it"
+      slot="image-containers"
+      title="Containers"
+      count={`${runningCount(users)} of ${plural(users.length, "container")} running`}
     >
-      <PanelHeader
-        title="Containers"
-        count={`${runningCount(users)} of ${plural(users.length, "container")} running`}
-      />
       {/* The state can take most of the table at large type. Keep both links in reach. */}
       <Table className="table-fixed @max-3xs/reading:block" containerClassName="@container/reading">
         <TableHeader className="@max-3xs/reading:sr-only">
           <TableRow>
-            <TableHead className="pl-2 sm:pl-5">Container</TableHead>
+            <TableHead className="pl-5">Container</TableHead>
             <TableHead className="w-[34%] px-1 sm:px-3">Project</TableHead>
             <TableHead className="w-24 px-2 sm:w-28 sm:pr-4">State</TableHead>
           </TableRow>
@@ -294,9 +293,9 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
           {users.map((user) => (
             <TableRow
               key={user.id}
-              className="@max-3xs/reading:grid @max-3xs/reading:grid-cols-main-end @max-3xs/reading:items-center @max-3xs/reading:gap-x-2 @max-3xs/reading:px-2 @max-3xs/reading:py-1 @max-3xs/reading:[&>td]:min-w-0 @max-3xs/reading:[&>td]:p-0"
+              className="@max-3xs/reading:grid @max-3xs/reading:grid-cols-main-end @max-3xs/reading:items-center @max-3xs/reading:gap-x-2 @max-3xs/reading:px-5 @max-3xs/reading:py-1 @max-3xs/reading:[&>td]:min-w-0 @max-3xs/reading:[&>td]:p-0"
             >
-              <TableCell className="py-0 pr-2 pl-2 sm:pl-5 @max-3xs/reading:col-span-full">
+              <TableCell className="py-0 pr-2 pl-5 @max-3xs/reading:col-span-full">
                 <Link
                   {...ROW_NAME}
                   href={`/docker/containers/${encodeURIComponent(user.id)}`}
@@ -340,7 +339,7 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 
@@ -357,6 +356,7 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
   if (largest.length === 0) return null
   return (
     <Section
+      grouped
       title="Largest layers"
       count={`${plural(read.sized, "layer")} · ${bytes(read.total)}`}
       actions={
@@ -366,13 +366,13 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
       }
     >
       <RankList
-        className="mx-0 [&>li]:px-0"
+        className="mx-0 px-3 py-2"
         items={largest.map((step) => ({
           key: String(step.step),
           title: `Step ${step.step}: ${[step.verb, step.rest].filter(Boolean).join(" ")}`,
           label: (
-            <>
-              <span className="numeric text-faint">{step.step} </span>
+            <span className="font-mono">
+              <span className="text-faint">{step.step} </span>
               {step.verb && (
                 <>
                   <span className="font-medium" style={{ color: verbHue(step.verb) }}>
@@ -381,7 +381,7 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
                 </>
               )}
               {step.rest}
-            </>
+            </span>
           ),
           value: bytes(step.size, step.size >= 1024 * 1024 ? 1 : 0),
           share: step.share,

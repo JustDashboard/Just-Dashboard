@@ -137,7 +137,7 @@ export function SubnetTool() {
         )}
 
         {info && (
-          <section aria-label="Overlap" className="space-y-3 border-t border-hairline pt-4">
+          <section aria-label="Overlap" className="space-y-3 pt-3">
             <h3 className="eyebrow">Overlap</h3>
             <Field
               label="Compare with another prefix"
@@ -182,7 +182,7 @@ export function SubnetTool() {
                     </p>
                     <p className="text-muted-foreground">{reading.detail}</p>
                     {preview.conflicts.map((conflict, index) => (
-                      <p key={index} className="font-id text-hint break-all">
+                      <p key={index} className="font-id text-hint wrap-anywhere">
                         {conflict.prefix} · {conflict.owner} · {conflict.resource} ·{" "}
                         {conflict.basis}
                       </p>

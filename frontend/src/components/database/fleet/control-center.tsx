@@ -5,6 +5,7 @@ import {
   connectsItself,
   foundShelves,
   waitingServers,
+  scanNotes,
 } from "@/components/database/connect/inventory"
 import { useFound } from "@/components/database/connect/use-found"
 import { sectionHref, type Engine } from "@/components/database/engine"
@@ -46,7 +47,9 @@ import {
   Sparkles,
 } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Page, PageContext } from "@/components/page"
+import { GROUP } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
@@ -61,6 +64,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { BackupJob, DbConnection, DbFleetEntry } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import Link from "@/components/link"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -289,14 +293,15 @@ export function ControlCenter() {
         />
       }
       sort={
-        <div className="grid min-w-0 grid-cols-2 gap-2 max-sm:w-full sm:flex sm:flex-wrap @max-3xs:grid-cols-1">
+        // Even halves on a phone, until one choice needs a little of the other's.
+        <div className="grid min-w-0 grid-cols-[repeat(2,minmax(max-content,1fr))] gap-2 max-sm:w-full sm:flex sm:flex-wrap @max-3xs:grid-cols-1">
           <Select
             value={sort}
             onValueChange={(value) => setSort(value as FleetSort)}
             size="sm"
             aria-label="Sort databases"
             disabled={!fleetReady}
-            className="max-sm:w-full max-sm:gap-1 max-sm:has-[>svg]:px-2 sm:min-w-36"
+            className="max-sm:w-full max-sm:gap-1 max-sm:text-body max-sm:has-[>svg]:px-2 sm:min-w-36 pointer-coarse:text-body"
             leading={<span className="text-muted-foreground max-sm:hidden">Sort:</span>}
             align="end"
           >
@@ -312,7 +317,7 @@ export function ControlCenter() {
             size="sm"
             aria-label="Group databases"
             disabled={!fleetReady}
-            className="max-sm:w-full max-sm:gap-1 max-sm:has-[>svg]:px-2 sm:min-w-36"
+            className="max-sm:w-full max-sm:gap-1 max-sm:text-body max-sm:has-[>svg]:px-2 sm:min-w-36 pointer-coarse:text-body"
             leading={<span className="text-muted-foreground max-sm:hidden">Group:</span>}
             align="end"
           >
@@ -348,13 +353,21 @@ export function ControlCenter() {
     )
   }
 
+  const noted = Boolean(inventory.data && scanNotes(inventory.data.scans).length > 0)
   const foundSection = admin && (
     <Section
       title="Found on this server"
       className="animate-rise"
+      strip={
+        noted && (
+          // Beside the name it is about: among the actions it led a phone's row of them.
+          <span className="mr-auto -ml-2 inline-flex">
+            <ScanNotes inventory={inventory} scanning={false} />
+          </span>
+        )
+      }
       actions={
         <span className="flex flex-wrap items-center gap-2">
-          <ScanNotes inventory={inventory} scanning={false} />
           {inventory.scanError && (
             <span className="text-hint text-destructive">{inventory.scanError.message}</span>
           )}
@@ -440,7 +453,7 @@ export function ControlCenter() {
           <Link
             href={DATABASES_MAP_HREF}
             title="View what uses these databases on the map"
-            className="rounded-sm underline decoration-border underline-offset-2 focus-ring transition-colors hover:text-foreground hover:decoration-foreground"
+            className={INLINE_LINK}
           >
             used by {plural(reading.count, reading.nouns.one, reading.nouns.many)}
           </Link>
@@ -564,6 +577,9 @@ export function ControlCenter() {
   )
 }
 
+/** A saved database before its health is known: the ground and the press of the card it becomes. */
+const SAVED_CARD = cn(GROUP, "flex min-w-0 gap-3 p-4 focus-ring transition-colors hover:bg-muted")
+
 /**
  * The fleet's loading and initial-failure body: holds the protection block's
  * footprint, the disabled toolbar and full-height cards so the page stays
@@ -613,11 +629,11 @@ function LoadingFleet({
                         onFocus={() => onFocus(conn.id)}
                         onBlur={() => onFocus(null)}
                         aria-label={`Open ${conn.name}`}
-                        className="flex min-w-0 items-center gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
+                        className={cn(SAVED_CARD, "items-center")}
                       >
                         <EngineMark engine={engine} />
                         <span className="min-w-0">
-                          <span className="block truncate text-title font-semibold tracking-tight">
+                          <span className="block truncate text-title font-semibold">
                             {conn.name}
                           </span>
                           <span className="block truncate text-hint text-muted-foreground">
@@ -634,12 +650,12 @@ function LoadingFleet({
                       onFocus={() => onFocus(conn.id)}
                       onBlur={() => onFocus(null)}
                       aria-label={`Open ${conn.name}`}
-                      className="flex min-w-0 flex-col gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
+                      className={cn(SAVED_CARD, "flex-col")}
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         <EngineMark engine={engine} />
                         <span className="min-w-0">
-                          <span className="block truncate text-title font-semibold tracking-tight">
+                          <span className="block truncate text-title font-semibold">
                             {conn.name}
                           </span>
                           <span className="block truncate text-hint text-muted-foreground">
@@ -651,7 +667,7 @@ function LoadingFleet({
                         <Skeleton className="h-5 w-16 rounded-md" />
                         <Skeleton className="h-5 w-20 rounded-md" />
                       </span>
-                      <span className="mt-auto flex h-8 items-center justify-between border-t border-hairline pt-3">
+                      <span className="mt-auto flex h-5 items-center justify-between">
                         <Skeleton className="h-3.5 w-24 rounded-md" />
                         <Skeleton className="h-3.5 w-16 rounded-md" />
                       </span>
@@ -659,7 +675,7 @@ function LoadingFleet({
                   )
                 })
               : [0, 1, 2, 3, 4, 5].map((card) => (
-                  <Skeleton key={card} className="h-44 rounded-xl" />
+                  <Skeleton key={card} className="h-40 rounded-group" />
                 ))}
           </div>
         </Section>

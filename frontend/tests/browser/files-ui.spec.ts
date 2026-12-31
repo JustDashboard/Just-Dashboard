@@ -2546,13 +2546,19 @@ for (const width of [1280, 390]) {
       async () => {
         await dialog.getByRole("button", { name: "Move to Trash", exact: true }).click()
         // Part of the footer, not a box over the body: the words sit beside
-        // the buttons, the track runs along the footer's top edge, and the
-        // dialog keeps its size.
+        // the buttons, the track runs along the footer's top edge on the line
+        // of the dialog's text, and the dialog keeps its size.
         await expect(footer.locator("[data-slot=operation-progress]")).toBeVisible()
         await expect(progress).toContainText("0 of 2 processed")
         const track = await footer.getByRole("progressbar").boundingBox()
         expect(Math.abs(track!.y - strip!.y)).toBeLessThanOrEqual(1)
-        expect(Math.abs(track!.width - strip!.width)).toBeLessThanOrEqual(1)
+        const [left, right] = [
+          track!.x - strip!.x,
+          strip!.x + strip!.width - (track!.x + track!.width),
+        ]
+        expect(Math.abs(left - right)).toBeLessThanOrEqual(1)
+        expect(left).toBeGreaterThan(0)
+        expect(left).toBeLessThanOrEqual(20)
         await expect.poll(() => dialog.boundingBox()).toEqual(before)
         expect(await footer.boundingBox()).toEqual(strip)
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -3552,14 +3558,18 @@ test.describe("Files on a phone", () => {
     await page.getByRole("button", { name: "Crop", exact: true }).tap()
 
     // A native Tab can stop with the end of the next tool outside the strip.
+    // Apply stands beside Cancel, so the ratio is the stop between it and the next tool.
     const apply = page.getByRole("button", { name: /^Apply \d+×\d+$/ })
+    const ratio = page.getByRole("combobox", { name: "Crop aspect ratio" })
     const open = page.getByRole("button", { name: "Open full editor" })
     const original = page.getByRole("button", { name: "Original", exact: true })
     await apply.focus()
     for (const [key, target] of [
+      ["Tab", ratio],
       ["Tab", open],
       ["Tab", original],
       ["Shift+Tab", open],
+      ["Shift+Tab", ratio],
       ["Shift+Tab", apply],
     ] as const) {
       await page.keyboard.press(key)
@@ -3892,8 +3902,10 @@ test.describe("the file editor on a phone", () => {
     for (const name of ["Find", "Undo", "Redo", "More editor commands"]) {
       await expect(toolbar.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 })
     }
-    const save = await boxOf(editor(page).getByRole("button", { name: "Save", exact: true }))
-    expect(save.y + save.height).toBeLessThanOrEqual((await boxOf(bar(page))).y)
+    const saveButton = editor(page).getByRole("button", { name: "Save", exact: true })
+    await expect(saveButton).toBeInViewport({ ratio: 1 })
+    const panes = await boxOf(bar(page))
+    expect((await boxOf(saveButton)).y).toBeGreaterThanOrEqual(panes.y + panes.height)
     await editor(page).getByRole("button", { name: /^Mode/ }).tap()
     const mode = page.getByRole("dialog", { name: "File mode" }).getByRole("textbox")
     expect(await mode.evaluate((input) => input.scrollWidth <= input.clientWidth + 1)).toBe(true)

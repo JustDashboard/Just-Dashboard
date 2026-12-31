@@ -18,8 +18,6 @@ import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { LinkMark, OWNER_LABEL, ROLE_LABEL, kindLabel } from "@/components/network/marks"
 import { describeDevice, deviceState } from "./device-facts"
 
-const TILE = "size-10 rounded-lg [&_img]:size-6 [&_svg]:size-5"
-
 /**
  * The line a device's page opens on, laid out as a project's header: the
  * mark of what made it, its name as the kernel spells it, whether it is up,
@@ -141,7 +139,7 @@ export function DeviceIdentity({
       <IdentityHeader
         slot="device-identity"
         label={`About ${link.name}`}
-        logo={<LinkMark link={link} className={TILE} />}
+        logo={<LinkMark link={link} size="md" />}
         title={<span className="truncate font-id">{link.name}</span>}
         state={
           <>
@@ -166,7 +164,7 @@ export function DeviceIdentity({
           // One line at every width, so the line is as tall with a device on
           // it as while it waits for one. The address total opens Addresses
           // from the traffic view.
-          <FactLine nowrap className="h-4 w-full">
+          <FactLine nowrap className="h-lh w-full">
             <Fact className="shrink-0!">{ROLE_LABEL[link.role]}</Fact>
             {kindLabel(link).toLowerCase() !== ROLE_LABEL[link.role].toLowerCase() && (
               <Fact className="shrink-0!">{kindLabel(link)}</Fact>
@@ -211,8 +209,9 @@ export function DeviceIdentityLoading({ name }: { name: string }) {
       title={<span className="truncate font-id">{name}</span>}
       // What the line is doing is said, as a state word, until it has one.
       state={<TextShimmer className="text-xs font-medium">Reading…</TextShimmer>}
-      // The device's verbs are the line's foot on a phone; their place is kept.
-      menu={false}
+      // The menu's place: a bridge's long name breaks where it leaves off on a
+      // narrow phone, and one that broke when it arrived moved the page.
+      menu
     />
   )
 }

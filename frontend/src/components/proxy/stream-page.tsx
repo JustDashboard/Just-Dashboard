@@ -33,6 +33,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
+import { Bone } from "@/components/bone"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { ProductLogo, portProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -43,6 +44,7 @@ import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { Segments } from "@/components/segments"
 import { ConfigEditor } from "@/components/proxy/config-editor"
@@ -227,16 +229,22 @@ function StreamMain({
   if (!stream) {
     if (!status) {
       if (error) return frame(undefined, <ErrorState error={error} onRetry={refresh} />)
-      // The line keeps a place for its verbs and its state, as the loaded
-      // line has them, so it is as tall on a phone as the line it becomes.
+      // The line has the loaded one's name and a place for its port, its
+      // state and its verbs, so it is as tall on a phone as the line it becomes.
       return frame(
         <IdentityHeader
           loading
           fallback={Connection}
-          title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+          title={
+            <span className="inline-flex max-w-full min-w-0 items-baseline gap-2">
+              <span className="truncate">{name}</span>
+              <Bone className="w-9 shrink-0 text-body" />
+            </span>
+          }
+          facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
           state
           command
-          menu={false}
+          menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
         />,
         <PageViewsWaiting>
           <LoadingRows />
@@ -474,11 +482,7 @@ function StreamIdentity({
       slot="host-identity"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={portProduct(stream.listen)}
-            fallback={Connection}
-            className="size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-          />
+          <ProductLogo id={portProduct(stream.listen)} fallback={Connection} />
           <StatusDot corner="lg" tone={dotTone(stream)} live={stream.state === "live"} />
         </span>
       }
@@ -536,7 +540,7 @@ function StateNotice({ stream }: { stream: StreamEntry }) {
   if (stream.error) {
     return (
       <Notice tone="danger" icon={Warning} title="This file could not be read">
-        <p className="font-mono text-hint break-all">{stream.error}</p>
+        <p className="font-mono text-hint wrap-anywhere">{stream.error}</p>
       </Notice>
     )
   }
@@ -560,7 +564,9 @@ function StateNotice({ stream }: { stream: StreamEntry }) {
           ) : null}
         </p>
         {stream.bindError && (
-          <p className="font-id text-hint break-all text-muted-foreground">{stream.bindError}</p>
+          <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+            {stream.bindError}
+          </p>
         )}
       </div>
     </Notice>

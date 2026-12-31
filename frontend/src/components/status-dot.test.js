@@ -126,8 +126,15 @@ describe("Status", () => {
   test("a failed unit reads red", () => {
     const html = draw(Status, { state: "failed" })
     expect(html).toContain("bg-destructive")
-    expect(html).toContain('<span class="text-destructive">failed</span>')
+    expect(html).toMatch(/<span class="[^"]*text-destructive">failed<\/span>/)
     expect(html).toContain('data-slot="status"')
+  })
+
+  test("the word is drawn with a capital, and a name keeps its own spelling", () => {
+    const html = draw(Status, { state: "running" })
+    expect(html).toContain("first-letter:uppercase")
+    expect(html).toContain("not-has-[&gt;.font-id:first-child]")
+    expect(html).toContain(">running</span>")
   })
 
   test("announce speaks the word in a polite live region, said once", () => {
@@ -136,7 +143,7 @@ describe("Status", () => {
     expect(html).toContain('aria-atomic="true"')
     expect(html).toContain("Container state: running")
     // The drawn word is hidden from the reader, which hears the live one.
-    expect(html).toContain('<span class="text-foreground" aria-hidden="true">running</span>')
+    expect(html).toMatch(/<span class="[^"]*text-foreground" aria-hidden="true">running<\/span>/)
   })
 
   test("without announce there is no live region", () => {

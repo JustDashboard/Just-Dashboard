@@ -14,6 +14,7 @@ import { notify } from "@/lib/toast"
 import { del, downloadUrl, get, post } from "@/lib/api"
 import { truncateMiddle } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import { describeChange, gitLetter, gitStyle, gitTone } from "@/lib/git-status"
 import { FileIcon } from "@/components/file-icon"
 import { keepSentence, type DeleteResult, type TrashPlan } from "@/components/files/trash"
@@ -28,6 +29,7 @@ import { RowActions } from "@/components/icon-action"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useDropTarget, type DropMode } from "@/components/files/dnd"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A lazy, git-aware file tree rooted at one directory.
@@ -240,13 +242,13 @@ export function FileTree({
       confirmLabel: forGood ? "Delete permanently" : "Move to Trash",
       description: forGood ? (
         <>
-          <span className="font-id break-all">{entry.path}</span> cannot go to the Trash:{" "}
-          {plan.reason}. It is deleted permanently{inside}, and this cannot be undone.
+          <MonoValue value={entry.path} /> cannot go to the Trash: {plan.reason}. It is deleted
+          permanently{inside}, and this cannot be undone.
         </>
       ) : (
         <>
-          <span className="font-id break-all">{entry.path}</span> goes to the Trash{inside},{" "}
-          {keepSentence(plan?.keepDays)}, and can be restored from there.
+          <MonoValue value={entry.path} /> goes to the Trash{inside}, {keepSentence(plan?.keepDays)}
+          , and can be restored from there.
         </>
       ),
       action: async () => {
@@ -349,7 +351,7 @@ export function FileTree({
           menu with a word each: five icon buttons and a checkbox in a strip
           336px wide was the strip. The path keeps its last segments, because
           the leaf is the part that says where you are. */}
-      <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-hairline pr-1.5 pl-3 pointer-coarse:h-auto pointer-coarse:min-h-11 pointer-coarse:pr-1">
+      <div className="flex h-9 shrink-0 items-center gap-0.5 pr-1.5 pl-3 pointer-coarse:h-auto pointer-coarse:min-h-11 pointer-coarse:pr-1">
         <span
           className="min-w-0 flex-1 truncate font-id text-hint text-muted-foreground"
           title={root}
@@ -389,7 +391,7 @@ export function FileTree({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto py-1">{body}</div>
+      <div className="min-h-0 flex-1 overflow-auto px-1.5 py-1">{body}</div>
     </div>
   )
 }
@@ -425,7 +427,7 @@ type LevelProps = {
 /** One directory's contents, plus the create-row that belongs to it. */
 function TreeLevel(props: LevelProps) {
   const { parent, depth, entries, loadingThis, error, creating } = props
-  const indent = 8 + depth * 14
+  const indent = 4 + depth * 14
 
   return (
     <>
@@ -457,7 +459,7 @@ function TreeLevel(props: LevelProps) {
       )}
       {entries?.length === 0 && creating?.parent !== parent && (
         <div
-          className="px-2 py-1 text-hint text-muted-foreground italic"
+          className="px-2 py-1 text-hint text-muted-foreground"
           style={{ paddingLeft: indent + 16 }}
         >
           empty
@@ -472,7 +474,7 @@ function TreeLevel(props: LevelProps) {
 
 function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry }) {
   const { expanded, entriesByPath, statusMap, activeFile, activeDir } = props
-  const indent = 8 + depth * 14
+  const indent = 4 + depth * 14
   const isOpen = expanded.has(entry.path)
   const status = statusMap[entry.path]
   const tone = status ? gitTone(status) : null
@@ -511,14 +513,14 @@ function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry })
         data-entry-path={entry.path}
         {...drop.handlers}
         className={cn(
-          "group relative flex items-center gap-1 py-[3px] pr-1 text-body hover:bg-row-hover pointer-coarse:min-h-11 pointer-coarse:py-0",
+          "group relative flex items-center gap-1 rounded-lg py-[3px] pr-1 text-body hover:bg-row-hover pointer-coarse:min-h-11 pointer-coarse:py-0",
           // The tint is the same fact as the letter, said in a way that
           // survives being scanned rather than read: a wall of filenames with
           // one green row in it answers "what did I touch" without any of
           // them being looked at.
           tone && "bg-(--git-tint)",
-          activeFile === entry.path && "bg-accent",
-          entry.isDir && activeDir === entry.path && "bg-accent font-medium",
+          (activeFile === entry.path || (entry.isDir && activeDir === entry.path)) && rowChosen,
+          entry.isDir && activeDir === entry.path && "font-medium",
           drop.over && "bg-wash-brand",
         )}
         style={{ paddingLeft: indent, ...(tone ? gitStyle(tone) : null) }}
@@ -590,7 +592,7 @@ function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry })
           {props.canDelete && (
             <TreeButton
               label="Delete"
-              className="text-destructive"
+              className="text-muted-foreground hover:text-destructive"
               onClick={() => props.onDelete(entry, props.parent)}
             >
               <Trash className="size-3" />

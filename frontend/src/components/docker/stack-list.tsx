@@ -21,6 +21,7 @@ import {
   RUN_FACTS,
   RUN_NAME,
   RUN_ROW,
+  rowGround,
   MissingReading,
   RUN_USAGE,
 } from "@/components/docker/owned-row"
@@ -94,9 +95,9 @@ export type StackListProps = {
 /** One template for the heading and every row, so the columns line up. */
 const COLUMNS = {
   chosen:
-    "xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
+    "xl:grid-cols-[1.25rem_minmax(0,1fr)_clamp(11rem,18%,13.5rem)_clamp(6.5rem,11.5%,8.5rem)_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_clamp(11rem,12.5%,13.5rem)_clamp(7rem,8%,8.5rem)_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
   plain:
-    "xl:grid-cols-[minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
+    "xl:grid-cols-[minmax(0,1fr)_clamp(11rem,18%,13.5rem)_clamp(6.5rem,11.5%,8.5rem)_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_clamp(11rem,12.5%,13.5rem)_clamp(7rem,8%,8.5rem)_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
 }
 
 /** A fixed box for a stack's marks, so every name starts on one edge whether it is one product or four. */
@@ -298,7 +299,7 @@ function WideRow({ row, columns, arrived, ...rest }: RowProps & { columns: strin
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        rowGround(chosen),
         arrived && "animate-rise",
       )}
     >
@@ -379,7 +380,8 @@ function NarrowRow({ row, arrived, maxPorts, ...rest }: RowProps & { maxPorts: n
       data-workspace-item={`stack:${name}`}
       data-workspace-name={row.name}
       className={cn(
-        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors",
+        rowGround(false),
         RUN_ROW,
         arrived && "animate-rise",
       )}
@@ -399,7 +401,7 @@ function NarrowRow({ row, arrived, maxPorts, ...rest }: RowProps & { maxPorts: n
           {running && line.memory !== undefined && <span>{bytes(line.memory)}</span>}
         </p>
         <div className="flex h-5 min-w-0 items-center">
-          <Ports line={line} max={maxPorts} />
+          <Ports line={line} max={maxPorts} inline />
         </div>
       </div>
     </li>
@@ -446,15 +448,17 @@ function Identity({
           <ProductLogo id={stackProducts(stack)[0]} size="sm" fallback={Layers} />
         ) : (
           // The ring cuts each tile from the one under it in the row's own
-          // ground, which a hover washes and a choice fills; in the page's
-          // ground it drew a dark ring round each tile on a marked row.
+          // ground, which a hover washes and a choice fills. Both are thin
+          // whites, so the ring lays them over the page's ground as the row
+          // does: alone they let the tile under show through the cut.
           <ProductLogos
             ids={stackProducts(stack)}
-            ring={
+            ring={cn(
+              "shadow-[0_0_0_2px_var(--background)]",
               filled
-                ? "ring-accent"
-                : "ring-background group-hover:ring-row-hover group-has-aria-expanded:ring-row-hover"
-            }
+                ? "ring-chosen"
+                : "ring-transparent group-hover:ring-row-hover group-has-aria-expanded:ring-row-hover",
+            )}
             room={3}
           />
         )}
@@ -650,12 +654,17 @@ function NetworkCell({ line, rate: net }: { line: StackLine; rate?: NetRate }) {
  * many more. The tailnet offer on a loopback port is a container's, so it is
  * made only where one container publishes them all.
  */
-function Ports({ line, max }: { line: StackLine; max: number }) {
+function Ports({ line, max, inline }: { line: StackLine; max: number; inline?: boolean }) {
   const running = stackContainers(line).filter((c) => c.state === "running")
   const ports: PortExposure[] = running.flatMap((c) => c.exposure ?? [])
   const publishers = running.filter((c) => (c.exposure ?? []).some((p) => p.hostPort))
   if (line.stack.running === 0) {
-    return <span className="text-hint text-faint">—</span>
+    // Under no heading a dash alone says nothing, so there it is in words.
+    return (
+      <span className={cn("text-hint", inline ? "text-muted-foreground" : "text-faint")}>
+        {inline ? "No ports while stopped" : "—"}
+      </span>
+    )
   }
   return (
     <PortList

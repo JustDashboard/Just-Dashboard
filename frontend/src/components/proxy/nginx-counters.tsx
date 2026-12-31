@@ -6,6 +6,7 @@ import { ApiError, get, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { ProxyMetrics } from "@/lib/proxy/types-metrics"
 import { usePoll } from "@/hooks/use-poll"
+import { GROUP } from "@/components/panel"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { ErrorState, Notice } from "@/components/state"
@@ -127,17 +128,24 @@ export function NginxCounters({ admin }: { admin: boolean }) {
   // that looked as pressable and did nothing.
   const Card = switchable ? "label" : "div"
   return (
-    <section aria-label="nginx counters" className="flex min-w-0 flex-col gap-3">
+    <section
+      aria-label="nginx counters"
+      className="@container/counters flex min-w-0 flex-col gap-3"
+    >
       <Card
         {...(switchable ? { htmlFor: switchId } : {})}
         className={cn(
-          "flex min-h-14 min-w-0 items-center gap-3 rounded-xl border bg-card px-3 py-2.5",
-          switchable && "cursor-pointer transition-colors hover:bg-row-hover",
+          GROUP,
+          "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2.5",
+          // Words too large for a third of a phone's line go under the mark
+          // and its switch.
+          "@max-3xs/counters:flex-wrap @max-3xs/counters:justify-between",
+          switchable && "cursor-pointer transition-colors hover:bg-muted",
         )}
       >
         {/* Named for what it counts; stub_status is the module, said in the tooltip. */}
         <ProductLogo id="nginx" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 @max-3xs/counters:order-last @max-3xs/counters:basis-full">
           <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-body leading-snug font-medium">
             nginx counters
             {state && <span className="text-hint font-normal">{state}</span>}
@@ -194,13 +202,11 @@ function Readings({
       title={`nginx's stub_status on ${statusAddress(report)}, read every ${report.interval} seconds; the dashboard's own reads are left out.`}
     >
       <span>
-        <span className="font-semibold text-foreground">
-          {rate != null ? perSecond(rate) : "—"}
-        </span>{" "}
+        <span className="font-medium text-foreground">{rate != null ? perSecond(rate) : "—"}</span>{" "}
         requests a second
       </span>
       <span>
-        <span className="font-semibold text-foreground">
+        <span className="font-medium text-foreground">
           {current ? current.active.toLocaleString() : "—"}
         </span>{" "}
         connections open{current && ` (${connectionStates(current)})`}

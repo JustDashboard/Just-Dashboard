@@ -5,7 +5,6 @@ import { ChevronRight, Terminal } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { clock, minuteAt, relativeTime, timestamp, weekdayAt } from "@/lib/format"
 import { eventKey, spanWords, type FeedEntry } from "@/lib/docker-events"
-import { hueFor, LANES } from "@/lib/hue"
 import type { DockerEvent } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { InitialsMark } from "@/components/user-avatar"
@@ -131,7 +130,7 @@ function FeedRow({
                 </Tag>
               )}
             </p>
-            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-hint text-muted-foreground @max-3xs/feed:col-span-full">
+            <p className="flex min-h-5 min-w-0 flex-wrap items-center gap-1.5 text-hint text-muted-foreground @max-3xs/feed:col-span-full">
               {loop ? (
                 <span className="numeric" title={timestamp(loop.since)}>
                   {clock(loop.since)}–{clock(loop.until)}
@@ -169,7 +168,9 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
         <Button
           size="xs"
           variant="ghost"
-          className="hit-area h-auto min-h-5 max-w-full px-1.5 text-hint whitespace-normal text-muted-foreground pointer-coarse:min-h-11"
+          // Under a finger it reaches up over the row's title, so a folded row
+          // stands as tall as the event beside it.
+          className="hit-area h-auto min-h-5 max-w-full px-1.5 text-hint whitespace-normal text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:@3xs/feed:relative pointer-coarse:@3xs/feed:z-raised pointer-coarse:@3xs/feed:-mt-6 pointer-coarse:@3xs/feed:pt-6 pointer-coarse:@3xs/feed:active:bg-transparent"
         >
           <ChevronRight aria-hidden className="size-3" />
           Show the {events.length} events
@@ -200,8 +201,8 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
 
 /**
  * What it happened to, past the sentence: a container's compose project and
- * service in the project's lane hue, a button that narrows the page to it;
- * an image, a network or a volume by its own name.
+ * service, a button that narrows the page to it; an image, a network or a
+ * volume by its own name.
  */
 function Subject({
   event,
@@ -227,9 +228,7 @@ function Subject({
     >
       {event.stack ? (
         <>
-          <span className="truncate" style={{ color: hueFor(event.stack, LANES) }}>
-            {event.stack}
-          </span>
+          <span className="truncate">{event.stack}</span>
           {event.service && (
             <span className="truncate font-id text-muted-foreground">/{event.service}</span>
           )}
@@ -284,7 +283,7 @@ export function EventSource({ event, className }: { event: DockerEvent; classNam
           </p>
           <Link
             href={`/audit?action=${encodeURIComponent(event.trigger.action)}`}
-            className="inline-block rounded-sm text-primary focus-ring hover:underline"
+            className="inline-block rounded-sm focus-ring hover:underline"
           >
             Open the audit log
           </Link>

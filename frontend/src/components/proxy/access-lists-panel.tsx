@@ -45,6 +45,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Named access lists: allowed and denied addresses and a password file, kept
@@ -100,7 +101,7 @@ export function AccessListsPanel() {
       description: (
         <p>
           No site includes <b>{list.name}</b>, so nothing nginx serves changes. A copy stays beside
-          it as <code className="font-mono break-all">{list.name}.conf.bak</code>.
+          it as <code className="font-id wrap-anywhere">{list.name}.conf.bak</code>.
         </p>
       ),
       action: async () => {
@@ -129,7 +130,7 @@ export function AccessListsPanel() {
             </Button>
           }
         />
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {loading && !data ? (
             <LoadingRows rows={2} />
           ) : error && !data ? (
@@ -558,7 +559,7 @@ function AccessListSheet({
       description="Addresses to allow and deny, and a password file, for every site that includes the list."
       footer={
         <>
-          <span className="mr-auto min-w-0 flex-1 basis-40 text-hint text-muted-foreground">
+          <span className="mr-auto min-w-0 flex-1 basis-40 text-hint text-muted-foreground @max-lg/overlay:basis-full">
             {locked
               ? "Changed on the server, where the file is."
               : empty
@@ -637,9 +638,9 @@ function AccessListSheet({
         {refusing.length > 0 && verdict !== "refused" && (
           <Notice tone="warning" icon={Warning} title="Refuses you">
             <p>
-              The dashboard sees you at <span className="font-id break-all">{clientAddress}</span>,
-              which {siteNames(refusing)} {refusing.length === 1 ? "refuses" : "refuse"} with the
-              rules read beside the list.
+              The dashboard sees you at <MonoValue value={clientAddress} />, which{" "}
+              {siteNames(refusing)} {refusing.length === 1 ? "refuses" : "refuse"} with the rules
+              read beside the list.
             </p>
           </Notice>
         )}
@@ -719,7 +720,7 @@ function AccessListSheet({
             value={authFile || NO_FILE}
             onValueChange={(v) => setAuthFile(v === NO_FILE ? "" : v)}
             id="access-auth"
-            className="w-full font-id text-xs"
+            className="w-full font-id"
           >
             <SelectItem value={NO_FILE}>None</SelectItem>
             {fileNames.map((file) => (
@@ -774,8 +775,7 @@ function AccessListSheet({
         {verdict === "refused" && !empty && (
           <Notice tone="warning" icon={Warning} title="This list refuses you">
             <p>
-              The dashboard sees you at <span className="font-id break-all">{clientAddress}</span>.
-              If you reach{" "}
+              The dashboard sees you at <MonoValue value={clientAddress} />. If you reach{" "}
               {enabledUses.length > 0 ? siteNames(enabledUses) : "the sites that include it"} the
               same way, saving locks you out of them.
             </p>
@@ -791,8 +791,8 @@ function AccessListSheet({
         )}
         {verdict === "password" && (
           <FormNote>
-            From <span className="font-id break-all">{clientAddress}</span>, where the dashboard
-            sees you, you would sign in with a login from {authFile}.
+            From <MonoValue value={clientAddress} />, where the dashboard sees you, you would sign
+            in with a login from {authFile}.
           </FormNote>
         )}
         {refusal && (

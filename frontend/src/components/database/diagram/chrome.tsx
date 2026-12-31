@@ -12,6 +12,7 @@ import {
 } from "@/components/icons"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { CANVAS_GLASS } from "@/components/canvas-zoom"
 import { IconAction } from "@/components/icon-action"
 import { KeyHint } from "@/components/keycaps"
 import { ARROW_CAPS } from "@/components/map/canvas-keys"
@@ -53,6 +54,11 @@ export function Saved({
   )
 }
 
+const HOLD = cn(
+  CANVAS_GLASS,
+  "pointer-events-auto flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:h-11",
+)
+
 /**
  * What the canvas is held to, said where it is and undone by pressing it:
  * the table it is focused on, and a layout that is locked.
@@ -75,26 +81,28 @@ export function CanvasHolds({
 }) {
   if (!focus && !locked && !relation) return null
   return (
-    <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1.5 pointer-coarse:max-w-[calc(100%-8rem)] pointer-coarse:[&>button]:h-11">
+    <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1 pointer-coarse:max-w-[calc(100%-8rem)]">
       {!focus && relation && (
-        <Button
-          size="xs"
-          variant="outline"
-          className="pointer-events-auto max-w-full min-w-0 font-id"
-          aria-label={`Inspect relation from ${relation.from} to ${relation.to}`}
-          title={relation.description}
-          onClick={relation.open}
-        >
-          <span className="min-w-0 truncate">{relation.from}</span>
-          <span aria-hidden>→</span>
-          <span className="min-w-0 truncate">{relation.to}</span>
-        </Button>
-      )}
-      {focus && (
-        <div className="pointer-events-auto flex max-w-full min-w-0 gap-1 pointer-coarse:[&>button]:h-11">
+        <div className={HOLD}>
           <Button
             size="xs"
-            variant="outline"
+            variant="ghost"
+            className="max-w-full min-w-0 font-id"
+            aria-label={`Inspect relation from ${relation.from} to ${relation.to}`}
+            title={relation.description}
+            onClick={relation.open}
+          >
+            <span className="min-w-0 truncate">{relation.from}</span>
+            <span aria-hidden>→</span>
+            <span className="min-w-0 truncate">{relation.to}</span>
+          </Button>
+        </div>
+      )}
+      {focus && (
+        <div className={HOLD}>
+          <Button
+            size="xs"
+            variant="ghost"
             className="max-w-64 min-w-0 shrink"
             title={focus}
             onClick={onClear}
@@ -104,26 +112,24 @@ export function CanvasHolds({
             <span className="text-muted-foreground">· clear</span>
           </Button>
           <IconAction
-            variant="outline"
             size="icon-xs"
-            className="size-11 shrink-0"
+            className="shrink-0 pointer-coarse:w-11"
             label={`Actions for selected ${focus}`}
             onClick={(event) => onMenu(event.currentTarget)}
+            // Over the canvas: above the button it lies on the panes' bar and takes its press.
+            side="bottom"
           >
             <MoreHorizontal />
           </IconAction>
         </div>
       )}
       {locked && (
-        <Button
-          size="xs"
-          variant="outline"
-          className="pointer-events-auto text-muted-foreground"
-          onClick={onUnlock}
-        >
-          <LockClosed className="size-3" />
-          Locked · unlock
-        </Button>
+        <div className={HOLD}>
+          <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={onUnlock}>
+            <LockClosed className="size-3" />
+            Locked · unlock
+          </Button>
+        </div>
       )}
     </div>
   )
@@ -138,7 +144,7 @@ export function KeyLegend() {
   return (
     <div
       data-slot="diagram-keys"
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline px-3 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
     >
       <KeyHint keys="F">Fit</KeyHint>
       <KeyHint keys="/">Find</KeyHint>
@@ -160,11 +166,12 @@ const SCHEMAS_NAMED = 4
 
 /**
  * What the three marks beside a column mean — and, in a picture of several
- * schemas, which hue is which schema's.
+ * schemas, which hue is which schema's. Opaque: it is read, not pressed, and
+ * the glass over a canvas is its tools'.
  */
 export function Legend({ schemas }: { schemas?: readonly string[] }) {
   return (
-    <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-17rem)] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-md border border-hairline bg-popover px-2.5 py-1.5 text-micro text-muted-foreground max-md:hidden">
+    <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-17rem)] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-xl bg-card px-3.5 py-1.5 text-micro text-muted-foreground shadow-md max-md:hidden">
       <span className="flex items-center gap-1">
         <Key className="size-3 text-chart-2" /> primary key
       </span>
@@ -284,11 +291,7 @@ export function NoteDialog({
         />
       </Field>
       {initial && !asking && (
-        <Button
-          variant="ghost"
-          className="justify-self-start text-destructive"
-          onClick={() => onSave("")}
-        >
+        <Button variant="danger" className="justify-self-start" onClick={() => onSave("")}>
           <Trash />
           Remove note
         </Button>

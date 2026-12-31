@@ -7,7 +7,13 @@ import { notify } from "@/lib/toast"
 import type { LimitProfile, ProtectionLimit, ProtectionPressure } from "@/lib/types"
 import { Pencil, ShieldCheck, Trash } from "@/components/icons"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow, OptionRow } from "@/components/form"
 import { useDiscardGuard, useMoved } from "@/components/discard-guard"
@@ -140,11 +146,11 @@ export function LimitList({
               <span className="flex items-center gap-4">
                 <RefusalPeak points={pressure?.limits.find((l) => l.id === limit.id)?.refused} />
                 <span
-                  className="numeric hidden w-24 text-right leading-tight @2xl/choice:grid"
+                  className="numeric hidden w-24 text-right @2xl/choice:grid"
                   title={totalWord(limit.total, calendarDate)}
                 >
                   <span className="text-body font-medium">{compactCount(limit.packets)}</span>
-                  <span className="font-id text-micro text-muted-foreground">refused</span>
+                  <span className="text-micro text-muted-foreground">refused</span>
                 </span>
                 {admin ? (
                   <Switch
@@ -186,11 +192,11 @@ function RefusalPeak({ points }: { points?: { value: number }[] }) {
   const peak = points.reduce((high, point) => Math.max(high, point.value), 0)
   return (
     <span
-      className="numeric hidden min-w-16 text-right leading-tight whitespace-nowrap @2xl/choice:grid"
+      className="numeric hidden min-w-16 text-right whitespace-nowrap @2xl/choice:grid"
       title="Most refusals in one minute over the last 24 hours"
     >
       <span className="text-body font-medium">{compactCount(peak)}/min</span>
-      <span className="font-id text-micro text-muted-foreground">24h peak</span>
+      <span className="text-micro text-muted-foreground">24h peak</span>
     </span>
   )
 }
@@ -343,7 +349,7 @@ export function LimitModal({
           limit &&
           writable &&
           can("destructive") && (
-            <Button size="sm" variant="outline" onClick={remove} disabled={busy}>
+            <Button size="sm" variant="danger" onClick={remove} disabled={busy}>
               Remove
             </Button>
           )
@@ -375,165 +381,170 @@ export function LimitModal({
         >
           {/* One fieldset, so a reader's copy of the form is switched off in
               one place. */}
-          <fieldset disabled={!writable} className="flex min-w-0 flex-col gap-5">
-            {!limit && profiles.length > 0 && (
-              <fieldset className="min-w-0 space-y-1.5">
-                <legend className="mb-1.5 text-body font-medium">Start from a service</legend>
-                <ChoiceGrid
-                  columns="fill"
-                  className="grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
+          <fieldset disabled={!writable} className="min-w-0">
+            <div className="flex min-w-0 flex-col gap-5">
+              {!limit && profiles.length > 0 && (
+                <ChoiceField label="Start from a service">
+                  <ChoiceGrid
+                    columns="fill"
+                    className="grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
+                  >
+                    {profiles.map((p) => (
+                      <ChoiceCard
+                        key={p.id}
+                        selected={profile === p.id}
+                        onClick={() => applyProfile(p)}
+                      >
+                        <ChoiceCardTitle>{p.name}</ChoiceCardTitle>
+                        <ChoiceCardHint className="font-id">
+                          {p.ports}/{p.protocol === "both" ? "tcp+udp" : p.protocol}
+                        </ChoiceCardHint>
+                      </ChoiceCard>
+                    ))}
+                  </ChoiceGrid>
+                  {profile && (
+                    <p className="text-hint text-muted-foreground">
+                      {profiles.find((p) => p.id === profile)?.why} Every figure below is yours to
+                      change.
+                    </p>
+                  )}
+                </ChoiceField>
+              )}
+              <Field label="Name" htmlFor="limit-name" hint="What it protects: SSH, the website">
+                <Input
+                  id="limit-name"
+                  value={name}
+                  placeholder="SSH"
+                  onChange={(event) => setName(event.target.value)}
+                  autoComplete="off"
+                />
+              </Field>
+              <FieldRow className="sm:grid-cols-[3fr_2fr]">
+                <Field label="Protocol">
+                  <Segments
+                    label="Protocol"
+                    value={protocol}
+                    options={[...PROTOCOLS]}
+                    onChange={setProtocol}
+                    fill
+                    scrollable
+                  />
+                </Field>
+                <Field
+                  label="Ports"
+                  htmlFor="limit-ports"
+                  hint="One port, or a range like 8000-8010"
                 >
-                  {profiles.map((p) => (
-                    <ChoiceCard
-                      key={p.id}
-                      selected={profile === p.id}
-                      onClick={() => applyProfile(p)}
-                    >
-                      <ChoiceCardTitle>{p.name}</ChoiceCardTitle>
-                      <ChoiceCardHint className="font-id">
-                        {p.ports}/{p.protocol === "both" ? "tcp+udp" : p.protocol}
-                      </ChoiceCardHint>
-                    </ChoiceCard>
-                  ))}
-                </ChoiceGrid>
-                {profile && (
-                  <p className="text-hint text-muted-foreground">
-                    {profiles.find((p) => p.id === profile)?.why} Every figure below is yours to
-                    change.
-                  </p>
-                )}
-              </fieldset>
-            )}
-            <Field label="Name" htmlFor="limit-name" hint="What it protects: SSH, the website">
-              <Input
-                id="limit-name"
-                value={name}
-                placeholder="SSH"
-                onChange={(event) => setName(event.target.value)}
-                autoComplete="off"
-              />
-            </Field>
-            <FieldRow>
-              <Field label="Protocol">
+                  <Input
+                    id="limit-ports"
+                    value={ports}
+                    inputMode="numeric"
+                    placeholder="22"
+                    onChange={(event) => setPorts(event.target.value)}
+                    className="font-id"
+                    autoComplete="off"
+                  />
+                </Field>
+              </FieldRow>
+              <FieldRow>
+                <Field label="New connections" htmlFor="limit-rate" hint="Empty for no rate">
+                  <Input
+                    id="limit-rate"
+                    value={rate}
+                    inputMode="numeric"
+                    placeholder="10"
+                    onChange={(event) => setRate(event.target.value)}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field label="Burst" htmlFor="limit-burst" hint="Extra allowed at once">
+                  <Input
+                    id="limit-burst"
+                    value={burst}
+                    inputMode="numeric"
+                    placeholder="5"
+                    disabled={whole(rate) === 0}
+                    onChange={(event) => setBurst(event.target.value)}
+                    autoComplete="off"
+                  />
+                </Field>
+              </FieldRow>
+              <Field label="Per">
                 <Segments
-                  label="Protocol"
-                  value={protocol}
-                  options={[...PROTOCOLS]}
-                  onChange={setProtocol}
+                  label="Per"
+                  value={per}
+                  options={[...PERS]}
+                  onChange={setPer}
                   fill
                   scrollable
                 />
               </Field>
-              <Field label="Ports" htmlFor="limit-ports" hint="One port, or a range like 8000-8010">
-                <Input
-                  id="limit-ports"
-                  value={ports}
-                  inputMode="numeric"
-                  placeholder="22"
-                  onChange={(event) => setPorts(event.target.value)}
-                  className="font-id"
-                  autoComplete="off"
-                />
-              </Field>
-            </FieldRow>
-            <FieldRow>
-              <Field label="New connections" htmlFor="limit-rate" hint="Empty for no rate">
-                <Input
-                  id="limit-rate"
-                  value={rate}
-                  inputMode="numeric"
-                  placeholder="10"
-                  onChange={(event) => setRate(event.target.value)}
-                  autoComplete="off"
-                />
-              </Field>
-              <Field label="Burst" htmlFor="limit-burst" hint="Extra allowed at once">
-                <Input
-                  id="limit-burst"
-                  value={burst}
-                  inputMode="numeric"
-                  placeholder="5"
-                  disabled={whole(rate) === 0}
-                  onChange={(event) => setBurst(event.target.value)}
-                  autoComplete="off"
-                />
-              </Field>
-            </FieldRow>
-            <Field label="Per">
-              <Segments
-                label="Per"
-                value={per}
-                options={[...PERS]}
-                onChange={setPer}
-                fill
-                scrollable
+              <FieldRow>
+                <Field
+                  label="Open at once, per address"
+                  htmlFor="limit-max"
+                  hint="The most one address may hold together. Empty for no ceiling."
+                >
+                  <Input
+                    id="limit-max"
+                    value={max}
+                    inputMode="numeric"
+                    placeholder="50"
+                    onChange={(event) => setMax(event.target.value)}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field
+                  label="Open at once, everyone"
+                  htmlFor="limit-global"
+                  hint="The most all addresses may hold together. Empty for none."
+                >
+                  <Input
+                    id="limit-global"
+                    value={global}
+                    inputMode="numeric"
+                    placeholder="2000"
+                    onChange={(event) => setGlobal(event.target.value)}
+                    autoComplete="off"
+                  />
+                </Field>
+              </FieldRow>
+              <OptionRow
+                title="Count each address's rate on its own"
+                hint="One scanner cannot use up everybody's allowance of new connections."
+                checked={perSource}
+                onCheckedChange={setPerSource}
               />
-            </Field>
-            <FieldRow>
-              <Field
-                label="Open at once, per address"
-                htmlFor="limit-max"
-                hint="The most one address may hold together. Empty for no ceiling."
-              >
-                <Input
-                  id="limit-max"
-                  value={max}
-                  inputMode="numeric"
-                  placeholder="50"
-                  onChange={(event) => setMax(event.target.value)}
-                  autoComplete="off"
+              <Field label="Over the limit">
+                <Segments
+                  label="Action"
+                  value={action}
+                  options={[...ACTIONS]}
+                  onChange={setAction}
+                  fill
+                  scrollable
                 />
               </Field>
-              <Field
-                label="Open at once, everyone"
-                htmlFor="limit-global"
-                hint="The most all addresses may hold together. Empty for none."
-              >
-                <Input
-                  id="limit-global"
-                  value={global}
-                  inputMode="numeric"
-                  placeholder="2000"
-                  onChange={(event) => setGlobal(event.target.value)}
-                  autoComplete="off"
-                />
-              </Field>
-            </FieldRow>
-            <OptionRow
-              title="Count each address's rate on its own"
-              hint="One scanner cannot use up everybody's allowance of new connections."
-              checked={perSource}
-              onCheckedChange={setPerSource}
-            />
-            <Field label="Over the limit">
-              <Segments
-                label="Action"
-                value={action}
-                options={[...ACTIONS]}
-                onChange={setAction}
-                fill
-                scrollable
-              />
-            </Field>
-            {!limited && (name || ports) && (
-              <p className="text-hint text-muted-foreground">
-                A limit needs a rate, a number open at once, or both.
-              </p>
-            )}
-            {ready && writable && (
-              <p
-                aria-label="Limit summary"
-                className="text-hint wrap-anywhere text-muted-foreground"
-              >
-                <strong className="text-foreground">{body.name}</strong> · {limitSentence(body)}
-              </p>
-            )}
-            {capacity && <Capacity capacity={capacity} />}
-            {error && (
-              <p role="alert" className="animate-rise text-body text-destructive">
-                {error}
-              </p>
-            )}
+              {!limited && (name || ports) && (
+                <p className="text-hint text-muted-foreground">
+                  A limit needs a rate, a number open at once, or both.
+                </p>
+              )}
+              {ready && writable && (
+                <p
+                  aria-label="Limit summary"
+                  className="text-hint wrap-anywhere text-muted-foreground"
+                >
+                  <strong className="text-foreground">{body.name}</strong> · {limitSentence(body)}
+                </p>
+              )}
+              {capacity && <Capacity capacity={capacity} />}
+              {error && (
+                <p role="alert" className="animate-rise text-body text-destructive">
+                  {error}
+                </p>
+              )}
+            </div>
           </fieldset>
         </form>
       </Modal>
@@ -546,7 +557,7 @@ export function LimitModal({
 function Capacity({ capacity }: { capacity: ProtectionPressure["limits"][number] }) {
   const busiest = capacity.topSources[0]
   return (
-    <section aria-label="Open now" className="min-w-0 space-y-1.5 border-t border-hairline pt-4">
+    <section aria-label="Open now" className="min-w-0 space-y-1.5 pt-2">
       <p className="text-body font-medium">Open now</p>
       <p className="text-hint text-muted-foreground">
         <span className="numeric text-foreground">{capacity.open.toLocaleString()}</span>{" "}

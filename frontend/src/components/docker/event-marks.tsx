@@ -102,14 +102,19 @@ export function EventMark({
   return (
     <span className="relative z-raised flex shrink-0">
       <ProductLogo id={id} size="sm" fallback={fallback} />
-      {Glyph && (
-        <span
-          aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
-        >
-          <Glyph className={cn("size-2.5", badge[1])} />
-        </span>
-      )}
+      {Glyph && <CornerGlyph glyph={Glyph} ink={badge[1]} />}
+    </span>
+  )
+}
+
+/** What happened, in the corner of the mark it happened to: parted from it by the ground, as a badge on an avatar is. */
+export function CornerGlyph({ glyph: Glyph, ink }: { glyph: Icon; ink: string }) {
+  return (
+    <span
+      aria-hidden
+      className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]"
+    >
+      <Glyph className={cn("size-2.5", ink)} />
     </span>
   )
 }

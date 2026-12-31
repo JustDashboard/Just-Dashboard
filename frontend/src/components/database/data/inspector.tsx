@@ -194,7 +194,7 @@ export function RowInspector({
 
   return (
     <aside aria-label="Row" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-hairline bg-surface-header pr-1.5 pl-3">
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-hairline pr-1.5 pl-3">
         <span className="min-w-0 truncate text-body font-medium">
           {row ? (rowNumber !== null ? `Row ${grouped(rowNumber)}` : "New row") : "Row"}
         </span>
@@ -233,7 +233,7 @@ export function RowInspector({
 
       {!row ? (
         <EmptyState
-          className="m-3 border-0"
+          className="m-3"
           title="No row selected"
           description="Press a cell in the grid, or Space on one, to read its row here."
         />
@@ -336,7 +336,7 @@ export function RowInspector({
             )}
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-1 border-t border-hairline bg-surface-header px-2 py-1.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-1 border-t border-hairline px-2 py-1.5">
             <Button
               type="button"
               size="xs"
@@ -393,8 +393,7 @@ export function RowInspector({
                 <Button
                   type="button"
                   size="xs"
-                  variant="ghost"
-                  className="text-destructive"
+                  variant="danger"
                   onClick={() => changeSet.deleteRows([{ rowId: row.id, origin: row.origin }])}
                 >
                   <Trash />
@@ -505,7 +504,7 @@ function References({
                   table: reference.table,
                   filters,
                 })}
-                className="group -mx-1.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 focus-ring transition-colors hover:bg-row-hover"
+                className="group -mx-1.5 flex h-7 items-center gap-1.5 rounded-lg px-1.5 focus-ring transition-colors hover:bg-row-hover"
               >
                 <KindGlyph kind="table" />
                 <span className="min-w-0 truncate font-id text-xs">{reference.table}</span>

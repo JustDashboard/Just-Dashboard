@@ -27,6 +27,7 @@ import {
   type DNSConnectionSeed,
   type DNSFormErrors,
 } from "./service-form"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function DNSServiceConnectionForm(props: {
   connection?: DNSConnection
@@ -196,9 +197,8 @@ function ConnectionEditor({
       >
         <FormSection title={connection ? "Replace connection settings" : "Native DNS engine"}>
           {connection ? (
-            <p className="text-body">
-              {dnsEngineName(connection.engine)} ·{" "}
-              <span className="font-id break-all">{connection.endpoint}</span>
+            <p className="-mt-2 pb-1 text-body">
+              {dnsEngineName(connection.engine)} · <MonoValue value={connection.endpoint} />
             </p>
           ) : (
             <ChoiceGrid>
@@ -231,7 +231,7 @@ function ConnectionEditor({
           </FieldRow>
         </FormSection>
         <FormSection title="Native credentials">
-          <p className="text-body text-muted-foreground">
+          <p className="-mt-2 pb-1 text-body text-muted-foreground">
             {connection
               ? "Re-enter the complete native credential for this replacement."
               : "Credentials are sealed by the server and are never returned or exported."}

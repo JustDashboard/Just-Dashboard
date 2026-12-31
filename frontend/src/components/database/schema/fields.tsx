@@ -89,7 +89,8 @@ export function TypeField({
               {types.map((type) => (
                 <DropdownMenuItem
                   key={type}
-                  className={cn("font-id text-xs", type === value && "bg-accent")}
+                  aria-current={type === value || undefined}
+                  className={cn("font-id", type === value && "glass-chosen")}
                   onSelect={() => onChange(type)}
                 >
                   {type}

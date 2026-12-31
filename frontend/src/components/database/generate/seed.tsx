@@ -48,6 +48,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  stickyTableHeader,
 } from "@/components/ui/table"
 import { SqlReview } from "@/components/database/kit/sql-review"
 
@@ -422,7 +423,7 @@ export function SeedPanel({
               <span className="numeric w-5 shrink-0 text-right text-hint text-muted-foreground">
                 {index + 1}
               </span>
-              <span className="min-w-0 truncate font-id text-xs">{tableLabel(t, several)}</span>
+              <span className="min-w-0 truncate font-id">{tableLabel(t, several)}</span>
               <span className="numeric ml-auto shrink-0 text-xs text-muted-foreground">
                 {t.rows.toLocaleString("en-US")} {t.rows === 1 ? "row" : "rows"}
               </span>
@@ -514,6 +515,7 @@ function SeedOutput({
       {/* A tab for each table, in the order they are written; the rows are its panel. */}
       <ViewTabs
         label="Tables seeded"
+        className="border-b-0"
         views={tables.map((t) => ({
           key: seedKey(t.schema, t.name),
           label: tableLabel(t, several),
@@ -558,7 +560,7 @@ function SeedOutput({
             </>
           )}
           {reading && (
-            <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
+            <span aria-hidden className="pointer-events-none absolute -inset-px rounded-group">
               <BorderBeam size={120} duration={4} />
             </span>
           )}
@@ -648,17 +650,18 @@ function PreviewGrid({
   onChoose: (column: SeedColumn, generator: string) => void
 }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-hairline">
+    <div className="overflow-hidden rounded-group bg-card">
       <Table
         aria-label={`The first rows of ${table.name}`}
         containerClassName="max-h-[calc(100svh-26rem)] min-h-40"
       >
-        <TableHeader className="sticky top-0 z-raised bg-card [&_tr]:border-b">
+        <TableHeader className={stickyTableHeader}>
           <TableRow className="hover:bg-transparent">
             {table.columns.map((column) => (
               <TableHead key={column.name} className="h-auto px-3 pt-2 pb-1 align-top">
                 <div className="flex max-w-64 min-w-32 flex-col">
-                  <span className="flex min-w-0 items-baseline gap-1.5">
+                  {/* One height with a tag or without, so the generators below stand on one line. */}
+                  <span className="flex h-5 min-w-0 items-baseline gap-1.5">
                     <span className="min-w-0 truncate font-id text-xs text-foreground">
                       {column.name}
                     </span>

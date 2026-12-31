@@ -112,7 +112,8 @@ function ShortcutCard({
         className="rounded-full text-foreground @4xl:size-10 [&>img]:@4xl:size-5.5 [&>svg]:size-4.5 [&>svg]:@4xl:size-5"
       />
       <span className="flex min-w-0 flex-1 flex-col @max-3xs/shortcuts:contents">
-        <span className="text-body font-medium @3xs/shortcuts:truncate @4xl:text-sm">
+        {/* On the smallest phone the name steps down rather than being cut. */}
+        <span className="text-body font-medium @3xs/shortcuts:truncate @3xs/shortcuts:@max-xs/shortcuts:text-xs @4xl:text-sm">
           {shortcut.label}
         </span>
         {/* Keep the count's place while it loads. With enlarged text it has
@@ -128,15 +129,15 @@ function ShortcutCard({
         />
       )}
       {working && (
-        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-[inherit]">
+        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={60} duration={4} />
         </span>
       )}
     </>
   )
   const shape = cn(
-    "group/shortcut flex w-full min-w-0 items-center gap-2.5 rounded-[inherit] py-2.5 pr-5 pl-3 text-left focus-ring",
-    "sm:gap-3 @max-xs/shortcuts:gap-x-1.5 @max-xs/shortcuts:px-1.5",
+    "group/shortcut flex w-full min-w-0 items-center gap-2 rounded-inherit py-2.5 pr-2 pl-3 text-left focus-ring",
+    "sm:gap-3 sm:pr-5 @max-xs/shortcuts:gap-x-1.5 @max-xs/shortcuts:px-1.5",
     "@max-3xs/shortcuts:grid @max-3xs/shortcuts:grid-cols-start-main @max-3xs/shortcuts:gap-y-0.5 @max-3xs/shortcuts:wrap-anywhere",
     idle && "pointer-events-none opacity-50",
   )

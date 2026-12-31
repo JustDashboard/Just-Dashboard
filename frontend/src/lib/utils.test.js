@@ -152,15 +152,22 @@ function oklab(value, scope = tokens) {
   throw new Error(`cannot read the colour ${value}`)
 }
 
-function luminance([L, a, b]) {
+/** An OKLab colour's linear sRGB channels, held to what a screen can draw. */
+function channels([L, a, b]) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
-  const rgb = [
+  return [
     4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   ].map((c) => Math.min(1, Math.max(0, c)))
+}
+
+const encode = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)
+
+function luminance(colour) {
+  const rgb = channels(colour)
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 }
 
@@ -226,6 +233,25 @@ describe("contrast, from the tokens", () => {
     expect(contrast("destructive", "background")).toBeGreaterThanOrEqual(4.5)
   })
 
+  test("a danger button's red words keep 4.5:1 on its grey, wherever the button stands", () => {
+    // A wash of white mixes in sRGB, as the browser lays it, not in OKLab.
+    const on = (ground, wash, scope) => {
+      const alpha = Number(scope[wash].match(/\/ ([0-9.]+)\)$/)[1])
+      const lit = channels(oklab(`var(--${ground})`, scope))
+        .map((c) => encode(c) * (1 - alpha) + alpha)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2]
+    }
+    const words = luminance(oklab("var(--destructive-on-fill)"))
+    const ratio = (...where) => (words + 0.05) / (on(...where) + 0.05)
+    for (const ground of ["background", "card", "popover"])
+      for (const scope of [tokens, phone])
+        expect(ratio(ground, "fill", scope)).toBeGreaterThanOrEqual(4.5)
+    // A pointer is a desk's, over a group or the window.
+    for (const ground of ["background", "card"])
+      expect(ratio(ground, "fill-hover", tokens)).toBeGreaterThanOrEqual(4.5)
+  })
+
   test("a phone's ground, group and field carry the same inks", () => {
     expect(phone.ground).not.toBe(tokens.ground)
     const low = []
@@ -287,6 +313,16 @@ describe("contrast, from the tokens", () => {
       for (const ground of ["background", "card", "popover", "control", "control-hover"]) {
         expect(contrast(ink, ground)).toBeGreaterThanOrEqual(3)
       }
+    }
+  })
+
+  test("higher contrast lifts the quiet inks to 7:1", () => {
+    const rule = css.match(/--border-strong: var\(--muted-foreground\);\s*}\s*:root {([^}]+)}/)?.[1]
+    for (const ink of ["muted-foreground", "faint"]) {
+      const value = rule?.match(new RegExp(`--${ink}: (oklch\\([^)]+\\));`))?.[1]
+      const scope = { ...tokens, [ink]: value }
+      for (const ground of ["background", "card", "popover"])
+        expect(contrast(ink, ground, scope)).toBeGreaterThanOrEqual(7)
     }
   })
 

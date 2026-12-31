@@ -14,6 +14,7 @@ import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FormFact, FormNote } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -362,7 +363,7 @@ function TlsFacts({
       stackOnNarrow
       aria-label="How the connection is encrypted"
       data-slot="tls-facts"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       <Detail label="This dashboard">
         {!tls
@@ -400,7 +401,7 @@ function TlsFacts({
       </Detail>
       {tls?.enabled && (
         <>
-          <Detail label="Names" className="font-id wrap-anywhere">
+          <Detail label="Names" mono className="wrap-anywhere">
             {namesLine(tls.names)}
           </Detail>
           {tls.authority && (

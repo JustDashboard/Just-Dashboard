@@ -19,7 +19,7 @@ export function StatementLine({ sql, className }: { sql: string; className?: str
   const line = firstLine(sql, 200)
   const verb = statementVerb(line)
   return (
-    <span className={cn("min-w-0 truncate font-id text-xs", className)} title={sql}>
+    <span className={cn("min-w-0 truncate font-mono text-xs", className)} title={sql}>
       {verb ? (
         <>
           <span style={{ color: verb.color }}>{verb.word}</span>
@@ -58,7 +58,7 @@ export function Messages({
   return (
     <ol data-slot="query-messages" className="min-h-0 flex-1 overflow-auto py-1">
       {lines.map((line) => (
-        <li key={line.key} className="px-2.5 py-1">
+        <li key={line.key} className="px-2.5 py-1 max-sm:px-3">
           <div className="flex min-h-6 min-w-0 items-center gap-2">
             <StatusDot tone={DOT[line.tone]} className="shrink-0" />
             {line.step ? (

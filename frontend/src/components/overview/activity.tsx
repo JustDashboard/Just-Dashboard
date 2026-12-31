@@ -41,13 +41,21 @@ export function ActivityPanel({ events }: { events: MetricEvent[] }) {
       <PanelBody
         flush
         className={
-          newestFirst.length === 0 ? "py-4" : "-mx-3 max-h-[23.5rem] overflow-y-auto px-3 py-1"
+          newestFirst.length === 0
+            ? "py-4"
+            : "-mx-3 px-3 py-1 sm:max-h-[23.5rem] sm:overflow-y-auto"
         }
       >
         {newestFirst.length === 0 ? (
           <p className="text-body text-muted-foreground">Nothing in the last 24 hours.</p>
         ) : (
-          <RowList reflow aria-label="Recent server activity" className="animate-rise">
+          // The page is the only thing that scrolls on a phone, so the day is
+          // cut to its newest events there; the audit log has the rest.
+          <RowList
+            reflow
+            aria-label="Recent server activity"
+            className="animate-rise max-sm:[&>li:nth-child(n+9)]:hidden"
+          >
             {newestFirst.map((event, i) => (
               <ActivityRow key={`${event.ts}-${i}`} event={event} />
             ))}
@@ -99,7 +107,7 @@ function ActivityRow({ event }: { event: MetricEvent }) {
       }
       subtitle={
         <span title={event.detail}>
-          <span style={{ color: hue }}>{label}</span>
+          {label}
           {" · "}
           {relativeTime(event.ts)}
           {event.detail && ` · ${event.detail}`}

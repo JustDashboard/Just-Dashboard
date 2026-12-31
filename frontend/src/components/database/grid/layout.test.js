@@ -57,7 +57,7 @@ describe("column widths", () => {
   })
 
   test("a column opens wide enough for its kind and for its own header", () => {
-    expect(defaultWidth(column("id", "number"))).toBe(116)
+    expect(defaultWidth(column("id", "number"))).toBe(120)
     const id = column("id", "number", { primaryKey: true, typeName: "bigint" })
     expect(columnHeaderWidth(id, true) - columnHeaderWidth(id, false)).toBe(20)
     expect(defaultWidth(id, true)).toBeGreaterThanOrEqual(columnHeaderWidth(id, true, 11))
@@ -92,7 +92,7 @@ describe("which columns are drawn, and where", () => {
     expect(keys(resolved)).toEqual(["id", "email", "tier", "created"])
     expect(resolved.map((entry) => entry.source)).toEqual([0, 1, 2, 3])
     expect(resolved.map((entry) => entry.index)).toEqual([0, 1, 2, 3])
-    expect(offsetsOf(columnWidths(resolved, {})).slice(0, -1)).toEqual([0, 116, 324, 456])
+    expect(offsetsOf(columnWidths(resolved, {})).slice(0, -1)).toEqual([0, 120, 328, 460])
   })
 
   test("order, hidden and pinned are applied together, and each column still knows where its value is", () => {
@@ -171,9 +171,9 @@ describe("moving a column", () => {
     const offsets = offsetsOf(columnWidths(ordered, {}))
     const target = (x) => ordered[dropIndex(offsets, x)]?.column.key ?? null
     expect(target(0)).toBe("id")
-    expect(target(57)).toBe("id")
-    expect(target(58)).toBe("email")
-    expect(target(59)).toBe("email")
+    expect(target(59)).toBe("id")
+    expect(target(60)).toBe("email")
+    expect(target(61)).toBe("email")
     expect(target(330)).toBe("tier")
     expect(target(5000)).toBeNull()
   })
@@ -427,5 +427,5 @@ test("a measured heading takes its actual font widths and keeps a saved width fo
   expect(columnWidths(ordered, widths, false, [large], 2)).toEqual([large])
   expect(columnWidths(ordered, widths, false, [normal])).toEqual([120])
   expect(widths.id).toBe(120)
-  expect(columnHeaderWidth(id, true, 28, 2, 78, 14)).toBe(28 + 78 + 18 + 14 + 44 + 24 + 14)
+  expect(columnHeaderWidth(id, true, 28, 2, 78, 14)).toBe(28 + 78 + 18 + 18 + 44 + 24 + 14)
 })

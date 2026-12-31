@@ -2,7 +2,7 @@
 
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowRight, Cross, Sparkles } from "@/components/icons"
+import { ArrowLeft, Cross, Sparkles } from "@/components/icons"
 import { inertOthers } from "@/hooks/use-fullscreen"
 import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import { IconAction } from "@/components/icon-action"
@@ -128,9 +128,9 @@ function SetupConversation({ flow, takeover, onClose, onPrepare, onReview }: Set
         event.preventDefault()
         onClose()
       }}
-      className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-background max-xl:fixed max-xl:inset-0 max-xl:z-overlay xl:col-start-1 xl:row-start-1 xl:rounded-xl xl:border xl:border-hairline"
+      className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-background max-xl:fixed max-xl:inset-0 max-xl:z-overlay xl:col-start-1 xl:row-start-1 xl:rounded-group xl:bg-card xl:[--panel-ground:var(--card)]"
     >
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-hairline bg-surface-header p-2.5 max-xl:py-1 max-xl:pl-1">
+      <div className="flex shrink-0 items-center gap-2.5 p-2.5 max-xl:py-1 max-xl:pl-1">
         <AssistantMark product={product} working={busy} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-body font-medium">Setting up {scope.name}</p>
@@ -172,7 +172,7 @@ function SetupConversation({ flow, takeover, onClose, onPrepare, onReview }: Set
         />
       )}
       {!busy && status.tone === "done" && (
-        <div className="shrink-0 border-t border-hairline p-2.5">
+        <div className="shrink-0 p-2.5">
           <Button
             className="w-full animate-rise"
             onClick={() => {
@@ -181,7 +181,6 @@ function SetupConversation({ flow, takeover, onClose, onPrepare, onReview }: Set
             }}
           >
             Review and deploy
-            <ArrowRight />
           </Button>
         </div>
       )}

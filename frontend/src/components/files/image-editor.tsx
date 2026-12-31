@@ -527,13 +527,21 @@ export function ImageEditor({
       <span className="max-lg:pointer-coarse:sr-only">Open full editor</span>
     </Button>
   )
+  // On a phone's one line it follows Cancel, where the strip's end cannot cut it.
+  const apply = cropping && crop && crop.w >= 1 && crop.h >= 1 && (
+    <Button size="sm" onClick={applyCrop}>
+      Apply {Math.round(crop.w)}×{Math.round(crop.h)}
+    </Button>
+  )
+  // Every strip starts on the edge its own head does: a sheet's, or a pane's.
+  const edge = destination ? "px-3" : "px-4"
   return (
     <div
       inert={opening}
       className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:pointer-coarse:overflow-y-auto"
     >
       {!touch && (
-        <PaneHeader className="flex-wrap gap-2 px-3 py-2">
+        <PaneHeader className={cn("flex-wrap gap-2 py-2", edge)}>
           <FileIcon
             entry={{ name: path.split("/").pop() ?? "", path, isDir: false, isSymlink: false }}
             className="size-5"
@@ -542,7 +550,7 @@ export function ImageEditor({
           {openFull}
         </PaneHeader>
       )}
-      <ImageTools>
+      <ImageTools edge={edge}>
         {touch && !cropping && openFull}
         <div
           className={cn(
@@ -585,6 +593,7 @@ export function ImageEditor({
           <Crop className="size-3" />
           {cropping ? "Cancel crop" : "Crop"}
         </Button>
+        {touch && apply}
         {cropping && (
           <>
             <Select
@@ -604,11 +613,7 @@ export function ImageEditor({
             </Select>
           </>
         )}
-        {cropping && crop && crop.w >= 1 && crop.h >= 1 && (
-          <Button size="sm" onClick={applyCrop}>
-            Apply {Math.round(crop.w)}×{Math.round(crop.h)}
-          </Button>
-        )}
+        {!touch && apply}
         {touch && cropping && openFull}
         <span className="flex-1" />
         <Button
@@ -712,7 +717,7 @@ export function ImageEditor({
           </ReactCrop>
         </div>
 
-        <div className="grid shrink-0 gap-3 border-t border-hairline p-3 lg:grid-cols-2">
+        <div className={cn("grid shrink-0 gap-3 py-3 lg:grid-cols-2", edge)}>
           <div className="space-y-2">
             <Label className="text-xs text-muted-foreground">Size</Label>
             <div className="flex flex-wrap items-center gap-2">
@@ -798,33 +803,8 @@ export function ImageEditor({
           </div>
         </div>
       </div>
-      {conflict && (
-        <div>
-          <Notice
-            title="Image changed on the server"
-            tone="warning"
-            live="alert"
-            className="mx-3 my-2"
-          >
-            <p>Your edits are kept. Save as a new file to keep both.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" asChild>
-                <a
-                  href={rawUrl(path, new Date().toISOString())}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Review current image
-                </a>
-              </Button>
-              <Button size="sm" variant="outline" onClick={reload}>
-                Reload current image
-              </Button>
-            </div>
-          </Notice>
-        </div>
-      )}
-      <PaneFooter className="flex-wrap gap-2 px-3 py-2 max-lg:pointer-coarse:flex-nowrap">
+      {conflict && <ImageConflict path={path} edge={edge} onReload={reload} />}
+      <PaneFooter className={cn("flex-wrap gap-2 py-2 max-lg:pointer-coarse:flex-nowrap", edge)}>
         {touch && <div className="flex min-w-0 flex-1 flex-col truncate">{facts}</div>}
         <ImageExport
           touch={touch}
@@ -838,6 +818,8 @@ export function ImageEditor({
         />
         <Button
           size="sm"
+          // While a crop is drawn, Apply is the command.
+          variant={cropping ? "outline" : "default"}
           onClick={() => save()}
           pending={saving}
           disabled={
@@ -858,18 +840,52 @@ export function ImageEditor({
 }
 
 /** Mount the edge observer with the tools, once the image has loaded. */
-function ImageTools({ children }: { children: React.ReactNode }) {
+function ImageTools({ edge, children }: { edge: string; children: React.ReactNode }) {
   const { className, ...strip } = useEdgeFade<HTMLDivElement>()
   return (
     <PaneHeader
       {...strip}
       className={cn(
-        "flex-wrap gap-1.5 px-3 max-lg:pointer-coarse:[scrollbar-width:none] max-lg:pointer-coarse:flex-nowrap max-lg:pointer-coarse:overflow-x-auto",
+        "flex-wrap gap-1.5 max-lg:pointer-coarse:[scrollbar-width:none] max-lg:pointer-coarse:flex-nowrap max-lg:pointer-coarse:overflow-x-auto",
+        edge,
         className,
       )}
     >
       {children}
     </PaneHeader>
+  )
+}
+
+/** Someone else saved the picture meanwhile: what is on the server, beside the edits held here. */
+function ImageConflict({
+  path,
+  edge,
+  onReload,
+}: {
+  path: string
+  edge: string
+  onReload: () => void
+}) {
+  return (
+    <div className={edge}>
+      <Notice title="Image changed on the server" tone="warning" live="alert" className="my-2">
+        <p>Your edits are kept. Save as a new file to keep both.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <a
+              href={rawUrl(path, new Date().toISOString())}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Review current image
+            </a>
+          </Button>
+          <Button size="sm" variant="outline" onClick={onReload}>
+            Reload current image
+          </Button>
+        </div>
+      </Notice>
+    </div>
   )
 }
 

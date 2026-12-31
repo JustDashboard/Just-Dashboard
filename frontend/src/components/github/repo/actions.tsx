@@ -6,6 +6,7 @@ import { Bone } from "@/components/bone"
 import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBar, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
+import { rowChosen } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbMenu } from "@/components/verbs"
@@ -232,7 +233,7 @@ function WorkflowList({
 }
 
 const ITEM =
-  "flex h-12 w-full min-w-0 items-center gap-2 rounded-md px-2.5 text-left focus-ring-inset transition-colors"
+  "flex h-12 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 text-left focus-ring-inset transition-colors"
 
 function WorkflowItem({
   workflow,
@@ -252,7 +253,7 @@ function WorkflowItem({
         type="button"
         aria-current={current || undefined}
         onClick={onPick}
-        className={cn(ITEM, current ? "bg-accent text-foreground" : "hover:bg-row-hover")}
+        className={cn(ITEM, current ? rowChosen : "hover:bg-row-hover")}
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-medium">{name}</span>

@@ -8,8 +8,10 @@ import { bytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { CleanupCategory, CleanupPreview, PruneReport } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { PanelBody, PanelFooter } from "@/components/panel"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { Explain } from "@/components/explain"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -132,18 +134,23 @@ export function CleanupPanel({
     })
 
   return (
-    // Plain: a decision laid out as rows on the page, with the figure it adds
-    // up to on a footer rule. The frame it used to carry made the one panel on
-    // the overview that asks for a decision look like the ones that report.
-    <Panel className={cn("animate-rise", className)}>
-      <PanelHeader title="Docker cleanup" />
-      <PanelBody flush>
+    // One group: the rows to choose from, and under them the figure they add up
+    // to beside its command. It stands where the overview has its Disk otherwise.
+    <Section
+      grouped
+      label="Docker cleanup"
+      title="Docker cleanup"
+      className={cn("animate-rise", className)}
+    >
+      {/* Where the group is narrow a row's name has a line of its own, as in the
+          Images page's review of the same rows. */}
+      <PanelBody flush className="@container/reclaim">
         {loading && !data ? (
-          <LoadingRows rows={4} className="py-3" />
+          <LoadingRows rows={4} className="px-5 py-3" />
         ) : error && !data ? (
-          <ErrorState error={error} onRetry={refresh} retryable className="my-3" />
+          <ErrorState error={error} onRetry={refresh} retryable className="m-3" />
         ) : (
-          <ul className="divide-y divide-hairline">
+          <ul className={BLED_LINES}>
             {(data?.categories ?? []).map((category) => (
               <CategoryRow
                 key={category.key}
@@ -174,7 +181,7 @@ export function CleanupPanel({
           </span>
           <Button
             size="sm"
-            variant={destroys ? "destructive" : "outline"}
+            variant={destroys ? "danger" : "outline"}
             className="ml-auto"
             disabled={busy || chosen.length === 0}
             onClick={run}
@@ -188,7 +195,7 @@ export function CleanupPanel({
           </Button>
         </PanelFooter>
       )}
-    </Panel>
+    </Section>
   )
 }
 
@@ -259,8 +266,8 @@ export function CategoryRow({
   return (
     <li
       className={cn(
-        "flex min-w-0 items-center gap-3 px-4 py-2.5",
-        "@max-md/reclaim:grid @max-md/reclaim:grid-cols-[auto_minmax(0,1fr)] @max-md/reclaim:gap-y-1 @max-md/reclaim:px-0",
+        "flex min-w-0 items-center gap-3 py-2.5",
+        "@max-md/reclaim:grid @max-md/reclaim:grid-cols-[auto_minmax(0,1fr)] @max-md/reclaim:gap-y-1",
         "@max-3xs/reclaim:compact-toolbar @max-3xs/reclaim:gap-x-2",
         ROW_BLEED,
         empty && "opacity-50",
@@ -322,7 +329,7 @@ export function CategoryRow({
         <span className="numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left">
           {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
         </span>
-        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-20 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-24 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
           {category.destroys ? (
             <>
               <span aria-hidden className="text-destructive sm:hidden">
@@ -372,7 +379,7 @@ function CategoryExplain({
             <p>{empty ? "Nothing on this server is in this category right now." : category.cost}</p>
             {aside && <p>{aside.why}</p>}
             {category.examples.length > 0 && (
-              <p className="font-id text-hint break-all">
+              <p className="font-id text-hint wrap-anywhere">
                 {category.examples.join(", ")}
                 {category.items > category.examples.length &&
                   ` and ${category.items - category.examples.length} more`}

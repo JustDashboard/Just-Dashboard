@@ -72,7 +72,7 @@ export function ConfigSettingsView({
 
   return (
     <SaveBarProvider guard="view">
-      <div className="settings-column space-y-8 pb-(--form-foot)">
+      <div className="settings-column space-y-3.5 pb-(--form-foot)">
         {refusal ? (
           <RefusedConfig
             refusal={refusal}
@@ -268,9 +268,9 @@ function SettingsForm({
         )
       }
     >
-      <div className="flex min-w-0 items-center justify-between gap-3 pb-6 text-hint text-muted-foreground">
+      <div className="flex min-w-0 items-center justify-between gap-3 pb-1 text-hint text-muted-foreground">
         <span>As nginx loads them</span>
-        <Button size="xs" variant="ghost" onClick={onReadAgain} pending={reading}>
+        <Button size="xs" variant="outline" onClick={onReadAgain} pending={reading}>
           <RefreshClockwise />
           {reading ? "Reading…" : "Read again"}
         </Button>
@@ -424,7 +424,7 @@ function EditPreview({ edit, root }: { edit: ProxySettingEdit; root: string }) {
         <span className="font-id text-foreground">{name}</span>
         {edit.created ? "" : `, line ${edit.line}`}
       </p>
-      <Well className="font-mono text-xs break-all whitespace-pre-wrap">
+      <Well className="wrap-anywhere whitespace-pre-wrap">
         {edit.before &&
           edit.before.split("\n").map((line, i) => (
             <div key={`b${i}`} className="text-destructive">

@@ -15,6 +15,7 @@ import { SectionLink } from "@/components/section-link"
 import { SettingSection } from "@/components/settings/setting-card"
 import { activeNow, usableKeys } from "@/components/account/access"
 import { SessionState, keyHint } from "@/components/account/marks"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** How many rows each list shows before it counts the rest. */
 const SHOWN = 4
@@ -86,11 +87,7 @@ export function SignedIn({
                   <span className="flex min-w-0 text-hint text-muted-foreground max-sm:basis-full">
                     <NetworkFact
                       ip={session.ip}
-                      address={
-                        <span className="min-w-0 font-id wrap-anywhere text-faint">
-                          {session.ip}
-                        </span>
-                      }
+                      address={<MonoValue value={session.ip} className="min-w-0 text-faint" />}
                     />
                   </span>
                 </Row>
@@ -102,7 +99,7 @@ export function SignedIn({
           )}
         </div>
         {(loading || keys) && (
-          <div role="region" aria-label="API keys" className="border-t border-hairline">
+          <div role="region" aria-label="API keys">
             {loading ? (
               <RowsSkeleton rows={2} />
             ) : usable.length === 0 ? (

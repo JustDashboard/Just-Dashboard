@@ -26,7 +26,7 @@ import {
   sideVerbs,
   useSideColumn,
 } from "@/components/database/workbench/chrome"
-import { clamp } from "@/components/database/workbench/side-model"
+import { QUERY_RAIL, clamp } from "@/components/database/workbench/side-model"
 import { AssistantSettingsSheet } from "@/components/assistant/settings-sheet"
 import { useAssistantSettings } from "@/components/assistant/settings"
 import { askAgent, useAgentSession } from "@/components/assistant/agent/sessions"
@@ -102,13 +102,7 @@ function queryBar(active: QueryPane, onPick: (next: QueryPane) => void, offersAs
 
 function assistantToggle(shown: boolean, show: (next: boolean) => void) {
   return (
-    <Button
-      size="sm"
-      variant="outline"
-      aria-pressed={shown}
-      className={cn(shown && "text-brand")}
-      onClick={() => show(!shown)}
-    >
+    <Button size="sm" variant="outline" aria-pressed={shown} onClick={() => show(!shown)}>
       <Sparkles />
       Assistant
     </Button>
@@ -260,7 +254,7 @@ export function SqlQuery() {
 
   const [mainRef, mainWidth, main] = useColumnWidth()
   // A rotated phone can fit the rail yet leave no rows below the statement.
-  const { frame, frameWidth, scale, column } = useSideColumn("databases.query.rail")
+  const { frame, frameWidth, scale, column } = useSideColumn("databases.query.rail", QUERY_RAIL)
   const shortTouch = useShortTouch()
   const railBeside = column.beside && !shortTouch
   const rail = { ...column, beside: railBeside }
@@ -762,7 +756,7 @@ export function SqlQuery() {
         >
           <div
             className={cn(
-              "flex h-10 shrink-0 items-stretch border-b border-hairline bg-surface-header pl-1.5 pointer-coarse:h-auto",
+              "flex h-10 shrink-0 items-stretch border-b border-hairline pl-1.5 max-sm:pl-3 pointer-coarse:h-auto",
               resultsOnly && "hidden",
             )}
           >

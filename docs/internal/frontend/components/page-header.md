@@ -27,6 +27,8 @@ page about one thing opens on (D1).
   something on it. Beside the sidebar the `h1` is for a screen reader only, because the sidebar already
   shows where the reader is. On a phone there is no sidebar, so the name is drawn at `text-page`, bold, as
   the first thing on the screen. A page that opens on an identity line shows its name there instead.
+  The back line is drawn above the name and follows it in the markup: the skip link leaves the focus on
+  the heading, so the way back is the next stop.
 - **`IdentityHeader`** is the line a page about one thing opens on: a product logo,
   a picture or a section symbol, then the name and state. Facts sit below the name and actions
   at the far end. It stands on the window's ground with no box and no line under it.
@@ -72,7 +74,9 @@ says that name, the words a screen reader hears, never the shorter ones. Spread 
 Verbs never go on the back line as a row of buttons. That row wrapped to two lines above the name
 on a phone (MOB-12), and it put the page's command in a second place.
 
-**Back links.** An item page one level under a list carries `back`, its one way back. A pane that a
+**Back links.** An item page one level under a list carries `back`, its one way back. Its label is the
+name the page it leads to is headed with: a way back to `/deploy` says *Projects*, where the rail's
+section, which holds Templates and Credentials too, says *Deployments*. A pane that a
 row opened inside a workspace uses `PaneBack` (`components/phone-panes.tsx`), which switches panes
 rather than following a link; the two are different jobs and stay separate. On a phone both are a round
 button with an arrow, before the name. Section pages reached
@@ -129,7 +133,7 @@ whole screen, so the tab bar steps aside.
 | --- | --- |
 | `mark`, `fallback` | The product ID and a symbol for use when there is no logo or the file fails to load. The default is a server. Metrics specifies the processor. Other sections supply their own symbol. Product artwork keeps its tile. A symbol uses 28px of a 40px space (32px of 48px in the larger layout), with no visible frame. The phone scales the compact mark and its space together. |
 | `logo` | a picture of its own (an account's avatar, a project's mark) in place of the tile |
-| `title` | the name, in the page's title size: `text-page`, 26/32 bold on a desk and 28/34 bold on a phone, stepping down when it is long |
+| `title` | the name, in the page's title size: `text-page`, 26/32 bold on a desk and 28/34 bold on a phone, 22/28 there when it is long |
 | `state` | the `Status` beside the name. With `state`, `command` or `menu` the line takes the project layout |
 | `facts` | the line under the name. `Fact` children are drawn through a `FactLine`; anything else as given |
 | `command`, `menu` | from `IdentityVerbs` |
@@ -144,7 +148,7 @@ whole screen, so the tab bar steps aside.
 
 **Loading.** `loading` draws every part not given as a bone in the box the words will take: the
 title as a `Bone` in its own line height, the facts as a 16rem bone, a `Skeleton` tile when no
-`mark` or `logo` is known. `state` and `command` passed as `true` hold their places too. A title or
+`mark` or `logo` is known. `state`, `command` and `menu` passed as `true` hold their places too. A title or
 a mark that is already known is drawn as itself. The line is `aria-busy`. The page has its final
 shape while it loads and nothing under the line moves when the words land (D11).
 

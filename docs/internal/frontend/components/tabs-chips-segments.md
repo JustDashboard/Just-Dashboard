@@ -89,6 +89,8 @@ assistive activation go through the same page checks.
 The active name, count and attention dot stay
 visible when closed. `PageViewContext` carries this decision only as far as the next tabs
 root. `PageViewsWaiting` reserves the controls and takes the loading body as its children.
+Its choices are rows with the sidebar's corner (`rounded-lg`): a capsule is for choices side by side in a
+track.
 
 For tabs, Up and Down move focus. Home and End reach the ends. Enter or Space activates the choice.
 Escape dismisses the picker and restores focus to its button. When resizing replaces a
@@ -108,6 +110,8 @@ screen the back arrow sits beside the identity and retains the parent link's acc
 Keep 16px after the identity. A link in its last line of facts reaches 14px below that line
 on touch and needs to clear the view picker.
 The frame can scroll when a warning or the keyboard takes room from the active panel.
+On a short touch screen it always leaves a tool its toolbar, its keys and three whole lines
+above what floats at the foot, and scrolls for the rest.
 Use `DETAIL_SCROLL` on the scrolling panel to keep the page inset available to its rows.
 For Docker and VM readings, `READING_SCROLL` limits that space to 0.75rem from `sm` up
 so rows in a plain panel can extend into the gutter without adding a horizontal scrollbar.
@@ -166,7 +170,7 @@ const [view, setView] = useViewTab(VIEWS)
 | Prop | What it does |
 | --- | --- |
 | `label` | The tab list's name, required: "Views of nginx.service". Keep the `Views of <name>` form. |
-| `views` | `{ key, label, count?, countRoom?, dot?, disabled? }[]`. A count of 0 is not drawn. `countRoom` (1, 2 or 3 figures) is for a count the page reads after it draws the strip: its room is held from the first paint, empty while the count is undefined or 0 and holding the figure once known, so the tabs after it stand still as it lands (D11); a page opts in with `count: data ? n : undefined, countRoom: 2`. Without it a count takes its room only once drawn. `dot` is `{ tone, label }`; the label is read after the tab's name. |
+| `views` | `{ key, label, count?, countRoom?, dot?, disabled? }[]`. A count of 0 is not drawn. `countRoom` (1, 2 or 3 figures) is for a count the page reads after it draws the strip: its room is held from the first paint, empty while the count is undefined and holding the figure once known, so the tabs after it stand still as it lands (D11); a count known to be 0 leaves half of the room on either side of the label, which keeps the tab's width and the label's middle; a page opts in with `count: data ? n : undefined, countRoom: 2`. Without it a count takes its room only once drawn. `dot` is `{ tone, label }`; the label is read after the tab's name. |
 | `value` | The view on screen. |
 | `pageViews` | Places the chooser alongside the panel or above it when space is tight. Use `"focus"` for an expandable tool and `"workbench"` for a toolbar picker. |
 | `onValueChange` | Given, `ViewTabs` holds the `Tabs` and its `children` are the panels (`TabsContent` from `ui/tabs`). Left out, it is the strip alone and stands inside the caller's `Tabs` (`ViewTabList` is that strip by name). |
@@ -186,7 +190,9 @@ hover.
 scrollbar, and the edge they run under is shaded (a mask on the list, 32px), so the cut tab reads as
 more rather than as a word cut short. The chosen tab is scrolled into view, clear of the shade, when
 the strip mounts and whenever the view changes, so a `?tab=` link to the fifth view opens with it on
-screen. The strip scrolls sideways only: a strip below the fold does not move the page.
+screen. The strip scrolls sideways only: a strip below the fold does not move the page. Its track
+starts and ends on the column's edge; the box around it, which holds the press targets, stands 2px
+further out on each side.
 
 **The address.** `useViewTab(views, { param, remember })` returns `[view, setView]`:
 

@@ -14,7 +14,7 @@ import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Explain } from "@/components/explain"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import {
   ProductGlyph,
   hasProductLogo,
@@ -388,7 +388,7 @@ function ProcessWhere({ process: row, gone, tree, inspect, onOpen, onTab }: Over
             )}
           </span>
         ),
-        hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "open connection")}`,
+        hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "connection")}`,
         open: () => onTab("network"),
         label: `Show what it listens on and its ${plural(connections, "connection")}`,
         tone: open ? "warning" : undefined,
@@ -424,15 +424,17 @@ function ProcessWhere({ process: row, gone, tree, inspect, onOpen, onTab }: Over
   }, [children, row, live, inspect, onOpen, onTab])
 
   return (
-    <Neighbours
-      title="Where it runs"
-      left={{ title: "Above it", nodes: above, empty: "Reading its parents…" }}
-      right={{
-        title: "Below and around it",
-        nodes: below,
-        empty: "Nothing: it has started no process and listens on no port",
-      }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it runs"
+        left={{ title: "Above it", nodes: above, empty: "Reading its parents…" }}
+        right={{
+          title: "Below and around it",
+          nodes: below,
+          empty: "Nothing: it has started no process and listens on no port",
+        }}
+      />
+    </Panel>
   )
 }
 
@@ -510,7 +512,7 @@ function CommandBlock({
       }
     >
       {row.cmdline && (
-        <Well className="max-h-40 text-xs leading-relaxed break-all whitespace-pre-wrap">
+        <Well className="max-h-40 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
           <ShellWords command={row.cmdline} />
         </Well>
       )}
@@ -520,13 +522,13 @@ function CommandBlock({
             {plural(argv.length - 1, "argument")} after the program
           </Detail>
         )}
-        <Detail label="Executable" className="font-id break-all">
+        <Detail label="Executable" mono className="wrap-anywhere">
           {row.exe || inspect?.exe || "Not readable"}
           {inspect?.exeDeleted && (
             <span className="ml-2 font-sans text-warning">replaced on disk since it started</span>
           )}
         </Detail>
-        <Detail label="Working directory" className="font-id break-all">
+        <Detail label="Working directory" mono className="wrap-anywhere">
           {row.cwd ? (
             <Link href={`/files?path=${encodeURIComponent(row.cwd)}`} className="hover:underline">
               {row.cwd}
@@ -536,7 +538,7 @@ function CommandBlock({
           )}
         </Detail>
         {root && root !== "/" && (
-          <Detail label="Root directory" className="font-id break-all">
+          <Detail label="Root directory" mono className="wrap-anywhere">
             {root}{" "}
             <span className="font-sans text-muted-foreground">· a chroot or a container</span>
           </Detail>
@@ -626,7 +628,7 @@ function WhoItRunsAs({
           </Detail>
         )}
         {inspect?.cgroup.path && (
-          <Detail label="Control group" className="font-id break-all">
+          <Detail label="Control group" mono>
             {inspect.cgroup.path}
           </Detail>
         )}
@@ -723,22 +725,24 @@ function HowItIsScheduled({
         )}
       </DetailList>
       {s?.ready && (
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 pt-1">
-          <Counter label="Gave way to wait">{count(s.voluntarySwitches)}</Counter>
-          <Counter label="Made to give way">{count(s.involuntarySwitches)}</Counter>
-          <Counter label="Page faults">{count(s.minorFaults + s.majorFaults)}</Counter>
-          <Counter label="Of them from disk">{count(s.majorFaults)}</Counter>
-          <Counter label="Read from disk">{bytes(io?.readBytes ?? row.ioReadBytes ?? 0)}</Counter>
-          <Counter label="Written to disk">
-            {bytes(io?.writeBytes ?? row.ioWriteBytes ?? 0)}
-          </Counter>
-          {io?.ready && (
-            <>
-              <Counter label="Read in all">{bytes(io.charsRead)}</Counter>
-              <Counter label="Written in all">{bytes(io.charsWritten)}</Counter>
-            </>
-          )}
-        </dl>
+        <div className="@container/run">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 pt-1 @sm/run:grid-cols-2">
+            <Counter label="Gave way to wait">{count(s.voluntarySwitches)}</Counter>
+            <Counter label="Made to give way">{count(s.involuntarySwitches)}</Counter>
+            <Counter label="Page faults">{count(s.minorFaults + s.majorFaults)}</Counter>
+            <Counter label="Of them from disk">{count(s.majorFaults)}</Counter>
+            <Counter label="Read from disk">{bytes(io?.readBytes ?? row.ioReadBytes ?? 0)}</Counter>
+            <Counter label="Written to disk">
+              {bytes(io?.writeBytes ?? row.ioWriteBytes ?? 0)}
+            </Counter>
+            {io?.ready && (
+              <>
+                <Counter label="Read in all">{bytes(io.charsRead)}</Counter>
+                <Counter label="Written in all">{bytes(io.charsWritten)}</Counter>
+              </>
+            )}
+          </dl>
+        </div>
       )}
     </Section>
   )

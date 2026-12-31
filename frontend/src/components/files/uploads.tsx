@@ -683,10 +683,7 @@ export function UploadStrip({
 
   return (
     <div
-      className={cn(
-        "@container/transfers shrink-0 border-t border-hairline bg-surface-header",
-        className,
-      )}
+      className={cn("@container/transfers shrink-0 border-t border-hairline bg-card", className)}
       data-transfers
     >
       <div className="flex shrink-0 items-center gap-3 px-3 py-1.5 text-hint text-muted-foreground">
@@ -719,7 +716,7 @@ export function UploadStrip({
           </Button>
         )}
       </div>
-      <ul className="max-h-40 divide-y divide-hairline overflow-auto border-t border-hairline">
+      <ul className="max-h-40 divide-y divide-hairline overflow-auto">
         {items.map((item) => {
           const moving = isLive(item)
           const words = transferWords(item, now)

@@ -163,7 +163,7 @@ export function NativeProfileEditor({
   }
 
   return (
-    <div className="py-8 first:pt-0 last:pb-0">
+    <div className="min-w-0">
       <SettingSection
         title={
           <span className="inline-flex items-center gap-2">
@@ -174,7 +174,14 @@ export function NativeProfileEditor({
             </Explain>
           </span>
         }
-        status={view && <Status tone={view.editable ? "running" : "warning"} label={view.owner} />}
+        status={
+          view && (
+            <Status
+              tone={view.editable ? "running" : "warning"}
+              label={<span className="font-id">{view.owner}</span>}
+            />
+          )
+        }
         actions={
           view &&
           !draft &&
@@ -349,7 +356,7 @@ function NativeFamilyFields({
         >
           <Textarea
             id={`${id}-addresses`}
-            className="font-mono"
+            className="font-id"
             value={value.addresses}
             onChange={(event) => onChange({ ...value, addresses: event.target.value })}
           />
@@ -357,7 +364,7 @@ function NativeFamilyFields({
         <Field label={`${label} DNS servers`} htmlFor={`${id}-dns`} info="One IP literal per line.">
           <Textarea
             id={`${id}-dns`}
-            className="font-mono"
+            className="font-id"
             value={value.dns}
             onChange={(event) => onChange({ ...value, dns: event.target.value })}
           />

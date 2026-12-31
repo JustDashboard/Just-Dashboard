@@ -15,7 +15,7 @@ export default function NewBackupPage() {
     <Suspense
       fallback={
         <Page register="flow">
-          <Skeleton className="h-96 rounded-xl" />
+          <Skeleton className="h-96 rounded-group" />
         </Page>
       }
     >

@@ -31,7 +31,7 @@ export function UsagePingQuestion() {
         no hostname, and the site keeps no IP address. You can change this under Settings →
         Configuration.
       </p>
-      <pre className="mt-2 font-mono text-hint break-all whitespace-pre-wrap text-foreground">
+      <pre className="mt-2 font-mono text-hint wrap-anywhere whitespace-pre-wrap text-foreground">
         {status.nextBody}
       </pre>
       <div className="mt-3 flex flex-wrap gap-2">

@@ -18,7 +18,9 @@ import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useConfirm } from "@/components/confirm-dialog"
 import { rowReveal } from "@/components/icon-action"
+import { rowChosen } from "@/components/row-list"
 import { Tag } from "@/components/tag"
+import { Tile } from "@/components/tile"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
@@ -111,7 +113,7 @@ export function AgentChatList({
         ) : (
           <div aria-hidden className="space-y-1">
             {[0, 1, 2].map((at) => (
-              <Skeleton key={at} className="h-9 w-full rounded-md pointer-coarse:min-h-[44px]" />
+              <Skeleton key={at} className="h-9 w-full rounded-lg pointer-coarse:min-h-[44px]" />
             ))}
           </div>
         )
@@ -164,9 +166,9 @@ const chatFacts = (chat: AgentChatSummary) =>
 function ScopeGlyph({ chat }: { chat: AgentChatSummary }) {
   const Glyph = KIND_ICON[chat.scope.kind] ?? Servers
   return (
-    <span className="grid size-8 place-items-center rounded-lg border border-hairline bg-surface-header">
-      <Glyph aria-hidden className="size-4 text-muted-foreground" />
-    </span>
+    <Tile size="sm">
+      <Glyph aria-hidden />
+    </Tile>
   )
 }
 
@@ -239,8 +241,8 @@ function ChatRow({
       data-waiting={chat.waiting || undefined}
       aria-current={active ? "true" : undefined}
       className={cn(
-        "group/row relative flex h-9 min-w-0 items-center rounded-md transition-colors pointer-coarse:min-h-[44px]",
-        active ? "bg-accent" : "hover:bg-row-hover",
+        "group/row relative flex h-9 min-w-0 items-center rounded-lg transition-colors pointer-coarse:min-h-[44px]",
+        active ? rowChosen : "hover:bg-row-hover",
         arrived && "animate-rise",
       )}
     >
@@ -263,7 +265,7 @@ function ChatRow({
           onClick={onOpen}
           // The page a chat was begun from is said on a hover, not on a second line.
           title={chat.scope.about?.title ? chatFacts(chat) : undefined}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pr-1 pl-2 text-left focus-ring-inset"
+          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pr-1 pl-2 text-left focus-ring-inset"
         >
           <span aria-hidden className="relative flex size-1.5 shrink-0">
             <AnimatePresence initial={false}>
@@ -364,7 +366,7 @@ function RenameField({ title, onDone }: { title: string; onDone: (next: string) 
           finish("")
         }
       }}
-      className="mx-1 h-7 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-body focus-ring"
+      className="mx-1 h-7 min-w-0 flex-1 rounded-md border border-field-edge bg-field px-2 text-body focus-ring"
     />
   )
 }

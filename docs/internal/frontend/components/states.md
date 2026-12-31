@@ -72,9 +72,10 @@ links to the nearest permitted page when there is one and to the Overview. Withi
 `StandaloneState({ title, children?, actions })` draws the logo, title, optional content and
 ways out without relying on a provider.
 
-Use `RenderFailure` for a render boundary. Pass `error` and `reset` for a diagnostic (message and
-digest when supplied) and Try again. The dashboard boundary sets `inShell` for a plain panel.
-The outer boundaries use `StandaloneState` and add a full navigation back to the Overview.
+Use `RenderFailure` for a render boundary above the shell. Pass `error` and `reset` for a
+diagnostic (message and digest when supplied), Try again and a full navigation back to the
+Overview, in a `StandaloneState`. The dashboard's own boundary keeps the shell, so it is a page:
+its name (`RENDER_FAILURE_TITLE`), `RenderDiagnostic` and `RenderRetry`.
 
 ## ErrorState
 

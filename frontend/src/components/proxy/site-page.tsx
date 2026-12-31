@@ -23,6 +23,7 @@ import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { EMPTY_REQUEST_QUERY, type RequestQuery } from "@/components/deploy/requests-workspace"
 import { siteProduct } from "@/components/proxy/marks"
@@ -318,17 +319,19 @@ function SiteMain({
     if (vhosts.error && !vhosts.data)
       return frame(undefined, <ErrorState error={vhosts.error} onRetry={refresh} />)
     // The page's own silhouette, so nothing moves when the site lands: the
-    // line keeps a place for its state and its verbs, as the loaded line
-    // has them, so it is as tall on a phone as the line that replaces it.
+    // line is named as the loaded one is ("Reading" before the name took a
+    // second line on a phone) and keeps a place for its state and its verbs,
+    // so it is as tall as the line that replaces it.
     return frame(
       <IdentityHeader
         loading
         mark={vhost ? siteProduct(vhost) : undefined}
         fallback={Globe}
-        title={<TextShimmer>{`Reading ${title}…`}</TextShimmer>}
+        title={<span className="truncate">{title}</span>}
+        facts={<TextShimmer>{`Reading ${title}…`}</TextShimmer>}
         state
         command
-        menu={false}
+        menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
       />,
       <PageViewsWaiting>
         <LoadingRows />
@@ -680,7 +683,7 @@ function SiteOriginLine({
       </span>
       {origin.link && <TextLink href={origin.link.href}>{origin.link.label}</TextLink>}
       {onRemove && (
-        <Button size="xs" variant="outline" disabled={busy} onClick={onRemove}>
+        <Button size="xs" variant="danger" disabled={busy} onClick={onRemove}>
           Remove
         </Button>
       )}
@@ -699,8 +702,8 @@ function Unrecorded({ kind, href }: { kind: "off" | "shared"; href?: string }) {
       data-slot="site-unrecorded"
       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-body text-muted-foreground pointer-coarse:pb-2"
     >
-      <Logs aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1 basis-60">
+        <Logs aria-hidden className="message-mark" />
         {kind === "off"
           ? "This site keeps no access log. Requests and Insights need one."
           : "This site has no access log of its own. Requests and Insights need a site log. Requests currently go to nginx's shared log, syslog or a stream."}
@@ -732,7 +735,11 @@ function Verdict({
   const body = (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">
       <Status tone={verdict.tone} label={verdict.label} />
-      {verdict.hint && <span className="text-hint text-muted-foreground">{verdict.hint}</span>}
+      {/* On a phone the share would make a second line beside a one-line state;
+          the failing reading on the Overview says it there. */}
+      {verdict.hint && (
+        <span className="text-hint text-muted-foreground max-sm:hidden">{verdict.hint}</span>
+      )}
     </span>
   )
   if (!verdict.narrows) return body

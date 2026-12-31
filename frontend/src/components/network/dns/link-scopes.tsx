@@ -103,10 +103,10 @@ function LinkRow({ link, onSplit }: { link: Link; onSplit?: () => void }) {
   return (
     <ChoiceRow
       leading={<ProductLogo id={interfaceProduct(link.name)} size="sm" fallback={NetworkDevice} />}
-      title={<span className="align-top font-id">{link.name}</span>}
+      title={<span className="font-id">{link.name}</span>}
       verb={`Edit split DNS for ${link.name}`}
       description={
-        <span className="align-top font-id">
+        <span className="font-id">
           {[
             link.servers.length > 0 ? link.servers.join(" ") : "no servers",
             routing.length > 0 && `routes ${routing.join(" ")}`,
@@ -115,7 +115,7 @@ function LinkRow({ link, onSplit }: { link: Link; onSplit?: () => void }) {
             .filter(Boolean)
             .join(" · ")}
           {/* On a phone the readings at the card's edge give way to its name. */}
-          <span className="align-top font-sans sm:hidden"> · {route.toLowerCase()}</span>
+          <span className="font-sans sm:hidden"> · {route.toLowerCase()}</span>
         </span>
       }
       disabled={!onSplit}
@@ -285,7 +285,7 @@ function SplitDNSEditor({
             >
               <Textarea
                 id="split-dns-servers"
-                className="font-mono"
+                className="font-id"
                 rows={2}
                 value={draft.servers}
                 onChange={(event) => edit({ servers: event.target.value })}
@@ -301,7 +301,7 @@ function SplitDNSEditor({
             >
               <Textarea
                 id="split-dns-routing"
-                className="font-mono"
+                className="font-id"
                 rows={2}
                 value={draft.routing}
                 onChange={(event) => edit({ routing: event.target.value })}
@@ -314,7 +314,7 @@ function SplitDNSEditor({
             >
               <Textarea
                 id="split-dns-search"
-                className="font-mono"
+                className="font-id"
                 rows={2}
                 value={draft.search}
                 onChange={(event) => edit({ search: event.target.value })}

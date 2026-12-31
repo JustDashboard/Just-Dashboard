@@ -42,7 +42,7 @@ export function HeldSessionsDock({
               session.os ? (
                 <ComputerMark os={session.os} size="sm" />
               ) : (
-                <span className="size-9 rounded-xl bg-control" />
+                <span className="size-8 rounded-md bg-fill" />
               )
             }
             status={

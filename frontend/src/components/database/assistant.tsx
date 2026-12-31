@@ -91,7 +91,7 @@ export function AssistantProtected({ className }: { className?: string }) {
   const { conn, href } = useDatabase()
   return (
     <EmptyState
-      className={cn("border-0 px-3 py-10", className)}
+      className={cn("px-3 py-10", className)}
       icon={LockClosed}
       title="Off for a protected connection"
       description={`Nothing about ${conn.name} is sent to the assistant while it is protected.`}
@@ -116,7 +116,7 @@ export function DatabaseAssistant() {
   const suggestions = useMemo(() => databaseSuggestions(engine), [engine])
   const { nouns } = engine
   return (
-    // The conversation is the page's ground from the strip's hairline to the foot
+    // The conversation is the page's ground from under the strip to the foot
     // of the window, as a deployment's is under its header.
     <SectionFrame section="assistant" className="gap-0 py-0 md:gap-0 md:py-0">
       <SubjectAssistant

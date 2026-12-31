@@ -201,8 +201,8 @@ throw.
 A render that throws under `(dashboard)` keeps the shell (`(dashboard)/error.tsx`). One from the dashboard's
 own layout, or the login and welcome pages, takes the window (`app/error.tsx`); one from the root layout
 replaces it (`app/global-error.tsx`), which brings its own document, stylesheet and font and has no inline
-script, because a client component cannot read the CSP nonce. `RenderFailure` shows the message
-and optional digest. **Try again** resets the affected segment. Within the shell the rail stays
+script, because a client component cannot read the CSP nonce. `RenderDiagnostic` shows the message
+and optional digest in both. **Try again** resets the affected segment. Within the shell the rail stays
 available. The standalone version also offers a full load of the Overview.
 
 ### The document proxy and the build configuration
@@ -255,9 +255,11 @@ beside a second `<title>` it would come first.
 ### How the sidebar is drawn
 
 The sidebar is one sheet of glass, `glass-panel`, over the soft light of `glass-ground`. It stands 10px in
-from the window's edges with 22px corners. Setting `--shell-inset` to zero runs it to the edges, square,
-with a light edge only on the side of the page. Nothing scrolls under it, so it has no live blur. The code
-calls it the rail, and so does this page.
+from the window's edges with 22px corners. **Floating sidebar** in Account, Workspace is the reader's switch
+for it: off, `data-shell="flush"` on `<html>` sets `--shell-inset` to zero, and the sidebar and every side
+panel run to the edges, square, with a light edge only on the side of the page
+(`components/shell/flush-sidebar.ts`; `--panel-inset` and `--panel-corner` follow from that one token).
+Nothing scrolls under it, so it has no live blur. The code calls it the rail, and so does this page.
 
 Everything in it stands on one line 20px in from its edge: the wordmark or the server switcher, the search
 field's magnifying glass, the way back, the panel's name, the group labels and every row's glyph. The header
@@ -628,7 +630,8 @@ Menu rows are 44px on touch screens and 32px on a wide screen with a fine pointe
 a lighter fill and a blue glyph. The row is named by the words it shows and then by what it opens:
 "Operator, admin, account menu" (WCAG 2.5.3). Between the pages and Sign out are **Pause
 animations** and **Reduce transparency**, two checked menu rows that keep the menu open when pressed. Both
-are this browser's and not the account's. The first is in `components/shell/motion-pause.ts` and
+are this browser's and not the account's, and both stand with **Floating sidebar** under Appearance on
+Account, Workspace too (`components/account/appearance.tsx`). The first is in `components/shell/motion-pause.ts` and
 [`foundations/motion.md`](foundations/motion.md). The second turns every glass surface into a solid one,
 for a reader who asks for it in a browser that does not pass on the system's own setting
 ([`foundations/surfaces.md`](foundations/surfaces.md)). The picture is `components/user-avatar.tsx`: the stored image when

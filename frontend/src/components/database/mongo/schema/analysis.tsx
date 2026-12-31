@@ -141,7 +141,7 @@ export function AnalysisView({ mongo, collection: info }: Pick<Workbench, "mongo
           value={filter}
           invalid={Boolean(filterBad)}
           aria-label="Sample only the documents this filter matches"
-          placeholder="Only documents matching { … }"
+          placeholder="Only matching { … }"
           onChange={setFilter}
           onSubmit={() => !filterBad && void analyse()}
         />
@@ -173,7 +173,7 @@ export function AnalysisView({ mongo, collection: info }: Pick<Workbench, "mongo
         <div className="space-y-4 p-4">
           <EmptyState
             mark={<EngineMark engine={engine} />}
-            className="border-0 pb-4"
+            className="pb-4"
             title={`What ${collection} holds`}
             description={
               info?.statsKnown
@@ -215,6 +215,7 @@ export function AnalysisView({ mongo, collection: info }: Pick<Workbench, "mongo
           </p>
           <SearchInput
             dense
+            className="sm:h-7"
             value={query}
             placeholder="Find a field"
             aria-label="Find a field"

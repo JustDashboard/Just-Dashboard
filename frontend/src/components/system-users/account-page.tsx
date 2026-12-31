@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, del, get, patch } from "@/lib/api"
@@ -57,8 +58,9 @@ export function useAccount() {
 // squeeze the password, key or root explanation out of reach.
 export const ACCESS_ROW = cn(
   "[&_.truncate:has([data-slot=explain])]:overflow-visible",
-  "@max-3xs/access:mx-0! @max-3xs/access:grid @max-3xs/access:grid-cols-start-main @max-3xs/access:gap-y-2 @max-3xs/access:px-0!",
+  "@max-3xs/access:mx-0! @max-3xs/access:grid @max-3xs/access:grid-cols-start-main @max-3xs/access:gap-y-2 @max-3xs/access:px-4!",
   "@max-3xs/access:*:nth-3:col-span-full @max-3xs/access:*:nth-3:compact-toolbar @max-3xs/access:*:nth-3:justify-end",
+  "@max-3xs/access:[&_.truncate]:wrap-anywhere @max-3xs/access:[&_.truncate]:whitespace-normal",
 )
 
 const TABS = ["overview", "settings", "history"] as const
@@ -161,12 +163,9 @@ function AccountMain({
               title={`No account named ${name || "that"} on this host`}
               description="It may have been deleted or renamed. Pick another from the list."
               action={
-                <Link
-                  href="/system-users"
-                  className="text-body font-medium text-brand hover:underline"
-                >
-                  Back to the accounts
-                </Link>
+                <Button size="sm" variant="outline" asChild>
+                  <Link href="/system-users">Back to the accounts</Link>
+                </Button>
               }
             />
           ) : (
@@ -184,12 +183,12 @@ function AccountMain({
           // and menu's places held, so nothing under it moves when it lands.
           <IdentityHeader
             loading
-            logo={<AccountMark user={{ username: name, system: false, uid: -1 }} size="lg" />}
+            logo={<AccountMark user={{ username: name, system: false, uid: -1 }} size="md" />}
             title={<span className="font-id">{name}</span>}
             facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
             state
             command
-            menu={false}
+            menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
           />
         }
       >
@@ -286,7 +285,7 @@ function AccountMain({
           <>
             <IdentityHeader
               className="animate-rise"
-              logo={<AccountMark user={user} size="lg" />}
+              logo={<AccountMark user={user} size="md" />}
               title={
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span className="font-id">{user.username}</span>

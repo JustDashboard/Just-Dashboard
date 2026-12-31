@@ -30,7 +30,7 @@ import {
 import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { DetailHead, READING } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
@@ -224,13 +224,7 @@ function ImageBody({
             slot="image-identity"
             label={detail ? `About ${name}` : undefined}
             className="shrink-0 animate-rise"
-            logo={
-              <ImageLogo
-                image={detail ?? { repoTags: [] }}
-                size="md"
-                className="size-10 rounded-lg [&_img]:size-6"
-              />
-            }
+            logo={<ImageLogo image={detail ?? { repoTags: [] }} size="md" />}
             title={
               !detail ? (
                 <TextShimmer>Reading the image…</TextShimmer>
@@ -360,7 +354,7 @@ function ImageBody({
               ))}
           </TabsContent>
 
-          <TabsContent value="configuration" className={DOCKER_TOOL}>
+          <TabsContent value="configuration" className={DOCKER_SECTIONS}>
             {tab === "configuration" &&
               (detail ? (
                 <ImageConfiguration

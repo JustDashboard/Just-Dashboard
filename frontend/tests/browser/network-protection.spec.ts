@@ -647,6 +647,9 @@ test("saving a kept address's note leaves the end it already has", async ({ page
 test("what was typed in any of the four editors is asked about before it is lost", async ({
   page,
 }) => {
+  // Eight dialogs opened and closed, each waited for: on a loaded machine that
+  // is longer than one test is given.
+  test.slow()
   const mutations: Mutation[] = []
   await open(page, "/network/protection", { mutations })
   const dialog = page.getByRole("dialog")

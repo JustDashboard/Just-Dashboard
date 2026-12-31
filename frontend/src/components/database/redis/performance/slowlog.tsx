@@ -25,6 +25,7 @@ import { redisSlowlog, redisSlowlogReset } from "@/components/database/redis/api
 import { bytesLabel } from "@/components/database/redis/bytes"
 import { micros } from "@/components/database/redis/performance/samples"
 import { argsAfterCommand } from "@/components/database/redis/performance/slowlog-line"
+import { FIT_COLUMN } from "@/components/database/ops/performance-parts"
 import { Fig, TitleAside, TitleFact } from "@/components/database/ops/performance-words"
 
 import type { Redis } from "@/components/database/redis/use-redis"
@@ -96,11 +97,11 @@ export function SlowlogView({ redis }: { redis: Redis }) {
           title="Slow commands"
           actions={
             <>
-              <Button size="xs" variant="ghost" asChild>
+              <Button size="sm" variant="outline" asChild>
                 <Link href={href("settings")}>Change the threshold</Link>
               </Button>
               {canDestroy && engine.can("queryLogReset") && data.length > 0 && (
-                <Button size="xs" variant="outline" onClick={reset}>
+                <Button size="sm" variant="danger" onClick={reset}>
                   <Trash />
                   Empty the log
                 </Button>
@@ -129,11 +130,11 @@ export function SlowlogView({ redis }: { redis: Redis }) {
             </TitleFact>
           </TitleAside>
         </PanelHeader>
-        <PanelBody flush className="group-data-[plain]/panel:-mx-4">
+        <PanelBody flush className={FIT_COLUMN}>
           {data.entries.length === 0 ? (
             <EmptyState
               mark={<EngineMark engine={engine} />}
-              className="mx-4 mt-4"
+              className="mt-4"
               title={off ? "The slow log is off" : "Nothing slow has been logged"}
               description={
                 off

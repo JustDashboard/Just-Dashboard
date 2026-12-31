@@ -9,7 +9,7 @@ import { EmptyNote, ErrorState } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { LoadingRows } from "@/components/loading"
 import { Section } from "@/components/section"
-import { Detail, DetailList } from "@/components/detail-list"
+import { Detail } from "@/components/detail-list"
 import { CopyAction } from "@/components/copy"
 import { CODE } from "@/components/code"
 import { NETWORK_INSPECT, maskNetworkInspect, type Json } from "@/components/docker/inspect"
@@ -20,6 +20,8 @@ import {
   CONFIGURATION_SCROLL,
   ComposeEditLink,
   ComposeExcerptSection,
+  ConfigurationFacts,
+  ConfigurationGroup,
   RevealCredentialsButton,
 } from "@/components/docker/docker-configuration"
 import { networkOwner } from "@/components/docker/networks"
@@ -28,6 +30,7 @@ import {
   readNetworkSettings,
   type NetworkFact,
 } from "@/components/docker/network-settings"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The compose network's lines as Settings shows them: cut, and masked unless revealed. */
 type ComposeBlock = { path: string; start: number; lines: string[] }
@@ -241,15 +244,17 @@ function NetworkSettings({
       <Facts title="Driver options" facts={read.options} actions={headActions("options")} />
       {read.labels.length > 0 && (
         <Section title="Labels" count={read.labels.length} actions={headActions("labels")}>
-          <ul aria-label="Labels" className="flex flex-col gap-1 font-id text-xs leading-relaxed">
-            {read.labels.map(([name, value]) => (
-              <li key={name} className="break-all">
-                <span className={CODE.key}>{name}</span>
-                <span className={CODE.punct}>=</span>
-                <span className={CODE.string}>{value}</span>
-              </li>
-            ))}
-          </ul>
+          <ConfigurationGroup className="py-4">
+            <ul aria-label="Labels" className="flex flex-col gap-1 font-id text-xs leading-relaxed">
+              {read.labels.map(([name, value]) => (
+                <li key={name} className="wrap-anywhere">
+                  <span className={CODE.key}>{name}</span>
+                  <span className={CODE.punct}>=</span>
+                  <span className={CODE.string}>{value}</span>
+                </li>
+              ))}
+            </ul>
+          </ConfigurationGroup>
         </Section>
       )}
       {first === "empty" && (
@@ -274,37 +279,33 @@ function Facts({
 }) {
   if (facts.length === 0) return null
   return (
-    <Section title={title} actions={actions} className="gap-1">
-      <DetailList ruled labelWidth="fixed" size="body">
-        {facts.map((fact) => (
-          <Detail
-            key={fact.label}
-            label={
-              fact.rawLabel ? (
-                <span className="font-id text-xs break-all" title={fact.label}>
-                  {fact.label}
-                </span>
-              ) : (
-                fact.label
-              )
-            }
-            mono={fact.mono}
-            className="group wrap-anywhere"
-            after={
-              copyLiterals && fact.mono ? (
-                <CopyAction
-                  text={fact.value}
-                  label={`Copy ${fact.label}`}
-                  className="-my-1.5 shrink-0"
-                  reveal
-                />
-              ) : undefined
-            }
-          >
-            <span title={fact.hint}>{fact.value}</span>
-          </Detail>
-        ))}
-      </DetailList>
+    <Section title={title} actions={actions}>
+      <ConfigurationGroup>
+        <ConfigurationFacts>
+          {facts.map((fact) => (
+            <Detail
+              key={fact.label}
+              label={
+                fact.rawLabel ? <MonoValue title={fact.label} value={fact.label} /> : fact.label
+              }
+              mono={fact.mono}
+              className="group wrap-anywhere"
+              after={
+                copyLiterals && fact.mono ? (
+                  <CopyAction
+                    text={fact.value}
+                    label={`Copy ${fact.label}`}
+                    className="-my-1.5 shrink-0"
+                    reveal
+                  />
+                ) : undefined
+              }
+            >
+              <span title={fact.hint}>{fact.value}</span>
+            </Detail>
+          ))}
+        </ConfigurationFacts>
+      </ConfigurationGroup>
     </Section>
   )
 }

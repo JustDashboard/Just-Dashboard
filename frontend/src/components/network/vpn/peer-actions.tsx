@@ -7,7 +7,6 @@ import type { WGInterface, WGPeer, WGPeerEdited, WGSiteVerification } from "@/li
 import { Explain } from "@/components/explain"
 import { Modal } from "@/components/modal"
 import { Field, FieldRow } from "@/components/form"
-import { Row, RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -17,6 +16,7 @@ import { Download } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useDraftClose } from "../use-draft-close"
 import { ClientConfig } from "@/components/network/vpn/client-config"
+import { GroupSection } from "@/components/network/group-section"
 import {
   type PeerDraft,
   editWithdraws,
@@ -301,14 +301,13 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
     }
   }
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <p className="text-title font-medium">Verify the site</p>
-      <div className="flex flex-wrap items-end gap-2">
-        <Field
-          label="A host on its network"
-          htmlFor={`site-target-${peer.id}`}
-          hint="Optional: proves the round trip into its LAN"
-        >
+    <GroupSection title="Verify the site" bodyClassName="flex min-w-0 flex-col gap-4">
+      <Field
+        label="A host on its network"
+        htmlFor={`site-target-${peer.id}`}
+        hint="Optional: proves the round trip into its LAN"
+      >
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             id={`site-target-${peer.id}`}
             value={target}
@@ -316,11 +315,17 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
             onChange={(event) => setTarget(event.target.value)}
             className="w-44 font-id"
           />
-        </Field>
-        <Button size="sm" onClick={() => void run()} pending={busy} disabled={busy}>
-          Verify
-        </Button>
-      </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void run()}
+            pending={busy}
+            disabled={busy}
+          >
+            Verify
+          </Button>
+        </div>
+      </Field>
       {error && (
         <p role="alert" className="text-hint text-destructive">
           {error}
@@ -338,29 +343,32 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
                   : "Not working"
             }
           />
-          <RowList>
+          <ul className="divide-y divide-hairline">
             {result.checks.map((c) => (
-              <Row
+              <li
                 key={c.name}
-                title={c.name}
-                subtitle={c.detail}
-                trailing={
-                  <Status
-                    tone={
-                      c.status === "pass"
-                        ? "running"
-                        : c.status === "fail"
-                          ? "danger"
-                          : c.status === "warn"
-                            ? "warning"
-                            : "unknown"
-                    }
-                    label={c.status}
-                  />
-                }
-              />
+                className="flex min-w-0 items-center justify-between gap-3 py-2.5 first:pt-0"
+              >
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="block text-body font-medium">{c.name}</span>
+                  <span className="block text-hint text-muted-foreground">{c.detail}</span>
+                </span>
+                <Status
+                  className="shrink-0"
+                  tone={
+                    c.status === "pass"
+                      ? "running"
+                      : c.status === "fail"
+                        ? "danger"
+                        : c.status === "warn"
+                          ? "warning"
+                          : "unknown"
+                  }
+                  label={c.status}
+                />
+              </li>
             ))}
-          </RowList>
+          </ul>
           <div className="space-y-1">
             <p className="text-hint font-medium">At the site</p>
             <ul className="space-y-1 font-id text-micro text-muted-foreground">
@@ -371,9 +379,13 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
           </div>
         </div>
       )}
-    </div>
+    </GroupSection>
   )
 }
+
+/** One thing a peer's configuration offers: what it means, and its commands at the row's end. */
+export const CONFIG_ROW =
+  "flex min-w-0 flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
 
 /**
  * The Linux kill-switch file of a full-tunnel device: its configuration with
@@ -403,12 +415,12 @@ export function KillSwitchFile({ tunnel, peer }: { tunnel: WGInterface; peer: WG
     }
   }
   return (
-    <div className="space-y-2">
-      <p className="text-hint text-muted-foreground">
+    <div className={CONFIG_ROW}>
+      <p className="min-w-0 text-hint text-muted-foreground">
         On Linux, wg-quick blocks all traffic outside the tunnel, including local routes. If the
         interface drops, the device stays offline until it reconnects.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
         <Button
           size="sm"
           variant="outline"

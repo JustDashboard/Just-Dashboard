@@ -165,7 +165,7 @@ function MenuPicker(props: PickerProps) {
         key={entry.name}
         asChild
         title={entry.title}
-        className={cn(chosen && "bg-accent")}
+        className={cn(chosen && "glass-chosen")}
       >
         <Link href={hrefOf(entry.name)}>{body}</Link>
       </DropdownMenuItem>
@@ -173,7 +173,7 @@ function MenuPicker(props: PickerProps) {
       <DropdownMenuItem
         key={entry.name}
         title={entry.title}
-        className={cn(chosen && "bg-accent")}
+        className={cn(chosen && "glass-chosen")}
         onSelect={() => onPick?.(entry.name)}
       >
         {body}
@@ -199,7 +199,7 @@ function MenuPicker(props: PickerProps) {
             <>
               {/* Said in so many words: an address with the container left
                   out would be completed from where the reader last was. */}
-              <DropdownMenuItem asChild className={cn(current === "" && "bg-accent")}>
+              <DropdownMenuItem asChild className={cn(current === "" && "glass-chosen")}>
                 <Link href={every.href}>{every.label}</Link>
               </DropdownMenuItem>
               {own.length + system.length > 0 && <DropdownMenuSeparator />}
@@ -262,7 +262,7 @@ function FindPicker(props: PickerProps) {
       key={value}
       value={value}
       title={title}
-      className={cn("gap-2", hrefOf && "phone-screen:min-h-11", chosen && "bg-accent")}
+      className={cn("gap-2", hrefOf && "phone-screen:min-h-11", chosen && "glass-chosen")}
       onSelect={() => {
         if (clicked.current) {
           clicked.current = false

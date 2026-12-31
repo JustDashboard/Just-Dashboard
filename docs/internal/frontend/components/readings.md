@@ -66,7 +66,7 @@ grow beyond their usual minimum without clipping a link's focus ring. Where each
 has a separate link, as in the database backup schedules, leave a full touch target in
 the row for each link. A single command for the entire reading belongs in `action`.
 
-**Phone.** The meter hides below `sm`. Use `<ReadingLines reflow>` when enlarged type leaves
+**Phone.** The meter hides below `sm`, and wherever the line is narrower than 20rem. Use `<ReadingLines reflow>` when enlarged type leaves
 less than `16rem` for the group and the operator needs the full value. The mark and name
 share one line. The reading, its detail and any separate action can each wrap across the
 full width below. Reserve at least `9rem` per reading from the first frame. Overview, Metrics, Traffic,

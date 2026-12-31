@@ -106,9 +106,9 @@ function Peek({
   const values = page?.rows[0]
   return (
     <>
-      <div className="flex items-center gap-1.5 border-b border-hairline bg-surface-header px-3 py-2">
+      <div className="flex items-center gap-1.5 px-3 pt-2.5">
         <KindGlyph kind="table" />
-        <span className="min-w-0 flex-1 truncate font-id text-xs font-medium">
+        <span className="min-w-0 flex-1 truncate font-id text-body font-medium">
           {schema ? `${schema}.` : ""}
           {foreignKey.table}
         </span>

@@ -116,7 +116,7 @@ function Explain({
       title="Explain"
       description={`How the server runs ${subject.statement}`}
       initialFocus="body"
-      bodyClassName="space-y-4 p-4"
+      bodyClassName="scroll-fade space-y-4 p-4"
       actions={
         canRun && (
           <Segments
@@ -132,7 +132,7 @@ function Explain({
         )
       }
     >
-      <p className="font-mono text-xs break-all text-muted-foreground">{subject.statement}</p>
+      <p className="font-mono text-xs wrap-anywhere text-muted-foreground">{subject.statement}</p>
 
       {answer?.error && !loading ? (
         <ErrorState retryable error={answer.error} onRetry={() => setAttempt((n) => n + 1)} />
@@ -188,7 +188,6 @@ function Explain({
             mode="buttons"
             size="sm"
             label="Explain views"
-            className="flex gap-1 border-b border-hairline"
             value={view}
             onValueChange={setView}
             views={(["tree", "raw"] as const).map((entry) => ({
@@ -198,7 +197,12 @@ function Explain({
           />
 
           {view === "raw" ? (
-            <CodeView code={raw} language="json" label="The server's reply" className="h-96" />
+            <CodeView
+              code={raw}
+              language="json"
+              label="The server's reply"
+              className="h-96 rounded-lg"
+            />
           ) : (
             <ol aria-label="Plan steps, the last one done first" className="min-w-0">
               <li

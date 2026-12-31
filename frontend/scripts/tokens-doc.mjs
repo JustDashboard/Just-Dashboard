@@ -86,10 +86,10 @@ const FAMILIES = [
   {
     part: "Colour",
     name: "Danger face",
-    match: /^--destructive-(face|active|foreground)$/,
+    match: /^--destructive-(face|active|foreground|on-fill)$/,
     use: "bg",
     page: "colour.md",
-    for: "The danger button at rest and pressed, and its label.",
+    for: "The danger button at rest and pressed, and its label; and the red words of a grey button.",
   },
   {
     part: "Colour",
@@ -103,7 +103,7 @@ const FAMILIES = [
     part: "Colour",
     name: "Interaction",
     match:
-      /^--(row-hover|menu-hover|control-(hover|active|rim)|fill(-hover|-active)?|switch-(on|off)|accent|chosen)$/,
+      /^--(row-hover|control-(hover|active|rim)|fill(-hover|-active)?|switch-(on|off)|accent|chosen(-note)?)$/,
     use: "bg",
     page: "states.md",
     for: "What answers a pointer or a press, what is chosen, a switch, and the wash a neutral button is drawn with on any ground.",
@@ -213,14 +213,14 @@ const FAMILIES = [
   {
     part: "Scales",
     name: "Tracking",
-    match: /^--tracking-[a-z]+$/,
+    match: /^--track(ing)?-[a-z]+$/,
     page: "type.md",
-    for: "Letter spacing, every step relative to the normal one.",
+    for: "Letter spacing. `--track-*` is what each size brings with it, nothing on an Apple device; a step below is relative to the body's.",
   },
   {
     part: "Scales",
     name: "Radius",
-    match: /^--(radius(-[a-z-]+)?|surface-radius|concentric)$/,
+    match: /^--(radius(-[a-z-]+)?|surface-radius|concentric|corner-(k|bend))$/,
     page: "surfaces.md",
     for: "One radius per level, outer to inner; an inner corner is the outer one less the padding. What you press at 32px and up is a capsule.",
   },
@@ -257,7 +257,7 @@ const FAMILIES = [
     part: "Scales",
     name: "Layout",
     match:
-      /^--(shell-inset|safe-[a-z]+|focus-scroll-padding|grid-template-[a-z]+-[a-z-]+|width-[a-z]+|height-[a-z]+|max-height-[a-z]+|container-[a-z-]+)$/,
+      /^--(shell-inset|panel-inset|panel-corner|safe-[a-z]+|focus-scroll-padding|grid-template-[a-z]+-[a-z-]+|width-[a-z]+|height-[a-z]+|max-height-[a-z]+|container-[a-z-]+)$/,
     page: "layout-phone.md",
     for: "The grids, widths and heights that recur, named so the layout that recurs is a word.",
   },
@@ -295,7 +295,7 @@ const NAMESPACES = [
 
 // The prefix a colour is written with: its family's, unless the name says what it paints.
 function colourPrefix(key, family) {
-  if (key.endsWith("foreground")) return "text"
+  if (key.endsWith("foreground") || key.endsWith("on-fill")) return "text"
   if (key.endsWith("border") || key.startsWith("rule-")) return "border"
   if (key === "ring") return "ring"
   return family?.use ?? "bg"
@@ -417,6 +417,8 @@ function rowsOf(css) {
     add({ name: d.name, value: d.value, note: d.note, utilities: [], on: d.context[0] })
   }
   for (const d of theme) {
+    // `initial` takes one of Tailwind's own steps away, so there is nothing to list.
+    if (d.value === "initial") continue
     if (d.name.endsWith("--line-height")) continue
     const alias = d.value.match(/^var\((--[A-Za-z0-9-]+)\)$/)
     if (alias && rootNames.has(alias[1])) {

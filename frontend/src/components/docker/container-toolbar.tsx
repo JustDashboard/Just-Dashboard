@@ -113,8 +113,9 @@ export function ContainerToolbar({
       onQuery={onQuery}
       sort={sort}
       onClear={narrowed ? onClear : undefined}
+      stream={<InventoryStream connection={connection} stale={stale} />}
       actions={
-        <div className="flex min-w-0 flex-wrap items-center gap-4">
+        <>
           <InventoryCount inventory="containers" shown={shown} total={total} visible={said} />
           {/* Cut into projects only where there is more than one: one group
               round everything is the list with a heading over it. Before the
@@ -133,8 +134,7 @@ export function ContainerToolbar({
               ]}
             />
           )}
-          <InventoryStream connection={connection} stale={stale} />
-        </div>
+        </>
       }
     >
       <FilterChoices<ContainerBucket | "">

@@ -567,65 +567,85 @@ function FileEditorPanel({
       {error && <ErrorState error={error} className="m-4" />}
       {!file && !error && <LoadingRows className="p-4" />}
 
-      {/* An image is shown rather than refused. It comes from the raw route,
-          which serves it with a content type the browser will draw: the
-          download route's octet-stream is refused by nosniff. */}
-      {file?.binary && path && isImage(path) && (
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto checkerboard p-4">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a file's bytes from the dashboard's API, behind the session: nothing for next/image */}
-          <img
-            src={rawUrl(path)}
-            alt={path}
-            className="max-h-full max-w-full rounded-md object-contain"
+      {file?.binary && <BinaryFile path={path} size={file.size} />}
+
+      {file && !file.binary && reviewing && <DraftReview review={review} />}
+
+      {file && !file.binary && !reviewing && (
+        // A file is read on an opaque ground, as its diff is: a sheet is glass, and
+        // the editor paints nothing of its own.
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 flex-col pointer-coarse:min-h-16",
+            !destination && "bg-surface-sunken",
+          )}
+        >
+          <CodeEditor
+            filePath={path ?? undefined}
+            tabSize={Number(indent)}
+            revealLine={revealLine}
+            onReady={setCommands}
+            className="flex-1"
+            value={draft}
+            onChange={setDraft}
+            language={language ?? file.language}
+            readOnly={!canEdit}
+            wordWrap={wrap}
+            minimap={minimap}
+            fontSize={fontSize}
+            onSave={() => dirty && void save()}
+            onCursorChange={setCursor}
+            onFormat={(fn) => setFormat(() => fn)}
           />
         </div>
       )}
-
-      {file?.binary && !(path && isImage(path)) && (
-        <Notice className="m-4" tone="warning" title="Binary file" icon={ShieldOff}>
-          This looks like a binary file ({bytes(file.size)}); it is not shown in the editor. Use
-          Download to open it locally.
-        </Notice>
-      )}
-
-      {file && !file.binary && reviewing && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {review === null ? (
-            <Notice className="m-4" title="Too many changes to summarise">
-              The draft differs from the opened version in more places than can be aligned here.
-              Save writes the whole draft; Discard goes back to the disk.
-            </Notice>
-          ) : review === "" ? (
-            <Notice className="m-4" title="No changes">
-              The draft is identical to the opened version.
-            </Notice>
-          ) : (
-            <DiffView body={review ?? ""} singleFile className="min-h-0 flex-1" />
-          )}
-        </div>
-      )}
-
-      {file && !file.binary && !reviewing && (
-        <CodeEditor
-          filePath={path ?? undefined}
-          tabSize={Number(indent)}
-          revealLine={revealLine}
-          onReady={setCommands}
-          className="flex-1 pointer-coarse:min-h-16"
-          value={draft}
-          onChange={setDraft}
-          language={language ?? file.language}
-          readOnly={!canEdit}
-          wordWrap={wrap}
-          minimap={minimap}
-          fontSize={fontSize}
-          onSave={() => dirty && void save()}
-          onCursorChange={setCursor}
-          onFormat={(fn) => setFormat(() => fn)}
-        />
-      )}
       {dialog}
     </EditorSurface>
+  )
+}
+
+/**
+ * An image is shown rather than refused. It comes from the raw route, which
+ * serves it with a content type the browser will draw: the download route's
+ * octet-stream is refused by nosniff.
+ */
+function BinaryFile({ path, size }: { path: string | null; size: number }) {
+  if (path && isImage(path))
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto checkerboard p-4">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a file's bytes from the dashboard's API, behind the session: nothing for next/image */}
+        <img
+          src={rawUrl(path)}
+          alt={path}
+          className="max-h-full max-w-full rounded-md object-contain"
+        />
+      </div>
+    )
+  return (
+    <Notice className="m-4" tone="warning" title="Binary file" icon={ShieldOff}>
+      This looks like a binary file ({bytes(size)}); it is not shown in the editor. Use Download to
+      open it locally.
+    </Notice>
+  )
+}
+
+/** What the draft changes, before it is saved. */
+function DraftReview({ review }: { review: ReturnType<typeof unifiedDiff> | undefined }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {review === null ? (
+        <Notice className="m-4" title="Too many changes to summarise">
+          The draft differs from the opened version in more places than can be aligned here. Save
+          writes the whole draft; Discard goes back to the disk.
+        </Notice>
+      ) : review === "" ? (
+        <Notice className="m-4" title="No changes">
+          The draft is identical to the opened version.
+        </Notice>
+      ) : (
+        <DiffView body={review ?? ""} singleFile className="min-h-0 flex-1" />
+      )}
+    </div>
   )
 }
 
@@ -693,14 +713,28 @@ function EditorStatus({
   canEdit: boolean
 }) {
   return (
-    <div className="flex min-h-7 shrink-0 items-center gap-3 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground @max-xs/editor:flex-wrap @max-xs/editor:gap-y-0">
+    <div
+      className={cn(
+        "flex min-h-7 shrink-0 items-center gap-3 py-1.5 text-hint text-muted-foreground @max-xs/editor:flex-wrap @max-xs/editor:gap-y-0",
+        // On the edge its own head stands on: a sheet's, or a pane's.
+        sheetPath ? "px-4" : "px-3",
+      )}
+    >
       {sheetPath && (
-        <span className="truncate font-id" title={sheetPath}>
+        <span className="min-w-0 truncate font-id" title={sheetPath}>
           {sheetPath}
         </span>
       )}
       {caret && (
-        <span className={cn("numeric truncate", sheetPath && "lg:hidden")} title={caret}>
+        // The path gives way first: the head has the file's name, and a caret
+        // cut short says nothing.
+        <span
+          className={cn(
+            "numeric",
+            sheetPath ? "shrink-0 lg:hidden @max-xs/editor:shrink" : "truncate",
+          )}
+          title={caret}
+        >
           {caret}
         </span>
       )}

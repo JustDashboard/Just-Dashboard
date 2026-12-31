@@ -15,6 +15,7 @@ import {
   OptionList,
   OptionRow,
 } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { Modal } from "@/components/modal"
 import { SecretField } from "@/components/secret-field"
 import { Notice } from "@/components/state"
@@ -205,12 +206,7 @@ export function FoundConnectDialog({
               </>
             )}
           </p>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={onClose}
-            className="@max-sm/overlay:w-full"
-          >
+          <Button variant="outline" disabled={busy} onClick={onClose} className={DIALOG_ACTION}>
             Cancel
           </Button>
           <Button
@@ -218,7 +214,7 @@ export function FoundConnectDialog({
             disabled={!ready}
             pending={busy}
             onClick={() => void submit()}
-            className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-sm/overlay:w-full"
+            className={DIALOG_ACTION}
           >
             {mode === "account" ? <Sparkles /> : <Key />}
             {mode === "account"
@@ -230,171 +226,173 @@ export function FoundConnectDialog({
         </>
       }
     >
-      <fieldset className="grid min-w-0 gap-5" disabled={busy}>
-        <div className="flex min-w-0 items-center gap-3">
-          <EngineMark engine={engine} size="sm" />
-          <div className="min-w-0 space-y-0.5">
-            <p className="truncate text-body font-medium">
-              {engine.label}
-              {instance.version ? ` ${instance.version}` : ""}
-            </p>
-            <FormFacts>
-              <FormFact label={where.kind} mono>
-                {where.text}
-              </FormFact>
-              {instance.host?.user && (
-                <FormFact label="runs as" mono>
-                  {instance.host.user}
+      <fieldset className="min-w-0" disabled={busy}>
+        <div className="grid min-w-0 gap-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <EngineMark engine={engine} size="sm" />
+            <div className="min-w-0 space-y-0.5">
+              <p className="truncate text-body font-medium">
+                {engine.label}
+                {instance.version ? ` ${instance.version}` : ""}
+              </p>
+              <FormFacts>
+                <FormFact label={where.kind} mono>
+                  {where.text}
                 </FormFact>
-              )}
-            </FormFacts>
+                {instance.host?.user && (
+                  <FormFact label="runs as" mono>
+                    {instance.host.user}
+                  </FormFact>
+                )}
+              </FormFacts>
+            </div>
           </div>
-        </div>
 
-        {error ? (
-          <ConnectionRefusal title="It refused the sign-in" reason={error} />
-        ) : (
-          message && (
-            <Notice title="What it states did not sign in" tone="warning">
-              <span className="break-words">{message}</span>
-            </Notice>
-          )
-        )}
+          {error ? (
+            <ConnectionRefusal title="It refused the sign-in" reason={error} />
+          ) : (
+            message && (
+              <Notice title="What it states did not sign in" tone="warning">
+                <span className="break-words">{message}</span>
+              </Notice>
+            )
+          )}
 
-        {choice && (
-          // These two cards use no container queries. With inline-size containment,
-          // Chromium can collapse both to zero height when the fieldset changes.
-          <ChoiceGrid
-            className="@container-normal"
-            columns={2}
-            role="group"
-            aria-label="How to sign in"
-          >
-            <ChoiceCard
-              verb={accounts ? "Make an account from this server" : "Read its password"}
-              selected={mode === "account"}
-              onClick={() => {
-                setMode("account")
-                setError(undefined)
-              }}
-              mark={Sparkles}
-              title={accounts ? "Make an account" : "Read its password"}
-              description={
-                accounts
-                  ? `Runs ${engine.cli} on this machine as the server's own system account, which needs no password, and creates one there.`
-                  : "Reads the password out of the server's configuration file on this machine and connects with it."
-              }
-            />
-            <ChoiceCard
-              verb="I know a password"
-              selected={mode === "password"}
-              onClick={() => {
-                setMode("password")
-                setError(undefined)
-              }}
-              mark={Key}
-              title="I know a password"
-              description="Sign in with an account that already has one."
-            />
-          </ChoiceGrid>
-        )}
-
-        {mode === "account" && accounts && (
-          <>
-            <FieldRow>
-              <Field
-                label="Account to make"
-                htmlFor={`${id}-account`}
-                hint="Created if missing. Its password is reset if it exists."
-                error={
-                  account.trim() !== "" && !ACCOUNT_NAME.test(account.trim())
-                    ? "Letters, digits and underscores, starting with a letter."
-                    : undefined
-                }
-              >
-                <Input
-                  id={`${id}-account`}
-                  value={account}
-                  onChange={(event) => setAccount(event.target.value)}
-                  className="font-id"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </Field>
-              {databaseField("account-database")}
-            </FieldRow>
-            <SecretField
-              id={`${id}-account-password`}
-              label="Its password"
-              hint="Kept sealed with the connection, where Connect can show it again."
-              value={accountPassword}
-              onChange={setAccountPassword}
-            />
-            <OptionList>
-              <OptionRow
-                title="Make it an administrator of the whole server, so accounts, databases and extensions can be managed from here"
-                checked={superuser}
-                onCheckedChange={setSuperuser}
-              />
-            </OptionList>
-          </>
-        )}
-
-        {mode === "password" && (
-          <>
-            <FieldRow>
-              <Field label="User" htmlFor={`${id}-user`}>
-                <Input
-                  id={`${id}-user`}
-                  value={user}
-                  onChange={(event) => setUser(event.target.value)}
-                  className="font-id"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </Field>
-              {databaseField("database")}
-            </FieldRow>
-            <Field label="Password" htmlFor={`${id}-password`}>
-              <Input
-                id={`${id}-password`}
-                type="password"
-                autoComplete="off"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void submit()
+          {choice && (
+            // These two cards use no container queries. With inline-size containment,
+            // Chromium can collapse both to zero height when the fieldset changes.
+            <ChoiceGrid
+              className="@container-normal"
+              columns={2}
+              role="group"
+              aria-label="How to sign in"
+            >
+              <ChoiceCard
+                verb={accounts ? "Make an account from this server" : "Read its password"}
+                selected={mode === "account"}
+                onClick={() => {
+                  setMode("account")
+                  setError(undefined)
                 }}
-                className="font-id"
+                mark={Sparkles}
+                title={accounts ? "Make an account" : "Read its password"}
+                description={
+                  accounts
+                    ? `Runs ${engine.cli} on this machine as the server's own system account, which needs no password, and creates one there.`
+                    : "Reads the password out of the server's configuration file on this machine and connects with it."
+                }
               />
-            </Field>
-          </>
-        )}
+              <ChoiceCard
+                verb="I know a password"
+                selected={mode === "password"}
+                onClick={() => {
+                  setMode("password")
+                  setError(undefined)
+                }}
+                mark={Key}
+                title="I know a password"
+                description="Sign in with an account that already has one."
+              />
+            </ChoiceGrid>
+          )}
 
-        <Field
-          label="Name"
-          htmlFor={`${id}-name`}
-          hint="How it is listed here. Empty takes the server's own name."
-          error={
-            nameOk
-              ? undefined
-              : "Letters, digits, spaces, dots, dashes and underscores, starting with a letter or digit."
-          }
-        >
-          <Input
-            id={`${id}-name`}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={instance.name}
-            autoComplete="off"
-          />
-        </Field>
-        {mode === "account" && !accounts && (
-          <FormNote>
-            {engine.label} has one password rather than accounts. A server with none connects as it
-            is.
-          </FormNote>
-        )}
+          {mode === "account" && accounts && (
+            <>
+              <FieldRow>
+                <Field
+                  label="Account to make"
+                  htmlFor={`${id}-account`}
+                  hint="Created if missing. Its password is reset if it exists."
+                  error={
+                    account.trim() !== "" && !ACCOUNT_NAME.test(account.trim())
+                      ? "Letters, digits and underscores, starting with a letter."
+                      : undefined
+                  }
+                >
+                  <Input
+                    id={`${id}-account`}
+                    value={account}
+                    onChange={(event) => setAccount(event.target.value)}
+                    className="font-id"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </Field>
+                {databaseField("account-database")}
+              </FieldRow>
+              <SecretField
+                id={`${id}-account-password`}
+                label="Its password"
+                hint="Kept sealed with the connection, where Connect can show it again."
+                value={accountPassword}
+                onChange={setAccountPassword}
+              />
+              <OptionList>
+                <OptionRow
+                  title="Make it an administrator of the whole server, so accounts, databases and extensions can be managed from here"
+                  checked={superuser}
+                  onCheckedChange={setSuperuser}
+                />
+              </OptionList>
+            </>
+          )}
+
+          {mode === "password" && (
+            <>
+              <FieldRow>
+                <Field label="User" htmlFor={`${id}-user`}>
+                  <Input
+                    id={`${id}-user`}
+                    value={user}
+                    onChange={(event) => setUser(event.target.value)}
+                    className="font-id"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </Field>
+                {databaseField("database")}
+              </FieldRow>
+              <Field label="Password" htmlFor={`${id}-password`}>
+                <Input
+                  id={`${id}-password`}
+                  type="password"
+                  autoComplete="off"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void submit()
+                  }}
+                  className="font-id"
+                />
+              </Field>
+            </>
+          )}
+
+          <Field
+            label="Name"
+            htmlFor={`${id}-name`}
+            hint="How it is listed here. Empty takes the server's own name."
+            error={
+              nameOk
+                ? undefined
+                : "Letters, digits, spaces, dots, dashes and underscores, starting with a letter or digit."
+            }
+          >
+            <Input
+              id={`${id}-name`}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={instance.name}
+              autoComplete="off"
+            />
+          </Field>
+          {mode === "account" && !accounts && (
+            <FormNote>
+              {engine.label} has one password rather than accounts. A server with none connects as
+              it is.
+            </FormNote>
+          )}
+        </div>
       </fieldset>
     </Modal>
   )

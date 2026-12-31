@@ -221,6 +221,22 @@ export function worktreePlace(worktree: GitRepo, main: string): string {
   return worktree.path.startsWith(prefix) ? worktree.path.slice(prefix.length) : worktree.path
 }
 
+/**
+ * The folders the repositories are kept in, outermost only: `/srv/app` and
+ * `/srv/team/web` are both under `/srv`. It is read off the list, so a page
+ * that has the list can say where it looked without asking again.
+ */
+export function repositoryFolders(repos: Pick<GitRepo, "path">[]): string[] {
+  const parents = [...new Set(repos.map(({ path }) => path.replace(/\/[^/]*\/?$/, "") || "/"))]
+  return parents
+    .filter((folder) => !parents.some((other) => other !== folder && isWithin(folder, other)))
+    .sort()
+}
+
+function isWithin(path: string, folder: string) {
+  return path.startsWith(folder.endsWith("/") ? folder : `${folder}/`)
+}
+
 /** The forges whose repository page is `https://<host>/<owner>/<name>`. */
 const FORGE_HOSTS = /^(www\.)?(github\.com|gitlab\.com|bitbucket\.org|codeberg\.org)$/
 

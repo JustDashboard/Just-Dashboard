@@ -138,7 +138,8 @@ export function RightSizeCard({
         title={<span id="right-size-title">Right-size</span>}
         actions={
           <>
-            {sizing.status === "available" && (
+            {/* Without a verdict the sentence under the head says why. */}
+            {sizing.status === "available" && sizing.memory && sizing.cpu && (
               <Status tone={verdictTone(sizing.verdict)} label={VERDICT_LABEL[sizing.verdict]} />
             )}
             {canApply && (
@@ -149,7 +150,7 @@ export function RightSizeCard({
           </>
         }
       />
-      <PanelBody className="space-y-4 pt-4">
+      <PanelBody className="space-y-4">
         <SizingBody sizing={sizing} product={product} />
       </PanelBody>
     </Panel>

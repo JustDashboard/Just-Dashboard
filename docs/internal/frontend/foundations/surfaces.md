@@ -74,11 +74,15 @@ Glass lets through what is under it, so the page's second grey and its blue cann
 The utilities change the ink tokens for everything inside them. A component writes
 `text-muted-foreground` or `text-brand` as anywhere else and gets the ink that reads.
 
-| Ink | In the page | On a menu, a dialog, the sidebar | On a bar |
-| --- | --- | --- | --- |
-| second, and faint | `#a1a1a9`, `#92929b` | `#b8b8c0` | `#e8e8ec` |
-| blue | `#3d9bff` | `#6cb6ff` | `#6cb6ff`, only on `glass-chosen` |
-| red | `#ff6259` | `#ff948c` | `#ff948c`, only on `glass-chosen` |
+| Ink | In the page | On a menu, a dialog | In the sidebar | On a bar |
+| --- | --- | --- | --- | --- |
+| second, and faint | `#a1a1a9`, `#92929b` | `#b8b8c0` | `#c2c2ca` | `#e8e8ec` |
+| blue | `#3d9bff` | `#6cb6ff` | `#6cb6ff` | `#6cb6ff`, only on `glass-chosen` |
+| red | `#ff6259` | `#ff948c` | `#ff948c` | `#ff948c`, only on `glass-chosen` |
+
+The sidebar's is a step lighter because its Search is a fill in the brightest corner of the window.
+With *Increase contrast* the second and faint inks go up to `#ceced4` and `#c2c2ca` in the page and
+`#d6d6dc` on glass, which is 7:1 on the page's own grounds.
 
 A switcher's track on a menu or a dialog is darker than the glass, not lighter. White under the
 grey labels would take them below 4.5:1.
@@ -103,8 +107,14 @@ Under forced colours each surface is the system's `Canvas` with a visible border
 
 Nothing draws a line where content passes under a bar. The content fades into the ground first.
 `scroll-edge-top-24` and `scroll-edge-bottom-32` are a sticky last child of the scroller, a gradient
-without a blur, there only while something is under the bar. Do not mask the scroller itself: that
+without a blur, there only while something is under the bar. Do not mask the page's scroller: that
 takes the blur from every glass control inside it.
+
+A box that scrolls between a title and its commands has no bar over it and holds no glass: the body
+of a dialog, a sheet or a flow step. It wears `scroll-fade`, a mask cut from its own padding, so
+nothing at rest is dimmed. `Modal`, `SidePanel` and `FlowPanelBody` do this by themselves. A caller
+that passes its own `bodyClassName` adds it only where the padding is at least 8px above and 12px
+below. `scroll-fade-foot` fades the lower edge alone. Where the glass is drawn solid, neither fades.
 
 ## Grounds
 
@@ -181,7 +191,7 @@ radius is the outer one less the space between them, and never under 6px.
 | field, well, row | `rounded-lg` | 12 | `Input`, `Select`, `Well`, a chosen row, a highlighted row |
 | tile | `rounded-tile-md`, `rounded-tile-lg` | 12, 14 | the square behind a logo |
 | choice | `rounded-choice` | 16 | a row or a card you pick |
-| group | `rounded-group` | 20, 26 on a phone | `Panel`, `Pane`, a block of the page. `rounded-xl` is the same size with a plain corner |
+| group | `rounded-group` | 20, 26 on a phone | `Panel`, `Pane`, a block of the page. `rounded-xl` is the same corner |
 | menu, dialog | in the utility | 20 | what floats |
 | sidebar | in the utility | 22 | the docked sidebar |
 | capsule | `rounded-full` | half the height | a button, a view tab or a search field at 32px and up, a filter chip, a switch, a status dot, an account's picture |
@@ -199,8 +209,12 @@ on the child.
 </div>
 ```
 
-`rounded-group` draws Apple's continuous corner where the browser can. Never use it on a capsule or
-beside a `backdrop-filter`.
+**Apple's corner.** Every opaque box of 12px and up (`rounded-lg`, `rounded-tile-*`, `rounded-choice`,
+`rounded-group`, `rounded-xl`) bends sooner and longer than a quarter circle, as Apple's own corners do. It
+is a superellipse at 1.3 times the radius and stays within a third of a pixel of the plain corner, so
+nothing moves in a browser that cannot draw it. The utilities do it: a call site only names the level.
+A capsule, a circle, a corner under 12px and glass keep a plain corner (Safari draws a `backdrop-filter`
+past a shaped corner). A frame laid over a box, or a child that fills it, takes `rounded-inherit`.
 
 | Rule | Held by |
 | --- | --- |
@@ -210,6 +224,7 @@ beside a `backdrop-filter`.
 ## The sidebar
 
 `glass-ground` paints the window with a soft, nearly neutral light in two corners. `glass-panel` lies
-on it, `--shell-inset` (10px) from the window's edge. Set that one token to zero to run the sidebar to
-the edges. Where the sidebar opens over the page instead of beside it, it is a `glass-menu`,
-because then content does pass under it.
+on it, `--shell-inset` (10px) from the window's edge. A reader who switches **Floating sidebar** off
+(Account, Workspace) sets that one token to zero, and the sidebar and the side panels run to the edges.
+Where the sidebar opens over the page instead of beside it, it is a `glass-menu`, because then content
+does pass under it.

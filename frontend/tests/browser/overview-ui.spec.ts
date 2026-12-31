@@ -954,8 +954,9 @@ test.describe("Overview shortcuts on touch", () => {
     const projects = page.locator("section", {
       has: page.getByRole("heading", { name: "Deployments" }),
     })
-    for (const name of ["New project", "All projects"]) {
-      const link = projects.getByRole("link", { name })
+    // New project is the first shortcut, just above, so a phone's head has the one link.
+    const create = page.locator("[data-slot=shortcut]").filter({ hasText: "New project" })
+    for (const link of [create, projects.getByRole("link", { name: "All projects" })]) {
       await expect(link).toBeVisible()
       await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       await expect(link).toBeInViewport({ ratio: 1 })
@@ -1021,7 +1022,8 @@ test("a new terminal opens in the account's home, and is a link the whole way ac
   const card = page.getByRole("link", { name: /New terminal/ })
   await expect(card).toHaveAttribute("href", "/terminal?cwd=%2Fhome%2Foperator")
   const box = (await card.boundingBox())!
-  await page.mouse.click(box.x + box.width - 4, box.y + box.height - 4)
+  // The far end of the capsule: its corner is no longer part of it.
+  await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2)
   // Only the path: the terminal takes the directory off the address once it has used it.
   await expect(page).toHaveURL(/\/terminal(\?|$)/)
 })

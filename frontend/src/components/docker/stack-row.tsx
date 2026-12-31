@@ -36,6 +36,7 @@ export function StackChoiceRow({ line }: { line: StackLine }) {
       tone={words.tone}
       live={stack.state === "running" && line.bucket !== "failing"}
       label={words.word}
+      truncate
     />
   )
   return (
@@ -89,10 +90,10 @@ export function StackChoiceRow({ line }: { line: StackLine }) {
       trailing={
         // The state, how much of it is up, and the strip under them in place
         // of a second line of words.
-        <span className="w-40 min-w-0 max-md:hidden" data-stack-state>
+        <span className="w-44 min-w-0 max-md:hidden" data-stack-state>
           <span className="flex items-center justify-between gap-2">
             {state}
-            <span className="numeric text-hint text-muted-foreground">{words.short}</span>
+            <span className="numeric shrink-0 text-hint text-muted-foreground">{words.short}</span>
           </span>
           <span className="mt-2 block">
             <ServiceStrip segments={line.segments} />

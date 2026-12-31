@@ -300,7 +300,7 @@ test("where it runs says what starts it, what it needs and what it runs", async 
   ).toHaveAttribute("href", "/processes/812")
   await expect(runs).toContainText("nginx × 4")
   await expect(runs).toContainText(":80 :443")
-  await expect(runs).toContainText("every interface · 14 open connections")
+  await expect(runs).toContainText("every interface · 14 connections")
   await expect(runs).toContainText("The journal")
 
   await runs.getByRole("button", { name: "Show its 4 nginx processes" }).click()

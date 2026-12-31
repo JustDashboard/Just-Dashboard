@@ -97,7 +97,10 @@ export function Fact({
       {...props}
     >
       {(!lead || dotted) && (
-        <span aria-hidden className="absolute inset-y-0 left-0 w-4 text-center text-faint">
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 flex w-4 items-center justify-center text-faint"
+        >
           {" · "}
         </span>
       )}
@@ -108,9 +111,8 @@ export function Fact({
             ? "inline-flex max-w-full min-w-0 items-center gap-1.5 align-top"
             : // A fact's words are held to the line, as a product's are above: an
               // inline box it opens with (a link, an address, a tag) sat on the
-              // baseline, and a span in the mono face brought its taller ascent,
-              // and either grew the line past the 16px its loading line keeps.
-              "[&_.font-id:not(.inline-flex,.inline-flex>*)]:leading-none [&>.inline-flex]:align-top"
+              // baseline and grew the line past the 16px its loading line keeps.
+              "[&>.inline-flex]:align-top"
         }
       >
         {product && <ProductGlyph id={product} />}

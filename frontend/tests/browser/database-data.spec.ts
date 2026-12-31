@@ -2324,16 +2324,20 @@ test("on a phone the table editor is one pane under a bar, and a row is a card",
   expect(first.y).toBeGreaterThanOrEqual(over.y + over.height)
   await expect(grid(page)).toHaveCount(0)
   // Firefox reports text width for inline spans with no client box. Only
-  // a box can scroll or push content out of the editor.
+  // a box can scroll or push content out of the editor. A tab strip's track
+  // reaches 2px past its first and last tab on purpose, so its strip reads
+  // 2px wider than itself.
   const sideways = await page.evaluate(() =>
-    [document.documentElement, ...document.querySelectorAll("[data-slot=table-editor] *")].some(
-      (el) =>
-        el.clientWidth > 0 &&
-        el.scrollWidth > el.clientWidth + 1 &&
-        getComputedStyle(el).overflowX !== "hidden",
-    ),
+    [document.documentElement, ...document.querySelectorAll("[data-slot=table-editor] *")]
+      .filter(
+        (el) =>
+          el.clientWidth > 0 &&
+          el.scrollWidth > el.clientWidth + 2 &&
+          getComputedStyle(el).overflowX !== "hidden",
+      )
+      .map((el) => `${el.scrollWidth} in ${el.clientWidth}: ${el.outerHTML.slice(0, 200)}`),
   )
-  expect(sideways, "something scrolls sideways").toBe(false)
+  expect(sideways, "something scrolls sideways").toEqual([])
 
   // A card is one height whatever its row holds (a NULL, an empty string),
   // and the next one starts where it ends.

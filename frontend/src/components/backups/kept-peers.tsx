@@ -88,7 +88,7 @@ export function KeptPeersPanel({ admin, confirm }: { admin: boolean; confirm: Co
           </span>
         }
       />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {kept[0].paused && (
           <Notice title="Partners cannot write here now" tone="warning" className="mb-3">
             {kept[0].paused} Their own jobs fail until then, and this server&apos;s own data is kept

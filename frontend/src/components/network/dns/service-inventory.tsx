@@ -19,17 +19,18 @@ import { CopyValue } from "@/components/copy"
 import { Explain } from "@/components/explain"
 import { Field, OptionRow } from "@/components/form"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { EmptyNote, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { dnsDraftLines, dnsStageProblem } from "./service-form"
 import { DNSServicePolicyForm, type DNSPolicyAction } from "./service-policy-form"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
- * A section of the inventory: a title, its count at the far
- * end where it counts rows (design-system §5).
+ * A section of the inventory: a title, its count at the far end where it
+ * counts rows (design-system §5), and one group that holds what it says.
  */
 function InventorySection({
   title,
@@ -41,22 +42,23 @@ function InventorySection({
   children: ReactNode
 }) {
   return (
-    <Panel aria-label={title}>
-      <PanelHeader
-        title={title}
-        actions={
-          count !== undefined && (
-            <span
-              className="numeric text-hint text-muted-foreground"
-              aria-label={`${count} ${title.toLowerCase()}`}
-            >
-              {count}
-            </span>
-          )
-        }
-      />
-      <PanelBody className="space-y-4">{children}</PanelBody>
-    </Panel>
+    <GroupSection
+      aria-label={title}
+      title={title}
+      actions={
+        count !== undefined && (
+          <span
+            className="numeric text-hint text-muted-foreground"
+            aria-label={`${count} ${title.toLowerCase()}`}
+          >
+            {count}
+          </span>
+        )
+      }
+      bodyClassName="space-y-4 px-5 py-3"
+    >
+      {children}
+    </GroupSection>
   )
 }
 
@@ -96,8 +98,8 @@ function Values({ values, empty }: { values: string[]; empty: string }) {
   return values.length ? (
     <ul className="min-w-0 space-y-1 text-body">
       {values.map((value, index) => (
-        <li key={`${index}-${value}`} className="font-id break-all">
-          {value}
+        <li key={`${index}-${value}`} className="font-id wrap-anywhere">
+          <MonoValue value={value} />
         </li>
       ))}
     </ul>
@@ -120,19 +122,21 @@ function Groups({ groups }: { groups: DNSNativeGroup[] }) {
                 ? "Enabled"
                 : "Disabled"}
           </p>
-          <p className="break-all">
+          <p className="wrap-anywhere">
             Client scopes: {group.clientScopes.join(", ") || "None declared"}
           </p>
-          <p className="break-all">
+          <p className="wrap-anywhere">
             Listener scopes: {group.listenerScopes.join(", ") || "None declared"}
           </p>
-          <p className="break-all">Domains: {group.domains.join(", ") || "None declared"}</p>
+          <p className="wrap-anywhere">Domains: {group.domains.join(", ") || "None declared"}</p>
           {group.translations && (
             <dl className="min-w-0">
               {Object.entries(group.translations).map(([from, to]) => (
                 <div key={from} className="grid min-w-0 gap-1 sm:grid-cols-2">
-                  <dt className="font-id break-all">{from}</dt>
-                  <dd className="font-id break-all">→ {to}</dd>
+                  <dt className="font-id wrap-anywhere">
+                    <MonoValue value={from} />
+                  </dt>
+                  <dd className="font-id wrap-anywhere">→ {to}</dd>
                 </div>
               ))}
             </dl>
@@ -220,7 +224,7 @@ export function DNSEngineReadings({
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.listeners.map((listener, index) => (
                 <li key={index} className="min-w-0 py-3 text-body">
-                  <p className="font-id break-all">
+                  <p className="font-id wrap-anywhere">
                     {listener.address.includes(":") && !listener.address.startsWith("[")
                       ? `[${listener.address}]`
                       : listener.address}
@@ -304,7 +308,7 @@ export function DNSEngineReadings({
                     {client.name || client.id} ·{" "}
                     {client.inherited ? "Inherited settings" : "Client-specific settings"}
                   </p>
-                  <p className="font-id break-all">
+                  <p className="font-id wrap-anywhere">
                     ID {client.id} · {client.addresses.join(", ") || "No declared addresses"}
                   </p>
                   <p>
@@ -335,7 +339,9 @@ export function DNSEngineReadings({
                   className="grid min-w-0 gap-1 py-3 text-body sm:grid-cols-[12rem_minmax(0,1fr)]"
                 >
                   <dt className="font-medium break-words">{name}</dt>
-                  <dd className="font-id break-all">{scopes.join(", ") || "No declared scopes"}</dd>
+                  <dd className="font-id wrap-anywhere">
+                    {scopes.join(", ") || "No declared scopes"}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -377,7 +383,7 @@ export function DNSEngineReadings({
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.zones.map((zone, index) => (
                 <li key={`${index}-${zone.name}`} className="min-w-0 py-3 text-body">
-                  <p className="font-id break-all">
+                  <p className="font-id wrap-anywhere">
                     {zone.name} · {zone.type} · {zone.disabled ? "Disabled" : "Enabled"}
                   </p>
                   <p className="text-muted-foreground">
@@ -394,7 +400,7 @@ export function DNSEngineReadings({
               {snapshot.localOverrides.map((override, index) => (
                 <li
                   key={`${index}-${override.name}`}
-                  className="min-w-0 py-3 font-id text-body break-all"
+                  className="min-w-0 py-3 font-id text-body wrap-anywhere"
                 >
                   {override.name} · {override.type} → {override.value}
                   {override.enabled === undefined
@@ -415,10 +421,10 @@ export function DNSEngineReadings({
             <ol className="min-w-0 divide-y divide-hairline">
               {snapshot.queries.map((query, index) => (
                 <li key={`${index}-${query.at}`} className="min-w-0 space-y-1 py-3 text-body">
-                  <p className="font-id break-all">
+                  <p className="font-id wrap-anywhere">
                     {query.name} · {query.type} · {query.status}
                   </p>
-                  <p className="break-all text-muted-foreground">
+                  <p className="wrap-anywhere text-muted-foreground">
                     {query.at} · client {query.client} · protocol {query.protocol || "Unspecified"}
                   </p>
                 </li>
@@ -605,6 +611,7 @@ function ChangeForm({
             key={choice.action}
             selected={action === choice.action}
             title={choice.label}
+            className="min-h-11"
             verb={`Review ${choice.label.toLowerCase()}`}
             disabled={busy}
             onClick={() => {
@@ -651,7 +658,7 @@ function ChangeForm({
             >
               <Textarea
                 id={`${id}-upstreams`}
-                className="font-mono"
+                className="font-id"
                 value={upstreams}
                 onChange={(event) => setUpstreams(event.target.value)}
                 disabled={Boolean(problem) || busy}
@@ -671,7 +678,7 @@ function ChangeForm({
               >
                 <Textarea
                   id={`${id}-allowed`}
-                  className="font-mono"
+                  className="font-id"
                   value={allowedClients}
                   onChange={(event) => setAllowedClients(event.target.value)}
                   disabled={Boolean(problem) || busy}
@@ -687,7 +694,7 @@ function ChangeForm({
               >
                 <Textarea
                   id={`${id}-denied`}
-                  className="font-mono"
+                  className="font-id"
                   value={deniedClients}
                   onChange={(event) => setDeniedClients(event.target.value)}
                   disabled={Boolean(problem) || busy}

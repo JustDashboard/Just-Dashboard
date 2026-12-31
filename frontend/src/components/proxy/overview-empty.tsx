@@ -1,3 +1,4 @@
+import { GROUP } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { cn } from "@/lib/utils"
 
@@ -23,15 +24,12 @@ export function OverviewEmpty({
   title,
   children,
   action,
-  tone,
 }: {
   /** The block's tile: `EmptyMark`, the product it is about with what is missing in its corner. */
   mark: React.ReactNode
   title: string
   children: React.ReactNode
   action?: React.ReactNode
-  /** What the state means: plain HTTP is a warning, an hour with nothing failed good news. */
-  tone?: "warning" | "success"
 }) {
   return (
     // Sized by its own width rather than the window's, because it stands
@@ -40,11 +38,7 @@ export function OverviewEmpty({
     // and under the words — never under the tile — where it has not.
     <div
       data-slot="overview-empty"
-      className={cn(
-        "@container min-w-0 animate-rise rounded-xl border bg-card px-3 py-2.5",
-        tone === "warning" && "border-rule-warning",
-        tone === "success" && "border-rule-success",
-      )}
+      className={cn(GROUP, "@container min-w-0 animate-rise px-3 py-2.5")}
     >
       <div className="grid min-h-9 min-w-0 grid-cols-start-main items-center gap-x-3 @xl:grid-cols-start-main-end">
         <span className="row-span-2 flex self-start pt-0.5 @xl:row-span-1 @xl:self-center @xl:pt-0">
@@ -80,28 +74,18 @@ export function EmptyMark({
     <span className="relative flex shrink-0">
       <ProductLogo id={product} fallback={fallback} />
       {Corner && (
-        // The wash is translucent, so it sits on a tile of the page's own
-        // ground rather than over the logo's corner.
+        // An opaque badge, parted from the tile by the ground under it.
         <span
           aria-hidden
           className={cn(
-            "absolute -right-1 -bottom-1 flex size-4 rounded-sm border bg-background",
-            tone === "warning" && "border-rule-warning text-warning",
-            tone === "success" && "border-rule-success text-success",
-            tone === "danger" && "border-rule-danger text-destructive",
-            !tone && "border-hairline text-muted-foreground",
+            "absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]",
+            tone === "warning" && "text-warning",
+            tone === "success" && "text-success",
+            tone === "danger" && "text-destructive",
+            !tone && "text-muted-foreground",
           )}
         >
-          <span
-            className={cn(
-              "flex size-full items-center justify-center rounded-[inherit]",
-              tone === "warning" && "bg-wash-warning",
-              tone === "success" && "bg-wash-success",
-              tone === "danger" && "bg-wash-danger",
-            )}
-          >
-            <Corner className="size-2.5" />
-          </span>
+          <Corner className="size-2.5" />
         </span>
       )}
     </span>

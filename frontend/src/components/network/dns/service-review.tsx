@@ -20,7 +20,7 @@ import {
 } from "@/lib/network/dns-services"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Section } from "@/components/section"
+import { GroupSection } from "@/components/network/group-section"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -158,7 +158,7 @@ export function DNSServiceReview({
             Remove only the resources still owned by this reviewed setup. Both saved data volumes
             are deleted.
           </p>
-          <p className="font-id break-all">
+          <p className="font-id wrap-anywhere">
             {setup.resources.containerName}
             <br />
             {setup.resources.networkName}
@@ -236,7 +236,7 @@ export function DNSServiceReview({
         </Notice>
       )}
       {setup && (
-        <Section title="Reviewed owned setup">
+        <GroupSection title="Reviewed owned setup">
           <DetailList>
             <ReviewDetail label="Engine" value={dnsEngineName(setup.request.engine)} />
             <ReviewDetail label="Service" value={setup.request.name} />
@@ -273,16 +273,16 @@ export function DNSServiceReview({
               value={setup.resources.phase.replaceAll("_", " ")}
             />
           </DetailList>
-          <ul className="space-y-2 text-hint text-muted-foreground">
+          <ul className="mt-4 space-y-2 text-hint text-muted-foreground">
             {setup.limitations.map((item, i) => (
               <li key={i}>{item}</li>
             ))}
           </ul>
-        </Section>
+        </GroupSection>
       )}
       {change && (
         <>
-          <Section title="Reviewed native change">
+          <GroupSection title="Reviewed native change">
             <DetailList>
               <ReviewDetail label="Action" value={dnsChangeName(change.request)} />
               <ReviewDetail label="Connection generation" value={change.generation} />
@@ -362,7 +362,7 @@ export function DNSServiceReview({
                 </>
               )}
             </DetailList>
-          </Section>
+          </GroupSection>
           {change.before && <ReviewedSnapshot title="Before the change" value={change.before} />}
           {change.after && <ReviewedSnapshot title="Native readback" value={change.after} />}
         </>
@@ -394,7 +394,7 @@ export function DNSServiceReview({
 
 function ReviewedSnapshot({ title, value }: { title: string; value: DNSServiceSnapshot }) {
   return (
-    <Section title={title}>
+    <GroupSection title={title}>
       <DetailList>
         <ReviewDetail
           label="Engine version"
@@ -557,7 +557,7 @@ function ReviewedSnapshot({ title, value }: { title: string; value: DNSServiceSn
           value={`${value.runtime.state} · ${value.runtime.basis} · ${value.runtime.summary}`}
         />
       </DetailList>
-    </Section>
+    </GroupSection>
   )
 }
 
@@ -577,7 +577,7 @@ function ReviewDetail({
       label={label}
       mono={mono}
       code={code}
-      className={mono || code ? "break-all" : "break-words"}
+      className={mono || code ? "wrap-anywhere" : "break-words"}
     >
       {value}
     </Detail>

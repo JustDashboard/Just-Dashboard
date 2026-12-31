@@ -42,13 +42,7 @@ export function StackFacts({
   const dot = <StatusDot tone={restarting ? "warning" : "running"} />
 
   return (
-    <DetailList
-      ruled
-      labelWidth="fixed"
-      data-slot="stack-facts"
-      stackOnNarrow
-      className="wrap-anywhere"
-    >
+    <DetailList data-slot="stack-facts" stackOnNarrow className="wrap-anywhere">
       <Detail label="You">
         {describeClient(navigator.userAgent)}, {reached}
       </Detail>
@@ -66,7 +60,7 @@ export function StackFacts({
       <Detail label="Proxy">
         <span className="inline-flex flex-wrap items-center gap-x-1.5">
           <span>
-            Caddy on <span className="numeric font-id text-tag-pink">:{s.port}</span>
+            Caddy on <span className="numeric font-id text-foreground">:{s.port}</span>
           </span>
           <span aria-hidden>·</span>
           <span className="inline-flex items-center gap-1.5">
@@ -76,16 +70,16 @@ export function StackFacts({
         </span>
       </Detail>
       <Detail label="Frontend">
-        <span className="inline-flex items-center gap-1.5">
-          {dot}
+        <span className="inline-flex items-start gap-1.5">
+          <span className="flex h-[1lh] items-center">{dot}</span>
           <span>
             Next.js on <Loopback port={s.frontendPort} /> · every page
           </span>
         </span>
       </Detail>
       <Detail label="Backend">
-        <span className="inline-flex items-center gap-1.5">
-          {dot}
+        <span className="inline-flex items-start gap-1.5">
+          <span className="flex h-[1lh] items-center">{dot}</span>
           <span>
             Go on <Loopback port={s.backendPort} /> · /api and /healthz
           </span>
@@ -99,7 +93,7 @@ function Loopback({ port }: { port: number }) {
   return (
     <span className="numeric font-id">
       <span className="text-muted-foreground">127.0.0.1</span>
-      <span className="text-tag-pink">:{port}</span>
+      <span className="text-foreground">:{port}</span>
     </span>
   )
 }
@@ -159,7 +153,7 @@ export function EndpointText({ url, className }: { url: string; className?: stri
     <span className={cn("min-w-0 truncate font-id", className)}>
       <span className="text-muted-foreground">{scheme}</span>
       <span className="text-foreground">{host}</span>
-      {port && <span className="numeric text-tag-pink">{port}</span>}
+      {port && <span className="numeric text-foreground">{port}</span>}
       {rest && <span className="text-muted-foreground">{rest}</span>}
     </span>
   )

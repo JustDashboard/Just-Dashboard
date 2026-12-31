@@ -1,9 +1,10 @@
 "use client"
 
 import Link from "@/components/link"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChipStrip } from "@/components/chips"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Fact, FactLine } from "@/components/fact-line"
+import { FilterChoices } from "@/components/filter-choices"
 import { Layers, MagnifyingGlass, Plus } from "@/components/icons"
 import { SearchInput } from "@/components/search-input"
 import { EmptyState } from "@/components/state"
@@ -93,12 +94,13 @@ export function MachineList({
       />
     )
   }
-  const all = { all: total, ...counts }
   const toolbar = !provider || machines?.length !== 1 || !!filters.q || state !== "all"
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {toolbar && (
         <ListToolbar
+          // On a phone the chips are one menu, which stands beside the sort.
+          className="max-sm:*:last:basis-auto max-sm:*:last:pt-0"
           search={
             <SearchInput
               aria-label={observations ? "Search processes" : "Search virtual machines"}
@@ -129,21 +131,20 @@ export function MachineList({
           }
           chips={
             !observations && (
-              <ChipStrip role="group" aria-label="Filter machines by state" oneLine>
-                {Object.entries(all).map(([key, count]) =>
-                  key === "all" || key === state || count ? (
-                    <FilterChip
-                      key={key}
-                      selected={state === key}
-                      onClick={() =>
-                        change({ ...filters, state: state === key ? "all" : key }, true)
-                      }
-                    >
-                      {key === "all" ? "All" : VM_STATES[key as VMMachine["state"]]}
-                      <ChipCount>{machines ? count : null}</ChipCount>
-                    </FilterChip>
-                  ) : null,
-                )}
+              <ChipStrip bleed={false} role="group" aria-label="Filter machines by state">
+                <FilterChoices
+                  all={{ value: "all", label: "All", count: machines && total }}
+                  showAll
+                  options={Object.entries(counts)
+                    .filter(([key, count]) => key === state || count)
+                    .map(([key, count]) => ({
+                      value: key,
+                      label: VM_STATES[key as VMMachine["state"]],
+                      count: machines && count,
+                    }))}
+                  value={state}
+                  onChange={(next) => change({ ...filters, state: next }, true)}
+                />
               </ChipStrip>
             )
           }
@@ -153,7 +154,7 @@ export function MachineList({
         <ChoiceListSkeleton rows={6} lines={2} />
       ) : !shown.length ? (
         <EmptyState
-          className="border-0 py-6"
+          className="py-6"
           icon={MagnifyingGlass}
           title={observations ? "No processes match" : "No machines match"}
           action={
@@ -203,14 +204,14 @@ export function MachineList({
                 }
                 trailing={
                   <>
-                    <span className="numeric hidden w-24 text-right text-hint text-muted-foreground @2xl/choice:block">
-                      {vm.cpus ? plural(vm.cpus, "vCPU") : "—"}
-                    </span>
-                    <span className="numeric mr-4 hidden w-24 text-right text-hint text-muted-foreground @2xl/choice:block">
-                      {vm.memoryMiB ? memorySize(vm.memoryMiB) : "—"}
-                    </span>
                     <span className="flex @lg/choice:w-24">
                       <VMState machine={vm} />
+                    </span>
+                    <span className="numeric hidden w-20 text-right text-hint text-muted-foreground @2xl/choice:block">
+                      {vm.cpus ? plural(vm.cpus, "vCPU") : "—"}
+                    </span>
+                    <span className="numeric mr-2 hidden w-20 text-right text-hint text-muted-foreground @2xl/choice:block">
+                      {vm.memoryMiB ? memorySize(vm.memoryMiB) : "—"}
                     </span>
                   </>
                 }

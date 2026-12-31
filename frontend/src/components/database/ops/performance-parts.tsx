@@ -83,21 +83,26 @@ export function Named({
   )
 }
 
-/** A table by its schema and name: the schema in its hue, the name in ink. */
+/**
+ * A table by its schema and name: the schema in its hue, the name in ink. `plain` is for a
+ * page's own name, which is all ink.
+ */
 export function ObjectName({
   schema,
   name,
+  plain,
   className,
 }: {
   schema?: string
   name: string
+  plain?: boolean
   className?: string
 }) {
   return (
     <span className={cn("min-w-0 truncate font-id", className)} title={`${schema ?? ""}.${name}`}>
       {schema && (
         <>
-          <span style={{ color: nameHue(schema) }}>{schema}</span>
+          <span style={plain ? undefined : { color: nameHue(schema) }}>{schema}</span>
           <span className="text-muted-foreground">.</span>
         </>
       )}
@@ -109,12 +114,21 @@ export function ObjectName({
 /**
  * A statement on one line, its first word in the hue of what it does — the
  * home's legend, so a list of statements is told apart before one is read.
+ * `plain` is for a page's own name, whose tile has the hue.
  */
-export function StatementLine({ text, className }: { text: string; className?: string }) {
+export function StatementLine({
+  text,
+  plain,
+  className,
+}: {
+  text: string
+  plain?: boolean
+  className?: string
+}) {
   const line = oneLine(text)
-  const verb = statementVerb(line)
+  const verb = plain ? undefined : statementVerb(line)
   return (
-    <span className={cn("block min-w-0 truncate font-id", className)} title={line}>
+    <span className={cn("block min-w-0 truncate font-mono", className)} title={line}>
       {verb ? (
         <>
           <span style={{ color: verb.color }}>{verb.word}</span>
@@ -150,6 +164,9 @@ export function SessionState({ status, late }: { status: DbSessionStatus; late?:
         : STATE_TONE[status]
   return <Status tone={tone} label={label} />
 }
+
+/** A head whose filter takes a phone's whole row, as a list's search does there. */
+export const FILTER_HEAD = "max-sm:[&>div:last-child]:w-full"
 
 /** A dash where a row has no figure: the engine does not count it. */
 export function NoFigure() {

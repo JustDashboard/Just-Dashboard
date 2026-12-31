@@ -79,7 +79,10 @@ function About() {
               <a
                 href={repo.homepage}
                 rel="noopener noreferrer"
-                className="min-h-6 min-w-0 content-center truncate rounded-sm text-body font-medium text-brand focus-ring hover:underline pointer-coarse:min-h-11"
+                className={cn(
+                  "min-h-6 min-w-0 content-center truncate text-body font-medium pointer-coarse:min-h-11",
+                  INLINE_LINK,
+                )}
               >
                 {repo.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")}
               </a>
@@ -213,8 +216,8 @@ function OnThisServer({
 }
 
 // Reserve the loaded measure in every state. The bar and gap take five
-// steps, each language four, and the gaps between stacked rows one each.
-const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between @max-3xs/languages:h-19"
+// steps, each language four, and the gap between the stacked rows one.
+const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between @max-3xs/languages:h-14"
 
 /**
  * What it is written in: GitHub's bar in Linguist's colours, and under it
@@ -240,10 +243,10 @@ function Languages() {
             <LanguageBar languages={shares} className="h-2" />
             <LanguageList
               languages={shares}
-              max={3}
+              max={2}
               className={cn(
-                "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-3 @max-3xs/languages:gap-y-1",
-                "@max-3xs/languages:[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
+                "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-2 @max-3xs/languages:gap-y-1",
+                "[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
               )}
             />
           </>

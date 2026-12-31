@@ -523,7 +523,7 @@ function TestDestination({
               result.hostKeyFingerprint ? (
                 <>
                   Reachable and writable · host key{" "}
-                  <span className="font-mono break-all">{result.hostKeyFingerprint}</span>
+                  <span className="font-mono wrap-anywhere">{result.hostKeyFingerprint}</span>
                 </>
               ) : (
                 "Reachable and writable"

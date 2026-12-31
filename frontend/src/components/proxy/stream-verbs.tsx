@@ -43,6 +43,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { Verb } from "@/components/verbs"
 import { streamHref } from "@/components/proxy/stream-facts"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Where a client on this host reaches a stream: the address it binds, or
@@ -123,13 +124,13 @@ export function useStreamVerbs({
                   : `nginx is not reading these, so port ${port} was never forwarded — this removes the file before it ever took effect.`}{" "}
           {stream.link ? (
             <>
-              This removes the link only, not <code className="font-mono">{stream.link}</code>.
+              This removes the link only, not <code className="font-id">{stream.link}</code>.
             </>
           ) : stream.error ? (
             "It could not be read, so no copy of it is kept."
           ) : (
             <>
-              The file is kept as <code className="font-mono">{stream.name}.conf.bak</code>.
+              The file is kept as <code className="font-id">{stream.name}.conf.bak</code>.
             </>
           )}
         </p>
@@ -173,7 +174,7 @@ export function useStreamVerbs({
           {reads
             ? `Port ${stream.listen} stops being forwarded as soon as nginx reloads.`
             : "nginx is not reading this stream, so nothing stops forwarding."}{" "}
-          The file moves to <code className="font-mono">paused/</code> unchanged, and Resume puts it
+          The file moves to <code className="font-id">paused/</code> unchanged, and Resume puts it
           back.
         </p>
       ),
@@ -452,12 +453,10 @@ function TestReadings({ results }: { results: StreamTestResult[] }) {
             <Status {...testStatus(result)} />
           </div>
           {result.address && (
-            <span className="block font-id text-hint break-all text-muted-foreground">
-              {result.address}
-            </span>
+            <MonoValue value={result.address} className="block text-hint text-muted-foreground" />
           )}
           {result.banner && (
-            <pre className="max-h-24 overflow-auto font-mono text-hint break-all whitespace-pre-wrap in-[[data-phone-screen]]:max-h-none">
+            <pre className="max-h-24 overflow-auto font-mono text-hint wrap-anywhere whitespace-pre-wrap in-[[data-phone-screen]]:max-h-none">
               {result.banner}
             </pre>
           )}

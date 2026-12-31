@@ -11,7 +11,9 @@ import { CopyValue } from "@/components/copy"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Field, FieldRow, FormNote } from "@/components/form"
+import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -28,6 +30,7 @@ import { usePendingReport } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import type { DbConnectionSummary } from "@/components/database/shell/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Answer = { ok: boolean; words: string }
 
@@ -450,9 +453,9 @@ function AddressForm() {
                 label="Hosts"
                 info="This string names several servers. Edit them in the whole string."
               >
-                <p className="rounded-md bg-surface-sunken px-3 py-2 font-id text-xs wrap-anywhere">
-                  {parts.hosts}
-                </p>
+                <Well plain className="font-id wrap-anywhere">
+                  <MonoValue value={parts.hosts} />
+                </Well>
               </Field>
             ) : (
               <FieldRow columns={3}>
@@ -526,7 +529,7 @@ function AddressForm() {
                   data-slot="kept-options"
                   title={parts?.options.join(" ")}
                   className={cn(
-                    "flex h-11 items-center truncate rounded-md bg-surface-sunken px-3 text-xs sm:h-9",
+                    "flex h-11 items-center truncate rounded-lg bg-surface-sunken px-3 text-xs sm:h-9",
                     parts?.options.length ? "font-id" : "text-muted-foreground",
                   )}
                 >
@@ -588,7 +591,7 @@ function AddressFacts() {
       stackOnNarrow
       aria-label="How the dashboard reaches it"
       data-slot="address-facts"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       <Detail label="Signs in as">
         {conn.user ? (
@@ -614,7 +617,8 @@ function AddressFacts() {
             "Unavailable"
           )}
           <span className={cn("text-muted-foreground", broken && "text-destructive")}>
-            {version} · {file ? "a file on this server" : answer}
+            {version} ·{" "}
+            <span className="whitespace-nowrap">{file ? "a file on this server" : answer}</span>
           </span>
         </span>
       </Detail>

@@ -71,8 +71,15 @@ A button is a flat fill with no line, no shadow and no glass.
 | `outline` | a grey fill | every other command |
 | `ghost` | no fill until the pointer is on it | a control inside a row, a menu's trigger |
 | `link` | a word, underlined on hover | a word in a line |
-| `destructive` | a red fill, white words | the last step of a destructive act, in its confirmation |
+| `danger` | the same grey fill, red words | a destructive command where it stands: in a row, a section, a danger zone, a bar over what is chosen |
+| `destructive` | a red fill, white words | the button that confirms a destructive act, in the dialog or sheet that asks |
 
+- **A destructive command has one look before it is pressed, and one where it is confirmed.** On the page
+  its words are red on the grey of the buttons beside it. The red fill appears only on the answer, so a
+  page never shows more than one filled command. Never write the red ink on a grey button by hand:
+  `danger` uses `--destructive-on-fill`, which keeps 4.5:1 on that fill, where `text-destructive` does
+  not on a phone. In a menu it is the red item ([`menus.md`](menus.md)); as an icon alone it is grey at
+  rest (`DANGER_AT_REST`).
 - **The shape follows the size.** At 32px and up a button with words is a capsule. A button that holds one
   glyph is a circle. At 24px a button with words is a rounded rectangle with an 8px corner, because a
   capsule that small reads as a tag.
@@ -186,6 +193,9 @@ check these dependencies, keyboard access, previews and pending or refused saves
   not drawn (the role cannot take it). Stop turning into Start, or a held act getting its button,
   arrives rather than being repainted: the row's block is keyed on its title and state.
 
+A part the browser draws in a field looks like ours. A field with a `list` shows a select's chevron
+(`globals.css`), and a file button has a button's fill (`file:bg-fill`), which holds on glass.
+
 ## The phone
 
 Fields are 44px under a finger and 16px text, so iOS does not zoom (`Input`'s guard). `FieldRow`
@@ -225,7 +235,7 @@ do not match yet." is announced.
       title="Remove its container"
       sentence="Removes the container that runs this server, with the volumes it wrote to."
       facts={<>Container <span className="font-id text-foreground">{name}</span></>}
-      action={<Button variant="destructive" size="sm" onClick={remove}><WarningFill />Remove…</Button>}
+      action={<Button variant="danger" size="sm" onClick={remove}><WarningFill />Remove…</Button>}
     />
   </DangerRows>
 </SettingSection>
@@ -298,8 +308,9 @@ form inside a fixed frame gets the full allowance.
 
 **Space and type keep the ranks apart.** The groups stand 14px apart, so a run of them reads as one form.
 Inside a group the head stands 16px above its fields and the fields stand 20px apart. The title is the
-section head, `PanelHeader` plain at `text-title`, an h2 on a page and an h3 inside a dialog. The run reads
-in four steps: section, option (`text-sm`), field (`text-body`), hint (`text-hint`). `actions` and
+section head, `PanelHeader` plain: an h2 at `text-title` on a page, and an h3 at `text-sm` inside a dialog,
+whose own title is already `text-title`. Under it the run reads option (`text-sm` at 500), field
+(`text-body`), hint (`text-hint`). `actions` and
 `settingStatus` share the far end of the head's row, so "Unsaved changes" takes no line of its own and
 pushes no field down.
 
@@ -582,9 +593,9 @@ of body text a marker reads as unrelated punctuation.
 `facts` says what is inside while it is shut, because "Advanced" tells the reader nothing about
 whether their answer is in there and the cost of finding out is a press and a wall of fields. It is
 drawn in the `<summary>`, which is the one place content survives the fold being closed, so it joins
-the control's accessible name — and that is the right name. It takes a third of the row and no more,
-because the title's `flex-1` gives it a flex base of zero and a facts line sized by its own content
-would otherwise take the width it wanted and truncate the title instead. It yields the row entirely
+the control's accessible name — and that is the right name. It takes its own width up to
+half the row, three fifths of a wide one, because the title's `flex-1` gives the title a flex base of
+zero and a facts line with no limit would take the width it wanted and truncate it. It yields the row entirely
 below `sm`, which is the one thing to know when choosing what to put in it: **`facts` is what the
 fold holds, never a caveat the reader needs whether or not they open it.** "Clone options · apply to
 every import here" keeps its qualifier in the title for exactly that reason — the switches inside

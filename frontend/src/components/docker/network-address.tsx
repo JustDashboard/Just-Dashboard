@@ -25,7 +25,7 @@ export function NetworkAddress({
       label={`Addresses for ${name}`}
       className={cn(style, "text-left pointer-coarse:h-11")}
       tip={
-        <span className="block font-id break-all">
+        <span className="block font-id wrap-anywhere">
           {first}
           {second && <span className="block">{second}</span>}
         </span>

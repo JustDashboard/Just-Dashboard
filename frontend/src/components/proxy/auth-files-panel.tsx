@@ -134,7 +134,7 @@ export function AuthFilesPanel() {
             </>
           }
         />
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {loading ? (
             <LoadingRows rows={2} />
           ) : error ? (
@@ -260,11 +260,7 @@ function AuthFileSheet({
       footer={
         file && (
           <>
-            <Button
-              variant="outline"
-              className="mr-auto text-destructive"
-              onClick={() => onDelete(file)}
-            >
+            <Button variant="danger" className="mr-auto" onClick={() => onDelete(file)}>
               <Trash className="size-4" />
               Delete file
             </Button>

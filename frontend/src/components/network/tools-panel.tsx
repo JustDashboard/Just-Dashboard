@@ -9,7 +9,7 @@ import { PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
-import { ChoiceCard } from "@/components/choice-card"
+import { rowChosen } from "@/components/row-list"
 import { WireHost } from "@/components/wire/wire"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
@@ -94,9 +94,9 @@ export function ToolsPanel() {
   return (
     <>
       <PageContext title="Tools" />
-      {/* One working surface on the sheet, which is its frame: the strip,
-          then the rail and the pane with a hairline between them. Below `md`
-          it shows one pane at a time with a bar at the foot. */}
+      {/* One working surface: the strip, then the rail and the pane with a
+          hairline between them. Below `md` it shows one pane at a time, with
+          the switcher under the strip. */}
       <div
         data-slot="security-tools"
         className="@container/tools flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
@@ -119,8 +119,8 @@ export function ToolsPanel() {
               <Link href="/network/runs">Saved runs</Link>
             </Button>
           )}
-          {/* A phone has this as a stop on the bar at the foot, and a reader
-              has one tool. */}
+          {/* A phone has this as a stop on the switcher, and a reader has one
+              tool. */}
           {admin && (
             <Button
               size="xs"
@@ -138,13 +138,13 @@ export function ToolsPanel() {
         {/* Why a reader's rail holds one tool, inside the frame so the
             workbench still has the whole window. */}
         {!admin && (
-          <p className="shrink-0 border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
+          <p className="shrink-0 px-3 py-2 text-hint text-muted-foreground">
             <span className="font-medium text-foreground">
               Server diagnostics need an administrator
             </span>
           </p>
         )}
-        {/* At md the catalogue already leaves the phone bar. Keep it beside
+        {/* At md the catalogue already leaves the switcher. Keep it beside
             the tool there too, or it takes the entire pane after rotation. */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:grid md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
           <Pane
@@ -168,9 +168,14 @@ export function ToolsPanel() {
               {groups.map(
                 (group) =>
                   group.tools.length > 0 && (
-                    <div key={group.title} className="space-y-1.5">
+                    <div
+                      key={group.title}
+                      role="group"
+                      aria-label={group.title}
+                      className="space-y-1.5"
+                    >
                       <div className="flex items-center justify-between px-1">
-                        <h2 className="eyebrow">{group.title}</h2>
+                        <p className="eyebrow">{group.title}</p>
                         <span className="numeric text-micro text-muted-foreground">
                           {group.tools.length}
                         </span>
@@ -191,8 +196,8 @@ export function ToolsPanel() {
                   ),
               )}
               {subnetShown && (
-                <div className="space-y-1.5">
-                  <h2 className="eyebrow px-1">Address planning</h2>
+                <div role="group" aria-label="Address planning" className="space-y-1.5">
+                  <p className="eyebrow px-1">Address planning</p>
                   <RailRow
                     tool="subnet"
                     label="Subnet calculator"
@@ -255,13 +260,17 @@ function RailRow({
   onChoose: () => void
 }) {
   return (
-    <ChoiceCard
-      selected={selected}
+    <button
+      type="button"
+      aria-pressed={selected}
       onClick={onChoose}
-      className="min-h-0 flex-row items-center gap-2.5 px-2 py-1.5 pointer-coarse:min-h-11"
+      className={cn(
+        "flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
+        selected && rowChosen,
+      )}
     >
       <ToolMark tool={tool} hue={hue} />
       <span className="truncate text-body font-medium">{label}</span>
-    </ChoiceCard>
+    </button>
   )
 }

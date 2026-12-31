@@ -1,6 +1,7 @@
 "use client"
 
-import { PanelHeader } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
 import { DNS_SERVICE_BASE, type DNSConnection } from "@/lib/network/dns-services"
@@ -17,19 +18,19 @@ import { Button } from "@/components/ui/button"
 function FilterSection({ title, value }: { title: string; value: DNSFilterSection }) {
   const configured = value.evidence.state === "configured"
   return (
-    <section className="min-w-0 space-y-4" aria-label={title}>
-      <PanelHeader
-        plain
-        level={3}
-        title={title}
-        count={
-          configured && (
-            <span aria-label={`${value.entries.length} ${title.toLowerCase()} entries`}>
-              {value.entries.length}
-            </span>
-          )
-        }
-      />
+    <GroupSection
+      aria-label={title}
+      level={3}
+      title={title}
+      count={
+        configured && (
+          <span aria-label={`${value.entries.length} ${title.toLowerCase()} entries`}>
+            {value.entries.length}
+          </span>
+        )
+      }
+      bodyClassName="space-y-4 px-5 py-3"
+    >
       <NativeReading label="Configured inventory" value={value.evidence} />
       <NativeReading label="Entry identity" value={value.identity} />
       {value.entries.length > 0 ? (
@@ -41,7 +42,7 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
                 {entry.id !== undefined && ` · native ID ${entry.id}`}
                 {entry.enabled !== undefined && (entry.enabled ? " · Enabled" : " · Disabled")}
               </p>
-              {entry.origin && <p className="font-id break-all">Origin: {entry.origin}</p>}
+              {entry.origin && <p className="font-id wrap-anywhere">Origin: {entry.origin}</p>}
               {!entry.origin && (
                 <p className="text-muted-foreground">Content or destination redacted.</p>
               )}
@@ -52,11 +53,11 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
                 <p className="numeric">Native rule count: {entry.ruleCount}</p>
               )}
               {entry.updatedAt !== undefined && (
-                <p className="break-all">Native update time: {entry.updatedAt}</p>
+                <p className="wrap-anywhere">Native update time: {entry.updatedAt}</p>
               )}
               {entry.status !== undefined && <p>Native list status code: {entry.status}</p>}
-              <p className="font-mono text-hint break-all text-muted-foreground">
-                Entry fingerprint: {entry.fingerprint}
+              <p className="text-hint wrap-anywhere text-muted-foreground">
+                Entry fingerprint: <span className="font-mono">{entry.fingerprint}</span>
               </p>
             </li>
           ))}
@@ -69,11 +70,11 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
         </p>
       )}
       {value.fingerprint && (
-        <p className="font-mono text-hint break-all text-muted-foreground">
-          Inventory fingerprint: {value.fingerprint}
+        <p className="text-hint wrap-anywhere text-muted-foreground">
+          Inventory fingerprint: <span className="font-mono">{value.fingerprint}</span>
         </p>
       )}
-    </section>
+    </GroupSection>
   )
 }
 
@@ -162,23 +163,31 @@ export function DNSServiceFilters({
               </Notice>
             </div>
           )}
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <NativeReading label="Filter transport" value={inventory.transport} />
-            <NativeReading label="Filter runtime" value={inventory.runtime} />
-          </div>
-          {(inventory.protection !== undefined || inventory.filtering !== undefined) && (
-            <div className="space-y-1 text-body">
-              {inventory.protection !== undefined && (
-                <p>Native protection: {inventory.protection ? "Enabled" : "Disabled"}</p>
+          <Panel framed>
+            <PanelBody className="space-y-4">
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <NativeReading label="Filter transport" value={inventory.transport} />
+                <NativeReading label="Filter runtime" value={inventory.runtime} />
+              </div>
+              {(inventory.protection !== undefined || inventory.filtering !== undefined) && (
+                <div className="space-y-1 text-body">
+                  {inventory.protection !== undefined && (
+                    <p>Native protection: {inventory.protection ? "Enabled" : "Disabled"}</p>
+                  )}
+                  {inventory.filtering !== undefined && (
+                    <p>Configured filtering: {inventory.filtering ? "Enabled" : "Disabled"}</p>
+                  )}
+                </div>
               )}
-              {inventory.filtering !== undefined && (
-                <p>Configured filtering: {inventory.filtering ? "Enabled" : "Disabled"}</p>
-              )}
-            </div>
-          )}
+            </PanelBody>
+          </Panel>
           <FilterSection title="Filter subscriptions" value={inventory.sources} />
           <FilterSection title="Custom filter rules" value={inventory.rules} />
-          <NativeReading label="Installed app rule content" value={inventory.appRules} />
+          <Panel framed>
+            <PanelBody>
+              <NativeReading label="Installed app rule content" value={inventory.appRules} />
+            </PanelBody>
+          </Panel>
           {inventory.limitations.length > 0 && (
             <ul className="space-y-1 text-body text-muted-foreground">
               {inventory.limitations.map((limit, index) => (

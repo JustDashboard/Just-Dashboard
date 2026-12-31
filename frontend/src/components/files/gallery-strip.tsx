@@ -35,7 +35,7 @@ export function GalleryStrip({
       data-gallery-strip
       role="toolbar"
       aria-label="Files in this folder"
-      className="flex shrink-0 [scrollbar-width:thin] gap-1.5 overflow-x-auto border-t border-hairline px-3 py-2"
+      className="flex shrink-0 [scrollbar-width:thin] gap-1.5 overflow-x-auto px-3 py-2"
     >
       {items.slice(start, end).map((item, offset) => {
         const at = start + offset

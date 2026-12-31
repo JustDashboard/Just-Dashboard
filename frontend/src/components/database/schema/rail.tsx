@@ -201,7 +201,7 @@ export function SchemaRail({
           <EmptyNote className="px-2 py-6">Nothing is listed.</EmptyNote>
         ) : !known ? (
           <EmptyState
-            className="mt-2 border-0 px-2 py-8"
+            className="mt-2 px-2 py-8"
             title={`No ${engine.nouns.container} called ${schema}`}
             description={`This connection has no such ${engine.nouns.container}. It may have been dropped since the link was made.`}
             action={
@@ -334,7 +334,7 @@ function RailGroup({
             <Button
               size="xs"
               variant="ghost"
-              className="mt-1 ml-1 text-muted-foreground pointer-coarse:h-11"
+              className="mt-1 text-muted-foreground pointer-coarse:h-11"
               onClick={() => setLimit((n) => n + GROUP_STEP)}
             >
               Show {Math.min(GROUP_STEP, listed.length - limit)} more of {grouped(listed.length)}
@@ -345,7 +345,7 @@ function RailGroup({
               size="xs"
               variant="ghost"
               aria-expanded={extensions}
-              className="mt-0.5 ml-1 max-w-[calc(100%-0.25rem)] text-muted-foreground pointer-coarse:h-11"
+              className="mt-0.5 max-w-full text-muted-foreground pointer-coarse:h-11"
               onClick={() => setExtensions(!extensions)}
             >
               <span className="min-w-0 truncate">

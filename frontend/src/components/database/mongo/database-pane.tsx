@@ -127,7 +127,7 @@ export function DatabasePane({
         {head}
         <EmptyState
           mark={<EngineMark engine={engine} />}
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title="The server did not answer"
           description={`What ${database} holds is drawn here once its ${engine.nouns.objects} can be read.`}
         />

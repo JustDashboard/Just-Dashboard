@@ -44,6 +44,7 @@ export function useRepoActs() {
     confirm({
       title: repo.archived ? `Unarchive ${repo.name}` : `Archive ${repo.name}`,
       confirmLabel: repo.archived ? "Unarchive" : "Archive",
+      tone: repo.archived ? "command" : undefined,
       subject,
       description: repo.archived ? (
         <p>It takes pushes, issues, pull requests and settings changes again.</p>

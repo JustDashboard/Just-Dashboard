@@ -95,6 +95,7 @@ export function ProjectWiring({
   runtimeProduct,
   product,
   liveRelease,
+  releaseUnread,
   liveRun,
   runs,
   runtime,
@@ -119,6 +120,8 @@ export function ProjectWiring({
   /** What the project is, which a container of its own build is drawn as (`serviceProduct`). */
   product?: string
   liveRelease?: DeploymentRelease
+  /** The project has a live release whose record could not be read. */
+  releaseUnread?: boolean
   liveRun?: DeploymentEngineRun
   /** This environment's runs, newest first. */
   runs: DeploymentEngineRun[]
@@ -266,7 +269,13 @@ export function ProjectWiring({
               liveRelease ? (
                 <span className="numeric">Release #{liveRelease.number}</span>
               ) : (
-                <span className="text-muted-foreground">No release yet</span>
+                <span className="text-muted-foreground">
+                  {!deployment.liveReleaseId
+                    ? "No release yet"
+                    : releaseUnread
+                      ? "Could not be read"
+                      : "Reading…"}
+                </span>
               )
             }
             // The strip is the release's reading, so it sits after the words
@@ -274,7 +283,7 @@ export function ProjectWiring({
             hint={
               <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
                 {!liveRelease ? (
-                  <span>The first deployment records it here</span>
+                  !deployment.liveReleaseId && <span>The first deployment records it here</span>
                 ) : liveRun ? (
                   <span className="numeric" data-slot="live-release-origin">
                     {liveRun.operation === "rollback" ? (

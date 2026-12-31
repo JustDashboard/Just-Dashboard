@@ -469,9 +469,9 @@ const palette = (page: Page) => page.getByRole("dialog", { name: "Command palett
 
 function framedPanels(page: Page) {
   return page.evaluate(() =>
-    Array.from(
-      document.querySelectorAll("[data-slot=panel]:not([data-plain]):not(.border-rule-danger)"),
-    ).map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(document.querySelectorAll("[data-slot=panel]:not([data-plain])")).map((el) =>
+      el.outerHTML.slice(0, 120),
+    ),
   )
 }
 
@@ -1304,7 +1304,7 @@ test("a long hub name is what the notice card clips, never who says it or the li
     await page.setViewportSize({ width, height: 900 })
     await mock(page, linked("maintain", { hubName: name, notices: notices() }))
     await page.goto("/account")
-    if (width < 768) await page.locator("[data-slot=sidebar-trigger]:visible").click()
+    if (width < 768) await navigationButton(page).click()
     await expect(card).toContainText("Update ready on 1 server")
     await expect(card).toContainText(/\) says/)
     await expect(card.locator("time")).toHaveText("2m")
@@ -1360,11 +1360,23 @@ for (const width of [390, 1440]) {
     await page.goto("/dashboard/hub")
     const main = page.getByRole("main")
     await expect(main.getByText("Sending", { exact: true })).toBeVisible()
+    // A phone has the switcher at the head of the screen More opens.
+    const openRail = async () => {
+      if (width < 768) await navigationButton(page).click()
+      await expect(switcher(page)).toBeVisible()
+    }
+    const closeRail = async () => {
+      if (width >= 768) return
+      await page.keyboard.press("Escape")
+      await expect(rail(page)).toHaveCount(0)
+    }
     // Wait for the shell's independent read as well as the page's.
+    await openRail()
     await switcher(page).click()
     await expect(servers(page).getByRole("menuitem", { name: /vmi3690758/ })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(servers(page)).toHaveCount(0)
+    await closeRail()
 
     const endpoint = "**/api/v1/dashboard/hub"
     await page.route(endpoint, (route) =>
@@ -1378,6 +1390,7 @@ for (const width of [390, 1440]) {
     await expect(main.getByText("Status unknown")).toBeVisible()
     await expect(main.getByText("Sending", { exact: true })).toHaveCount(0)
     await expect(main.getByText(/Last sent/)).toBeVisible()
+    await openRail()
     await expect(switcher(page)).toContainText("Not updating")
     await switcher(page).click()
     await expect(
@@ -1385,11 +1398,13 @@ for (const width of [390, 1440]) {
     ).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(servers(page)).toHaveCount(0)
+    await closeRail()
     await page.unroute(endpoint)
     await main.getByRole("button", { name: "Try again" }).click()
     await expect(main.getByText("Sending", { exact: true })).toBeVisible()
     await expect(main.getByText("Connected", { exact: true })).toBeVisible()
     await expect(main.getByText("Not updating")).toHaveCount(0)
+    await openRail()
     await expect(switcher(page)).not.toContainText("Not updating")
   })
 }

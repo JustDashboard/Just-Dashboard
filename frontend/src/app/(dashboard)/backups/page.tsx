@@ -182,7 +182,13 @@ export default function BackupsPage() {
                   key={state.key}
                   tone={state.tone}
                   live={state.live}
-                  label={state.live ? <TextShimmer>{state.label}</TextShimmer> : state.label}
+                  label={
+                    state.live ? (
+                      <TextShimmer className="first-letter:uppercase">{state.label}</TextShimmer>
+                    ) : (
+                      state.label
+                    )
+                  }
                 />
               ))
             )
@@ -272,7 +278,7 @@ export default function BackupsPage() {
                 </span>
               }
             />
-            <PanelBody flush className="pt-3">
+            <PanelBody flush>
               <ChoiceList>
                 {ordered.map((job, index) => (
                   <JobCard

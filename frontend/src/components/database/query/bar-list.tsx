@@ -88,7 +88,7 @@ export function BarList({
               // its figures. A button's content is its name unless told otherwise.
               aria-label={pressable ? item.title : undefined}
               className={cn(
-                "flex min-w-0 flex-1 flex-col gap-1 rounded-sm px-2 py-1.5 text-left",
+                "flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-2 py-1.5 text-left",
                 pressable && "focus-ring-inset transition-colors hover:bg-row-hover",
               )}
             >
@@ -130,7 +130,7 @@ export function BarList({
                 className="relative block h-1 w-full overflow-hidden rounded-full bg-meter-track"
               >
                 <span
-                  className="absolute inset-y-0 left-0 rounded-full bg-primary transition-[width] duration-500 ease-out"
+                  className="absolute inset-y-0 left-0 rounded-full bg-meter-fill transition-[width] duration-500 ease-out"
                   style={{
                     width: `${Math.max(item.share * 100, 1.5)}%`,
                     backgroundColor: item.color,

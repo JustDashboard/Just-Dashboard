@@ -19,6 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { RepositoryEntry } from "@/components/git/repository-entry"
 import { checkoutFromWorktree } from "@/components/git/remove-checkout"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function WorktreesDialog({
   checkouts,
@@ -88,8 +89,8 @@ export function WorktreesDialog({
       title: `Remove ${tree.branch || "detached worktree"}`,
       description: (
         <p>
-          The checkout at <span className="font-id break-all">{tree.path}</span> on{" "}
-          <span className="font-id break-all">{tree.branch || tree.head}</span> is removed. The
+          The checkout at <MonoValue value={tree.path} /> on{" "}
+          <span className="font-id wrap-anywhere">{tree.branch || tree.head}</span> is removed. The
           branch and commits are kept. Git refuses if the checkout contains uncommitted work — use
           Delete for one whose changes you mean to throw away.
         </p>
@@ -108,7 +109,7 @@ export function WorktreesDialog({
       title="Worktrees"
       size="lg"
       footer={
-        <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
+        <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
           Close
         </Button>
       }
@@ -191,7 +192,7 @@ export function WorktreesDialog({
         </ul>
         {canControl && (
           <form
-            className="space-y-3 border-t border-hairline pt-3"
+            className="space-y-3 pt-2"
             onSubmit={(e) => {
               e.preventDefault()
               void add()

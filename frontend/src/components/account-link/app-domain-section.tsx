@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/input-group"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { CopyButton } from "@/components/copy"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Where a deployment's names are changed, in the environment that carries this one. */
 export function domainsHref(use: AppDomainUse) {
@@ -87,7 +88,7 @@ export function AppDomainSection({
       <Section title={title} className={className}>
         <p className="text-body text-muted-foreground">
           Turned off by <code className="font-mono">JD_APP_DOMAINS=false</code> in this
-          server&apos;s <code className="font-mono">.env</code>.
+          server&apos;s <code className="font-id">.env</code>.
         </p>
       </Section>
     )
@@ -190,8 +191,8 @@ function Offered({
       <p role="status" className="flex max-w-3xl min-w-0 items-start gap-2 text-body">
         <StatusDot tone="notice" live className="mt-1.5" />
         <span className="min-w-0 text-muted-foreground">
-          Claiming <span className="font-id break-all text-foreground">{offer.hostname}</span>, the
-          address chosen when this server&apos;s link was approved…
+          Claiming <MonoValue value={offer.hostname} className="text-foreground" />, the address
+          chosen when this server&apos;s link was approved…
         </span>
       </p>
     )
@@ -304,7 +305,7 @@ function Claim({
       </Field>
       <p className="min-w-0 text-body text-muted-foreground">
         Apps answer at{" "}
-        <span data-testid="app-domain-preview" className="font-id break-all text-foreground">
+        <span data-testid="app-domain-preview" className="font-id wrap-anywhere text-foreground">
           <span className="text-faint">app</span>.
           {handle || <span className="text-faint">handle</span>}.{zone}
         </span>
@@ -530,13 +531,7 @@ function ReleaseButton({
   return (
     <>
       {dialog}
-      <Button
-        variant="outline"
-        size="sm"
-        className="text-destructive"
-        disabled={inUse}
-        onClick={ask}
-      >
+      <Button variant="danger" size="sm" disabled={inUse} onClick={ask}>
         Release
       </Button>
     </>

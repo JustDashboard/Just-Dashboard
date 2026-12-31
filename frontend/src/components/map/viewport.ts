@@ -9,7 +9,7 @@ export const ARRIVE = 0.5
 /**
  * A link or a remembered system should fit even on a short phone. For a
  * board's own starting point, keep names readable and pan from its head.
- * Height ends at the actions above the pane bar, with notices at the top.
+ * Height ends at the actions at the foot, with notices at the top.
  */
 export function phoneViewport(
   rect: Rect,

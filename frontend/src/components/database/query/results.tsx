@@ -181,9 +181,10 @@ export function Results({
     body = running ? <Waiting run={run} onCancel={onCancel} /> : <ChartView result={step?.result} />
   } else if (!run) {
     body = (
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
+      <div className="flex min-h-0 flex-1 overflow-auto p-6">
         <EmptyState
-          className="border-0 py-6"
+          // Margins rather than centring: taller than the pane, its head stays in reach.
+          className="m-auto py-6"
           mark={<EngineMark engine={engine} />}
           title={checking ? "Checking the statement…" : "Nothing has been run in this tab"}
           description={
@@ -200,7 +201,7 @@ export function Results({
             !refusedWhy &&
             (empty ? (
               starters.length > 0 && (
-                <div className="flex max-w-xl flex-wrap justify-center gap-2">
+                <div className="flex max-w-sm flex-wrap justify-center gap-2">
                   {starters.map((starter) => (
                     <Button
                       key={starter.id}
@@ -274,7 +275,7 @@ export function Results({
       body = (
         <div className="flex min-h-0 flex-1 flex-col">
           {chips && (
-            <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-surface-header px-2.5 py-1.5">
+            <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline px-2.5 py-1.5 max-sm:px-3">
               {chips}
             </div>
           )}
@@ -315,8 +316,8 @@ export function Results({
               <StatementLine sql={step.sql} className="block" />
             </Refusal>
           ) : (
-            <div className="min-h-0 flex-1 overflow-auto p-4">
-              <p className="numeric text-2xl font-semibold">
+            <div className="min-h-0 flex-1 overflow-auto px-3 py-4">
+              <p className="numeric text-title font-semibold">
                 {step.result && step.result.rowsAffected > 0
                   ? grouped(step.result.rowsAffected)
                   : "Done"}
@@ -349,7 +350,7 @@ export function Results({
       data-slot="query-results"
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
     >
-      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:h-auto">
+      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline pr-1.5 pl-1.5 max-sm:pl-2.25 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:h-auto">
         <ViewTabList
           label="What the statement returned"
           size="sm"
@@ -415,7 +416,7 @@ function Waiting({ run, onCancel }: { run: Run; onCancel: () => void }) {
   return (
     <div role="status" className="flex min-h-0 flex-1 flex-col">
       <Sweep className="h-0.5 shrink-0" />
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+      <div className="min-h-0 flex-1 space-y-3 overflow-auto px-3 py-4">
         <p className="flex items-center gap-2 text-body">
           <TextShimmer>{doing}</TextShimmer>
           <span className="numeric text-muted-foreground">{elapsedText(elapsed)}</span>
@@ -527,9 +528,9 @@ function Truncated({
     <div
       role="status"
       data-slot="result-truncated"
-      className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-2.5 py-1 text-hint text-foreground"
+      className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-2.5 py-1 text-hint text-foreground max-sm:px-3"
     >
-      <span className="min-w-0 grow basis-40 wrap-anywhere">
+      <span className="min-w-0 grow basis-40 leading-4 wrap-anywhere">
         <MessageMark tone="warning" />
         <span className="font-medium">Truncated.</span>{" "}
         {compact ? `First ${grouped(shown)} rows.` : `These are the first ${grouped(shown)} rows.`}{" "}

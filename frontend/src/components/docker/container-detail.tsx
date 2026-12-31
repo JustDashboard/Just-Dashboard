@@ -23,7 +23,7 @@ import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
@@ -34,7 +34,10 @@ import { usePrompt } from "@/components/prompt-dialog"
 import { cn } from "@/lib/utils"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 
-const loading = () => <LoadingRows rows={4} />
+// In a tool the rows stand off its corner by the tool's own inset; a view made of groups has none.
+const loading = () => (
+  <LoadingRows rows={4} className="px-[var(--tool-inset,0px)] pt-[var(--tool-inset,0px)]" />
+)
 const ContainerUsageTab = dynamic(
   () => import("@/components/docker/container-usage-tab").then((m) => m.ContainerUsageTab),
   { ssr: false, loading },
@@ -314,7 +317,7 @@ function ContainerBody({ containerId }: { containerId: string }) {
             {tab === "mounts" && <ContainerStorageTab detail={detail} />}
           </TabsContent>
 
-          <TabsContent value="configure" className={DOCKER_TOOL}>
+          <TabsContent value="configure" className={DOCKER_SECTIONS}>
             {tab === "configure" && (
               <ContainerConfiguration
                 key={asked}

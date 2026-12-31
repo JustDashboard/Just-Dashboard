@@ -68,9 +68,9 @@ export function RenewalLog({ certbot }: { certbot: CertbotState | undefined }) {
   }, [file.data, unit])
 
   return (
-    <Panel>
+    <Panel className="settings-column">
       <PanelHeader title="Renewal diagnostics" />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {!settled ? (
           <LoadingRows rows={4} />
         ) : (

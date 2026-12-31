@@ -53,7 +53,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
     }
   }
   return (
-    <section aria-label="Saved devices" className="space-y-3 border-t border-hairline pt-4">
+    <section aria-label="Saved devices" className="space-y-3 pt-2">
       <h3 className="eyebrow">Saved devices</h3>
       <StaleNotice
         error={devices.data ? devices.error : undefined}
@@ -92,7 +92,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
                 </Button>
                 <Button
                   size="xs"
-                  variant="ghost"
+                  variant="danger"
                   onClick={() =>
                     confirm({
                       title: "Delete saved device",

@@ -124,8 +124,9 @@ const STRIP_TARGET =
 
 // A strip fills the bar it stands in, so its track is painted 2px short of it
 // and never touches the bar's lines. The choices reach back over that gap, and
-// all of the strip's height can still be pressed.
-const STRIP_TRACK = `${trackClasses} bg-clip-content p-0.5`
+// all of the strip's height can still be pressed. Sideways the box stands 2px
+// out of its column, so that the track itself starts and ends on the column's edge.
+const STRIP_TRACK = `${trackClasses} -mx-0.5 bg-clip-content p-0.5`
 
 /** One view in the strip. */
 export type TabView<T extends string> = {
@@ -150,15 +151,29 @@ export type TabView<T extends string> = {
 // A held count's room in figures: `ch` is the width of a figure in the
 // count's own tabular face. Whole class names: Tailwind reads the source.
 const COUNT_ROOM = { 1: "min-w-[1ch]", 2: "min-w-[2ch]", 3: "min-w-[3ch]" } as const
+// Half of that room and of the gap before it (`TAB_BASE`'s).
+const HALF_ROOM = {
+  1: "w-[calc((1ch+0.375rem)/2)]",
+  2: "w-[calc((2ch+0.375rem)/2)]",
+  3: "w-[calc((3ch+0.375rem)/2)]",
+} as const
 
 /**
  * A view's count: drawn in its held room when it has one, otherwise only
  * above 0. An empty room has no text, so a screen reader hears the label
- * alone.
+ * alone. Once the count is known to be 0 the room stands half on either side
+ * of the label: the tab keeps its width and the label its middle.
  */
 function ViewCount({ count, room }: { count?: number; room?: keyof typeof COUNT_ROOM }) {
   const shown = count !== undefined && count > 0
   if (room === undefined) return shown ? <ChipCount>{count}</ChipCount> : null
+  if (count === 0)
+    return (
+      <>
+        <ChipCount className={cn("order-first -mr-1.5", HALF_ROOM[room])}>{null}</ChipCount>
+        <ChipCount className={cn("-ml-1.5", HALF_ROOM[room])}>{null}</ChipCount>
+      </>
+    )
   return <ChipCount className={COUNT_ROOM[room]}>{shown ? count : null}</ChipCount>
 }
 
@@ -318,7 +333,7 @@ function PageViewControls<T extends string>({
   const [open, setOpen] = useState(false)
   const list = useRef<HTMLElement>(null)
   // In a menu the current view is a row of that menu, not a track's segment.
-  const face = useChosenFace(list, CURRENT_VIEW, { on: !layout.compact })
+  const face = useChosenFace(list, CURRENT_VIEW, { on: !layout.compact, className: "rounded-lg" })
   const chooserFocused = useRef(false)
   const current = views.find((view) => view.key === value)
   const { compact, workbench, pickerId, focused, setFocused } = layout
@@ -370,7 +385,9 @@ function PageViewControls<T extends string>({
   }
   const itemClass = cn(
     "min-h-9 w-full justify-start border-0 px-3 py-1.5 text-left whitespace-normal pointer-coarse:min-h-11",
-    compact && "min-h-11 rounded-concentric",
+    // Down a page's side these are rows, as the sidebar's are, and take the
+    // sidebar's corner. A capsule is for choices side by side in a track.
+    compact ? "min-h-11 rounded-concentric" : "rounded-lg",
     mono && "font-id",
   )
   const choices = links ? (
@@ -613,8 +630,6 @@ function HorizontalViews<T extends string>({
       data-slot="view-tabs"
       className={cn(
         "flex min-w-0 shrink-0 items-stretch",
-        // The small strip is a pane's own head, ruled off as its neighbours' are.
-        size === "sm" && "border-b border-hairline",
         sticky && "sticky top-0 z-sticky [background-color:var(--panel-ground,var(--background))]",
         className,
       )}

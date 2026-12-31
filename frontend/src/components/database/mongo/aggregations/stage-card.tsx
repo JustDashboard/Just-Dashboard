@@ -177,14 +177,14 @@ export function StageCard({
   const foreign = operators.filter((op) => !stageSpec(op))
 
   return (
-    // A fence, because the stage and its preview are one thing among several in a column.
+    // A card, because the stage and its preview are one thing among several in a column.
     <li
       data-slot="mongo-stage"
       data-enabled={stage.enabled || undefined}
       aria-label={label}
-      className="@container min-w-0 overflow-hidden rounded-lg border border-hairline"
+      className="@container min-w-0 overflow-hidden rounded-choice bg-muted [--panel-ground:var(--muted)]"
     >
-      <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-2 py-1">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1">
         <span className="numeric w-5 shrink-0 text-center text-hint text-muted-foreground">
           {number}
         </span>
@@ -204,7 +204,7 @@ export function StageCard({
             <SelectGroup>
               <SelectLabel>In this pipeline</SelectLabel>
               {foreign.map((op) => (
-                <SelectItem key={op} value={op} className="font-id text-xs">
+                <SelectItem key={op} value={op} className="font-id">
                   {op}
                 </SelectItem>
               ))}
@@ -217,7 +217,7 @@ export function StageCard({
                 <SelectItem
                   key={entry.op}
                   value={entry.op}
-                  className="font-id text-xs"
+                  className="font-id"
                   style={{ color: stageColor(kind) }}
                   hint={<span className="font-sans">{entry.hint}</span>}
                 >
@@ -261,7 +261,7 @@ export function StageCard({
             // was the brightest thing on the page, on every card.
             label={stage.enabled ? `Skip stage ${number}` : `Run stage ${number} again`}
             aria-pressed={!stage.enabled}
-            className={cn("size-7", !stage.enabled && "bg-accent")}
+            className="size-7"
             onClick={() => onChange({ ...stage, enabled: !stage.enabled })}
           >
             {stage.enabled ? <Eye /> : <EyeOff />}
@@ -442,7 +442,7 @@ function Samples({
               tabbable={run.active === keys[at]}
             />
           ) : (
-            <pre className="font-mono text-hint break-all whitespace-pre-wrap">
+            <pre className="font-mono text-hint wrap-anywhere whitespace-pre-wrap">
               {documents[at].canonical}
             </pre>
           )}
@@ -475,11 +475,11 @@ export function PipelineInput({
   ])
   const data = poll.data
   return (
-    // A fence, like the stages under it: the head of the same column.
+    // A card, like the stages under it: the head of the same column.
     <section
       data-slot="mongo-pipeline-input"
       aria-label="Documents entering the pipeline"
-      className="min-w-0 overflow-hidden rounded-lg border border-hairline"
+      className="min-w-0 overflow-hidden rounded-choice bg-muted [--panel-ground:var(--muted)]"
     >
       <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1">
         <h3 className="eyebrow">Input</h3>

@@ -32,6 +32,7 @@ import { SeriesLegend } from "@/components/metrics/series-legend"
  */
 export const ChartPanel = memo(function ChartPanel({
   title,
+  level,
   titleHidden,
   actions,
   rows,
@@ -55,6 +56,8 @@ export const ChartPanel = memo(function ChartPanel({
   footer,
 }: {
   title: string
+  /** 3 where the charts share a head that is not a `Section`'s. */
+  level?: 2 | 3
   /** A nearby device selector already names the chart. */
   titleHidden?: boolean
   actions?: React.ReactNode
@@ -97,7 +100,7 @@ export const ChartPanel = memo(function ChartPanel({
       {titleHidden ? (
         <h3 className="sr-only">{title}</h3>
       ) : (
-        <PanelHeader title={title} actions={actions} />
+        <PanelHeader level={level} title={title} actions={actions} />
       )}
       {/* The body remounts when the first rows land so the plot rises once
           on arrival (§11), and never again while the window refreshes. */}

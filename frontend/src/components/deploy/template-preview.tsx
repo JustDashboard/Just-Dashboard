@@ -4,6 +4,7 @@ import type { BlueprintDetail } from "@/lib/types"
 import { FormNote } from "@/components/form"
 import { ProductLogo, imageProduct } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The tag is often the only difference between images. Give it the full line
  * under the service name even in a narrow sheet. */
@@ -94,7 +95,7 @@ export function TemplatePreviewFacts({ definition }: { definition: BlueprintDeta
         <div className="min-w-0 space-y-1.5">
           <p className="eyebrow">Secrets to enter in Variables</p>
           <p className="min-w-0 font-id text-body break-words text-foreground">
-            {secrets.map((input) => input.variable).join(", ")}
+            <MonoValue value={secrets.map((input) => input.variable).join(", ")} />
           </p>
         </div>
       )}
@@ -102,7 +103,7 @@ export function TemplatePreviewFacts({ definition }: { definition: BlueprintDeta
         <div className="min-w-0 space-y-1.5">
           <p className="eyebrow">Generated per deployment</p>
           <p className="min-w-0 font-id text-body break-words text-foreground">
-            {generated.map((secret) => secret.variable).join(", ")}
+            <MonoValue value={generated.map((secret) => secret.variable).join(", ")} />
           </p>
         </div>
       )}

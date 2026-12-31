@@ -3,7 +3,7 @@
 import { useRef } from "react"
 import type { SiteSpec } from "@/lib/types"
 import { ArrowRight, Code, FolderOpen, Globe } from "@/components/icons"
-import { ChoiceCard, ChoiceGrid, ProductCard } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid, ChoiceMark, ProductCard } from "@/components/choice-card"
 import { FormNote } from "@/components/form"
 import { PRESETS, presetById } from "@/components/proxy/site-presets"
 import { Part } from "./fields"
@@ -31,7 +31,10 @@ export function KindChoice({ kind, onChoose }: { kind: Kind; onChoose: (kind: Ki
               onClick={() => onChoose(option)}
               className="min-h-20 justify-center"
             >
-              <Mark aria-hidden className="size-4 text-muted-foreground" />
+              <span className="flex w-full items-center justify-between gap-2">
+                <Mark aria-hidden className="size-4 text-muted-foreground" />
+                {kind === option && <ChoiceMark />}
+              </span>
               <span className="text-body font-medium wrap-anywhere">{KIND[option]}</span>
             </ChoiceCard>
           )

@@ -268,7 +268,8 @@ server re-decides either way; this is a guard against a slip, not the enforcemen
   `"reported"`.
 - **Accessibility.** An alert `Modal`: no dismissal by a press outside, the sentence as its
   description, and the keyboard on Cancel — the answer that loses nothing — unless there is a phrase
-  to type. The button is always destructive.
+  to type. The button is red, because most of these acts take something away. `tone: "command"` makes it the
+  blue command, for one that does not: an upgrade, a merge, switching something on.
 - **Role.** `ConfirmDialog` defaults to `role="dialog"`. A caller that already announces an
   interruption, such as Terminal's file tree, can pass `role="alertdialog"`. Both share
   the same Cancel focus, pending state and error handling.
@@ -383,7 +384,9 @@ fade is over.
   changing its size (`watchOccupant`, `lib/stack-occupant.ts`).
   A bar anchored inside a pane, such as the Files selection and clipboard controls, passes
   `{ nested: true }`. Its reach runs from the top of the bar to the bottom of the viewport.
-  This includes the tab bar and any space below an embedded file manager. Nested bars
+  This includes the tab bar and any space below an embedded file manager. A sticky bar (an inline
+  save bar) counts its height and the distance it is held at instead: under a short column it stands
+  where the column ends, and the empty room below it is not its own. Nested bars
   also measure on a visual viewport resize or pan. The keyboard can lift the Terminal editor's
   actions without changing the size of the strip.
 - **Docks** sit in the bottom-right corner above every bar, and on each other in `order`, each

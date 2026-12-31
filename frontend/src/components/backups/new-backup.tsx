@@ -67,6 +67,7 @@ import { WhenFields } from "@/components/backups/job-when"
 import { WhereFields } from "@/components/backups/job-where"
 import { pickedInputs, selectedSources } from "@/components/backups/resource-picks"
 import { retentionLabel } from "@/components/backups/shared"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const STEPS = [
   { key: "what", label: "What" },
@@ -287,7 +288,13 @@ export function NewBackup() {
         steps={<FlowSteps steps={[...STEPS]} current={at} />}
         actions={
           touched && (
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={startOver}>
+            // Its word on the page's edge on a phone, on whichever line it lands.
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground max-sm:-mx-3"
+              onClick={startOver}
+            >
               Start over
             </Button>
           )
@@ -297,7 +304,7 @@ export function NewBackup() {
         <ErrorState error={coverage.error} onRetry={coverage.refresh} retryable />
       )}
       {!draft ? (
-        <Skeleton className="h-96 rounded-xl" />
+        <Skeleton className="h-96 rounded-group" />
       ) : (
         // At large type the summary alone can fill the page beside the sidebar.
         // Keep the whole draft in the page scroll until both columns fit.
@@ -506,7 +513,7 @@ function DraftSummary({
   return (
     <Panel aria-label="This backup" className="xl:max-h-full xl:overflow-y-auto">
       <PanelHeader title="This backup" />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         <dl className="flex min-w-0 flex-col gap-4 text-body">
           <SummaryPart term="Takes">
             {things.length === 0 && draft.picks.manual.sources.length === 0 ? (
@@ -519,8 +526,8 @@ function DraftSummary({
                   </li>
                 ))}
                 {draft.picks.manual.sources.map((path) => (
-                  <li key={`path:${path}`} className="font-id text-xs wrap-anywhere">
-                    {path}
+                  <li key={`path:${path}`} className="font-id wrap-anywhere">
+                    <MonoValue value={path} />
                   </li>
                 ))}
               </ul>

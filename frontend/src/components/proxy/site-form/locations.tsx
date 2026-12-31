@@ -149,7 +149,7 @@ function LocationCard({
           onChange={(e) => update({ path: e.target.value })}
           placeholder={regex ? "\\.(png|jpg)$" : "/api"}
           aria-label="Path"
-          className="font-mono text-xs"
+          className={cn("text-xs", regex ? "font-mono" : "font-id")}
         />
         <IconAction
           label={`Remove ${loc.path || "location"}`}
@@ -197,7 +197,7 @@ function LocationCard({
       {folder && loc.rootMode === "root" && (
         <FormNote>
           Files come from{" "}
-          <code className="font-mono">
+          <code className="font-id">
             {loc.root?.replace(/\/$/, "")}
             {prefix ? loc.path : "<the request's path>"}
           </code>

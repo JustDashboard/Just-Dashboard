@@ -11,12 +11,12 @@ import { flowOwnerName, type FlowReport } from "@/lib/network/flows"
 import { foldHistoricalFlows, hourBounds, type ContainerTrafficDetail } from "@/lib/network/traffic"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { ArrowUpRight, Box } from "@/components/icons"
+import { Box } from "@/components/icons"
 import { Explain } from "@/components/explain"
 import { WindowPicker } from "@/components/window-picker"
 import { ChartPanel } from "@/components/chart-panel"
 import { IdentityHeader } from "@/components/identity-header"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { imageProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
@@ -93,7 +93,10 @@ export function ContainerTrafficPage() {
           icon={Box}
           title="That is not a container's name"
           action={
-            <Link href={back} className="text-body font-medium text-brand hover:underline">
+            <Link
+              href={back}
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
+            >
               Back to Traffic
             </Link>
           }
@@ -169,10 +172,7 @@ function ContainerHeader({
           command={
             d?.id ? (
               <Button asChild size="sm" variant="outline">
-                <Link href={`/docker/containers/${encodeURIComponent(d.id)}`}>
-                  Container
-                  <ArrowUpRight />
-                </Link>
+                <Link href={`/docker/containers/${encodeURIComponent(d.id)}`}>Container</Link>
               </Button>
             ) : undefined
           }
@@ -256,7 +256,7 @@ function ContainerBody({
           it): one height before and after the samples land. */}
       <div
         data-slot="container-chart"
-        className="flex min-h-[407px] min-w-0 flex-col md:min-h-[391px]"
+        className="flex min-h-[407px] min-w-0 shrink-0 flex-col md:min-h-[391px]"
       >
         <ChartPanel
           title="Traffic"
@@ -274,7 +274,7 @@ function ContainerBody({
             // the last two samples, which may be older than this window's end.
             <p
               aria-label={`What ${name} moved`}
-              className="numeric @container/totals flex flex-col flex-wrap gap-x-2 text-hint text-muted-foreground md:flex-row"
+              className="numeric @container/totals flex flex-col flex-wrap gap-x-2 text-hint text-muted-foreground md:flex-row md:items-baseline"
             >
               {d ? (
                 <>
@@ -312,92 +312,86 @@ function ContainerBody({
           }
         />
       </div>
-      <Panel aria-label={`Who ${name} talked to`}>
-        <PanelHeader
-          title={
-            <span className="inline-flex items-center gap-1.5">
-              Who it talked to
-              <Explain label="Where these peers come from">
-                The socket history&rsquo;s rows for this container&rsquo;s exact id. TCP bytes are
-                native counter deltas, UDP has none, and a socket that opened and closed between two
-                samples is not in it.
-              </Explain>
+      <GroupSection
+        aria-label={`Who ${name} talked to`}
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            Who it talked to
+            <Explain label="Where these peers come from">
+              The socket history&rsquo;s rows for this container&rsquo;s exact id. TCP bytes are
+              native counter deltas, UDP has none, and a socket that opened and closed between two
+              samples is not in it.
+            </Explain>
+          </span>
+        }
+        actions={
+          flows.data && (
+            <span className="numeric text-hint text-muted-foreground">
+              {plural(peers.length, "remote address", "remote addresses")}
             </span>
-          }
-          actions={
-            flows.data && (
-              <span className="numeric text-hint text-muted-foreground">
-                {plural(peers.length, "remote address", "remote addresses")}
-              </span>
-            )
-          }
-        />
-        <PanelBody flush>
-          {!admin ? (
-            <EmptyNote>
-              Which addresses a container talks to is an administrator&rsquo;s to see.
-            </EmptyNote>
-          ) : !d ? (
-            <LoadingRows rows={3} />
-          ) : !d.id ? (
-            <EmptyNote>
-              Docker no longer lists this container, so its socket history cannot be matched to it.
-            </EmptyNote>
-          ) : flows.error && !flows.data ? (
-            <ErrorState error={flows.error} onRetry={flows.refresh} retryable />
-          ) : !flows.data ? (
-            <LoadingRows rows={3} />
-          ) : !flows.data.settings.enabled && flows.data.rows.length === 0 ? (
-            <EmptyState
-              className="mt-2"
-              title="Socket history is off"
-              description="Nothing attributes peers to this container until it records."
-              action={
-                <Button asChild size="sm">
-                  <Link href="/network/flows">Turn on socket history</Link>
-                </Button>
-              }
-            />
-          ) : peers.length === 0 ? (
-            <EmptyNote>No retained socket of this container in the window.</EmptyNote>
-          ) : (
-            <RowList className="@container/rows">
-              {peers.slice(0, 20).map((p) => (
-                <Row
-                  className={`@container/totals ${NETWORK_ROW}`}
-                  key={p.address}
-                  title={
-                    <span className="font-id @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
-                      {p.address}
-                    </span>
-                  }
-                  subtitle={`${p.protocols.join(", ")} · ports ${p.localPorts.join(", ")} · ${plural(p.sockets, "socket row")}`}
-                  trailing={
-                    // UDP has no byte counters: said as a word, not as a coloured figure.
-                    p.rxBytes === null && p.txBytes === null ? (
-                      <span className="text-hint text-muted-foreground">not counted</span>
-                    ) : (
-                      // In the chart's units, so the page says its bytes one way.
-                      <InOut
-                        rx={p.rxBytes}
-                        tx={p.txBytes}
-                        unit="bytes"
-                        className={TRANSFER_TOTALS}
-                      />
-                    )
-                  }
-                />
-              ))}
-            </RowList>
-          )}
-          {admin && flows.data && (peers.length > 20 || flows.data.truncated) && (
-            <p className="pt-3 text-hint text-muted-foreground">
-              {peers.length > 20 && `The first 20 of ${peers.length}.`}
-              {flows.data.truncated && " More rows were retained than are shown."}
-            </p>
-          )}
-        </PanelBody>
-      </Panel>
+          )
+        }
+        flush
+      >
+        {!admin ? (
+          <EmptyNote>
+            Which addresses a container talks to is an administrator&rsquo;s to see.
+          </EmptyNote>
+        ) : !d ? (
+          <LoadingRows rows={3} className="p-5" />
+        ) : !d.id ? (
+          <EmptyNote>
+            Docker no longer lists this container, so its socket history cannot be matched to it.
+          </EmptyNote>
+        ) : flows.error && !flows.data ? (
+          <ErrorState error={flows.error} onRetry={flows.refresh} retryable />
+        ) : !flows.data ? (
+          <LoadingRows rows={3} className="p-5" />
+        ) : !flows.data.settings.enabled && flows.data.rows.length === 0 ? (
+          <EmptyState
+            className="mt-2"
+            title="Socket history is off"
+            description="Nothing attributes peers to this container until it records."
+            action={
+              <Button asChild size="sm">
+                <Link href="/network/flows">Turn on socket history</Link>
+              </Button>
+            }
+          />
+        ) : peers.length === 0 ? (
+          <EmptyNote>No retained socket of this container in the window.</EmptyNote>
+        ) : (
+          <RowList className="@container/rows">
+            {peers.slice(0, 20).map((p) => (
+              <Row
+                className={`@container/totals ${NETWORK_ROW}`}
+                key={p.address}
+                title={
+                  <span className="font-id @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
+                    {p.address}
+                  </span>
+                }
+                subtitle={`${p.protocols.join(", ")} · ports ${p.localPorts.join(", ")} · ${plural(p.sockets, "socket row")}`}
+                trailing={
+                  // UDP has no byte counters: said as a word, not as a coloured figure.
+                  p.rxBytes === null && p.txBytes === null ? (
+                    <span className="text-hint text-muted-foreground">not counted</span>
+                  ) : (
+                    // In the chart's units, so the page says its bytes one way.
+                    <InOut rx={p.rxBytes} tx={p.txBytes} unit="bytes" className={TRANSFER_TOTALS} />
+                  )
+                }
+              />
+            ))}
+          </RowList>
+        )}
+        {admin && flows.data && (peers.length > 20 || flows.data.truncated) && (
+          <p className="px-5 pb-4 text-hint text-muted-foreground">
+            {peers.length > 20 && `The first 20 of ${peers.length}.`}
+            {flows.data.truncated && " More rows were retained than are shown."}
+          </p>
+        )}
+      </GroupSection>
     </>
   )
 }

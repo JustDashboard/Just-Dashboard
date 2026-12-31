@@ -8,6 +8,7 @@ import { TextLink } from "@/components/inline-link"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { DialogSubject, Modal } from "@/components/modal"
 import { Group, Well } from "@/components/panel"
 import { FilterChip } from "@/components/chips"
@@ -221,15 +222,25 @@ export function BulkDialog({
               ? "The next step names the count and asks once more."
               : "Nothing changes until the keys are counted."}
           </FormNote>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button
+            variant="outline"
+            className={DIALOG_ACTION}
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
             Cancel
           </Button>
           {ready ? (
-            <Button variant={action === "persist" ? "default" : "destructive"} onClick={ask}>
+            <Button
+              className={DIALOG_ACTION}
+              variant={action === "persist" ? "default" : "destructive"}
+              onClick={ask}
+            >
               {command}…
             </Button>
           ) : (
             <Button
+              className={DIALOG_ACTION}
               pending={busy}
               disabled={glob === "" || (action === "expire" && !ttl?.ok)}
               onClick={() => void run(false)}
@@ -267,7 +278,7 @@ export function BulkDialog({
             spellCheck={false}
             autoComplete="off"
             placeholder="session:*"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => setPattern(event.target.value)}
           />
         </Field>
@@ -351,7 +362,7 @@ export function BulkDialog({
           {counted && (
             <Group data-slot="redis-bulk-count" className="animate-rise space-y-2">
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <p className="numeric text-base font-semibold">
+                <p className="numeric text-sm font-semibold">
                   {counted.complete ? "" : "At least "}
                   {noun} {counted.matched === 1 ? "matches" : "match"}
                 </p>

@@ -1386,7 +1386,8 @@ test("the chat fills the window: only the conversation scrolls", async ({ page }
   const fits = async () => {
     const bottom = await composer.evaluate((element) => element.getBoundingClientRect().bottom)
     expect(900 - bottom).toBeGreaterThanOrEqual(0)
-    expect(900 - bottom).toBeLessThanOrEqual(32)
+    // Under it only the sentence on what is sent: two lines of 14px here, and 8px of foot.
+    expect(900 - bottom).toBeLessThanOrEqual(36)
     const shell = await page.evaluate(() => {
       const scroller = document.querySelector("[data-workspace-shell-scroll]")!
       return {
@@ -2889,7 +2890,8 @@ test("the head of an assistant that is off reads across a phone", async ({ page 
   // One line of the title's 28px, not three.
   expect(words.height).toBeLessThanOrEqual(30)
   expect(button.y).toBeGreaterThanOrEqual(words.y + words.height)
-  expect(button.width).toBeGreaterThan(frame.width - 40)
+  // As wide as its card, inside the card's own 20px and its edge.
+  expect(button.width).toBeGreaterThanOrEqual(frame.width - 42)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )

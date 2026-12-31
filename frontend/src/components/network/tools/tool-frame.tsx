@@ -34,7 +34,7 @@ export function ToolHead({
   return (
     <div className="flex min-h-8 min-w-0 items-center gap-3">
       <ToolMark tool={tool} hue={hue} size="md" />
-      <h2 className="truncate text-title font-medium">{label}</h2>
+      <h2 className="min-w-0 text-title font-semibold wrap-anywhere">{label}</h2>
       <Explain label={`What ${label} does`}>{hint}.</Explain>
       {outward && (
         <Tag tone="warning" title="Proves what this server can reach, never what can reach it.">
@@ -48,7 +48,7 @@ export function ToolHead({
 
 /**
  * A tool with nothing run yet. On phones the mark sits beside the sentence
- * so the example clears the pane bar. It fills the target and nothing
+ * so the example stays on the first screen. It fills the target and nothing
  * more — sending a probe is a press of Run. It stays drawn, disabled, while a
  * run is in flight, so the pane keeps its height until the answer replaces it.
  */
@@ -70,13 +70,13 @@ export function ToolEmpty({
   return (
     <div
       data-slot="tool-empty"
-      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-t border-hairline py-4 sm:flex sm:flex-col sm:gap-3 sm:px-2 sm:py-10 sm:text-center"
+      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-4 sm:flex sm:flex-col sm:gap-3 sm:px-2 sm:py-10 sm:text-center"
     >
       <ToolMark
         tool={tool}
         hue={hue}
         size="lg"
-        className="max-sm:size-8 max-sm:rounded-lg max-sm:[&_svg]:size-4"
+        className="max-sm:size-8 max-sm:rounded-md max-sm:[&_svg]:size-4"
       />
       {/* The sentence keeps its lines while the run is out and the word
           stands over them, so the pane is one height either way. */}

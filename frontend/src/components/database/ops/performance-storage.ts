@@ -77,12 +77,13 @@ const TABLE_WIDTHS = {
   share: 64,
   actions: 48,
   dead: 100,
-  bloat: 104,
+  // The longest heading, with its help beside it.
+  bloat: 112,
   scans: 132,
   parts: 64,
   compression: 100,
-  vacuum: 128,
-  analyze: 128,
+  vacuum: 124,
+  analyze: 124,
 } as const
 
 /** The columns given up for room, first to last: what qualifies a figure goes before the figure. */

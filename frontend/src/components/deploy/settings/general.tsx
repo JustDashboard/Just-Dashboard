@@ -6,7 +6,6 @@ import { External } from "@/components/icons"
 import { ApiError, get, put } from "@/lib/api"
 import { shortDigest, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { LANES, hueFor } from "@/lib/hue"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -47,6 +46,7 @@ import { CredentialSelect } from "@/components/deploy/credentials-page"
 import { DetectionProposalPanel } from "@/components/deploy/settings/detection-proposal"
 import { applyDetectionChanges } from "@/components/deploy/settings/detection-changes"
 import { SaveAsTemplate } from "@/components/deploy/settings/save-as-template"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What the project is called, where it is built from, and — for a Git
@@ -297,8 +297,7 @@ function NameForm({
  * file where it stands, and nothing here moves it.
  */
 function Checkout({ record }: { record: DeployProject }) {
-  const literal = (value: string | undefined) =>
-    value ? <span className="font-id break-all">{value}</span> : "—"
+  const literal = (value: string | undefined) => (value ? <MonoValue value={value} /> : "—")
   return (
     <SettingSection
       id="checkout"
@@ -676,12 +675,7 @@ function SourceForm({
               <Field label="Branch or tag" htmlFor="source-ref" error={fieldErrors.ref}>
                 <InputGroup>
                   <InputGroupAddon align="inline-start">
-                    {/* The branch's own hue, as the git views draw it, so the
-                        same name is the same colour wherever it is read. */}
-                    <SourceBranch
-                      aria-hidden
-                      style={value.ref ? { color: hueFor(value.ref, LANES) } : undefined}
-                    />
+                    <SourceBranch aria-hidden />
                   </InputGroupAddon>
                   <InputGroupInput
                     id="source-ref"
@@ -1274,7 +1268,7 @@ function AutomaticDeploymentForm({
                   onChange={(event) => patch({ include: event.target.value })}
                   readOnly={!canEdit}
                   placeholder={"services/api/**\npackages/shared/**"}
-                  className="min-h-20 font-mono sm:text-xs"
+                  className="min-h-20 font-id"
                 />
               </Field>
               <Field
@@ -1288,7 +1282,7 @@ function AutomaticDeploymentForm({
                   onChange={(event) => patch({ exclude: event.target.value })}
                   readOnly={!canEdit}
                   placeholder={"docs/**\n**/*.md"}
-                  className="min-h-20 font-id sm:text-xs"
+                  className="min-h-20 font-id"
                 />
               </Field>
             </FieldRow>

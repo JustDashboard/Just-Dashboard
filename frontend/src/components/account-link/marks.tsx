@@ -1,6 +1,7 @@
 import { Archive, RefreshClockwise, type Icon } from "@/components/icons"
 import { LogoGlyph } from "@/components/logo"
 import { ProductLogo } from "@/components/product-logo"
+import { Tile } from "@/components/tile"
 import { cn } from "@/lib/utils"
 
 /**
@@ -9,9 +10,6 @@ import { cn } from "@/lib/utils"
  * None of the hues is red or amber, so no kind reads as one that failed.
  */
 export type Mark = { product?: string; glyph?: Icon; hue?: string; brand?: boolean }
-
-const TILE =
-  "flex shrink-0 items-center justify-center rounded-lg border border-hairline bg-background"
 
 export function MarkTile({
   mark,
@@ -25,19 +23,19 @@ export function MarkTile({
   if (mark.product) return <ProductLogo id={mark.product} size={size} className={className} />
   const Glyph = mark.glyph
   return (
-    <span aria-hidden className={cn(TILE, size === "sm" ? "size-8" : "size-10", className)}>
+    <Tile aria-hidden size={size} className={className}>
       {mark.brand || !Glyph ? (
         <LogoGlyph className={cn("w-auto text-brand", size === "sm" ? "h-4" : "h-5")} />
       ) : (
-        <Glyph className={size === "sm" ? "size-4" : "size-5"} style={{ color: mark.hue }} />
+        <Glyph style={{ color: mark.hue }} />
       )}
-    </span>
+    </Tile>
   )
 }
 
-/** The regular J on a sunken square identifies a link to either peer. */
+/** The regular J on a square identifies a link to either peer. */
 export function LinkTile() {
-  return <MarkTile mark={{ brand: true }} size="md" className="bg-surface-sunken" />
+  return <MarkTile mark={{ brand: true }} size="md" />
 }
 
 /**

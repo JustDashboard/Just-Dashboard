@@ -1,5 +1,6 @@
 "use client"
 
+import { Panel, PanelBody } from "@/components/panel"
 import { INLINE_LINK } from "@/components/inline-link"
 import { FormFact, FormFacts } from "@/components/form"
 import Link from "@/components/link"
@@ -24,6 +25,7 @@ import {
   type DiagnosticResult,
   type ProbeTable,
 } from "@/lib/network/diagnostics"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The structured half of a diagnostic: the stages it went through, what it
@@ -34,7 +36,7 @@ import {
 export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
   return (
     <div className="min-w-0 space-y-5">
-      {result.summary && <p className="text-body leading-relaxed">{result.summary}</p>}
+      {result.summary && <p className="text-body">{result.summary}</p>}
 
       {Boolean(result.stages?.length) && (
         <section aria-label="Checks" className="space-y-2">
@@ -116,47 +118,51 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
         ) : (
           <section key={table.id} aria-label={table.title} className="min-w-0 space-y-2">
             <h3 className="eyebrow">{table.title}</h3>
-            <Table containerClassName="max-h-80 rounded-md border border-hairline">
-              <TableHeader>
-                <TableRow>
-                  {table.columns.map((column) => (
-                    <TableHead key={column}>{column}</TableHead>
-                  ))}
-                  {table.rowLinks?.some(Boolean) && (
-                    <TableHead>
-                      <span className="sr-only">Open</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {table.rows.map((row, index) => (
-                  <TableRow key={index}>
-                    {row.map((cell, column) => (
-                      <TableCell
-                        key={column}
-                        className="max-w-[24rem] font-id break-all whitespace-normal"
-                      >
-                        {cell}
-                      </TableCell>
-                    ))}
-                    {table.rowLinks?.some(Boolean) && (
-                      <TableCell>
-                        {table.rowLinks[index] && (
-                          <Link
-                            href={table.rowLinks[index]}
-                            className={INLINE_LINK}
-                            aria-label={`Open ${row[0]} ${row[1] ?? ""}`.trim()}
+            <Panel framed>
+              <PanelBody flush>
+                <Table containerClassName="max-h-80">
+                  <TableHeader>
+                    <TableRow>
+                      {table.columns.map((column) => (
+                        <TableHead key={column}>{column}</TableHead>
+                      ))}
+                      {table.rowLinks?.some(Boolean) && (
+                        <TableHead>
+                          <span className="sr-only">Open</span>
+                        </TableHead>
+                      )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {table.rows.map((row, index) => (
+                      <TableRow key={index}>
+                        {row.map((cell, column) => (
+                          <TableCell
+                            key={column}
+                            className="max-w-[24rem] font-id wrap-anywhere whitespace-normal"
                           >
-                            Open
-                          </Link>
+                            <MonoValue value={cell} />
+                          </TableCell>
+                        ))}
+                        {table.rowLinks?.some(Boolean) && (
+                          <TableCell>
+                            {table.rowLinks[index] && (
+                              <Link
+                                href={table.rowLinks[index]}
+                                className={INLINE_LINK}
+                                aria-label={`Open ${row[0]} ${row[1] ?? ""}`.trim()}
+                              >
+                                Open
+                              </Link>
+                            )}
+                          </TableCell>
                         )}
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
+            </Panel>
             {table.note && <p className="text-hint text-muted-foreground">{table.note}</p>}
           </section>
         ),

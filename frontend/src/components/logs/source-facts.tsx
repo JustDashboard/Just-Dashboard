@@ -100,8 +100,8 @@ export function SourceIdentity({
     <IdentityHeader
       className={
         short
-          ? "shrink-0 animate-rise gap-y-0 border-b-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
-          : "animate-rise pb-4 max-md:gap-y-0.5 max-md:border-b-0 max-md:pb-0"
+          ? "shrink-0 animate-rise gap-y-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
+          : "animate-rise pb-4 max-md:gap-y-0.5 max-md:pb-0"
       }
       mark={source.product}
       logo={stack ? <ProductLogos ids={imageProducts(stack)} size="md" /> : undefined}

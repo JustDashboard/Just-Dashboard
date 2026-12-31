@@ -7,7 +7,8 @@ import type { SuricataHostInterface, SuricataView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useConfirm } from "@/components/confirm-dialog"
 
-import { Panel, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Select, SelectItem } from "@/components/ui/select"
@@ -103,6 +104,8 @@ export function SuricataSetup({
     tip?: string
     value: React.ReactNode
     verb?: React.ReactNode
+    /** A reading with no command of its own, ever: its value takes both columns. */
+    bare?: boolean
   }[] = []
   // systemd refuses an environment file with a line that is not UTF-8 whole:
   // the engine starts without it, or, named without "-", does not start.
@@ -110,6 +113,7 @@ export function SuricataSetup({
     rows.push({
       key: "refused",
       name: "Settings file",
+      bare: true,
       value: (
         <span>
           <Status tone={data.refused.stops ? "danger" : "warning"} label="refused by systemd" />
@@ -139,7 +143,11 @@ export function SuricataSetup({
           {host.map((i) => (
             <SelectItem key={i.name} value={i.name} disabled={!i.up}>
               <span className="font-id">{i.name}</span>
-              <span className="text-muted-foreground"> {interfaceWords(i)}</span>
+              {/* A phone's closed field has room for the name alone. */}
+              <span className="text-muted-foreground max-sm:in-data-[slot=select-value]:hidden">
+                {" "}
+                {interfaceWords(i)}
+              </span>
             </SelectItem>
           ))}
         </Select>
@@ -153,7 +161,13 @@ export function SuricataSetup({
       ),
     verb:
       admin && data.interfaces.editable && chosen && chosen !== configured ? (
-        <Button size="xs" onClick={move} disabled={job.busy} pending={job.starting === "interface"}>
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={move}
+          disabled={job.busy}
+          pending={job.starting === "interface"}
+        >
           Move
         </Button>
       ) : undefined,
@@ -161,6 +175,7 @@ export function SuricataSetup({
   rows.push({
     key: "seeing",
     name: "Sees packets",
+    bare: true,
     value: !capture ? (
       <span className="text-muted-foreground">no stats event read yet</span>
     ) : capture.kernelPackets > 0 || capture.decoderPackets > 0 ? (
@@ -180,6 +195,7 @@ export function SuricataSetup({
   rows.push({
     key: "mode",
     name: "Mode",
+    bare: true,
     tip: "Changing between watching and dropping is a change of the service and the firewall together; the page reads it and changes neither.",
     value: (
       <span>
@@ -233,6 +249,7 @@ export function SuricataSetup({
   rows.push({
     key: "log",
     name: "Writes",
+    bare: true,
     value: (
       <span>
         <span className="font-id">{data.logPath}</span>
@@ -268,6 +285,7 @@ export function SuricataSetup({
         admin && !held ? (
           <Button
             size="xs"
+            variant="outline"
             disabled={job.busy}
             pending={job.starting === "start"}
             onClick={() => job.start("start", "/security/suricata/start", {}, "Suricata")}
@@ -286,8 +304,7 @@ export function SuricataSetup({
       data-slot="suricata-setup"
     >
       {dialog}
-      <Panel framed>
-        <PanelHeader title="Set-up" />
+      <Section title="Set-up" grouped>
         <Table aria-label="Suricata's set-up">
           <TableHeader className="sr-only">
             <TableRow>
@@ -306,13 +323,26 @@ export function SuricataSetup({
                     {row.tip && <Explain label={row.name}>{row.tip}</Explain>}
                   </span>
                 </TableCell>
-                <TableCell className={cn("py-0", ONE_LINE)}>{row.value}</TableCell>
-                <TableCell className="w-20 py-0 pr-5 text-right sm:w-24">{row.verb}</TableCell>
+                {/* Two lines fit the row's height; a phone, with no pointer to ask
+                    for the rest, takes as many as the value needs. A row that
+                    never has a command gives the value that column too. */}
+                <TableCell
+                  colSpan={row.bare ? 2 : undefined}
+                  className={cn(
+                    "max-w-0 py-0 wrap-anywhere whitespace-normal max-sm:py-2 sm:[&>span:not([data-slot])]:line-clamp-2",
+                    row.bare && "pr-5",
+                  )}
+                >
+                  {row.value}
+                </TableCell>
+                {!row.bare && (
+                  <TableCell className="w-20 py-0 pr-5 text-right sm:w-24">{row.verb}</TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
         </Table>
-      </Panel>
+      </Section>
       {job.panel}
       {showQueue && <InlineQueue data={data} />}
     </div>
@@ -323,32 +353,35 @@ export function SuricataSetup({
 function InlineQueue({ data }: { data: SuricataView }) {
   const { inline } = data
   return (
-    <Panel framed data-slot="suricata-queue">
-      <PanelHeader title="Queue rules" count={inline.queues.length} />
-      <p className="px-5 pb-3 text-hint text-muted-foreground">{inline.words}</p>
+    <Section title="Queue rules" count={inline.queues.length} slot="suricata-queue">
+      <p className="text-hint text-muted-foreground">{inline.words}</p>
       {inline.queues.length > 0 && (
-        <Table aria-label="Queue rules">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">Chain</TableHead>
-              <TableHead>Queue</TableHead>
-              <TableHead className="pr-5">When Suricata stops</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {inline.queues.map((q) => (
-              <TableRow key={`${q.source}-${q.rule}`} title={q.rule}>
-                <TableCell className={cn("py-2.5 pl-5 font-id", ONE_LINE)}>{q.chain}</TableCell>
-                <TableCell className="py-2.5 font-id">{q.queue}</TableCell>
-                <TableCell className="py-2.5 pr-5 whitespace-nowrap">
-                  {q.bypass ? "passes" : <Status tone="warning" label="drops" />}
-                </TableCell>
+        <Panel framed>
+          <Table aria-label="Queue rules">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">Chain</TableHead>
+                <TableHead>Queue</TableHead>
+                <TableHead className="pr-5">When Suricata stops</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {inline.queues.map((q) => (
+                <TableRow key={`${q.source}-${q.rule}`} title={q.rule}>
+                  <TableCell className={cn("w-2/5 py-2.5 pl-5 font-id", ONE_LINE)}>
+                    {q.chain}
+                  </TableCell>
+                  <TableCell className="py-2.5 font-id">{q.queue}</TableCell>
+                  <TableCell className="py-2.5 pr-5 whitespace-nowrap">
+                    {q.bypass ? "passes" : <Status tone="warning" label="drops" />}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
       )}
-      {inline.error && <p className="px-5 pb-3 text-hint text-muted-foreground">{inline.error}</p>}
-    </Panel>
+      {inline.error && <p className="text-hint text-muted-foreground">{inline.error}</p>}
+    </Section>
   )
 }

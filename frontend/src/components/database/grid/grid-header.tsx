@@ -17,6 +17,7 @@ import { pinStyle, Tick } from "./grid-row"
 import type { OrderedColumn } from "./layout"
 import { sortState } from "./sort"
 import type { GridColumn, GridSort } from "./types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The header row: what each column is called, what it holds, and how the grid
@@ -73,7 +74,9 @@ function ColumnFacts({ column }: { column: GridColumn }) {
           {facts.map(([label, value]) => (
             <div key={label} className="contents">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 font-id break-words">{value}</dd>
+              <dd className="min-w-0 font-id break-words">
+                <MonoValue value={value} />
+              </dd>
             </div>
           ))}
         </dl>
@@ -232,23 +235,26 @@ export const GridHeader = memo(function GridHeader({
           moving === column.key && "opacity-50",
         )}
       >
-        <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-          {column.primaryKey && (
-            <Key aria-label="Primary key" className="size-3 shrink-0 text-chart-2" />
-          )}
-          {column.foreignKey && (
-            <Linked
-              aria-label={`References ${column.foreignKey.table}`}
-              className="size-3 shrink-0 text-chart-1"
-            />
-          )}
-          {/* The pixel of padding is for the last glyph: a box exactly as wide as
+        {/* The type gives way before the name does: a column is found by what it is
+            called, and `timestamp with time zone` can afford to lose its tail. With no
+            room for a word of it the tag wraps out of the line, rather than stand empty. */}
+        <span className="flex h-[1.5em] min-w-0 flex-wrap content-start items-center gap-x-1.5 gap-y-[1em] overflow-hidden">
+          <span className="flex max-w-full min-w-0 items-center gap-1.5">
+            {column.primaryKey && (
+              <Key aria-label="Primary key" className="size-3 shrink-0 text-chart-2" />
+            )}
+            {column.foreignKey && (
+              <Linked
+                aria-label={`References ${column.foreignKey.table}`}
+                className="size-3 shrink-0 text-chart-1"
+              />
+            )}
+            {/* The pixel of padding is for the last glyph: a box exactly as wide as
             its text clips the ink of a letter that overhangs its advance. */}
-          <span className="min-w-0 truncate pr-px">{column.name}</span>
+            <span className="min-w-0 truncate pr-px">{column.name}</span>
+          </span>
           {column.typeName && (
-            // The type gives way before the name does: a column is found by what
-            // it is called, and `timestamp with time zone` can afford to lose its tail.
-            <Tag mono className="min-w-0 shrink-[999]">
+            <Tag mono className="max-w-max min-w-0 flex-[1_1_2.25rem]">
               <span className="truncate">{column.typeName}</span>
             </Tag>
           )}

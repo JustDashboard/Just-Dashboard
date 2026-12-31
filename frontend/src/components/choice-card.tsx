@@ -2,10 +2,10 @@
 
 import { createContext, useContext, useId, useLayoutEffect, useRef } from "react"
 import Link from "@/components/link"
-import { Check, type Icon } from "@/components/icons"
+import type { Icon } from "@/components/icons"
 import { useChoicePress } from "@/components/choice-row"
 import { useGrouped } from "@/components/panel"
-import { PickSurface } from "@/components/pick-surface"
+import { ChoiceMark, PickSurface } from "@/components/pick-surface"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { ProductLogo } from "@/components/product-logo"
@@ -94,7 +94,7 @@ export function ChoiceCard({
     : { "aria-pressed": selected }
   const press = useChoicePress({ href, onSelect: onClick, disabled })
   const shape = cn(
-    "flex min-h-20 min-w-0 flex-col items-start gap-1.5 rounded-[inherit] p-3 text-left transition-colors",
+    "flex min-h-20 min-w-0 flex-col items-start gap-1.5 rounded-inherit p-3 text-left transition-colors",
     // The chosen card is never faded, disabled or not: to a reader who may
     // not change it, or on a choice that can no longer be taken again, it is
     // still the fact the grid is there to show.
@@ -135,7 +135,7 @@ export function ChoiceCard({
           data-selected={selected || undefined}
           disabled={disabled}
           onClick={onClick}
-          className={cn(shape, "w-full focus-ring")}
+          className={cn(shape, "h-full w-full focus-ring")}
           {...props}
         >
           {children}
@@ -176,20 +176,24 @@ export function ChoiceCard({
                 // the card say no twice. The card stays drawn and keeps its
                 // sentence, because the reader needs to know it exists and why
                 // they cannot have it.
-                <span className="min-w-0 flex-1 truncate text-body font-medium">{title}</span>
+                <span className="line-clamp-2 min-w-0 flex-1 text-body font-medium wrap-break-word">
+                  {title}
+                </span>
               ) : href ? (
                 <Link
+                  data-slot="choice-press"
                   href={href}
                   aria-label={verb}
                   // The card around it already navigates on the pointer; the
                   // link is the keyboard's way in and must not go twice.
                   onClick={(event) => event.stopPropagation()}
-                  className="min-w-0 flex-1 truncate rounded-sm text-body font-medium focus-ring"
+                  className="line-clamp-2 min-w-0 flex-1 text-body font-medium wrap-break-word"
                 >
                   {title}
                 </Link>
               ) : (
                 <button
+                  data-slot="choice-press"
                   type="button"
                   aria-label={verb}
                   {...choice}
@@ -199,7 +203,7 @@ export function ChoiceCard({
                     event.stopPropagation()
                     press.go()
                   }}
-                  className="min-w-0 flex-1 truncate rounded-sm text-left text-body font-medium focus-ring"
+                  className="line-clamp-2 min-w-0 flex-1 text-left text-body font-medium wrap-break-word"
                 >
                   {title}
                 </button>
@@ -221,16 +225,7 @@ export function ChoiceCard({
   )
 }
 
-/** The tick of a chosen card: what says it is chosen where the blue edge is not seen. */
-export function ChoiceMark({ className }: { className?: string }) {
-  return (
-    <Check
-      aria-hidden
-      data-slot="choice-mark"
-      className={cn("size-4 shrink-0 text-brand forced-colors:text-[Highlight]", className)}
-    />
-  )
-}
+export { ChoiceMark }
 
 /** Whether the cards inside are one choice out of the set, read by `ChoiceCard`. */
 type Join = "always" | "narrow"
@@ -262,10 +257,10 @@ function JoinedChoice({
       data-selected={selected || undefined}
       aria-describedby={hint ? detail : undefined}
       className={cn(
-        "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:-outline-offset-2",
+        "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:rounded-choice focus-visible:-outline-offset-2",
         // The whole group measures the available line. Keep the name with
         // the radio, and let its explanation run beneath both at large type.
-        "@max-3xs/choice-grid:grid @max-3xs/choice-grid:gap-1 @max-3xs/choice-grid:px-1.5",
+        "@max-3xs/choice-grid:grid @max-3xs/choice-grid:gap-1 @max-3xs/choice-grid:px-1",
         logo || Mark
           ? "@max-3xs/choice-grid:grid-cols-start-main-end"
           : "@max-3xs/choice-grid:grid-cols-main-end",
@@ -302,16 +297,10 @@ function JoinedChoice({
           </ChoiceCardHint>
         )}
       </span>
-      <span
-        aria-hidden
-        className={cn(
-          "grid size-4 shrink-0 place-items-center rounded-full border",
-          selected ? "border-command bg-command text-brand-foreground" : "border-field-edge-hover",
-          "forced-colors:border-[ButtonText]",
-          selected && "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]",
-        )}
-      >
-        {selected && <Check className="size-3" />}
+      {/* The tick a chosen card carries, in room every option keeps, so no name
+          wraps differently once it is picked. */}
+      <span aria-hidden className="size-4 shrink-0">
+        {selected && <ChoiceMark />}
       </span>
     </button>
   )
@@ -337,6 +326,37 @@ export function choiceStep(
 ): 1 | -1 | "first" | "last" | undefined {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return undefined
   return NEXT_KEYS[event.key]
+}
+
+/**
+ * A choice among a form's fields: its name stands over the cards as any
+ * field's label does.
+ *
+ * A group rather than a fieldset. Inside a form's fieldset, put the parts in
+ * one box of their own: as the fieldset's own children, Chromium gives the
+ * cards no height when a part beside them comes or goes.
+ */
+export function ChoiceField({
+  label,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & { label: React.ReactNode }) {
+  const name = useId()
+  return (
+    <div
+      role="group"
+      aria-labelledby={name}
+      data-slot="choice-field"
+      className={cn("min-w-0 space-y-1.5", className)}
+      {...props}
+    >
+      <p id={name} className="text-body font-medium">
+        {label}
+      </p>
+      {children}
+    </div>
+  )
 }
 
 /**
@@ -527,9 +547,9 @@ export function ProductCard({
           </span>
         )}
       </span>
-      {selected && <ChoiceMark className="@max-3xs/choice-grid:hidden" />}
+      {selected && <ChoiceMark className="-ml-2 @max-3xs/choice-grid:hidden" />}
       {working && (
-        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-[inherit]">
+        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={60} duration={4} />
         </span>
       )}

@@ -35,7 +35,7 @@ export function AssistantMark({
           <motion.span
             key="beam"
             aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-[inherit]"
+            className="pointer-events-none absolute inset-0 rounded-inherit"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

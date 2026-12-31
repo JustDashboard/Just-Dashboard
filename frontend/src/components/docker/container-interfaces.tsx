@@ -47,19 +47,19 @@ export function ContainerInterfaces({
   const shared = detail.networkMode.startsWith("container:")
 
   return (
-    <Section title="Interfaces" count={shared ? "shared namespace" : rows.length}>
+    <Section grouped title="Interfaces" count={shared ? "shared namespace" : rows.length}>
       <Table aria-label="Interfaces">
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-0">Interface</TableHead>
+            <TableHead className="pl-5">Interface</TableHead>
             <TableHead className="w-[28%] max-sm:hidden">Traffic</TableHead>
             <TableHead className="text-right">In</TableHead>
-            <TableHead className="text-right">Out</TableHead>
-            <TableHead className={cn("text-right max-md:hidden", !faults && "pr-0")}>
+            <TableHead className={cn("text-right", !faults && "max-md:pr-5")}>Out</TableHead>
+            <TableHead className={cn("text-right max-md:hidden", !faults && "pr-5")}>
               Moved
             </TableHead>
             {faults && <TableHead className="text-right">Errors</TableHead>}
-            {faults && <TableHead className="pr-0 text-right">Drops</TableHead>}
+            {faults && <TableHead className="pr-5 text-right">Drops</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -68,7 +68,7 @@ export function ContainerInterfaces({
             const drops = row.rxDropped + row.txDropped
             return (
               <TableRow key={row.name}>
-                <TableCell className="py-2.5 pl-0 font-id">{row.name}</TableCell>
+                <TableCell className="py-2.5 pl-5 font-id">{row.name}</TableCell>
                 <TableCell className="py-2.5 max-sm:hidden">
                   <TrafficBar
                     iface={{ recvRate: row.rx ?? 0, sendRate: row.tx ?? 0 }}
@@ -79,13 +79,15 @@ export function ContainerInterfaces({
                 <TableCell className="numeric py-2.5 text-right font-id">
                   {containerRateLabel(row.rx)}
                 </TableCell>
-                <TableCell className="numeric py-2.5 text-right font-id">
+                <TableCell
+                  className={cn("numeric py-2.5 text-right font-id", !faults && "max-md:pr-5")}
+                >
                   {containerRateLabel(row.tx)}
                 </TableCell>
                 <TableCell
                   className={cn(
                     "numeric py-2.5 text-right font-id text-muted-foreground max-md:hidden",
-                    !faults && "pr-0",
+                    !faults && "pr-5",
                   )}
                 >
                   {bytes(row.rxBytes)} in · {bytes(row.txBytes)} out
@@ -103,7 +105,7 @@ export function ContainerInterfaces({
                 {faults && (
                   <TableCell
                     className={cn(
-                      "numeric py-2.5 pr-0 text-right font-id",
+                      "numeric py-2.5 pr-5 text-right font-id",
                       drops > 0 ? "text-warning" : "text-muted-foreground",
                     )}
                   >

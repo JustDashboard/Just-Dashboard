@@ -41,10 +41,13 @@ function useChosenFace(
   {
     on = true,
     slot = "chosen-face",
+    className,
     onMeasure,
   }: {
     on?: boolean
     slot?: `${string}-face`
+    /** The choice's own corner, where it is not a capsule. */
+    className?: string
     /** Hears every measure, to keep the choice in view. Keep it stable. */
     onMeasure?: (choice: HTMLElement) => void
   } = {},
@@ -109,6 +112,7 @@ function useChosenFace(
         // selection there, kept from the repaint.
         "forced-colors:bg-[Highlight] forced-colors:forced-color-adjust-none",
         sliding && "transition-[transform,width,height] duration-base ease-snappy",
+        className,
       )}
       style={{ width: box.w, height: box.h, transform: `translate(${box.x}px, ${box.y}px)` }}
     />

@@ -9,6 +9,7 @@ import { siteTitle } from "@/components/proxy/site-details"
 import { reloadFailure, reloadOutput } from "@/components/proxy/site-outcome"
 import { reloadOutcome, type ReloadOutcome } from "@/components/proxy/site-serving"
 import { retireRoute, routeRetirement, sitePath } from "@/components/proxy/site-verbs"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a change that landed says when nginx did not reload: `notRunning` when
@@ -171,7 +172,7 @@ export function useSiteChanges({
                 {vhost.linkedAs.map((alias, i) => (
                   <span key={alias}>
                     {i > 0 && " and "}
-                    <code className="font-mono break-all">sites-enabled/{alias}</code>
+                    <code className="font-id wrap-anywhere">sites-enabled/{alias}</code>
                   </span>
                 ))}
                 , which {vhost.linkedAs.length === 1 ? "serves" : "serve"} it under another name.
@@ -194,12 +195,14 @@ export function useSiteChanges({
         confirmLabel: "Enable and reload",
         description: (
           <p>
-            <code className="font-mono break-all">sites-enabled/{vhost.name}</code> is how nginx
+            <code className="font-id wrap-anywhere">sites-enabled/{vhost.name}</code> is how nginx
             serves{" "}
             {displaced ? (
               <b>{displaced.name}</b>
             ) : (
-              <code className="font-mono break-all">{vhost.linkTarget}</code>
+              <code className="font-id wrap-anywhere">
+                <MonoValue value={vhost.linkTarget} />
+              </code>
             )}{" "}
             now. Enabling points it at this site&apos;s file, and{" "}
             {displaced ? (
@@ -227,8 +230,8 @@ export function useSiteChanges({
       description: (
         <p>
           The file and its symlink are removed and nginx reloads. The previous content is kept
-          beside it as <code className="font-mono">{vhost.name}.bak</code>, which nginx does not
-          read and this list does not show.
+          beside it as <code className="font-id">{vhost.name}.bak</code>, which nginx does not read
+          and this list does not show.
         </p>
       ),
       action: async () => {

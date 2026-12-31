@@ -209,6 +209,7 @@ export function PageContext({
   back,
   eyebrow,
   title,
+  shown,
   actions,
   className,
 }: {
@@ -220,6 +221,8 @@ export function PageContext({
    */
   eyebrow?: React.ReactNode
   title: React.ReactNode
+  /** Draw the name at every width: nothing else on the page says it. */
+  shown?: boolean
   actions?: React.ReactNode
   className?: string
 }) {
@@ -232,13 +235,19 @@ export function PageContext({
 
   return (
     <>
-      <h1 className={cn("sr-only", PHONE_TITLE)}>{title}</h1>
+      <h1 className={shown ? "text-page font-bold wrap-anywhere" : cn("sr-only", PHONE_TITLE)}>
+        {title}
+      </h1>
       <TabHeading title={title} />
       {(link || actions) && (
         <div
           data-slot="page-context"
           className={cn(
             "flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2",
+            // The way back is drawn over a name the page shows, as it is over an
+            // identity line. In the markup it follows the heading, where the
+            // skip link leaves the focus, so it is the next stop.
+            link && "order-first",
             className,
           )}
         >
@@ -301,7 +310,7 @@ export function PageState({
 }) {
   return (
     <Page>
-      <PageContext back={back} eyebrow={eyebrow} title={title} />
+      <PageContext back={back} eyebrow={eyebrow} title={title} shown={error !== undefined} />
       {error ? <ErrorState error={error} onRetry={onRetry} /> : (skeleton ?? <LoadingPanel />)}
     </Page>
   )

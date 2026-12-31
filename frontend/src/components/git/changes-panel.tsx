@@ -29,12 +29,14 @@ import type { GitPreview } from "@/components/git/preview-panel"
 import type { GitRun } from "@/components/git/run"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Who the commit is recorded as, a line of hint text that opens the identity
@@ -62,6 +64,7 @@ export function ChangesPanel({
   busy,
   canControl,
   canDestruct,
+  commitNext,
   run,
   confirm,
   onSelect,
@@ -74,6 +77,8 @@ export function ChangesPanel({
   busy?: string
   canControl: boolean
   canDestruct: boolean
+  /** Committing is the next step here, so Commit is the page's one blue command. */
+  commitNext: boolean
   run: GitRun
   confirm: (req: ConfirmRequest) => void
   onSelect: (p: GitPreview) => void
@@ -140,18 +145,18 @@ export function ChangesPanel({
           />
         ),
         name: file.path.split("/").pop() ?? file.path,
-        facts: <span className="font-id break-all">{file.path}</span>,
+        facts: <MonoValue value={file.path} />,
       },
       description: (
         <p>
           {untracked ? (
             <>
-              <span className="font-id break-all">{file.path}</span> has never been committed, so
-              discarding it deletes it. It is not recoverable.
+              <MonoValue value={file.path} /> has never been committed, so discarding it deletes it.
+              It is not recoverable.
             </>
           ) : (
             <>
-              Restores <span className="font-id break-all">{file.path}</span> to{" "}
+              Restores <MonoValue value={file.path} /> to{" "}
               {file.staged ? "the version you staged" : "the last committed version"}. The unstaged
               edits are not recoverable.
             </>
@@ -171,12 +176,12 @@ export function ChangesPanel({
       confirmLabel: "Discard all",
       description: (
         <p>
-          <span className="block font-id wrap-anywhere">{repoPath}</span>
+          <MonoValue value={repoPath} className="block" />
           All staged and unstaged changes to tracked files
           {status.data?.repo.branch ? (
             <>
               {" "}
-              on <span className="font-id wrap-anywhere">{status.data.repo.branch}</span>
+              on <MonoValue value={status.data.repo.branch} />
             </>
           ) : null}{" "}
           are reset to the last commit.{" "}
@@ -310,12 +315,7 @@ export function ChangesPanel({
                     {canDestruct && (
                       <VerbMenu
                         trigger={
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            disabled={!!busy}
-                            className="font-normal text-destructive hover:bg-wash-danger hover:text-destructive"
-                          >
+                          <Button size="xs" variant="danger" disabled={!!busy}>
                             Discard all
                           </Button>
                         }
@@ -396,7 +396,7 @@ export function ChangesPanel({
       </div>
 
       {canControl && (
-        <div className="shrink-0 space-y-2 border-t border-hairline bg-surface-header/60 p-3">
+        <div className="shrink-0 space-y-2 p-3">
           {conflicts > 0 && (
             <FormNote tone="danger" role="status">
               <Warning aria-hidden className="message-mark" />
@@ -418,10 +418,12 @@ export function ChangesPanel({
               amend ? "New message — leave empty to keep the old one" : "Describe what you changed…"
             }
             rows={3}
-            className="max-h-32 resize-none font-mono text-xs"
+            className="max-h-32 resize-none"
           />
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 @max-sm:min-h-11 @max-sm:basis-full">
+            {/* A phone's column is wider than the narrow desk one, and still has
+                no room for a name beside both buttons. */}
+            <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:min-h-11 max-sm:basis-full @max-sm:min-h-11 @max-sm:basis-full">
               <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-hint text-muted-foreground">
                 <Checkbox
                   checked={amend}
@@ -473,6 +475,7 @@ export function ChangesPanel({
               <TooltipTrigger asChild>
                 <Button
                   size="sm"
+                  variant={commitNext ? "default" : "outline"}
                   disabled={!!busy || !canCommit}
                   pending={busy === "Committed"}
                   onClick={() => void commit(false)}
@@ -535,7 +538,7 @@ function Group({
         <span className="flex-1 @max-3xs:basis-full" />
         {action}
       </div>
-      {children}
+      <div className="px-1.5">{children}</div>
     </div>
   )
 }
@@ -563,8 +566,8 @@ function FileRow({
   return (
     <div
       className={cn(
-        "group flex min-w-0 items-center gap-2 pr-1.5 pl-3 transition-colors hover:bg-row-hover @max-3xs:gap-1 @max-3xs:px-1",
-        active && "bg-accent",
+        "group flex min-w-0 items-center gap-2 rounded-lg pl-1.5 transition-colors hover:bg-row-hover @max-3xs:gap-1 @max-3xs:pl-0",
+        active && rowChosen,
       )}
       style={gitStyle(tone)}
     >
@@ -623,8 +626,8 @@ function StashRow({
   return (
     <div
       className={cn(
-        "group flex min-w-0 items-center gap-2 pr-1.5 pl-3 transition-colors hover:bg-row-hover",
-        active && "bg-accent",
+        "group flex min-w-0 items-center gap-2 rounded-lg pl-1.5 transition-colors hover:bg-row-hover",
+        active && rowChosen,
       )}
     >
       <Archive className="size-3 shrink-0 text-muted-foreground" aria-hidden />

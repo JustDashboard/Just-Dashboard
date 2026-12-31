@@ -11,6 +11,7 @@ import { latency, latencyTone, statusClass, statusWord, type StatusClass } from 
 import { NETWORK_GLYPH } from "@/components/client-mark"
 import { DimActions } from "@/components/icon-action"
 import { ProductGlyph } from "@/components/product-logo"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { RankList, SplitBar } from "@/components/rank-list"
 import { Fact, FactLine } from "@/components/fact-line"
 import { PanelHeader } from "@/components/panel"
@@ -121,10 +122,12 @@ export function TrafficFacets({
   // line and the figures stay the last column. As wide as Block where the
   // role may block, as wide as the tag where it may not.
   const slot = onBlock ? "w-16" : "w-8"
+  // A phone has no room for what a row says beside its name.
+  const phone = useIsPhone()
   const cut = agents.length >= SHOWN ? ` of the top ${SHOWN}` : ""
 
   return (
-    <div className="flex flex-col gap-8 px-5 py-5">
+    <div className="flex flex-col gap-8 px-3 py-5">
       {actionableScanners.length > 0 && (
         <BlurFade>
           <Scanners
@@ -161,6 +164,7 @@ export function TrafficFacets({
         <div className="flex min-w-0 flex-col gap-8">
           <Facet title="Pages" reading={tally(summary.paths, "path")} index={2}>
             <RankList
+              wrapHint={phone}
               items={rank(summary.paths).map((p) => ({
                 key: p.value,
                 label: <RequestPath path={p.value} />,
@@ -259,6 +263,7 @@ export function TrafficFacets({
             index={2}
           >
             <RankList
+              wrapHint={phone}
               items={rank(summary.clients).map((c) => {
                 const scanner = scanners.has(c.value) || (c.probes ?? 0) >= 3
                 const network = networkOf(c.value)
@@ -623,8 +628,7 @@ function Scanners({
                     {!isPrivate(scanner.value) && (
                       <Button
                         size="xs"
-                        variant="outline"
-                        className="text-destructive hover:text-destructive"
+                        variant="danger"
                         disabled={Boolean(blockUnavailable) || state === "blocking"}
                         title={blockUnavailable || undefined}
                         onClick={() => onBlock(scanner.value)}

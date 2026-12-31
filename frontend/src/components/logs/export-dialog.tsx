@@ -100,19 +100,24 @@ export function ExportDialog({
         description="A plain text file, oldest line first. Lines with no parseable timestamp are kept —
             they continue the record above them."
         footer={
-          href ? (
-            <Button asChild onClick={() => notify.success("Export started")}>
-              <a href={href} download>
+          <>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            {href ? (
+              <Button asChild onClick={() => notify.success("Export started")}>
+                <a href={href} download>
+                  <Download className="size-4" />
+                  Download
+                </a>
+              </Button>
+            ) : (
+              <Button disabled>
                 <Download className="size-4" />
                 Download
-              </a>
-            </Button>
-          ) : (
-            <Button disabled>
-              <Download className="size-4" />
-              Download
-            </Button>
-          )
+              </Button>
+            )}
+          </>
         }
       >
         <div className="grid gap-4">

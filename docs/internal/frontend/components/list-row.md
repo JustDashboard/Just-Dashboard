@@ -34,6 +34,9 @@ and each line merely links to its detail, as an activity feed does.
   line.
 - **The lines between rows are inset.** Each hairline starts and stops at the rows' words, not at the
   edges of the group, and the last row has none.
+- A row drawn without `RowList` or a table (the Docker lists) takes its line from the `row-line` utility.
+  A border on a row whose wash has round corners curls up at both ends, and Apple's separators are
+  straight. `--row-line-inset` says how far in the words start.
 - **The hover is a rounded fill set in from the group's sides.** `ROW_BLEED` gives it that inset. In a
   plain `Panel` the fill reaches a step past the words instead, never further than the page's inset, so
   the text stays aligned and the row stays inside the page at 200% text.

@@ -14,6 +14,8 @@ import {
 import { ALERT_KINDS } from "@/components/database/ops/alerts-model"
 import type { DbAlerts } from "@/components/database/ops/alerts-types"
 import { Modal, ModalDescription } from "@/components/modal"
+import { Panel } from "@/components/panel"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { StatusDot, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { usePoll } from "@/hooks/use-poll"
@@ -214,31 +216,39 @@ export function FleetProtection({
   }
 
   return (
-    <div
-      data-slot="fleet-protection"
-      className="@container min-w-0 divide-y divide-hairline overflow-hidden rounded-xl border"
-    >
-      <BackupsLine
-        cover={backups}
-        error={jobs.error}
-        action={
-          admin && backups && backups.uncovered.length > 0 ? (
-            <Press onClick={() => schedule(backups)} verb="Schedule" rest="backups" />
-          ) : undefined
-        }
-      />
-      <AlertsLine
-        cover={watch}
-        rules={alerts.data?.rules ?? []}
-        error={alerts.error}
-        action={
-          admin && watch?.offered ? (
-            <Press onClick={() => turnOn(watch)} verb="Turn on" rest="alerts" />
-          ) : undefined
-        }
-      />
+    <>
+      <ProtectionLines>
+        <BackupsLine
+          cover={backups}
+          error={jobs.error}
+          action={
+            admin && backups && backups.uncovered.length > 0 ? (
+              <Press onClick={() => schedule(backups)} verb="Schedule" rest="backups" />
+            ) : undefined
+          }
+        />
+        <AlertsLine
+          cover={watch}
+          rules={alerts.data?.rules ?? []}
+          error={alerts.error}
+          action={
+            admin && watch?.offered ? (
+              <Press onClick={() => turnOn(watch)} verb="Turn on" rest="alerts" />
+            ) : undefined
+          }
+        />
+      </ProtectionLines>
       <Ask question={asking} onClose={() => setAsking(null)} />
-    </div>
+    </>
+  )
+}
+
+/** The block's group: its lines, and nothing drawn between it and the page. */
+function ProtectionLines({ children }: { children: React.ReactNode }) {
+  return (
+    <Panel framed data-slot="fleet-protection" className="@container">
+      <RowList>{children}</RowList>
+    </Panel>
   )
 }
 
@@ -337,7 +347,7 @@ function CheckLine({
       <span data-slot="check-words" className="flex min-w-0 shrink items-baseline gap-2.5">
         <span
           className={cn(
-            "min-w-0 shrink truncate text-body @max-3xs:wrap-anywhere @max-3xs:whitespace-normal",
+            "min-w-0 shrink truncate text-body max-sm:line-clamp-2 max-sm:whitespace-normal @max-3xs:line-clamp-none @max-3xs:wrap-anywhere",
             tone === "warning" && "text-warning",
             tone === "unknown" && "text-muted-foreground",
           )}
@@ -355,25 +365,31 @@ function CheckLine({
       )}
     </>
   )
-  const shape =
-    "flex h-12 min-w-0 items-center gap-3 px-4 @max-3xs:grid @max-3xs:h-auto @max-3xs:min-h-28 @max-3xs:grid-cols-start-main @max-3xs:gap-1 @max-3xs:px-2 @max-3xs:py-1.5"
+  const shape = cn(
+    ROW_BLEED,
+    "flex h-12 min-w-0 items-center gap-3 max-sm:h-15 @max-3xs:grid @max-3xs:h-auto @max-3xs:min-h-28 @max-3xs:grid-cols-start-main @max-3xs:gap-1 @max-3xs:px-2 @max-3xs:py-1.5",
+  )
   if (href && !action)
     return (
-      <Link
-        href={href}
-        aria-label={label}
-        data-slot="protection-line"
-        data-name={name}
-        data-tone={tone}
-        className={cn(shape, "focus-ring -outline-offset-2 transition-colors hover:bg-row-hover")}
-      >
-        {body}
-      </Link>
+      <li>
+        <Link
+          href={href}
+          aria-label={label}
+          data-slot="protection-line"
+          data-name={name}
+          data-tone={tone}
+          className={cn(shape, "focus-ring-inset transition-colors hover:bg-row-hover")}
+        >
+          {body}
+        </Link>
+      </li>
     )
   return (
-    <div data-slot="protection-line" data-name={name} data-tone={tone} className={shape}>
-      {body}
-    </div>
+    <li>
+      <div data-slot="protection-line" data-name={name} data-tone={tone} className={shape}>
+        {body}
+      </div>
+    </li>
   )
 }
 
@@ -383,17 +399,14 @@ function CheckLine({
  */
 export function FleetProtectionLoading() {
   return (
-    <div
-      data-slot="fleet-protection"
-      className="@container min-w-0 divide-y divide-hairline overflow-hidden rounded-xl border"
-    >
+    <ProtectionLines>
       <CheckLine name="Backups" tone="unknown">
         Reading the backup jobs…
       </CheckLine>
       <CheckLine name="Alerts" tone="unknown">
         Reading the alert rules…
       </CheckLine>
-    </div>
+    </ProtectionLines>
   )
 }
 

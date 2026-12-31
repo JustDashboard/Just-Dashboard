@@ -26,7 +26,6 @@ import { ViewTabList, type TabView } from "@/components/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useDaemonVerbs, usePM2Control } from "@/components/procs/pm2-actions"
 import { usePM2AppControl, usePM2AppVerbs } from "@/components/procs/pm2-app-actions"
 import { PM2AppOverview } from "@/components/procs/pm2-app-overview"
@@ -198,7 +197,7 @@ function AppAbsent({
             slot="pm2-app-identity"
             mark="pm2"
             fallback={ChartActivity}
-            title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+            title={name}
             state
             command
             menu={false}
@@ -206,7 +205,7 @@ function AppAbsent({
         }
       >
         <PageViewsWaiting>
-          <LoadingRows />
+          <LoadingRows label={`Reading ${name}`} />
         </PageViewsWaiting>
       </AppFrame>
     )
@@ -516,13 +515,7 @@ function AppIdentity({
       label={`About ${app.name}`}
       slot="pm2-app-identity"
       className="animate-rise"
-      logo={
-        <ProductLogo
-          id={pm2Product(app.interpreter)}
-          fallback={ChartActivity}
-          className="size-10 rounded-lg [&_img]:size-6"
-        />
-      }
+      logo={<ProductLogo id={pm2Product(app.interpreter)} fallback={ChartActivity} />}
       title={<span className="truncate">{app.name}</span>}
       state={
         busy ? (

@@ -12,7 +12,6 @@ import { StatusDot } from "@/components/status-dot"
 import {
   STANDING_COLOR,
   STANDING_LABEL,
-  holderHue,
   holderOf,
   isAnonymous,
   shortName,
@@ -59,7 +58,8 @@ export function VolumeIdentity({
   return (
     <IdentityHeader
       label={`About ${volume.name}`}
-      // The views strip under it draws the rule, so the line draws none of its own. className="animate-rise"
+      // The views strip under it draws the rule, so the line draws none of its own.
+      className="animate-rise"
       mark={volumeProduct(volume, productOf)}
       fallback={Database}
       title={
@@ -104,15 +104,12 @@ export function VolumeIdentity({
               {stacks.has(holder.name) ? (
                 <Link
                   href={`/docker/stacks/${encodeURIComponent(holder.name)}`}
-                  className="rounded-sm font-medium focus-ring hover:underline"
-                  style={{ color: holderHue(holder) }}
+                  className="rounded-sm focus-ring hover:text-foreground hover:underline"
                 >
                   {holder.name}
                 </Link>
               ) : (
-                <span className="font-medium" style={{ color: holderHue(holder) }}>
-                  {holder.name}
-                </span>
+                holder.name
               )}
             </Fact>
           )}
@@ -136,7 +133,7 @@ function VolumeState({ volume }: { volume: VolumeDetail }) {
         title="The containers could not be listed, so who mounts it is not known."
       >
         <StatusDot tone="unknown" />
-        mounts not read
+        Mounts not read
       </span>
     )
   }
@@ -157,7 +154,7 @@ function VolumeState({ volume }: { volume: VolumeDetail }) {
         className="size-1.5 shrink-0 rounded-full"
         style={{ background: STANDING_COLOR[s] }}
       />
-      {words.word}
+      <span className="first-letter:uppercase">{words.word}</span>
     </span>
   )
 }

@@ -52,7 +52,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
         "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-lg focus-ring-within transition-[background-color,border-color] duration-fast sm:h-9 pointer-coarse:h-11",
         // Paint over the field on touch screens. A border in the layout
         // would take two of the toggle's 44px, even at the centre of its edge.
-        "pointer-coarse:relative pointer-coarse:border-0 pointer-coarse:after:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-[inherit] pointer-coarse:after:border pointer-coarse:after:border-inherit",
+        "pointer-coarse:relative pointer-coarse:border-0 pointer-coarse:after:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-inherit pointer-coarse:after:border pointer-coarse:after:border-inherit",
         "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive has-[[data-slot=input-group-control][aria-invalid=true]]:hover:border-destructive",
         className,
       )}
@@ -78,8 +78,10 @@ const addonVariants = cva(
     variants: {
       align: {
         // A hairline, not a gap: the addon is inside the field's edge, and
-        // what separates two things inside one surface is a rule (§2).
-        "inline-start": "order-first border-r border-hairline",
+        // what separates two things inside one surface is a rule (§2). A
+        // glyph alone is the field's own mark and stands without one.
+        "inline-start":
+          "order-first border-r border-hairline has-[>svg:only-child]:border-r-0 has-[>svg:only-child]:pr-0",
         "inline-end": [
           "order-last border-l border-hairline",
           "@max-3xs/input-actions:border-t @max-3xs/input-actions:border-l-0 @max-3xs/input-actions:*:min-w-0 @max-3xs/input-actions:*:flex-1 @max-3xs/input-actions:*:px-0!",

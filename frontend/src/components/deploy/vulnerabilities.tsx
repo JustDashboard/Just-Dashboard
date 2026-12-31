@@ -188,7 +188,9 @@ export function Vulnerabilities({
         }
       />
       <PanelBody>
-        {poll.error && !reading && <ErrorState error={poll.error} onRetry={poll.refresh} />}
+        {poll.error && !reading && (
+          <ErrorState what="the vulnerability report" error={poll.error} onRetry={poll.refresh} />
+        )}
         {poll.loading && !reading && <LoadingRows rows={1} />}
         {reading && (
           <ScanUnread
@@ -331,6 +333,9 @@ function OverviewBody({
   )
 }
 
+/** The width of the mark over the list, so the rows' words start where the lead's do. */
+const ACTION_MARK = "flex w-11 shrink-0 justify-center"
+
 /** One thing to do: the command, what it fixes, and where the package came from. */
 function ActionRow({
   action,
@@ -348,10 +353,12 @@ function ActionRow({
       .map((update) => update.reference)
     const tone = severityTone(action.worst)
     return (
-      <li className="flex min-w-0 items-center gap-3 py-3" data-slot="scan-action">
-        <WireMark tone="logo" size="sm">
-          {outdated[0] ? <BaseGlyph reference={outdated[0]} /> : <Box aria-hidden />}
-        </WireMark>
+      <li className="flex min-w-0 items-center gap-3.5 py-3" data-slot="scan-action">
+        <span className={ACTION_MARK}>
+          <WireMark tone="logo" size="sm">
+            {outdated[0] ? <BaseGlyph reference={outdated[0]} /> : <Box aria-hidden />}
+          </WireMark>
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="text-body font-medium">
@@ -372,8 +379,10 @@ function ActionRow({
   const { group } = action
   const from = dependencyWords(group)
   return (
-    <li className="flex min-w-0 items-center gap-3 py-3" data-slot="scan-action">
-      <PackageMark group={group} />
+    <li className="flex min-w-0 items-center gap-3.5 py-3" data-slot="scan-action">
+      <span className={ACTION_MARK}>
+        <PackageMark group={group} />
+      </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span className="text-body font-medium">{upgradeTitle(group)}</span>

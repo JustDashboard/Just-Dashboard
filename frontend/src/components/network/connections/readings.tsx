@@ -89,7 +89,7 @@ export function ConnectionsReadings({
           }
         />
         <PanelBody>
-          <ReadingLines>
+          <ReadingLines reflow>
             {waiting
               ? PLACES.map((place) => <WaitingLine key={place.kind} />)
               : places.map((place) => (
@@ -111,7 +111,7 @@ export function ConnectionsReadings({
           {!waiting && programs.length === 0 ? (
             <p className="text-hint text-muted-foreground">Nothing reached.</p>
           ) : (
-            <ReadingLines>
+            <ReadingLines reflow>
               {waiting
                 ? Array.from({ length: drawn }, (_, i) => <WaitingLine key={i} />)
                 : shown.map((program) => (
@@ -227,7 +227,7 @@ function ProgramLine({
             <span key={p}>
               {i > 0 && <span className="text-muted-foreground">, </span>}
               <span className="text-muted-foreground">:</span>
-              <span className="text-tag-pink">{p}</span>
+              {p}
             </span>
           ))}
           {program.ports.length > 4 && (

@@ -179,7 +179,8 @@ The `ChoiceRow` title control carries the verb. It is an empty link or button la
 (`data-slot="choice-press"`), not a wrapper round it, so a title with more words than the verb says
 (a `Tag`, a port) does not break label in name; the title's words are hidden from a screen reader
 only where the verb says every one of them (`nameSays`). The actions are separate controls and
-pressing them never opens the card. A `ChoiceList` takes an `aria-label` when the page has more than one.
+pressing them never opens the card. The press covers only the name, but Enter on it opens the whole
+card, so the keyboard's ring goes round the card (`focus-ring-card`). A `ChoiceList` takes an `aria-label` when the page has more than one.
 
 ## Example
 

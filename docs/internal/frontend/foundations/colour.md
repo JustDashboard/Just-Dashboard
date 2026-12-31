@@ -67,8 +67,8 @@ for a mark that has to be found at once.
   paths, hosts and identifiers take the ink of the words around them.
 - **No blue glow and no blue edge** except the focus ring. The one other edge is on a row or card the
   reader has picked, beside its own mark.
-- **A control that is on is blue**, because the system draws it so: a switch, a ticked checkbox, a
-  chosen radio button. It says *on* and nothing about the page.
+- **A control that is on is blue**, because the system draws it so: a switch, a ticked checkbox, the
+  tick of a chosen option. It says *on* and nothing about the page.
 - `--selection` is the ground of selected text. White reads on it at 7:1.
 
 ```tsx
@@ -85,8 +85,9 @@ a word: a `Status` dot and its label, a figure with a `tone`, a `Notice`.
   and pull request states use the same ramp, so *added* and *healthy* are two different greens.
 - **A command is red only when it destroys something.** Rolling back moves traffic between releases and
   deletes nothing, so it is grey or the command.
-- **Red has two values.** `--destructive` is the ink. A red face is `--destructive-face`, because white on
-  the ink is under 3:1. Hover and press go darker.
+- **Red has three values.** `--destructive` is the ink. A red face is `--destructive-face`, because white on
+  the ink is under 3:1. Hover and press go darker. Red words on a grey button are
+  `--destructive-on-fill`, a lighter red, because the ink is under 4.5:1 on that fill.
 - A contribution calendar is the one quantity in steps of a hue (`--contribution-*`). Its green is the
   forge's open green, not `--success`, because a busy day is not a healthy one.
 

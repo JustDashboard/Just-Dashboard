@@ -46,6 +46,7 @@ import {
   waitingReaders,
   type SharedScope,
 } from "@/components/deploy/shared-variables-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Shared variables: a value defined once and read by any environment whose
@@ -200,7 +201,7 @@ export function SharedVariables({
       workingLabel: "Removing variable…",
       subject: {
         mark: <VariableMark variable={variable} product={variableProduct(variable.name)} />,
-        name: <span className="font-id wrap-anywhere whitespace-normal">{variable.name}</span>,
+        name: <MonoValue value={variable.name} className="whitespace-normal" />,
         facts: (
           <FormFact label="Type">
             {variable.sensitivity === "secret" ? "Secret" : "Config"}
@@ -399,9 +400,9 @@ export function SharedVariables({
             className="space-y-5"
           >
             {draft.editing ? (
-              <div className="space-y-1 border-b border-hairline pb-4">
+              <div className="space-y-1">
                 <p className="font-id text-body wrap-anywhere">
-                  {sharedReference(scope.kind, name)}
+                  <MonoValue value={sharedReference(scope.kind, name)} />
                 </p>
                 {existing && (
                   <FormFacts>
@@ -432,9 +433,11 @@ export function SharedVariables({
                       This name is in use. Saving replaces its value and type.
                     </span>
                   ) : name && !nameProblem ? (
-                    <span key="read-as" className="block font-id wrap-anywhere">
-                      {sharedReference(scope.kind, name)}
-                    </span>
+                    <MonoValue
+                      key="read-as"
+                      value={sharedReference(scope.kind, name)}
+                      className="block"
+                    />
                   ) : undefined
                 }
               >
@@ -528,6 +531,7 @@ function SharedRow({
   const waiting = waitingReaders(variable) > 0
   const mark = <VariableMark variable={variable} product={variableProduct(variable.name)} />
   const type = variable.sensitivity === "secret" ? "Secret" : "Config"
+  const changed = `Changed ${relativeTime(variable.updatedAt)}${variable.updatedBy ? ` by ${variable.updatedBy}` : ""}`
   const value =
     revealed !== undefined ? (
       <RevealedValue name={variable.name} value={revealed} />
@@ -541,7 +545,6 @@ function SharedRow({
         {waiting && <Status tone="warning" label="Not live yet" />}
       </span>
     )
-  const changed = `Changed ${relativeTime(variable.updatedAt)}${variable.updatedBy ? ` by ${variable.updatedBy}` : ""}`
   const changedBy = variable.updatedBy && (
     <span title={changed} className="inline-flex shrink-0">
       <span className="sr-only">{changed}</span>
@@ -556,12 +559,14 @@ function SharedRow({
       onSelect={onEdit}
       leading={wide ? mark : <SharedReaders variable={variable} changed={changed} mark={mark} />}
       title={
-        <span className="block font-id wrap-anywhere whitespace-normal" title={variable.name}>
-          {variable.name}
-        </span>
+        <MonoValue
+          title={variable.name}
+          value={variable.name}
+          className="block whitespace-normal"
+        />
       }
       columns={wide}
-      className={wide ? "min-h-11 py-1.5" : "gap-1.5 px-1.5 py-0.5"}
+      className={wide ? "min-h-11 py-1.5" : "gap-1.5 px-1.5 py-1"}
       description={
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 flex-1">{value}</span>
@@ -612,7 +617,9 @@ function SharedReaders({
         aria-label={`${count}, details for ${variable.name}`}
         className={cn(
           "numeric hit-area shrink-0 rounded-sm text-hint whitespace-nowrap text-muted-foreground underline decoration-dotted underline-offset-2 focus-ring hover:text-foreground hover:decoration-solid",
-          mark ? "flex w-14 flex-col items-center gap-0.5" : "w-16 text-right",
+          // Under the mark the count is a caption, in a column that holds all of
+          // it to two figures.
+          mark ? "flex w-17 flex-col items-center gap-0.5 text-micro" : "w-16 text-right",
         )}
       >
         {mark}
@@ -636,7 +643,7 @@ function SharedReaders({
         {variable.usedBy.length > 0 ? (
           <ul
             aria-label={`Variables reading ${variable.name}`}
-            className="divide-y divide-hairline border-t border-hairline text-hint"
+            className="divide-y divide-hairline text-hint"
           >
             {readersByProject(variable.usedBy).map((project) => (
               <li

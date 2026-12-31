@@ -7,7 +7,13 @@ import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayNAT, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Linked } from "@/components/icons"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
@@ -164,7 +170,7 @@ export function NATList({
                 <span className="flex items-center gap-4">
                   {wide && <span className={cn("flex min-w-0", STATE_COLUMN)}>{state}</span>}
                   {wide && (
-                    <span className="numeric grid w-24 text-right font-id text-micro leading-tight text-muted-foreground">
+                    <span className="numeric grid w-24 text-right text-micro text-muted-foreground">
                       <span>{carried.packets} packets</span>
                       <span>{carried.bytes}</span>
                     </span>
@@ -179,7 +185,7 @@ export function NATList({
                   ) : (
                     // The switch's place, so the columns before it line up
                     // with the rows that have one.
-                    wide && writable && can("system.admin") && <span aria-hidden className="w-9" />
+                    wide && writable && can("system.admin") && <span aria-hidden className="w-10" />
                   )}
                 </span>
               }
@@ -366,8 +372,7 @@ export function NATSheet({
           />
         </FieldRow>
 
-        <fieldset className="min-w-0 space-y-1.5">
-          <legend className="mb-1.5 text-body font-medium">It goes out as</legend>
+        <ChoiceField label="It goes out as">
           <ChoiceGrid
             columns="fill"
             className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
@@ -383,7 +388,7 @@ export function NATSheet({
               </ChoiceCard>
             ))}
           </ChoiceGrid>
-        </fieldset>
+        </ChoiceField>
         {mode === "snat" && (
           <GatewayAddress
             label="Address"

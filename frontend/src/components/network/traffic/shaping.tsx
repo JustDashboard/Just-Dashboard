@@ -1,5 +1,6 @@
 "use client"
 
+import { TILE } from "@/components/tile"
 import { StaleNotice } from "@/components/stale"
 import { RX, TX } from "@/components/in-out"
 import { useEffect, useState } from "react"
@@ -261,10 +262,10 @@ function QueueCard({
     >
       {/* A phone has no room for the columns beside the name: they are the
           card's second line there, on every card alike. */}
-      <span className="flex min-w-0 items-center gap-4 sm:hidden">
+      <span className="flex min-w-0 items-center gap-3 sm:hidden">
         {upload}
         {download}
-        <Status tone={state.tone} label={state.label} className="ml-auto min-w-0 truncate" />
+        <Status tone={state.tone} label={state.label} truncate className="ml-auto" />
       </span>
     </ChoiceRow>
   )
@@ -277,9 +278,9 @@ function QueueGhosts({ rows }: { rows: number }) {
       {Array.from({ length: rows }, (_, i) => (
         <li
           key={i}
-          className="flex h-[60px] items-center gap-3 rounded-xl border bg-card px-3 max-sm:h-[94px] max-sm:items-start max-sm:pt-3"
+          className="flex h-[60px] items-center gap-3 rounded-choice bg-card px-3 max-sm:h-[94px] max-sm:items-start max-sm:pt-3"
         >
-          <Skeleton className="size-8 rounded-lg" />
+          <Skeleton className={TILE.sm} />
           <span className="flex flex-col gap-2">
             <Skeleton className="h-3.5 w-24" />
             <Skeleton className="h-3 w-36" />

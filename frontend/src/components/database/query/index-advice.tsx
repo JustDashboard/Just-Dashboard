@@ -3,12 +3,13 @@
 import { useEffect, useId, useMemo, useState } from "react"
 import { Information, ListOrdered } from "@/components/icons"
 import { get, post } from "@/lib/api"
-import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { copyText } from "@/lib/clipboard"
 import { plural, timestamp } from "@/lib/format"
 import { Field, FormFact, FormFacts, FormNote, Statement } from "@/components/form"
+import { ChoiceMark } from "@/components/choice-card"
 import { Modal } from "@/components/modal"
+import { PickSurface } from "@/components/pick-surface"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Tag } from "@/components/tag"
@@ -52,10 +53,13 @@ import {
  */
 export function IndexAdvice({
   sql,
+  size = "xs",
   onOpenStatement,
 }: {
   /** The statement whose plan is on screen; absent where there is no plan yet. */
   sql?: string
+  /** The height of the command it stands beside. */
+  size?: "xs" | "sm"
   /** Opens a statement in the editor. */
   onOpenStatement?: (sql: string, title?: string) => void
 }) {
@@ -67,13 +71,13 @@ export function IndexAdvice({
   return (
     <>
       {whatIf && (
-        <Button size="xs" variant="outline" onClick={() => setOpen("whatIf")}>
+        <Button size={size} variant="outline" onClick={() => setOpen("whatIf")}>
           <ListOrdered />
           What if?
         </Button>
       )}
       {missing && (
-        <Button size="xs" variant="outline" onClick={() => setOpen("missing")}>
+        <Button size={size} variant="outline" onClick={() => setOpen("missing")}>
           <ListOrdered />
           Missing indexes
         </Button>
@@ -140,6 +144,8 @@ function WhatIfDialog({ sql, onClose }: { sql: string; onClose: () => void }) {
   const answer = tried?.key === attemptKey ? tried : undefined
   const fact = advice ? hypopgFact(advice.hypopg) : undefined
   const mayCreate = can("service.control") && !readOnly
+  const offersCreate =
+    mayCreate && !!candidate && (!!answer?.result || advice?.hypopg.state !== "ready")
 
   const tryIt = async () => {
     if (!candidate || columns.length === 0 || trying) return
@@ -184,7 +190,7 @@ function WhatIfDialog({ sql, onClose }: { sql: string; onClose: () => void }) {
             <Button variant="outline" onClick={onClose}>
               Close
             </Button>
-            {mayCreate && candidate && (answer?.result || advice?.hypopg.state !== "ready") && (
+            {offersCreate && (
               <Button onClick={() => setCreating(true)} disabled={!real}>
                 Create the real index…
               </Button>
@@ -238,7 +244,8 @@ function WhatIfDialog({ sql, onClose }: { sql: string; onClose: () => void }) {
                   hint={`In the order the index is built, on ${qualified(candidate.schema, candidate.table)}.`}
                   trailing={
                     <Button
-                      size="xs"
+                      size="sm"
+                      variant={offersCreate ? "outline" : "default"}
                       className="pointer-coarse:min-h-11"
                       onClick={() => void tryIt()}
                       pending={trying}
@@ -318,29 +325,25 @@ function CandidateRow({
   onSelect: () => void
 }) {
   return (
-    <label
-      className={cn(
-        "flex min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 focus-ring-within transition-colors",
-        selected
-          ? "border-rule-brand bg-wash-brand"
-          : "border-hairline hover:border-border-strong hover:bg-row-hover",
-      )}
-    >
-      <input
-        type="radio"
-        name={name}
-        className="sr-only"
-        checked={selected}
-        onChange={onSelect}
-        aria-label={`${qualified(candidate.schema, candidate.table)} (${columnsText(candidate.columns)})`}
-      />
-      <span className="min-w-0 flex-1 space-y-0.5">
-        <span className="block font-id text-xs font-medium break-all">
-          {qualified(candidate.schema, candidate.table)} ({columnsText(candidate.columns)})
+    <PickSurface chosen={selected}>
+      <label className="flex min-w-0 cursor-pointer items-start gap-3 rounded-[inherit] px-3 py-2.5 focus-ring-within">
+        <input
+          type="radio"
+          name={name}
+          className="sr-only"
+          checked={selected}
+          onChange={onSelect}
+          aria-label={`${qualified(candidate.schema, candidate.table)} (${columnsText(candidate.columns)})`}
+        />
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="block font-id text-body font-medium wrap-anywhere">
+            {qualified(candidate.schema, candidate.table)} ({columnsText(candidate.columns)})
+          </span>
+          <span className="block text-hint text-muted-foreground">{usesText(candidate)}</span>
         </span>
-        <span className="block text-hint text-muted-foreground">{usesText(candidate)}</span>
-      </span>
-    </label>
+        {selected && <ChoiceMark />}
+      </label>
+    </PickSurface>
   )
 }
 
@@ -358,7 +361,6 @@ function WhatIfResult({ result }: { result: WhatIf }) {
           label="With the index"
           cost={result.afterCost}
           lines={stepLines(result.after, result.indexName)}
-          lit={result.used}
         />
       </div>
       <p className="text-body">
@@ -374,22 +376,12 @@ function WhatIfResult({ result }: { result: WhatIf }) {
   )
 }
 
-function PlanSide({
-  label,
-  cost,
-  lines,
-  lit,
-}: {
-  label: string
-  cost: number
-  lines: StepLine[]
-  lit?: boolean
-}) {
+function PlanSide({ label, cost, lines }: { label: string; cost: number; lines: StepLine[] }) {
   return (
     <section aria-label={label} className="min-w-0 space-y-1.5 pb-3 last:pb-0">
       <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-body font-medium">
         {label}
-        <span className={cn("numeric", lit && "text-brand")}>
+        <span className="numeric">
           <span className="text-hint font-normal text-muted-foreground">Cost </span>
           {costText(cost)}
         </span>
@@ -483,7 +475,7 @@ function MissingIndexesDialog({
               </FormFact>
               {report.since && (
                 <FormFact label="Counted since the server started">
-                  {timestamp(report.since)}
+                  <span className="whitespace-normal">{timestamp(report.since)}</span>
                 </FormFact>
               )}
             </FormFacts>
@@ -491,7 +483,7 @@ function MissingIndexesDialog({
               {report.indexes.map((index) => (
                 <li key={index.statement} className="min-w-0 space-y-1.5 py-3 first:pt-0 last:pb-0">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                    <p className="min-w-0 font-id text-xs font-medium break-all">
+                    <p className="min-w-0 font-id text-body font-medium wrap-anywhere">
                       {index.schema}.{index.table}
                     </p>
                     <FormFacts>
@@ -509,7 +501,7 @@ function MissingIndexesDialog({
                     {missingColumnsText(index)}
                   </p>
                   <p className="font-mono text-hint wrap-anywhere">{index.statement}</p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="-ml-2 flex flex-wrap gap-1.5">
                     <Button
                       size="xs"
                       variant="ghost"

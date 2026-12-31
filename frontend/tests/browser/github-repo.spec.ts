@@ -102,15 +102,17 @@ test.describe("the frame", () => {
     await expectSettingsColumn(settings, view)
     const column = (await settings.boundingBox())!
     // The scroll area extends past the reading column to keep edge switches tappable.
-    // The tool shares its height, but aligns with the edges of the content inside it.
+    // The tool starts where it does, on the edges of the content inside it.
     const before = (await view.boundingBox())!
     const { x, width } = (await view.locator(":scope > div").boundingBox())!
     expect((await page.locator("[data-slot=page]").boundingBox())!.width).toBe(1640)
     await page.getByRole("tab", { name: "Commits" }).click()
     const panel = page.getByRole("tabpanel", { name: "Commits", exact: true })
     await expect(panel).toBeVisible()
-    expect(await panel.boundingBox()).toEqual({ ...before, x, width })
-    await expectToolFrame(page, panel)
+    // Same edges and top. The tool's own frame decides where it ends, which
+    // is the next line's.
+    expect(await panel.boundingBox()).toMatchObject({ x, y: before.y, width })
+    await expectToolFrame(page, panel, { group: true })
     await page.getByRole("tab", { name: /^Settings/ }).click()
     await expect(description).toHaveValue("Keep this draft")
     await risen(page)
@@ -664,7 +666,7 @@ test.describe("the views", () => {
     await risen(page)
     const top = (await next.boundingBox())!.y
     await release.languages()
-    await expect(languages.getByText("+1", { exact: true })).toBeVisible()
+    await expect(languages.getByText("+2", { exact: true })).toBeVisible()
     await risen(page)
     expect((await next.boundingBox())!.y).toBe(top)
     const box = (await languages.boundingBox())!
@@ -672,7 +674,6 @@ test.describe("the views", () => {
     for (const [name, percent] of [
       ["Go", "87%"],
       ["TypeScript", "10%"],
-      ["Shell", "2.3%"],
     ]) {
       const label = (await languages.getByText(name, { exact: true }).boundingBox())!
       const value = (await languages.getByText(percent, { exact: true }).boundingBox())!
@@ -2425,7 +2426,7 @@ test.describe("Pull requests and Issues", () => {
     await expect(page).toHaveURL(/tab=pulls$/)
     const first = list.getByRole("button", { name: /^Pull request [a-z ]+ #42 / })
     await expect(first).toHaveAttribute("aria-current", "true")
-    await expect(first).toHaveClass(/\bbg-accent\b/)
+    await expect(first).toHaveClass(/\bbg-chosen\b/)
 
     // Side by side, the detail right of the list, and the shell holds still.
     const left = (await list.boundingBox())!
@@ -2482,6 +2483,8 @@ test.describe("Pull requests and Issues", () => {
 
     // No ↗ and no new tab: GitHub is a word in the ⋯, in the same tab.
     const pane = page.locator("[data-slot=github-detail-pane]")
+    // One thing is blue: Merge. The page's own Open is grey over a view with a command.
+    await expect(page.locator("main .command-face:visible")).toHaveText(["Merge"])
     await expect(pane.locator("a[target=_blank]")).toHaveCount(0)
     await pane.getByRole("button", { name: "More for #42" }).click()
     const github = page.getByRole("menuitem", { name: "Open on GitHub" })
@@ -2661,7 +2664,7 @@ test.describe("Pull requests and Issues", () => {
     ).toBeVisible()
     await expect(pane.getByText("for a GBP refund")).toBeVisible()
     await expect(list.getByRole("button", { name: /^Issue [a-z ]+ #51 / })).toHaveClass(
-      /\bbg-accent\b/,
+      /\bbg-chosen\b/,
     )
     await pane.getByRole("button", { name: "Close", exact: true }).click()
     await page.getByRole("menuitem", { name: "As not planned" }).click()
@@ -3115,9 +3118,10 @@ test.describe("Pull requests and Issues", () => {
     await expect(page).toHaveURL(/pull=41$/)
     await list.getByRole("button", { name: /^Pull request [a-z ]+ #42 / }).click()
     await expect(page).toHaveURL(/pull=42$/)
-    // The window narrows to one pane (a tablet turned upright): the arrow
-    // goes to the list, not back to #41.
-    await page.setViewportSize({ width: 720, height: 1180 })
+    // The window narrows to one pane: the arrow goes to the list, not back to
+    // #41. A tool runs edge to edge below a desk, so an upright tablet's 720
+    // still holds both.
+    await page.setViewportSize({ width: 680, height: 1180 })
     const pane = page.locator("[data-slot=github-detail-pane]")
     await pane.getByRole("button", { name: "Back to the pull requests" }).click()
     await expect(page).toHaveURL(/tab=pulls$/)
@@ -3514,8 +3518,13 @@ test.describe("settings and the danger zone", () => {
     await form.getByLabel("Description").fill("Orders and refunds")
     const save = page.getByRole("button", { name: "Save", exact: true })
     await expect(save).toBeInViewport()
-    const box = (await save.boundingBox())!
-    expect(box.y + box.height).toBeLessThan((await tabBar(page).boundingBox())!.y)
+    // The bar rises into place: where it comes to rest is what counts.
+    await expect
+      .poll(async () => {
+        const box = (await save.boundingBox())!
+        return (await tabBar(page).boundingBox())!.y - (box.y + box.height)
+      })
+      .toBeGreaterThan(0)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0)

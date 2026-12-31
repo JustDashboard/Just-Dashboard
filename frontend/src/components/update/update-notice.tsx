@@ -184,7 +184,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
               </p>
             </>
           ) : mode === "failed" ? (
-            <p className="line-clamp-3 font-mono text-hint leading-snug break-words text-destructive">
+            <p className="line-clamp-3 font-id text-hint leading-snug break-words text-destructive">
               {run?.error || "The updater stopped before the new version answered."}
             </p>
           ) : (

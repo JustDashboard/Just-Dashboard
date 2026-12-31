@@ -17,6 +17,7 @@ import { runTarget, runTool } from "@/lib/network/runs-view"
 import { cn } from "@/lib/utils"
 import { PathReport } from "./path-report"
 import { ProbeEvidence } from "./tools/probe-evidence"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A saved run's views, for its page (`run-page.tsx`). It was one inspector
@@ -67,7 +68,7 @@ export function RunResult({ run }: { run: DiagnosticRun }) {
         <Panel aria-label="Structured result">
           <PanelHeader title="Structured records" />
           <PanelBody>
-            <Well className="max-h-72 break-all whitespace-pre-wrap">
+            <Well className="max-h-72 wrap-anywhere whitespace-pre-wrap">
               {run.result!.records!.join("\n")}
             </Well>
           </PanelBody>
@@ -80,7 +81,7 @@ export function RunResult({ run }: { run: DiagnosticRun }) {
       )}
       {/* With no answer, what the tool said when it failed is the result. */}
       {!run.hasResult && run.error && (
-        <Well className="max-h-48 break-all whitespace-pre-wrap" aria-label="Probe error">
+        <Well className="max-h-48 wrap-anywhere whitespace-pre-wrap" aria-label="Probe error">
           {run.error}
         </Well>
       )}
@@ -157,77 +158,81 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
     value ? <time dateTime={value}>{timestamp(value)}</time> : "Not recorded"
   return (
     <div className="min-w-0 space-y-8">
-      <DetailList aria-label="Run facts" className="max-w-3xl">
-        <Detail label="Diagnostic">{runTool(run)}</Detail>
-        <Detail label="Target">
-          <span className="font-id break-all">{runTarget(run)}</span>
-        </Detail>
-        <Detail label="Vantage">
-          {run.scope.vantage === "dashboard_host" ? "This server" : run.scope.vantage}
-        </Detail>
-        <Detail label="Family">{FAMILY[run.scope.family] ?? run.scope.family}</Detail>
-        {run.scope.source && <Detail label="Source">{run.scope.source}</Detail>}
-        {run.scope.sourceAddress && (
-          <Detail label="Source address">
-            <span className="font-id">{run.scope.sourceAddress}</span>
-          </Detail>
-        )}
-        {run.scope.address && (
-          <Detail label="Selected destination">
-            <span className="font-id">{run.scope.address}</span>
-          </Detail>
-        )}
-        {run.scope.mark && <Detail label="Mark">{run.scope.mark}</Detail>}
-        {run.scope.protocol && (
-          <Detail label="Protocol">{run.scope.protocol.replaceAll("_", " ")}</Detail>
-        )}
-        {run.scope.port && <Detail label="Port">{run.scope.port}</Detail>}
-        {run.scope.interface && <Detail label="Interface">{run.scope.interface}</Detail>}
-        {run.request.record && <Detail label="Record type">{run.request.record}</Detail>}
-        {run.request.option && <Detail label="Option">{run.request.option}</Detail>}
-        <Detail label="Created">{time(run.createdAt)}</Detail>
-        <Detail label="Started">{time(run.startedAt)}</Detail>
-        <Detail label="Ended">{time(run.endedAt)}</Detail>
-        <Detail label="Requested by">{run.createdBy}</Detail>
-        <Detail label="Duration">{diagnosticDuration(run)}</Detail>
-        <Detail label="Outcome source">
-          {run.outcomeSource?.replaceAll("_", " ") || "Awaiting outcome"}
-        </Detail>
-        {/* What the run could not see is a fact of its record, not a list
+      <Panel framed>
+        <PanelBody>
+          <DetailList aria-label="Run facts">
+            <Detail label="Diagnostic">{runTool(run)}</Detail>
+            <Detail label="Target">
+              <MonoValue value={runTarget(run)} />
+            </Detail>
+            <Detail label="Vantage">
+              {run.scope.vantage === "dashboard_host" ? "This server" : run.scope.vantage}
+            </Detail>
+            <Detail label="Family">{FAMILY[run.scope.family] ?? run.scope.family}</Detail>
+            {run.scope.source && <Detail label="Source">{run.scope.source}</Detail>}
+            {run.scope.sourceAddress && (
+              <Detail label="Source address">
+                <span className="font-id">{run.scope.sourceAddress}</span>
+              </Detail>
+            )}
+            {run.scope.address && (
+              <Detail label="Selected destination">
+                <span className="font-id">{run.scope.address}</span>
+              </Detail>
+            )}
+            {run.scope.mark && <Detail label="Mark">{run.scope.mark}</Detail>}
+            {run.scope.protocol && (
+              <Detail label="Protocol">{run.scope.protocol.replaceAll("_", " ")}</Detail>
+            )}
+            {run.scope.port && <Detail label="Port">{run.scope.port}</Detail>}
+            {run.scope.interface && <Detail label="Interface">{run.scope.interface}</Detail>}
+            {run.request.record && <Detail label="Record type">{run.request.record}</Detail>}
+            {run.request.option && <Detail label="Option">{run.request.option}</Detail>}
+            <Detail label="Created">{time(run.createdAt)}</Detail>
+            <Detail label="Started">{time(run.startedAt)}</Detail>
+            <Detail label="Ended">{time(run.endedAt)}</Detail>
+            <Detail label="Requested by">{run.createdBy}</Detail>
+            <Detail label="Duration">{diagnosticDuration(run)}</Detail>
+            <Detail label="Outcome source">
+              {run.outcomeSource?.replaceAll("_", " ") || "Awaiting outcome"}
+            </Detail>
+            {/* What the run could not see is a fact of its record, not a list
             under its result. */}
-        {run.scope.limitations.length > 0 && (
-          <Detail label="Scope limits">
-            <ul className="space-y-1" aria-label="Scope limits">
-              {run.scope.limitations.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </Detail>
-        )}
-        <Detail label="Run">
-          <span className="font-id break-all">{run.id}</span>
-        </Detail>
-        {run.rerunOf && (
-          <Detail label="Rerun of">
-            <Link
-              href={`/network/runs/${encodeURIComponent(run.rerunOf)}`}
-              className="font-id break-all underline-offset-4 hover:underline"
-            >
-              {run.rerunOf}
-            </Link>
-          </Detail>
-        )}
-      </DetailList>
+            {run.scope.limitations.length > 0 && (
+              <Detail label="Scope limits">
+                <ul className="space-y-1" aria-label="Scope limits">
+                  {run.scope.limitations.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </Detail>
+            )}
+            <Detail label="Run">
+              <MonoValue value={run.id} />
+            </Detail>
+            {run.rerunOf && (
+              <Detail label="Rerun of">
+                <Link
+                  href={`/network/runs/${encodeURIComponent(run.rerunOf)}`}
+                  className="font-id wrap-anywhere underline-offset-4 hover:underline"
+                >
+                  <MonoValue value={run.rerunOf} />
+                </Link>
+              </Detail>
+            )}
+          </DetailList>
+        </PanelBody>
+      </Panel>
       <Panel aria-label="Bounded tool evidence">
         <PanelHeader title="Tool output" />
         <PanelBody className="space-y-3">
           {run.error && run.hasResult && (
-            <Well className="max-h-48 break-all whitespace-pre-wrap" aria-label="Probe error">
+            <Well className="max-h-48 wrap-anywhere whitespace-pre-wrap" aria-label="Probe error">
               {run.error}
             </Well>
           )}
           {run.result?.output ? (
-            <Well className="max-h-80 break-all whitespace-pre-wrap">{run.result.output}</Well>
+            <Well className="max-h-80 wrap-anywhere whitespace-pre-wrap">{run.result.output}</Well>
           ) : (
             <p className="text-hint text-muted-foreground">No tool output recorded.</p>
           )}

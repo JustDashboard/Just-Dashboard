@@ -77,7 +77,7 @@ export function StreamEditor(props: KeyEditorProps) {
     <ViewTabs
       mode="buttons"
       label="What of the stream is shown"
-      className="-ml-3 self-stretch"
+      className="self-stretch"
       value={view}
       onValueChange={setView}
       views={[
@@ -190,7 +190,8 @@ function Entries({
     {
       id: "at",
       label: "Added",
-      width: "10rem",
+      // The whole moment, seconds and AM or PM included.
+      width: "12rem",
       lead: true,
       cell: (row) => {
         const at = entryMoment(row.id ?? "")
@@ -223,14 +224,16 @@ function Entries({
     <>
       <EditorStrip className="py-0">
         {tabs}
-        <div role="group" aria-label="Order of the entries" className="flex gap-0.5">
-          <FilterChip selected={order === "desc"} onClick={() => setOrder("desc")}>
-            Newest first
-          </FilterChip>
-          <FilterChip selected={order === "asc"} onClick={() => setOrder("asc")}>
-            Oldest first
-          </FilterChip>
-        </div>
+        <Segments
+          label="Order of the entries"
+          size="inline"
+          value={order}
+          onChange={setOrder}
+          options={[
+            { value: "desc", label: "Newest first" },
+            { value: "asc", label: "Oldest first" },
+          ]}
+        />
         {/* One group, so the commands wrap together and stay on the right edge. */}
         <div className="ml-auto flex items-center gap-2 py-1.5">
           {canDestroy && (
@@ -266,7 +269,7 @@ function Entries({
         empty={<EmptyNote>The stream holds no entries.</EmptyNote>}
         actionsWidth="5rem"
         // An id, a time and the pairs: three columns need more room than two.
-        fits={656}
+        fits={688}
         actions={(row) => {
           const label = `entry ${row.id}`
           const verbs: Verb[] = [
@@ -309,7 +312,11 @@ function Entries({
       >
         <DetailList className="font-id">
           {(shown?.fields ?? []).map(([field, value], index) => (
-            <Detail key={index} label={bytesLabel(field)} className="break-all whitespace-pre-wrap">
+            <Detail
+              key={index}
+              label={bytesLabel(field)}
+              className="wrap-anywhere whitespace-pre-wrap"
+            >
               {bytesLabel(value)}
             </Detail>
           ))}
@@ -671,8 +678,8 @@ function Groups({
                   </Fact>
                 )}
                 <Fact title="First and last entry">
-                  <span className="font-id text-xs text-foreground">{stream.firstId ?? "—"}</span>{" "}
-                  to <span className="font-id text-xs text-foreground">{stream.lastId ?? "—"}</span>
+                  <span className="font-id text-foreground">{stream.firstId ?? "—"}</span> to{" "}
+                  <span className="font-id text-foreground">{stream.lastId ?? "—"}</span>
                 </Fact>
               </FactLine>
             </p>
@@ -718,7 +725,7 @@ function Groups({
                 return (
                   <section key={bytesId(group.name)} className="space-y-2">
                     <div className="flex min-w-0 items-center gap-2 pb-1.5">
-                      <h3 className="min-w-0 truncate font-id text-xs font-medium">{label}</h3>
+                      <h3 className="min-w-0 truncate font-id text-body font-medium">{label}</h3>
                       <span className="min-w-0 flex-1" />
                       {verbs.length > 0 && (
                         <VerbActions verbs={verbs} menuLabel={`Actions for group ${label}`} />
@@ -728,9 +735,7 @@ function Groups({
                       <FactLine>
                         <Fact>
                           read up to{" "}
-                          <span className="font-id text-xs text-foreground">
-                            {group.lastDeliveredId}
-                          </span>
+                          <span className="font-id text-foreground">{group.lastDeliveredId}</span>
                         </Fact>
                         <Fact>
                           <span className="numeric text-foreground">{grouped(group.pending)}</span>{" "}

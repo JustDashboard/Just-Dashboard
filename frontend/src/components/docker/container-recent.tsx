@@ -109,7 +109,7 @@ export function ContainerRecent({
           {Array.from({ length: SHOWN }, (_, i) => (
             <div key={i} className="flex items-center gap-3 py-2.5">
               <Bone className="size-8" />
-              <div className="flex h-9 flex-col justify-around">
+              <div className="flex h-9 flex-col justify-around phone-screen:h-9.5">
                 <Bone className="h-3 w-36" />
                 <Bone className="h-2 w-24" />
               </div>

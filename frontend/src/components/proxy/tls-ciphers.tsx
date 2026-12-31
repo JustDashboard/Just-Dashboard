@@ -32,6 +32,7 @@ import { useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Toolbar } from "@/components/toolbar"
 import { RowList } from "@/components/row-list"
 import { FindingList } from "@/components/finding-list"
@@ -43,6 +44,7 @@ import { ScanProgress } from "@/components/proxy/scan-progress"
 import { Button } from "@/components/ui/button"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { Ago } from "@/components/ago"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The TLS report's deep scan: what the quick report leaves out because it
@@ -211,7 +213,7 @@ function DeepReport({
           <PanelBody className="space-y-3">
             <p className="text-hint text-muted-foreground">
               <Ago at={deep.checkedAt} verb="Checked" /> · {deep.connections} connections to{" "}
-              <span className="font-id break-all">{deep.address}</span>
+              <MonoValue value={deep.address ?? ""} />
               {elsewhere && ", which is not this server"}
             </p>
             <FindingList findings={findings} emptyLabel="Nothing beyond the findings above" />
@@ -300,9 +302,9 @@ function SuitesPanel({ deep }: { deep: DeepScan }) {
 function VersionGroup({ version }: { version: VersionSuites }) {
   const reading = versionReading(version)
   return (
-    <section aria-label={version.name} className="min-w-0 space-y-1">
+    <section aria-label={version.name} className="min-w-0 space-y-2">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h3 className="font-id text-xs font-medium">{version.name}</h3>
+        <h3 className="font-id text-body font-medium">{version.name}</h3>
         <ReadingStatus reading={reading} />
       </div>
       {reading.detail && (
@@ -311,20 +313,22 @@ function VersionGroup({ version }: { version: VersionSuites }) {
         </p>
       )}
       {version.suites.length > 0 && (
-        <RowList aria-label={`${version.name} suites`}>
-          {version.suites.map((suite) => (
-            <DeepRow
-              key={suite.id}
-              title={
-                <span className="font-id text-xs" title={suite.name}>
-                  {suite.openssl}
-                </span>
-              }
-              subtitle={`${suiteFacts(suite)}${suite.reasons.length ? ` — ${suite.reasons.join(", ")}` : ""}`}
-              trailing={<Status verdict={RATING_VERDICT[suite.rating]} label={suite.rating} />}
-            />
-          ))}
-        </RowList>
+        <Panel framed>
+          <RowList aria-label={`${version.name} suites`}>
+            {version.suites.map((suite) => (
+              <DeepRow
+                key={suite.id}
+                title={
+                  <span className="font-id" title={suite.name}>
+                    {suite.openssl}
+                  </span>
+                }
+                subtitle={`${suiteFacts(suite)}${suite.reasons.length ? ` — ${suite.reasons.join(", ")}` : ""}`}
+                trailing={<Status verdict={RATING_VERDICT[suite.rating]} label={suite.rating} />}
+              />
+            ))}
+          </RowList>
+        </Panel>
       )}
     </section>
   )
@@ -334,9 +338,8 @@ function VersionGroup({ version }: { version: VersionSuites }) {
 function KeyExchangePanel({ deep }: { deep: DeepScan }) {
   const browser = browserGroupReading(deep)
   return (
-    <Panel>
-      <PanelHeader title="Key exchange" />
-      <PanelBody flush>
+    <Section title="Key exchange">
+      <Panel framed>
         <RowList aria-label="Key exchange">
           <DeepRow
             title="A browser gets"
@@ -350,7 +353,7 @@ function KeyExchangePanel({ deep }: { deep: DeepScan }) {
                 key={group.id}
                 title={
                   <span className="inline-flex flex-wrap items-center gap-2">
-                    <span className="font-id text-xs">{group.name}</span>
+                    <span className="font-id">{group.name}</span>
                     {group.postQuantum && <Tag>post-quantum</Tag>}
                   </span>
                 }
@@ -367,22 +370,21 @@ function KeyExchangePanel({ deep }: { deep: DeepScan }) {
             />
           ) : null}
         </RowList>
-        {deep.groups.length === 0 && (
-          <p className="pt-3 text-hint leading-relaxed text-muted-foreground">
-            Groups are asked for one by one in TLS 1.3, which this server did not accept.
-          </p>
-        )}
-      </PanelBody>
-    </Panel>
+      </Panel>
+      {deep.groups.length === 0 && (
+        <p className="text-hint leading-relaxed text-muted-foreground">
+          Groups are asked for one by one in TLS 1.3, which this server did not accept.
+        </p>
+      )}
+    </Section>
   )
 }
 
 /** HTTP/2, HTTP/3, resumption, and what a client naming no site gets. */
 function ConnectionPanel({ deep }: { deep: DeepScan }) {
   return (
-    <Panel>
-      <PanelHeader title="Connection" />
-      <PanelBody flush>
+    <Section title="Connection">
+      <Panel framed>
         <RowList aria-label="Connection">
           {deep.alpn && (
             <DeepRow
@@ -418,14 +420,14 @@ function ConnectionPanel({ deep }: { deep: DeepScan }) {
             )
           })}
         </RowList>
-        {!deep.http3 && (
-          <p className="pt-3 text-hint leading-relaxed text-muted-foreground">
-            Port {deep.port} is registered to a service that is not a website, so HTTP/3 was not
-            asked about.
-          </p>
-        )}
-      </PanelBody>
-    </Panel>
+      </Panel>
+      {!deep.http3 && (
+        <p className="text-hint leading-relaxed text-muted-foreground">
+          Port {deep.port} is registered to a service that is not a website, so HTTP/3 was not asked
+          about.
+        </p>
+      )}
+    </Section>
   )
 }
 
@@ -444,9 +446,9 @@ function DeepRow({
   trailing?: React.ReactNode
 }) {
   return (
-    <li className="flex min-w-0 flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+    <li className="flex min-w-0 flex-col gap-1.5 px-5 py-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div className="min-w-0 space-y-0.5">
-        <div className="text-body font-medium break-all">{title}</div>
+        <div className="text-body font-medium wrap-anywhere">{title}</div>
         {subtitle && (
           <div className="text-hint leading-relaxed break-words text-muted-foreground">
             {subtitle}

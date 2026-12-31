@@ -1134,8 +1134,8 @@ listening, the newest mark breathing for two minutes — its failures, its comeb
 acted on it. A row narrows the feed; its name opens the container. The feed (`event-feed.tsx`)
 folds a restart loop into one row, whose events open in a popover off its button so the row keeps
 one height, and a container's run of events moments apart (a restart's kill,
-exit, stop, start and restart) into another (`foldBursts`), each row its product mark, its subject in
-the project's lane hue and who did it with the audit log's account of how that is known; a row new
+exit, stop, start and restart) into another (`foldBursts`), each row its product mark, its subject
+with its project and who did it with the audit log's account of how that is known; a row new
 since the page opened rises. The feed is a plain section since 0.8.7 — a title, a hairline, a
 hairline between rows, scrolling with the page — where it was a framed panel with a scroll of its
 own: it is sentences, and the frame is the table's above it. An exit moments after a `kill` of the same container that ends a
@@ -1143,8 +1143,8 @@ process (TERM, KILL, INT, QUIT — a reload's HUP does not), or within moments o
 it (Docker 29 writes the stop first), with no start or other exit between, was asked for, and is
 read as the stop it was (`settleAskedExits`): a restart pressed here used to
 count as a crash because most programs answer SIGTERM with 143. The colours are the sanctioned ones: state hues on
-outcomes, `--tag-*` for kinds (created or removed in cyan, external in violet), lane hues for
-projects.
+outcomes, `--tag-*` for kinds (created or removed in cyan, external in violet). A project's name is text in
+its line's own ink on every Docker page; only the dot before it in a list carries its lane hue.
 
 ## A container's page and a stack's page (§15)
 
@@ -1154,8 +1154,8 @@ id, compose stack) over a filled tab list, and an Overview of three columns of g
 of port tags and a second list of the same ports, with nothing on it that moved. Each of the four
 went into the identity line (`docker/container-identity.tsx`, through `HostIdentity`): the
 container is its product's mark with its state in the tile's corner and its name as the title; the
-image is a fact with its tag in ink, the project a link in its lane hue (`hueFor(stack, LANES)`, the
-containers table's), the uptime ticks, the restart policy is said as what it does ("restarted
+image is a fact with its tag in ink, the project a link in the line's own ink (a volume's page says
+its project the same way), the uptime ticks, the restart policy is said as what it does ("restarted
 unless stopped"), and the id copies. The verdict at the line's end (`docker/container.ts`) is the
 one Docker's state cannot give: a container failing its health check is not "Running", and a crash
 loop is not "Restarting", the word a deliberate restart gets — the failure diagnosis tells the two

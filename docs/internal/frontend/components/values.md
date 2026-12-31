@@ -231,8 +231,10 @@ all it offers. Return `null` from the function to cancel a stale copy silently.
 - `CopyValue({ value, label, framed, wrap })`: a value with its `CopyAction`. `framed` puts it on the
   sunken ground, for a value that is the block's subject. Inline values keep the action beside
   the text. Each action has 44px of height on touch screens, including adjacent certificate
-  fingerprints. `wrap="all"` breaks a hash anywhere. `"anywhere"` breaks a path or a URL at a
-  break opportunity first.
+  fingerprints. `wrap="all"` is for code: a command or a hash in the code face, which breaks at a
+  space and, where one word is longer than the line, inside it.
+  `"anywhere"` is for a name, a path or a URL: the interface face at the size of the words around it
+  (the detail list's, or body), broken after a separator (`MonoValue`).
 - `CopyIdentifier` makes the value itself the button. Give it the full `value` and an optional
   shorter `display` such as the unit suffix. The full value stays in the accessible name.
   A string gets a copy icon that turns into a tick. With `reveal` the icon waits for hover

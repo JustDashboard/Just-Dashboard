@@ -15,7 +15,7 @@ export async function expectNetworkSubjects(page: Page, scope = "") {
     .poll(() =>
       subjects.evaluateAll((nodes) =>
         nodes.flatMap((node) => {
-          const row = node.closest("[data-slot=choice-row]")!
+          const row = node.closest("[data-slot=choice-row], [data-slot=choice-card]")!
           const box = node.getBoundingClientRect()
           const bounds = row.getBoundingClientRect()
           return box.width < 96 ||

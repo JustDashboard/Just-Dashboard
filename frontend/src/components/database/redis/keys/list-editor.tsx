@@ -8,7 +8,6 @@ import { Segments } from "@/components/segments"
 import { Field, FormFact } from "@/components/form"
 import type { Verb } from "@/components/verbs"
 import { EmptyNote } from "@/components/state"
-import { FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -204,13 +203,17 @@ export function ListEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
       width: "4.5rem",
       align: "right",
       cell: (row) => (
-        <span className="numeric text-muted-foreground">{row.index?.toLocaleString()}</span>
+        <span className="numeric min-w-5 text-right text-muted-foreground">
+          {row.index?.toLocaleString()}
+        </span>
       ),
     },
     {
       id: "value",
       label: "Element",
       width: "minmax(8rem,1fr)",
+      // A position is a figure or two: the element fits beside it on a phone.
+      lead: true,
       cell: (row) =>
         canWrite && editableInline(row.value, row.truncated) ? (
           <InlineEdit
@@ -227,14 +230,16 @@ export function ListEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
   return (
     <>
       <EditorStrip>
-        <div role="group" aria-label="Which end the list is read from" className="flex gap-0.5">
-          <FilterChip selected={order === "asc"} onClick={() => setOrder("asc")}>
-            From the head
-          </FilterChip>
-          <FilterChip selected={order === "desc"} onClick={() => setOrder("desc")}>
-            From the tail
-          </FilterChip>
-        </div>
+        <Segments
+          label="Which end the list is read from"
+          size="inline"
+          value={order}
+          onChange={setOrder}
+          options={[
+            { value: "asc", label: "From the head" },
+            { value: "desc", label: "From the tail" },
+          ]}
+        />
         <span className="min-w-0 flex-1" />
         {canWrite && (
           <Button

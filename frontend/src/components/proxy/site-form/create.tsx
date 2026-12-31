@@ -6,6 +6,7 @@ import type { SiteSpec } from "@/lib/types"
 import { Page } from "@/components/page"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { FlowHeader, FlowSteps, FlowPanel, FlowPanelBody, FlowActions } from "@/components/flow"
+import { Detail, DetailList } from "@/components/detail-list"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -84,6 +85,8 @@ export function CreateSiteFlow({
     >
       <Page register="flow" fill="xl" rise className="@container/new-site xl:overflow-y-auto">
         <FlowHeader
+          // The question is only ever sent focus, to be read out: no ring round it.
+          className="[&_h1]:outline-none"
           back={SITES}
           eyebrow={copyFrom ? `New site from ${copyFrom}` : "New site"}
           question={question}
@@ -113,8 +116,10 @@ export function CreateSiteFlow({
                 children
               )}
             </FlowPanelBody>
+            {/* On a phone two commands halve the row; the review's third, the one
+                that puts the site live, takes a row of its own under them. */}
             <FlowActions
-              className="shrink-0 max-sm:[&_button]:min-h-11 max-sm:[&_button:last-child]:w-full max-sm:[&>div]:w-full max-sm:[&>div]:gap-2"
+              className="shrink-0 max-sm:[&_button]:min-h-11 max-sm:[&_button]:flex-1 max-sm:[&_button:nth-child(3)]:basis-full max-sm:[&>div]:w-full max-sm:[&>div]:gap-2"
               note={
                 step === "review" ? (
                   <>
@@ -135,12 +140,12 @@ export function CreateSiteFlow({
               }
               secondary={
                 at === 0 ? (
-                  <Button variant="ghost" disabled={busy} onClick={onCancel}>
+                  <Button variant="outline" disabled={busy} onClick={onCancel}>
                     Cancel
                   </Button>
                 ) : (
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     disabled={busy}
                     onClick={() => go(SITE_STEPS[at - 1].key)}
                   >
@@ -169,8 +174,8 @@ export function CreateSiteFlow({
                 step === "review" && "hidden xl:@4xl/new-site:block",
               )}
             >
-              <h2 className="text-title font-semibold">Site plan</h2>
-              <dl className="mt-3 divide-y divide-hairline border-y border-hairline text-body">
+              <h2 className="pb-3 text-title font-semibold">Site plan</h2>
+              <DetailList ruled stackOnNarrow size="body">
                 {[
                   ["Serves", KIND[spec.kind]],
                   ["Target", target(spec) || "Choose a target"],
@@ -185,15 +190,11 @@ export function CreateSiteFlow({
                   ],
                   ...(spec.name ? [["File", spec.name]] : []),
                 ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="grid gap-1 py-2.5 @3xs/new-site:grid-cols-[5rem_minmax(0,1fr)] @3xs/new-site:gap-2"
-                  >
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="wrap-anywhere">{value}</dd>
-                  </div>
+                  <Detail key={label} label={label} className="wrap-anywhere">
+                    {value}
+                  </Detail>
                 ))}
-              </dl>
+              </DetailList>
             </section>
           )}
         </div>
