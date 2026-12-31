@@ -952,7 +952,7 @@ function Canvas({
           }}
           placeholder="Find a table or column"
           aria-label="Find a table or column"
-          containerClassName="w-52 sm:w-52 pointer-coarse:min-w-36"
+          containerClassName="w-52 max-sm:flex-1 sm:w-52 pointer-coarse:min-w-36"
           trailing={
             query ? (
               <Button
