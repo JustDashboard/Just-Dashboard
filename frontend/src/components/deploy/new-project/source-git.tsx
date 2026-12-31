@@ -85,6 +85,9 @@ function IdentityMark({ account, kind }: { account?: string; kind: "app" | "cli"
   return <BadgedLogo id="terminal" badge="github" fallback={Terminal} />
 }
 
+/** How many repositories a phone's screen shows with their options still under them. */
+const SHORT_LIST = 6
+
 // Move the count and status below the identity before they squeeze its name away.
 const CONNECTION_ROW = cn(
   "@max-2xs/connections:-mx-2! @max-2xs/connections:flex-wrap @max-2xs/connections:gap-y-1 @max-2xs/connections:px-2!",
@@ -306,6 +309,7 @@ export function SourceGit({
     { key: "app", label: "From the GitHub App", repos: fromApp.filter(matches).sort(byRecency) },
     { key: "cli", label: "From the GitHub CLI", repos: fromCli.filter(matches).sort(byRecency) },
   ].filter((group) => group.repos.length > 0)
+  const CloneOptions = pickable.length > SHORT_LIST ? StickyFlowFooter : "div"
   const visibleCount = groups.reduce((total, group) => total + group.repos.length, 0)
   // The list is drawn once, when every identity that can add to it has
   // answered. The App's rows arrive first and the CLI's a `gh` round trip
@@ -497,8 +501,9 @@ export function SourceGit({
                 </div>
               ))}
           </div>
-          {/* Keep the first Import target clear before any scroll on short phones. */}
-          <StickyFlowFooter className="px-4 py-2 [@media(height<40rem)]:static!">
+          {/* They float in reach of a long list. A short one ends beside them,
+              and a short phone keeps its first Import clear before any scroll. */}
+          <CloneOptions className="px-4 py-2 [@media(height<40rem)]:static!">
             <Disclosure
               quiet
               className="pointer-coarse:[&>summary]:min-h-11"
@@ -520,7 +525,7 @@ export function SourceGit({
                 />
               </OptionList>
             </Disclosure>
-          </StickyFlowFooter>
+          </CloneOptions>
         </FlowPanelBody>
       </FlowPanel>
 
