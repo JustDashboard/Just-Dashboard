@@ -48,6 +48,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  stickyTableHeader,
 } from "@/components/ui/table"
 import { SqlReview } from "@/components/database/kit/sql-review"
 
@@ -514,6 +515,7 @@ function SeedOutput({
       {/* A tab for each table, in the order they are written; the rows are its panel. */}
       <ViewTabs
         label="Tables seeded"
+        className="border-b-0"
         views={tables.map((t) => ({
           key: seedKey(t.schema, t.name),
           label: tableLabel(t, several),
@@ -558,7 +560,7 @@ function SeedOutput({
             </>
           )}
           {reading && (
-            <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
+            <span aria-hidden className="pointer-events-none absolute -inset-px rounded-group">
               <BorderBeam size={120} duration={4} />
             </span>
           )}
@@ -648,12 +650,12 @@ function PreviewGrid({
   onChoose: (column: SeedColumn, generator: string) => void
 }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-hairline">
+    <div className="overflow-hidden rounded-group bg-card">
       <Table
         aria-label={`The first rows of ${table.name}`}
         containerClassName="max-h-[calc(100svh-26rem)] min-h-40"
       >
-        <TableHeader className="sticky top-0 z-raised bg-card [&_tr]:border-b">
+        <TableHeader className={stickyTableHeader}>
           <TableRow className="hover:bg-transparent">
             {table.columns.map((column) => (
               <TableHead key={column.name} className="h-auto px-3 pt-2 pb-1 align-top">
