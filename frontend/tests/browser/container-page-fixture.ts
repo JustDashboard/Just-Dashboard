@@ -655,7 +655,7 @@ function historyOf(id: string, url: URL) {
 }
 
 /** One frame of a container's live readings, `tick` seconds into the socket. */
-function statOf(id: string, tick: number) {
+export function statOf(id: string, tick: number) {
   const container = inventory.find((one) => one.id === id)!
   const limit = container.memoryLimit || 0
   const profile: Record<string, { cpu: number; mem: number; net: number }> = {

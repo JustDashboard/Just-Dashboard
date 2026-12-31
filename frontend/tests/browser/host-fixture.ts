@@ -219,8 +219,18 @@ export const storageBox = {
 }
 
 /** An hour of 15-second buckets, quiet apart from one spike halfway through. */
-export function history(from: number, to: number, base: number) {
-  const step = 15_000
+/**
+ * The width of one point, as the server decides it (`bucketFor`): the window
+ * over the points asked for, and never finer than it samples. Without it a
+ * week is forty thousand points here and 336 on a real server.
+ */
+function stepOf(from: number, to: number, points: number, finest: number) {
+  if (!points) return finest
+  return Math.max(finest, Math.ceil((to - from) / points / 1000) * 1000)
+}
+
+export function history(from: number, to: number, base: number, asked = 0) {
+  const step = stepOf(from, to, asked, 15_000)
   const points = []
   for (let ts = from; ts <= to; ts += step) {
     const spike = Math.abs(ts - (from + to) / 2) < step
@@ -286,7 +296,7 @@ export function history(from: number, to: number, base: number) {
   return {
     from: iso(from),
     to: iso(to),
-    stepSeconds: 15,
+    stepSeconds: step / 1000,
     sampleIntervalSeconds: 15,
     retentionSeconds: 604_800,
     earliest: iso(now - 86_400_000 * 6),
@@ -294,8 +304,8 @@ export function history(from: number, to: number, base: number) {
   }
 }
 
-export function storage(from: number, to: number) {
-  const step = 60_000
+export function storage(from: number, to: number, asked = 0) {
+  const step = stepOf(from, to, asked, 60_000)
   const mount = (mountpoint: string, usedPercent: number, inodesPercent: number) => ({
     mountpoint,
     points: Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => ({
@@ -311,7 +321,7 @@ export function storage(from: number, to: number) {
   return {
     from: iso(from),
     to: iso(to),
-    stepSeconds: 60,
+    stepSeconds: step / 1000,
     sampleIntervalSeconds: 15,
     retentionSeconds: 604_800,
     earliest: iso(now - 86_400_000 * 6),
@@ -400,13 +410,15 @@ export async function json(route: Route, body: unknown) {
 }
 
 /** Where a history request points, whether by range or by an explicit span. */
-export function windowOf(url: URL): { from: number; to: number; explicit: boolean } {
+export function windowOf(url: URL) {
   const from = url.searchParams.get("from")
   const to = url.searchParams.get("to")
-  if (from && to) return { from: Number(from) * 1000, to: Number(to) * 1000, explicit: true }
+  const points = Number(url.searchParams.get("points"))
+  if (from && to)
+    return { from: Number(from) * 1000, to: Number(to) * 1000, points, explicit: true }
   const range = url.searchParams.get("range") ?? "1h"
   const hours = range.endsWith("d") ? Number(range.slice(0, -1)) * 24 : Number(range.slice(0, -1))
-  return { from: now - hours * 3_600_000, to: now, explicit: false }
+  return { from: now - hours * 3_600_000, to: now, points, explicit: false }
 }
 
 export async function mockHost(page: Page) {
@@ -424,11 +436,11 @@ export async function mockHost(page: Page) {
       const w = windowOf(url)
       // The prior window is quieter, so the tiles have a delta to show.
       const prior = w.explicit && w.to <= now - 3_000_000
-      return json(route, history(w.from, w.to, prior ? 10 : 20))
+      return json(route, history(w.from, w.to, prior ? 10 : 20, w.points))
     }
     if (path === "/system/metrics/storage") {
       const w = windowOf(url)
-      return json(route, storage(w.from, w.to))
+      return json(route, storage(w.from, w.to, w.points))
     }
     if (path === "/system/metrics/events") {
       return json(route, [
