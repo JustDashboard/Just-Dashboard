@@ -563,7 +563,14 @@ export function ApprovalCard({
                       >
                         <Button
                           size="xs"
-                          variant={step.call.kind === "destructive" ? "destructive" : "default"}
+                          // With more than one to decide, Allow all is the command.
+                          variant={
+                            step.call.kind === "destructive"
+                              ? "destructive"
+                              : open.length > 1
+                                ? "outline"
+                                : "default"
+                          }
                           aria-label={`Allow: ${step.call.label}`}
                           onClick={() => onDecide(step.call.id, true)}
                         >

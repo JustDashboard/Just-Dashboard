@@ -88,14 +88,15 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
         {plan && (
           <>
             <p className="font-id text-hint wrap-anywhere">
-              Base {base} · {plan.base.slice(0, 7)} → {ctx.branch}
+              Base {base} · <span className="font-mono">{plan.base.slice(0, 7)}</span> →{" "}
+              {ctx.branch}
             </p>
             <ol className="divide-y divide-hairline">
               {plan.items.map((item, i) => (
                 <li key={item.sha} className="space-y-2 py-3">
                   <div className="flex items-center gap-2">
-                    <span className="numeric font-mono text-hint text-muted-foreground">
-                      {i + 1} · {item.sha.slice(0, 7)}
+                    <span className="numeric text-hint text-muted-foreground">
+                      {i + 1} · <span className="font-mono">{item.sha.slice(0, 7)}</span>
                     </span>
                     <span className="min-w-0 flex-1 truncate text-xs">
                       {item.message.split("\n")[0]}
@@ -161,7 +162,7 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
                         Apply this order and these messages to{" "}
                         <span className="font-id">{ctx.branch}</span> from{" "}
                         <span className="font-id">
-                          {base} ({plan.base.slice(0, 7)})
+                          {base} (<span className="font-mono">{plan.base.slice(0, 7)}</span>)
                         </span>
                         . The original history will remain on a recovery branch.
                       </p>

@@ -349,6 +349,8 @@ export default function GitPage() {
                     onChange={(e) => setFilter(e.target.value)}
                     aria-label="Search local repositories"
                     placeholder="Filter by name, path, branch or pull request"
+                    containerClassName="sm:w-88"
+                    className="text-ellipsis"
                   />
                 }
                 // The shortcuts' `?` closes the page's one line of controls, as

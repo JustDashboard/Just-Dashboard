@@ -566,7 +566,7 @@ export function PullReview({
                 ]}
               />
             )}
-            <Button size="sm" type="submit" disabled={blocked} pending={sending}>
+            <Button size="sm" variant="outline" type="submit" disabled={blocked} pending={sending}>
               {verdict === "APPROVE" ? (
                 <CheckCircle />
               ) : verdict === "REQUEST_CHANGES" ? (

@@ -433,7 +433,7 @@ export function TrashView() {
                   <TableRow>
                     <TableHead>Name</TableHead>
                     <TableHead className={COLUMN.from}>From</TableHead>
-                    <TableHead className="w-32 @lg:w-44">Deleted</TableHead>
+                    <TableHead className="w-32 @lg:w-48">Deleted</TableHead>
                     <TableHead className={COLUMN.kept}>Kept</TableHead>
                     <TableHead className={cn(COLUMN.size, "text-right")}>Size</TableHead>
                     <TableHead className="w-24 pointer-coarse:w-28" label="Actions" />

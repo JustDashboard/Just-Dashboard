@@ -376,13 +376,15 @@ function AskButton({ busy, ready, onStop }: { busy: boolean; ready: boolean; onS
     <IconAction
       type={busy ? "button" : "submit"}
       size="icon-sm"
-      variant="default"
+      // The command's face is a picture over the ground, so Stop does not start from it.
+      variant={busy ? "ghost" : "default"}
       data-slot="prompt-send"
       data-state={busy ? "stop" : "ask"}
       label={busy ? "Stop" : "Ask"}
       className={cn(
         "relative shrink-0 rounded-full transition-[background-color,color,opacity] duration-200 disabled:opacity-40",
-        busy && "bg-foreground text-background hover:bg-foreground/85",
+        busy &&
+          "bg-foreground text-background hover:bg-foreground/85 hover:text-background active:bg-foreground/75",
       )}
       disabled={!busy && !ready}
       onClick={

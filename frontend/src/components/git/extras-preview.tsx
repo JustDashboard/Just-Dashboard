@@ -107,7 +107,12 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
                           <p className="font-id wrap-anywhere">{abs}</p>
                           <p>
                             {status}
-                            {r.head && ` · ${r.head.slice(0, 7)}`}
+                            {r.head && (
+                              <>
+                                {" · "}
+                                <span className="font-mono">{r.head.slice(0, 7)}</span>
+                              </>
+                            )}
                           </p>
                           <p>
                             {action === "deinit"
@@ -159,7 +164,12 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
                 <p>{r.url}</p>
                 <p>
                   {status}
-                  {r.head && ` · ${r.head.slice(0, 7)}`}
+                  {r.head && (
+                    <>
+                      {" · "}
+                      <span className="font-mono">{r.head.slice(0, 7)}</span>
+                    </>
+                  )}
                 </p>
               </RepositoryEntry>
             )
