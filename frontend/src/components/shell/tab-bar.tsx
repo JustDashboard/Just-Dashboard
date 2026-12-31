@@ -99,6 +99,8 @@ function TabBar({ aside }: { aside: boolean }) {
               ))}
               <button
                 type="button"
+                // A page's own menu is often called More as well.
+                aria-label="More pages"
                 aria-haspopup="dialog"
                 aria-expanded={openMobile}
                 aria-current={current ? undefined : "true"}
