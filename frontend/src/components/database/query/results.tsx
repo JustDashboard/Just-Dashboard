@@ -529,7 +529,7 @@ function Truncated({
       data-slot="result-truncated"
       className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-2.5 py-1 text-hint text-foreground"
     >
-      <span className="min-w-0 grow basis-40 wrap-anywhere">
+      <span className="min-w-0 grow basis-40 leading-4 wrap-anywhere">
         <MessageMark tone="warning" />
         <span className="font-medium">Truncated.</span>{" "}
         {compact ? `First ${grouped(shown)} rows.` : `These are the first ${grouped(shown)} rows.`}{" "}

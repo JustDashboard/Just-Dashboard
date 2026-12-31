@@ -1202,11 +1202,11 @@ function Canvas({
             onInspector={toggleInspector}
             full={full}
             onFullscreen={onFullscreen}
-            className="pointer-coarse:top-1"
+            className="pointer-coarse:top-1 pointer-coarse:p-0"
           />
           <CanvasZoom
             slot="diagram-zoom"
-            className="pointer-coarse:bottom-1"
+            className="pointer-coarse:bottom-1 pointer-coarse:p-0"
             onFit={fit}
             onTidy={tidy}
             tidyLabel="Tidy: lay every table out again"

@@ -660,7 +660,8 @@ function PreviewGrid({
             {table.columns.map((column) => (
               <TableHead key={column.name} className="h-auto px-3 pt-2 pb-1 align-top">
                 <div className="flex max-w-64 min-w-32 flex-col">
-                  <span className="flex min-w-0 items-baseline gap-1.5">
+                  {/* One height with a tag or without, so the generators below stand on one line. */}
+                  <span className="flex h-5 min-w-0 items-baseline gap-1.5">
                     <span className="min-w-0 truncate font-id text-xs text-foreground">
                       {column.name}
                     </span>

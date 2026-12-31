@@ -506,7 +506,7 @@ export const OBJECT_HEAD =
  * two name sizes and two ways of offering the views (a tablist on SQL, a row
  * of pressed buttons on MongoDB). One band: the pane's own ground with a
  * hairline under it, 40px with the hairline so it lines up with the rail's
- * head beside it; the kind's mark, the name in mono at the body size (the schema before
+ * head beside it; the kind's mark, the name at the body size (the schema before
  * it giving way by truncating, never leaving), one kind tag, the views as a
  * tablist (`ViewTabList` inside the caller's `Tabs`), then the verbs at the
  * end. `facts` is a second line under it, for an object whose facts are what

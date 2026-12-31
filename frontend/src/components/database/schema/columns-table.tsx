@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { Fingerprint, Key, Linked } from "@/components/icons"
+import { useShortTouch } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { useColumnRoom } from "@/hooks/use-column-width"
 import { Tag } from "@/components/tag"
@@ -59,6 +60,7 @@ export function ColumnsTable({
 }) {
   const { engine, href } = useDatabase()
   const { rowRef: box, width, scale } = useColumnRoom()
+  const shortTouch = useShortTouch()
   const narrow = width > 0 && width < COLUMNS_NARROW * scale
   const marksOf = columnMarks(detail, engine.capabilities.rowIdentity)
   const acts = actions !== undefined && detail.columns.some((c) => actions.verbsFor(c).length > 0)
@@ -117,7 +119,10 @@ export function ColumnsTable({
             const verbs = actions?.verbsFor(column) ?? []
             const said = columnDefault(column)
             return (
-              <li key={column.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
+              <li
+                key={column.name}
+                className={cn("group flex items-start gap-2 py-2 pr-2 pl-4", shortTouch && "py-1")}
+              >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-id text-xs font-medium break-all">{column.name}</span>
