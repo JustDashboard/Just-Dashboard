@@ -371,8 +371,8 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
           key: String(step.step),
           title: `Step ${step.step}: ${[step.verb, step.rest].filter(Boolean).join(" ")}`,
           label: (
-            <>
-              <span className="numeric text-faint">{step.step} </span>
+            <span className="font-mono">
+              <span className="text-faint">{step.step} </span>
               {step.verb && (
                 <>
                   <span className="font-medium" style={{ color: verbHue(step.verb) }}>
@@ -381,7 +381,7 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
                 </>
               )}
               {step.rest}
-            </>
+            </span>
           ),
           value: bytes(step.size, step.size >= 1024 * 1024 ? 1 : 0),
           share: step.share,

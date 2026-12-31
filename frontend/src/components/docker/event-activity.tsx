@@ -334,7 +334,7 @@ export function ActivityTable({
             <TableHead className="w-16 text-right">Failed</TableHead>
             <TableHead className="w-20 text-right">Restarts</TableHead>
             <TableHead className="w-24 px-2 text-right">Last</TableHead>
-            <TableHead className="w-32 2xl:w-36">Who</TableHead>
+            <TableHead className="w-32 xl:w-40">Who</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

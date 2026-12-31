@@ -220,7 +220,7 @@ export function SpecTools({ editor }: { editor: SpecEditorState }) {
     <>
       <Button
         size="xs"
-        variant={editor.preview ? "outline" : "default"}
+        variant="outline"
         pending={editor.busy}
         disabled={!editor.changed.length || !!editor.problem || editor.busy}
         onClick={() => void editor.review()}
@@ -228,7 +228,7 @@ export function SpecTools({ editor }: { editor: SpecEditorState }) {
         Preview
       </Button>
       {editor.preview && (
-        <Button size="xs" disabled={!!editor.refusal} onClick={editor.apply}>
+        <Button size="xs" variant="outline" disabled={!!editor.refusal} onClick={editor.apply}>
           Replace
         </Button>
       )}

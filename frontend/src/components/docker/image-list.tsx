@@ -466,7 +466,7 @@ function Users({ image, users }: { image: DockerImage; users: Container[] }) {
   if (users.length === 0) {
     return (
       <div className="min-w-0">
-        <p className="flex h-5 items-center text-muted-foreground">
+        <p className="flex h-5 items-center text-xs text-muted-foreground">
           {image.containers > 0 ? plural(image.containers, "container") : "Not in use"}
         </p>
         <p className="h-4 text-hint leading-4"> </p>
@@ -476,7 +476,7 @@ function Users({ image, users }: { image: DockerImage; users: Container[] }) {
   const shown = users.slice(0, NAMED)
   return (
     <div className="min-w-0">
-      <p className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden">
+      <p className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden text-xs">
         {shown.map((c) => (
           <Link
             key={c.id}

@@ -9,6 +9,7 @@ import type { ContainerDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { CopyAction, CopyButton } from "@/components/copy"
 import { DimActions, IconAction } from "@/components/icon-action"
+import { Panel, PanelBody } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
 import { EmptyNote } from "@/components/state"
@@ -186,11 +187,7 @@ export function EnvironmentSection({
               onOpenChange={needle ? setMatchesOpen : setOpened}
             >
               <CollapsibleTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-10 w-full justify-start gap-2 has-[>svg]:px-4 pointer-coarse:h-11 aria-expanded:[&_svg]:rotate-180"
-                >
+                <Button variant="outline" size="sm" className="aria-expanded:[&_svg]:rotate-180">
                   <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
                   {imageShown.length === image.length
                     ? image.length
@@ -198,7 +195,7 @@ export function EnvironmentSection({
                   from the image
                 </Button>
               </CollapsibleTrigger>
-              <CollapsibleContent className="pt-1">
+              <CollapsibleContent className="pt-3">
                 <EnvTable
                   label="The image's defaults"
                   rows={imageShown}
@@ -274,43 +271,51 @@ function EnvTable({
 }) {
   const wide = useBreakpoint("sm")
   return (
-    <Table aria-label={label} className="table-fixed" containerClassName="@container/env">
-      <colgroup>
-        <col className={wide ? "w-[36%] @3xl/env:w-72" : undefined} />
-        {wide && <col />}
-        <col className="w-22 pointer-coarse:w-26" />
-      </colgroup>
-      <TableBody>
-        {rows.map((row) => {
-          const shown = !row.secret || (revealed.has(row.name) && !row.withheld)
-          const value = <EnvValue row={row} shown={shown} />
-          return (
-            <TableRow key={row.line} data-slot="env-row" className="group h-9 pointer-coarse:h-11">
-              <TableCell className="py-2 font-id">
-                <span
-                  title={row.name}
-                  className={cn(
-                    "block truncate",
-                    quiet ? "text-muted-foreground" : "text-foreground",
-                  )}
+    <Panel framed>
+      <PanelBody flush>
+        <Table aria-label={label} className="table-fixed" containerClassName="@container/env">
+          <colgroup>
+            <col className={wide ? "w-[36%] @3xl/env:w-72" : undefined} />
+            {wide && <col />}
+            <col className="w-22 pointer-coarse:w-26" />
+          </colgroup>
+          <TableBody>
+            {rows.map((row) => {
+              const shown = !row.secret || (revealed.has(row.name) && !row.withheld)
+              const value = <EnvValue row={row} shown={shown} />
+              return (
+                <TableRow
+                  key={row.line}
+                  data-slot="env-row"
+                  className="group h-9 pointer-coarse:h-11"
                 >
-                  {row.name}
-                </span>
-                {!wide && <span className="mt-1 block truncate">{value}</span>}
-              </TableCell>
-              {wide && (
-                <TableCell className="py-2 font-id">
-                  <span className="block truncate">{value}</span>
-                </TableCell>
-              )}
-              <TableCell className="py-0 pl-0">
-                <RowActions row={row} shown={shown} onToggle={onToggle} />
-              </TableCell>
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
+                  <TableCell className="py-2 font-id">
+                    <span
+                      title={row.name}
+                      className={cn(
+                        "block truncate",
+                        quiet ? "text-muted-foreground" : "text-foreground",
+                      )}
+                    >
+                      {row.name}
+                    </span>
+                    {!wide && <span className="mt-1 block truncate">{value}</span>}
+                  </TableCell>
+                  {wide && (
+                    <TableCell className="py-2 font-id">
+                      <span className="block truncate">{value}</span>
+                    </TableCell>
+                  )}
+                  <TableCell className="py-0 pl-0">
+                    <RowActions row={row} shown={shown} onToggle={onToggle} />
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </PanelBody>
+    </Panel>
   )
 }
 
