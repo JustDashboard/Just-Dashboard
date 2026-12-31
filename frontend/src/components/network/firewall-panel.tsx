@@ -178,6 +178,33 @@ function FirewallPanes({
   )
 }
 
+/** What limits the page below, each said once above the rules it is about. */
+function FirewallNotices({ status }: { status: FirewallStatus }) {
+  const readOnlyReason = status.capabilities?.readOnlyReason
+  return (
+    <>
+      {readOnlyReason && (
+        <Notice icon={LockClosed} title={`${status.backend} can be read here, not changed`}>
+          {readOnlyReason}
+        </Notice>
+      )}
+      {status.rulesFrom === "configured" && (
+        <Notice title={`${status.backend} is not enforcing these rules`}>
+          They are the rules it loads the moment it is switched on, read from its configuration.
+          Rules are numbered, and can be edited or removed one by one, once it enforces them.
+        </Notice>
+      )}
+      {status.backend === "nftables" && (
+        <Notice title="The dashboard's own nftables table">
+          Only table inet jd_firewall is managed here: it filters inbound traffic for both families,
+          admits established connections, loopback, ICMP and your trusted addresses before its
+          rules, and is restored at boot. Rules in any other table are never adopted or changed.
+        </Notice>
+      )}
+    </>
+  )
+}
+
 function FirewallWorkspace({
   status,
   loading,
@@ -510,25 +537,7 @@ function FirewallWorkspace({
           />
         )}
 
-        {caps.readOnlyReason && (
-          <Notice icon={LockClosed} title={`${status.backend} can be read here, not changed`}>
-            {caps.readOnlyReason}
-          </Notice>
-        )}
-        {status.rulesFrom === "configured" && (
-          <Notice title={`${status.backend} is not enforcing these rules`}>
-            They are the rules it loads the moment it is switched on, read from its configuration.
-            Rules are numbered, and can be edited or removed one by one, once it enforces them.
-          </Notice>
-        )}
-        {status.backend === "nftables" && (
-          <Notice title="The dashboard's own nftables table">
-            Only table inet jd_firewall is managed here: it filters inbound traffic for both
-            families, admits established connections, loopback, ICMP and your trusted addresses
-            before its rules, and is restored at boot. Rules in any other table are never adopted or
-            changed.
-          </Notice>
-        )}
+        <FirewallNotices status={status} />
 
         {/* The access read determines the space above all three sections.
           Its Hold must be their sibling, even when the panes share a page. */}

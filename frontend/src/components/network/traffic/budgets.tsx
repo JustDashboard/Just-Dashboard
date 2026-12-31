@@ -214,9 +214,7 @@ function BudgetRow({
           fallback={linkGlyph(link?.kind ?? "")}
         />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-id text-body leading-tight font-medium">
-            {q.iface}
-          </span>
+          <span className="block truncate font-id text-body font-medium">{q.iface}</span>
           <span className="numeric block truncate text-hint text-muted-foreground">
             {words.reading}
           </span>

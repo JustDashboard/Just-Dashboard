@@ -227,9 +227,7 @@ export function BlocklistList({
               description={
                 <>
                   <span className="@max-3xl/choice:hidden">
-                    {/* Its own line box is the letters' height, or the mono
-                        face's taller one makes a feed's row a pixel taller. */}
-                    <span className={list.kind === "feed" ? "font-id leading-none" : undefined}>
+                    <span className={list.kind === "feed" ? "font-id" : undefined}>
                       {listSource(list)}
                     </span>
                     {coverageShort(list.coverage) && ` · ${coverageShort(list.coverage)}`}
@@ -251,13 +249,13 @@ export function BlocklistList({
               trailing={
                 <span className="flex items-center gap-4">
                   <span
-                    className="hidden w-44 text-right leading-tight @4xl/choice:grid"
+                    className="hidden w-44 text-right @4xl/choice:grid"
                     title={refreshWord(list, relativeTime)}
                   >
                     <span className="truncate text-hint">{fetch?.fetched ?? "kept as typed"}</span>
                     {/* Held when there is nothing to say, so the line above
                         sits where it does on every row. */}
-                    <span className="truncate font-id text-micro text-muted-foreground">
+                    <span className="truncate text-micro text-muted-foreground">
                       {fetch?.next || "\u00a0"}
                     </span>
                   </span>

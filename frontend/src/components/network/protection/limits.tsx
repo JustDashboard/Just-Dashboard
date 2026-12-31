@@ -140,11 +140,11 @@ export function LimitList({
               <span className="flex items-center gap-4">
                 <RefusalPeak points={pressure?.limits.find((l) => l.id === limit.id)?.refused} />
                 <span
-                  className="numeric hidden w-24 text-right leading-tight @2xl/choice:grid"
+                  className="numeric hidden w-24 text-right @2xl/choice:grid"
                   title={totalWord(limit.total, calendarDate)}
                 >
                   <span className="text-body font-medium">{compactCount(limit.packets)}</span>
-                  <span className="font-id text-micro text-muted-foreground">refused</span>
+                  <span className="text-micro text-muted-foreground">refused</span>
                 </span>
                 {admin ? (
                   <Switch
@@ -186,11 +186,11 @@ function RefusalPeak({ points }: { points?: { value: number }[] }) {
   const peak = points.reduce((high, point) => Math.max(high, point.value), 0)
   return (
     <span
-      className="numeric hidden min-w-16 text-right leading-tight whitespace-nowrap @2xl/choice:grid"
+      className="numeric hidden min-w-16 text-right whitespace-nowrap @2xl/choice:grid"
       title="Most refusals in one minute over the last 24 hours"
     >
       <span className="text-body font-medium">{compactCount(peak)}/min</span>
-      <span className="font-id text-micro text-muted-foreground">24h peak</span>
+      <span className="text-micro text-muted-foreground">24h peak</span>
     </span>
   )
 }
