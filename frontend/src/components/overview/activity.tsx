@@ -1,8 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
-import { Archive, ArrowRight, CloudUpload, Servers } from "@/components/icons"
+import { Archive, CloudUpload, Servers } from "@/components/icons"
 import { ActionMark, ActionName, auditSection } from "@/components/audit/marks"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
@@ -31,20 +30,13 @@ export function ActivityPanel({ events }: { events: MetricEvent[] }) {
     <Panel>
       <PanelHeader
         title="Recent activity"
+        // The processes panel's control height, so the rows of the two start on one line.
         actions={
-          // Keep the processes panel's control height so their hairlines meet.
-          <div className="flex h-8 items-center gap-3 text-hint">
-            <span className="text-muted-foreground">Last 24 hours</span>
-            {can("system.admin") && (
-              <Link
-                href="/audit"
-                className="flex items-center gap-1 rounded-md font-medium text-muted-foreground focus-ring transition-colors hover:text-foreground"
-              >
-                Audit log <ArrowRight aria-hidden className="size-3" />
-              </Link>
-            )}
-          </div>
+          <span className="flex h-8 items-center text-hint text-muted-foreground">
+            Last 24 hours
+          </span>
         }
+        link={can("system.admin") ? { href: "/audit", label: "Audit log" } : undefined}
       />
       <PanelBody
         flush
@@ -84,9 +76,7 @@ function ActivityRow({ event }: { event: MetricEvent }) {
             <ProjectMarkOf
               projectId={event.projectId}
               size="sm"
-              fallback={
-                <ProductLogo size="sm" fallback={source.glyph} className="[&_svg]:text-inherit" />
-              }
+              fallback={<ProductLogo size="sm" fallback={source.glyph} className="text-inherit" />}
             />
           )}
         </span>

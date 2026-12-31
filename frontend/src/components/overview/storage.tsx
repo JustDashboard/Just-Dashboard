@@ -37,7 +37,7 @@ export function Filesystem({
         <span className="numeric shrink-0 text-hint text-muted-foreground">
           <span
             className={cn(
-              "text-title font-semibold tracking-tight text-foreground",
+              "text-title font-semibold text-foreground",
               tone === "warning" && "text-warning",
               tone === "danger" && "text-destructive",
             )}
