@@ -37,7 +37,10 @@ export function Answered({
   boxed?: boolean
   children: React.ReactNode
 }) {
-  const waiting = [by].flat().some(({ loading }) => loading)
+  // One inside another waits for the outer one too: that one mounts all of this anew when its read
+  // is answered, and what had been typed here by then would be gone.
+  const outer = useWaiting()
+  const waiting = outer || [by].flat().some(({ loading }) => loading)
   const held = <Waiting.Provider value={waiting}>{children}</Waiting.Provider>
   const key = waiting ? "remembered" : "answered"
   if (!boxed) return <Fragment key={key}>{held}</Fragment>

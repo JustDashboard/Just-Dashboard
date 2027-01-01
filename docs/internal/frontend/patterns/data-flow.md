@@ -116,8 +116,8 @@ swept out every five minutes once it is older than it is kept for.
 2. **A form that is filled from a read is filled from the server's answer.** Its fields take their
    value once, so an old one would be saved as if the person had typed it. Around a form on the page,
    `<Answered by={poll}>` (`components/answered.tsx`): it is there to be looked at, holds still while
-   the read is out, and is mounted anew with the answer. A dialog opened on a row takes the row from
-   `editCurrent`. `remember: false` on the read draws nothing until it is answered; it is for a
+   the read is out, and is mounted anew with the answer. One inside another waits for both.
+   `remember: false` on the read draws nothing until it is answered; it is for a
    dialog's own read when its command rests on it (what an account owns before it is deleted, two
    branches compared before a push), for a check that is made again by drawing it anew, and for an
    editor that writes back the whole of what it read. Such a read always asks the server itself,

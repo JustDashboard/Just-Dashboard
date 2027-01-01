@@ -439,3 +439,28 @@ for (const { name, mock, path, read, change, field } of SETTINGS) {
     await expect(typed).toHaveValue("Typed here")
   })
 }
+
+test("a form inside another that waits keeps what is typed into it", async ({ page }) => {
+  await mockNetwork(page)
+  const path = "/network/interfaces/vlan30?tab=settings"
+  // By its element: a form that holds still has no role to be found by.
+  const mtu = page.locator("form[aria-label=MTU] input")
+  await page.goto(path)
+  await slowly(mtu).toBeVisible()
+  // The device's own reads answer at once, and the list of devices round them does not.
+  const answer = await leaveAndChange(page, "/network/links", () => {})
+  await open(page, path)
+  await slowly(mtu).toBeVisible()
+  await page.waitForTimeout(300)
+  await mtu.evaluate((field: HTMLElement) => field.focus())
+  await expect(mtu).not.toBeFocused()
+  answer()
+  await expect(async () => {
+    await mtu.focus()
+    await expect(mtu).toBeFocused({ timeout: 250 })
+  }).toPass({ timeout: 25_000 })
+  await mtu.fill("1400")
+  await page.waitForTimeout(300)
+  await expect(mtu).toHaveValue("1400")
+  await expect(mtu).toBeFocused()
+})
