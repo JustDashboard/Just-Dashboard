@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test"
-import { afterSave, edited, left, sameRows, since, standing, typed, unsaved } from "./edits"
+import {
+  afterSave,
+  carried,
+  edited,
+  left,
+  sameRows,
+  since,
+  standing,
+  typed,
+  unsaved,
+} from "./edits"
 
 const saved = { runs: "100", hours: "24" }
 
@@ -144,4 +154,129 @@ test("a row is found again after it was edited, and where the list was sorted", 
   expect(sameRows(list, [row("web"), { kind: "tcp" }, row("api")])).toEqual([0, 1, 2])
   expect(sameRows(list, [row("web"), row("api")])).toEqual([0, -1, 1])
   expect(sameRows(list, [...list, row("web")])).toEqual([0, 1, 2])
+})
+
+describe("a draft over what somebody else saved", () => {
+  const check = (name, path = "/", required = true) => ({ name, kind: "http", path, required })
+  const on = [check("web"), check("worker", "/up")]
+
+  test("keeps what was typed, and the rest is new", () => {
+    const was = { port: 3000, memory: 256, replay: { on: false, share: 5 } }
+    const draft = { ...was, port: 8080, replay: { on: true, share: 5 } }
+    const now = { port: 4000, memory: 512, replay: { on: false, share: 10 }, user: "app" }
+    expect(carried(draft, was, now)).toEqual({
+      port: 8080,
+      memory: 512,
+      replay: { on: true, share: 10 },
+      user: "app",
+    })
+    expect(carried(draft, was, { ...was })).toBe(draft)
+    expect(carried(was, was, now)).toEqual(now)
+    // A group of fields somebody else took out is there as it was typed, and not a part of it.
+    expect(carried(draft, was, { port: 3000, memory: 256 }).replay).toEqual(draft.replay)
+    expect(carried(was, was, { port: 3000, memory: 256 })).toEqual({ port: 3000, memory: 256 })
+  })
+
+  test("takes an empty field for none where the form does", () => {
+    const empty = (a, b) => (a || undefined) === (b || undefined)
+    const equal = (a, b) => empty(a, b) || JSON.stringify(a) === JSON.stringify(b)
+    const draft = { port: 3000, user: "" }
+    expect(carried(draft, { port: 3000 }, { port: 3000, user: "app" }, [], equal)).toEqual({
+      port: 3000,
+      user: "app",
+    })
+  })
+
+  test("is told apart row by row, by the name each has", () => {
+    const draft = [check("web", "/health"), on[1], check("new")]
+    expect(carried(draft, on, [check("api"), check("web", "/", false), on[1]])).toEqual([
+      check("api"),
+      check("web", "/health", false),
+      on[1],
+      check("new"),
+    ])
+    // Renamed here, and changed there.
+    expect(carried([check("site"), on[1]], on, [check("web", "/", false), on[1]])).toEqual([
+      check("site", "/", false),
+      on[1],
+    ])
+    // Taken out here, and changed there.
+    expect(carried([on[1]], on, [check("web", "/", false), on[1]])).toEqual([on[1]])
+  })
+
+  test("never ends up in another row", () => {
+    // Somebody else put `api` where `web` was, and it says all that `web` did but the name.
+    expect(carried([check("web", "/health"), on[1]], on, [check("api"), on[1]])).toEqual([
+      check("api"),
+      on[1],
+      check("web", "/health"),
+    ])
+    expect(carried(on, on, [check("api"), on[1]])).toEqual([check("api"), on[1]])
+  })
+
+  test("nor in another port or another secret", () => {
+    const port = (hostPort, containerPort) => ({ hostPort, containerPort, protocol: "tcp" })
+    const local = (...one) => ({ ...port(...one), bindAddress: "127.0.0.1" })
+    const was = [local(8080, 80)]
+    expect(carried([local(8081, 80)], was, [local(9090, 90)])).toEqual([
+      local(9090, 90),
+      local(8081, 80),
+    ])
+    expect(carried([local(8081, 80)], was, [port(8080, 80)])).toEqual([port(8081, 80)])
+    const secret = (variable, step = "install") => ({ variable, step })
+    expect(carried([secret("A", "build")], [secret("A")], [secret("B")])).toEqual([
+      secret("B"),
+      secret("A", "build"),
+    ])
+  })
+
+  test("is one row with the one of its name that somebody else put in", () => {
+    const now = [...on, { ...check("api", "/"), id: 4 }]
+    expect(carried([...on, check("api", "/health")], on, now)).toEqual([
+      ...on,
+      { ...check("api", "/health"), id: 4 },
+    ])
+  })
+
+  test("is done to a list that is a field too", () => {
+    const rule = (name, action = "deny") => ({ name, action })
+    const was = { rules: [rule("a"), rule("b")], allow: ["10.0.0.1"] }
+    const draft = { rules: [rule("a"), rule("b", "allow")], allow: ["10.0.0.1"] }
+    const now = { rules: [rule("b"), rule("c")], allow: ["10.0.0.2"] }
+    expect(carried(draft, was, now)).toEqual({
+      rules: [rule("b", "allow"), rule("c")],
+      allow: ["10.0.0.2"],
+    })
+    // One that is left out where it is empty.
+    expect(carried({ rules: [rule("a")] }, {}, { rules: [rule("b")] })).toEqual({
+      rules: [rule("b"), rule("a")],
+    })
+  })
+})
+
+describe("a save nobody heard of", () => {
+  const check = (name, path = "/") => ({ name, kind: "http", path })
+  const on = [check("web"), check("worker", "/up")]
+  const sent = [check("Web "), check("api")]
+
+  test("was stored where what is read says so, and what was typed since is over that", () => {
+    const now = [check("api"), check("web")]
+    expect(carried(sent, on, now, [sent])).toEqual(now)
+    expect(carried([...sent, check("new")], on, now, [sent])).toEqual([...now, check("new")])
+    // Put back as it was before: it is not what is saved now.
+    expect(carried(on, on, now, [sent])).toEqual([check("web"), check("worker", "/up")])
+    expect(carried({ port: 1 }, { port: 1 }, { port: 2 }, [{ port: 2 }])).toEqual({ port: 1 })
+  })
+
+  test("was not where it does not, and is still to be saved", () => {
+    const now = [check("web", "/health"), check("worker", "/up")]
+    expect(carried(sent, on, now, [sent])).toEqual([check("Web ", "/health"), check("api")])
+    expect(carried({ port: 2 }, { port: 1 }, { port: 3 }, [{ port: 2 }])).toEqual({ port: 2 })
+  })
+
+  test("is the one of several that what is read is nearest to", () => {
+    const later = [check("Web "), check("api", "/health")]
+    const now = [check("api"), check("web")]
+    expect(carried(later, on, now, [sent, later])).toEqual([check("api", "/health"), check("web")])
+  })
 })

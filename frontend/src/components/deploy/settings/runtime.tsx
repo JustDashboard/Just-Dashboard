@@ -117,7 +117,7 @@ import {
  * blue/green on such a plan used to be offered here and then refused at start.
  *
  * Two forms, two saves: Runtime (its sections, one PUT) and Health
- * checks. Each keeps its own draft keyed on its own saved value, so saving
+ * checks. Each keeps a draft of its own over its own saved value, so saving
  * one no longer restarts the other.
  *
  * A head says only what the fields under it do not: the command as one line,

@@ -535,11 +535,12 @@ are dated evidence, not proof of current attachment ownership.
   address bar handed over, which wins on arrival and is remembered from then on. A form draft is keyed
   under the revision or name it was read from, so a save from anywhere starts it again from the server's
   copy — except where one revision covers several forms: every deployment settings form saves a new
-  revision of the whole configuration, so each keys its draft on a digest of its *own* saved value
-  (`useSettingDraft`), and a save of the form beside it leaves the draft alone. When that value moves,
-  by its own save or by somebody else's, the draft moves with it: what was typed stays over the new
-  value, field by field and row by row (`afterSave`, `lib/edits.ts`), and the rest of it is new.
-  Its own save goes through `draft.send`, which is given the write and
+  revision of the whole configuration, so each keeps its draft with what its *own* section said when it
+  was typed (`useSettingDraft`), and a save of the form beside it leaves the draft alone. When that value
+  moves, by its own save or by somebody else's, the draft moves with it, also where the page was left
+  meanwhile and the tab loaded anew: what was typed stays over the new value, field by field and row by
+  row, and the rest of it is new (`lib/edits.ts`: `afterSave` over the answer to its own save, `carried`
+  over anything that was read). Its own save goes through `draft.send`, which is given the write and
   resolves it to what the server answered, in the draft's shape. Until that answer the form stands on
   what was saved at the press, whatever is read meanwhile, and `draft.saving` holds the bar's Save and
   Discard, on a page that is opened meanwhile as well. From then on it stands on the answer, until
@@ -548,9 +549,14 @@ are dated evidence, not proof of current attachment ownership.
   that saves a setting has to answer with what its read says next, cleaned and sorted as it was stored;
   otherwise that read looks like somebody else's change. A form that saves
   in more than one write calls `landed` after each but the last, with everything that went out so far,
-  so a refusal of the next leaves what was typed for it, and asks again however it ended. The server
-  sorts some lists as it saves them (checks, dependencies, domains): `afterSave` finds a row by what it
-  says, and `useRowKeys` keeps a row's key, and the form that is open for it, on that row.
+  so a refusal of the next leaves what was typed for it, and asks again however it ended. What went out
+  is noted with the draft until it is answered: where the line drops first, the next read says whether it
+  was saved, and a row that was added is not added once more. The server
+  sorts some lists as it saves them (checks, dependencies, domains), so a row is found by what it says
+  and not by its place. In what was read, which somebody else may have written, it is the one of its name
+  or none, so an edit never ends up in another row: `nameOf` says what each kind of row goes by, and a
+  new kind has to be told to it. `useRowKeys` keeps a row's key, and
+  the form that is open for it, on that row.
   `useConfiguration` itself stands on the configuration a write was answered with (`save`, and `adopt` for
   a write at another address) until it reads a higher revision, so the next write goes out with the
   newest one the page knows. It reads again after a refusal too: one for its revision would be refused

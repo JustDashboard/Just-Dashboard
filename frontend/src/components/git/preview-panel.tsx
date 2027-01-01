@@ -10,7 +10,7 @@ import {
   RotateCounterClockwise,
   GitTag,
 } from "@/components/icons"
-import { get, post } from "@/lib/api"
+import { errorMessage, get, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -288,7 +288,7 @@ function CommitPreview({
       controller.signal,
     )
       .then((res) => setDiff({ key, body: res.diff }))
-      .catch((err) => !controller.signal.aborted && setDiff({ key, error: String(err) }))
+      .catch((err) => !controller.signal.aborted && setDiff({ key, error: errorMessage(err) }))
     return () => controller.abort()
   }, [ctx.repoPath, sha, file])
 

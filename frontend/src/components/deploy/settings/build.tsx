@@ -93,7 +93,7 @@ import { MonoValue } from "@/components/wire/mono-value"
  * the select it replaced offered three.
  *
  * Two forms, two saves: Build (four sections, one PUT) and Release
- * tasks. Each keeps its own draft, keyed on its own saved value, so saving
+ * tasks. Each keeps a draft of its own over its own saved value, so saving
  * one never restarts the other's unsaved edits.
  *
  * What a field needs while it is typed stays under it — what the repository

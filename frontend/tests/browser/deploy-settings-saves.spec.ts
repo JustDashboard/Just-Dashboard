@@ -23,9 +23,12 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
       strategy: "blue_green",
       memoryMb: 256,
     },
+    checks: [] as { name: string }[],
     revision: 3,
     refused: 0,
     reads: 0,
+    /** Whether a save is stored and the line drops before it is answered. */
+    dropped: false,
     /** Waited for before a read, or the answer to a save, leaves the server. */
     read: Promise.resolve(),
     answer: Promise.resolve(),
@@ -36,7 +39,7 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
     build: { method: "recipe", recipe: "node" },
     runtime: { ...server.runtime },
     dependencies: [],
-    checks: [],
+    checks: server.checks,
     domains: [],
     variables: [],
     pending: { pending: false, desiredRevision: server.revision, changes: [] },
@@ -53,11 +56,11 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
   }
   await page.route(configuration, async (route) => {
     if (route.request().method() === "PUT") {
-      const { revision, runtime } = route.request().postDataJSON() as typeof server
+      const { revision, runtime, checks } = route.request().postDataJSON() as typeof server
       if (await stale(route, revision)) return
       server.revision++
-      server.runtime = runtime
-      return json(route, body())
+      Object.assign(server, { runtime, checks })
+      return server.dropped ? route.abort("connectionreset") : json(route, body())
     }
     const now = body()
     server.reads++
@@ -192,6 +195,8 @@ test("a page that is opened while a save runs can neither save nor discard until
 test("a save goes out with the newest revision the page knows, also before it has read again", async ({
   page,
 }) => {
+  // It leaves the page twice, and each time until what was read is old.
+  test.slow()
   const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
   await page.goto("/deploy/7/settings/runtime")
   const memory = page.getByRole("form", { name: "Runtime" }).getByLabel("Memory limit")
@@ -237,6 +242,58 @@ test("a save that is refused for somebody else's change reads it, and keeps what
   expect(server.source.subdirectory).toBe("apps/web")
   expect(server.refused).toBe(1)
 })
+
+test("a save that was stored and never answered is not added once more", async ({ page }) => {
+  const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+  await page.goto("/deploy/7/settings/runtime")
+  const checks = page.getByRole("form", { name: "Health checks" })
+  await checks.getByRole("button", { name: "Add check", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click()
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  server.dropped = true
+  await saveSettings(page)
+  await expect(page.getByText("Could not save health checks")).toBeVisible()
+  // The next read has it, and then there is nothing left to save.
+  await expect(saveBar(page)).toHaveCount(0)
+  expect(server.checks).toHaveLength(1)
+  await expect(checks.getByRole("button", { name: /^Edit / })).toHaveCount(1)
+})
+
+for (const early of [false, true])
+  test(`an edit is there when its page is opened again after somebody else's change${early ? ", and after a Save before the read" : ""}`, async ({
+    page,
+  }) => {
+    test.slow()
+    const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+    await page.goto("/deploy/7/settings/general")
+    // By their labels alone: a form that waits for the server has no role.
+    const branch = page.getByLabel("Branch or tag")
+    const root = page.getByLabel("Root directory")
+    await expect(branch).toHaveValue("main")
+    await branch.fill("release/1.0")
+    await leave(page)
+    server.revision++
+    server.source = { ...server.source, subdirectory: "apps/web" }
+
+    const read = Promise.withResolvers<void>()
+    server.read = read.promise
+    await open(page, "/deploy/7/settings/general")
+    await expect(branch).toHaveValue("release/1.0")
+    await expect(root).toHaveValue("apps/api")
+    if (early) {
+      await saveSettings(page)
+      await expect(page.getByText("Could not update source")).toBeVisible()
+    }
+    read.resolve()
+    await expect(root).toHaveValue("apps/web")
+    await expect(branch).toHaveValue("release/1.0")
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+
+    await saveSettings(page)
+    await expect.poll(() => server.source.ref).toBe("release/1.0")
+    expect(server.source.subdirectory).toBe("apps/web")
+    expect(server.refused).toBe(early ? 1 : 0)
+  })
 
 test("signing out while a save runs leaves no edit for the next to sign in", async ({ page }) => {
   const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
@@ -350,8 +407,9 @@ async function mockPolicy(page: Page) {
       revision: 1,
     },
     refused: 0,
-    /** Waited for before a read leaves the server. */
+    /** Waited for before a read leaves the server, and what is waited for once a save is stored. */
     read: Promise.resolve(),
+    then: Promise.resolve(),
   }
   await page.route("**/api/v1/deploy/7/environments/12/git-watch", async (route) => {
     await server.read
@@ -373,6 +431,7 @@ async function mockPolicy(page: Page) {
       })
     }
     server.policy = { ...server.policy, ...sent, revision: server.policy.revision + 1 }
+    server.read = server.then
     return json(route, server.policy)
   })
   await page.goto("/deploy/7/settings/general")
@@ -411,7 +470,8 @@ test("a policy somebody else changed right after a save is shown before it is wr
   const { server, automatic } = await mockPolicy(page)
   const read = Promise.withResolvers<void>()
   await expect(automatic).toBeChecked()
-  server.read = read.promise
+  // Not before the first save: it asks for the policy once more where what it has is not new.
+  server.then = read.promise
   await automatic.click()
   await saveSettings(page)
   await expectSaved(page)

@@ -11,7 +11,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { del, downloadUrl, get, post } from "@/lib/api"
+import { del, downloadUrl, errorMessage, get, post } from "@/lib/api"
 import { truncateMiddle } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { rowChosen } from "@/components/row-list"
@@ -112,7 +112,7 @@ export function FileTree({
           return next
         })
       } catch (err) {
-        setFailed((f) => ({ ...f, [path]: String(err) }))
+        setFailed((f) => ({ ...f, [path]: errorMessage(err) }))
       } finally {
         setLoading((s) => {
           const next = new Set(s)

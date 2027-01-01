@@ -383,13 +383,14 @@ re-checking an untouched Source means saving an edit to it. The game server's se
 same bar, and hold its Save while a value is outside its declared range; so does Account → Workspace,
 whose purposes and rail switches are one draft of the sidebar, and the profile, whose display name
 and sign-in name are a draft beside the rail's card drawn from it (the picture still applies the
-moment it is chosen). A deployment form keys its draft on a digest of its own saved value
-(`useSettingDraft`). Saving a neighbouring section writes a new revision of the whole
+moment it is chosen). A deployment form keeps its draft with what its own section said when it was
+typed (`useSettingDraft`). Saving a neighbouring section writes a new revision of the whole
 configuration, so the revision alone would throw away the draft. Its own save goes through `draft.send`,
 which lays what was typed while it was on its way over the value that comes back, and the form hands
 `draft.saving` to the bar: Save and Discard are held until the answer, also on a page that is opened
 meanwhile. A save refused because somebody else changed the same settings reads them, and what was typed
-stands over them ([Data flow](../patterns/data-flow.md)).
+stands over them, as it does where the page was left and is opened again after such a change
+([Data flow](../patterns/data-flow.md)).
 
 **Ask once before leaving a draft.** A `SaveBarProvider` with `guard="page"` asks
 when leaving the page. Use `guard="view"` if changing the `tab` also drops the draft.
