@@ -45,7 +45,7 @@ import {
 import { Panel, PanelHeader } from "@/components/panel"
 import { EmptyState, ErrorState } from "@/components/state"
 import { StatusDot, type DotTone } from "@/components/status-dot"
-import { FilterChip } from "@/components/chips"
+import { ChipCount, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -690,7 +690,7 @@ function RecentTransfers({
           >
             <StatusDot tone={ENDED[job.status].tone} />
             {word}
-            <span className="numeric text-micro opacity-60">{clockMinute(job.startedAt)}</span>
+            <ChipCount>{clockMinute(job.startedAt)}</ChipCount>
             <span className="sr-only">, {ENDED[job.status].word}</span>
           </FilterChip>
         )

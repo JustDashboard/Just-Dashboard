@@ -180,7 +180,9 @@ export function FilterBar({
             >
               {key.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />}
               <span className="max-w-40 truncate font-id">{key.column}</span>
-              {sort.length > 1 && <span className="numeric opacity-60">{index + 1}</span>}
+              {sort.length > 1 && (
+                <span className="numeric text-muted-foreground">{index + 1}</span>
+              )}
             </button>
           </ConditionChip>
         ))}

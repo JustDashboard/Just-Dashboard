@@ -257,6 +257,12 @@ segment, which set `--count-ink`. A legend chip can colour its count (`text-warn
 with no matches and uses danger ink for a non-zero failed count. Use `<ChipCount menu>` in a
 menu to keep the count clear of the check mark as a long name wraps.
 
+`CHIP_HELD` is the class of a chip whose answer something else has already given: a privilege that
+comes with owning the table, a numbered database while every one is taken. It is off, so it cannot
+be pressed, and it is still read, so its words step back in ink and never in opacity: muted on the
+plain fill, and `--chosen-note` on a chosen chip, which then gives up the fill under its chosen face
+(muted is 3.1:1 there). `database-operate.spec.ts` measures both.
+
 [`DayCounts`](readings.md#daycounts-and-daycountswaiting) keeps all four log filters visible,
 including measured zeros, and draws them without the chip's edge, as one group. Each count
 provides its own touch height. The group wraps according to its width so every count can be read

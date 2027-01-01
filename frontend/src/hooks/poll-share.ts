@@ -178,6 +178,7 @@ class SharedPoll {
       this.set({
         data: this.snapshot.data,
         lastSuccess: this.snapshot.lastSuccess,
+        asked: this.snapshot.asked,
         answered: false,
       })
     this.drop = setTimeout(() => this.set(EMPTY), KEEP_MS)
@@ -226,12 +227,13 @@ class SharedPoll {
     if (!reader) return
     newRound(asking)
     const mark = answers.mark()
+    const asked = nextStep()
     try {
       const data = await reader.fetch(controller.signal)
       if (controller.signal.aborted) return
       // The next round is the cadence's own and is owed a new answer.
       asking.since ??= nextStep()
-      this.set({ data, lastSuccess: asking.at ?? this.clock.now(), answered: true, mark })
+      this.set({ data, lastSuccess: asking.at ?? this.clock.now(), asked, mark, answered: true })
     } catch (err) {
       if (controller.signal.aborted) return
       if (err instanceof DOMException && err.name === "AbortError") return

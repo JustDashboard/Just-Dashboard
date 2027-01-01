@@ -1273,8 +1273,8 @@ function DomainRow({
               aria-label={`Password on ${host}`}
               aria-disabled={passwordHeld || undefined}
               className={cn(
-                "h-11 gap-1.5 px-2 text-body data-[state=off]:text-muted-foreground sm:h-9",
-                passwordHeld && "cursor-not-allowed opacity-50 hover:bg-transparent",
+                "h-11 gap-1.5 px-2 text-body aria-disabled:opacity-50 data-[state=off]:text-muted-foreground sm:h-9",
+                passwordHeld && "cursor-not-allowed hover:bg-transparent",
               )}
             >
               <Key
@@ -1294,8 +1294,8 @@ function DomainRow({
               aria-label={`Cloudflare Tunnel on ${host}`}
               aria-disabled={tunnelHeld || undefined}
               className={cn(
-                "h-11 gap-1.5 px-2 text-body data-[state=off]:text-muted-foreground sm:h-9",
-                tunnelHeld && "cursor-not-allowed opacity-50 hover:bg-transparent",
+                "h-11 gap-1.5 px-2 text-body aria-disabled:opacity-50 data-[state=off]:text-muted-foreground sm:h-9",
+                tunnelHeld && "cursor-not-allowed hover:bg-transparent",
               )}
             >
               <ProductGlyph

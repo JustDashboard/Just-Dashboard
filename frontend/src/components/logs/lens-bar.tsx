@@ -556,10 +556,15 @@ function FieldsPopover({
                           <span
                             className={cn(
                               "flex min-w-0 flex-1 items-center text-xs",
-                              excluded && "line-through opacity-60",
+                              excluded && "text-faint line-through",
                             )}
                           >
-                            <FieldValue name={group.key} value={entry.value} lens={lensId} />
+                            <FieldValue
+                              name={group.key}
+                              value={entry.value}
+                              lens={lensId}
+                              plain={excluded}
+                            />
                           </span>
                           {share > 0 && (
                             <span

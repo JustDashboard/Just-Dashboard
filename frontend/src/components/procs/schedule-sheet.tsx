@@ -165,6 +165,7 @@ export function WeekStrip({
   className,
   timeZone,
   spread,
+  quiet,
 }: {
   schedule: string
   color?: string
@@ -172,6 +173,8 @@ export function WeekStrip({
   timeZone?: string
   /** How long after each run it may really fire, in milliseconds. */
   spread?: number
+  /** Its job is off or its timer stopped: the runs fade, and the days keep their ink. */
+  quiet?: boolean
 }) {
   const now = useNow(60_000)
   const today = startOfDay(now, timeZone)
@@ -212,13 +215,19 @@ export function WeekStrip({
           <span
             className={cn(
               "numeric truncate text-hint",
-              i === 0 ? "font-medium text-foreground" : "text-muted-foreground",
+              i === 0 && "font-medium",
+              i === 0 && !quiet ? "text-foreground" : "text-muted-foreground",
             )}
           >
             {day.name}
             {i > 0 && <span className="ml-1 text-faint">{day.date}</span>}
           </span>
-          <div className="relative h-5 overflow-hidden rounded-sm bg-muted/40">
+          <div
+            className={cn(
+              "relative h-5 overflow-hidden rounded-sm bg-muted/40",
+              quiet && "opacity-50",
+            )}
+          >
             {[25, 50, 75].map((left) => (
               <span
                 key={left}

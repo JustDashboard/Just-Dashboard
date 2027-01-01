@@ -5,6 +5,7 @@ import { ApiError, del, get, post, put } from "@/lib/api"
 import { firstReportDue, shellHub, type ShellHub } from "@/lib/hub-link"
 import type { HubLinkCheck, HubLinkScope, HubLinkStatus } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { useAdopted } from "@/hooks/use-adopted"
 import { usePoll } from "@/hooks/use-poll"
 
 /**
@@ -85,26 +86,15 @@ export function outdated(err: unknown): boolean {
 const PENDING_POLL = 3000
 const STEADY_POLL = 15_000
 
+const read = (signal?: AbortSignal) => get<HubLinkStatus>("/dashboard/hub", undefined, signal)
+
 export function useHubLink() {
-  const [state, setState] = useState<HubLinkStatus["state"]>()
-  const [due, setDue] = useState(false)
-  // The answer to the last mutation, until a read newer than it replaces it.
-  const [adopted, setAdopted] = useState<{ status: HubLinkStatus; at: number }>()
-
-  const read = useCallback(async (signal?: AbortSignal) => {
-    const next = await get<HubLinkStatus>("/dashboard/hub", undefined, signal)
-    setState(next.state)
-    setDue(firstReportDue(next))
-    return next
-  }, [])
-
-  const poll = usePoll(read, state === "pending" || due ? PENDING_POLL : STEADY_POLL)
-
-  const adopt = useCallback((status: HubLinkStatus) => {
-    setState(status.state)
-    setDue(firstReportDue(status))
-    setAdopted({ status, at: Date.now() })
-  }, [])
+  const [watched, setWatched] = useState(false)
+  const poll = usePoll(read, watched ? PENDING_POLL : STEADY_POLL)
+  const [status, adopt] = useAdopted(poll)
+  // The pace is the one of the status on screen, which the last answer to land may not be.
+  const watch = status !== undefined && (status.state === "pending" || firstReportDue(status))
+  if (watch !== watched) setWatched(watch)
 
   /** An `outdated` refusal is followed by a read: the page shows what is true, then the error. */
   const guarded = useCallback(
@@ -116,7 +106,7 @@ export function useHubLink() {
         throw err
       }
     },
-    [adopt, read],
+    [adopt],
   )
 
   const begin = useCallback(
@@ -131,7 +121,7 @@ export function useHubLink() {
         await del("/dashboard/hub/request")
         adopt(await read())
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
 
   const changeScope = useCallback(
@@ -162,7 +152,7 @@ export function useHubLink() {
         adopt(await read())
         return answer?.hubNotified !== false
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
 
   /**
@@ -185,7 +175,7 @@ export function useHubLink() {
         await put("/account/hub-signin", { hubUser, password, code })
         adopt(await read())
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
 
   const revokeSignIn = useCallback(
@@ -194,7 +184,7 @@ export function useHubLink() {
         await del("/account/hub-signin")
         adopt(await read())
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
 
   /** An administrator removing someone's grant. */
@@ -204,7 +194,7 @@ export function useHubLink() {
         await del(`/dashboard/hub/signin/${userId}`)
         adopt(await read())
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
 
   /** One capability of protocol 2 on or off (§7.5); the answer is the status. */
@@ -219,8 +209,6 @@ export function useHubLink() {
       ),
     [adopt, guarded],
   )
-
-  const status = adopted && (poll.lastSuccess ?? 0) < adopted.at ? adopted.status : poll.data
 
   return useMemo(
     () => ({

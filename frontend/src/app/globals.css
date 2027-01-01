@@ -324,8 +324,9 @@
   /* The chosen face of a switcher, and the track it slides in. White at a low
      alpha, so each is one step up from whatever it sits on, with no outline. */
   --chosen: oklch(1 0 0 / 0.16);
-  /* The quiet ink inside a chosen row: the usual one is 4.2:1 on that face. */
-  --chosen-note: oklch(0.785 0.0115 286.1);
+  /* The quiet ink inside a chosen row: the usual one is 4.2:1 on that face. It is 4.5:1 on the
+     lightest ground a chosen face has, a dialog's glass. */
+  --chosen-note: oklch(0.795 0.0115 286.1);
   --track: oklch(1 0 0 / 0.08);
 
   /* A field is a step up from its group with a soft edge; hover and focus

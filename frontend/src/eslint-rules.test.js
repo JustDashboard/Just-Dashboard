@@ -65,6 +65,45 @@ const TOKENS = [
     jsx(`<p className="text-faint">a</p>`),
   ],
   [
+    "word-fade",
+    jsx(`<li className="flex opacity-70"><p>{point.name}</p></li>`),
+    jsx(`<li className="flex"><p className="text-muted-foreground">{point.name}</p></li>`),
+  ],
+  // The marks may fade: an icon, a logo, and a box that holds nothing else.
+  [
+    "word-fade",
+    jsx(`<div className={cn("flex", off && "opacity-50")}><ProductLogo id={id} />{title}</div>`),
+    jsx(`<div className={cn("flex", off && "opacity-50")}><ProductLogo id={id} />{leading}</div>`),
+  ],
+  // So may what draws its words from its props, once they are not in it.
+  [
+    "word-fade",
+    jsx(`<WeekStrip schedule={at} className={cn(off && "opacity-50")} />`),
+    jsx(`<ProductGlyph id={id} className={cn(off && "opacity-50")} />`),
+  ],
+  // At a width is still at rest. In the control's own state is not.
+  [
+    "word-fade",
+    jsx(`<button className="sm:opacity-60">Apply</button>`),
+    jsx(`<button className="disabled:opacity-50 hover:opacity-80 opacity-100">Apply</button>`),
+  ],
+  // A fade that ends by itself is named for it.
+  [
+    "word-fade",
+    jsx(`<div className={cn(problem && "opacity-60")}>{rows}</div>`),
+    jsx(`<div className={cn(plan.pending && "opacity-60")}>{rows}</div>`),
+  ],
+  [
+    "word-fade",
+    `const face = (state) => cn("border", state === "off" && "opacity-35")`,
+    `const face = (state) => cn("border", state === "dim" && "opacity-35")`,
+  ],
+  [
+    "word-fade",
+    jsx(`<ul className={open ? "opacity-60" : ""}>{all.map((one) => <li>{one.name}</li>)}</ul>`),
+    jsx(`<ul className={open ? "opacity-60" : ""}>{all.map((one) => <li aria-hidden />)}</ul>`),
+  ],
+  [
     "colour-var",
     jsx(`<span className="text-[var(--tag-pink)]">a</span>`),
     jsx(`<span className="text-tag-pink [--x:var(--jd-row)]">a</span>`),

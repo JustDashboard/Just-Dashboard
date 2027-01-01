@@ -7,6 +7,7 @@ import { expectPhoneScreen } from "./phone-screen"
 import { expectTextFits } from "./text-fit"
 import { editorKey } from "./editor-key"
 import { colouredPills } from "./coloured-pills"
+import { expectNamedByItsWords } from "./named-by-words"
 
 /**
  * The SQL editor (`/databases/<id>/query`), find-a-value (`…/search`) and code
@@ -1683,6 +1684,8 @@ test("every generator the server lists is reachable, and the request carries wha
     page.getByRole("region", { name: "Types & validation" }).getByRole("button"),
   ).toHaveCount(1)
   await expect(page.getByRole("region", { name: "Schema" }).getByRole("button")).toHaveCount(1)
+  // And each named by all it shows: its language's tag, and who it is not for.
+  await expectNamedByItsWords(page.locator("button[data-target]"))
   // Each is drawn as the project it writes for, or as its language where that has no mark.
   // The card's mark is its first picture; its language tag carries the language's own after it.
   const mark = (id: string) => page.locator(`[data-target=${id}] img`).first()

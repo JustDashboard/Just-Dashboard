@@ -291,7 +291,7 @@ export function PathTool({
         </div>
       )}
       {result ? (
-        <div className={cn("pt-3", busy && "opacity-60")}>
+        <div className="pt-3">
           <PathReport result={result} />
         </div>
       ) : (

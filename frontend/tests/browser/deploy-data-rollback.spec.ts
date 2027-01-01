@@ -9,6 +9,7 @@ import {
   releaseComparison,
   run as fixtureRun,
 } from "./deploy-fixture"
+import { fadedText } from "./faded"
 import type {
   DataCopy,
   DataCopyComparison,
@@ -275,6 +276,31 @@ test("a release's row says its data point was recorded, and the verb restores it
   const panel = page.locator("#data-copies")
   await expect(panel.getByRole("heading", { name: "Data copies" })).toBeVisible()
   await expect(panel.getByText("Restoring", { exact: true })).toBeVisible()
+})
+
+test("a database the release has no backup of steps back in ink, and never in opacity", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await mockRuns(page)
+  await mockCopies(page)
+  const left: ReleaseDataPoint = { ...point19, connectionId: 6, name: "audit-db", kind: "none" }
+  await page.route("**/api/v1/deploy/7/environments/12/releases**", (route) =>
+    new URL(route.request().url()).pathname.endsWith("/releases")
+      ? json(
+          route,
+          releases().map((one) => (one.id === 19 ? { ...one, dataPoints: [point19, left] } : one)),
+        )
+      : route.fallback(),
+  )
+  await page.goto("/deploy/7/deployments")
+  const row = retainedRow(page)
+  await row.getByRole("button", { name: "Actions for #1 Deploy", exact: true }).click()
+  await page.getByRole("menuitem", { name: /Restore data as of this release/ }).click()
+  const dialog = page.getByRole("dialog", { name: "Restore data as of release #1" })
+  await expect(dialog.getByText("audit-db · not restored")).toBeVisible()
+  await expect(dialog.getByText("no backup to restore from")).toBeVisible()
+  expect(await fadedText(page)).toEqual([])
 })
 
 test("the restore verb is not offered for a release the server says cannot be restored", async ({

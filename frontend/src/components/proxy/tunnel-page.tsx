@@ -18,6 +18,7 @@ import { duration, plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { TunnelHostname, TunnelStatus } from "@/lib/proxy/types-tunnel"
 import { useAuth } from "@/hooks/use-auth"
+import { useAdopted } from "@/hooks/use-adopted"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
@@ -77,12 +78,8 @@ export function TunnelPage() {
   const { can } = useAuth()
   const admin = can("system.admin")
   const read = usePoll((signal) => get<TunnelStatus>("/proxy/tunnel", undefined, signal), 30_000)
-  // A verb answers with the tunnel as it left it, which is newer than the poll
-  // until the poll's next answer.
-  const [answer, setAnswer] = useState<{ status: TunnelStatus; at: number }>()
-  const status =
-    answer && answer.at > (read.lastSuccess ?? 0) ? answer.status : (read.data ?? answer?.status)
-  const settle = (next: TunnelStatus) => setAnswer({ status: next, at: Date.now() })
+  // A verb answers with the tunnel as it left it.
+  const [status, settle] = useAdopted(read)
 
   // No way back above the line: the rail lists the section's pages, and
   // none of the others draws one.

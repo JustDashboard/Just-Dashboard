@@ -11,9 +11,11 @@ export type Reading<T> = {
   data?: T
   error?: Error
   lastSuccess?: number
-  answered: boolean
+  /** Where its request stands among what this tab asked and did (`nextStep`). None if remembered. */
+  asked?: number
   /** What this tab had changed when the request for it set off (`answers.mark`). */
   mark?: number
+  answered: boolean
 }
 
 /**
@@ -42,7 +44,13 @@ export function leavesOpen(err: unknown): boolean {
 export function afterFailure<T>(last: Reading<T>, err: unknown): Reading<T> {
   const error = err instanceof Error ? err : new Error(String(err))
   if (last.answered || last.lastSuccess === undefined)
-    return { data: last.data, lastSuccess: last.lastSuccess, error, answered: true }
+    return {
+      data: last.data,
+      lastSuccess: last.lastSuccess,
+      asked: last.asked,
+      error,
+      answered: true,
+    }
   if (!leavesOpen(err)) return { error, answered: true }
   return { data: last.data, lastSuccess: last.lastSuccess, error, answered: false }
 }

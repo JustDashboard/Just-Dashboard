@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react"
 import { ApiError, del, get, post, put } from "@/lib/api"
 import type { AppDomainStatus } from "@/lib/types"
+import { useAdopted } from "@/hooks/use-adopted"
 import { usePoll } from "@/hooks/use-poll"
 
 /**
@@ -26,25 +27,20 @@ function settling(status: AppDomainStatus) {
   return claiming || status.certificate?.state === "issuing"
 }
 
+const read = (signal?: AbortSignal) =>
+  get<AppDomainStatus>("/dashboard/link/domain", undefined, signal)
+
 export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
   const [settle, setSettle] = useState(false)
-  const [adopted, setAdopted] = useState<{ status: AppDomainStatus; at: number }>()
-
-  const read = useCallback(async (signal?: AbortSignal) => {
-    const next = await get<AppDomainStatus>("/dashboard/link/domain", undefined, signal)
-    setSettle(settling(next))
-    return next
-  }, [])
-
   const poll = usePoll(read, settle ? SETTLING_POLL : STEADY_POLL, [], {
     enabled,
     key: "/dashboard/link/domain",
   })
 
-  const adopt = useCallback((status: AppDomainStatus) => {
-    setSettle(settling(status))
-    setAdopted({ status, at: Date.now() })
-  }, [])
+  const [status, adopt] = useAdopted(poll)
+  // The pace is the one of the status on screen, which the last answer to land may not be.
+  const settles = status !== undefined && settling(status)
+  if (settles !== settle) setSettle(settles)
 
   /** A refusal that says the page is out of date is followed by a read, so both are true together. */
   const guarded = useCallback(
@@ -62,7 +58,7 @@ export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
         throw err
       }
     },
-    [adopt, read],
+    [adopt],
   )
 
   const claim = useCallback(
@@ -77,7 +73,7 @@ export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
         await del("/dashboard/link/domain")
         adopt(await read())
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
 
   const issue = useCallback(
@@ -95,7 +91,6 @@ export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
   )
 
   const missing = poll.error instanceof ApiError && poll.error.status === 404
-  const status = adopted && (poll.lastSuccess ?? 0) < adopted.at ? adopted.status : poll.data
 
   return useMemo(
     () => ({
