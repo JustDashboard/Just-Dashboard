@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { Check } from "@/components/icons"
 import { useAwaitedReadings, usePictureSettled } from "@/lib/remembered"
 import { notify } from "@/lib/toast"
+import { AskAgain } from "@/components/ask-again"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 
@@ -184,9 +185,12 @@ function ConfirmBody({
         <ModalDescription>{request.description}</ModalDescription>
 
         {unanswered && !busy && (
-          <p role="status" className="text-hint text-warning">
-            The server has not answered since this page was opened. You can confirm once it does.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p role="status" className="min-w-0 flex-1 basis-60 text-hint text-warning">
+              The server has not answered since this page was opened. You can confirm once it does.
+            </p>
+            <AskAgain size="sm" />
+          </div>
         )}
 
         {request.phrase && (

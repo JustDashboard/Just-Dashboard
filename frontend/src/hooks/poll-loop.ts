@@ -14,8 +14,8 @@ export type PollPage = Pick<
 
 /**
  * What a fetch hands its schedule when it failed: the error, so the wait can fit it. `owed` is set
- * while what is on screen is an answer from before this loop: a read made once is then asked again
- * until it has one of its own.
+ * while what is on screen is an answer from before this loop, or none: the read is then asked again
+ * soon, whatever its cadence, until it has one of its own.
  */
 export type PollFailure = { failed: unknown; owed?: boolean }
 
@@ -68,8 +68,13 @@ export type PollHandle = (() => void) & {
  * `retime`; starting the loop again instead would fetch at once what had just
  * been read, and abort whatever was in flight.
  *
+ * A cadence says how soon a reading grows old, and not how long the page may stand on one from
+ * before it was opened. So while a failure is `owed` an answer the waits start at a second whatever
+ * the interval is, doubling to the same ceiling: a read of every five minutes would otherwise keep
+ * the page's confirmations locked for five minutes after the server is back.
+ *
  * An interval of 0 fetches once: it has no schedule to catch up on. Only while its failure is
- * `owed` an answer is it asked again, by the rules every failed read waits by.
+ * `owed` is it asked again.
  * `fetchOnce` must not reject; it resolves with a `PollFailure` to say it
  * failed. Returns what stops it.
  */
@@ -114,12 +119,11 @@ export function pollLoop(
       return
     }
     failures++
+    const doubling = waitAfterFailure(failed.failed, failures, owed ? 0 : every, random())
     // A read that watches the dashboard through its own restart keeps its
     // pace against a 502, and still waits when the limiter says how long.
-    const wait =
-      steady() && every > 0 && askedToWait(failed.failed) === undefined
-        ? every
-        : waitAfterFailure(failed.failed, failures, every, random())
+    const paced = steady() && every > 0 && askedToWait(failed.failed) === undefined
+    const wait = !paced ? doubling : owed ? Math.min(every, doubling) : every
     heldUntil = settledAt + wait
     arm(wait)
   }
@@ -162,7 +166,7 @@ export function pollLoop(
     clearTimeout(timer)
     const every = interval()
     if (every <= 0 && !owed) return
-    const due = every > 0 ? settledAt + every : 0
+    const due = every > 0 && !owed ? settledAt + every : 0
     arm(Math.max(0, Math.max(due, heldUntil) - now()))
   }
 

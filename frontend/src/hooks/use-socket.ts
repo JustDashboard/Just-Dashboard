@@ -72,16 +72,17 @@ const CLOSED = new Error("The live connection closed before it said anything")
 
 /**
  * The page stands on a frame from `at`. A socket that closes without a new one has not answered,
- * and is dialled again: until a frame comes, nothing is decided on the old one.
+ * and is dialled again (`dial`, for a reader who will not wait for that): until a frame comes,
+ * nothing is decided on the old one.
  */
-export function standOn(at: number) {
-  let release = awaitAfter(at)
+export function standOn(at: number, dial?: () => void) {
+  let release = awaitAfter(at, undefined, dial)
   let over = false
   return {
     failed() {
       if (over) return
       release()
-      release = awaitAfter(at, CLOSED)
+      release = awaitAfter(at, CLOSED, dial)
     },
     answered() {
       over = true
@@ -168,7 +169,12 @@ export function useSocket(path: string, options: SocketOptions = {}) {
 
     const last = snapshot && answers.recall(`socket ${path}`)
     if (last?.text) {
-      standing.current = standOn(last.at)
+      standing.current = standOn(last.at, () => {
+        // One that is still opening is being asked already.
+        if (socketRef.current) return
+        clearTimeout(retryTimer)
+        connect()
+      })
       handlers.current.onMessage?.(JSON.parse(last.text) as Envelope, { remembered: true })
     }
     connect()

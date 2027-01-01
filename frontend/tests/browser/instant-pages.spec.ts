@@ -64,6 +64,9 @@ const row = (page: Page, name: string) => page.getByText(name, { exact: true }).
  */
 const slowly = expect.configure({ timeout: 25_000 })
 
+/** The notice's words round the age, with the moment itself in between for a screen reader. */
+const READ_TEN_MINUTES_AGO = /Some of this page was read .*10m( \d+s)? ago/
+
 /** The page opened, and its answers old enough that a page opened again asks for new ones. */
 async function openVolumes(page: Page) {
   await page.goto("/docker/volumes")
@@ -316,7 +319,7 @@ test("a server that does not answer is said to, and nothing is removed until it 
   await link(page, "Volumes").click()
   // The rows stay: they are the last there was. That they are old, and why, is said at once.
   await slowly(page.getByText("Not updating", { exact: true }).first()).toBeVisible()
-  await expect(page.getByText(/Some of this page was read 10m( \d+s)? ago/)).toBeVisible()
+  await expect(page.getByText(READ_TEN_MINUTES_AGO)).toBeVisible()
   await expect(row(page, VOLUMES[0].name)).toBeVisible()
   await page
     .locator('[data-slot=volume-list] [data-workspace-item="scratch"]')
@@ -330,9 +333,65 @@ test("a server that does not answer is said to, and nothing is removed until it 
   await expect(remove).toBeDisabled()
   await expect(dialog).toContainText("The server has not answered since this page was opened")
 
+  // The server is back, and who has the question open need not wait for the next round of a read
+  // that is made every half a minute.
+  const answer = list.hold()
   list.status = 200
+  const again = dialog.getByRole("button", { name: /^(Try again|Asking…)$/ })
+  await again.press("Enter")
+  await expect(again).toHaveText("Asking…")
+  await expect(again).toBeFocused()
+  await expect(remove).toBeDisabled()
+  answer()
   await slowly(remove).toBeEnabled()
+  await expect(again).toHaveCount(0)
+  // The button that was pressed has gone, and the keyboard is still in the question.
+  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
   await expect(page.getByText("Not updating", { exact: true })).toHaveCount(0)
+})
+
+test("the notice of a silent server is in nobody's way, and asks again when it is told to", async ({
+  page,
+}) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  list.status = 502
+  await link(page, "Volumes").click()
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Not updating" })
+  await slowly(notice).toBeInViewport({ ratio: 1 })
+
+  // It comes unasked, over the last rows' buttons. A hand on its way to one of those as it arrives
+  // was not meant for it, so its first moment lets a press through. Held at two moments of that.
+  const takesPress = (at: number) =>
+    notice.evaluate((toast: HTMLElement, at) => {
+      toast.style.animation = "none"
+      void toast.offsetWidth
+      toast.style.animation = ""
+      const arriving = toast.getAnimations().find((one) => one instanceof CSSAnimation)
+      if (!arriving) return true
+      arriving.pause()
+      arriving.currentTime = at
+      const { left, top, width, height } = toast.getBoundingClientRect()
+      return toast.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+    }, at)
+  expect(await takesPress(500)).toBe(false)
+  expect(await takesPress(700)).toBe(true)
+
+  // It stays for as long as the server is silent. The last row can be scrolled clear of it.
+  const last = page.locator("[data-slot=volume-list] [data-workspace-item]").last()
+  await last.getByRole("button", { name: "Remove", exact: true }).click({ trial: true })
+
+  const answer = list.hold()
+  list.status = 200
+  const again = notice.getByRole("button", { name: /^(Try again|Asking…)$/ })
+  await again.press("Enter")
+  await expect(again).toHaveText("Asking…")
+  await expect(again).toBeFocused()
+  answer()
+  await slowly(notice).toHaveCount(0)
+  await expect(last).toBeVisible()
 })
 
 test("an outage the dashboard names takes the place of the old rows, and nothing waits for it", async ({

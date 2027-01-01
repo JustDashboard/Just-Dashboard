@@ -424,7 +424,9 @@ fade is over.
   header, so the body's scroller needs the same clearance. Give a new frame that scrolls
   its own body under a floating bar the attribute. To let the last row actually scroll past
   a dock or wrapped bar, a scrolling `Page` also grows its bottom padding to clear the whole
-  stack by 0.5rem. Fixed workspaces retain their height and handle clearance inside their panes.
+  stack by 0.5rem, and by the height of the shell's standing notice while there is one
+  (`--standing-notice`, [Data and reads](../patterns/data-flow.md#remembered-answers)). Fixed
+  workspaces retain their height and handle clearance inside their panes.
 - **`stackOffsets`** is the arithmetic and `watchOccupant` the measuring, both unit-tested in
   `components/dock.test.js`.
 

@@ -39,7 +39,7 @@ now kept under the hooks, by address (`lib/answers.ts`), and no page has to ask 
 | An answer that did not change | `lib/shared-reads.ts` (`sameAsBefore`), `lib/api.ts` | a poll whose answer says letter for letter what it said a round ago hands out the same object, and draws nothing unless the component reads `lastSuccess`. An answer the server names (`ETag`) is asked for again by that name, and a 304 is that answer |
 | Asking ahead | `lib/read-ahead.ts` | what a page asks for first (`lib/read-ahead-pages.ts`, only what it asks with `usePoll`) is asked when the hand or the keyboard rests on its link, or presses it: at most 24 reads in ten seconds, and none when the account's rate limit is nearly used up. A read that makes the host work (`DEAR`: every process's sockets, git in every checkout, the package manager) is not asked for a link, only with the document of the page itself. One that not every account may read stands there with its capability, which `routes_read_ahead_test.go` holds against the routes |
 | Asking with the document | `lib/early-reads.ts` | a page that is loaded has the same reads sent by a script in `<head>`, beside the session's, instead of after it. They wait ten seconds for a page whose code is slow to start, and once drawn they are as old as any other answer |
-| Saying so | `lib/remembered.ts`, `components/shell/remembered-notice.tsx` | a page that has stood for three seconds on something over a minute old says "Waiting for the server" and how old it is. One whose request failed says "Not updating" at once, with the reason and the age |
+| Saying so | `lib/remembered.ts`, `components/shell/remembered-notice.tsx` | a page that has stood for three seconds on something over a minute old says "Waiting for the server" and how old it is. One whose request failed says "Not updating" at once, with the reason and the age. Either offers *Try again* (`components/ask-again.tsx`), which asks for everything that waits |
 
 **A failed read is no answer.** `loading` ends when the server has said something of what is on screen.
 A request that failed on the way (a proxy's bare 502, a lost connection, the limiter's 429) has not: the
@@ -50,6 +50,22 @@ and takes the remembered one away. So is a 5xx with a code (`connect_failed`, `d
 `leavesOpen`): the page draws that error, and the command that starts what is down is not held back. A poll
 that has had an answer of its own since the page opened keeps it over a failure, as always
 ([`live-data.md`](live-data.md#when-a-read-stops)).
+
+**A page that is owed an answer is not kept to its cadence.** A cadence says how soon a reading grows
+old. A volume list is read every half a minute and some reads every five, and a page that waited that
+long after the server was back would keep its confirmations shut for no reason. So while a read stands
+on a remembered answer its failures are followed by a second's wait, then two, four, up to half a minute
+(`owed` in `hooks/poll-loop.ts`), whatever its cadence is. `Retry-After` goes before that, and the first
+answer puts the cadence back. *Try again*, in the notice and beside the line of a confirmation that
+waits, asks for all of them now (`askAgain` in `lib/remembered.ts`): the button says "Asking…" until each
+has answered or failed once more, and keeps the focus. A read the limiter told how long to wait is left to
+its schedule.
+
+**The notice is in nobody's way.** It arrives unasked and stays as long as the server is silent, over the
+foot of the page. Like every toast it takes no press for its first 600 ms, so a button it slides over
+still gets the press that was meant for it ([`feedback.md`](../components/feedback.md#notify-and-the-toaster)),
+and `Page` is given room at its end to scroll the last row clear of it (`--standing-notice`). The room stays
+until the next page: taking it back would move the rows under a hand.
 
 **What is never drawn from memory.** The rule for all of it is that a remembered answer may be old by
 the time a request takes, and never wrong about what this person just did or may see:
@@ -109,7 +125,7 @@ swept out every five minutes once it is older than it is kept for.
 5. `ConfirmDialog` waits for the page behind it while anything on it is a remembered reading over a
    minute old, so nothing is deleted on a picture the server has not confirmed: four seconds at most
    for a server that is slow, and until it answers for one whose request failed. That is about the
-   picture; what the action sends is point 1.
+   picture; what the action sends is point 1. The dialog says what it waits for and offers *Try again*.
 
 `bun scripts/page-loads.ts` counts what each main page costs to open (reads, reads that wait for
 another, time as a skeleton) on a load, a first visit, a second and Back, against the browser specs'

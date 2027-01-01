@@ -232,6 +232,31 @@ test("a page opened again on a server that does not answer goes on waiting for i
   expect(endpoint.asked).toBe(3)
 })
 
+test("a slow key opened again on a silent server is asked again soon, and at once on request", async () => {
+  const { share, endpoint, answer, fail, advance, reader } = world()
+  const every = 5 * 60_000
+  const poll = share.of("/docker/volumes/")
+  const leave = poll.join(reader(every))
+  await answer(["old"])
+  leave()
+  advance(FRESH_MS)
+  poll.join(reader(every))
+  await fail({ status: 502 })
+  advance(2000)
+  expect(endpoint.asked).toBe(3)
+  await fail({ status: 502 })
+  // What "Try again" does, with the next round four seconds off.
+  poll.refresh()
+  await Promise.resolve()
+  expect(endpoint.asked).toBe(4)
+  await answer(["new"])
+  expect(poll.read()).toMatchObject({ data: ["new"], answered: true })
+  advance(every - 1)
+  expect(endpoint.asked).toBe(4)
+  advance(1)
+  expect(endpoint.asked).toBe(5)
+})
+
 test("a key with no answer is asked again for a reader that remembers one", async () => {
   const { share, endpoint, fail, advance, reader } = world()
   share.of("/a").join(reader(0))

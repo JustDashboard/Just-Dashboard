@@ -261,7 +261,7 @@ export function usePoll<T>(
     return fetcherRef.current(signal)
   }, [])
   const loading = enabled && !known.answered
-  useAwaited(loading ? known.lastSuccess : undefined, loading ? known.error : undefined)
+  useAwaited(loading ? known.lastSuccess : undefined, loading ? known.error : undefined, refresh)
   return {
     data: known.answered || known.lastSuccess !== undefined ? known.data : seed,
     error: known.error,

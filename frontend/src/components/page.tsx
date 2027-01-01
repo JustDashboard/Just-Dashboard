@@ -13,8 +13,10 @@ const FORM_FOOT =
 
 export const PAGE_FOOT = `${FORM_FOOT} pb-[calc(var(--page-foot)+var(--page-extra))] [--page-extra:max(0px,var(--stack-clearance)-var(--page-foot))] [--page-foot:1.5rem] md:[--page-foot:2rem]`
 
+// A notice that stands for as long as the server is silent is as much in the way
+// of a page's last rows as a dock (`components/shell/remembered-notice.tsx`).
 const STACK_CLEARANCE =
-  "[--stack-clearance:calc(max(var(--safe-bottom),var(--bottom-stack,0px))+0.5rem)]"
+  "[--stack-clearance:calc(max(var(--safe-bottom),var(--bottom-stack,0px))+var(--standing-notice,0px)+0.5rem)]"
 
 /**
  * A box held to the window ends above a phone's tabs and the home indicator,

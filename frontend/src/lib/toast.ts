@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from "react"
 import { toast as sonner } from "sonner"
 import { toastTitle } from "@/components/ui/toast-title"
 import { errorMessage } from "@/lib/api"
@@ -92,6 +93,24 @@ export const notify = {
     })
     standing.set(said, id)
     return id
+  },
+
+  /**
+   * What the page is like for as long as that lasts, with what can be done about it. It stays until
+   * it is dismissed. Given the `id` of the one that stands, it says something else in its place:
+   * nothing arrives anew, and the keyboard stays on the button it is on.
+   */
+  standing(
+    kind: "info" | "warning",
+    title: string,
+    options: {
+      id?: string | number
+      description: ReactNode
+      action: ReactElement
+      onDismiss?: () => void
+    },
+  ) {
+    return sonner[kind](toastTitle(kind, title), { ...options, duration: Infinity })
   },
 
   /** A toast that becomes a result. Returns sonner's id so it can be updated. */

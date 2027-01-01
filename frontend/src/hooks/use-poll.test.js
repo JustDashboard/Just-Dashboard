@@ -413,6 +413,58 @@ test("a read made once that failed with nothing on screen is left at that", asyn
   }
 })
 
+test("a slow read is asked again soon while it is owed an answer, whatever its cadence", async () => {
+  const page = fakePage()
+  const clock = fakeClock()
+  const fetches = scriptedFetch()
+  fetches.next = { ...down, owed: true }
+  const every = 5 * 60_000
+  const loop = pollLoop(fetches.run, every, page, { now: clock.now, random: () => 0 })
+  await settled()
+  // From a second, doubling to the ceiling of every failed read.
+  for (const [nth, wait] of [1000, 2000, 4000, 8000, 15_000, 15_000].entries()) {
+    // A caller that says its cadence again does not put the whole of it in between.
+    loop.retime()
+    clock.advance(wait - 1)
+    expect(fetches.started).toBe(nth + 1)
+    clock.advance(1)
+    expect(fetches.started).toBe(nth + 2)
+    await settled()
+  }
+  // The limiter's own word goes before that, as always.
+  fetches.next = { ...limited, owed: true }
+  clock.advance(15_000)
+  await settled()
+  const asked = fetches.started
+  clock.advance(29_999)
+  expect(fetches.started).toBe(asked)
+  fetches.next = undefined
+  clock.advance(1)
+  expect(fetches.started).toBe(asked + 1)
+  await settled()
+  // Answered, it is back at its own pace.
+  clock.advance(every - 1)
+  expect(fetches.started).toBe(asked + 1)
+  clock.advance(1)
+  expect(fetches.started).toBe(asked + 2)
+  loop()
+})
+
+test("a quick read that is owed an answer and must keep its pace is not slowed down", async () => {
+  const page = fakePage()
+  const clock = fakeClock()
+  const fetches = scriptedFetch()
+  fetches.next = { ...down, owed: true }
+  const steady = { now: clock.now, random: () => 1, steady: () => true }
+  const loop = pollLoop(fetches.run, 2000, page, steady)
+  for (const nth of [1, 2, 3, 4]) {
+    await settled()
+    expect(fetches.started).toBe(nth)
+    clock.advance(2000)
+  }
+  loop()
+})
+
 test("an owed read keeps a pace against a server that restarts", async () => {
   const page = fakePage()
   const clock = fakeClock()

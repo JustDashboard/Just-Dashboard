@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useSyncExternalStore } from "react"
+import { askedToWait } from "@/lib/backoff"
 
 /**
  * The readings on screen that are remembered ones, still waiting for the server to answer again.
@@ -30,9 +31,14 @@ export type Awaited = {
   at: number
   /** Why the last request for one of them has no answer, when it failed. It is asked again. */
   failure?: unknown
+  /** The reader asked for them now (`askAgain`), and one of them has not been heard of since. */
+  asking?: true
 }
 
-const awaited = new Map<object, Awaited>()
+/** One reading that waits, and how it is asked for now instead of when its schedule says. */
+type Waiting = Awaited & { ask?: () => void }
+
+const awaited = new Set<Waiting>()
 const listeners = new Set<() => void>()
 let standing: Awaited | undefined
 
@@ -49,29 +55,35 @@ const changed = () => {
 
 const settle = () => {
   settling = false
-  const all = [...awaited.values()]
+  const all = [...awaited]
   const next: Awaited | undefined =
     all.length === 0
       ? undefined
       : {
           at: Math.min(...all.map(({ at }) => at)),
           failure: all.find(({ failure }) => failure !== undefined)?.failure,
+          asking: all.some(({ asking }) => asking) || undefined,
         }
   // The same failure again is another error with the same words.
-  if (standing?.at === next?.at && String(standing?.failure) === String(next?.failure)) return
+  if (
+    standing?.at === next?.at &&
+    standing?.asking === next?.asking &&
+    String(standing?.failure) === String(next?.failure)
+  )
+    return
   standing = next
   for (const listener of [...listeners]) listener()
 }
 
 /**
  * Something draws an answer given at `at` while the next is on its way, or has failed to come.
- * Returns what ends that.
+ * `ask` asks for it now. Returns what ends that.
  */
-export function awaitAfter(at: number, failure?: unknown): () => void {
+export function awaitAfter(at: number, failure?: unknown, ask?: () => void): () => void {
   // However recent, what the server failed to repeat is worth saying.
   if (failure === undefined && Date.now() - at < RECENT_MS) return () => {}
-  const mine = {}
-  awaited.set(mine, { at, failure })
+  const mine: Waiting = { at, failure, ask }
+  awaited.add(mine)
   changed()
   return () => {
     if (awaited.delete(mine)) changed()
@@ -79,8 +91,21 @@ export function awaitAfter(at: number, failure?: unknown): () => void {
 }
 
 /** The same for a component, for as long as it is given a time. */
-export function useAwaited(at: number | undefined, failure?: unknown) {
-  useEffect(() => (at === undefined ? undefined : awaitAfter(at, failure)), [at, failure])
+export function useAwaited(at: number | undefined, failure?: unknown, ask?: () => void) {
+  useEffect(() => (at === undefined ? undefined : awaitAfter(at, failure, ask)), [at, failure, ask])
+}
+
+/**
+ * "Try again": whatever waits is asked for now. A reading counts as asked for until it is answered
+ * or fails once more, which puts it here anew. One the server has told how long to wait is left to
+ * its schedule, which keeps to that: asking sooner is one more request the limiter counts.
+ */
+export function askAgain() {
+  for (const one of [...awaited]) {
+    one.asking = true
+    if (askedToWait(one.failure) === undefined) one.ask?.()
+  }
+  changed()
 }
 
 const subscribe = (listener: () => void) => {
