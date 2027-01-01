@@ -562,24 +562,25 @@ for (const { name, mock, path, read, change, field, drawn } of SETTINGS) {
 test("a form inside another that waits keeps what is typed into it", async ({ page }) => {
   await mockNetwork(page)
   const path = "/network/interfaces/vlan30?tab=settings"
-  // By its element: a form that holds still has no role to be found by.
-  const mtu = page.locator("form[aria-label=MTU] input")
+  // Filled from the bridge the device is a port of, inside the settings filled from the device. By
+  // its element: a form that holds still has no role to be found by.
+  const native = page.locator("#vlan30-native")
   await page.goto(path)
-  await slowly(mtu).toBeVisible()
-  // The device's own reads answer at once, and the list of devices round them does not.
+  await slowly(native).toBeVisible()
+  // The bridge answers at once, and the list of devices round it does not.
   const answer = await leaveAndChange(page, "/network/links", () => {})
   await open(page, path)
-  await slowly(mtu).toBeVisible()
+  await slowly(native).toBeVisible()
   await page.waitForTimeout(300)
-  await mtu.evaluate((field: HTMLElement) => field.focus())
-  await expect(mtu).not.toBeFocused()
+  await native.evaluate((field: HTMLElement) => field.focus())
+  await expect(native).not.toBeFocused()
   answer()
   await expect(async () => {
-    await mtu.focus()
-    await expect(mtu).toBeFocused({ timeout: 250 })
+    await native.focus()
+    await expect(native).toBeFocused({ timeout: 250 })
   }).toPass({ timeout: 25_000 })
-  await mtu.fill("1400")
+  await native.fill("41")
   await page.waitForTimeout(300)
-  await expect(mtu).toHaveValue("1400")
-  await expect(mtu).toBeFocused()
+  await expect(native).toHaveValue("41")
+  await expect(native).toBeFocused()
 })
