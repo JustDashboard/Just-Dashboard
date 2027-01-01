@@ -323,7 +323,7 @@ describe("a draft over what somebody else saved", () => {
 describe("a save nobody heard of", () => {
   const check = (name, path = "/") => ({ name, kind: "http", path })
   const on = [check("web"), check("worker", "/up")]
-  const sent = [check("Web "), check("api")]
+  const sent = [check(" web "), check("api")]
 
   test("was stored where what is read says so, and what was typed since is over that", () => {
     const now = [check("api"), check("web")]
@@ -336,7 +336,7 @@ describe("a save nobody heard of", () => {
 
   test("was not where it does not, and is still to be saved", () => {
     const now = [check("web", "/health"), check("worker", "/up")]
-    expect(carried(sent, on, now, [sent])).toEqual([check("Web ", "/health"), check("api")])
+    expect(carried(sent, on, now, [sent])).toEqual([check("web", "/health"), check("api")])
     expect(carried({ port: 2 }, { port: 1 }, { port: 3 }, [{ port: 2 }])).toEqual({ port: 2 })
   })
 
@@ -473,6 +473,141 @@ describe("a save nobody heard of", () => {
     ])
   })
 
+  test("is not taken for stored because somebody else did some of the same", () => {
+    const rule = (name, match) => ({ name, match, action: { kind: "block", status: 403 } })
+    const [one, two, three] = ["r1", "r2", "r3"].map((name) => rule(name, { pathPrefix: "/" }))
+    const limited = rule("r1", { pathPrefix: "/", clientFrom: ["10.0.0.1"] })
+    // Both take the same one out. What else was done here is still to be saved.
+    const went = [one, three]
+    expect(carried(went, [one, two], [limited], [went])).toEqual([limited, three])
+    const asked = [rule("r1", { pathPrefix: "/", userAgent: "curl" })]
+    expect(carried(asked, [one, two], [one], [asked])).toEqual(asked)
+    // Somebody else changes other fields of the same rows, or takes out one of two.
+    const named = (name, config) => ({ name, kind: "http", config: { path: "/", ...config } })
+    const [api, db, web] = ["api", "db", "web"].map((name) => named(name))
+    const typed = [api, named("web", { path: "/health" })]
+    const now = [named("api", { port: 80 }), named("web", { attempts: 30 })]
+    expect(carried(typed, [api, web], now, [typed])).toEqual([
+      now[0],
+      named("web", { path: "/health", attempts: 30 }),
+    ])
+    expect(carried([web], [api, db, web], [api, named("web", { port: 80 })], [[web]])).toEqual([
+      named("web", { port: 80 }),
+    ])
+    const job = (resourceId, config) => ({
+      kind: "backup",
+      resourceKind: "job",
+      resourceId,
+      config,
+    })
+    const older = [job("1", { age: 24 }), job("3", { age: 1 })]
+    const theirs = [job("1", { age: 24, restore: true }), job("3", { age: 24, before: false })]
+    expect(
+      carried(older, [job("1", { age: 24 }), job("3", { age: 24, before: true })], theirs, [older]),
+    ).toEqual([theirs[0], job("3", { age: 1 })])
+    // A method taken off, and read again after the tab was loaded anew: no field says so then.
+    const open = [rule("r1", { pathPrefix: "/" })]
+    const match = { pathPrefix: "/", methods: ["POST"] }
+    expect(
+      carried(open, [rule("r1", match)], [rule("r1", { ...match, userAgent: "curl" })], [open]),
+    ).toEqual([rule("r1", { pathPrefix: "/", userAgent: "curl" })])
+  })
+
+  test("says of each row which it is, also where one took the name of another", () => {
+    const secret = (variable, step = "build") => ({ variable, step })
+    const [a, b] = [secret("A"), secret("B")]
+    // Another in the place of one: stored, in two saves of which only the first was.
+    expect(carried([b], [a], [a, b], [[a, b], [b]])).toEqual([b])
+    // Put in by somebody else as well, where the one it took the place of is still there.
+    expect(carried([b], [a], [a, b], [[b]])).toEqual([b])
+    expect(carried([b], [a], [a, b])).toEqual([b])
+    // Renamed here, and the name given to something else by somebody else.
+    const renamed = check("site", "/up")
+    const now = [check("web"), check("worker", "/up"), check("site", "/theirs")]
+    expect(carried([on[0], renamed], on, now, [[on[0], renamed]])).toEqual([on[0], renamed, now[2]])
+    // Stored, and then the old name given to another one by somebody else.
+    const typed = [on[0], { ...renamed, required: true }]
+    const both = [on[0], check("worker", "/other"), typed[1]]
+    expect(carried([on[0], renamed], on, both, [[on[0], renamed]])).toEqual(both)
+    expect(carried([on[0]], on, both.slice(0, 2).concat(renamed), [[on[0], renamed]])).toEqual(
+      both.slice(0, 2),
+    )
+    // The first of two saves was stored, and what was put in with it was edited since.
+    const site = { ...check("site"), required: true }
+    expect(
+      carried([site], [on[0]], [on[0], check("site")], [[on[0], check("site")], [check("site")]]),
+    ).toEqual([site])
+    // Put in, stored, and taken out again. Or never stored, and put in again by somebody else.
+    expect(carried(on, on, [...on, check("new")], [[...on, check("new")]])).toEqual(on)
+    // Moved here, and put back since: the order is what was typed last.
+    const turned = [on[1], on[0]]
+    const later = [turned[0], check("web", "/health")]
+    expect(carried(on, on, later, [turned])).toEqual([later[1], later[0]])
+  })
+
+  test("says of each row which it is, followed from one save to the next", () => {
+    // Taken out again after it was stored with something the server put to it.
+    const host = (hostname, more) => ({ hostname, https: true, port: 80, ...more })
+    const [shop, blog, docs] = ["shop.io", "blog.io", "docs.io"].map((name) => host(name))
+    const locked = host("shop.io", { protection: { username: "ann" } })
+    const stored = host("shop.io", { protection: { username: "ann", hash: "$2y$" } })
+    expect(carried([blog, docs], [shop, blog], [stored, blog, docs], [[locked, blog]])).toEqual([
+      blog,
+      docs,
+    ])
+    // Given a name that went out, and edited after that: it is followed from one to the next.
+    const [job, web, old] = [check("job"), check("web"), check("old", "/x")]
+    const sync = check("Sync", "/x")
+    const edit = check("Sync", "/")
+    expect(
+      carried([web, edit], [job, web, old], [job, web, check("sync", "/x")], [[job, web, sync]]),
+    ).toEqual([web, check("sync", "/")])
+    // Edited in one save and given another name in the next, and edited by somebody else since.
+    const [went, api] = [check("web", "/z"), check("api", "/z")]
+    expect(carried([api], [web], [check("api", "/q")], [[went], [api]])).toEqual([api])
+    // Its name taken by another one, which is not the one it was.
+    const theirs = { ...web, attempts: 30 }
+    const other = check("web", "/x")
+    const site = check("site")
+    expect(carried([other, site], [web], [theirs], [[site]])).toEqual([
+      other,
+      { ...site, attempts: 30 },
+    ])
+    // Taken out, and put in again.
+    expect(carried([other], [web], [theirs], [[]])).toEqual([{ ...other, attempts: 30 }])
+  })
+
+  test("is told field by field, by what the server makes of it", () => {
+    const is = (draft, on, now, ...sent) =>
+      carried(
+        { is: draft },
+        { is: on },
+        { is: now },
+        sent.map((one) => ({ is: one })),
+      ).is
+    // Written small by the server. Not so where it is only alike, or an earlier one that went out.
+    expect(is("WWW.x.io", undefined, "www.x.io", "WWW.x.io")).toBe("www.x.io")
+    expect(is("WWW.x.io", undefined, "www.x.io")).toBe("WWW.x.io")
+    expect(is("/up", "/", "/Up", "/Up", "/up")).toBe("/up")
+    // A blank that is being typed stays, and one that went out is dropped.
+    const two = (name, port) => ({ name, port })
+    expect(carried(two("web ", 1), two("web", 1), two("web", 2))).toEqual(two("web ", 2))
+    expect(carried(two("web ", 1), two("web", 1), two("web", 2), [two("web ", 1)])).toEqual(
+      two("web", 2),
+    )
+    // The words of a command in another order are another command.
+    const line = (...command) => ({ command })
+    expect(carried(line("a", "b"), line("x"), line("b", "a"), [line("a", "b")])).toEqual(
+      line("a", "b"),
+    )
+    // A group of fields where there was none is the one that went out, or somebody else's.
+    const ann = { username: "ann" }
+    const stored = { ...ann, hash: "$2y$" }
+    expect(is(ann, undefined, stored, ann)).toEqual(stored)
+    expect(is({ username: "eve" }, undefined, stored, ann)).toEqual({ ...stored, username: "eve" })
+    expect(is(ann, undefined, { username: "bob", hash: "$2y$" }, ann)).toEqual(ann)
+  })
+
   test("leaves a field that was emptied since as it is", () => {
     const site = (more) => ({ hostname: "shop.example.com", https: true, ...more })
     const went = site({ protection: { username: "ann" } })
@@ -496,7 +631,7 @@ describe("a save nobody heard of", () => {
   })
 
   test("is the one of several that what is read is nearest to", () => {
-    const later = [check("Web "), check("api", "/health")]
+    const later = [check(" web "), check("api", "/health")]
     const now = [check("api"), check("web")]
     expect(carried(later, on, now, [sent, later])).toEqual([check("api", "/health"), check("web")])
   })

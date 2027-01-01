@@ -113,9 +113,12 @@ export function afterSave<T>(draft: T, sent: T, saved: T, equal: Same = same): T
   if (equal(draft, sent)) return saved
   const over = <V>(now: V, was: V, is: V) => afterSave(now, was, is, equal)
   if (isRecord(draft) && isRecord(sent) && isRecord(saved))
-    return eachField(draft, sent, saved, (key) => over(draft[key], sent[key], saved[key])) as T
-  const rows = rowsOf(draft, sent, saved)
-  return rows ? (rowsOver(rows, paired(rows[1], rows[2], ANY, equal), over, equal) as T) : draft
+    return eachField([draft, sent, saved], (key) => over(draft[key], sent[key], saved[key])) as T
+  const rows = rowsOf(saved, draft, sent)
+  if (!rows) return draft
+  const [now, typed, went] = rows
+  const row = (one: Row, [was]: Row[], is: Row) => over(one, was, is)
+  return rowsOver(typed, [went], now, [paired(went, now, ANY, equal)], row, equal) as T
 }
 
 /**
@@ -125,81 +128,61 @@ export function afterSave<T>(draft: T, sent: T, saved: T, equal: Same = same): T
  * that is gone is a row of its own, and never ends up in the one that is there instead.
  *
  * It may also have been this tab: `sent` is what went out of it without a word of whether it was
- * saved, the last one last. Where what is saved now is nearer to one of those than to `on`, the
- * draft is over that one. Otherwise a row that was added would be added once more. Such a row is
- * only there where one says all that it does: one that has but its name may be somebody else's.
- * A list of words is over none of them as a whole: each word tells by itself.
+ * saved, the last one last. Nobody knows, and somebody else may have saved since, so nothing is
+ * concluded from the whole. Each field, each row and each word tells by itself: one that said the
+ * same all along was not touched here and is as it is now, and any other is as it was typed. At
+ * worst that is an edit which is there already, and it is seen; one that was never saved would be
+ * gone without a word.
  */
-export function carried<T>(
-  draft: T,
-  on: T,
-  now: T,
-  sent: T[] = [],
-  equal: Same = same,
-  words = false,
-): T {
+export function carried<T>(draft: T, on: T, now: T, sent: T[] = [], equal: Same = same): T {
+  return merged(draft, [on, ...sent], now, equal) as T
+}
+
+/** The same for one value of it. `known` is what it said when it was begun, and as it went out. */
+function merged(draft: unknown, known: unknown[], now: unknown, equal: Same, line = false) {
+  const [on, ...sent] = known
+  const went = sent.some((one) => equal(one, draft))
+  if (went && trimmed(draft) === trimmed(now)) return now
   if (equal(on, now)) return draft
   if (equal(draft, now)) return now
-  if (isRecord(draft) && isRecord(on) && isRecord(now)) {
-    const went = (sent as unknown[]).filter(isRecord)
-    const over = (key: string) => {
-      const before = went.map((one) => one[key])
-      // A command is a list of its words, and one value: half of each would be neither.
-      return carried(draft[key], on[key], now[key], before, equal, key === "command")
-    }
-    return eachField(draft, on, now, over) as T
+  if (isRecord(draft) && isRecord(now)) {
+    // Where there was none before, one that says all that went out is that one, and the server put
+    // something to it, such as the hash of a password. Any other is somebody else's.
+    const was = known.filter(isRecord).filter((one) => isRecord(on) || within(one, now, equal))
+    // A command is a list of its words, and one value: half of each would be neither.
+    const field = (key: string): unknown =>
+      merged(
+        draft[key],
+        was.map((one) => one[key]),
+        now[key],
+        equal,
+        key === "command",
+      )
+    if (was.length) return eachField([draft, ...was, now], field)
   }
-  const lists = words ? undefined : entriesOf([now, draft, on, ...sent])
-  if (lists) return entriesOver(lists) as T
-  const far = (one: T) => (words ? off(one, now, equal, one === on) : apart(one, now, on, equal))
-  const base = sent.reduceRight((near, one) => (far(one) < far(near) ? one : near), on)
-  if (equal(draft, base)) return now
-  const over = <V>(typed: V, was: V, is: V) => carried(typed, was, is, [], equal)
-  const rows = rowsOf(draft, base, now)
-  const went = (sent as unknown[]).flat().filter(isRecord)
-  return rows ? (rowsOver(rows, there(rows[1], rows[2], on, equal), over, equal, went) as T) : draft
-}
-
-/**
- * For each row of what was saved `on`, or of what went out over that, its place in what is there
- * now. Nobody knows who wrote the rows that are.
- */
-function there(rows: Row[], now: Row[], on: unknown, equal: Same): number[] {
-  const before = paired(rows, Array.isArray(on) ? on : [], EDITED, equal)
-  const put = rows.filter((_, place) => before[place] < 0)
-  return paired(rows, now, { ...BY_NAME, put }, equal)
-}
-
-/**
- * How far a value is from what is saved now: not at all, or hardly where it is only written
- * otherwise, or where the server has put something to it, such as the hash of a password. Somebody
- * may have changed no more than that, such as the order of a command's words. What was `read` is as
- * the server writes it, and would say the very same were it still there: it is the further of two.
- */
-const off = (one: unknown, now: unknown, equal: Same, read: boolean): number =>
-  equal(one, now) ? 0 : within(one, now, equal) ? (read ? 0.0015 : 0.001) : 1
-
-/** The same of two lists of rows, field by field. */
-function apart(one: unknown, now: unknown, on: unknown, equal: Same): number {
-  const lists = rowsOf(one, now)
-  const read = one === on
-  if (!lists) return off(one, now, equal, read)
-  const [rows, others] = lists
-  const is = there(rows, others, on, equal)
-  const fields = (row: Row, other: Row = {}) =>
-    [...new Set([...Object.keys(row), ...Object.keys(other)])].map((key) =>
-      off(row[key], other[key], equal, read),
-    )
-  const gone = others.filter((_, at) => !is.includes(at))
-  return [
-    ...rows.flatMap((row, place) => fields(row, others[is[place]])),
-    ...gone.flatMap((row) => fields(row)),
-  ].reduce((sum, far) => sum + far, 0)
+  const words = line ? undefined : entriesOf([now, draft, ...known])
+  if (words) return entriesOver(words)
+  const rows = rowsOf(now, draft, ...known)
+  if (rows) {
+    const [is, typed, ...were] = rows
+    const stand = were.map((one, list) => {
+      // One that was only just put in is not told by its name. Nobody knows who wrote those now.
+      const [first] = traced(one, were.slice(0, list + 1), equal)
+      const put = one.filter((_, place) => first[place] < 0)
+      return paired(one, is, { ...BY_NAME, put }, equal)
+    })
+    const row = (one: Row, was: Row[], other: Row) => merged(one, was, other, equal) as Row
+    return rowsOver(typed, were, is, stand, row, equal)
+  }
+  if (known.every((one) => equal(one, draft))) return now
+  // As the server writes it, where it is nothing that was there before.
+  const written = went && !line && agree(draft, now, equal)
+  return written && !known.some((one) => equal(one, now)) ? now : draft
 }
 
 /** An object made field by field, without those that are nothing. */
-function eachField(draft: Row, was: Row, now: Row, field: (key: string) => unknown): Row {
-  const keys = new Set([...Object.keys(draft), ...Object.keys(was), ...Object.keys(now)])
+function eachField(all: Row[], field: (key: string) => unknown): Row {
+  const keys = new Set(all.flatMap((one) => Object.keys(one)))
   return Object.fromEntries(
     [...keys].map((key) => [key, field(key)]).filter(([, value]) => value !== undefined),
   )
@@ -249,56 +232,125 @@ function entriesOver([now, draft, ...known]: [unknown[], unknown[], ...unknown[]
 }
 
 /** The values where they are lists of rows. One without any may have been left out. */
-function rowsOf<T extends unknown[]>(...lists: T): { [K in keyof T]: Row[] } | undefined {
+function rowsOf(...lists: unknown[]): Row[][] | undefined {
   const given = lists.map((list) => list ?? [])
   const rows = given.every((list) => Array.isArray(list) && list.every(isRecord))
-  return rows && given.some((list) => (list as Row[]).length > 0)
-    ? (given as { [K in keyof T]: Row[] })
-    : undefined
+  return rows && given.some((list) => (list as Row[]).length > 0) ? (given as Row[][]) : undefined
 }
 
 /**
  * The rows of a list. The server may have sorted them, and somebody may have taken one out or put
  * one in meanwhile, so a row is found by what it says and not by its place: what was typed in one
- * must never end up in another. `is` says for each row that `was` there which of those `now` it is.
+ * must never end up in another. `stand` says for each row of each list that was `known` which of
+ * those `now` it is. One that is there now, was known and is not in the draft was taken out here.
  *
  * One that was put in is another than one somebody else put in, whatever their names: many begin
  * with the same. They are one where the other says all that it does, or has its address. What was
- * put in is over that then (`putOver`). `went` are the rows of whatever went out since.
+ * put in is over that then (`putOver`).
  */
 function rowsOver(
-  [draft, was, now]: [Row[], Row[], Row[]],
-  is: number[],
-  over: (row: Row, was: Row, now: Row) => Row,
+  draft: Row[],
+  known: Row[][],
+  now: Row[],
+  stand: number[][],
+  over: (row: Row, was: Row[], now: Row) => Row,
   equal: Same,
-  went: Row[] = [],
 ): Row[] {
-  const from = paired(draft, was, EDITED, equal)
-  const taken = [...is]
+  const from = traced(draft, known, equal)
+  const taken = owners(draft, known, now, stand, from, equal)
   const rows = draft.flatMap((row, place) => {
-    const stood = was[from[place]]
-    const to = stood ? is[from[place]] : -1
-    if (to >= 0) return [{ at: to, row: over(row, stood, now[to]) }]
-    // One the save itself dropped is gone, unless it was typed in since.
-    if (stood && equal(row, stood)) return []
+    const was = known.map((rows, list): Row | undefined => rows[from[list][place]])
+    const to = taken.indexOf(place)
+    if (to >= 0) return [{ at: to, row: over(row, was.filter(isRecord), now[to]) }]
+    // One that was there all along is gone, unless it was typed in since.
+    if (was.every((one) => one && equal(row, one))) return []
     const address = addressOf(row)
     const at = now.findIndex(
       (other, at) =>
-        !taken.includes(at) &&
+        taken[at] === undefined &&
         addressOf(other) === address &&
         (address !== undefined || within(row, other, equal)),
     )
     if (at < 0) return [{ at: now.length, row }]
-    taken.push(at)
-    const before = went.filter((one) => address !== undefined && addressOf(one) === address)
-    return [{ at, row: putOver(row, now[at], before, equal) }]
+    taken[at] = place
+    const before = known.slice(1).flat()
+    const went = before.filter((one) => address !== undefined && addressOf(one) === address)
+    return [{ at, row: putOver(row, now[at], went, equal) }]
   })
-  const added = now.flatMap((row, at) => (taken.includes(at) ? [] : [{ at, row }]))
+  const added = now.flatMap((row, at) => (taken[at] === undefined ? [{ at, row }] : []))
   // In the order the server gave them, where nobody has moved one since. New ones come last.
-  const order = from.map((before) => (before < 0 ? was.length : before))
-  const moved = order.some((before, place) => place > 0 && before < order[place - 1])
+  const moved = from.some((places, list) => {
+    const order = places.map((before) => (before < 0 ? known[list].length : before))
+    return order.some((before, place) => place > 0 && before < order[place - 1])
+  })
   const all = [...rows, ...added]
   return (moved ? all : all.sort((a, b) => a.at - b.at)).map(({ row }) => row)
+}
+
+/**
+ * For each of `rows` its place in each of the `lists` that went before it, the last one last. It is
+ * followed from one to the one before, as less was done to it in between: after two edits it may be
+ * more like another. One that was taken out on the way and put in again is found by its name.
+ */
+function traced(rows: Row[], lists: Row[][], equal: Same): number[][] {
+  let later = rows
+  let places = rows.map((_, place) => place)
+  return lists
+    .toReversed()
+    .map((list) => {
+      const step = paired(later, list, EDITED, equal)
+      const found = places.map((place) => step[place] ?? -1)
+      const named = paired(rows, list, BY_NAME, equal)
+      places = found.map((at, place) =>
+        at >= 0 || found.includes(named[place]) ? at : named[place],
+      )
+      later = list
+      return places
+    })
+    .toReversed()
+}
+
+/**
+ * For each row that is there `now` the place in the draft of the one it is, -1 where that was taken
+ * out here, and nothing where it is somebody else's. Where a row of the draft could be two of them,
+ * as one that was given another name, it is the one that says most of what was known of it.
+ */
+function owners(
+  draft: Row[],
+  known: Row[][],
+  now: Row[],
+  stand: number[][],
+  from: number[][],
+  equal: Same,
+): (number | undefined)[] {
+  const first = known.map((rows, list) => traced(rows, known.slice(0, list + 1), equal)[0])
+  const claims = known.flatMap((rows, list) =>
+    rows.flatMap((row, place) => {
+      const at = stand[list][place]
+      if (at < 0) return []
+      const typed = from[list].indexOf(place)
+      const before = first[list][place]
+      // Which row it is through all that was known. One that is not typed any more has no place.
+      const one = typed >= 0 ? typed : before >= 0 ? `first ${before}` : `${list} ${place}`
+      const much = equal(row, now[at]) ? 2 : alike(row, now[at], equal)
+      return [{ at, typed, one, much, whole: within(row, now[at], equal) }]
+    }),
+  )
+  // One that says all that is typed is that one, whoever wrote it.
+  paired(draft, now, SAME, equal).forEach((at, typed) => {
+    if (at >= 0) claims.push({ at, typed, one: typed, much: 2, whole: true })
+  })
+  const taken: (number | undefined)[] = now.map(() => undefined)
+  const told = new Set<unknown>()
+  claims.sort((a, b) => b.much - a.much)
+  for (const { at, typed, one, whole } of claims) {
+    if (taken[at] !== undefined) continue
+    if (!told.has(one)) taken[at] = typed
+    // As it was before it was given another name. Any other of its name is somebody else's.
+    else if (whole) taken[at] = -1
+    told.add(one)
+  }
+  return taken
 }
 
 /**
@@ -330,6 +382,13 @@ const plain = (value: unknown) =>
     if (typeof inner === "string") return small(inner)
     if (!isWords(inner)) return inner
     return [...new Set(inner.map((word) => small(String(word))))].filter(Boolean).sort()
+  })
+
+/** A value as the server writes any: without blanks around a text, or empty words. */
+const trimmed = (value: unknown) =>
+  JSON.stringify(value, (_, inner) => {
+    if (typeof inner === "string") return inner.trim()
+    return isWords(inner) ? inner.filter((word) => String(word).trim()) : inner
   })
 
 /** A word in small letters, and an IPv6 address in one of the many ways it can be written. */
@@ -385,6 +444,8 @@ function alike(a: unknown, b: unknown, equal: Same): number {
 
 /** How two rows are told to be one: by how much of them has to be the same, or by their name. */
 type Pairing = { more: number; byName?: boolean; rest?: boolean; put?: Row[] }
+/** They say the same. */
+const SAME: Pairing = { more: 2 }
 /** Somebody typed in the one, and it is the other. */
 const EDITED: Pairing = { more: 0.49 }
 /** The server wrote the one from the other. Those left over go by their order. */

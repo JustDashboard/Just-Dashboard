@@ -550,13 +550,15 @@ are dated evidence, not proof of current attachment ownership.
   otherwise that read looks like somebody else's change. A form that saves
   in more than one write calls `landed` after each but the last, with everything that went out so far,
   so a refusal of the next leaves what was typed for it, and asks again however it ended. What went out
-  is noted with the draft until it is answered: where the line drops first, the next read says whether it
-  was saved, and a row that was added is not added once more. So every form reads again however its save
-  ended, in a `finally`, two that share a key are filled from the same read, and one that is filled from
-  two hands the hook the older of them (`earliest`) and reads that one again where it stays behind. The
-  server
-  sorts some lists as it saves them (checks, dependencies, domains), so a row is found by what it says
-  and not by its place. In what was read, which somebody else may have written, it is the one of its name
+  is noted with the draft until it is answered. Where the line drops first nobody knows whether it was
+  saved, and somebody else may have saved since, so `carried` concludes nothing from the whole: each
+  field, row and word tells by itself. One that said the same when the edit was begun and in all that
+  went out is as it is now, and any other is as it was typed. At worst an edit that is saved already is
+  shown as one; an edit that was not is never dropped without a word. So every form reads again however
+  its save ended, in a `finally`, two that share a key are filled from the same read, and one that is
+  filled from two hands the hook the older of them (`earliest`) and reads that one again where it stays
+  behind. The server sorts some lists as it saves them (checks, dependencies, domains), so a row is found
+  by what it says and not by its place. In what was read, which somebody else may have written, it is the one of its name
   or none, so an edit never ends up in another row: `nameOf` says what each kind of row goes by, and a
   new kind has to be told to it. Two rows that were added under one name, which is what two people who
   press Add begin with, are two things and both kept, unless the one on the server says all that the
