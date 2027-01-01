@@ -47,7 +47,8 @@ type Listener = () => void
 type Store = {
   read: (key: string) => unknown
   write: (key: string, value: unknown) => void
-  forget: (prefix: string) => void
+  /** Everything under a prefix, but for the one key to keep. */
+  forget: (prefix: string, keep?: string) => void
   subscribe: (listener: Listener) => () => void
 }
 
@@ -144,11 +145,11 @@ export function createStore(area: () => Storage | null, storageKey: string): Sto
       persist(key, value)
       notify()
     },
-    forget: (prefix) => {
+    forget: (prefix, keep) => {
       const current = load()
       let dropped = false
       for (const key of Object.keys(current)) {
-        if (!key.startsWith(prefix)) continue
+        if (!key.startsWith(prefix) || key === keep) continue
         delete current[key]
         persist(key, undefined)
         dropped = true
@@ -310,10 +311,10 @@ export function useMemoryDraft<T>(
 
 /**
  * Drops every remembered session value under a key prefix — a dialog's fields
- * once it is saved or cancelled by hand.
+ * once it is saved or cancelled by hand. `keep` is the one key under it that stays.
  */
-export function forgetSessionState(prefix: string) {
-  session.forget(prefix)
+export function forgetSessionState(prefix: string, keep?: string) {
+  session.forget(prefix, keep)
 }
 
 /** The memory-only twin of `forgetSessionState`. */

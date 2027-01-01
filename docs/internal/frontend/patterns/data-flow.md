@@ -561,6 +561,8 @@ are dated evidence, not proof of current attachment ownership.
   sign-ins lets in people whom neither would. Only `APART` names those of which each field is a thing of
   its own, and a new one of that kind has to be told to it. A group that a form holds as plain fields,
   such as the GPUs', is merged field by field all the same.
+  A draft an older version kept, under `<key>@<digest>`, is dropped where its form is opened, since it
+  may hold a password that was typed before those stayed in memory.
   At worst an edit that is saved already is shown as one. A row that went out and was taken out
   again is the one exception: where it says something else by now it may as well be somebody else's, so it
   is on the page once more and not taken out unseen. A read that was asked for before the line dropped
@@ -581,8 +583,8 @@ are dated evidence, not proof of current attachment ownership.
   rest, also where it is a row that was given this address here: the one under its old address is gone
   then. A list of plain words, such as addresses or ports, is merged entry by entry: one is there unless
   it was taken out here, or by somebody else where it was in all that is known. Where that leaves none
-  and nobody emptied the list, it is as it was typed: an empty one lets in everybody. A `command` is one
-  value.
+  and nobody emptied the list, it is as it was typed: an empty allow list lets in everybody. A `command`
+  is one value.
   `useRowKeys` keeps a row's key, and the form that is open for it, on that row.
   `useConfiguration` itself stands on the configuration a write was answered with (`save`, and `adopt` for
   a write at another address) until it reads a higher revision, so the next write goes out with the

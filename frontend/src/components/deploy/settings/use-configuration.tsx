@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { answers } from "@/lib/answers"
 import { get, put } from "@/lib/api"
 import { isTransient } from "@/lib/backoff"
@@ -272,6 +272,10 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
   const saved = useSettled(out ? out.saved : answer ? answer.now : read)
   const stored = `${section}@draft`
   const [held, setHeld] = useSessionState<Draft<T> | null>(stored, null)
+  // The versions before this one named a draft after what was saved, and nothing reads that any
+  // longer. A tab left open across the upgrade would hold it until it is closed, and one from
+  // longer ago may have a password in it.
+  useEffect(() => forgetSessionState(`${section}@`, stored), [section, stored])
   // Whether this stands on what was asked for after the last save nobody heard of. What was read
   // before that cannot say whether it was stored, nor can the answer to another.
   const unheard = workingState.memory.read(`${section}.unheard`) as number | undefined

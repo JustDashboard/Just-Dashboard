@@ -327,7 +327,7 @@ function entriesOver([now, draft, ...known]: [Words, Words, ...Words[]]): Words 
     ),
   ]
   // Two who each took out what the other left. None at all is another thing, which neither of them
-  // said: an empty list of addresses lets in everybody.
+  // said: an empty list of who may come in lets in everybody.
   return left.length || !now.length ? left : draft
 }
 

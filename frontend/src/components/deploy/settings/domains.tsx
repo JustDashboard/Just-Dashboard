@@ -89,11 +89,7 @@ import {
   useConfiguration,
   useSettingDraft,
 } from "@/components/deploy/settings/use-configuration"
-import {
-  withPasswords,
-  withTypedPassword,
-  withoutPassword,
-} from "@/components/deploy/settings/domain-passwords"
+import { withPasswords, withTypedPassword } from "@/components/deploy/settings/domain-passwords"
 import {
   PASSWORD_MIN,
   hostnameFromInput,
@@ -474,11 +470,6 @@ function DomainsForm({
   )
   const toSave = withPasswords(domains, passwords)
   const changes = draftChanges(toSave, draft.saved)
-  // A tab open across the upgrade can still hold a draft written before this.
-  const written = draft.value.some((domain) => domain.protection?.password)
-  useEffect(() => {
-    if (written) setDomains((current) => current.map(withoutPassword))
-  }, [written, setDomains])
   const [adding, setAdding] = useSessionState(
     `deploy.${project.projectId}.settings.domains.adding`,
     false,
