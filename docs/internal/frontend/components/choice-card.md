@@ -86,6 +86,8 @@ A grid steps down to two or one column; `compact` keeps two. Hero cards become r
 ## Accessibility
 
 The compact card's whole content is its name, so keep it to two short lines; past that, use `verb`.
+An `aria-label` on it that leaves out some of what it shows breaks speech input (2.5.3), and the
+accessibility gate fails it.
 For a single choice, set `mode="single"` and `label` on the grid. For multiple choices, give
 the set `role="group"` and an accessible name. The grid's `label` names only a radiogroup.
 

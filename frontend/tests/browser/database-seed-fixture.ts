@@ -22,6 +22,17 @@ const TARGETS = {
       unsupported: {},
       options: [],
     },
+    {
+      id: "diesel",
+      label: "Diesel",
+      filename: "schema.rs",
+      description: "Diesel's table! schema.",
+      language: "rust",
+      group: "ORM",
+      engines: ["mysql"],
+      unsupported: { postgres: "Diesel is not written for this server in this mock." },
+      options: [],
+    },
   ],
 }
 

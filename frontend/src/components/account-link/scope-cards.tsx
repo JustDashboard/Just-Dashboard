@@ -1,6 +1,5 @@
 "use client"
 
-import { useId } from "react"
 import { Eye } from "@/components/icons"
 import { scopeAllows, scopeName, SCOPES } from "@/lib/account-link"
 import type { AccountLinkScope } from "@/lib/types"
@@ -26,7 +25,8 @@ const MARK: Record<AccountLinkScope, Mark> = {
 /**
  * The three scopes as the choice they are: a mark, a name and what the site may then ask this
  * server to do, in the contract's words. What each one shares is the list under the cards, which
- * follows the card picked — said once there rather than in three paragraphs here.
+ * follows the card picked — said once there rather than in three paragraphs here. A card is named
+ * by the words it shows, as every choice is (WCAG 2.5.3), in a group named Scope.
  */
 export function ScopeCards({
   value,
@@ -38,14 +38,11 @@ export function ScopeCards({
   onChange: (scope: AccountLinkScope) => void
   disabled?: boolean
 }) {
-  const id = useId()
   return (
     <ChoiceGrid columns="fill" role="group" aria-label="Scope" className="auto-rows-auto">
       {SCOPES.map((scope) => (
         <ChoiceCard
           key={scope}
-          aria-label={`Choose the ${scopeName(scope)} scope`}
-          aria-describedby={`${id}-${scope}`}
           className="h-full flex-row gap-3 @max-3xs/choice-grid:flex-col"
           selected={value === scope}
           disabled={disabled}
@@ -57,7 +54,7 @@ export function ScopeCards({
               <ChoiceCardTitle>{scopeName(scope)}</ChoiceCardTitle>
               {scope === value && <ChoiceMark />}
             </span>
-            <ChoiceCardHint id={`${id}-${scope}`}>{scopeAllows(scope)}</ChoiceCardHint>
+            <ChoiceCardHint>{scopeAllows(scope)}</ChoiceCardHint>
           </span>
         </ChoiceCard>
       ))}

@@ -36,7 +36,7 @@ function scrollsSideways(page: Page) {
 }
 
 const scopeCard = (page: Page, scope: string) =>
-  page.getByRole("button", { name: `Choose the ${scope} scope` })
+  page.getByRole("group", { name: "Scope" }).getByRole("button", { name: new RegExp(`^${scope}`) })
 
 test("not linked: three scopes that name what they share, observe chosen, and a terminal way", async ({
   page,

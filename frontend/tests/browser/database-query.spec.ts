@@ -1773,7 +1773,7 @@ test("every generator the server lists is reachable, and the request carries wha
   await expect(page.getByText("Not written again")).toBeVisible()
 
   // A generator this engine has no connector for is reachable, and says why in the server's words.
-  await page.getByRole("button", { name: "Diesel, not for PostgreSQL" }).click()
+  await page.getByRole("button", { name: /^Diesel\b.*not for PostgreSQL$/ }).click()
   await expect(page.getByText("Diesel is not written for PostgreSQL")).toBeVisible()
   await expect(
     page.getByText("Diesel is not written for this server in this mock, and says why."),
@@ -2308,7 +2308,7 @@ test("a generator remembered from another engine does not open the page on a ref
   await expect(page.getByText(/is not written for/)).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Generate" }).first()).toBeVisible()
   // Picked on this visit, the one it lacks says why, in the server's words.
-  await page.getByRole("button", { name: "Zod schemas, not for SQLite" }).click()
+  await page.getByRole("button", { name: /^Zod schemas\b.*not for SQLite$/ }).click()
   await expect(page.getByText("Zod schemas is not written for SQLite")).toBeVisible()
 })
 

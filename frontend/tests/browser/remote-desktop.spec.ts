@@ -1368,6 +1368,8 @@ test("the session's column switches how the screen is drawn, and the computers c
   await expect(panel).toContainText("Paired with Sunshine")
   await expect(panel).toContainText("Moonlight on this server reaches Sunshine")
   const quality = panel.getByRole("radiogroup", { name: "Stream quality" })
+  // Each is named by all it shows, so what is read aloud can be said (WCAG 2.5.3).
+  await expect(quality.getByRole("radio", { name: /^Smooth 1080p.*20 Mb\/s$/ })).toBeVisible()
   await quality.getByRole("radio", { name: "Smooth" }).press("End")
   await expect(quality.getByRole("radio", { name: "Max" })).toBeChecked()
   await expect(quality.locator('[role="radio"][tabindex="0"]')).toHaveCount(1)
