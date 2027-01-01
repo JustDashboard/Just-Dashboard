@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProxy, mockShowcase, now, user } from "./proxy-fixtures"
 import { accessDir, accessLists, clientAddress, siteBackups } from "./fixtures/proxy/sites-tools"
+import { changeRead, nextRound, slowly } from "./instant-fixture"
 import { risen } from "./risen"
 import { expectPressBox } from "./press-box"
 
@@ -433,6 +434,28 @@ test("a list whose password file is gone, or that was written by hand, says so",
   await page.getByRole("option", { name: "None" }).click()
   await expect(dialog.getByRole("radio", { name: "Either one" })).toHaveCount(0)
   await expect(save).toBeEnabled()
+})
+
+test("deleting a list stops asking once a site uses it", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  const requests = await accessApi(page, accessLists)
+  await page.goto("/proxy/sites")
+  await row(page, "vpn").getByRole("button", { name: "More actions for vpn" }).click()
+  await page.getByRole("menuitem", { name: "Delete" }).click()
+  const question = page.getByRole("dialog", { name: "Delete vpn" })
+  const press = question.getByRole("button", { name: "Delete", exact: true })
+  await expect(question).toContainText("No site includes vpn")
+  await slowly(press).toBeEnabled()
+  ;(
+    await changeRead(page, "/proxy/access-lists/", ({ lists }) => {
+      const named = (list: string) => lists.find(({ name }: { name: string }) => name === list)
+      named("vpn").usedBy = named("office").usedBy
+    })
+  )()
+  await nextRound(page)
+  await slowly(question).toContainText("vpn is in use. Take its include out of app.example.com")
+  await expect(press).toBeDisabled()
+  expect(requests).toEqual([])
 })
 
 test("a list that cannot be read is an error in its own section only", async ({ page }) => {

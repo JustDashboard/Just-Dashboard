@@ -132,6 +132,28 @@ export function siteRetirable(vhost: VHost): boolean {
 /** What tells one site from another: a name stands in more than one directory. */
 export const siteKey = (v: VHost) => `${v.kind}:${v.layout ?? ""}:${v.name}`
 
+/** What a link removal asks, from a card or from the overview's finding. */
+export function linkRemoval(vhost: VHost) {
+  const missing = vhost.broken === "dangling"
+  return {
+    // The file may come back while this is asked, and then the site it takes down is one that works.
+    comesTo: missing ? "missing" : "there",
+    title: `Remove sites-enabled/${vhost.name}`,
+    confirmLabel: "Remove and reload",
+    description: missing ? (
+      <p>
+        The link points at <MonoValue value={vhost.linkTarget ?? ""} />, which is missing. Removing
+        it is what lets nginx load its configuration again; nothing else is deleted.
+      </p>
+    ) : (
+      <p>
+        nginx stops reading <MonoValue value={vhost.linkTarget ?? ""} /> once it reloads. The file
+        itself stays where it is, but nothing on this page links it back.
+      </p>
+    ),
+  }
+}
+
 /** What Remove route asks before it runs. */
 export function routeRetirement(vhost: VHost) {
   const names = vhost.serverNames.filter((n) => n && n !== "_")

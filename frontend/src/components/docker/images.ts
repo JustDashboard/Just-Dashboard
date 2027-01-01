@@ -283,7 +283,7 @@ export function pullable(image: Pick<DockerImage, "repoTags" | "repoDigests">) {
  * count can miss a stopped container). Docker refuses to remove an image a
  * container needs, and there is no registry to pull one built here from.
  */
-export function imageBulkPlan<T extends DockerImage>(
+export function imageBulkPlan<T extends Pick<DockerImage, "repoTags" | "repoDigests">>(
   images: T[],
   action: ImageBulkAction,
   inUse: (image: T) => boolean,

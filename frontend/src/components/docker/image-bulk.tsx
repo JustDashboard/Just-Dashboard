@@ -8,10 +8,11 @@ import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DockerImage } from "@/lib/types"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
-import { BulkNames, type ConfirmFn } from "@/components/docker/shared"
+import type { Confirm } from "@/components/confirm-dialog"
+import { BulkNames } from "@/components/docker/shared"
 import { paced } from "@/components/docker/container-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
-import { deleteImage } from "@/components/docker/image-actions"
+import { deleteImage, type NamedImage } from "@/components/docker/image-actions"
 import { usePull } from "@/components/docker/image-pull"
 import {
   IMAGE_BULK_DONE,
@@ -64,7 +65,8 @@ export function useImageChoice({
 }: {
   images: DockerImage[]
   inUse: (image: DockerImage) => boolean
-  confirm: ConfirmFn
+  /** Its questions are put with what an image is by now. */
+  confirm: Confirm<(image: NamedImage) => NamedImage>
   /** Something was pulled or removed: read again whatever draws it. */
   onChanged: () => void
   scope: string
@@ -107,14 +109,18 @@ export function useImageChoice({
 
   const chosenImages = images.filter((image) => chosen.has(image.id))
   const plan = (verb: Verb) => imageBulkPlan(chosenImages, verb.action, inUse)
+  const named = (image: DockerImage): NamedImage => ({ ...image, inUse: inUse(image) })
 
   const run = (verb: Verb) => {
-    const { apply, left } = plan(verb)
-    if (apply.length === 0 || busy) return
+    const pressed = plan(verb).apply
+    if (pressed.length === 0 || busy) return
     const started = new Set(chosen)
-    const go = async (report?: (progress: { completed: number; total: number }) => void) => {
+    const go = async (
+      apply: NamedImage[],
+      report?: (progress: { completed: number; total: number }) => void,
+    ) => {
       setBusy({ verb, done: 0, total: apply.length })
-      const failed: { image: DockerImage; reason: string }[] = []
+      const failed: { image: NamedImage; reason: string }[] = []
       let done = 0
       try {
         for (const image of apply) {
@@ -170,43 +176,54 @@ export function useImageChoice({
       }
     }
     if (verb.action === "pull") {
-      void go()
+      void go(pressed.map(named))
       return
     }
-    confirm({
-      title: `Remove ${plural(apply.length, "image")}`,
-      confirmLabel: `Remove ${apply.length}`,
-      workingLabel: `Removing ${plural(apply.length, "image")}…`,
-      description: (
-        <>
-          <p>
-            Each is deleted from this server. One from a registry comes back with a pull; one built
-            here has to be built again.
-          </p>
-          <BulkNames rows={apply} name={imagePhrase} />
-          {left.length > 0 && (
-            <p className="text-muted-foreground">
-              {left.length === 1
-                ? "One is in use and is left out: "
-                : `${left.length} are in use and are left out: `}
-              {left.map((image) => imagePhrase(image)).join(", ")}.
-            </p>
-          )}
-        </>
-      ),
-      // The run says how it went, failures included, and never throws: the
-      // dialog's own "completed" would stand beside a toast naming what failed.
-      action: async (_phrase, report) => {
-        await go(({ completed, total }) =>
-          report({
-            completed,
-            total,
-            showCount: false,
-            detail: `${completed} of ${total} removed`,
-          }),
-        )
-        return "reported" as const
-      },
+    const asked = chosenImages.map(named)
+    confirm((now) => {
+      // One that was free when this was asked may be in use by now.
+      const { apply, left } = imageBulkPlan(asked.map(now), verb.action, (image) => image.inUse)
+      const count = plural(apply.length, "image")
+      return {
+        title: apply.length > 0 ? `Remove ${count}` : "Remove images",
+        confirmLabel: apply.length > 0 ? `Remove ${apply.length}` : "Remove",
+        workingLabel: `Removing ${count}…`,
+        held: apply.length === 0,
+        description: (
+          <>
+            {apply.length > 0 && (
+              <>
+                <p>
+                  Each is deleted from this server. One from a registry comes back with a pull; one
+                  built here has to be built again.
+                </p>
+                <BulkNames rows={apply} name={imagePhrase} />
+              </>
+            )}
+            {left.length > 0 && (
+              <p className="text-muted-foreground">
+                {left.length === 1
+                  ? "One is in use and is left out: "
+                  : `${left.length} are in use and are left out: `}
+                {left.map((image) => imagePhrase(image)).join(", ")}.
+              </p>
+            )}
+          </>
+        ),
+        // The run says how it went, failures included, and never throws: the
+        // dialog's own "completed" would stand beside a toast naming what failed.
+        action: async (_phrase, report) => {
+          await go(apply, ({ completed, total }) =>
+            report({
+              completed,
+              total,
+              showCount: false,
+              detail: `${completed} of ${total} removed`,
+            }),
+          )
+          return "reported" as const
+        },
+      }
     })
   }
 

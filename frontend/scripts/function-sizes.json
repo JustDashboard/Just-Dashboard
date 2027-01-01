@@ -90,7 +90,7 @@
       "TLSReport": 696
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1100
+      "SitesPage": 1096
     },
     "src/components/remote-desktop/session.tsx": {
       "RemoteSession": 699

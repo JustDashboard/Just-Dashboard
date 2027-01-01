@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { CLEANUP, CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
 import { expectPressBox, expectPressBoxes } from "./press-box"
+import { changeRead, nextRound, slowly } from "./instant-fixture"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 import { fadedText } from "./faded"
@@ -660,6 +661,40 @@ test("chosen images are removed together, leaving out what is in use", async ({ 
   // The run lets go of everything it was started on.
   await expect(bar(page)).toBeHidden()
   expect(mocks.calls.filter((c) => c.startsWith("DELETE")).length).toBe(2)
+})
+
+test("an image that is taken into use while its removal is asked about is left out", async ({
+  page,
+}) => {
+  const mocks = await mockImages(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+  for (const name of ["mongo:7", "postgres:15"])
+    await row(page, name)
+      .getByRole("checkbox", { name: `Choose ${name}` })
+      .check()
+  await bar(page).getByRole("button", { name: "Remove 2 images" }).click()
+  const question = page.getByRole("dialog")
+  await expect(question).toContainText("postgres:15, mongo:7")
+  const runs = async (name: string) =>
+    (
+      await changeRead(page, "/docker/containers/", (containers) => {
+        const { id } = IMAGES.find((image) => image.repoTags?.includes(name))!
+        containers.push({
+          ...containers[0],
+          id: `c-${name}`,
+          name: `uses-${name}`,
+          image: name,
+          imageId: id,
+        })
+      })
+    )()
+  await runs("mongo:7")
+  await nextRound(page)
+  await slowly(question).toContainText("One is in use and is left out: mongo:7.")
+  await question.getByRole("button", { name: "Remove 1", exact: true }).click()
+  await expect.poll(() => mocks.calls.filter((call) => call.startsWith("DELETE"))).toHaveLength(1)
+  expect(mocks.calls.join("\n")).toContain("DELETE /docker/images/sha256%3Ac3c3")
 })
 
 test("every image with an update is pulled from the bar, one after another", async ({ page }) => {
