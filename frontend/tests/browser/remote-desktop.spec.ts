@@ -18,6 +18,7 @@ import {
 import { forgetCode } from "./missing-code"
 import { risen } from "./risen"
 import { expectPressBox } from "./press-box"
+import { expectNamedByItsWords } from "./named-by-words"
 import { navigationButton } from "./navigation-button"
 
 /** The computers' rows, in the list under the picture. */
@@ -1368,8 +1369,7 @@ test("the session's column switches how the screen is drawn, and the computers c
   await expect(panel).toContainText("Paired with Sunshine")
   await expect(panel).toContainText("Moonlight on this server reaches Sunshine")
   const quality = panel.getByRole("radiogroup", { name: "Stream quality" })
-  // Each is named by all it shows, so what is read aloud can be said (WCAG 2.5.3).
-  await expect(quality.getByRole("radio", { name: /^Smooth 1080p.*20 Mb\/s$/ })).toBeVisible()
+  await expectNamedByItsWords(quality.getByRole("radio"))
   await quality.getByRole("radio", { name: "Smooth" }).press("End")
   await expect(quality.getByRole("radio", { name: "Max" })).toBeChecked()
   await expect(quality.locator('[role="radio"][tabindex="0"]')).toHaveCount(1)
@@ -1380,6 +1380,19 @@ test("the session's column switches how the screen is drawn, and the computers c
   await expect(computers).toBeHidden()
   await page.getByRole("button", { name: "Show the computers" }).click()
   await expect(computers).toBeVisible()
+})
+
+test("each choice in the session's column is named by what it shows", async ({ page }) => {
+  await mockRemoteDesktop(page)
+  await mockSession(page)
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const panel = page.getByRole("complementary", { name: "Session" })
+  const density = panel.getByRole("radiogroup", { name: "Picture density" })
+  await expect(density.getByRole("radio")).toHaveCount(2)
+  await expectNamedByItsWords(density.getByRole("radio"))
+  await expectNamedByItsWords(
+    panel.getByRole("radiogroup", { name: "How the screen is drawn" }).getByRole("radio"),
+  )
 })
 
 test("a browser on the tailnet is sent the stream over WebRTC, at up to Max", async ({ page }) => {

@@ -17,7 +17,8 @@ you open): it is a button that happens to be large. It stands on the same ground
 ## Anatomy and shapes
 
 - **Compact** (no `verb`): the card is the `<button>` and its contents are its name — right when they
-  are two short lines. `ProductCard` is this shape with a logo in front.
+  are two short lines. `ProductCard` is this shape with a logo in front. Give it no `aria-label` that
+  leaves out a word it shows: a browser test holds a group to that with `expectNamedByItsWords`.
 - **With a sentence** (`verb`) the control moves onto the title. `verb` names the button or, with
   `href`, the link. The whole card takes the same press through
   [`useChoicePress`](card-row.md#the-press). `mark` is a kind's glyph and `logo` the product
