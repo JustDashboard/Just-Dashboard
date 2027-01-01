@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
+import { useEdits } from "@/hooks/use-edits"
 import { del, post, ApiError } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type { DNSApplied, DNSClearableList, DNSVerification, DNSView } from "@/lib/types"
@@ -158,7 +159,6 @@ export function ResolverSettings({
 }) {
   const { can } = useAuth()
   const base = baseline(view)
-  const [edits, setEdits] = useState<Partial<Draft>>({})
   const [refused, setRefused] = useState<string>()
   const [planError, setPlanError] = useState<string>()
   const [planning, setPlanning] = useState(false)
@@ -168,9 +168,9 @@ export function ResolverSettings({
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
   const settle = useRef<((saved: boolean) => void) | undefined>(undefined)
   const { confirm, dialog } = useConfirm()
-  const draft: Draft = { ...base, ...edits }
+  const { draft, set, discard } = useEdits<Draft>(base)
   const edit = (patch: Partial<Draft>) => {
-    setEdits((previous) => ({ ...previous, ...patch }))
+    set(patch)
     onOutcome(undefined)
     setPlanError(undefined)
   }
@@ -227,7 +227,7 @@ export function ResolverSettings({
 
   const finish = (applied: DNSApplied) => {
     onOutcome({ kind: "applied", applied })
-    setEdits({})
+    discard()
     onChanged()
   }
   const refuse = (err: unknown) => {
@@ -361,7 +361,7 @@ export function ResolverSettings({
         invalid={invalid}
         canEdit={canEdit}
         onDiscard={() => {
-          setEdits({})
+          discard()
           setPlanError(undefined)
         }}
         applies="immediately"

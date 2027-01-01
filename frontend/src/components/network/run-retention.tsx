@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Field, FieldRow } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -8,7 +7,9 @@ import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { useEdits } from "@/hooks/use-edits"
 import { put } from "@/lib/api"
+import { typed } from "@/lib/edits"
 import { plural } from "@/lib/format"
 import type { PollState } from "@/hooks/use-poll"
 import { diagnosticRetentionProblem, type DiagnosticRetention } from "@/lib/network/diagnostics"
@@ -44,7 +45,7 @@ export function RetentionDialog({
     return (
       <RetentionEditor
         policy={read.data}
-        current={read.fresh}
+        read={read}
         onOpenChange={onOpenChange}
         onChanged={() => {
           onChanged()
@@ -63,24 +64,32 @@ export function RetentionDialog({
   )
 }
 
+const fieldsOf = (policy: DiagnosticRetention) => ({
+  runs: String(policy.maxRuns),
+  hours: String(policy.maxAgeHours),
+})
+
 function RetentionEditor({
   policy,
-  current,
+  read,
   onOpenChange,
   onChanged,
 }: {
   policy: DiagnosticRetention
-  /** The policy as the server has it when the change is sent. */
-  current: PollState<DiagnosticRetention>["fresh"]
+  /** For the policy as the server has it when the change is sent. */
+  read: PollState<DiagnosticRetention>
   onOpenChange: (open: boolean) => void
   onChanged: () => void
 }) {
-  const [typed, setTyped] = useState<{ runs?: string; hours?: string }>({})
-  const runs = typed.runs ?? String(policy.maxRuns)
-  const hours = typed.hours ?? String(policy.maxAgeHours)
-  const { confirm, dialog } = useConfirm()
+  const { draft, edits, changes, set } = useEdits(fieldsOf(policy))
+  const { runs, hours } = draft
+  /** What was typed, over the policy as it is then. */
+  const over = (now: DiagnosticRetention) => {
+    const fields = { ...fieldsOf(now), ...typed(edits) }
+    return { maxRuns: Number(fields.runs), maxAgeHours: Number(fields.hours) }
+  }
+  const { confirm, dialog } = useConfirm(read, policy)
   const problem = diagnosticRetentionProblem(runs, hours)
-  const changed = Number(runs) !== policy.maxRuns || Number(hours) !== policy.maxAgeHours
   return (
     <Modal
       open
@@ -92,20 +101,19 @@ function RetentionEditor({
             Cancel
           </Button>
           <Button
-            disabled={!changed || Boolean(problem)}
+            disabled={changes === 0 || Boolean(problem)}
             onClick={() =>
-              confirm({
-                title: "Change diagnostic retention",
-                description: `Keep up to ${plural(Number(runs), "finished run")} for ${plural(Number(hours), "hour")}. Finished runs beyond either limit will be erased immediately. Running records remain available.`,
-                confirmLabel: "Save retention",
-                action: async () => {
-                  const now = await current()
-                  await put("/network/diagnostics/policy", {
-                    maxRuns: Number(typed.runs ?? now.maxRuns),
-                    maxAgeHours: Number(typed.hours ?? now.maxAgeHours),
-                  })
-                },
-                onDone: onChanged,
+              confirm((policy) => {
+                const { maxRuns, maxAgeHours } = over(policy)
+                return {
+                  title: "Change diagnostic retention",
+                  description: `Keep up to ${plural(maxRuns, "finished run")} for ${plural(maxAgeHours, "hour")}. Finished runs beyond either limit will be erased immediately. Running records remain available.`,
+                  confirmLabel: "Save retention",
+                  action: async () => {
+                    await put("/network/diagnostics/policy", over(await read.fresh()))
+                  },
+                  onDone: onChanged,
+                }
               })
             }
           >
@@ -124,7 +132,7 @@ function RetentionEditor({
               id="retain-runs"
               inputMode="numeric"
               value={runs}
-              onChange={(event) => setTyped({ ...typed, runs: event.target.value })}
+              onChange={(event) => set({ runs: event.target.value })}
             />
           </Field>
           <Field label="Retention hours" htmlFor="retain-hours">
@@ -132,7 +140,7 @@ function RetentionEditor({
               id="retain-hours"
               inputMode="numeric"
               value={hours}
-              onChange={(event) => setTyped({ ...typed, hours: event.target.value })}
+              onChange={(event) => set({ hours: event.target.value })}
             />
           </Field>
         </FieldRow>

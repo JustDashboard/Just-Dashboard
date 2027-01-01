@@ -5,6 +5,7 @@ import { errorMessage, put } from "@/lib/api"
 import { calendarDate, timestamp } from "@/lib/format"
 import type { DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { useEdits } from "@/hooks/use-edits"
 import { TextLink } from "@/components/inline-link"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
@@ -49,17 +50,16 @@ export function ConnectionForm() {
   const admin = can("system.admin")
   const field = useId()
   const saved = draftOf(conn)
-  const [edits, setEdits] = useState<Partial<ConnectionDraft>>({})
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
-  const draft: ConnectionDraft = { ...saved, ...edits }
+  const { draft, set: type, discard } = useEdits<ConnectionDraft>(saved)
   const changes = connectionChanges(saved, draft)
   const count = Object.keys(changes).length
   const labelsEdited = LABELS.some((key) => key in changes)
   const protectionEdited = "readOnly" in changes
   const set = (patch: Partial<ConnectionDraft>) => {
-    setEdits((held) => ({ ...held, ...patch }))
+    type(patch)
     setRefusal(undefined)
   }
 
@@ -85,7 +85,7 @@ export function ConnectionForm() {
     setRefusal(undefined)
     try {
       await put<DbConnection>(`/databases/${id}`, changes)
-      setEdits({})
+      discard()
       refresh()
       status.refresh()
       return true
@@ -175,7 +175,7 @@ export function ConnectionForm() {
       canEdit={admin}
       applies="immediately"
       onDiscard={() => {
-        setEdits({})
+        discard()
         setRefusal(undefined)
       }}
       error={refusal && `It was not saved. ${refusal}`}

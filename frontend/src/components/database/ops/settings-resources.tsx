@@ -6,6 +6,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { DbResources, DbResourcesChange } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { useEdits } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { LimitField, useContainerPeaks } from "@/components/deploy/settings/limit-field"
@@ -135,12 +136,11 @@ function ResourcesForm({
   const [applied, setApplied] = useState<{ over: DbResources; limits: Limits }>()
   const limits = applied?.over === data ? applied.limits : data.limits
   const saved = draftOfLimits(limits)
-  const [edits, setEdits] = useState<Partial<LimitsDraft>>({})
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const peaks = useContainerPeaks(summary?.container?.id)
 
-  const draft: LimitsDraft = { ...saved, ...edits }
+  const { draft, set: type, discard } = useEdits<LimitsDraft>(saved)
   const changes = limitChanges(saved, draft)
   const count = Object.keys(changes).length
   const lifted = liftedLimits(saved, draft)
@@ -156,7 +156,7 @@ function ResourcesForm({
   const wrong = Object.keys(problems).length > 0
   const invalid = wrong || held !== ""
   const set = (patch: Partial<LimitsDraft>) => {
-    setEdits((kept) => ({ ...kept, ...patch }))
+    type(patch)
     setRefusal(undefined)
   }
   const container = data.container ?? "its container"
@@ -174,7 +174,7 @@ function ResourcesForm({
     try {
       const done = await put<DbResourcesChange>(`/databases/${id}/resources`, changes)
       setApplied({ over: data, limits: done.limits })
-      setEdits({})
+      discard()
       if (done.warnings.length > 0) {
         notify.warning(`Docker took the limits of ${conn.name} with a caveat`, {
           description: done.warnings[0],
@@ -249,7 +249,7 @@ function ResourcesForm({
       canEdit
       applies="immediately"
       onDiscard={() => {
-        setEdits({})
+        discard()
         setRefusal(undefined)
       }}
       error={refusal && `It was not saved. ${refusal}`}

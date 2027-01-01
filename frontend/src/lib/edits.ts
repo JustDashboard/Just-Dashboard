@@ -1,0 +1,65 @@
+/**
+ * What somebody did to the fields of a form, and nothing else of it.
+ *
+ * A form that copies what was read into a draft holds every field of it, and can no longer tell
+ * the one that was typed in from the ones that were only there. Its Save then sends all of them as
+ * they were when it opened, over whatever somebody else changed since. So only the edits are kept,
+ * each with what the field said when it was begun: a field nobody touched follows what is read, and
+ * who sends an edit can see whether what it was made on still holds.
+ */
+export type Edit<V> = { from: V; to: V }
+export type Edits<T> = { readonly [K in keyof T]?: Edit<T[K]> }
+
+const same = (a: unknown, b: unknown) => Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b)
+
+const keysOf = <T extends object>(one: T) => Object.keys(one) as (keyof T)[]
+
+/**
+ * `edits` with `patch` typed over them. A field that is put back to what it began from, or to what
+ * is `saved` now, is no edit any more: it would be sent over a value set since.
+ */
+export function edited<T extends object>(edits: Edits<T>, saved: T, patch: Partial<T>): Edits<T> {
+  const next: { [K in keyof T]?: Edit<T[K]> } = { ...edits }
+  for (const key of keysOf(patch)) {
+    const to = patch[key] as T[typeof key]
+    const from = (next[key] ?? { from: saved[key] }).from
+    if (same(to, from) || same(to, saved[key])) delete next[key]
+    else next[key] = { from, to }
+  }
+  return next
+}
+
+/** The fields somebody typed in, as they left them. */
+export function typed<T extends object>(edits: Edits<T>): Partial<T> {
+  const fields: Partial<T> = {}
+  for (const key of keysOf(edits)) fields[key as keyof T] = edits[key]!.to
+  return fields
+}
+
+/** The edits with what they began from set to what is `now`. */
+export function rebased<T extends object>(edits: Edits<T>, now: Partial<T>): Edits<T> {
+  const next: { [K in keyof T]?: Edit<T[K]> } = { ...edits }
+  for (const key of keysOf(now)) {
+    const edit = next[key]
+    if (edit) next[key] = { ...edit, from: now[key] as T[typeof key] }
+  }
+  return next
+}
+
+/** The edits `stays` says so of. The same object where that is all of them. */
+function only<T extends object>(
+  edits: Edits<T>,
+  stays: (key: keyof T, edit: Edit<T[keyof T]>) => boolean,
+): Edits<T> {
+  const left = keysOf(edits).filter((key) => stays(key, edits[key]!))
+  if (left.length === keysOf(edits).length) return edits
+  return Object.fromEntries(left.map((key) => [key, edits[key]])) as Edits<T>
+}
+
+/** Those that are still to be saved: not the ones the server says by itself now. */
+export const unsaved = <T extends object>(edits: Edits<T>, saved: T) =>
+  only(edits, (key, { to }) => !same(to, saved[key]))
+
+/** Those typed since `sent` left. */
+export const since = <T extends object>(edits: Edits<T>, sent: Edits<T>) =>
+  only(edits, (key, { to }) => !sent[key] || !same(to, sent[key].to))

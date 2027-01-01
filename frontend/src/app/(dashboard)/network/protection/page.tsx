@@ -17,6 +17,7 @@ import {
 } from "@/components/icons"
 import { get } from "@/lib/api"
 import { currentRow, editCurrent } from "@/lib/current-row"
+import { typed } from "@/lib/edits"
 import { bytes, calendarDate, compactCount, plural } from "@/lib/format"
 import type {
   ProtectionBlocklist,
@@ -182,7 +183,7 @@ export default function NetworkProtectionPage() {
   const limits = view?.limits ?? []
   const exceptions = view?.exceptions ?? []
   const holdingYou = lists.filter((l) => l.containsYou)
-  const staged = view ? Object.keys(stagedChanges(view.settings, draft.pending)).length : 0
+  const staged = view ? Object.keys(stagedChanges(view.settings, typed(draft.pending))).length : 0
   const mayExcept = admin && can("destructive")
 
   const newList = () => setEditor({ kind: "list" })

@@ -7,6 +7,7 @@ import {
   settingBody,
   shownValue,
   startValue,
+  typedIn,
   valueFacts,
 } from "./settings-parameters-edit"
 
@@ -67,6 +68,15 @@ describe("the rows a save sends", () => {
     expect(
       parameterChanges(list, { bgwriter_delay: { value: "250" } }, { bgwriter_delay: "250" }),
     ).toEqual([])
+  })
+
+  test("a value put back to what it began from is none, whatever the server was set to since", () => {
+    const begun = typedIn(DELAY, undefined, "250")
+    expect(begun).toEqual({ value: "250", from: "210" })
+    const since = { ...DELAY, value: "300" }
+    expect(typedIn(since, begun, "210")).toBeUndefined()
+    expect(typedIn(since, begun, "300")).toBeUndefined()
+    expect(typedIn(since, begun, "260")).toEqual({ value: "260", from: "210" })
   })
 
   test("a value the server would refuse is said with it", () => {

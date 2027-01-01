@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
 import { Field, FieldRow, FormNote } from "@/components/form"
 import { SidePanel } from "@/components/side-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { useEdits } from "@/hooks/use-edits"
+import { typed } from "@/lib/edits"
 import { flowPolicyProblem, type FlowSettings } from "@/lib/network/flows"
 
 /** The fields somebody typed in. */
@@ -32,12 +33,12 @@ export function FlowPolicySheet({
   disabled: boolean
   onReview: (edits: FlowPolicyEdits) => void
 }) {
-  const [typed, setTyped] = useState<{ interval?: string; days?: string }>({})
-  const interval = typed.interval ?? String(settings.intervalSeconds)
-  const days = typed.days ?? String(settings.retentionDays)
+  const { draft, edits, changes, set } = useEdits({
+    interval: String(settings.intervalSeconds),
+    days: String(settings.retentionDays),
+  })
+  const { interval, days } = draft
   const problem = flowPolicyProblem(interval, days)
-  const changed =
-    Number(interval) !== settings.intervalSeconds || Number(days) !== settings.retentionDays
   return (
     <SidePanel
       open={open}
@@ -52,13 +53,14 @@ export function FlowPolicySheet({
             Cancel
           </Button>
           <Button
-            disabled={disabled || !changed || Boolean(problem)}
-            onClick={() =>
+            disabled={disabled || changes === 0 || Boolean(problem)}
+            onClick={() => {
+              const { interval, days } = typed(edits)
               onReview({
-                intervalSeconds: typed.interval === undefined ? undefined : Number(typed.interval),
-                retentionDays: typed.days === undefined ? undefined : Number(typed.days),
+                intervalSeconds: interval === undefined ? undefined : Number(interval),
+                retentionDays: days === undefined ? undefined : Number(days),
               })
-            }
+            }}
           >
             Review recording policy
           </Button>
@@ -73,7 +75,7 @@ export function FlowPolicySheet({
               inputMode="numeric"
               className="font-id"
               value={interval}
-              onChange={(event) => setTyped({ ...typed, interval: event.target.value })}
+              onChange={(event) => set({ interval: event.target.value })}
             />
           </Field>
           <Field label="Retention (days)" htmlFor="flow-days" hint="1 to 31.">
@@ -82,7 +84,7 @@ export function FlowPolicySheet({
               inputMode="numeric"
               className="font-id"
               value={days}
-              onChange={(event) => setTyped({ ...typed, days: event.target.value })}
+              onChange={(event) => set({ days: event.target.value })}
             />
           </Field>
         </FieldRow>

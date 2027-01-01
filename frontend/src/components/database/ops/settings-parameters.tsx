@@ -37,6 +37,7 @@ import {
   valueFacts,
   type ParameterEdit,
   type ParameterEdits,
+  typedIn,
 } from "@/components/database/ops/settings-parameters-edit"
 import {
   boolWords,
@@ -667,7 +668,7 @@ function ParameterRow({
       : refusal
   const facts = valueFacts(parameter, shown)
   const range = rangeWords(parameter)
-  const set = (value: string) => onEdit({ value })
+  const set = (value: string) => onEdit(typedIn(parameter, edit, value, held))
 
   return (
     <li

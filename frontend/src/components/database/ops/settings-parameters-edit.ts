@@ -16,8 +16,11 @@ import {
  * the page holds a draft per parameter and sends one request for each.
  */
 
-/** A row's draft: a value typed or chosen, or the wish to go back to the default. */
-export type ParameterEdit = { value: string } | { reset: true }
+/**
+ * A row's draft: a value typed or chosen over the one it began `from`, or the wish to go back to
+ * the default.
+ */
+export type ParameterEdit = { value: string; from?: string } | { reset: true }
 
 export type ParameterEdits = Record<string, ParameterEdit>
 
@@ -47,6 +50,21 @@ export function shownValue(
   if (edit && "reset" in edit) return parameter.default ?? ""
   if (edit) return edit.value
   return held ?? startValue(parameter)
+}
+
+/**
+ * The draft of a row after `value` was typed in it, and none where that only puts back what it
+ * began from or says what the server has now: as an edit it would be sent over a value set since.
+ */
+export function typedIn(
+  parameter: Parameter,
+  edit: ParameterEdit | undefined,
+  value: string,
+  held?: string,
+): ParameterEdit | undefined {
+  const now = held ?? startValue(parameter)
+  const from = (edit && "value" in edit ? edit.from : undefined) ?? now
+  return value === from || value === now ? undefined : { value, from }
 }
 
 export type ParameterChange = {
