@@ -178,7 +178,8 @@ test("every POST that passes for a question is one somebody has looked at", asyn
   // first list. One that does joins the second, and `ACTS` in `answers.ts`.
   expect([...asking].sort()).toEqual([...ASKING_POSTS].sort())
   expect([...acting].sort()).toEqual([...ACTING_POSTS].sort())
-})
+  // It reads every source file, which on a busy machine takes longer than the usual five seconds.
+}, 30_000)
 
 test("a preview built for a pull request and a plan that was measured are changes", () => {
   for (const path of ["/deploy/7/pull-requests/12/preview", "/databases/4/explain"]) {

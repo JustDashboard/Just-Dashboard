@@ -167,7 +167,8 @@ test("every request that goes past `api.ts` says what it changes", async () => {
       expect(after, file).toContain(`changedBy(${name}, `)
     }
   expect(sending.length).toBeGreaterThan(3)
-})
+  // It reads every source file, which on a busy machine takes longer than the usual five seconds.
+}, 30_000)
 
 test("what a page failed on is not what it is drawn from again", async () => {
   const boundaries = await sources("app/**/{error,global-error}.tsx")
