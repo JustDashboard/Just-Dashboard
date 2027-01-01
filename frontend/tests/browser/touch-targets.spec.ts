@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { mockNetworkPage } from "./docker-network-page-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * The controls' touch sizes, written once in the primitives (0.9.0, WP-02).
@@ -143,6 +143,8 @@ test.describe("under a finger", () => {
     // The identity line draws a 32px command with the full 44px press area.
     const create = page.getByRole("button", { name: "New user" })
     await expect(create).toBeVisible()
+    // It comes with the page's first answer and rises then, after what `risen` has waited for.
+    await stillFrame(page)
     expect((await create.boundingBox())!.height).toBe(32)
     expect((await create.boundingBox())!.width).toBe(32)
     const press = await pressBox(create)
@@ -229,6 +231,8 @@ test.describe("under a mouse", () => {
     expect(await page.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true)
 
     const create = page.getByRole("button", { name: "New user" })
+    await expect(create).toBeVisible()
+    await stillFrame(page)
     expect((await create.boundingBox())!.height).toBe(32)
     expect(await fontSize(create)).toBe(14)
     // The switch keeps a 24px box under a mouse, and no more.
@@ -242,6 +246,7 @@ test.describe("under a mouse", () => {
     await risen(page)
     const field = page.locator("input[data-slot=input]:visible").first()
     await expect(field).toBeVisible()
+    await stillFrame(page)
     expect((await field.boundingBox())!.height).toBe(36)
     expect(await fontSize(field)).toBe(14)
   })
