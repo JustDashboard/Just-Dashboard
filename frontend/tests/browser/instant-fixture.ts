@@ -51,10 +51,14 @@ export async function holdRead(page: Page, read: string, body: unknown, status =
   return answer
 }
 
-/**
- * Leaves the page and lets a read say something else from here on. It is held back until what this
- * returns is called.
- */
+/** Lets a read say something else from here on. It is held back until what this returns is called. */
+export async function changeRead(page: Page, read: string, change: (answer: Answer) => void) {
+  const said = await page.evaluate((url) => fetch(url).then((res) => res.json()), `/api/v1${read}`)
+  change(said)
+  return holdRead(page, read, said)
+}
+
+/** The same, for a page that is left and opened again. */
 export async function leaveAndChange(
   page: Page,
   read: string,
@@ -62,7 +66,9 @@ export async function leaveAndChange(
   elsewhere?: string,
 ) {
   await leave(page, elsewhere)
-  const said = await page.evaluate((url) => fetch(url).then((res) => res.json()), `/api/v1${read}`)
-  change(said)
-  return holdRead(page, read, said)
+  return changeRead(page, read, change)
 }
+
+/** Lets every read with a round of its own ask at once, as coming back to the tab does. */
+export const nextRound = (page: Page) =>
+  page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
