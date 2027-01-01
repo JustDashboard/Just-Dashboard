@@ -2891,9 +2891,10 @@ load-bearing: `SameSite=Strict` cookies, the mutation CSRF header and the WebSoc
 depend on it. The frontend's `src/proxy.ts` creates a fresh CSP nonce per document and passes the policy
 into Next so framework scripts and the pre-paint theme script receive it; no production policy grants
 `script-src 'unsafe-inline'`. Caddy preserves that header and supplies a deny-all fallback for
-non-document responses, plus Permissions-Policy. Caddy rewrites
-`X-Forwarded-For` to the real client address (what makes `JD_TRUSTED_PROXIES` safe); `flush_interval -1`
-and zero read/write timeouts keep the long-lived streams alive. The backend container runs `privileged`,
+non-document responses, plus Permissions-Policy. The dashboard's private Caddy disables HTTP/3 early
+data so it can set `X-Forwarded-For` to the verified client address on every API request
+([request lifecycle](../architecture/request-lifecycle.md)). `flush_interval -1` and zero read/write
+timeouts keep the long-lived streams alive. The backend container runs `privileged`,
 `pid: host`, `network_mode: host` with the Docker socket and real host paths mounted **at their real
 names** — remove a mount and git discovery, compose scanning and the other path-taking features
 silently operate on the container's own empty filesystem. The Files page alone does not depend on them:

@@ -25,6 +25,10 @@ The installer writes the settings that matter, and **Dashboard settings → Conf
 | `JD_ADDR` | `127.0.0.1:$JD_BACKEND_PORT` | Where the API binds. `docker-compose.yml` sets it from `JD_BACKEND_PORT` and does not read it from `.env`, so change the port there; it is an override only when you run the binary yourself. Leave it on loopback; the proxy is the entry point. Anything but a loopback address (`127.0.0.1`, `[::1]`; a name such as `localhost` counts as routable, because it is resolved when the listener opens) refuses to start unless `JD_ALLOWED_CIDRS` is set, and an allowlist that admits every address is refused there too. |
 | `JD_ALLOWED_ORIGINS` | none | Complete browser origins allowed to open WebSockets. Scheme, host, and port must match; only needed if the UI is served from a different origin. |
 
+The bundled proxy waits for the TLS handshake before forwarding HTTP/3 requests. If you run
+your own proxy, disable early data (0-RTT) when it cannot verify the client address until then.
+An empty address causes a 403 even on a network you allow.
+
 **Behaviour**
 
 | Variable | Default | Description |

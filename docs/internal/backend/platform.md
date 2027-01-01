@@ -404,6 +404,10 @@ done by hand, and the UI refuses to fold it away.
   backend can read what the old one was doing. `Installer.Reconcile` at boot: alive → leave it; gone with
   the version moved → it worked (this process running is the proof); gone with the version unchanged → it
   stopped, and what it had changed is put back (below).
+- Compose checks the proxy service definition, but a change to a bind-mounted file alone does
+  not recreate the container. When changing `deploy/Caddyfile` or `deploy/proxy-entrypoint.sh`,
+  increment the proxy's `io.just-dashboard.proxy-config` label in `docker-compose.yml` so an
+  upgrade loads the new settings even when the Caddy image stays the same.
 - On the local fallback it **builds one service at a time** (`selfupdate.BuildEachService`, also used by Settings' rebuild,
   and the same loop in `install.sh`). Compose builds every service at once, so the frontend's Turbopack
   peak (2.5–3 GB) and the backend's Go compile (over 1 GB) used to land together; in turn the server
