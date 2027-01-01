@@ -1018,7 +1018,7 @@ export function Keyspaces({ server }: { server: PollState<RedisServer> }) {
                   <ChoiceRow
                     key={space.db}
                     href={href("data", { db: String(space.db) })}
-                    verb={`Browse the keys of database ${space.db}`}
+                    verb={`Browse the keys of db ${space.db}`}
                     title={<span className="font-id">db {space.db}</span>}
                     description={`${plural(space.keys, "key")} · ${compactCount(space.expires, { exactBelow: 10_000 })} with an expiry`}
                     trailing={space.db === data.db ? <Tag>this one</Tag> : undefined}
