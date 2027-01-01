@@ -134,7 +134,7 @@ export function FlowsKept({
       </ReadingLine>
       {showObserver && (
         <ReadingLine
-          {...press("flow-observer", "Go to the kernel observer", Boolean(data))}
+          {...press("flow-observer", "Go to the kernel observer · opt-in", Boolean(data))}
           mark={
             <ReadingMark
               glyph={Cpu}

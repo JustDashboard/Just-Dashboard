@@ -7,8 +7,8 @@ import type { CsvColumn } from "@/lib/metrics/export"
  * The Graphics section's data, from the live frames or the record.
  *
  * Rows are keyed by a synthetic `g0`, `g1`… per card, as the storage rows are
- * by `m0`: an id such as a PCI address has dots and colons in it, and
- * Recharts reads a dataKey as a path. Each card has three figures, so a row
+ * by `m0`: the drawing names a series' fill after its key, and an id such as a
+ * PCI address is the server's own text. Each card has three figures, so a row
  * carries `g0u` (busy %), `g0m` (memory in use as % of its own) and `g0t`
  * (°C), with `…Peak` beside each on a recorded range. A figure the driver did
  * not measure is null, which the charts draw as a gap and never as a zero.

@@ -422,9 +422,11 @@ test.describe("the Metrics controls on touch", () => {
 
   test("enlarged text keeps the incident name and chart choices reachable", async ({ page }) => {
     await page.goto("/metrics")
-    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     const incident = page.getByRole("button", { name: /api deploy failed/ })
     await expect(incident).toBeVisible({ timeout: 20_000 })
+    // Once it is drawn: Chrome keeps a container query in rem as it was answered when the text
+    // grows in the very frame that puts the container on the page. A reader's text size is there first.
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     await incident.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
     await expectTextFits(incident.getByText("api deploy failed", { exact: true }))
     await incident.tap()

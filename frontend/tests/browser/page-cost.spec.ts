@@ -1,6 +1,8 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
+import { currentDashboard } from "./current-dashboard"
 import { mockDockerHost } from "./docker-fixture"
 import { mockHost } from "./host-fixture"
+import { navigationButton } from "./navigation-button"
 
 /**
  * What a page costs before and beside what it shows: `scripts/page-weight.ts` prints the figures
@@ -80,6 +82,100 @@ test("a link asks for its page when it is about to be pressed, not when it is in
   await images.click()
   await expect(page).toHaveURL(/\/docker\/images$/)
   expect(asked.slice(fetched).filter((path) => path === "/docker/images")).toEqual([])
+})
+
+test("a load has the server look for a new version, whatever was answered before the shell drew", async ({
+  page,
+}) => {
+  await mockDockerHost(page)
+  // The document asks for the first readings itself, and here has one before any code runs.
+  const answered = page.waitForResponse("**/api/v1/docker/ping**")
+  await page.route("**/_next/static/chunks/*.js", async (route) => {
+    await answered
+    await route.continue()
+  })
+  const report = page.waitForRequest("**/api/v1/dashboard/update?**")
+  await page.goto("/docker/containers")
+  expect(new URL((await report).url()).searchParams.get("nudge")).toBe("true")
+})
+
+test("a tab that outlived an update loads the next page anew, and stays one tab until then", async ({
+  page,
+}) => {
+  await mockDockerHost(page)
+  // The report is read as the page opens and once more some seconds later, here from a server
+  // that was updated in between.
+  let update = () => {}
+  const updated = new Promise<void>((resolve) => (update = resolve))
+  let reads = 0
+  await page.route("**/api/v1/dashboard/update**", async (route) => {
+    const first = ++reads === 1
+    if (!first) await updated
+    await route.fulfill({ json: currentDashboard(first ? "1.0.0" : "1.0.1") })
+  })
+  await page.goto("/docker/containers")
+  await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible()
+  await page.evaluate(() => Object.assign(window, { sameTab: true }))
+  const sameTab = () => page.evaluate(() => "sameTab" in window)
+  const link = (name: string) =>
+    page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name, exact: true })
+
+  await link("Images").click()
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  expect(await sameTab()).toBe(true)
+
+  const answered = page.waitForResponse(
+    async (answer) =>
+      answer.url().includes("/dashboard/update") && (await answer.text()).includes("1.0.1"),
+  )
+  update()
+  await answered
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  expect(await sameTab()).toBe(true)
+  await link("Containers").click()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+  await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible()
+  expect(await sameTab()).toBe(false)
+})
+
+/** How often the words of the page's heading can be read in its pane. */
+const timesNamed = (page: Page) =>
+  page.locator("[data-slot=sidebar-inset]").evaluate((pane) => {
+    const name = pane.querySelector("h1")?.textContent?.trim()
+    if (!name) return 0
+    return [...pane.querySelectorAll("*")].filter((element) => {
+      const own = [...element.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim() === name,
+      )
+      const { width, height } = element.getBoundingClientRect()
+      return own && width > 2 && height > 2
+    }).length
+  })
+
+test("a phone says a page's name once, with a line of its own for it and without", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockDockerHost(page)
+  await page.goto("/account/keys")
+  const heading = page.getByRole("heading", { level: 1 })
+  await expect(page.locator("[data-identity]").first()).toBeVisible()
+  await expect(heading).toHaveText("API keys")
+  // Its own line names it, so the title above it is for a screen reader alone.
+  await expect.poll(() => timesNamed(page)).toBe(1)
+  expect((await heading.boundingBox())!.width).toBeLessThan(3)
+
+  // On to a page without such a line, in the same pane: its title is drawn again.
+  await navigationButton(page).click()
+  await page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("link", { name: "Sessions", exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/account\/sessions$/)
+  await expect(heading).toHaveText("Sessions")
+  await expect(page.locator("[data-identity]")).toHaveCount(0)
+  await expect.poll(() => timesNamed(page)).toBe(1)
+  expect((await heading.boundingBox())!.width).toBeGreaterThan(20)
 })
 
 for (const width of [390, 1440]) {

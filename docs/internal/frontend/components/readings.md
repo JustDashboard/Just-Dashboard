@@ -169,7 +169,8 @@ the track showing past it), `legend`:
 - `none` (the default): the bar alone, for a bar a `RankList` or a sentence names;
 - `static`: under it, each part's dot (or its own `mark`), name, figure and a quieter `note`;
 - `pick`: each entry a button that narrows the page to the part (`onPick`), `aria-pressed` while it
-  is `picked`; pressing it again is the caller's to clear.
+  is `picked`; pressing it again is the caller's to clear. The entry is named by the words it shows,
+  and `pickLabel` says after them what a press does ("show only hash keys").
 
 **Use when** the reading is parts of one whole: a table's bytes, a database's keys by type, traffic
 by country, in and out. **Not** for a list of the heaviest few (`RankList`). The four bars that were drawn by hand beside it (the schema's `Composition`, the

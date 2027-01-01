@@ -14,3 +14,70 @@
  * fixed, not listed.
  */
 export const KNOWN: Record<string, Record<string, Record<string, number>>> = {}
+
+/**
+ * The routes the gate reads with something standing where their content should: the error screen,
+ * the page for an address nothing answers, or a part whose read failed, each by its headline
+ * (`unread` in unread.ts), with why it is left.
+ *
+ * Axe passes such a page without a word, and what it says of it is not said of the page: twelve
+ * routes were the error screen, none of them known to be, until 31 Dec 2026. So a route that ends
+ * on one fails the gate unless it is here. The way out is the answer the page asked for, from the
+ * fixture its own spec has, not a line in this list: an error screen has never had a reason to be
+ * here. A headline that is no longer drawn fails the gate too, so this list only shrinks as well.
+ */
+export const UNREAD: Record<string, { drawn: string[]; why: string }> = {
+  missing: {
+    drawn: ["Page not found"],
+    why: "the page for an address nothing answers is what this route is",
+  },
+  ...Object.fromEntries(
+    Object.entries({
+      databases__id: [
+        "Could not read the busiest statements",
+        "Could not read the tables",
+        "Could not read what uses it",
+      ],
+      databases__4: [
+        "Could not read the command statistics",
+        "Could not read the keyspace",
+        "Could not read what uses it",
+      ],
+      databases__id__access: ["Could not read the accounts"],
+      databases__id__access__account: ["Could not read the account"],
+      databases__id__backups: ["Could not read the dumps"],
+      databases__id__import: ["Something went wrong"],
+      databases__id__performance: ["Could not read the sessions"],
+      "databases__id__performance--statements": ["Could not read the statements"],
+      databases__id__performance__sessions__pid: ["Could not read the sessions"],
+      databases__id__performance__statements__key: ["Could not read the statements"],
+      databases__id__performance__tables__name: ["Could not read the tables"],
+      databases__id__settings__extensions: ["Could not read the extensions"],
+      databases__id__settings__parameters: ["Could not read the parameters"],
+      databases__id__settings__pooling: ["Could not read the pooler"],
+      databases__id__settings__version: ["Could not read upgrade options"],
+    }).map(([route, drawn]) => [
+      route,
+      {
+        drawn,
+        why: "database-fixture.ts answers this read with an empty list; the answer is still private to the page's own database-*.spec.ts",
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.entries({
+      proxy: ["Could not read the audit log"],
+      proxy__alerts: ["Not mocked"],
+      proxy__certificates__name: ["Not mocked"],
+      proxy__sites: ["Not mocked"],
+      proxy__traffic: ["Not mocked"],
+      "proxy__traffic--errors": ["Not mocked", "Not mocked"],
+    }).map(([route, drawn]) => [
+      route,
+      {
+        drawn,
+        why: "proxy-fixtures.ts leaves this read out; the answer is still private to the page's own proxy-*.spec.ts",
+      },
+    ]),
+  ),
+}

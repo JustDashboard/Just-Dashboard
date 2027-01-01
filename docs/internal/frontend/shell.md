@@ -31,9 +31,17 @@ rules keep the figures where they are:
 
 - **The shell carries what every page draws.** What a few pages need arrives with them. The motion
   library comes through `lib/motion-library.ts`, which only a component that moves something imports;
-  the docks of a held remote session and of a running conversation are read when there is one
-  (`remote-desktop/held-dock.tsx`, `assistant/agent/dock-slot.tsx`); the shell reads the colours of
+  a remote session, its dock, the dock of a running conversation and the update notice are read when
+  there is one (`remote-desktop/held-sessions.tsx`, `remote-desktop/held-dock.tsx`,
+  `assistant/agent/dock-slot.tsx`, `update/update-notice-slot.tsx`); the shell reads the colours of
   folders from `components/folder-colours.tsx` and leaves the file drawings to the pages with files.
+  The shell stands above the page's error screen, so a part of it that throws takes the window and a
+  live session with it. Such a part is read with `useLatePart` (`hooks/use-late-part.ts`), not
+  `next/dynamic`: a tab left open over an update asks for files that are gone, and there the part is
+  only missing until the next page, the line or the reader's *Try again* asks once more. What the
+  reader asked for says that it could not be loaded, with *Try again*: a session's page, the held
+  sessions, the update notice. A session whose code never came was never connected, so it is let go
+  when its page is left.
 - **A page is fetched when its link is about to be pressed.** `components/link.tsx` is Next's link
   without its prefetch of every link in view, which cost up to 46 requests a page and saved the press
   nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer or the focus that rests
@@ -41,6 +49,8 @@ rules keep the figures where they are:
   scrolls) fetches the page's code. The router keeps it for an
   hour (`staleTimes` in `next.config.ts`), so a page opened again asks the frontend's server for
   nothing. It is the names of a page's scripts, the same for every account; the readings are not in it.
+  A tab that outlives an update holds the old build's: once the update report, read every five minutes,
+  is answered by another build (`lib/routing/server-build.ts`), a press on a link loads the page anew.
   The same listener asks for what the page reads first (`readAhead`,
   [`patterns/data-flow.md`](patterns/data-flow.md#remembered-answers)).
   ESLint refuses `next/link` anywhere else.
@@ -59,7 +69,9 @@ rules keep the figures where they are:
   marks the pane `data-named`, and a phone's title goes by that; `Hold` marks its block `data-holds`.
   ESLint refuses `data-identity` written by hand. On a row, a control or a header `:has()` is fine.
 
-`tests/browser/page-cost.spec.ts` holds the second and the last two, `hooks/clock.test.js` the third.
+`tests/browser/page-cost.spec.ts` holds the second and the last two, `hooks/clock.test.js` the third,
+`tests/browser/metric-chart.spec.ts` what a chart does under the pointer. The files a spec makes
+unreadable are named with `forgetCode` (`tests/browser/missing-code.ts`).
 
 ## The shell
 
@@ -514,7 +526,8 @@ Above the account card sits the update notice (`components/update/update-notice.
 there is something to say: a newer version, an update running, or one that finished and has not been
 dismissed. The rail imports only its slot (`update-notice-slot.tsx`), which reads the shell's one update
 poll and fetches the notice's code when `updateHasNews` says there is something to draw, so the notice
-and its progress load on demand. The deployment vocabulary still loads with the shell through the
+and its progress load on demand. When that code cannot be had, the slot says so in the notice's place,
+with *Try again*. The deployment vocabulary still loads with the shell through the
 command palette's inventory (`command-search/inventory.ts`).
 
 The notice uses [RailNotice](components/overlays-confirm.md#rail-notices). An available update shows

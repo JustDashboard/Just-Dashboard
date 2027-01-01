@@ -719,12 +719,18 @@ function Readout({
   children: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const [dismissed, setDismissed] = useState<number | null>(null)
+  const [dismissed, setDismissed] = useState(false)
+  // Put away for the row it was read on: the next one, and the same one come back to, shows it.
+  const [readAt, setReadAt] = useState(x)
+  if (readAt !== x) {
+    setReadAt(x)
+    setDismissed(false)
+  }
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setDismissed(x)
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setDismissed(true)
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [x])
+  }, [])
   // Placed by its own width, so before it is painted and without drawing twice.
   useLayoutEffect(() => {
     const element = box.current
@@ -734,7 +740,7 @@ function Readout({
     const at = after + width > right ? x - width - READOUT_GAP : after
     element.style.transform = `translate(${Math.max(at, left)}px, 0px)`
   })
-  if (dismissed === x) return null
+  if (dismissed) return null
   return (
     <div ref={box} data-slot="plot-readout" className="pointer-events-none absolute top-0 left-0">
       {children}

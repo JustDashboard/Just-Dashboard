@@ -5,6 +5,7 @@ import { del, get, post } from "@/lib/api"
 import type { SelfUpdateReport, UpdateRun } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { serverBuildRead } from "@/lib/routing/server-build"
 
 /**
  * The dashboard's own version, shared by the sidebar notice and the Dashboard
@@ -83,7 +84,7 @@ export function SelfUpdateProvider({ children }: { children: React.ReactNode }) 
   const [live, setLive] = useState(false)
   // True until the load-time check has had a chance to land. See SETTLE_POLL.
   const [settling, setSettling] = useState(true)
-  const readCount = useRef(0)
+  const answered = useRef(0)
   const [checking, setChecking] = useState(false)
   const [seen, setSeen] = useState(readSeen)
 
@@ -97,19 +98,22 @@ export function SelfUpdateProvider({ children }: { children: React.ReactNode }) 
   // dropping back to the five-minute poll there would mean noticing it
   // finished five minutes later.
   const fetchReport = useCallback(async (signal: AbortSignal) => {
-    const reads = ++readCount.current
     // `nudge` on the first read of this browser's session is the whole of
     // "check for updates when the page loads". It costs the server one
     // conditional background fetch, floored at a few minutes, so a tab that is
     // reloaded twenty times asks the repository once.
     //
+    // The first is the one nothing has answered before, not the first call: a
+    // poll also runs its fetcher without asking anything (`lib/recall.ts`).
+    //
     // `history: false` on every read: the release notes are read once, apart
     // (useUpdateHistory). The server still sends them to a request that does
     // not say so, for the pages that were loaded before it learnt this.
-    const query = reads === 1 ? { nudge: true, history: false } : { history: false }
+    const query = answered.current === 0 ? { nudge: true, history: false } : { history: false }
     const next = await get<SelfUpdateReport>("/dashboard/update", query, signal)
+    serverBuildRead(next)
     setLive(next.run?.status === "running" || next.run?.status === "pending")
-    if (reads >= 2) setSettling(false)
+    if (++answered.current >= 2) setSettling(false)
     return next
   }, [])
 

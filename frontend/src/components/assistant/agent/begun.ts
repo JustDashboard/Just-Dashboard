@@ -8,11 +8,18 @@
 let endAll: (() => void) | undefined
 const listeners = new Set<() => void>()
 
-/** The first conversation has begun, and this is what ends every one. */
+/**
+ * The first conversation has begun, and this is what ends every one.
+ *
+ * A page begins it while it draws, which is no moment to have another part of the page draw
+ * itself: whoever watches is told as soon as that is over.
+ */
 export function agentsBegan(end: () => void) {
   if (endAll) return
   endAll = end
-  for (const listener of listeners) listener()
+  queueMicrotask(() => {
+    for (const listener of listeners) listener()
+  })
 }
 
 export const haveAgentsBegun = () => endAll !== undefined

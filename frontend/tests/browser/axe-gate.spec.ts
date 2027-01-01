@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 import { ROUTES } from "./every-route"
-import { KNOWN } from "./axe-known"
+import { KNOWN, UNREAD } from "./axe-known"
+import { unread } from "./unread"
 
 /**
  * The accessibility gate: axe on every page the fixtures reach, failing on a
@@ -21,8 +22,11 @@ import { KNOWN } from "./axe-known"
  * A route is opened with the fixture its own spec uses, so the page axe reads
  * is the one that spec asserts, with rows, figures and controls in it. A page
  * whose fixture is private to its spec is opened with the nearest shared one;
- * what it draws then (an empty list, an unavailable state) is still a state a
- * person meets, and is held to the same rules.
+ * an empty list drawn then is still a state a person meets, and is held to the
+ * same rules. An error screen or a part that could not be read is not: it is
+ * the fixture leaving an answer out, axe finds nothing on it, and the page
+ * itself is never looked at. Such a route fails the gate unless `UNREAD` names
+ * what it draws and why.
  *
  * Every page is read at a desk's width. The shell, a page of each register,
  * a detail page with its rail and a settings page are read on a touch phone
@@ -32,8 +36,9 @@ import { KNOWN } from "./axe-known"
 
 /**
  * Read on a touch phone too: the shell, a reading page, a flow page, a detail
- * page with its views, a settings page, and the identity lines whose verbs
- * become icons there.
+ * page with its views, a settings page, the identity lines whose verbs
+ * become icons there, and the pages the gate had only ever read as an error
+ * screen until 31 Dec 2026, which no width had been checked at.
  */
 const ON_A_PHONE = new Set([
   "audit",
@@ -52,11 +57,29 @@ const ON_A_PHONE = new Set([
   "proxy",
   "databases__id__settings__resources",
   "excalidraw__id",
+  "files",
+  "files__editor",
+  "processes",
+  "processes__scheduled",
+  "network__captures",
+  "network__captures__id",
+  "network__drift",
+  "network__egress",
+  "network__egress__name",
+  "network__flows",
+  "network__investigate",
+  "network__runs",
+  "network__runs__id",
   "vms",
   "vms__provider--setup",
   "vms__provider__id",
   "vms__new",
 ])
+
+// A name that is no route would read nothing, and say nothing about it.
+for (const name of [...ON_A_PHONE, ...Object.keys(UNREAD)]) {
+  if (!ROUTES.some(([route]) => route === name)) throw new Error(`the gate has no route ${name}`)
+}
 
 /**
  * Waits for the page at rest: drawn, its reads landed (no bone and nothing
@@ -241,6 +264,26 @@ async function unspoken(page: Page): Promise<string[]> {
   })
 }
 
+/**
+ * Holds a route to drawing its page and not an error in place of it. What
+ * `UNREAD` lists is waited for, since a read fails only once it has been asked
+ * again; a part of it that never comes is one the fixture answers by now.
+ */
+async function drawsItself(page: Page, key: string, url: string) {
+  const known = [...(UNREAD[key.replace(/ at 390$/, "")]?.drawn ?? [])].sort()
+  if (known.length > 0) {
+    await expect
+      .poll(() => unread(page), { timeout: 12_000 })
+      .toEqual(known)
+      .catch(() => undefined)
+  }
+  expect(
+    await unread(page),
+    `what ${url} draws in place of its content: give the page the answer it asks for, ` +
+      "or take what it no longer draws out of UNREAD in axe-known.ts",
+  ).toEqual(known)
+}
+
 /** How many of each element fail each rule. */
 function tally(found: Violation[]) {
   const counts = new Map<string, Map<string, number>>()
@@ -265,8 +308,12 @@ function tally(found: Violation[]) {
  * as fixed, and the gate told whoever was running it to take a line out of
  * `KNOWN` that is still needed. So a route is called fixed only after it has
  * been read again, for long enough for that read to land.
+ *
+ * What stands in place of the page is held to `UNREAD` first, in the same two
+ * ways: a finding on an error screen is no finding of this route's.
  */
 async function gate(page: Page, key: string, url: string) {
+  await drawsItself(page, key, url)
   let found = await serious(page)
   const known = KNOWN[key] ?? {}
   const gone = () => {

@@ -218,7 +218,6 @@ export const storageBox = {
   busyPercent: 0,
 }
 
-/** An hour of 15-second buckets, quiet apart from one spike halfway through. */
 /**
  * The width of one point, as the server decides it (`bucketFor`): the window
  * over the points asked for, and never finer than it samples. Without it a
@@ -229,6 +228,7 @@ function stepOf(from: number, to: number, points: number, finest: number) {
   return Math.max(finest, Math.ceil((to - from) / points / 1000) * 1000)
 }
 
+/** A window of buckets, 15 seconds each in an hour, quiet apart from one spike halfway through. */
 export function history(from: number, to: number, base: number, asked = 0) {
   const step = stepOf(from, to, asked, 15_000)
   const points = []

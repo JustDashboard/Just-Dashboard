@@ -7,8 +7,19 @@
 /** How many ticks a value axis aims for. */
 const TICKS = 5
 
-/** A division of two decimals is seldom the decimal it stands for: 0.3 / 0.1 is 2.9999999999999996. */
-const exact = (value: number) => Number(value.toPrecision(12))
+/** From here on a number has no digits to spare behind its point. */
+const HUGE = 1e15
+
+/**
+ * A division of two decimals is seldom the decimal it stands for: 0.3 / 0.1 is 2.9999999999999996.
+ * Twelve digits settle that. They are too few for the bytes of a large disk, whose ticks would all
+ * come out as one figure, so a whole number is left as it is and a large one keeps more of them.
+ */
+function exact(value: number): number {
+  const size = Math.abs(value)
+  if (Number.isInteger(value) && size < HUGE) return value
+  return Number(value.toPrecision(size >= 1e9 && size < HUGE ? 15 : 12))
+}
 
 export type Bound = number | string
 export type Extent = [number, number]
@@ -100,7 +111,8 @@ function ticksWithin(from: number, to: number): number[] {
 
 /** Five ticks around a series that never moved. */
 function ticksAround(value: number): number[] {
-  let step = 1
+  // One apart, or as far as twelve digits can tell two figures apart.
+  let step = Math.abs(value) < HUGE ? 1 : 10 ** (digitsOf(value) - 12)
   let middle = value
   if (!Number.isInteger(value)) {
     if (Math.abs(value) < 1) {
