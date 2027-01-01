@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Archive, RotateCounterClockwise, Trash } from "@/components/icons"
 import { del, errorMessage, post } from "@/lib/api"
 import { asListed } from "@/lib/current-row"
@@ -191,6 +191,7 @@ function RestoreDialog({
   onClose: () => void
   onRestored: (res: SitePlacementResult) => void
 }) {
+  const form = useId()
   const [name, setName] = useState(backup.siteExists ? "" : (backup.site ?? ""))
   const [enable, setEnable] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -229,13 +230,19 @@ function RestoreDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy || !value || invalid || taken} pending={busy}>
+          <Button
+            type="submit"
+            form={form}
+            disabled={busy || !value || invalid || taken}
+            pending={busy}
+          >
             {enable ? "Restore and reload" : "Restore"}
           </Button>
         </>
       }
     >
       <form
+        id={form}
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault()

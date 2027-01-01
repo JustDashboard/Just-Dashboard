@@ -96,7 +96,10 @@ used to send the form as well as do its own act: *Read again* in nginx's setting
 `Button` and `IconAction` are `type="button"` unless they are given another type, a form's own command says
 `type="submit"`, and the lint refuses a raw `<button>` without a type (`react/button-has-type`). A
 `SettingForm`, whose Save stands in the page's bar, holds a hidden submit button, so that Enter in any of
-its fields is that Save.
+its fields is that Save. The command of a dialog or sheet stands in its footer, outside of the form: it is
+`type="submit" form={id}` with the form's `id` from `useId`, and no `onClick`. Enter in any field is then that
+command, and is nothing while the command is disabled or pending. `form-submits.test.js` refuses a
+`<form onSubmit>` no button submits.
 
 **A search inside a form does not send it.** `SearchInput`, and an `Input` of type `search`, keep Enter to
 themselves (`keepFormUnsent`, `lib/keys.ts`): it is pressed to find something, and would save what is half

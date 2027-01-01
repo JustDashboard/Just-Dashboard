@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { BranchPlus, Copy, GitBranch, ShieldCheck, Trash } from "@/components/icons"
 import { Field } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -385,6 +385,7 @@ function NewBranch({
   onClose: () => void
   onCreated: (name: string) => void
 }) {
+  const form = useId()
   const { path } = useRepo()
   const [name, setName] = useState("")
   const [from, setFrom] = useState(initial)
@@ -424,13 +425,14 @@ function NewBranch({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={create} disabled={!trimmed || Boolean(error)} pending={busy}>
+          <Button type="submit" form={form} disabled={!trimmed || Boolean(error)} pending={busy}>
             Create
           </Button>
         </>
       }
     >
       <form
+        id={form}
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()

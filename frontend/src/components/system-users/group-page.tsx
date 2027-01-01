@@ -399,6 +399,8 @@ function GroupViews({
               }}
               className="settings-column animate-rise pb-(--form-foot)"
             >
+              {/* What Enter in a field presses: Save stands in the page's bar. */}
+              <button type="submit" hidden />
               <FormSections>
                 <SettingSection
                   title="Name and number"

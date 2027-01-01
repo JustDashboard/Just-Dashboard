@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import { N8N, mockContainerPage } from "./container-page-fixture"
+import { mockProject } from "./deploy-fixture"
 import { mockConfigViews } from "./fixtures/proxy/config-views"
 import { json, slowly } from "./instant-fixture"
 import { mockNetwork } from "./network-fixture"
@@ -11,8 +13,9 @@ import { jobs, mockWorkbench } from "./workbench-fixture"
  * A form is sent by its Save and by Enter in a field of it, once each, and by nothing else that can
  * be pressed in it. A `Button` submits where it says so (`components/ui/button.tsx`), and a settings
  * form holds the button Enter presses, since its Save stands outside of it
- * (`components/settings/setting-card.tsx`). A box that searches sends no form around it
- * (`keepFormUnsent` in `lib/keys.ts`).
+ * (`components/settings/setting-card.tsx`). The command of a dialog stands in its footer and submits
+ * the form by name, so Enter does what that command does, and nothing while it is held. A box that
+ * searches sends no form around it (`keepFormUnsent` in `lib/keys.ts`).
  */
 
 const saveBar = (page: Page) => page.getByRole("region", { name: "Save changes" })
@@ -121,6 +124,76 @@ test("a backup job is edited row by row and searched, and saved by neither", asy
   await expect(saveBar(page)).toContainText("1 unsaved change")
   expect(asked).toEqual([])
 })
+
+// The command stands outside of the form: in a dialog's footer, or as the page's Save.
+const FOOTERS: {
+  name: string
+  mock: (page: Page) => Promise<unknown>
+  path: string
+  ask: (page: Page) => Promise<void>
+  field: (page: Page) => Locator
+  /** What the command is held by, and what sets it free. */
+  held: string
+  typed: string
+  sent: RegExp
+}[] = [
+  {
+    name: "a container's limits",
+    mock: (page) => mockContainerPage(page),
+    path: `/docker/containers/${N8N}?tab=usage`,
+    ask: (page) => page.getByRole("button", { name: "Change limits" }).click(),
+    field: (page) => page.getByRole("dialog").getByRole("textbox", { name: /Memory in MiB/ }),
+    held: "2048",
+    typed: "1024",
+    sent: /^\w+ \/docker\/containers\/\w+\/resources \{"memoryMb":1024\}$/,
+  },
+  {
+    name: "a group's number",
+    mock: (page) => mockSystemUsers(page),
+    path: "/system-users/groups/docker?tab=settings",
+    ask: (page) => page.getByRole("button", { name: "Allow changes" }).click(),
+    field: (page) => page.locator("#group-gid"),
+    held: "",
+    typed: "1988",
+    sent: /^PATCH \/system-accounts\/groups\/docker .*"gid":1988/,
+  },
+  {
+    name: "a staging environment",
+    mock: async (page) => {
+      await mockProject(page, { normalized: true, showcase: true })
+      await page.route("**/api/v1/deploy/7/environments", (route) =>
+        route.request().method() === "POST"
+          ? json(route, { error: { code: "domain_taken", message: "Taken." } }, 409)
+          : route.fallback(),
+      )
+    },
+    path: "/deploy/7",
+    ask: async (page) => {
+      await page.getByRole("button", { name: "Deployment actions" }).click()
+      await page.getByRole("menuitem", { name: "Add staging environment…" }).click()
+    },
+    field: (page) => page.getByRole("dialog").getByLabel("Branch"),
+    held: "",
+    typed: "next",
+    sent: /^POST \/deploy\/7\/environments .*"ref":"next"/,
+  },
+]
+
+for (const { name, mock, path, ask, field, held, typed, sent } of FOOTERS)
+  test(`Enter sends ${name} once, and nothing while the command is held`, async ({ page }) => {
+    await mock(page)
+    const asked = writes(page)
+    await page.goto(path)
+    await ask(page)
+    const at = field(page)
+    await slowly(at).toBeEditable()
+    await at.fill(held)
+    await at.press("Enter")
+    await at.fill(typed)
+    await expect(at).toHaveValue(typed)
+    await at.press("Enter")
+    await slowly.poll(() => asked).toEqual([expect.stringMatching(sent)])
+  })
 
 test("Enter in the search of a form sends nothing of that form", async ({ page }) => {
   await mockNetwork(page, [], { overrides })

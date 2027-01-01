@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Slash, UserMinus, UserPlus, Users } from "@/components/icons"
 import { Explain } from "@/components/explain"
 import { Field } from "@/components/form"
@@ -478,6 +478,7 @@ function InviteDialog({
   onClose: () => void
   onInvited: () => void
 }) {
+  const form = useId()
   const { repo, path } = useRepo()
   const [login, setLogin] = useState("")
   const [role, setRole] = useState<GitHubCollaboratorRole>("write")
@@ -513,13 +514,14 @@ function InviteDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={invite} disabled={!valid} pending={busy}>
+          <Button type="submit" form={form} disabled={!valid} pending={busy}>
             Invite
           </Button>
         </>
       }
     >
       <form
+        id={form}
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()

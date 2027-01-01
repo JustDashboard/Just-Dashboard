@@ -583,6 +583,26 @@ test("the tree draws folders in the colours chosen in Files", async ({ page }) =
   await expect(drawn("docs")).toHaveAttribute("style", /--folder-green/)
 })
 
+test("Enter in who commits are recorded as saves it, and not while an address is missing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const seen = await mockGit(page)
+  const sent = () => seen.filter(({ path }) => path === "/git/identity").map(({ body }) => body)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("button", { name: "as Ada", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const email = dialog.getByLabel("Email")
+  await email.fill("ada")
+  await email.press("Enter")
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  await email.fill("ada@lovelace.example")
+  await email.press("Enter")
+  await expect
+    .poll(sent)
+    .toEqual([expect.objectContaining({ name: "Ada", email: "ada@lovelace.example" })])
+})
+
 test("discarding a file uses ordinary confirmation", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const seen = await mockGit(page)
