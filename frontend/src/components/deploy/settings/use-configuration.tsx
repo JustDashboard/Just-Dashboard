@@ -246,7 +246,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *
  * What went out is noted with the draft until it is answered or refused. Where
  * the line drops in between, or the tab is loaded anew, nobody knows whether
- * it was saved until the next read says so.
+ * it was saved until the next read says so: every form reads again however its
+ * save ended. Two that share a key have to be filled from the same read.
  *
  * `key` names the section (`deploy.7.settings.build`), `read` is what it says
  * by the last read, and `from` is that read's answer itself, as the poll
@@ -281,8 +282,14 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
     // should the saved value ever come back round to what it was — a saved draft reappearing as
     // unsaved edits the next time the setting is changed back. What is only remembered is no
     // ground for that: the draft may have been typed over something newer.
-    if (!draft || draft === held || !(answer || markOf(from) >= 0)) return
-    if (draftChanges(draft.value, saved) > 0) setHeld(draft)
+    if (!held || !draft || !(answer || markOf(from) >= 0)) return
+    // A save nobody heard of was not stored where a read that was asked for after it says what was
+    // there before. Noted any longer, a switch that was put back since would be an edit of what
+    // somebody else sets it to one day.
+    const unheard = workingState.memory.read(`${section}.unheard`) as number | undefined
+    const not = draft === held && held.sent?.length && markOf(from) >= (unheard ?? 0)
+    if (draft === held && !not) return
+    if (draftChanges(draft.value, saved) > 0) setHeld({ on: draft.on, value: draft.value })
     else forgetSessionState(stored)
   })
   const set = useCallback(
@@ -341,10 +348,13 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
       })
       land(answered, left, false)
     } catch (error) {
-      // Refused, so that nothing of it was saved. After anything else it may have been.
       const draft = typed()
-      if (draft && !gone() && !isTransient(error))
-        session.write(stored, { on: draft.on, value: draft.value, sent: unheard })
+      if (draft && !gone()) {
+        // Refused, so that nothing of it was saved. After anything else it may have been.
+        if (!isTransient(error))
+          session.write(stored, { on: draft.on, value: draft.value, sent: unheard })
+        else memory.write(`${section}.unheard`, answers.mark())
+      }
       throw error
     } finally {
       if (waiting()?.by === write) memory.forget(`${section}.out`)

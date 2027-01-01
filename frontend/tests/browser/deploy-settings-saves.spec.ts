@@ -386,6 +386,99 @@ test("so is one that leaves the setting as the page had read it before the save"
   await expect(saveBar(page)).toHaveCount(0)
 })
 
+test("a switch that is put back after a save failed is no edit of what somebody else sets later", async ({
+  page,
+}) => {
+  await mockProject(page)
+  let on = false
+  await page.route("**/api/v1/deploy/7/environments/12/maintenance", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 502, body: "" })
+      : json(route, { driver: "nginx", route: true, ready: true, on }),
+  )
+  const read = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" && response.url().endsWith("/12/maintenance"),
+    )
+  await page.goto("/deploy/7/settings/domains")
+  const maintenance = page.getByRole("switch", { name: /Answer with the maintenance page/ })
+  await expect(maintenance).not.toBeChecked()
+  await maintenance.click()
+  // It reads again after a failure too, and that says it was not stored.
+  const again = read()
+  await saveSettings(page)
+  await again
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  await maintenance.click()
+  await expect(saveBar(page)).toHaveCount(0)
+
+  on = true
+  const next = read()
+  await nextRound(page)
+  await next
+  await expect(maintenance).toBeChecked()
+  await expect(saveBar(page)).toHaveCount(0)
+})
+
+test("a form with no round of its own reads again when its save was never answered", async ({
+  page,
+}) => {
+  await mockProject(page)
+  let policy = {
+    enabled: false,
+    connectionId: 0,
+    whenUnavailable: "stop",
+    restoreTimeoutSeconds: 600,
+    maxBackupMb: 1024,
+  }
+  await page.route("**/api/v1/deploy/7/environments/12/rehearsal", (route) => {
+    if (route.request().method() === "GET") return json(route, policy)
+    policy = route.request().postDataJSON() as typeof policy
+    return route.abort("connectionreset")
+  })
+  await page.goto("/deploy/7/settings/build")
+  const rehearse = page.getByRole("switch", { name: /Rehearse release tasks/ })
+  await expect(rehearse).not.toBeChecked()
+  await rehearse.click()
+  await saveSettings(page)
+  await expect(page.getByText("Could not save the rehearsal terms")).toBeVisible()
+  await expect(saveBar(page)).toHaveCount(0)
+  await expect(rehearse).toBeChecked()
+  expect(policy.enabled).toBe(true)
+})
+
+test("two checks that two people add under the same first name are both kept", async ({ page }) => {
+  const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+  await page.goto("/deploy/7/settings/runtime")
+  const checks = page.getByRole("form", { name: "Health checks" })
+  await checks.getByRole("button", { name: "Add check", exact: true }).click()
+  const sheet = page.getByRole("dialog")
+  const name = await sheet.getByLabel("Health check 1 name").inputValue()
+  await sheet.getByRole("button", { name: "Done", exact: true }).click()
+
+  const theirs = {
+    name,
+    kind: "tcp",
+    phase: "readiness",
+    required: true,
+    config: { port: 9000 },
+    timeoutSeconds: 5,
+    intervalSeconds: 2,
+    retries: 3,
+  }
+  server.revision++
+  server.checks = [theirs]
+  await saveSettings(page)
+  await expect(page.getByText("Could not save health checks")).toBeVisible()
+  await expect(checks.getByRole("button", { name: /^Edit / })).toHaveCount(2)
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  await saveSettings(page)
+  await expect(saveBar(page)).toHaveCount(0)
+  expect(server.checks).toHaveLength(2)
+  expect(server.checks).toContainEqual(theirs)
+})
+
 /** The General page of a project with staging, and the one policy two of its forms write. */
 async function mockPolicy(page: Page) {
   await mockProject(page)

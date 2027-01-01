@@ -230,12 +230,14 @@ describe("a draft over what somebody else saved", () => {
     ])
   })
 
-  test("is one row with the one of its name that somebody else put in", () => {
-    const now = [...on, { ...check("api", "/"), id: 4 }]
-    expect(carried([...on, check("api", "/health")], on, now)).toEqual([
-      ...on,
-      { ...check("api", "/health"), id: 4 },
-    ])
+  test("is a row of its own beside one of the same name that somebody else put in", () => {
+    // Each new check is called so at first, and the server takes two of a name.
+    const mine = check("Readiness check", "/mine")
+    const theirs = check("Readiness check", "/theirs")
+    expect(carried([...on, mine], on, [...on, theirs])).toEqual([...on, theirs, mine])
+    // Where it says nothing else it is that one, with what the server put to it.
+    const stored = { ...check("readiness check", "/mine"), id: 4 }
+    expect(carried([...on, mine], on, [...on, stored])).toEqual([...on, stored])
   })
 
   test("is done to a list that is a field too", () => {
@@ -251,6 +253,19 @@ describe("a draft over what somebody else saved", () => {
     expect(carried({ rules: [rule("a")] }, {}, { rules: [rule("b")] })).toEqual({
       rules: [rule("b"), rule("a")],
     })
+  })
+
+  test("is done to a list of addresses one by one, and to a command as a whole", () => {
+    const was = { allow: ["10.0.0.1", "10.0.0.2"], pages: [502], command: ["sh", "-c", "up"] }
+    const draft = { ...was, allow: ["10.0.0.1", "10.0.0.2", "10.0.0.3"], pages: [] }
+    const now = { allow: ["10.0.0.2", "10.0.0.4"], pages: [404, 502], command: ["up"] }
+    expect(carried(draft, was, now)).toEqual({
+      allow: ["10.0.0.2", "10.0.0.4", "10.0.0.3"],
+      pages: [404],
+      command: ["up"],
+    })
+    const typed = { command: ["sh", "-c", "up --fast"] }
+    expect(carried(typed, { command: ["sh", "-c", "up"] }, { command: ["bash"] })).toEqual(typed)
   })
 })
 

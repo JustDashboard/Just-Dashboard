@@ -203,7 +203,6 @@ function NameForm({
         await put(`/deploy/${projectId}`, { name: value })
         return value
       })
-      onSaved()
       return true
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409 && caught.code === "name_taken") {
@@ -213,6 +212,9 @@ function NameForm({
         notify.error("Could not rename project", caught)
       }
       return false
+    } finally {
+      // Whatever was said of it: it may have been stored and its answer lost.
+      onSaved()
     }
   }
 
@@ -1095,12 +1097,13 @@ function PromotionPolicy({
         )
         return { promotionOnly: Boolean(now.promotionOnly) }
       })
-      watch.refresh()
-      onSaved()
       return true
     } catch (error) {
       notify.error("Could not save the promotion policy", error)
       return false
+    } finally {
+      watch.refresh()
+      onSaved()
     }
   }
 

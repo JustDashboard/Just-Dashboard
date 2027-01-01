@@ -150,12 +150,14 @@ export function RehearsalForm({
     setError(undefined)
     try {
       await draft.send(async () => draftOf(await put<RehearsalPolicy>(`${base}/rehearsal`, parsed)))
-      read.refresh()
       return true
     } catch (failure) {
       notify.error("Could not save the rehearsal terms", failure)
       setError(failure instanceof Error ? failure.message : String(failure))
       return false
+    } finally {
+      // Whatever was said of it: it may have been stored and its answer lost.
+      read.refresh()
     }
   }
 

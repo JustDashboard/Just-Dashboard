@@ -2252,11 +2252,13 @@ function MaintenanceForm({
         const { on } = await put<DeploymentMaintenanceSwitch>(path, { on: draft.value.on })
         return { on }
       })
-      live.refresh()
       return true
     } catch (error) {
       setRefusal(error instanceof Error ? error.message : String(error))
       return false
+    } finally {
+      // Whatever was said of it: it may have been stored and its answer lost.
+      live.refresh()
     }
   }
 

@@ -551,12 +551,15 @@ are dated evidence, not proof of current attachment ownership.
   in more than one write calls `landed` after each but the last, with everything that went out so far,
   so a refusal of the next leaves what was typed for it, and asks again however it ended. What went out
   is noted with the draft until it is answered: where the line drops first, the next read says whether it
-  was saved, and a row that was added is not added once more. The server
+  was saved, and a row that was added is not added once more. So every form reads again however its save
+  ended, in a `finally`, and two that share a key are filled from the same read. The server
   sorts some lists as it saves them (checks, dependencies, domains), so a row is found by what it says
   and not by its place. In what was read, which somebody else may have written, it is the one of its name
   or none, so an edit never ends up in another row: `nameOf` says what each kind of row goes by, and a
-  new kind has to be told to it. `useRowKeys` keeps a row's key, and
-  the form that is open for it, on that row.
+  new kind has to be told to it. Two rows that were added under one name, which is what two people who
+  press Add begin with, are both kept unless they say the same. A list of plain words, such as
+  addresses or ports, is merged entry by entry, and a `command` is one value. `useRowKeys` keeps a
+  row's key, and the form that is open for it, on that row.
   `useConfiguration` itself stands on the configuration a write was answered with (`save`, and `adopt` for
   a write at another address) until it reads a higher revision, so the next write goes out with the
   newest one the page knows. It reads again after a refusal too: one for its revision would be refused
