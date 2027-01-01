@@ -13,6 +13,7 @@ import { Trash } from "@/components/icons"
 import { Detail, DetailList } from "@/components/detail-list"
 import { IdentityHeader } from "@/components/identity-header"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { Answered } from "@/components/answered"
 import { ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -215,13 +216,15 @@ export function RedisAccount({ name }: { name: string }) {
               {down ? (
                 <ServerDown what="Its users" />
               ) : user ? (
-                <RuleSettings
-                  key={user.name}
-                  user={user}
-                  shown={tab === "settings"}
-                  onPending={setUnsaved}
-                  onSaved={acl.refresh}
-                />
+                <Answered by={acl}>
+                  <RuleSettings
+                    key={user.name}
+                    user={user}
+                    shown={tab === "settings"}
+                    onPending={setUnsaved}
+                    onSaved={acl.refresh}
+                  />
+                </Answered>
               ) : acl.data ? (
                 gone
               ) : acl.error ? (

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { N8N, mockContainerPage } from "./container-page-fixture"
+import { mockOperate } from "./database-operate-fixture"
 import { home, mockFiles } from "./files-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { iso, mockHost, now } from "./host-fixture"
@@ -381,6 +382,34 @@ for (const { name, mock, path, read, change, control, item, dialog, field, value
     await slowly(opened.getByLabel(field)).toHaveValue(value)
   })
 }
+
+test("a user's rule is not given back a right that somebody has taken from it", async ({
+  page,
+}) => {
+  const server = await mockOperate(page)
+  const path = "/databases/4/access/worker?tab=settings"
+  // By its element: a form that holds still has no role to be found by.
+  const commands = page.locator('form[aria-label="The user\'s rule"]').getByLabel("Commands")
+  await page.goto(path)
+  await slowly(commands).toHaveValue("+@read\n+@write")
+  const answer = await leaveAndChange(page, "/databases/4/redis/acl", ({ users }) => {
+    users[1].commands = ["-@all", "+@read"]
+  })
+  await open(page, path)
+  await slowly(commands).toBeVisible()
+  await commands.evaluate((field: HTMLElement) => field.focus())
+  await expect(commands).not.toBeFocused()
+  answer()
+  await slowly(commands).toHaveValue("+@read")
+  await commands.fill("+@read\n+@hash")
+  await page
+    .getByRole("region", { name: "Save changes" })
+    .getByRole("button", { name: "Save" })
+    .click()
+  await expect
+    .poll(() => server.sent.find((one) => one.request === "PUT 4/redis/acl/worker")?.body)
+    .toEqual({ commands: ["+@read", "+@hash"] })
+})
 
 // Opened from another view, while the page still stands on what it remembers.
 const SETTINGS: {
