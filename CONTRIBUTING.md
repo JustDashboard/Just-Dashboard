@@ -254,7 +254,8 @@ never into `docs/audits/`.
 - A change to `docker-compose.yml` or `deploy/Caddyfile` runs `python3 scripts/test_compose_binds.py`
   through `scripts/test-changed.sh`. It checks that the backend's `JD_ADDR` and all published ports
   stay on loopback, only the backend and Caddy use the host network, and Caddy waits for a verified
-  client address on HTTP/3. A new service that needs the host network belongs in invariant 7 first.
+  client address on HTTP/3. It also checks that the proxy keeps its dashboard role and a positive
+  configuration revision. A new service that needs the host network belongs in invariant 7 first.
   When changing `deploy/Caddyfile` or `deploy/proxy-entrypoint.sh`, bump the proxy's
   `io.just-dashboard.proxy-config` label so Compose loads the change on upgrade.
 - **`bun run build` is the final frontend type-check gate.** `frontend/Dockerfile`

@@ -170,6 +170,17 @@ class ComposeBindsTest(unittest.TestCase):
         self.assertRegex(config, r"(?m)^\s*servers\s+\{[^{}]*^\s*0rtt\s+off\s*$")
         self.assertRegex(config, r"(?m)^\s*header_up\s+X-Forwarded-For\s+\{remote_host\}\s*$")
 
+    def test_the_proxy_keeps_its_dashboard_role_and_a_config_revision(self):
+        # A bind mount alone does not make Compose recreate Caddy on upgrade.
+        text = COMPOSE.read_text()
+        self.assertRegex(text, r"(?m)^x-dashboard: &dashboard\s*\n +io\.just-dashboard\.role: dashboard\s*$")
+        _, labels = section(services(text)["proxy"], "labels")
+        pairs = (line.strip().partition(":") for line in labels)
+        values = {key: unquote(value) for key, _, value in pairs}
+        self.assertEqual(values["<<"], "*dashboard")
+        self.assertNotIn("io.just-dashboard.role", values)
+        self.assertRegex(values["io.just-dashboard.proxy-config"], r"^[1-9][0-9]*$")
+
     def test_the_backend_is_pinned_to_loopback_and_the_frontend_is_published_there(self):
         stack = services(COMPOSE.read_text())
         self.assertEqual(environment(stack["backend"])["JD_ADDR"], "127.0.0.1:${JD_BACKEND_PORT:-8080}")
