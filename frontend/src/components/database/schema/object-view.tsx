@@ -150,6 +150,9 @@ export function ObjectView({
       (now) => {
         if (now.editable) return setEditing(now)
         editable.refresh()
+        notify.warning("It can no longer be edited here", {
+          description: now.reason ?? "The server has changed it since this page read it.",
+        })
       },
     )
   const drop = () => {
