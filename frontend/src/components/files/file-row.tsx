@@ -75,7 +75,6 @@ export const FileRow = memo(function FileRow({
   selected: boolean
   /** The row the inspector is currently showing. */
   active?: boolean
-  /** Faded because it is on the clipboard waiting to be moved. */
   /** On the clipboard to be moved: its words step back in ink and its mark fades. */
   cut?: boolean
   dragging?: boolean
