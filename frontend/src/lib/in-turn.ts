@@ -24,6 +24,8 @@ type Write = { path: string; ended: Promise<void> }
 export function createTurns(later: (run: () => void) => void = (run) => setTimeout(run, 0)) {
   const out = new Set<Write>()
   const turns = new Map<string, Promise<void>>()
+  /** For each turn that waits for its write to leave, what has left since. */
+  const watches = new Set<Write[]>()
 
   const end = async (which: (write: Write) => boolean) => {
     for (;;) {
@@ -44,6 +46,7 @@ export function createTurns(later: (run: () => void) => void = (run) => setTimeo
       let over = () => {}
       const write = { path: pathOf(address), ended: new Promise<void>((done) => (over = done)) }
       out.add(write)
+      for (const left of watches) left.push(write)
       return () => {
         out.delete(write)
         over()
@@ -73,9 +76,12 @@ export function createTurns(later: (run: () => void) => void = (run) => setTimeo
         await end(ofPath(paths))
         return await read()
       } finally {
-        const others = new Set(out)
+        // Noted as they leave: on a busy page one may have ended again by the time of the look, and
+        // an upload would be taken for it.
+        const left: Write[] = []
+        watches.add(left)
         later(() => {
-          const left = [...out].filter((write) => !others.has(write))
+          watches.delete(left)
           // A write may have an address of its own ("/restart"), so what is not near counts too,
           // where nothing nearer has left.
           const made = left.find(ofPath(paths)) ?? left[0]

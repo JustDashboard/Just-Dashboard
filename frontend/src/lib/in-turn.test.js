@@ -2,8 +2,8 @@ import { expect, test } from "bun:test"
 import { createTurns } from "./in-turn"
 
 /** A server that takes as long as it is told to, and rows a write replaces whole. */
-function host(groups) {
-  const turns = createTurns()
+function host(groups, later) {
+  const turns = createTurns(later)
   const server = { groups, sent: [], asked: 0, holdRead: undefined, holdWrite: undefined }
   const read = async () => {
     server.asked++
@@ -110,6 +110,19 @@ test("a turn lasts as long as the write it was given for, and no longer", async 
   written()
   await Promise.all(both)
   expect(server.groups).toEqual([])
+})
+
+test("a write that has ended by the time anybody looks is still the one of its turn", async () => {
+  // The page was busy from the press on, and by then an upload is out as well.
+  const looks = []
+  const { turns, server, leave } = host(["sudo", "docker"], (look) => looks.push(look))
+  await leave("sudo")
+  turns.leaves("/files/upload")
+  const second = leave("docker")
+  looks.shift()()
+  await turn()
+  expect(server.sent).toEqual([["docker"], []])
+  await second
 })
 
 test("a write with an address of its own is waited for like one of the row's", async () => {
