@@ -527,6 +527,7 @@ func (s *Server) handleDeployGet(w http.ResponseWriter, r *http.Request) error {
 
 type deployProjectRequest struct {
 	Name        string `json:"name"`
+	Group       string `json:"group,omitempty"`
 	RepoPath    string `json:"repoPath"`
 	Branch      string `json:"branch"`
 	ComposeFile string `json:"composeFile"`
@@ -537,7 +538,7 @@ type deployProjectRequest struct {
 
 func (req *deployProjectRequest) toProject() *deploy.Project {
 	return &deploy.Project{
-		Name: req.Name, RepoPath: req.RepoPath, Branch: req.Branch,
+		Name: req.Name, Group: req.Group, RepoPath: req.RepoPath, Branch: req.Branch,
 		ComposeFile: req.ComposeFile, PreCommand: req.PreCommand,
 		PostCommand: req.PostCommand, Enabled: req.Enabled,
 	}
@@ -553,8 +554,11 @@ func (s *Server) handleDeployCreate(w http.ResponseWriter, r *http.Request) erro
 		return mapDeployError(err)
 	}
 	s.enrichProject(r, project)
-	httpx.SetAudit(r, "deploy.project.create", project.Name,
-		map[string]any{"repoPath": project.RepoPath, "branch": project.Branch})
+	detail := map[string]any{"repoPath": project.RepoPath, "branch": project.Branch}
+	if project.Group != "" {
+		detail["group"] = project.Group
+	}
+	httpx.SetAudit(r, "deploy.project.create", project.Name, detail)
 	// The webhook secret is shown exactly once; only its sealed form is kept.
 	httpx.JSON(w, http.StatusCreated, map[string]any{"project": project, "secret": secret})
 	return nil
@@ -563,10 +567,12 @@ func (s *Server) handleDeployCreate(w http.ResponseWriter, r *http.Request) erro
 // deployProjectUpdateRequest distinguishes an omitted field from an explicit
 // zero value, which deployProjectRequest cannot: every field there decodes to
 // "" or false when the client leaves it out. PUT /deploy/{id} needs that
-// distinction so a `{"name": "..."}` body renames a normalized project
-// without blanking the legacy fields a full legacy body replaces.
+// distinction so a `{"name": "..."}` or `{"group": "..."}` body relabels a
+// normalized project without blanking the legacy fields a full legacy body
+// replaces, and so a full body from before groups leaves the group alone.
 type deployProjectUpdateRequest struct {
 	Name        *string `json:"name"`
+	Group       *string `json:"group,omitempty"`
 	RepoPath    *string `json:"repoPath"`
 	Branch      *string `json:"branch"`
 	ComposeFile *string `json:"composeFile"`
@@ -575,15 +581,13 @@ type deployProjectUpdateRequest struct {
 	Enabled     *bool   `json:"enabled"`
 }
 
-// renameOnly reports whether the body named only "name", which is the one
-// partial shape this route accepts. Anything else — full or partial in some
-// other combination — goes through the legacy full-replace path, unchanged.
-func (req *deployProjectUpdateRequest) renameOnly() (string, bool) {
-	if req.Name == nil || req.RepoPath != nil || req.Branch != nil || req.ComposeFile != nil ||
-		req.PreCommand != nil || req.PostCommand != nil || req.Enabled != nil {
-		return "", false
-	}
-	return *req.Name, true
+// labelsOnly reports whether the body named "name", "group" or both and
+// nothing else, which is the one partial shape this route accepts. Anything
+// else — full or partial in some other combination — goes through the legacy
+// full-replace path, unchanged.
+func (req *deployProjectUpdateRequest) labelsOnly() bool {
+	return (req.Name != nil || req.Group != nil) && req.RepoPath == nil && req.Branch == nil && req.ComposeFile == nil &&
+		req.PreCommand == nil && req.PostCommand == nil && req.Enabled == nil
 }
 
 // toProject reproduces deployProjectRequest.toProject's zero-value defaulting
@@ -624,8 +628,8 @@ func (s *Server) handleDeployUpdate(w http.ResponseWriter, r *http.Request) erro
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	if name, ok := req.renameOnly(); ok {
-		project, err := s.modules.deployStore.Rename(r.Context(), id, name)
+	if req.labelsOnly() {
+		project, err := s.modules.deployStore.Relabel(r.Context(), id, req.Name, req.Group)
 		if err != nil {
 			return mapDeployError(err)
 		}
@@ -635,7 +639,7 @@ func (s *Server) handleDeployUpdate(w http.ResponseWriter, r *http.Request) erro
 		httpx.JSON(w, http.StatusOK, project)
 		return nil
 	}
-	project, err := s.modules.deployStore.Update(r.Context(), id, req.toProject())
+	project, err := s.modules.deployStore.Update(r.Context(), id, req.toProject(), req.Group)
 	if err != nil {
 		return mapDeployError(err)
 	}

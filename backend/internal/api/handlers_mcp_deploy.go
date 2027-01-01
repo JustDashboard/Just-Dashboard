@@ -50,6 +50,7 @@ func mcpDeployAccess(p *httpx.Principal) auth.DeployAccess {
 // env.
 type mcpDeployment struct {
 	Deployment     string  `json:"deployment"`
+	Group          string  `json:"group,omitempty"`
 	ID             int64   `json:"id"`
 	Environment    string  `json:"environment"`
 	EnvironmentID  int64   `json:"environmentId"`
@@ -197,7 +198,7 @@ func (c *mcpCall) listDeployments() map[string]any {
 			continue
 		}
 		out = append(out, mcpDeployment{
-			Deployment: d.Name, ID: d.ID, Environment: d.EnvironmentName, EnvironmentID: d.EnvironmentID, Source: string(d.SourceKind),
+			Deployment: d.Name, Group: d.Group, ID: d.ID, Environment: d.EnvironmentName, EnvironmentID: d.EnvironmentID, Source: string(d.SourceKind),
 			Repository: d.SourceRepository, Ref: d.SourceRef, Commit: d.SourceRevision,
 			Build: string(d.BuildMethod), Framework: d.Framework, Address: d.Endpoint,
 			Health: d.Health, Stopped: d.Stopped, LiveRelease: d.LiveReleaseID, PendingChanges: d.PendingChanges,

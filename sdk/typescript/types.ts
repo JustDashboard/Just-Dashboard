@@ -102,6 +102,7 @@ export interface ArchivedDeployment {
   enabled?: boolean
   envVarCount?: number
   framework?: string
+  group?: string
   hookId?: string
   hookUrl?: string
   id?: number
@@ -1043,6 +1044,7 @@ export interface DeployProjectRequest {
   branch?: string
   composeFile?: string
   enabled?: boolean
+  group?: string
   name?: string
   postCommand?: string
   preCommand?: string
@@ -1054,6 +1056,7 @@ export interface DeployProjectUpdateRequest {
   branch?: string | null
   composeFile?: string | null
   enabled?: boolean | null
+  group?: string | null
   name?: string | null
   postCommand?: string | null
   preCommand?: string | null
@@ -1456,6 +1459,7 @@ export interface DeploymentSummary {
   environmentName?: string
   expectedDowntime?: boolean
   framework?: string
+  group?: string
   health?: string
   hostPort?: number
   id?: number
@@ -2246,6 +2250,7 @@ export interface DraftData {
 
 /** deploy.DraftIntentConfig in the dashboard's source. */
 export interface DraftIntentConfig {
+  group?: string | null
   name?: string
   profile?: WorkloadProfile
 }
@@ -3784,6 +3789,7 @@ export interface Project {
   dirty?: boolean
   enabled?: boolean
   envVarCount?: number
+  group?: string
   hookId?: string
   hookUrl?: string
   id?: number

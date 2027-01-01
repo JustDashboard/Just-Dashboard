@@ -2927,7 +2927,7 @@ because what admits a request there is different.
   for a deploy key), so a deployment taken off the list is refused the next call.
   The deployment tools (`internal/mcp/deployments.go`, `api/handlers_mcp_deploy.go`) act on each
   deployment's production environment — the fleet's rows, archived deployments and previews left out —
-  and name a deployment by its name: `list_deployments` (source, build, health, address, live release,
+  and name a deployment by its name: `list_deployments` (group, source, build, health, address, live release,
   pending changes, the run in progress and the last one, and the deployment's and its production
   environment's ids, `id` and `environmentId`, which the generated tools take), `list_runs` (10, at most
   50, each run with its `id` beside its number),

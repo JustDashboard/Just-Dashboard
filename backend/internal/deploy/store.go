@@ -36,7 +36,7 @@ func NewStore(st *store.Store, sealer *auth.Sealer, roots []string) *Store {
 	return &Store{st: st, sealer: sealer, paths: files.New(roots)}
 }
 
-const projectCols = `id, CASE WHEN archived_name != '' THEN archived_name ELSE name END, profile, repo_path, branch, compose_file, pre_command, post_command, hook_id, enabled, created_at, updated_at, archived_at`
+const projectCols = `id, CASE WHEN archived_name != '' THEN archived_name ELSE name END, group_name, profile, repo_path, branch, compose_file, pre_command, post_command, hook_id, enabled, created_at, updated_at, archived_at`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var (
@@ -44,7 +44,7 @@ func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 		enabled                    int
 		created, updated, archived int64
 	)
-	if err := row.Scan(&p.ID, &p.Name, &p.Profile, &p.RepoPath, &p.Branch, &p.ComposeFile,
+	if err := row.Scan(&p.ID, &p.Name, &p.Group, &p.Profile, &p.RepoPath, &p.Branch, &p.ComposeFile,
 		&p.PreCommand, &p.PostCommand, &p.HookID, &enabled, &created, &updated, &archived); err != nil {
 		return nil, err
 	}
@@ -129,9 +129,9 @@ func (s *Store) Create(ctx context.Context, p *Project) (*Project, string, error
 		enabled = 0
 	}
 	res, err := s.st.DB.ExecContext(ctx,
-		`INSERT INTO deploy_projects(name, repo_path, branch, compose_file, pre_command, post_command, hook_secret, hook_id, enabled, created_at)
-		 VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		p.Name, p.RepoPath, p.Branch, p.ComposeFile, p.PreCommand, p.PostCommand,
+		`INSERT INTO deploy_projects(name, group_name, repo_path, branch, compose_file, pre_command, post_command, hook_secret, hook_id, enabled, created_at)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		p.Name, p.Group, p.RepoPath, p.Branch, p.ComposeFile, p.PreCommand, p.PostCommand,
 		sealed, hookID, enabled, time.Now().Unix())
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
@@ -150,7 +150,17 @@ func (s *Store) Create(ctx context.Context, p *Project) (*Project, string, error
 	return created, secret, nil
 }
 
-func (s *Store) Update(ctx context.Context, id int64, p *Project) (*Project, error) {
+// Update replaces a project's legacy settings with p's. The group is the one
+// it does not replace unasked: clients written before groups send every other
+// field and no group, and a nil group keeps the saved one.
+func (s *Store) Update(ctx context.Context, id int64, p *Project, group *string) (*Project, error) {
+	if group != nil {
+		normalized, err := NormalizeGroup(*group)
+		if err != nil {
+			return nil, err
+		}
+		group = &normalized
+	}
 	if err := p.Validate(s.paths); err != nil {
 		return nil, err
 	}
@@ -163,17 +173,21 @@ func (s *Store) Update(ctx context.Context, id int64, p *Project) (*Project, err
 	}
 	_, err := s.st.DB.ExecContext(ctx,
 		`UPDATE deploy_projects SET name = ?, repo_path = ?, branch = ?, compose_file = ?,
-		 pre_command = ?, post_command = ?, enabled = ? WHERE id = ?`,
-		p.Name, p.RepoPath, p.Branch, p.ComposeFile, p.PreCommand, p.PostCommand, enabled, id)
+		 pre_command = ?, post_command = ?, enabled = ?, group_name = COALESCE(?, group_name) WHERE id = ?`,
+		p.Name, p.RepoPath, p.Branch, p.ComposeFile, p.PreCommand, p.PostCommand, enabled, group, id)
 	if err != nil {
 		return nil, err
 	}
 	return s.Get(ctx, id)
 }
 
-// Rename changes only a project's display name. It is the one partial-update
-// path PUT /deploy/{id} supports: unlike Update, it never touches repoPath,
-// branch, composeFile or enabled, so a `{name}`-only body cannot blank them.
+// Relabel changes only what a project is called: its display name, its group,
+// or both, a nil one being left as it is and an empty group taking the project
+// out of the one it was in. It is the one partial-update path PUT /deploy/{id}
+// supports: unlike Update, it never touches repoPath, branch, composeFile or
+// enabled, so a body naming only these cannot blank them. Neither is part of
+// an environment's plan, so no revision moves and nothing is left to deploy.
+//
 // The name rule is the same one draft intent validation uses (projectNameRe),
 // and uniqueness among non-archived projects is enforced by the same unique
 // index Create and the draft commit path already rely on: an archived
@@ -185,9 +199,16 @@ func (s *Store) Update(ctx context.Context, id int64, p *Project) (*Project, err
 // Get/List (which read archived_name instead, see projectCols) and block a
 // later POST /deploy from ever taking the name, since nothing would appear to
 // be holding it.
-func (s *Store) Rename(ctx context.Context, id int64, name string) (*Project, error) {
-	if !projectNameRe.MatchString(name) {
+func (s *Store) Relabel(ctx context.Context, id int64, name, group *string) (*Project, error) {
+	if name != nil && !projectNameRe.MatchString(*name) {
 		return nil, fmt.Errorf("name must start with a letter or digit and contain only letters, digits, dots, dashes and underscores")
+	}
+	if group != nil {
+		normalized, err := NormalizeGroup(*group)
+		if err != nil {
+			return nil, err
+		}
+		group = &normalized
 	}
 	project, err := s.Get(ctx, id)
 	if err != nil {
@@ -197,7 +218,8 @@ func (s *Store) Rename(ctx context.Context, id int64, name string) (*Project, er
 		return nil, ErrProjectArchived
 	}
 	_, err = s.st.DB.ExecContext(ctx,
-		`UPDATE deploy_projects SET name = ?, updated_at = ? WHERE id = ?`, name, time.Now().UTC().Unix(), id)
+		`UPDATE deploy_projects SET name = COALESCE(?, name), group_name = COALESCE(?, group_name), updated_at = ?
+		 WHERE id = ?`, name, group, time.Now().UTC().Unix(), id)
 	if err != nil {
 		if isUniqueConstraint(err) {
 			return nil, ErrNameTaken

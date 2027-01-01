@@ -105,14 +105,14 @@ command's flags with their defaults.
 | `jd promote` | `--release ID`, `--from-preview N`, `--wait` |
 | `jd maintenance` | `--bypass CIDR,...` (an empty value clears the list) |
 | `jd vars set`, `jd vars import` | `--plain` or `--secret` (the default); `--scope` with `runtime`, `build` and `release_task`, comma-separated (default `runtime`); `import` also takes `--dry-run` |
-| `jd create` | `--name`, `--image`, `--port P` (default 80; 0 for none), `--profile P` (`web`, `static`, `service` or `worker`; default `web`), `--no-check`, `--ack CODE`, `--ack-warnings` |
+| `jd create` | `--name`, `--image`, `--group G` (the group to list it in; none by default), `--port P` (default 80; 0 for none), `--profile P` (`web`, `static`, `service` or `worker`; default `web`), `--no-check`, `--ack CODE`, `--ack-warnings` |
 | `jd drafts commit` | `--ack CODE`, once per warning it accepts |
 | `jd app-domain challenge` | `--credentials FILE` |
 
 ## A deployment step by step
 
 `jd create` takes an image through the new-deployment page's steps in one go: it opens a draft, saves
-the name and profile, the image, and a configuration that listens on `--port` with an HTTP readiness
+the name, profile and group, the image, and a configuration that listens on `--port` with an HTTP readiness
 check (`--no-check`, or `--port 0`, leaves the check out), then runs the preflight and commits. A
 finding that blocks stops it before the commit; a warning stops the commit until it is acknowledged,
 by its code with `--ack CODE` or all of them with `--ack-warnings`. Either way the draft is kept, to

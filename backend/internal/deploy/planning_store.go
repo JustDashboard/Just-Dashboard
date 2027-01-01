@@ -731,6 +731,14 @@ func (s *PlanningStore) Save(
 			return nil, fmt.Errorf("%w: %v", ErrInvalidPlan, err)
 		}
 		copy := *request.Intent
+		if copy.Group == nil && draft.Data.Intent != nil {
+			copy.Group = draft.Data.Intent.Group
+		}
+		if group := copy.groupName(); group != "" {
+			copy.Group = &group
+		} else {
+			copy.Group = nil
+		}
 		draft.Data.Intent = &copy
 	case DraftSource:
 		if request.Source == nil || request.Intent != nil || request.Configuration != nil || request.Dotenv != nil {
@@ -1092,10 +1100,10 @@ func (s *PlanningStore) Commit(
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO deploy_projects(
-		  name, profile, repo_path, branch, compose_file, pre_command, post_command,
+		  name, group_name, profile, repo_path, branch, compose_file, pre_command, post_command,
 		  hook_secret, hook_id, enabled, created_at, updated_at)
-		VALUES(?, ?, ?, ?, ?, '', '', ?, ?, 1, ?, ?)`,
-		draft.Data.Intent.Name, draft.Data.Intent.Profile, repoPath, branch, composeFile,
+		VALUES(?, ?, ?, ?, ?, ?, '', '', ?, ?, 1, ?, ?)`,
+		draft.Data.Intent.Name, draft.Data.Intent.groupName(), draft.Data.Intent.Profile, repoPath, branch, composeFile,
 		sealedHook, auth.RandomToken(12), now.Unix(), now.Unix())
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {

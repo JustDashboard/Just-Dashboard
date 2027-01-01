@@ -110,6 +110,7 @@ type ArchivedDeployment struct {
 	Enabled          bool            `json:"enabled,omitempty"`
 	EnvVarCount      int64           `json:"envVarCount,omitempty"`
 	Framework        string          `json:"framework,omitempty"`
+	Group            string          `json:"group,omitempty"`
 	HookID           string          `json:"hookId,omitempty"`
 	HookURL          string          `json:"hookUrl,omitempty"`
 	ID               int64           `json:"id,omitempty"`
@@ -1057,6 +1058,7 @@ type DeployProjectRequest struct {
 	Branch      string `json:"branch,omitempty"`
 	ComposeFile string `json:"composeFile,omitempty"`
 	Enabled     bool   `json:"enabled,omitempty"`
+	Group       string `json:"group,omitempty"`
 	Name        string `json:"name,omitempty"`
 	PostCommand string `json:"postCommand,omitempty"`
 	PreCommand  string `json:"preCommand,omitempty"`
@@ -1068,6 +1070,7 @@ type DeployProjectUpdateRequest struct {
 	Branch      *string `json:"branch,omitempty"`
 	ComposeFile *string `json:"composeFile,omitempty"`
 	Enabled     *bool   `json:"enabled,omitempty"`
+	Group       *string `json:"group,omitempty"`
 	Name        *string `json:"name,omitempty"`
 	PostCommand *string `json:"postCommand,omitempty"`
 	PreCommand  *string `json:"preCommand,omitempty"`
@@ -1428,6 +1431,7 @@ type DeploymentSummary struct {
 	EnvironmentName  string          `json:"environmentName,omitempty"`
 	ExpectedDowntime bool            `json:"expectedDowntime,omitempty"`
 	Framework        string          `json:"framework,omitempty"`
+	Group            string          `json:"group,omitempty"`
 	Health           string          `json:"health,omitempty"`
 	HostPort         int64           `json:"hostPort,omitempty"`
 	ID               int64           `json:"id,omitempty"`
@@ -2214,6 +2218,7 @@ type DraftData struct {
 
 // DraftIntentConfig is deploy.DraftIntentConfig in the dashboard's source.
 type DraftIntentConfig struct {
+	Group   *string         `json:"group,omitempty"`
 	Name    string          `json:"name,omitempty"`
 	Profile WorkloadProfile `json:"profile,omitempty"`
 }
@@ -3768,6 +3773,7 @@ type Project struct {
 	Dirty       bool            `json:"dirty,omitempty"`
 	Enabled     bool            `json:"enabled,omitempty"`
 	EnvVarCount int64           `json:"envVarCount,omitempty"`
+	Group       string          `json:"group,omitempty"`
 	HookID      string          `json:"hookId,omitempty"`
 	HookURL     string          `json:"hookUrl,omitempty"`
 	ID          int64           `json:"id,omitempty"`

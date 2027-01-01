@@ -201,7 +201,7 @@ func TestARevisionConflictIsRetriedOnce(t *testing.T) {
 // jd create walks the draft the way the new-deployment page does.
 func TestCreateWalksTheDraft(t *testing.T) {
 	f := newFake(t)
-	code, stdout, stderr := jd(t, invocation{env: f.env(t)}, "create", "--name", "hello", "--image", "nginx:1.27-alpine", "--ack-warnings")
+	code, stdout, stderr := jd(t, invocation{env: f.env(t)}, "create", "--name", "hello", "--group", "Home lab", "--image", "nginx:1.27-alpine", "--ack-warnings")
 	if code != exitOK || !strings.Contains(stdout, "created hello: deployment 9, environment 90") {
 		t.Fatalf("exit %d %s %s", code, stdout, stderr)
 	}
@@ -222,6 +222,9 @@ func TestCreateWalksTheDraft(t *testing.T) {
 	if saves[0]["step"] != "intent" || source["kind"] != "image" || source["mode"] != "image_reference" ||
 		saves[2]["step"] != "configuration" {
 		t.Errorf("saves %v", saves)
+	}
+	if intent, _ := saves[0]["intent"].(map[string]any); intent["group"] != "Home lab" {
+		t.Errorf("the intent carries no group: %v", saves[0])
 	}
 	commit := f.bodiesFor("POST /api/v1/deploy/drafts/d1/commit")[0]
 	if acks := commit["acknowledgedWarnings"].([]any); len(acks) != 1 || acks[0] != "no_domain" {

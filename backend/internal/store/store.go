@@ -2035,6 +2035,9 @@ var addedColumns = []struct{ table, column, spec string }{
 	{"deploy_projects", "updated_at", "INTEGER NOT NULL DEFAULT 0"},
 	{"deploy_projects", "archived_at", "INTEGER NOT NULL DEFAULT 0"},
 	{"deploy_projects", "archived_name", "TEXT NOT NULL DEFAULT ''"},
+	// The operator's own name for the deployments this one is listed with.
+	// Empty is no group, which is what every project saved before has.
+	{"deploy_projects", "group_name", "TEXT NOT NULL DEFAULT ''"},
 	{"deploy_drafts", "environment_enc", "TEXT NOT NULL DEFAULT ''"},
 	{"deploy_drafts", "adoption_enc", "TEXT NOT NULL DEFAULT ''"},
 	{"deploy_drafts", "key_id", "INTEGER NOT NULL DEFAULT 0"},

@@ -29,6 +29,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
 )
@@ -36,6 +38,7 @@ import (
 type Project struct {
 	ID          int64           `json:"id"`
 	Name        string          `json:"name"`
+	Group       string          `json:"group,omitempty"`
 	Profile     WorkloadProfile `json:"profile"`
 	RepoPath    string          `json:"repoPath"`
 	Branch      string          `json:"branch"`
@@ -100,6 +103,28 @@ var (
 	shaRe         = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 )
 
+// maxGroupName is in characters, and the length a deployment's name may have.
+const maxGroupName = 64
+
+// NormalizeGroup is a group's name as it is stored: without the space around
+// it, and empty for no group. A group is a label on the deployments listed
+// together and no part of their plans. Nothing that is built or run reads it,
+// so unlike a deployment's own name it may hold spaces and any script; it has
+// to fit one line of a page. Case is kept and, as in deployment names, tells
+// two groups apart.
+func NormalizeGroup(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool {
+		return unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp)
+	}) {
+		return "", fmt.Errorf("group must be one line without control characters")
+	}
+	if utf8.RuneCountInString(name) > maxGroupName {
+		return "", fmt.Errorf("group must be at most %d characters", maxGroupName)
+	}
+	return name, nil
+}
+
 // Validate checks a project against the configured deploy roots.
 //
 // "Absolute" was the only rule the repository path had to satisfy, so a deploy
@@ -111,6 +136,11 @@ func (p *Project) Validate(paths *files.Service) error {
 	if !projectNameRe.MatchString(p.Name) {
 		return fmt.Errorf("name must start with a letter or digit and contain only letters, digits, dots, dashes and underscores")
 	}
+	group, err := NormalizeGroup(p.Group)
+	if err != nil {
+		return err
+	}
+	p.Group = group
 	if !strings.HasPrefix(p.RepoPath, "/") {
 		return fmt.Errorf("repoPath must be an absolute path")
 	}

@@ -56,9 +56,9 @@ Deployments
   maintenance APP on|off        Switch the maintenance page at once (--bypass CIDR,... for who is let past)
   status APP                    Environments, live release, rollback watch, maintenance and rehearsal
   create --name N --image IMG [--port P]  Create a deployment from an image, through a draft
-                                (--profile web|static|service|worker, default web; --no-check leaves
-                                out the HTTP readiness check; --ack CODE or --ack-warnings accepts
-                                the preflight's warnings)
+                                (--profile web|static|service|worker, default web; --group G lists
+                                it in a group; --no-check leaves out the HTTP readiness check;
+                                --ack CODE or --ack-warnings accepts the preflight's warnings)
 
 Variables (write-only: values are never shown, only their digests)
   vars ls APP                   Names, type, scopes and value digests

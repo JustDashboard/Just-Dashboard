@@ -25,6 +25,7 @@ type draft struct {
 		Intent *struct {
 			Name    string `json:"name"`
 			Profile string `json:"profile"`
+			Group   string `json:"group"`
 		} `json:"intent"`
 		Source *struct {
 			Kind       string `json:"kind"`
@@ -154,6 +155,9 @@ func (a *app) draftsShow(args []string) error {
 	fmt.Fprintf(w, "step\t%s (revision %d)\n", d.CurrentStep, d.Revision)
 	if i := d.Data.Intent; i != nil {
 		fmt.Fprintf(w, "name\t%s (%s)\n", i.Name, i.Profile)
+		if i.Group != "" {
+			fmt.Fprintf(w, "group\t%s\n", i.Group)
+		}
 	}
 	if s := d.Data.Source; s != nil {
 		where := s.Image + s.Repository + s.URL
@@ -379,8 +383,9 @@ func (a *app) draftsRemove(args []string) error {
 // (scripts/e2e-deployments.py), which is known to produce a deployment that
 // deploys.
 func (a *app) create(args []string) error {
-	fs := a.newFlags("create", "create --name NAME --image IMAGE [--port 80] [--profile web]")
+	fs := a.newFlags("create", "create --name NAME --image IMAGE [--group GROUP] [--port 80] [--profile web]")
 	name := fs.String("name", "", "the deployment's name")
+	group := fs.String("group", "", "the group to list the deployment in; none when left out")
 	image := fs.String("image", "", "the image to run, e.g. nginx:1.27-alpine")
 	port := fs.Int("port", 80, "the port the container listens on; 0 for none")
 	profile := fs.String("profile", "web", "web, static, service or worker")
@@ -393,7 +398,7 @@ func (a *app) create(args []string) error {
 		return err
 	}
 	if len(positional) != 0 || *name == "" || *image == "" {
-		return usagef("usage: jd create --name NAME --image IMAGE [--port 80] [--profile web]")
+		return usagef("usage: jd create --name NAME --image IMAGE [--group GROUP] [--port 80] [--profile web]")
 	}
 	if _, err := a.api(); err != nil {
 		return err
@@ -416,7 +421,11 @@ func (a *app) create(args []string) error {
 		d = next
 		return nil
 	}
-	if err := step(map[string]any{"step": "intent", "intent": map[string]any{"name": *name, "profile": *profile}}); err != nil {
+	intent := map[string]any{"name": *name, "profile": *profile}
+	if *group != "" {
+		intent["group"] = *group
+	}
+	if err := step(map[string]any{"step": "intent", "intent": intent}); err != nil {
 		return keep(err)
 	}
 	if err := step(map[string]any{"step": "source",

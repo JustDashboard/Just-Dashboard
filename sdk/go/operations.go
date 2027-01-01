@@ -336,7 +336,9 @@ func (c *Client) DeployRuns(ctx context.Context, id int64, params *DeployRunsPar
 	return out, nil
 }
 
-// DeployUpdate is PUT /deploy/{id}: update a legacy project's settings.
+// DeployUpdate is PUT /deploy/{id}: rename a deployment or change its group, or replace a legacy
+// project's settings. A body with only name, group or both changes those alone; an empty group
+// clears it and an omitted one keeps it.
 //
 // A deploy key: refused (key_scope): a legacy project's settings are commands that run on this
 // server; use a draft and its environment instead.
