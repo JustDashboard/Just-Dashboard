@@ -7,7 +7,14 @@ import { isTransient } from "@/lib/backoff"
  * it is what the same read said the last time (`lib/recall.ts`): it may be drawn, and nothing may
  * be decided on it.
  */
-export type Reading<T> = { data?: T; error?: Error; lastSuccess?: number; answered: boolean }
+export type Reading<T> = {
+  data?: T
+  error?: Error
+  lastSuccess?: number
+  /** Where its request stands among what this tab asked and did (`nextStep`). None if remembered. */
+  asked?: number
+  answered: boolean
+}
 
 /**
  * Whether a failed request leaves its question open: nothing came back, or a proxy's bare 502, or
@@ -35,7 +42,13 @@ export function leavesOpen(err: unknown): boolean {
 export function afterFailure<T>(last: Reading<T>, err: unknown): Reading<T> {
   const error = err instanceof Error ? err : new Error(String(err))
   if (last.answered || last.lastSuccess === undefined)
-    return { data: last.data, lastSuccess: last.lastSuccess, error, answered: true }
+    return {
+      data: last.data,
+      lastSuccess: last.lastSuccess,
+      asked: last.asked,
+      error,
+      answered: true,
+    }
   if (!leavesOpen(err)) return { error, answered: true }
   return { data: last.data, lastSuccess: last.lastSuccess, error, answered: false }
 }

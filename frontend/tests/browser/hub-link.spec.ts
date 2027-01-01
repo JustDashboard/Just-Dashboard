@@ -1013,6 +1013,36 @@ test("a waiting request survives a reload and can be cancelled", async ({ page }
   ])
 })
 
+test("a read asked before Cancel does not bring the request back when it lands after it", async ({
+  page,
+}) => {
+  await mock(page, pending("observe"))
+  // The page's second read is answered by the server as it was before Cancel, and lands once told to.
+  let reads = 0
+  let asked = () => {}
+  let land = () => {}
+  const second = new Promise<void>((done) => (asked = done))
+  const told = new Promise<void>((done) => (land = done))
+  await page.route("**/api/v1/dashboard/hub", async (route) => {
+    if (route.request().method() !== "GET" || ++reads !== 2) return route.fallback()
+    asked()
+    await told
+    await route.fulfill({ json: pending("observe") })
+  })
+  await page.goto("/dashboard/hub")
+  const code = page.locator("[data-slot=hub-link-code]")
+  await expect(code).toBeVisible()
+  await second
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByLabel("Hub address")).toBeVisible()
+  const late = page.waitForResponse((response) => response.url().endsWith("/dashboard/hub"))
+  land()
+  await late
+  // Long enough to be drawn, and short of the next round, which would put it right again.
+  await expect(code.waitFor({ timeout: 1_000 })).rejects.toThrow()
+  await expect(page.getByLabel("Hub address")).toBeVisible()
+})
+
 test("a server removed in the hub is told so once, and can connect again", async ({ page }) => {
   // A 410 on any signed request clears the link (§8.9); the backend keeps why as the outcome.
   await mock(page, {

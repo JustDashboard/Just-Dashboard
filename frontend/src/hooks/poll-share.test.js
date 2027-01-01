@@ -139,7 +139,8 @@ test("the last answer outlives its readers, and is drawn while the next is fetch
   // Nobody is reading: nothing is asked however long it is left.
   advance(120_000)
   expect(endpoint.asked).toBe(1)
-  expect(poll.read()).toEqual({ data: { 1: {} }, lastSuccess: read, answered: false })
+  const asked = expect.any(Number)
+  expect(poll.read()).toEqual({ data: { 1: {} }, lastSuccess: read, asked, answered: false })
   // The page is opened again: the answer is there at once, and marked as not yet current.
   poll.join(reader(30_000))
   expect(endpoint.asked).toBe(2)

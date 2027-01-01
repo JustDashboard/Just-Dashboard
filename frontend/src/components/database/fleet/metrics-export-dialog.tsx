@@ -21,6 +21,7 @@ import { DIALOG_ACTION, useDiscardGuard } from "@/components/discard-guard"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useAdopted } from "@/hooks/use-adopted"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post, put } from "@/lib/api"
 import { bytes } from "@/lib/format"
@@ -73,7 +74,7 @@ function MetricsExportDialog({
   const { confirm, dialog } = useConfirm()
   const read = usePoll((signal) => get<DbMetricsExport>(PATH, undefined, signal), 30_000)
   // The answer to a change stands until the next poll has read it back.
-  const [saved, setSaved] = useState<{ report: DbMetricsExport; at: number }>()
+  const [report, setReport] = useAdopted(read)
   const [saving, setSaving] = useState(false)
   const [keyName, setKeyName] = useState("prometheus")
   const [minting, setMinting] = useState(false)
@@ -88,17 +89,13 @@ function MetricsExportDialog({
     oneTime: created ? "API key" : undefined,
     onClose,
   })
-  const report = saved && saved.at > (read.lastSuccess ?? 0) ? saved.report : read.data
 
   const choose = (days: number) => {
     if (!report || days === report.retentionDays || saving) return
     const write = async () => {
       setSaving(true)
       try {
-        setSaved({
-          report: await put<DbMetricsExport>(PATH, { retentionDays: days }),
-          at: Date.now(),
-        })
+        setReport(await put<DbMetricsExport>(PATH, { retentionDays: days }))
         read.refresh()
       } catch (err) {
         notify.error("Could not change how long history is kept", err)

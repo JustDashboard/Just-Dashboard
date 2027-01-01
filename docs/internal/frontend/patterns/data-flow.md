@@ -63,6 +63,11 @@ the time a request takes, and never wrong about what this person just did or may
   acts all the same (`ACTS`: a pull request's preview is an environment, a measured plan runs its
   statement). `answers.test.js` holds both lists against every POST the source sends, so a new one is
   sorted by hand.
+- *Over what a press answered.* A route that changes something answers with the state it left, and the
+  page draws that at once. `useAdopted(poll)` (`hooks/use-adopted.ts`) lets it stand until a round that
+  was asked after it has answered. It goes by the order of asking (`PollState.asked`), never by
+  `lastSuccess`: a round the server answered before the press can land after it, two answers can share
+  a millisecond, and a clock can be set back.
 - *Before what the assistant did.* It changes things on the server, past this tab. Each step of it that
   reports a success drops everything, and so does the end of its turn (`assistant/agent/sessions.ts`).
 - *After a refusal.* A 401, or a 403 on an address that answered before, drops everything: which other

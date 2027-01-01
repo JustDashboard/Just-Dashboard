@@ -29,6 +29,8 @@ export type PollState<T> = {
   error: Error | undefined
   loading: boolean
   lastSuccess?: number
+  /** Where the request for `data` stands among what this tab asked and did (`hooks/use-adopted.ts`). */
+  asked?: number
   refresh: () => void
   /**
    * What this read says at the moment it is called, for a write that sends back what was read: a
@@ -134,7 +136,7 @@ export function usePoll<T>(
   const intervalRef = useRef(intervalMs)
   const loop = useRef<PollHandle | undefined>(undefined)
 
-  // Whether the caller has ever looked at `lastSuccess`.
+  // Whether the caller has ever looked at `lastSuccess`, or at `asked`, which moves with it.
   const dated = useRef(false)
 
   // What this read said the last time, for the first draw. Looked up once per
@@ -201,6 +203,7 @@ export function usePoll<T>(
       async () => {
         const mark = answers.mark()
         newRound(reader)
+        const order = nextStep()
         try {
           const next = await fetcherRef.current(controller.signal)
           if (cancelled) return
@@ -212,8 +215,8 @@ export function usePoll<T>(
           const lastSuccess = reader.at ?? Date.now()
           // The same answer again is nothing to draw, unless somebody draws when it came.
           if (last?.resource === resource && last.data === next && !last.error && !dated.current)
-            Object.assign(last, { lastSuccess })
-          else settle({ resource, data: next, lastSuccess, answered: true })
+            Object.assign(last, { lastSuccess, asked: order })
+          else settle({ resource, data: next, lastSuccess, asked: order, answered: true })
         } catch (err) {
           if (cancelled || controller.signal.aborted) return
           if (err instanceof DOMException && err.name === "AbortError") return
@@ -260,15 +263,21 @@ export function usePoll<T>(
     readerSignal(signal, { size: 0 })
     return fetcherRef.current(signal)
   }, [])
+  // Of the result itself, which a round that changed nothing has only dated anew.
+  const dateOf = () => {
+    dated.current = true
+    return !shared && result?.resource === resource ? result : known
+  }
   const loading = enabled && !known.answered
   useAwaited(loading ? known.lastSuccess : undefined, loading ? known.error : undefined)
   return {
     data: known.answered || known.lastSuccess !== undefined ? known.data : seed,
     error: known.error,
     get lastSuccess() {
-      dated.current = true
-      // Of the result itself, which a round that changed nothing has only dated anew.
-      return !shared && result?.resource === resource ? result.lastSuccess : known.lastSuccess
+      return dateOf().lastSuccess
+    },
+    get asked() {
+      return dateOf().asked
     },
     loading,
     refresh,
