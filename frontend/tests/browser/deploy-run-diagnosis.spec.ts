@@ -7,6 +7,7 @@ import {
   steps as fixtureSteps,
   user,
 } from "./deploy-fixture"
+import { holdRead, INTERNAL, leave, open, slowly } from "./instant-fixture"
 import { liveDiagnosis, liveCause, liveTranscript } from "./deploy-run-diagnosis-fixture"
 import type {
   DeploymentEngineRun,
@@ -232,6 +233,30 @@ test("an administrator sets the assistant up from the failed run", async ({ page
   await ask.getByRole("button", { name: "Set up the assistant" }).click()
   await expect(page.getByRole("dialog", { name: "Set up the assistant" })).toBeVisible()
   await expect(page.getByRole("dialog")).toContainText("everywhere the dashboard asks a model")
+})
+
+test("who answers now is not guessed when it could not be read", async ({ page }) => {
+  await mockProject(page)
+  await mockFailedRun(page, lines)
+  const path = "/deploy/7/runs/84"
+  const settings = { configured: false, keySet: false, models: claude.models }
+  await mockDiagnosis(page, { settings })
+  const setUp = page.getByRole("button", { name: "Set up the assistant" })
+  await page.goto(path)
+  await slowly(setUp).toBeVisible()
+
+  // The sheet opens over what the page remembers, and the read behind that fails.
+  await leave(page)
+  const answer = await holdRead(page, "/assistant", INTERNAL, 500)
+  await open(page, path)
+  await slowly(setUp).toBeVisible()
+  await setUp.click()
+  const sheet = page.getByRole("dialog", { name: "Set up the assistant" })
+  await expect(sheet.getByRole("textbox").first()).toBeVisible()
+  answer()
+  await slowly(sheet.getByRole("alert")).toContainText("Could not read who answers now")
+  // It was the form with Claude in it and its tools on, whatever had been saved.
+  await expect(sheet.getByRole("textbox")).toHaveCount(0)
 })
 
 test("an account that may not ask sees an answer somebody asked for, and nothing else", async ({

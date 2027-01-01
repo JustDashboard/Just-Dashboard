@@ -124,6 +124,15 @@ swept out every five minutes once it is older than it is kept for.
    whatever another page was told a second ago. A draft that keeps the edits apart from the saved
    values ([`settings-save-and-pending.md`](settings-save-and-pending.md)) or is tied to a revision
    needs nothing.
+
+   *Without its answer there is no form.* A draft that starts from `data ?? DEFAULTS` shows the
+   defaults as if they were saved, and its Save sends all of them. Where the read failed the form's
+   place is taken by the error with *Try again* (`SettingUnread` for a settings section).
+
+   *A dialog or sheet opened on a row* takes the row from `editCurrent`, and one filled from a whole
+   answer from `openWhenRead(() => poll.fresh("editor"), open)` (`lib/opening.ts`). The control that was
+   pressed is marked while that is out (`aria-busy`, and dimmed once it has lasted), and nothing opens
+   over a reader who has since gone to another page, opened something else or begun to type.
 3. A fetcher may be run without its answer being wanted, so it does nothing but read. One that has to
    note or change something looks at `signal.aborted` first: it is set while a fetcher is only being
    asked what it would say.

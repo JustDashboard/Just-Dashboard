@@ -21,7 +21,12 @@ import {
   skewLine,
 } from "@/components/deploy/rollback-watch-model"
 import { useSettingDraft } from "@/components/deploy/settings/use-configuration"
-import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
+import {
+  SettingForm,
+  SettingSection,
+  settingStatus,
+  SettingUnread,
+} from "@/components/settings/setting-card"
 
 /** The form's own shape: numbers as typed, so a field can be emptied. */
 type PolicyDraft = {
@@ -223,6 +228,16 @@ export function RollbackWatchForm({
     </InputGroup>
   )
 
+  if (!read.data)
+    return (
+      <SettingUnread
+        id="rollback-watch"
+        title="After a release goes live"
+        what="the rollback terms"
+        read={read}
+        rows={3}
+      />
+    )
   return (
     <Answered by={read}>
       <SettingForm

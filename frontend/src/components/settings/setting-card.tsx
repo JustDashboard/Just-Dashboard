@@ -3,7 +3,10 @@
 import { useState } from "react"
 import { FormNote, FormSection, FormSections } from "@/components/form"
 import { useWaiting } from "@/components/answered"
+import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
+import { Skeleton } from "@/components/ui/skeleton"
+import type { PollState } from "@/hooks/use-poll"
 import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save-bar"
 
 /**
@@ -164,6 +167,41 @@ export function SettingSection({
     >
       {children}
     </FormSection>
+  )
+}
+
+/**
+ * A section whose saved values are still on their way, or could not be read.
+ *
+ * It is drawn in the place of the form and never under one. A form filled from defaults would show
+ * them as if they were what is saved, and its Save would send every one of them with the one field
+ * somebody changed.
+ */
+export function SettingUnread({
+  id,
+  title,
+  what,
+  read,
+  rows = 1,
+}: {
+  id?: string
+  title: React.ReactNode
+  /** What could not be read, as the error's headline says it: "the rollback terms". */
+  what: string
+  read: Pick<PollState<unknown>, "error" | "refresh">
+  /** How many rows the form has, so the page does not move as it arrives. */
+  rows?: number
+}) {
+  return (
+    <FormSections>
+      <SettingSection id={id} title={title} sectionPending={!read.error}>
+        {read.error ? (
+          <ErrorState what={what} error={read.error} onRetry={read.refresh} />
+        ) : (
+          Array.from({ length: rows }, (_, row) => <Skeleton key={row} className="h-11 w-full" />)
+        )}
+      </SettingSection>
+    </FormSections>
   )
 }
 

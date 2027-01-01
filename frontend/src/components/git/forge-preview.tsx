@@ -91,12 +91,19 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
         onClose={onClose}
       />
       <div className="min-h-0 flex-1 overflow-auto">
-        {account.error && <ErrorState error={account.error} className="m-3" />}
+        {account.error && (
+          <ErrorState
+            what={a ? undefined : "this repository's account"}
+            error={account.error}
+            onRetry={account.refresh}
+            className="m-3"
+          />
+        )}
         {account.loading && !account.data && <LoadingRows className="p-3" rows={3} />}
         <div className="flex flex-wrap gap-2 p-3 pointer-coarse:gap-y-4">
-          {ctx.canAdmin && (
+          {ctx.canAdmin && a && (
             <Button size="xs" variant="outline" onClick={() => setSetup(true)}>
-              {a?.configured ? "Change account" : "Connect account"}
+              {a.configured ? "Change account" : "Connect account"}
             </Button>
           )}
           {ctx.canAdmin && a?.configured && (

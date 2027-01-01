@@ -24,7 +24,12 @@ import {
   rehearsalPolicyLine,
 } from "@/components/deploy/rehearsal-model"
 import { useSettingDraft } from "@/components/deploy/settings/use-configuration"
-import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
+import {
+  SettingForm,
+  SettingSection,
+  settingStatus,
+  SettingUnread,
+} from "@/components/settings/setting-card"
 
 /** The form's own shape: numbers as typed, so a field can be emptied. */
 type RehearsalDraft = {
@@ -180,6 +185,15 @@ export function RehearsalForm({
     </InputGroup>
   )
 
+  if (!read.data)
+    return (
+      <SettingUnread
+        id="rehearsal"
+        title="Migration rehearsal"
+        what="the rehearsal terms"
+        read={read}
+      />
+    )
   return (
     <Answered by={read}>
       <SettingForm

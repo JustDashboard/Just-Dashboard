@@ -14,7 +14,8 @@ import { Segments } from "@/components/segments"
 import { Field, FormFact, FormFacts, FormNote, FormSection, OptionRow } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
 import { SidePanel, SidePanelFooter } from "@/components/side-panel"
-import { Notice } from "@/components/state"
+import { LoadingRows } from "@/components/loading"
+import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -98,6 +99,7 @@ export function AssistantSettingsSheet({
 }) {
   // The page's own read of them, asked here for whether it is of now: the form saves every field.
   const read = useAssistantSettings(open)
+  const known = read.data ?? settings
   return (
     <SidePanel
       open={open}
@@ -116,11 +118,15 @@ export function AssistantSettingsSheet({
         </>
       }
     >
-      {open && (
+      {open && !known && read.error && (
+        <ErrorState what="who answers now" error={read.error} onRetry={read.refresh} />
+      )}
+      {open && !known && !read.error && <LoadingRows rows={4} />}
+      {open && known && (
         <Answered by={read} boxed>
           <SettingsForm
             key={preset ?? "form"}
-            settings={read.data ?? settings}
+            settings={known}
             initial={preset}
             onClose={onClose}
             onSaved={onSaved}
@@ -139,16 +145,16 @@ function SettingsForm({
   onSaved,
   confirm,
 }: {
-  settings: AssistantSettings | undefined
+  settings: AssistantSettings
   initial?: string
   onClose: () => void
   onSaved: () => void
   confirm: (request: ConfirmRequest) => void
 }) {
-  const presets = settings?.presets?.length ? settings.presets : [FALLBACK_PRESET]
-  const [presetId, setPresetId] = useState(initial ?? settings?.preset ?? presets[0].id)
+  const presets = settings.presets?.length ? settings.presets : [FALLBACK_PRESET]
+  const [presetId, setPresetId] = useState(initial ?? settings.preset ?? presets[0].id)
   const preset = presets.find((entry) => entry.id === presetId) ?? presets[0]
-  const profile = settings?.profiles?.find((entry) => entry.preset === preset.id)
+  const profile = settings.profiles?.find((entry) => entry.preset === preset.id)
   const [draft, setDraft] = useState<AssistantSetup>(() => draftOf(preset, profile, settings))
   const [shown, setShown] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -161,7 +167,7 @@ function SettingsForm({
   }
   const claude = preset.provider === "anthropic"
   // The one saved stays offered, whatever its server lists today.
-  const listed = claude ? (settings?.models ?? []) : (models ?? [])
+  const listed = claude ? settings.models : (models ?? [])
   const offered =
     !claude && listed.length > 0 && draft.model && !listed.some((m) => m.id === draft.model)
       ? [{ id: draft.model, label: draft.model }, ...listed]

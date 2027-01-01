@@ -905,6 +905,29 @@ for (const kind of ["gitlab", "gitea"] as const) {
   })
 }
 
+test("an account that could not be read is not offered as one to connect", async ({ page }) => {
+  await fixture(page, false, "gitea")
+  let down = true
+  await page.route(
+    ({ pathname }) => pathname === "/api/v1/git/forge/",
+    (route) =>
+      down
+        ? route.fulfill({
+            status: 500,
+            json: { error: { code: "internal", message: "No answer." } },
+          })
+        : route.fallback(),
+  )
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await openAction(page, "GitLab and Gitea")
+  const unread = page.getByRole("alert").filter({ hasText: "this repository's account" })
+  await expect(unread).toBeVisible()
+  await expect(page.getByRole("button", { name: "Connect account", exact: true })).toHaveCount(0)
+  down = false
+  await unread.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("button", { name: "Change account", exact: true })).toBeVisible()
+})
+
 test("provider setup submits the token once and reads the connected account", async ({ page }) => {
   const seen = await fixture(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")

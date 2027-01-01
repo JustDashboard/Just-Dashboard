@@ -25,6 +25,7 @@ import { SourceBranch } from "@/components/git/glyphs"
 import { BranchChip, ShortSha } from "@/components/git/marks"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ProductGlyph, hostProduct, imageProduct } from "@/components/product-logo"
+import { ErrorState } from "@/components/state"
 import { Status, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -1108,7 +1109,9 @@ function PromotionPolicy({
           </>
         }
       >
-        {!policy ? (
+        {!policy && watch.error ? (
+          <ErrorState what="the promotion policy" error={watch.error} onRetry={watch.refresh} />
+        ) : !policy ? (
           <Skeleton className="h-11 w-full" />
         ) : (
           <OptionList>
