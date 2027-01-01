@@ -17,7 +17,7 @@ import { RowList } from "@/components/row-list"
 import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ChoiceList } from "@/components/choice-row"
-import { EmptyNote, EmptyState, Notice } from "@/components/state"
+import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { accountHref } from "@/components/system-users/access"
@@ -39,7 +39,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { del, get, patch } from "@/lib/api"
 import { currentRow, reapply, type CurrentRow } from "@/lib/current-row"
 import { plural } from "@/lib/format"
@@ -216,11 +216,12 @@ function GroupViews({
   const [allowed, setAllowed] = useState(false)
   const query = allowed ? { allowSystem: true } : undefined
   const editable = !group.protected && (!group.system || allowed)
-  const { data: users } = usePoll(
+  const accounts = usePoll(
     (signal) => get<SystemUser[]>("/system-users/", undefined, signal),
     0,
     [],
   )
+  const users = accounts.data
 
   const members = membersDraft ?? group.members
   const name = nameDraft ?? group.name
@@ -368,7 +369,7 @@ function GroupViews({
             <div className="settings-column animate-rise pb-(--form-foot)">
               <MembersForm
                 group={group}
-                users={users}
+                accounts={accounts}
                 members={members}
                 onChange={(next) => {
                   if (!membersDraft) setMembersBefore(group.members)
@@ -616,17 +617,18 @@ function GroupOverview({
  */
 function MembersForm({
   group,
-  users,
+  accounts,
   members,
   onChange,
   changed,
 }: {
   group: SystemGroup
-  users?: SystemUser[]
+  accounts: Pick<PollState<SystemUser[]>, "data" | "error" | "refresh">
   members: string[]
   onChange: (members: string[]) => void
   changed: number
 }) {
+  const users = accounts.data
   const [search, setSearch] = useState("")
   const known = new Map((users ?? []).map((user) => [user.username, user]))
   // The people of this host, and whoever is in the group already that the
@@ -667,7 +669,16 @@ function MembersForm({
             containerClassName="sm:w-64"
           />
         )}
-        {!users && <LoadingRows rows={4} />}
+        {!users &&
+          (accounts.error ? (
+            <ErrorState
+              what="this host's accounts"
+              error={accounts.error}
+              onRetry={accounts.refresh}
+            />
+          ) : (
+            <LoadingRows rows={4} />
+          ))}
         {users && (
           <OptionList data-slot="group-members">
             {group.primary.map((username) => (
