@@ -214,6 +214,26 @@ export type RemoteCalls = {
   unpaired: string[]
 }
 
+/** A computer that answers its session's socket with a screen, and how often that was opened and closed. */
+export async function mockSession(page: Page) {
+  const session = { opened: 0, closed: 0 }
+  await page.routeWebSocket(
+    /\/api\/v1\/remote-desktop\/computers\/[0-9a-f]+\/session/,
+    (socket) => {
+      session.opened += 1
+      socket.onClose(() => (session.closed += 1))
+      socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
+      socket.send(
+        instruction("size", "0", "1280", "720") +
+          instruction("cfill", "14", "0", "40", "90", "160", "255") +
+          instruction("rect", "0", "0", "0", "1280", "720") +
+          instruction("sync", "1"),
+      )
+    },
+  )
+  return session
+}
+
 /**
  * The Remote Desktop API as the Go handlers answer it: the overview, the
  * install job and its stream, the probe the add flow watches, and the

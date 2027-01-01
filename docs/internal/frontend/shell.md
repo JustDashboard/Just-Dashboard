@@ -39,9 +39,9 @@ rules keep the figures where they are:
   live session with it. Such a part is read with `useLatePart` (`hooks/use-late-part.ts`), not
   `next/dynamic`: a tab left open over an update asks for files that are gone, and there the part is
   only missing until the next page, the line or the reader's *Try again* asks once more. What the
-  reader asked for says that it could not be loaded, with *Try again*: a session's page, the held
-  sessions, the update notice. A session whose code never came was never connected, so it is let go
-  when its page is left.
+  reader asked for says that it could not be loaded, with *Try again*: a session's page and the
+  Guacamole client it draws the screen with, the held sessions, the update notice. A session whose code
+  or client never came was never connected, so it is let go when its page is left.
 - **A page is fetched when its link is about to be pressed.** `components/link.tsx` is Next's link
   without its prefetch of every link in view, which cost up to 46 requests a page and saved the press
   nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer that rests on a link,
