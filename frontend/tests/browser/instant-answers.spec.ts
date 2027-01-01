@@ -4,11 +4,14 @@ import { ON, mockPooling } from "./database-pooling-fixture"
 import { mockProject } from "./deploy-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { changeRead, holdRead, nextRound, slowly } from "./instant-fixture"
+import { mockNetwork } from "./network-fixture"
+import { overrides } from "./network-gateway-fixture"
 import { mockSystemUsers } from "./system-users-fixture"
 
 /**
- * The server answers while somebody is still at it: in the middle of a word, or between two saves.
- * What they typed stays as they typed it (`lib/edits.ts`, `hooks/use-edits.ts`, `useSettingDraft`).
+ * The server answers while somebody is still at it: in the middle of a word, between two saves, or
+ * with a review open. What they typed stays as they typed it (`lib/edits.ts`, `hooks/use-edits.ts`,
+ * `useSettingDraft`), and nothing is asked about that is no longer there to be done.
  */
 
 const saveBar = (page: Page) => page.getByRole("region", { name: "Save changes" })
@@ -164,3 +167,29 @@ for (const { name, mock, path, write, form, first, then, keep } of SAVING) {
     await expect.poll(() => JSON.stringify(asked[1] ?? "")).toContain(then.typed)
   })
 }
+
+test("a review of kernel settings closes when somebody else has set all of them", async ({
+  page,
+}) => {
+  const mutations: { method: string; path: string; body: unknown }[] = []
+  await mockNetwork(page, mutations, { overrides })
+  await page.goto("/network/protection?tab=kernel")
+  const retries = page.getByLabel("SYN-ACK retries", { exact: true })
+  await slowly(retries).toBeEditable()
+  await retries.fill("3")
+  await save(page)
+  const review = page.getByRole("dialog")
+  await expect(review).toContainText("SYN-ACK retries")
+  ;(
+    await changeRead(page, "/network/protection", ({ settings }) => {
+      settings.find(({ key }: { key: string }) => key === "net.ipv4.tcp_synack_retries").current =
+        "3"
+    })
+  )()
+  await nextRound(page)
+  await slowly(page.getByText("Nothing left to apply")).toBeVisible()
+  await expect(review).toHaveCount(0)
+  await expect(saveBar(page)).toHaveCount(0)
+  await expect(retries).toHaveValue("3")
+  expect(mutations).toEqual([])
+})

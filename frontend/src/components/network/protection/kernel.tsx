@@ -4,7 +4,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useAuth } from "@/hooks/use-auth"
 import { typingNow, useWhenLeft } from "@/hooks/use-edits"
-import { Fragment, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { del, post } from "@/lib/api"
 import { edited, left, typed, type Edits } from "@/lib/edits"
 import { plural } from "@/lib/format"
@@ -133,6 +133,17 @@ export function KernelSettings({
       settle.current = resolve
       setReviewing(true)
     })
+  // The last of it may come to run by somebody else's hand while the review is open. There is
+  // nothing to ask about then, and an empty set is not sent.
+  if (reviewing && !dirty && !busy) setReviewing(false)
+  useEffect(() => {
+    if (reviewing || !settle.current) return
+    settle.current(false)
+    settle.current = undefined
+    notify.info("Nothing left to apply", {
+      description: "The kernel runs what was staged: it was set while the review was open.",
+    })
+  }, [reviewing])
 
   // Put together as it is drawn: what runs now may have changed since it was asked.
   const review: ConfirmRequest = {
