@@ -230,7 +230,7 @@ export function DataCopiesPanel({
   const { can } = useAuth()
   const now = useNow(30_000)
   const phone = useBelow("sm")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh })
   const [connection, setConnection] = useState<DataCopy>()
   const [comparing, setComparing] = useState<DataCopy>()
   const [inPlace, setInPlace] = useState<DataCopy>()

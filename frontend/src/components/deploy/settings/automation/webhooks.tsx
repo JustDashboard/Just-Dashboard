@@ -220,7 +220,7 @@ export function Webhooks({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(automation.triggers)
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { triggers } = automation
   const [openId, setOpenId] = useState<number>()

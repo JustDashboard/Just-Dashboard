@@ -132,7 +132,6 @@ export function TrashView() {
   const { can } = useAuth()
   const canWrite = can("file.write")
   const canDestruct = can("destructive")
-  const { confirm, dialog } = useConfirm()
   const conflicts = useConflicts()
   const now = useMinuteClock()
   const [recent] = useViewState<string[]>("files.recent", [])
@@ -152,6 +151,7 @@ export function TrashView() {
     20_000,
     [],
   )
+  const { confirm, dialog } = useConfirm(trash)
   const items = trash.data?.items ?? []
   const chosenId = params.get("item")
   const chosen = items.find((item) => item.id === chosenId) ?? null

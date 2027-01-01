@@ -60,7 +60,7 @@ export function AddressPlanningPage() {
     [admin],
     { enabled: admin },
   )
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(view)
   const [sheet, setSheet] = useState<Sheet>(null)
   const [poolDraft, setPoolDraft] = useState(newPoolDraft)
   const [reserveDraft, setReserveDraft] = useState<ReserveDraft>(() => newReserveDraft())

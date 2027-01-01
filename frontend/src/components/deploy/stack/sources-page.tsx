@@ -331,7 +331,7 @@ function CurrentSources({
     [base],
     { enabled, key: `${base}/stack/sources` },
   )
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(sources)
   const list = sources.data?.sources ?? []
   const remove = (source: SmartStackSource) =>
     confirm({

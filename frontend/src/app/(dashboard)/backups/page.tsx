@@ -91,7 +91,6 @@ const FACT_LINE = "max-sm:min-h-9 [&>span]:gap-y-1"
  */
 export default function BackupsPage() {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   const search = useSearchParams()
   const router = useRouter()
   // `?job=` opened a sheet here until 2026-09-21, and `?source=` and
@@ -109,6 +108,7 @@ export default function BackupsPage() {
   }, [incomingJob, incoming, incomingDatabase, router])
 
   const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 15000)
+  const { confirm, dialog } = useConfirm(jobs)
   const coverage = usePoll(
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
     60000,

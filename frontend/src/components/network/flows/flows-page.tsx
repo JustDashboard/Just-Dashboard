@@ -117,7 +117,7 @@ export function SocketHistoryPage() {
   const [actionError, setActionError] = useState("")
   const [policyOpen, setPolicyOpen] = useState(false)
   const [selectedKey, setSelectedKey] = useState("")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(read)
   const data = read.data
   const loading = admin && !data && !read.error
   const disabled = busy || Boolean(read.error) || !data

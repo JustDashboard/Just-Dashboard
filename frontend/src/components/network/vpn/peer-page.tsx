@@ -191,7 +191,7 @@ function PeerIdentity({
 }) {
   const { can } = useAuth()
   const hub = useHubSession()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [editing, setEditing] = useState<WGPeer>()
   const handshake = handshakeReading(peer)
   const findings = peerFindings(tunnel, peer).length
@@ -350,7 +350,7 @@ function PeerOverview({
   // A session opened through Just Hub is refused the configuration, which
   // holds the peer's key: it is not offered.
   const hub = useHubSession()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [config, setConfig] = useState<{ config: string; qr: string }>()
   const [loading, setLoading] = useState(false)
   const made = peer.id > 0 && tunnel.managed

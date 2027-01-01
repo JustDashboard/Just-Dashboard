@@ -41,7 +41,7 @@ export function DeviceIdentity({
   const { can } = useAuth()
   const admin = can("system.admin")
   const destructive = admin && can("destructive")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [busy, setBusy] = useState(false)
   const state = deviceState(link)
   const name = encodeURIComponent(link.name)

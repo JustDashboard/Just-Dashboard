@@ -26,7 +26,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
   const [name, setName] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<Error>()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(devices)
   const draft = { name, mac: run.target, interface: run.option }
   const problem = name.trim() ? wakeDeviceProblem(draft) : undefined
   const save = async () => {

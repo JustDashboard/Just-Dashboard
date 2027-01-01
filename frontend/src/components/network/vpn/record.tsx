@@ -271,7 +271,7 @@ function PeerBudget({
   peer: WGPeer
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   // Clearing a budget is a destructive route; setting one is not.
   const { can } = useAuth()
   const [chosen, setPeriod] = useState<"day" | "week" | "month">()

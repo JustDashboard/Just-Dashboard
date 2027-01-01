@@ -107,6 +107,7 @@ export function useSpecEditor({
       title: "Discard changes?",
       description: `Restore the current specification of ${detail.name}.`,
       confirmLabel: "Discard",
+      sendsNothing: true,
       action: async () => {
         edit(saved)
         setReviewed(undefined)

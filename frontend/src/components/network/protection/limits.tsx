@@ -75,7 +75,7 @@ export function LimitList({
   onOpen: (limit: ProtectionLimit) => void
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const { can } = useAuth()
   const admin = can("system.admin")
   const [busy, setBusy] = useState<number>()

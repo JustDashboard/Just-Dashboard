@@ -140,7 +140,7 @@ export function TrafficAlerts({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(automation.alerts)
   const { alerts, channels } = automation
   const [editing, setEditing] = useState<{ rule?: TrafficAlert; kind?: TrafficAlertKind }>()
 

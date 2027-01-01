@@ -181,7 +181,7 @@ export function SecretStoresPage() {
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
   const [formError, setFormError] = useState<string>()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(stores)
   const list = stores.data
   const problem = draft && saveProblem(draft)
 

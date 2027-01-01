@@ -50,7 +50,6 @@ import { useBreakpoint } from "@/lib/breakpoints"
 export function ArchivedProjects() {
   const router = useRouter()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   // Chosen once, because each reading is found by its text and a hidden twin
   // is a second answer.
   const wide = useBreakpoint("sm")
@@ -60,6 +59,7 @@ export function ArchivedProjects() {
     (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived" }, signal),
     10000,
   )
+  const { confirm, dialog } = useConfirm(result)
   const term = query.trim().toLowerCase()
   const projects = (result.data ?? []).filter((project) =>
     project.name.toLowerCase().includes(term),

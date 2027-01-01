@@ -172,7 +172,7 @@ export function LogDrainsPage() {
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
   const [formError, setFormError] = useState<string>()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(drains)
   const list = drains.data
   const editing = draft?.id ? list?.find((drain) => drain.id === draft.id) : undefined
   const headers = draft?.headers?.filter((header) => header.name.trim() || header.value)

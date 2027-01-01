@@ -176,6 +176,7 @@ function ConflictEditor({
                   </p>
                 ),
                 confirmLabel: "Discard",
+                sendsNothing: true,
                 action: async () => setResult(conflict.result),
               })
             }

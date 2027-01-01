@@ -69,7 +69,6 @@ export default function SystemGroupsPage() {
 function SystemGroups() {
   const router = useRouter()
   const search = useSearchParams()
-  const { confirm, dialog } = useConfirm()
   const [measure, fits] = useComparisonTable(57)
   const wide = useBreakpoint("xl") && fits
   const [showSystem, setShowSystem] = useViewState("system-groups.show-system", false)
@@ -77,6 +76,7 @@ function SystemGroups() {
   const [scope, setScope] = useSessionState<GroupScope>("system-groups.scope", "all")
   const [adding, setAdding] = useState(false)
   const { data, error, loading, refresh } = useGroups()
+  const { confirm, dialog } = useConfirm({ refresh })
 
   // The sheet had no address of its own. A link that names a group anyway
   // (`?group=docker`) lands on that group's page rather than on the list.

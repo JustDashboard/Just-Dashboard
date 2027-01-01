@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 import { noticeOf } from "@/components/shell/remembered-notice"
 import { standOn } from "@/hooks/use-socket"
-import { askAgain, awaitAfter, isSettled, readAwaited } from "./remembered"
+import {
+  SAY_AFTER_MS,
+  SAY_RECENT_AFTER_MS,
+  askAgain,
+  awaitAfter,
+  isSettled,
+  pictureOf,
+  readAwaited,
+} from "./remembered"
 
 /** What is awaited is weighed once a turn is over. */
 const turn = () => Promise.resolve()
@@ -13,14 +21,39 @@ beforeEach(() => (clock = jest.spyOn(Date, "now").mockReturnValue(NOW)))
 afterEach(() => clock.mockRestore())
 
 test("what is over a minute old is awaited until it is answered", async () => {
-  const young = awaitAfter(NOW - 30_000)
   const answered = awaitAfter(old)
   await turn()
   expect(readAwaited()).toEqual({ at: old, failure: undefined })
   answered()
-  young()
   await turn()
   expect(readAwaited()).toBeUndefined()
+})
+
+test("a younger one is said after ten seconds, and holds up no confirmation", async () => {
+  jest.useFakeTimers()
+  try {
+    const at = NOW - 30_000
+    const answered = awaitAfter(at)
+    jest.advanceTimersByTime(SAY_RECENT_AFTER_MS - SAY_AFTER_MS - 1)
+    await turn()
+    expect(readAwaited()).toBeUndefined()
+    // The notice itself waits for the rest of it (`RememberedNotice`).
+    jest.advanceTimersByTime(1)
+    await turn()
+    expect(readAwaited()).toMatchObject({ at, failure: undefined })
+    expect(pictureOf()).toBe("answered")
+    answered()
+    await turn()
+    expect(readAwaited()).toBeUndefined()
+
+    // One that is answered before then is never spoken of.
+    awaitAfter(at)()
+    jest.advanceTimersByTime(SAY_RECENT_AFTER_MS)
+    await turn()
+    expect(readAwaited()).toBeUndefined()
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 test("a read that failed is awaited however young its last answer is", async () => {
@@ -33,12 +66,31 @@ test("a read that failed is awaited however young its last answer is", async () 
 })
 
 test("a confirmation stops waiting for a read that hangs, and not for one that failed", () => {
-  const hangs = { at: old }
-  const failed = { at: old, failure: new Error("bad gateway") }
-  expect(isSettled(undefined, false)).toBe(true)
-  expect(isSettled(hangs, false)).toBe(false)
-  expect(isSettled(hangs, true)).toBe(true)
-  expect(isSettled(failed, true)).toBe(false)
+  expect(isSettled("answered", false)).toBe(true)
+  expect(isSettled("slow", false)).toBe(false)
+  expect(isSettled("slow", true)).toBe(true)
+  expect(isSettled("failed", true)).toBe(false)
+})
+
+test("a confirmation that names what it rests on waits for that, and not for the page", async () => {
+  const groups = { refresh: () => {} }
+  const rules = { refresh: () => {} }
+  const ends = [
+    awaitAfter(old, undefined, groups.refresh),
+    awaitAfter(old, new Error("bad gateway"), rules.refresh),
+  ]
+  await turn()
+  expect(pictureOf()).toBe("failed")
+  expect(pictureOf(groups)).toBe("slow")
+  expect(pictureOf([groups, rules])).toBe("failed")
+  ends[0]()
+  await turn()
+  expect(pictureOf(groups)).toBe("answered")
+  // What is not a poll's own would never be seen waiting: then it is the page again.
+  expect(pictureOf({ refresh: () => groups.refresh() })).toBe("failed")
+  ends[1]()
+  await turn()
+  expect(pictureOf()).toBe("answered")
 })
 
 test("a failure repeated is the same standing, and is not said twice", async () => {
@@ -59,7 +111,7 @@ test("a socket that closes without a new frame has not answered", async () => {
   expect(readAwaited()).toEqual({ at: old, failure: undefined })
   frame.failed()
   await turn()
-  expect(isSettled(readAwaited(), true)).toBe(false)
+  expect(isSettled(pictureOf(), true)).toBe(false)
   frame.answered()
   // Closing later, with a new frame in hand, is nothing to wait for.
   frame.failed()

@@ -28,7 +28,7 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
   const admin = can("system.admin")
   const destructive = admin && can("destructive")
   const canAdd = admin && !link.guard
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [address, setAddress] = useState("")
   const [busy, setBusy] = useState(false)
   const name = encodeURIComponent(link.name)

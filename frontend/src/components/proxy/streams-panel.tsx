@@ -106,7 +106,6 @@ export function StreamsPage() {
   const { can } = useAuth()
   const router = useRouter()
   const proxy = useProxy()
-  const { confirm, dialog } = useConfirm()
   const [form, setForm] = useSessionState("proxy.streams.form", { open: false, session: 0 })
   // A new stream's starting fields — a duplicate, or a link's ?new=1 — kept
   // for the tab like the form's own fields, so a reload opens the same form.
@@ -118,6 +117,7 @@ export function StreamsPage() {
   const [forwards, width] = useColumnWidth<HTMLUListElement>("rem")
   const params = useSearchParams()
   const { data, error, refresh } = useProxyRead("streams")
+  const { confirm, dialog } = useConfirm({ refresh })
   // A re-check reads the listing again; it is over when the reading it was
   // asked from is replaced — by the next one, or by a failure.
   const reading: unknown = error ?? data

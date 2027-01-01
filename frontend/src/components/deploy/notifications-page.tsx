@@ -535,7 +535,7 @@ export function NotificationsPage() {
   // A pause or resume in flight: the card says so until the list agrees.
   const [switching, setSwitching] = useState<{ id: number; enabled: boolean }>()
   const [historyId, setHistoryId] = useState<number>()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(channels)
   // On a phone the last delivery goes under the name, which otherwise had the
   // width the outcome and the verbs left it. Chosen once, so it is drawn once.
   const [column, width] = useColumnWidth("rem")

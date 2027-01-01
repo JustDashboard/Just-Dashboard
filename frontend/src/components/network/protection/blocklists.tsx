@@ -132,7 +132,7 @@ export function BlocklistList({
   onOpen: (list: ProtectionBlocklist) => void
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const { can } = useAuth()
   const admin = can("system.admin")
   const [refreshing, setRefreshing] = useState<number>()

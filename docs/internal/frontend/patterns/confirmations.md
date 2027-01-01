@@ -63,7 +63,10 @@ A page never assembles a raw dialog. The anatomy is in
     `currentRow` or `fresh` as it runs ([`data-flow.md`](data-flow.md#remembered-answers)).
 11. **It waits for the page behind it, and says so.** While that page stands on what it remembers and its
     request has failed, the act's button is shut, one line says that the server has not answered, and
-    *Try again* beside the line asks at once. The button opens by itself when the answer lands.
+    *Try again* beside the line asks at once. The button opens by itself when the answer lands. Name the
+    reads the decision rests on (`useConfirm(poll)`, or `restsOn` in the request), or one that fails
+    elsewhere on the page shuts this button too. A question that sends nothing says
+    `sendsNothing: true` and waits for none.
 
 ## Held by
 

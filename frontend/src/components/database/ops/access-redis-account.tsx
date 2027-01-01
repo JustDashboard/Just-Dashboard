@@ -76,7 +76,6 @@ export function RedisAccount({ name }: { name: string }) {
   const { id, readOnly, status } = useDatabase()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   useFocusTrail()
   const down = isDown(status.state)
   const filter = useAccessFilter(id)
@@ -94,6 +93,7 @@ export function RedisAccount({ name }: { name: string }) {
     [id],
     { enabled: !down },
   )
+  const { confirm, dialog } = useConfirm(acl)
   const all = useMemo(() => acl.data?.users ?? [], [acl.data])
   const user = all.find((one) => one.name === name)
   const mayEdit = can("system.admin") && !readOnly

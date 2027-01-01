@@ -114,7 +114,7 @@ export function SharedVariables({
   const list = variables.data
   const [column, columnWidth] = useColumnWidth("rem")
   useFocusTrail()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(variables)
   const [draft, setDraft] = useState<Draft>()
   const [shown, setShown] = useState(false)
   const [saving, setSaving] = useState(false)

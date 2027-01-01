@@ -159,7 +159,7 @@ function StreamMain({
   setTab: (tab: string) => void
 }) {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(read)
   const stream = useMemo(
     () => [...(status?.streams ?? []), ...(status?.paused ?? [])].find((s) => s.name === name),
     [status, name],

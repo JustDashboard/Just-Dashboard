@@ -140,7 +140,6 @@ export function Backups() {
   const { refresh: refreshConnections } = useDatabases()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [asking, setAsking] = useState<Asking | null>(null)
   const [busy, setBusy] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -167,6 +166,7 @@ export function Backups() {
     busy ? 2_000 : 30_000,
     [id],
   )
+  const { confirm, dialog } = useConfirm(backups)
   // What the server still remembers of this connection's transfers: the ones
   // that failed leave no file, and are only here.
   const prefix = transferPrefix(id)

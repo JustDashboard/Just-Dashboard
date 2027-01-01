@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react"
 import { Check } from "@/components/icons"
-import { useAwaitedReadings, usePictureSettled } from "@/lib/remembered"
+import { usePicture, type RestsOn } from "@/lib/remembered"
 import { notify } from "@/lib/toast"
 import { AskAgain } from "@/components/ask-again"
 import { Button } from "@/components/ui/button"
@@ -60,6 +60,19 @@ export type ConfirmRequest = {
     report: (reading: Partial<OperationReading>) => void,
   ) => Promise<void | "reported">
   onDone?: () => void
+  /**
+   * The polls the reader decided this on. A page opened again is drawn with what it said the last
+   * time, and nothing is carried out on that until the server has answered: for these reads, or,
+   * where none are named, for every read of the page. So name them where the page has others: one
+   * of those that cannot be read would otherwise hold up what has nothing to do with it.
+   * `useConfirm(restsOn)` says it once for a component.
+   */
+  restsOn?: RestsOn
+  /**
+   * Nothing on the server changes ("Discard your changes", "Leave without saving?"), so there is
+   * nothing to wait for.
+   */
+  sendsNothing?: true
 }
 
 /**
@@ -115,8 +128,7 @@ function ConfirmBody({
   const matches = !request.phrase || typed === request.phrase
   // Not on what the page remembered from the last time it was open: whether
   // the thing is still there, and still the reader's to remove, is on its way.
-  const settled = usePictureSettled()
-  const unanswered = useAwaitedReadings()?.failure !== undefined
+  const { settled, unanswered } = usePicture(request.sendsNothing ? "nothing" : request.restsOn)
 
   const run = async () => {
     if (!matches || !settled || busy) return
@@ -241,9 +253,19 @@ export function confirmFailed(title: string, err: unknown) {
   return notify.error(`${title} failed`, err)
 }
 
-/** Drives a single ConfirmDialog from anywhere in a page. */
-export function useConfirm() {
+/**
+ * Drives a single ConfirmDialog from anywhere in a page. `restsOn` is what its confirmations are
+ * decided on, unless one says so itself (`ConfirmRequest.restsOn`).
+ * A part of a page that is handed its list's `refresh` names the list with it:
+ * `useConfirm({ refresh: onChanged })`.
+ */
+export function useConfirm(restsOn?: RestsOn) {
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
-  const dialog = <ConfirmDialog request={request} onOpenChange={(o) => !o && setRequest(null)} />
+  const dialog = (
+    <ConfirmDialog
+      request={request && { restsOn, ...request }}
+      onOpenChange={(o) => !o && setRequest(null)}
+    />
+  )
   return { confirm: setRequest, dialog }
 }

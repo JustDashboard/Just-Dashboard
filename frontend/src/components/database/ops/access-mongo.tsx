@@ -69,7 +69,6 @@ import { MonoValue } from "@/components/wire/mono-value"
 export function MongoAccess() {
   const { id, readOnly, status, param, goto } = useDatabase()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   useFocusTrail()
   const down = isDown(status.state)
   const view = param("view") === "roles" ? "roles" : "users"
@@ -88,6 +87,7 @@ export function MongoAccess() {
     [id],
     { enabled: !down },
   )
+  const { confirm, dialog } = useConfirm(users)
   const list = useMemo(() => users.data?.users ?? [], [users.data])
   const mayEdit = can("system.admin") && !readOnly
   const mayDrop = mayEdit && can("destructive")

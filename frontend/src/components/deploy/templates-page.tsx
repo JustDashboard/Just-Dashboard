@@ -137,7 +137,7 @@ export function TemplatesPage() {
   const [composeOpen, setComposeOpen] = useState(false)
   const [importing, setImporting] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(templates)
   const list = templates.data
   const { page, selected, detail, choose, back } = useTemplateViewer(list)
 

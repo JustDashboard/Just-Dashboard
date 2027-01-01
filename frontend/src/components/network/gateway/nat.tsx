@@ -75,7 +75,7 @@ export function NATList({
   onOpen: (entry: GatewayNAT) => void
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const { can } = useAuth()
   const { ref, wide } = useNetworkColumns("md")
   const [busy, setBusy] = useState<number>()

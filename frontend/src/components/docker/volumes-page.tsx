@@ -92,7 +92,6 @@ function searchHasFocus() {
 export function VolumesPage() {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const host = useDockerHost()
   // Kept for the session, so coming back from a volume's page finds the list
   // narrowed and ordered the way it was left.
@@ -125,6 +124,7 @@ export function VolumesPage() {
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
     5 * 60_000,
   )
+  const { confirm, dialog } = useConfirm([list, coverage])
   const engine = usePoll(
     (signal) => get<{ serverVersion?: string }>("/docker/ping", undefined, signal),
     0,

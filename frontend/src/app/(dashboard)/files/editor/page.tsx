@@ -123,6 +123,7 @@ export default function FileEditorPage() {
         title: "Leave without saving?",
         description: <p>The current file has changes that have not been written to disk.</p>,
         confirmLabel: "Discard and leave",
+        sendsNothing: true,
         action: async () => navigate(),
       })
     },
@@ -152,6 +153,7 @@ export default function FileEditorPage() {
         title: "Leave without saving?",
         description: <p>The current file has changes that have not been written to disk.</p>,
         confirmLabel: "Discard and leave",
+        sendsNothing: true,
         action: async () => {
           dirty.current = false
           try {

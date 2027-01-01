@@ -224,7 +224,7 @@ export function AlertsPage() {
     [],
     { enabled: admin },
   )
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(alerts)
   const { edit, sheet, form, session } = useRuleSheet<ProxyAlertRule>(alerts.refresh)
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState<string>()

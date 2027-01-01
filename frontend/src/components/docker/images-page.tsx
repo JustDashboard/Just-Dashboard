@@ -88,7 +88,6 @@ function searchHasFocus() {
 export function ImagesPage() {
   const router = useRouter()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   const host = useDockerHost()
   const [query, setQuery] = useSessionState(IMAGE_FILTER_KEYS.query, "")
   const [rememberedUse, setUse] = useSessionState<string>(IMAGE_FILTER_KEYS.use, "all")
@@ -133,6 +132,7 @@ export function ImagesPage() {
     [],
     { key: "/docker/containers/" },
   )
+  const { confirm, dialog } = useConfirm([images, containers])
   const engine = usePoll(
     (signal) => get<{ serverVersion?: string }>("/docker/ping", undefined, signal),
     0,

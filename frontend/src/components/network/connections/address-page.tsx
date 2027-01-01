@@ -171,7 +171,6 @@ function AddressMain({
   const { can } = useAuth()
   const router = useRouter()
   const { firewall } = useSecurity()
-  const { confirm, dialog } = useConfirm()
   const [blocking, setBlocking] = useState(false)
   const peer = list?.peers.find((p) => p.address === address)
   const detail = usePoll<ConnectionDetail>(
@@ -184,6 +183,7 @@ function AddressMain({
     (signal) => get("/firewall/blocks", undefined, signal),
     30_000,
   )
+  const { confirm, dialog } = useConfirm([detail, blocks])
   const range = usePoll((signal) => get<PortsMeta>("/ports/meta", undefined, signal), 0).data
     ?.ephemeralRange
   const block = (blocks.data ?? []).find((b) => b.address === address && b.state === "active")

@@ -392,7 +392,7 @@ export function CredentialsPage() {
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<DeploymentCredential>()
   const [probing, setProbing] = useState<number>()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(credentials)
   // On a phone the kind goes under the name, which otherwise had the width the
   // kind and the verbs left it — none. Chosen once, so it is in the page once.
   const [column, width] = useColumnWidth("rem")

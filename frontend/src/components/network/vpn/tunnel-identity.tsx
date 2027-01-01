@@ -32,7 +32,7 @@ import { findingsWord, tunnelHref, tunnelMoved, tunnelState } from "./tunnel-rea
  * VPN page's line and the tunnel's own page.
  */
 export function useTunnelControl(tunnel: WGInterface, onChanged: () => void) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [busy, setBusy] = useState(false)
   const base = `/network/vpn/wireguard/${encodeURIComponent(tunnel.name)}`
   const act = async (run: () => Promise<unknown>, label: string) => {

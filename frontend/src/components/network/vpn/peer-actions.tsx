@@ -87,6 +87,7 @@ export function EditPeer({
         <p>{made.peer.name || peer.name} keeps its old routes until you import the replacement.</p>
       ),
       confirmLabel: "Close configuration",
+      sendsNothing: true,
       action: async () => "reported",
       onDone: () => onOpenChange(false),
     })

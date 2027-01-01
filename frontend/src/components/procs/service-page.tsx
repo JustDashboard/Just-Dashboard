@@ -101,7 +101,7 @@ export function ServicePage() {
     [name],
     { enabled: name !== "" },
   )
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(detail)
   const { can } = useAuth()
   const service = detail.data?.unit
   const properties = detail.data?.properties

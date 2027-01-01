@@ -99,7 +99,6 @@ export function JobPage() {
   const { job: jobId } = useParams<{ job: string }>()
   const router = useRouter()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   const search = useSearchParams()
   const selectedId = singleId(search.getAll("run"))
   const restoreAsked = selectedId && singleId(search.getAll("restore"))
@@ -125,6 +124,7 @@ export function JobPage() {
     15000,
     [jobId],
   )
+  const { confirm, dialog } = useConfirm(jobPoll)
   const runs = usePoll(
     (signal) =>
       get<{ runs: BackupRun[]; running: boolean }>(`/backups/${jobId}/runs`, undefined, signal),

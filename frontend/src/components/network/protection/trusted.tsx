@@ -63,7 +63,7 @@ export function TrustedList({
   onChanged: () => void
 }) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [editing, setEditing] = useState<ProtectionTrusted>()
   const [confirming, setConfirming] = useState<string>()
   const remove = (address: string, you: boolean) =>

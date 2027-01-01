@@ -24,11 +24,11 @@ import { MonoValue } from "@/components/wire/mono-value"
  * neither what they are nor whether it was safe.
  */
 export function CaddyEvidencePrune({ onPruned }: { onPruned: () => void }) {
-  const { confirm, dialog } = useConfirm()
   const orphans = usePoll<CertificateEvidence[]>(
     (signal) => get("/certificates/evidence", undefined, signal),
     0,
   )
+  const { confirm, dialog } = useConfirm(orphans)
   const list = orphans.data ?? []
   // Whether there is anything to prune decides whether this is on the page:
   // what is under it waits to find out.

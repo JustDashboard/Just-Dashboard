@@ -138,7 +138,6 @@ const STATES: { value: UnitBucket; label: string; tone?: "warning" | "danger" }[
  */
 export function Services() {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   const params = useSearchParams()
   const host = useHost()
   const router = useRouter()
@@ -163,6 +162,7 @@ export function Services() {
   }, [legacy, router])
   const [reloading, setReloading] = useState(false)
   const list = usePoll((signal) => get<SystemdList>("/systemd/", undefined, signal), POLL)
+  const { confirm, dialog } = useConfirm(list)
   const { pending, act } = useUnitControl(list.refresh)
   const now = useNow(30_000)
 

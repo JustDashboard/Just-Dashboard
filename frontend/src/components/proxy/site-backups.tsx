@@ -46,7 +46,7 @@ export function SiteBackupsPanel({
   backups: PollState<SiteBackup[]>
   onRestored: (res: SitePlacementResult) => void
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(backups)
   const [restoring, setRestoring] = useState<SiteBackup | null>(null)
   const { data, error, loading, refresh } = backups
 

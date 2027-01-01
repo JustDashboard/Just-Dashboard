@@ -116,7 +116,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
   const [draft, setDraft] = useState<DefaultChoice>()
   const [redirectDraft, setRedirectDraft] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh })
 
   const choice = draft ?? data?.choice ?? "close"
   const redirectTo = redirectDraft ?? data?.redirectTo ?? ""

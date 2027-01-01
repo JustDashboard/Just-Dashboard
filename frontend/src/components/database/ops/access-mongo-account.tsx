@@ -62,7 +62,6 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
   const { id, readOnly, status } = useDatabase()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   useFocusTrail()
   const down = isDown(status.state)
   const [password, setPassword] = useState(false)
@@ -80,6 +79,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
     [id],
     { enabled: !down },
   )
+  const { confirm, dialog } = useConfirm(users)
   const all = useMemo(() => users.data?.users ?? [], [users.data])
   const user = all.find((one) => one.user === name && (db === undefined || one.db === db))
   const home = db ?? user?.db

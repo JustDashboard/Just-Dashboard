@@ -80,7 +80,6 @@ export function VolumePage() {
 
 function VolumeBody({ name }: { name: string }) {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [entry, setEntry] = useState<string>()
   const search = useSearchParams()
   // Accept shared links using the plural spelling, then keep the usual tab address.
@@ -120,6 +119,7 @@ function VolumeBody({ name }: { name: string }) {
   const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 60_000, [], {
     enabled: (backup?.jobs.length ?? 0) > 0,
   })
+  const { confirm, dialog } = useConfirm([detail, jobs])
   const stackList = usePoll(
     (signal) => get<ComposeStack[]>("/docker/stacks/", undefined, signal),
     60_000,

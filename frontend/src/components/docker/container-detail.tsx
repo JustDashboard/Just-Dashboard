@@ -108,7 +108,6 @@ export function ContainerPage() {
 function ContainerBody({ containerId }: { containerId: string }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const detailPoll = usePoll(
     (signal) =>
       get<ContainerDetail>(
@@ -119,6 +118,7 @@ function ContainerBody({ containerId }: { containerId: string }) {
     10_000,
     [containerId],
   )
+  const { confirm, dialog } = useConfirm(detailPoll)
   const { data: detail, error, refresh: refreshDetail } = detailPoll
   // Which view a container opens on: the one asked for by the address, else
   // the one last left (somebody watching a deploy wants Logs every time).

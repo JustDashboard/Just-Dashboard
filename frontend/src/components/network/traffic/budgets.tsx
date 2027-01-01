@@ -62,7 +62,7 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
   )
   const [editing, setEditing] = useState<{ budget?: InterfaceQuota }>()
   const [remembered, remember] = useViewState("network.traffic.budgets", 1)
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(budgets)
   const clear = (q: InterfaceQuota) =>
     confirm({
       title: `Clear the budget on ${q.iface}`,

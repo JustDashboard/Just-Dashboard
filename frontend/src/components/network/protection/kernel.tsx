@@ -83,7 +83,7 @@ export function KernelSettings({
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const { pending, profile } = draft
   const [only, setOnly] = useState<Only>("all")
   const [busy, setBusy] = useState(false)

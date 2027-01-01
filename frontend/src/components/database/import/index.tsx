@@ -79,7 +79,6 @@ export function OnlineImport() {
   const { refresh: refreshConnections } = useDatabases()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const driver = conn.driver
   // SectionPage mounts this only for an engine that offers it, so this is a word.
   const form = engine.capabilities.onlineImport
@@ -113,6 +112,7 @@ export function OnlineImport() {
     anyLive ? 3_000 : 20_000,
     [id],
   )
+  const { confirm, dialog } = useConfirm(list)
   const imports = useMemo(() => list.data?.imports ?? [], [list.data])
   const latestLive = imports.find((one) => isLive(one.status))
 

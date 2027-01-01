@@ -43,7 +43,6 @@ type LoginTarget = { file: string; user: string; change: boolean }
  * every file made a list of three files a screen tall.
  */
 export function AuthFilesPanel() {
-  const { confirm, dialog } = useConfirm()
   const [target, setTarget] = useState<LoginTarget | null>(null)
   // The file whose sheet is open, by name, so the sheet follows the list as
   // logins come and go.
@@ -52,6 +51,7 @@ export function AuthFilesPanel() {
     (signal) => get("/proxy/auth-files/", undefined, signal),
     0,
   )
+  const { confirm, dialog } = useConfirm({ refresh })
   const open = data?.find((file) => file.name === opened)
 
   const removeUser = (file: AuthFile, user: string) =>

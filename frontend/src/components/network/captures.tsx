@@ -342,7 +342,7 @@ export function useCaptureActions(
   { onChanged, onDeleted }: { onChanged: () => void; onDeleted: () => void },
 ) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<Error>()
   const finished = captureFinished(run)

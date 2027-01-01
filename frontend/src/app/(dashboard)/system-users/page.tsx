@@ -103,7 +103,6 @@ export default function SystemUsersPage() {
 
 function SystemUsers() {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const host = useHost()
   const [measure, fits] = useComparisonTable(56)
   const wide = useBreakpoint("xl") && fits
@@ -121,6 +120,7 @@ function SystemUsers() {
     30000,
     [showSystem],
   )
+  const { confirm, dialog } = useConfirm({ refresh })
 
   const figures = useMemo(() => {
     const users = data ?? []

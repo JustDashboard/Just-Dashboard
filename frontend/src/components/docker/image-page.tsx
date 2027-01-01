@@ -84,7 +84,6 @@ function ImageBody({
   request: string
 }) {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [asked, setAsked] = useDetailTab(VIEWS, { remember: "docker.image.view" })
   const tab: View =
     asked === "history"
@@ -110,6 +109,7 @@ function ImageBody({
     30_000,
     [request],
   )
+  const { confirm, dialog } = useConfirm(reading)
   const detail = reading.data
   const missing = reading.error instanceof ApiError && reading.error.status === 404
   // One registry request per tag in use, kept half an hour on the server: the

@@ -169,7 +169,6 @@ export function FleetSkeleton() {
 function Fleet() {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const admin = can("system.admin")
   // The header's shape, and the in-progress rows', chosen once rather than
   // drawn twice and hidden: the tests and a screen reader find each link by
@@ -187,6 +186,7 @@ function Fleet() {
     (signal) => get<DeploymentFleet>("/deploy/", { view: "fleet" }, signal),
     inFlight ? RUN_IN_FLIGHT_POLL_MS : 5000,
   )
+  const { confirm, dialog } = useConfirm(fleet)
   const running = (fleet.data?.activeWork.length ?? 0) > 0
   if (running !== inFlight) setInFlight(running)
   // Every project's last hour in one answer, cached to the minute per route

@@ -117,7 +117,6 @@ export function StacksTab() {
   const { can } = useAuth()
   const router = useRouter()
   const { host, snapshot } = useMetrics()
-  const { confirm, dialog } = useConfirm()
 
   /*
     `?stack=` opened a sheet on this page until 2026-09-21, and a container
@@ -146,6 +145,7 @@ export function StacksTab() {
     [],
     { key: "/docker/stacks/" },
   )
+  const { confirm, dialog } = useConfirm(list)
   // The engine's name is a fact, not a reading: read once a few minutes.
   const info = usePoll<DockerEngineInfo>(
     (signal) => get<DockerEngineInfo>("/docker/info", undefined, signal),

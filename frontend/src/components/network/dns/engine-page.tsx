@@ -138,7 +138,7 @@ function Engine({ account, id }: { account: number; id: string }) {
     [id],
   )
   const attempts = useDNSAttempts(account)
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(view)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)

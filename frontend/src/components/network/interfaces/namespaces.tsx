@@ -46,7 +46,7 @@ export function Namespaces({
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [creating, setCreating] = useState(false)
   const [showContainers, setShowContainers] = useState(false)
   if (!namespaces) return null

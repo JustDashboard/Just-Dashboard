@@ -424,12 +424,12 @@ function DefaultsForm({
  * not listed: there is nothing to do to them.
  */
 function Templates() {
-  const { confirm, dialog } = useConfirm()
   const { data, refresh, fresh } = usePoll(
     (signal) => get<AccountTemplate[]>("/system-accounts/templates", undefined, signal),
     0,
     [],
   )
+  const { confirm, dialog } = useConfirm({ refresh })
   const own = (data ?? []).filter((t) => !t.builtin)
   if (own.length === 0) return null
   const remove = (template: AccountTemplate) =>

@@ -224,7 +224,6 @@ const unread = (...reads: { loading: boolean; data?: unknown }[]) =>
 export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const admin = can("system.admin")
   const { status, loading: statusLoading } = useProxy()
   const [editing, setEditing] = useState<OpenFile | null>(null)
@@ -246,6 +245,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   const [requested, setRequested] = useQuerySelection("site")
   useRequestedFilter(setFilter, setChip)
   const { data, error, loading, refresh } = useProxyRead("vhosts")
+  const { confirm, dialog } = useConfirm({ refresh })
   // Readings other parts of the proxy own. Each draws nothing where its
   // endpoint does not answer — no certificates readable, no health check or
   // traffic summary on this build — rather than an error on a page about

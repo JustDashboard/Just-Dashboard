@@ -25,7 +25,6 @@ import { Button } from "@/components/ui/button"
  * turns it on, because every check sends the domain names to crt.sh.
  */
 export function CertTransparency() {
-  const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)
   // crt.sh's answers are cached for six hours on the server, so an hourly
   // read costs nothing and picks up a renewal made meanwhile.
@@ -33,6 +32,7 @@ export function CertTransparency() {
     (signal) => get<CTReport>("/certificates/transparency", undefined, signal),
     3_600_000,
   )
+  const { confirm, dialog } = useConfirm(report)
 
   const enable = async () => {
     setBusy(true)

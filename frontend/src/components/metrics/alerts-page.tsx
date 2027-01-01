@@ -169,7 +169,7 @@ export function HostAlertsPage() {
     [],
     { enabled: admin },
   )
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(alerts)
   const { edit, sheet, form, session } = useRuleSheet<HostAlertRule>(alerts.refresh)
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState<string>()

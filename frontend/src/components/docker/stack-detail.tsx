@@ -228,7 +228,6 @@ function StackBody({
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   // Which view a stack opens on: the one asked for by the address, else the
   // one last left.
   const [asked, setAsked] = useDetailTab(VIEWS, { remember: "docker.stack.tab" })
@@ -273,6 +272,7 @@ function StackBody({
     busy ? 0 : 10000,
     [name],
   )
+  const { confirm, dialog } = useConfirm({ refresh })
 
   useStackNamedAsComposeNamesIt(data?.name, name)
 

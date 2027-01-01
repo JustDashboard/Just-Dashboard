@@ -141,12 +141,12 @@ export default function PM2Page() {
 function PM2Applications() {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [query, setQuery] = useSessionState(PM2_FILTER_KEYS.query, "")
   const [state, setState] = useSessionState<PM2StateFilter>(PM2_FILTER_KEYS.state, "")
   const [scaling, setScaling] = useState<PM2Process | null>(null)
   const [starting, setStarting] = useSessionState("processes.pm2.starting", false)
   const inventory = usePoll((signal) => get<PM2Inventory>("/pm2/", undefined, signal), POLL)
+  const { confirm, dialog } = useConfirm(inventory)
   const { pending, act } = usePM2Control(inventory.refresh)
 
   const processes = useMemo(() => pm2Order(inventory.data?.processes ?? []), [inventory.data])

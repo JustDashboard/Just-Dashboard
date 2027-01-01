@@ -64,7 +64,6 @@ export function Alerts() {
   const { can } = useAuth()
   const admin = can("system.admin")
   const mayDestroy = admin && can("destructive")
-  const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<{ rule?: DbAlertRule; kind?: DbAlertKind }>()
   // A counter keyed into the form, so a new rule never inherits a stale draft.
   const [session, setSession] = useState(0)
@@ -74,6 +73,7 @@ export function Alerts() {
     30_000,
     [id],
   )
+  const { confirm, dialog } = useConfirm(alerts)
   const channels = usePoll(
     (signal) => get<NotificationChannel[]>("/deploy/notifications", undefined, signal),
     300_000,

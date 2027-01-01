@@ -123,7 +123,6 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
   const { refresh: refreshConnections } = useDatabases()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [frame, width] = useColumnWidth<HTMLDivElement>("rem")
   const [asking, setAsking] = useState<Asking | null>(null)
   const [began, setBegan] = useState<string[]>([])
@@ -141,6 +140,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
     busy ? 2_000 : 30_000,
     [id],
   )
+  const { confirm, dialog } = useConfirm(pitr)
   const data = pitr.data
   const container = data?.container ?? ""
   const prefix = pitrJobPrefix(container)

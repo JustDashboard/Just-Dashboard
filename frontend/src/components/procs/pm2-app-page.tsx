@@ -277,7 +277,6 @@ function AppMain({
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [scaling, setScaling] = useState(false)
   const [logWorker, setLogWorker] = useState(worker)
   const lead = pm2Lead(app)
@@ -311,6 +310,7 @@ function AppMain({
     [pids.join(",")],
     { enabled: pids.length > 0 },
   )
+  const { confirm, dialog } = useConfirm(table)
   const rows = useMemo(
     () => (table.data ?? []).filter((row) => row === null || pids.includes(row.pid)),
     [table.data, pids],

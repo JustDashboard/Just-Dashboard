@@ -266,7 +266,7 @@ export function Schedules({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(automation.schedules)
   const now = useNow(60_000)
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { schedules } = automation

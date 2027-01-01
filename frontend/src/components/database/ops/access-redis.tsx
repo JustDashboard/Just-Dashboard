@@ -58,7 +58,6 @@ import { Stale } from "@/components/database/kit/read"
 export function RedisAccess() {
   const { id, engine, readOnly, status, param, select } = useDatabase()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   useFocusTrail()
   const down = isDown(status.state)
   const [creating, setCreating] = useState(false)
@@ -78,6 +77,7 @@ export function RedisAccess() {
     [id],
     { enabled: !down },
   )
+  const { confirm, dialog } = useConfirm(acl)
   const data = acl.data
   const users = useMemo(() => data?.users ?? [], [data])
   const mayEdit = can("system.admin") && !readOnly

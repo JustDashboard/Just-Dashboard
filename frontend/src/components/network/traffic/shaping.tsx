@@ -61,7 +61,7 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
   const { can } = useAuth()
   const admin = can("system.admin")
   const mayClear = admin && can("destructive")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(shaping)
   const [remembered, remember] = useViewState("network.traffic.queues", 4)
   const view = shaping.data
   const count = view?.devices.length

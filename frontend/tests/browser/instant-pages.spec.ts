@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { PAGES } from "../../scripts/page-loads-pages"
 import { FRESH_MS } from "../../src/lib/answers"
 import { readsOf } from "../../src/lib/read-ahead"
@@ -6,6 +6,8 @@ import { READS } from "../../src/lib/read-ahead-pages"
 import { WAIT_AT_MOST_MS } from "../../src/lib/remembered"
 import { GRACE_MS } from "../../src/lib/waiting-since"
 import { mockVolumes, VOLUMES } from "./docker-volumes-fixture"
+import { holdRead, json, leave, open, slowly } from "./instant-fixture"
+import { mockGroups } from "./network-egress-fixture"
 
 /**
  * A page opened before is drawn at once with what it said, and is right a moment later
@@ -14,10 +16,6 @@ import { mockVolumes, VOLUMES } from "./docker-volumes-fixture"
  */
 
 const LIST = "**/api/v1/docker/volumes/"
-
-async function json(route: Route, body: unknown, status = 200) {
-  await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
-}
 
 type Volumes = typeof VOLUMES
 
@@ -57,12 +55,6 @@ const bones = (page: Page) =>
 const link = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name, exact: true })
 const row = (page: Page, name: string) => page.getByText(name, { exact: true }).first()
-
-/**
- * On a machine with other work, opening a page can take longer than a check's five seconds. What
- * these tests hold is the order of things, so they wait for it as long as a test may.
- */
-const slowly = expect.configure({ timeout: 25_000 })
 
 /** The notice's words round the age, with the moment itself in between for a screen reader. */
 const READ_TEN_MINUTES_AGO = /Some of this page was read .*10m( \d+s)? ago/
@@ -381,7 +373,7 @@ test("the notice of a silent server is in nobody's way, and asks again when it i
 
   // It stays for as long as the server is silent. The last row can be scrolled clear of it.
   const last = page.locator("[data-slot=volume-list] [data-workspace-item]").last()
-  await last.getByRole("button", { name: "Remove", exact: true }).click({ trial: true })
+  await last.getByRole("button").last().click({ trial: true })
 
   const answer = list.hold()
   list.status = 200
@@ -392,6 +384,37 @@ test("the notice of a silent server is in nobody's way, and asks again when it i
   answer()
   await slowly(notice).toHaveCount(0)
   await expect(last).toBeVisible()
+})
+
+test("a question waits for the read it rests on, and one that sends nothing for none", async ({
+  page,
+}) => {
+  await mockGroups(page)
+  const actions = page.getByRole("button", { name: "Actions for providers" })
+  await page.goto("/network/egress")
+  await slowly(actions).toBeVisible()
+  await leave(page)
+  // The page reads six things, and one of them cannot be read.
+  ;(await holdRead(page, "/firewall/", {}, 502))()
+  await open(page, "/network/egress")
+  await slowly(page.getByText("Not updating", { exact: true }).first()).toBeVisible()
+
+  await page.getByRole("button", { name: "New group" }).click()
+  const form = page.getByRole("dialog", { name: "New egress group" })
+  await form.locator("#egress-name").fill("edge-routes")
+  await form.getByRole("button", { name: "Cancel", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "Discard changes?" })
+    .getByRole("button", { name: "Discard", exact: true })
+    .click({ timeout: 2000 })
+  await expect(form).toHaveCount(0)
+
+  // Whether the group is switched off rests on the groups, which were read.
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Disable", exact: true }).click()
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Disable", exact: true }),
+  ).toBeEnabled({ timeout: 2000 })
 })
 
 test("an outage the dashboard names takes the place of the old rows, and nothing waits for it", async ({
@@ -513,13 +536,6 @@ test.describe("a listed page asks for what is listed for it", () => {
     })
   }
 })
-
-const open = (page: Page, path: string) =>
-  page.evaluate((path) => {
-    ;(window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push(
-      path,
-    )
-  }, path)
 
 /** Another tab of the same browser changes something, as it says when it does. */
 async function changeElsewhere(page: Page) {

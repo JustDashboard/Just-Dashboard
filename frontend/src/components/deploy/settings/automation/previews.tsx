@@ -227,7 +227,7 @@ export function Previews({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm([automation.previews, automation.approvals])
   const { approvals, previews, triggers } = automation
   const [reviewing, setReviewing] = useState<DeploymentPreviewApproval>()
   // A card's facts and readings share one line where the lists' own column

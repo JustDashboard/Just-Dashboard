@@ -41,8 +41,8 @@ import { useBreakpoint } from "@/lib/breakpoints"
  */
 export function SlowlogView({ redis }: { redis: Redis }) {
   const { id, conn, engine, href, canDestroy } = redis
-  const { confirm, dialog } = useConfirm()
   const log = usePoll((signal) => redisSlowlog(id, signal), 10_000, [id])
+  const { confirm, dialog } = useConfirm(log)
   const arrived = useArrivals(log.data?.entries.map((entry) => String(entry.id)) ?? [])
   // On a phone the client's address gives its column to the command, which
   // is what the row is about; the address stays on the command's tooltip.

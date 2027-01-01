@@ -67,11 +67,11 @@ import { MonoValue } from "@/components/wire/mono-value"
  */
 export function AccessListsPanel() {
   const phone = useBelow("sm")
-  const { confirm, dialog } = useConfirm()
   const read = usePoll<AccessLists>(
     (signal) => get("/proxy/access-lists/", undefined, signal),
     30_000,
   )
+  const { confirm, dialog } = useConfirm(read)
   const { data, error, loading, refresh } = read
   const current = currentRow(
     read,
