@@ -208,8 +208,7 @@ function DatabasesBody({
   // way the other settings forms do; a database link is its own mutation (it
   // also writes a variable), so it is never staged here.
   const draft = useSettingDraft(`deploy.${projectId}.settings.dependencies`, savedOthers)
-  const otherDependencies = draft.value
-  const setOtherDependencies = draft.set
+  const { value: otherDependencies, set: setOtherDependencies } = draft
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState<string>()
   // The backup rows whose job is being changed: drawn as the job picker
@@ -470,7 +469,8 @@ function DatabasesBody({
     const merged = [...databaseDependencies, ...otherDependencies]
     try {
       await save({ dependencies: merged })
-      setChanging([])
+      draft.settle()
+      setChanging((now) => (now === changing ? [] : now))
       return true
     } catch (error) {
       const index =

@@ -140,7 +140,7 @@ function ResourcesForm({
   const [refusal, setRefusal] = useState<string>()
   const peaks = useContainerPeaks(summary?.container?.id)
 
-  const { draft, next, set: type, discard } = useEdits<LimitsDraft>(saved)
+  const { draft, next, set: type, discard, settle } = useEdits<LimitsDraft>(saved)
   const changes = limitChanges(saved, next)
   const count = Object.keys(changes).length
   const lifted = liftedLimits(saved, next)
@@ -174,7 +174,7 @@ function ResourcesForm({
     try {
       const done = await put<DbResourcesChange>(`/databases/${id}/resources`, changes)
       setApplied({ over: data, limits: done.limits })
-      discard()
+      settle()
       if (done.warnings.length > 0) {
         notify.warning(`Docker took the limits of ${conn.name} with a caveat`, {
           description: done.warnings[0],

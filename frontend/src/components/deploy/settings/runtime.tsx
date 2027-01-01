@@ -568,15 +568,15 @@ function RuntimeForm({
       // The lists go to the server one entry per line, trimmed; the draft
       // takes the same shape, or a stray blank line would read as an edit
       // the save did not make.
-      draft.set((prev) => ({
-        ...prev,
-        commandText: linesOf(prev.commandText).join("\n"),
-        capabilitiesText: linesOf(prev.capabilitiesText).join("\n"),
-        devicesText: linesOf(prev.devicesText).join("\n"),
-        replayDraft: replayDraftOf(replayPlanOf(prev.replayDraft)),
-        sleepDraft: sleepDraftOf(sleepPlanOf(prev.sleepDraft)),
-        flagsDraft: runtimeFlagsDraftOf(runtimeFlagsOf(prev.flagsDraft).plan ?? {}),
-      }))
+      draft.settle({
+        ...runtime,
+        commandText: linesOf(runtime.commandText).join("\n"),
+        capabilitiesText: linesOf(runtime.capabilitiesText).join("\n"),
+        devicesText: linesOf(runtime.devicesText).join("\n"),
+        replayDraft: replayDraftOf(replayPlanOf(runtime.replayDraft)),
+        sleepDraft: sleepDraftOf(sleepPlanOf(runtime.sleepDraft)),
+        flagsDraft: runtimeFlagsDraftOf(runtimeFlagsOf(runtime.flagsDraft).plan ?? {}),
+      })
       return true
     } catch (caught) {
       // An entry of a list — a refused prefix, a writable path, a limit, a
@@ -1726,7 +1726,7 @@ function HealthChecksForm({
       await save({ checks: next })
       // What was sent, not what was typed: a command's blank lines stay out
       // of the draft too, or they would read as an edit the save did not make.
-      draft.set(next)
+      draft.settle(next)
       return true
     } catch (caught) {
       const index = caught instanceof ApiError ? refusedIndex(caught.field, "checks") : undefined

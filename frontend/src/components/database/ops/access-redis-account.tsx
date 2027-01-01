@@ -337,7 +337,7 @@ function RuleSettings({
       const request = aclRequest(now, over.draft)
       if (!aclChanged(request)) {
         // Somebody else has made the same change.
-        discard()
+        settle()
         refresh()
         return true
       }

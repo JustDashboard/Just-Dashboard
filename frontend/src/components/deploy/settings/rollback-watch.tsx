@@ -190,6 +190,7 @@ export function RollbackWatchForm({
         settingDigestOf({ ...value, skewProtection: false }) !==
         settingDigestOf(draftOf(saved, false))
       if (policyDirty) await put(`${base}/rollback-policy`, parsed)
+      draft.settle()
       read.refresh()
       return true
     } catch (failure) {

@@ -32,6 +32,8 @@ export type DatabasesContextValue = {
   loaded: boolean
   /** Why the latest read of the list failed. What it held before is still in `connections`. */
   error: Error | undefined
+  /** When `connections` was asked for (`PollState.asked`). */
+  asked: number | undefined
   /** The driver catalogue, read once. Undefined until it lands, and if it never does. */
   drivers: DbDriverInfo[] | undefined
   /** Whether the catalogue has answered or failed — nothing more is coming either way. */
@@ -77,7 +79,7 @@ export function DatabasesProvider({ children }: { children: React.ReactNode }) {
 
   const drivers = catalogue.data
   const admin = can("system.admin")
-  const refresh = list.refresh
+  const { asked, refresh } = list
   const engineFor = useCallback<DatabasesContextValue["engineFor"]>(
     (conn) => registryEngineFor(conn, drivers),
     [drivers],
@@ -92,6 +94,7 @@ export function DatabasesProvider({ children }: { children: React.ReactNode }) {
       connections: list.data ?? [],
       loaded: list.data !== undefined,
       error: list.error,
+      asked,
       drivers,
       driversSettled: !catalogue.loading || drivers !== undefined,
       refresh,
@@ -100,7 +103,7 @@ export function DatabasesProvider({ children }: { children: React.ReactNode }) {
       newHref: newDatabaseHref,
       openNew,
     }),
-    [list.data, list.error, drivers, catalogue.loading, refresh, admin, engineFor, openNew],
+    [list.data, list.error, asked, drivers, catalogue.loading, refresh, admin, engineFor, openNew],
   )
 
   return <DatabasesContext.Provider value={value}>{children}</DatabasesContext.Provider>

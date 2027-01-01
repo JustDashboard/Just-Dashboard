@@ -98,8 +98,8 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
           if (nameChanged) body.displayName = displayName.trim()
           if (usernameChanged) body.username = username.trim()
           const updated = await patch<DashboardUser>("/account/profile", body)
-          setDisplayName(updated.displayName)
-          setUsername(updated.username)
+          setDisplayName((now) => (now === displayName ? updated.displayName : now))
+          setUsername((now) => (now === username ? updated.username : now))
           await refresh()
           return true
         } catch (err) {

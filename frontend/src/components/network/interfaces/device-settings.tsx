@@ -181,7 +181,7 @@ function DeviceForm({
     try {
       await post(`/network/links/${encodeURIComponent(link.name)}/mtu`, { mtu: value })
       notify.success(`${link.name} MTU is ${value}`)
-      setDraft(undefined)
+      setDraft((now) => (now === draft ? undefined : now))
       onChanged()
       return true
     } catch (err) {
@@ -451,7 +451,7 @@ function VlanForm({
   const write = async () => {
     await put(`/network/links/${encodeURIComponent(device)}/vlans`, { vlans: policy.vlans })
     notify.success(`${device} carries ${describeVlans(target)}`)
-    setDraft(undefined)
+    setDraft((now) => (now === draft ? undefined : now))
     onChanged()
   }
   const save = async () => {
@@ -566,7 +566,7 @@ function FloodForm({
     notify.success(
       `${link.name} floods to ${parsed.remotes.length + 1} end${parsed.remotes.length ? "s" : ""}`,
     )
-    setDraft(undefined)
+    setDraft((now) => (now === draft ? undefined : now))
     onChanged()
   }
   const save = async () => {

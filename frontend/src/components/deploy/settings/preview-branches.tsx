@@ -99,6 +99,7 @@ export function PreviewBranchesForm({
           },
         )
       }
+      draft.settle()
       onSaved()
       return true
     } catch (failure) {

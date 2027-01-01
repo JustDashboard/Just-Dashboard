@@ -77,6 +77,47 @@ export const left = <T extends object>(edits: Edits<T>) =>
 /** Those that are to be saved: neither put back, nor what the server says by itself now. */
 export const unsaved = <T extends object>(edits: Edits<T>, saved: T) => left(standing(edits, saved))
 
-/** Those typed since `sent` left. */
-export const since = <T extends object>(edits: Edits<T>, sent: Edits<T>) =>
-  only(edits, (key, { to }) => !sent[key] || !same(to, sent[key].to))
+/**
+ * The edits once those in `sent` are saved: what was typed since, as an edit of what was sent.
+ * `shown` is what the fields say by now. A field that was put back meanwhile is no edit any more,
+ * and that it was is only to be seen there.
+ */
+export function since<T extends object>(edits: Edits<T>, sent: Edits<T>, shown: T): Edits<T> {
+  const next: { [K in keyof T]?: Edit<T[K]> } = { ...edits }
+  for (const key of keysOf(sent)) {
+    const saved = sent[key]!.to
+    if (same(shown[key], saved)) delete next[key]
+    else next[key] = { from: saved, to: shown[key] }
+  }
+  return next
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Object.prototype.toString.call(value) === "[object Object]"
+
+/**
+ * A draft that is held whole, once it was saved as `sent`: what is saved by now in its place, and
+ * over that what was typed while the save was on its way. Each field of an object is looked at by
+ * itself, and so is each row of a list; anything else was typed in since or it was not.
+ */
+export function afterSave<T>(draft: T, sent: T, saved: T): T {
+  if (same(draft, sent)) return saved
+  if (isRecord(draft) && isRecord(sent) && isRecord(saved)) {
+    const keys = new Set([...Object.keys(draft), ...Object.keys(sent), ...Object.keys(saved)])
+    return Object.fromEntries(
+      [...keys]
+        .map((key) => [key, (same(draft[key], sent[key]) ? saved : draft)[key]])
+        .filter(([, value]) => value !== undefined),
+    ) as T
+  }
+  // Which row is which is only known while the list kept its rows.
+  if (Array.isArray(draft) && Array.isArray(sent) && Array.isArray(saved)) {
+    if (sent.length !== saved.length) return draft
+    return draft.map((row, place) => {
+      const at = sent.findIndex((one) => same(one, row))
+      if (at >= 0) return saved[at]
+      return draft.length === sent.length ? afterSave(row, sent[place], saved[place]) : row
+    }) as T
+  }
+  return draft
+}

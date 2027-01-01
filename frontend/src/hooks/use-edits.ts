@@ -46,6 +46,10 @@ export function useEdits<T extends object>(saved: T, asked?: number) {
   const edits = unsaved(stands, base)
   const draft = { ...base, ...typed(stands) }
   useWhenLeft(edits !== stands, () => setHeld((now) => ({ ...now, edits: left(now.edits) })))
+  const shown = useRef(draft)
+  useEffect(() => {
+    shown.current = draft
+  })
   return {
     /** What is saved, as far as is known. */
     saved: base,
@@ -66,14 +70,16 @@ export function useEdits<T extends object>(saved: T, asked?: number) {
     rebase: (now: Partial<T>) => setHeld((was) => ({ ...was, edits: rebased(was.edits, now) })),
     discard: () => setHeld((now) => ({ ...now, edits: {} })),
     /** These were saved. What was typed since is still to be. */
-    settle: () =>
+    settle: () => {
+      const says = shown.current
       setHeld((now) => ({
-        edits: since(now.edits, edits),
+        edits: since(now.edits, edits, says),
         sent:
           asked === undefined
             ? undefined
             : // One that was saved a moment ago may not have been read either.
               { edits: { ...now.sent?.edits, ...edits }, step: nextStep() },
-      })),
+      }))
+    },
   }
 }

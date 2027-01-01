@@ -202,6 +202,7 @@ function NameForm({
     setSaving(true)
     try {
       await put(`/deploy/${projectId}`, { name: value })
+      draft.settle()
       onSaved()
       return true
     } catch (caught) {
@@ -533,7 +534,8 @@ function SourceForm({
       setProposal(updated.proposal)
       // The fields went out trimmed; the draft takes what was sent, or a
       // trailing space would read as an edit the save did not make.
-      patch({
+      draft.settle({
+        ...value,
         url: value.url.trim(),
         ref: value.ref.trim(),
         subdirectory: value.subdirectory.trim(),
@@ -1074,6 +1076,7 @@ function PromotionPolicy({
         revision: policy.revision,
         promotionOnly,
       })
+      draft.settle()
       watch.refresh()
       onSaved()
       return true
@@ -1215,7 +1218,11 @@ function AutomaticDeploymentForm({
       })
       // The globs went out one per line, trimmed; the draft takes that shape
       // too, or a blank line left in would read as an edit the save did not make.
-      patch({ include: linesOf(include).join("\n"), exclude: linesOf(exclude).join("\n") })
+      draft.settle({
+        ...draft.value,
+        include: linesOf(include).join("\n"),
+        exclude: linesOf(exclude).join("\n"),
+      })
       onSaved()
       return true
     } catch (error) {

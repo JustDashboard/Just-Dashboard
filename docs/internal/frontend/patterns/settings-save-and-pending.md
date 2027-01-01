@@ -59,7 +59,9 @@ says how many edits the page holds, where they are and when they take effect.
 8. **A draft outlives a visit to another page.** A reader who comes back sees which heads still
    hold unsaved edits. It outlives a change by somebody else too: what was typed stays, the fields
    nobody touched follow the server, and Save sends the difference (`useEdits`,
-   [`data-flow.md`](data-flow.md#remembered-answers)).
+   [`data-flow.md`](data-flow.md#remembered-answers)). And it outlives its own save: after the write a
+   form calls `settle()`, which leaves what was typed since as unsaved. `discard()` is the bar's Discard
+   and never follows a save, unless the fields are shut while it runs.
 9. **A setting on a reading page takes the same bar.** The page mounts a `SaveBarProvider` around
    one `SettingSection`. A column beside a rail passes `inline`, so the bar holds to the foot of
    the column it saves instead of floating over the area.

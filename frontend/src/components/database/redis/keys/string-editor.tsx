@@ -109,8 +109,10 @@ export function StringEditor({ redis, name, meta, epoch, onChanged }: KeyEditorP
   )
   const slot = `${db ?? "default"}:${bytesId(name)}`
   const draft = drafts[slot] as Draft | undefined
-  const setDraft = (next: Draft | null) =>
+  /** Puts `next` in the draft's place, or only in the place of the draft `saved`, where that still stands. */
+  const setDraft = (next: Draft | null, saved?: Draft) =>
     setDrafts((held) => {
+      if (saved && held[slot] !== saved) return held
       const rest = Object.fromEntries(Object.entries(held).filter(([key]) => key !== slot))
       if (next === null) return rest
       // The newest few: a tab left open all day does not keep every value it touched.
@@ -155,7 +157,8 @@ export function StringEditor({ redis, name, meta, epoch, onChanged }: KeyEditorP
     try {
       // No `ttl`: the server keeps the key's expiry across a value write.
       await redisWrite(target, { key: name, type: "string", value: next })
-      setDraft(null)
+      // What was typed since is still to be saved.
+      setDraft(null, draft)
       read.reload()
       onChanged()
       notify.success("Value saved")

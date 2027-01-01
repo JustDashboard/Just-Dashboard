@@ -121,7 +121,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
           } else {
             await save([...current])
           }
-          setDraft(null)
+          setDraft((now) => (now === draft ? null : now))
           return true
         } catch (err) {
           notify.error("Could not save features", err)

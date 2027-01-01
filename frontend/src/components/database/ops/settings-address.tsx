@@ -1,8 +1,9 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Router } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
+import { afterSave } from "@/lib/edits"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { DbConnection } from "@/lib/types"
@@ -171,6 +172,10 @@ function AddressForm() {
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const reading = useRef<Promise<string | undefined>>(undefined)
+  const wholeNow = useRef(whole)
+  useEffect(() => {
+    wholeNow.current = whole
+  })
 
   /** The saved string, read once and only when a change needs it. */
   const ask = () => {
@@ -250,13 +255,15 @@ function AddressForm() {
       reading.current = Promise.resolve(string)
       setStored(string)
       setBase(string)
-      setEdits({})
-      setWhole("")
+      // What was typed while the string was dialled and written is not in it, and stays.
+      setEdits((now) => afterSave(now, edits, {}))
+      const rewritten = wholeNow.current !== whole
+      if (!rewritten) setWhole("")
       setUnread(undefined)
       setUnfielded(false)
       setTested(undefined)
       saved.forget()
-      setShape(!file && readDsn(string).shape === "path" ? "whole" : "fields")
+      setShape(rewritten || (!file && readDsn(string).shape === "path") ? "whole" : "fields")
       refresh()
       status.refresh()
       return true

@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test"
-import { edited, left, since, standing, typed, unsaved } from "./edits"
+import { describe, expect, test } from "bun:test"
+import { afterSave, edited, left, since, standing, typed, unsaved } from "./edits"
 
 const saved = { runs: "100", hours: "24" }
 
@@ -43,9 +43,48 @@ test("what the server says by itself is no longer to be saved", () => {
   })
 })
 
-test("what is typed while a save is on its way is still to be saved", () => {
+describe("what is typed while a save is on its way", () => {
   const sent = edited({}, saved, { runs: "200", hours: "48" })
-  const later = edited(sent, saved, { hours: "72" })
-  expect(since(later, sent)).toEqual({ hours: { from: "24", to: "72" } })
-  expect(since(sent, sent)).toEqual({})
+
+  test("is still to be saved, as an edit of what was sent", () => {
+    const later = edited(sent, saved, { hours: "72" })
+    expect(since(later, sent, { runs: "200", hours: "72" })).toEqual({
+      hours: { from: "48", to: "72" },
+    })
+    expect(since(sent, sent, { runs: "200", hours: "48" })).toEqual({})
+  })
+
+  test("is an edit too where it puts the field back to what it was before", () => {
+    const later = edited(sent, saved, { hours: "24" })
+    expect(since(later, sent, { runs: "200", hours: "24" })).toEqual({
+      hours: { from: "48", to: "24" },
+    })
+  })
+
+  test("stands over what was saved of a draft that is held whole", () => {
+    const from = { command: "  bun start ", port: 3000, checks: ["a", "b"] }
+    const now = { command: "bun start", port: 3000, checks: ["a", "b"] }
+    // Nothing since: the draft says what is saved, in the shape it was saved in.
+    expect(afterSave(from, from, now)).toBe(now)
+    expect(afterSave({ ...from, port: 8080 }, from, now)).toEqual({ ...now, port: 8080 })
+    // A field that was added since, and one that was taken out.
+    expect(afterSave({ ...from, memory: 512 }, from, now)).toEqual({ ...now, memory: 512 })
+    expect(afterSave({ command: from.command, port: 3000 }, from, now)).toEqual({
+      command: "bun start",
+      port: 3000,
+    })
+  })
+
+  test("is told apart row by row in a list", () => {
+    const from = [{ name: " a " }, { name: "b" }]
+    const now = [{ name: "a" }, { name: "b" }]
+    expect(afterSave([...from, { name: "c" }], from, now)).toEqual([...now, { name: "c" }])
+    expect(afterSave([from[1]], from, now)).toEqual([{ name: "b" }])
+    expect(afterSave([from[0], { name: "b2" }], from, now)).toEqual([{ name: "a" }, { name: "b2" }])
+    // A save that dropped a row leaves no telling which row is which.
+    expect(afterSave([from[0], { name: "b2" }], from, [{ name: "a" }])).toEqual([
+      from[0],
+      { name: "b2" },
+    ])
+  })
 })

@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { readdirSync, readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { draftChanges, settingDigest } from "./use-configuration"
 
 describe("settingDigest", () => {
@@ -85,5 +87,23 @@ describe("fields the server leaves out", () => {
     expect(draftChanges({ ...saved, rootDirectory: "apps/web" }, saved)).toBe(1)
     expect(draftChanges(["a", ""], ["a"])).toBe(1)
     expect(settingDigest({ env: ["A", ""] })).not.toBe(settingDigest({ env: ["A"] }))
+  })
+})
+
+describe("a form's own save", () => {
+  const USE = /= useSettingDraft\b|return useSettingDraft\b/
+  const here = fileURLToPath(new URL(".", import.meta.url))
+  const forms = readdirSync(here)
+    .filter((file) => file.endsWith(".tsx") && file !== "use-configuration.tsx")
+    .map((file) => [file, readFileSync(`${here}/${file}`, "utf8")])
+    .filter(([, text]) => USE.test(text))
+
+  // A draft is kept by the value it was typed against. A save that does not say that it was this
+  // form's own drops the draft with that value, and what was typed while it ran goes with it.
+  test("settles the draft in every form that keeps one", () => {
+    expect(forms.length).toBeGreaterThan(8)
+    const times = (text, what) => text.split(what).length - 1
+    const silent = forms.filter(([, text]) => times(text, "draft.settle(") < times(text, USE))
+    expect(silent.map(([file]) => file)).toEqual([])
   })
 })

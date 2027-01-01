@@ -151,6 +151,7 @@ export function RehearsalForm({
     setError(undefined)
     try {
       await put(`${base}/rehearsal`, parsed)
+      draft.settle()
       read.refresh()
       return true
     } catch (failure) {

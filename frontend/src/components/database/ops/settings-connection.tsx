@@ -45,15 +45,21 @@ const LABEL_WORDS = { name: "Name", environment: "Environment", notes: "Notes" }
  */
 export function ConnectionForm() {
   const { id, conn, engine, summary, status, href } = useDatabase()
-  const { connections, refresh } = useDatabases()
+  const { connections, asked, refresh } = useDatabases()
   const { can } = useAuth()
   const admin = can("system.admin")
   const field = useId()
-  const saved = draftOf(conn)
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
-  const { draft, next, set: type, discard } = useEdits<ConnectionDraft>(saved)
+  const {
+    saved,
+    draft,
+    next,
+    set: type,
+    discard,
+    settle,
+  } = useEdits<ConnectionDraft>(draftOf(conn), asked)
   const changes = connectionChanges(saved, next)
   const count = Object.keys(changes).length
   const labelsEdited = LABELS.some((key) => key in changes)
@@ -85,7 +91,7 @@ export function ConnectionForm() {
     setRefusal(undefined)
     try {
       await put<DbConnection>(`/databases/${id}`, changes)
-      discard()
+      settle()
       refresh()
       status.refresh()
       return true

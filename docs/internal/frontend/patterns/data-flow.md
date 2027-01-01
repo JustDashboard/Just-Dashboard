@@ -144,7 +144,7 @@ swept out every five minutes once it is older than it is kept for.
    form on the values it was filled from: the change of somebody else would mount it anew and throw
    away what was typed. Save sends the edits alone, or, on a route that replaces everything, the edits
    over `await poll.fresh()`. `settle()` after it lets the saved values stand until a round asked later
-   has answered, those of an earlier save among them. An edit knows what it was made on (`from`): a list that somebody else changed since is
+   has answered, those of an earlier save among them, and keeps what was typed while it ran. An edit knows what it was made on (`from`): a list that somebody else changed since is
    sent as the change done to the list as it is. Where the order of the list decides what it means, so
    that no place in it is known to be the one that was meant (the commands of a Redis user with a `-`
    rule among them, `aclOver`), nothing is sent: the form says what changed, keeps what was typed, and
@@ -534,7 +534,7 @@ are dated evidence, not proof of current attachment ownership.
   copy — except where one revision covers several forms: every deployment settings form saves a new
   revision of the whole configuration, so each keys its draft on a digest of its *own* saved value
   (`useSettingDraft`), and a save of the form beside it leaves the draft alone while its own save still
-  restarts it.
+  restarts it, with what was typed since (`settle`).
 
   A project's Variables page keeps one Add or Edit draft per environment in tab memory.
   [Phone Back](../components/overlays-confirm.md#the-phone) sets the draft aside and masks a

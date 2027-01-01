@@ -147,18 +147,20 @@ export type ResolverOutcome =
  */
 export function ResolverSettings({
   view,
+  asked,
   readOnly,
   onChanged,
   onOutcome,
 }: {
   view: DNSView
+  /** When it was asked for (`PollState.asked`). */
+  asked?: number
   /** Why nothing here can change — systemd-resolved is not running — or undefined. */
   readOnly?: string
   onChanged: () => void
   onOutcome: (outcome: ResolverOutcome | undefined) => void
 }) {
   const { can } = useAuth()
-  const base = baseline(view)
   const [refused, setRefused] = useState<string>()
   const [planError, setPlanError] = useState<string>()
   const [planning, setPlanning] = useState(false)
@@ -168,7 +170,14 @@ export function ResolverSettings({
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
   const settle = useRef<((saved: boolean) => void) | undefined>(undefined)
   const { confirm, dialog } = useConfirm()
-  const { draft, next, set, discard } = useEdits<Draft>(base)
+  const {
+    saved: base,
+    draft,
+    next,
+    set,
+    discard,
+    settle: settleEdits,
+  } = useEdits<Draft>(baseline(view), asked)
   const edit = (patch: Partial<Draft>) => {
     set(patch)
     onOutcome(undefined)
@@ -227,7 +236,6 @@ export function ResolverSettings({
 
   const finish = (applied: DNSApplied) => {
     onOutcome({ kind: "applied", applied })
-    discard()
     onChanged()
   }
   const refuse = (err: unknown) => {
@@ -302,7 +310,10 @@ export function ResolverSettings({
         ),
         action: async () => {
           try {
-            finish(await post<DNSApplied>("/network/dns/", body))
+            const applied = await post<DNSApplied>("/network/dns/", body)
+            // What was typed while the checks were planned is not in `body`, and stays.
+            settleEdits()
+            finish(applied)
             done(true)
           } catch (err) {
             refuse(err)
@@ -332,7 +343,9 @@ export function ResolverSettings({
       ),
       action: async () => {
         try {
-          finish(await del<DNSApplied>("/network/dns/"))
+          const applied = await del<DNSApplied>("/network/dns/")
+          discard()
+          finish(applied)
         } catch (err) {
           refuse(err)
           throw err
