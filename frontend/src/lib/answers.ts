@@ -83,9 +83,9 @@ const CONTAINED: [changed: RegExp, reaches: RegExp][] = [
   ],
   // A drawing saves itself at every pause of the pen.
   [/^\/boards(\/|$)/, /^\/boards(\/|$)/],
-  // Where things were put on a picture, and which folders are pinned.
+  // Where things were put on a picture, and which folders are pinned or coloured.
   [/^\/map\/layout$/, /^\/map(\/|$)/],
-  [/^\/files\/places$/, /^\/files\/places$/],
+  [/^\/files\/(bookmarks|colours)(\/|$)/, /^\/files\/places$/],
   [/^\/dashboard\/usage-ping$/, /^\/dashboard\/usage-ping$/],
 ]
 

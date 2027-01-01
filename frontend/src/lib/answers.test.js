@@ -94,6 +94,19 @@ test("a change to an account's own settings leaves the host's readings", () => {
   expect(answers.recall("/audit/?limit=50")).toBeUndefined()
 })
 
+test("starring or colouring a folder leaves everything but the folders it is listed with", () => {
+  for (const path of ["/files/bookmarks", "/files/colours", "/files/colours/default"]) {
+    const { answers, keep } = store()
+    keep("/files/places")
+    keep("/files/list?path=/srv")
+    keep("/docker/containers/")
+    answers.changed(path)
+    expect(answers.recall("/files/places")).toBeUndefined()
+    expect(answers.recall("/files/list?path=/srv")).toBeDefined()
+    expect(answers.recall("/docker/containers/")).toBeDefined()
+  }
+})
+
 test("an answer that set off before a change and lands after it is not kept", () => {
   const { answers } = store()
   const mark = answers.mark()
