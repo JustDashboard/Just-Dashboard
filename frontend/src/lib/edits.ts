@@ -201,7 +201,9 @@ function eachField(draft: Row, was: Row, now: Row, field: (key: string) => unkno
 }
 
 /** The values where they are lists of addresses, methods or pages: each is in it, or it is not. */
-function entriesOf<T extends [unknown, ...unknown[]]>(lists: T): { [K in keyof T]: unknown[] } | undefined {
+function entriesOf<T extends [unknown, ...unknown[]]>(
+  lists: T,
+): { [K in keyof T]: unknown[] } | undefined {
   const given = lists.map((list) => list ?? [])
   return given.every(isWords) ? (given as { [K in keyof T]: unknown[] }) : undefined
 }
