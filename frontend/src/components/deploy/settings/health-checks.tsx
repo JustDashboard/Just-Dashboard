@@ -6,6 +6,7 @@ import { Connection, Globe, Heart, Plus, Terminal, Trash } from "@/components/ic
 import { cn } from "@/lib/utils"
 import type { DeploymentConfiguration } from "@/lib/types"
 import { useIsPhone } from "@/hooks/use-mobile"
+import { nextKey, useRowKeys } from "@/hooks/use-row-keys"
 import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { DimActions, IconAction } from "@/components/icon-action"
@@ -219,12 +220,14 @@ export function HealthChecks({
   port?: number
 }) {
   const phone = useIsPhone()
-  // The check whose form is open, by its place in the list.
-  const [open, setOpen] = useState<number>()
+  const keys = useRowKeys(checks)
+  // The check whose form is open. Ctrl+S saves with the form open, and sorts the list under it.
+  const [opened, setOpened] = useState<number>()
+  const open = opened === undefined || !keys.includes(opened) ? undefined : keys.indexOf(opened)
   const update = (index: number, patch: Partial<Check>) =>
     onChange(checks.map((check, i) => (i === index ? { ...check, ...patch } : check)))
   const remove = (index: number) => {
-    setOpen(undefined)
+    setOpened(undefined)
     onChange(checks.filter((_, i) => i !== index))
   }
   const editing = open !== undefined ? checks[open] : undefined
@@ -254,10 +257,10 @@ export function HealthChecks({
                   )
                   return (
                     <ChoiceRow
-                      key={index}
+                      key={keys[index]}
                       className="animate-rise"
                       verb={`${disabled ? "Open" : "Edit"} ${name}`}
-                      onSelect={() => setOpen(index)}
+                      onSelect={() => setOpened(keys[index])}
                       leading={
                         <ProductLogo
                           size="sm"
@@ -322,7 +325,7 @@ export function HealthChecks({
           variant="outline"
           onClick={() => {
             onChange([...checks, newCheck("readiness")])
-            setOpen(checks.length)
+            setOpened(nextKey(keys))
           }}
         >
           <Plus className="size-3.5" />
@@ -331,7 +334,7 @@ export function HealthChecks({
       )}
       <SidePanel
         open={editing !== undefined}
-        onOpenChange={(next) => !next && setOpen(undefined)}
+        onOpenChange={(next) => !next && setOpened(undefined)}
         title={editing ? editing.name || `Health check ${(open ?? 0) + 1}` : "Health check"}
         description="What this check probes, when it runs and how long it keeps trying."
         size="sm"
@@ -355,7 +358,7 @@ export function HealthChecks({
                 Save this draft on the Runtime page
               </FormNote>
             )}
-            <Button type="button" onClick={() => setOpen(undefined)}>
+            <Button type="button" onClick={() => setOpened(undefined)}>
               Done
             </Button>
           </>

@@ -341,6 +341,45 @@ test.describe("metric-gated rollback", () => {
       await expect(visitors(page)).toBeChecked()
     })
 
+    test("says what was put back while both writes ran", async ({ page }) => {
+      await mockProject(page)
+      const answer = await holdTerms(page)
+      await page.goto("/deploy/7/settings/runtime")
+      const window = terms(page).getByLabel("Window")
+      await expect(window).toHaveValue("10")
+      await visitors(page).click()
+      await window.fill("12")
+      await saveSettings(page)
+      await window.fill("10")
+      const read = page.waitForResponse(
+        (said) => said.request().method() === "GET" && said.url().endsWith("/rollback-watch"),
+      )
+      await answer(0)
+      await read
+      await expect(unsaved(page)).toContainText("1 unsaved change")
+      await expect(window).toHaveValue("10")
+      // And it can be saved: 10 is not what the server says by now.
+      const again = page.waitForRequest(
+        (request) => request.method() === "PUT" && request.url().endsWith("/rollback-policy"),
+      )
+      await saveSettings(page)
+      expect((await again).postDataJSON()).toMatchObject({ windowSeconds: 600 })
+      await answer(1)
+      await expectSaved(page)
+    })
+
+    test("leaves no change behind where the server writes a number another way", async ({
+      page,
+    }) => {
+      await mockProject(page)
+      await page.goto("/deploy/7/settings/runtime")
+      const margin = terms(page).getByLabel("5xx share above the previous release")
+      await margin.fill("5.50")
+      await saveSettings(page)
+      await expectSaved(page)
+      await expect(margin).toHaveValue("5.5")
+    })
+
     test("is not lost with terms that are refused after the switch was saved", async ({ page }) => {
       await mockProject(page)
       const answer = await holdTerms(page)

@@ -69,6 +69,7 @@ import {
 } from "@/components/deploy/vocabulary"
 import { volumeProduct } from "@/components/deploy/service-product"
 import { useColumnWidth } from "@/hooks/use-column-width"
+import { useRowKeys } from "@/hooks/use-row-keys"
 import { OwnershipSelect } from "@/components/deploy/settings/mounts"
 import { useProject } from "@/components/deploy/project-context"
 import { ProjectDatabase } from "@/components/deploy/project-database"
@@ -172,6 +173,9 @@ export function DatabasesSettings({
 
 type Poll<T> = ReturnType<typeof usePoll<T>>
 
+const othersOf = (dependencies: DeploymentEnvironmentConfiguration["dependencies"]) =>
+  dependencies.filter((dependency) => dependency.kind !== "database")
+
 function DatabasesBody({
   projectId,
   environmentId,
@@ -203,16 +207,19 @@ function DatabasesBody({
   const [column, columnWidth] = useColumnWidth("rem")
   const wide = columnWidth >= 37.5
   const databaseDependencies = configuration.dependencies.filter((d) => d.kind === "database")
-  const savedOthers = configuration.dependencies.filter((d) => d.kind !== "database")
   // Backup and volume dependencies stage through one draft and one Save, the
   // way the other settings forms do; a database link is its own mutation (it
   // also writes a variable), so it is never staged here.
-  const draft = useSettingDraft(`deploy.${projectId}.settings.dependencies`, savedOthers)
-  const { value: otherDependencies, set: setOtherDependencies } = draft
+  const draft = useSettingDraft(
+    `deploy.${projectId}.settings.dependencies`,
+    othersOf(configuration.dependencies),
+  )
+  const { value: otherDependencies, saved: savedOthers, set: setOtherDependencies } = draft
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState<string>()
-  // The backup rows whose job is being changed: drawn as the job picker
-  // rather than as the job's card.
+  const rowKeys = useRowKeys(otherDependencies)
+  // The backup rows whose job is being changed, by their keys: drawn as the
+  // job picker rather than as the job's card.
   const [changing, setChanging] = useState<number[]>([])
   const [dependencyError, setDependencyError] = useState<{
     kind: "database" | "other"
@@ -468,8 +475,7 @@ function DatabasesBody({
     setDependencyError(undefined)
     const merged = [...databaseDependencies, ...otherDependencies]
     try {
-      await save({ dependencies: merged })
-      draft.settle()
+      await draft.send(async () => othersOf((await save({ dependencies: merged })).dependencies))
       setChanging((now) => (now === changing ? [] : now))
       return true
     } catch (error) {
@@ -499,9 +505,6 @@ function DatabasesBody({
     setOtherDependencies(otherDependencies.map((item, i) => (i === index ? next : item)))
   const removeOther = (index: number) => {
     setOtherDependencies(otherDependencies.filter((_, i) => i !== index))
-    setChanging((current) =>
-      current.filter((item) => item !== index).map((item) => (item > index ? item - 1 : item)),
-    )
   }
   const addOther = (dependency: Dependency) =>
     setOtherDependencies([...otherDependencies, dependency])
@@ -926,7 +929,7 @@ function DatabasesBody({
             <div className="divide-y divide-hairline">
               {backupRows.map(({ dependency, index }) => (
                 <BackupPolicy
-                  key={index}
+                  key={rowKeys[index]}
                   index={index}
                   dependency={dependency}
                   job={jobFor(dependency.resourceId)}
@@ -938,10 +941,10 @@ function DatabasesBody({
                   canAdmin={canAdmin}
                   canRun={canRun}
                   busy={busy}
-                  changing={changing.includes(index) || !dependency.resourceId}
+                  changing={changing.includes(rowKeys[index]) || !dependency.resourceId}
                   error={errorFor("other", index)}
                   onChange={(next) => updateDependency(index, next)}
-                  onChangeJob={() => setChanging((current) => [...current, index])}
+                  onChangeJob={() => setChanging((current) => [...current, rowKeys[index]])}
                   onRemove={() => removeOther(index)}
                   onRun={(job) => void runBackup(job)}
                   onAddDump={(job, connectionId) => void addDump(job, connectionId)}
@@ -982,7 +985,7 @@ function DatabasesBody({
             <ul aria-label="Volumes this release needs" className="divide-y divide-hairline">
               {volumeRows.map(({ dependency, index }) => (
                 <VolumeRow
-                  key={index}
+                  key={rowKeys[index]}
                   index={index}
                   dependency={dependency}
                   volumes={volumes}

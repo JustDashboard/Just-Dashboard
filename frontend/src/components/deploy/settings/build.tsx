@@ -119,6 +119,18 @@ function buildDraftOf(build: BuildPlan): BuildDraft {
   return draft
 }
 
+/**
+ * Release tasks and the detected framework are not the build form's to write,
+ * so they are taken from the copy the save goes out against.
+ */
+function planOf(draft: BuildDraft) {
+  return ({ build }: DeploymentEnvironmentConfiguration): BuildPlan => ({
+    ...draft,
+    releaseTasks: build.releaseTasks,
+    framework: build.framework,
+  })
+}
+
 function useBuildDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
   return useSettingDraft(`deploy.${projectId}.settings.build`, buildDraftOf(configuration.build))
 }
@@ -648,12 +660,7 @@ function BuildForm({
     setFieldError(undefined)
     setSaving(true)
     try {
-      // Release tasks and the detected framework are not this form's to
-      // write, so they are taken from the copy the save goes out against.
-      await save({
-        build: ({ build: { releaseTasks, framework } }) => ({ ...next, releaseTasks, framework }),
-      })
-      draft.settle()
+      await draft.send(async () => buildDraftOf((await save({ build: planOf(next) })).build))
       return true
     } catch (caught) {
       if (caught instanceof ApiError && caught.field && BUILD_FIELD_IDS[caught.field]) {
@@ -1733,8 +1740,10 @@ function ReleaseTasksForm({
     setRowError(undefined)
     setSaving(true)
     try {
-      await save({ build: (latest) => ({ ...latest.build, releaseTasks: tasks }) })
-      draft.settle()
+      await draft.send(async () => {
+        const now = await save({ build: (latest) => ({ ...latest.build, releaseTasks: tasks }) })
+        return now.build.releaseTasks ?? []
+      })
       return true
     } catch (caught) {
       const index =

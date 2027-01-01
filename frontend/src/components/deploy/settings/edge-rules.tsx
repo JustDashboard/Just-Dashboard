@@ -52,6 +52,12 @@ type EdgeDraft = {
   crowdSec: boolean
 }
 
+const edgeDraftOf = (runtime: DeploymentEnvironmentConfiguration["runtime"]): EdgeDraft => ({
+  rateLimit: runtime.rateLimit,
+  edgeRules: runtime.edgeRules ?? [],
+  crowdSec: Boolean(runtime.crowdSec),
+})
+
 type PathKind = "none" | "prefix" | "pattern"
 
 /** The 24 hours the readout counts over, with which proxy wrote them. */
@@ -82,12 +88,10 @@ export function EdgeRulesForm({
   const { can } = useAuth()
   const canAdmin = can("system.admin")
   const project = useProject()
-  const saved: EdgeDraft = {
-    rateLimit: configuration.runtime.rateLimit,
-    edgeRules: configuration.runtime.edgeRules ?? [],
-    crowdSec: Boolean(configuration.runtime.crowdSec),
-  }
-  const draft = useSettingDraft(`deploy.${project.projectId}.settings.edge-rules`, saved)
+  const draft = useSettingDraft(
+    `deploy.${project.projectId}.settings.edge-rules`,
+    edgeDraftOf(configuration.runtime),
+  )
   const value = draft.value
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<{ rule: number; message: string }>()
@@ -117,15 +121,17 @@ export function EdgeRulesForm({
     setRefusal(undefined)
     setLimitRefusal(undefined)
     try {
-      await save({
-        runtime: (latest) => ({
-          ...latest.runtime,
-          rateLimit: value.rateLimit,
-          edgeRules: value.edgeRules.length ? value.edgeRules.map(savedEdgeRule) : undefined,
-          crowdSec: value.crowdSec || undefined,
-        }),
+      await draft.send(async () => {
+        const now = await save({
+          runtime: (latest) => ({
+            ...latest.runtime,
+            rateLimit: value.rateLimit,
+            edgeRules: value.edgeRules.length ? value.edgeRules.map(savedEdgeRule) : undefined,
+            crowdSec: value.crowdSec || undefined,
+          }),
+        })
+        return edgeDraftOf(now.runtime)
       })
-      draft.settle()
       return true
     } catch (error) {
       if (error instanceof ApiError && error.field === "runtime.rateLimit") {
@@ -205,7 +211,7 @@ export function EdgeRulesForm({
             onCheckedChange={(on) =>
               draft.set({
                 ...value,
-                rateLimit: on ? (saved.rateLimit ?? DEFAULT_LIMIT) : undefined,
+                rateLimit: on ? (draft.saved.rateLimit ?? DEFAULT_LIMIT) : undefined,
               })
             }
             disabled={!canAdmin}

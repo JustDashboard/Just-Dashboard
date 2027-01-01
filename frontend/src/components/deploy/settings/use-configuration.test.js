@@ -98,12 +98,12 @@ describe("a form's own save", () => {
     .map((file) => [file, readFileSync(`${here}/${file}`, "utf8")])
     .filter(([, text]) => USE.test(text))
 
-  // A draft is kept by the value it was typed against. A save that does not say that it was this
-  // form's own drops the draft with that value, and what was typed while it ran goes with it.
-  test("settles the draft in every form that keeps one", () => {
+  // A draft is kept by the value it was typed against. A save that goes past `send` drops the draft
+  // with that value, and what was typed while it ran goes with it.
+  test("goes through the draft in every form that keeps one", () => {
     expect(forms.length).toBeGreaterThan(8)
     const times = (text, what) => text.split(what).length - 1
-    const silent = forms.filter(([, text]) => times(text, "draft.settle(") < times(text, USE))
+    const silent = forms.filter(([, text]) => times(text, "draft.send(") < times(text, USE))
     expect(silent.map(([file]) => file)).toEqual([])
   })
 })

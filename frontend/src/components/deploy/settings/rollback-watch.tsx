@@ -20,7 +20,7 @@ import {
   policyLine,
   skewLine,
 } from "@/components/deploy/rollback-watch-model"
-import { useSettingDraft } from "@/components/deploy/settings/use-configuration"
+import { draftChanges, useSettingDraft } from "@/components/deploy/settings/use-configuration"
 import {
   SettingForm,
   SettingSection,
@@ -50,10 +50,6 @@ function draftOf(policy: RollbackPolicy, skewProtection: boolean): PolicyDraft {
     latencyFactor: String(policy.latencyFactor),
     minRequests: String(policy.minRequests),
   }
-}
-
-function settingDigestOf(draft: PolicyDraft) {
-  return JSON.stringify(draft)
 }
 
 /** What is outside the bounds the server holds the terms to (`validateRollbackPolicy`). */
@@ -146,7 +142,7 @@ export function RollbackWatchForm({
     saved: boolean
     /** Why the plan cannot have it, when it cannot. */
     refusal?: string
-    save: (on: boolean) => Promise<void>
+    save: (on: boolean) => Promise<unknown>
   }
 }) {
   const { can } = useAuth()
@@ -185,17 +181,22 @@ export function RollbackWatchForm({
     setSaving(true)
     setError(undefined)
     try {
-      if (value.skewProtection !== skew.saved) {
-        await skew.save(value.skewProtection)
-        // Saved by itself: the terms below may still be refused, and what was typed for them stays.
-        const switched = draftOf(saved, value.skewProtection)
-        draft.settle(switched, switched)
-      }
-      const policyDirty =
-        settingDigestOf({ ...value, skewProtection: false }) !==
-        settingDigestOf(draftOf(saved, false))
-      if (policyDirty) await put(`${base}/rollback-policy`, parsed)
-      draft.settle()
+      await draft.send(async (landed) => {
+        const { skewProtection } = value
+        let now = draft.saved
+        if (skewProtection !== now.skewProtection) {
+          await skew.save(skewProtection)
+          // Saved by itself: the terms below may still be refused, and what was typed for them stays.
+          now = { ...now, skewProtection }
+          landed(now, now)
+        }
+        if (draftChanges(value, now) > 0)
+          now = draftOf(
+            await put<RollbackPolicy>(`${base}/rollback-policy`, parsed),
+            skewProtection,
+          )
+        return now
+      })
       read.refresh()
       return true
     } catch (failure) {

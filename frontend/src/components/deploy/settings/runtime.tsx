@@ -553,29 +553,20 @@ function RuntimeForm({
     }
     setSaving(true)
     try {
-      await save({
-        runtime: (latest) => ({
-          ...runtimePlanOf(runtime),
-          allowFrom: latest.runtime.allowFrom,
-          responseHeaders: latest.runtime.responseHeaders,
-          forwardAuth: latest.runtime.forwardAuth,
-          maintenance: latest.runtime.maintenance,
-          errorPages: latest.runtime.errorPages,
-          interceptErrors: latest.runtime.interceptErrors,
-          skewProtection: latest.runtime.skewProtection,
-        }),
-      })
-      // The lists go to the server one entry per line, trimmed; the draft
-      // takes the same shape, or a stray blank line would read as an edit
-      // the save did not make.
-      draft.settle({
-        ...runtime,
-        commandText: linesOf(runtime.commandText).join("\n"),
-        capabilitiesText: linesOf(runtime.capabilitiesText).join("\n"),
-        devicesText: linesOf(runtime.devicesText).join("\n"),
-        replayDraft: replayDraftOf(replayPlanOf(runtime.replayDraft)),
-        sleepDraft: sleepDraftOf(sleepPlanOf(runtime.sleepDraft)),
-        flagsDraft: runtimeFlagsDraftOf(runtimeFlagsOf(runtime.flagsDraft).plan ?? {}),
+      await draft.send(async () => {
+        const now = await save({
+          runtime: (latest) => ({
+            ...runtimePlanOf(runtime),
+            allowFrom: latest.runtime.allowFrom,
+            responseHeaders: latest.runtime.responseHeaders,
+            forwardAuth: latest.runtime.forwardAuth,
+            maintenance: latest.runtime.maintenance,
+            errorPages: latest.runtime.errorPages,
+            interceptErrors: latest.runtime.interceptErrors,
+            skewProtection: latest.runtime.skewProtection,
+          }),
+        })
+        return runtimeDraftOf(now.runtime)
       })
       return true
     } catch (caught) {
@@ -1723,10 +1714,7 @@ function HealthChecksForm({
     setSaving(true)
     const next = savedChecks(checks)
     try {
-      await save({ checks: next })
-      // What was sent, not what was typed: a command's blank lines stay out
-      // of the draft too, or they would read as an edit the save did not make.
-      draft.settle(next)
+      await draft.send(async () => (await save({ checks: next })).checks)
       return true
     } catch (caught) {
       const index = caught instanceof ApiError ? refusedIndex(caught.field, "checks") : undefined

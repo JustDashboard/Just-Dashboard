@@ -245,6 +245,13 @@ export function DomainsSettings({
 
 type TailnetDraft = { on: boolean; allow: string[] }
 
+const tailnetDraftOf = ({
+  tailnet,
+}: DeploymentEnvironmentConfiguration["runtime"]): TailnetDraft => ({
+  on: Boolean(tailnet),
+  allow: tailnet?.allow ?? [],
+})
+
 /**
  * Tailnet only — the environment answers on this server's tailnet address
  * and nowhere else, the way a pull request preview does: tailscale serve
@@ -276,8 +283,10 @@ function TailnetForm({
   const preview = Boolean(configuration.runtime.previewIsolation)
   const canAdmin = can("system.admin") && !preview
   const savedTailnet = configuration.runtime.tailnet
-  const saved: TailnetDraft = { on: Boolean(savedTailnet), allow: savedTailnet?.allow ?? [] }
-  const draft = useSettingDraft(`deploy.${project.projectId}.settings.tailnet`, saved)
+  const draft = useSettingDraft(
+    `deploy.${project.projectId}.settings.tailnet`,
+    tailnetDraftOf(configuration.runtime),
+  )
   const value = draft.value
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
@@ -289,11 +298,13 @@ function TailnetForm({
     setSaving(true)
     setRefusal(undefined)
     try {
-      await save({
-        ...(value.on ? { domains: [] } : {}),
-        runtime: (latest) => tailnetRuntime(latest.runtime, value.on ? value.allow : undefined),
+      await draft.send(async () => {
+        const now = await save({
+          ...(value.on ? { domains: [] } : {}),
+          runtime: (latest) => tailnetRuntime(latest.runtime, value.on ? value.allow : undefined),
+        })
+        return tailnetDraftOf(now.runtime)
       })
-      draft.settle()
       return true
     } catch (error) {
       if (error instanceof ApiError && error.field?.startsWith("runtime.tailnet")) {
@@ -464,7 +475,7 @@ function DomainsForm({
     {},
   )
   const toSave = withPasswords(domains, passwords)
-  const changes = draftChanges(toSave, configuration.domains)
+  const changes = draftChanges(toSave, draft.saved)
   // A tab open across the upgrade can still hold a draft written before this.
   const written = draft.value.some((domain) => domain.protection?.password)
   useEffect(() => {
@@ -535,13 +546,13 @@ function DomainsForm({
   const typePassword = (hostname: string, password: string) =>
     setPasswords((typed) => withTypedPassword(typed, hostname, password))
 
-  /** Saves the list with one name more, and puts it into what the form says by then. */
-  const persist = async (added: DomainValue) => {
-    await save({ domains: [...toSave, added] })
-    const row = withoutPassword(added)
-    setDomains((now) => [...now, row])
-    draft.settle([...domains, row])
+  const write = async (list: DomainValue[]) => {
+    await draft.send(async () => (await save({ domains: list })).domains)
     setPasswords((now) => afterSave(now, passwords, {}))
+  }
+
+  const persist = async (added: DomainValue) => {
+    await write([...toSave, added])
     notify.success("Domains saved")
   }
 
@@ -549,9 +560,7 @@ function DomainsForm({
     setSaving(true)
     setRowError(undefined)
     try {
-      await save({ domains: toSave })
-      draft.settle()
-      setPasswords((now) => afterSave(now, passwords, {}))
+      await write(toSave)
       return true
     } catch (error) {
       const index = error instanceof ApiError ? refusedIndex(error.field, "domains") : undefined
@@ -569,7 +578,7 @@ function DomainsForm({
   // A name the live release still routes but the draft no longer has: it
   // stops answering once a deployment carries the change, and until then it
   // is still being served — so it stays on the page, struck through.
-  const saved = new Set(configuration.domains.map((domain) => domain.hostname.toLowerCase()))
+  const saved = new Set(draft.saved.map((domain) => domain.hostname.toLowerCase()))
   const drafted = new Set(domains.map((domain) => domain.hostname.toLowerCase()))
   const leaving = (routes ?? []).filter(
     (route) => route.route === "served" && !drafted.has(route.hostname.toLowerCase()),
@@ -589,7 +598,7 @@ function DomainsForm({
     if (!appName) return
     if (!on) return removeName(appName)
     // A saved name removed only in the draft comes back as it was saved.
-    const kept = configuration.domains.find((domain) => domain.hostname.toLowerCase() === appName)
+    const kept = draft.saved.find((domain) => domain.hostname.toLowerCase() === appName)
     if (kept) return setDomains([...domains, kept])
     setAssigning(true)
     try {
@@ -742,8 +751,7 @@ function DomainsForm({
                   gated={gated}
                   fenced={fenced}
                   savedProtection={
-                    configuration.domains.find((item) => item.hostname === domain.hostname)
-                      ?.protection
+                    draft.saved.find((item) => item.hostname === domain.hostname)?.protection
                   }
                   sharedWith={sharedUser(domains, passwords, domain.hostname)}
                   password={passwords[domain.hostname] ?? ""}
@@ -1863,6 +1871,13 @@ type RouteRules = {
   hsts?: DeploymentRouteHSTS
 }
 
+const routeRulesOf = (runtime: DeploymentEnvironmentConfiguration["runtime"]): RouteRules => ({
+  allowFrom: runtime.allowFrom ?? [],
+  responseHeaders: runtime.responseHeaders ?? [],
+  forwardAuth: runtime.forwardAuth,
+  hsts: runtime.hsts,
+})
+
 type SignInField = "provider" | "verify" | "signIn"
 
 /** Which of the form's fields a refusal names, and which sign-in field. */
@@ -1918,13 +1933,10 @@ function RouteRulesForm({
   const { can } = useAuth()
   const canAdmin = can("system.admin")
   const project = useProject()
-  const saved: RouteRules = {
-    allowFrom: configuration.runtime.allowFrom ?? [],
-    responseHeaders: configuration.runtime.responseHeaders ?? [],
-    forwardAuth: configuration.runtime.forwardAuth,
-    hsts: configuration.runtime.hsts,
-  }
-  const draft = useSettingDraft(`deploy.${project.projectId}.settings.route-rules`, saved)
+  const draft = useSettingDraft(
+    `deploy.${project.projectId}.settings.route-rules`,
+    routeRulesOf(configuration.runtime),
+  )
   const rules = draft.value
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<{
@@ -1941,16 +1953,18 @@ function RouteRulesForm({
     setSaving(true)
     setRefusal(undefined)
     try {
-      await save({
-        runtime: (latest) => ({
-          ...latest.runtime,
-          allowFrom: rules.allowFrom.length > 0 ? rules.allowFrom : undefined,
-          responseHeaders: rules.responseHeaders.length > 0 ? rules.responseHeaders : undefined,
-          forwardAuth: savedSignIn(rules.forwardAuth),
-          hsts: savedHSTS(rules.hsts),
-        }),
+      await draft.send(async () => {
+        const now = await save({
+          runtime: (latest) => ({
+            ...latest.runtime,
+            allowFrom: rules.allowFrom.length > 0 ? rules.allowFrom : undefined,
+            responseHeaders: rules.responseHeaders.length > 0 ? rules.responseHeaders : undefined,
+            forwardAuth: savedSignIn(rules.forwardAuth),
+            hsts: savedHSTS(rules.hsts),
+          }),
+        })
+        return routeRulesOf(now.runtime)
       })
-      draft.settle()
       return true
     } catch (error) {
       const refused = error instanceof ApiError ? refusedRule(error.field) : undefined
@@ -2247,8 +2261,10 @@ function MaintenanceForm({
     setSaving(true)
     setRefusal(undefined)
     try {
-      await put<DeploymentMaintenanceSwitch>(path, { on: draft.value.on })
-      draft.settle()
+      await draft.send(async () => {
+        const { on } = await put<DeploymentMaintenanceSwitch>(path, { on: draft.value.on })
+        return { on }
+      })
       live.refresh()
       return true
     } catch (error) {
@@ -2336,6 +2352,13 @@ type RoutePages = {
   interceptErrors: boolean
 }
 
+const routePagesOf = (runtime: DeploymentEnvironmentConfiguration["runtime"]): RoutePages => ({
+  retryAfter: runtime.maintenance?.retryAfter ? String(runtime.maintenance.retryAfter) : "",
+  bypassFrom: runtime.maintenance?.bypassFrom ?? [],
+  errorPages: runtime.errorPages ?? [],
+  interceptErrors: runtime.interceptErrors ?? false,
+})
+
 /** What a page's code is for, under its switch. */
 const ERROR_PAGE_HINT: Record<DeploymentErrorPage, string> = {
   404: "A path with nothing behind it.",
@@ -2375,13 +2398,7 @@ function RoutePagesForm({
   const { can } = useAuth()
   const canAdmin = can("system.admin")
   const { runtime } = configuration
-  const saved: RoutePages = {
-    retryAfter: runtime.maintenance?.retryAfter ? String(runtime.maintenance.retryAfter) : "",
-    bypassFrom: runtime.maintenance?.bypassFrom ?? [],
-    errorPages: runtime.errorPages ?? [],
-    interceptErrors: runtime.interceptErrors ?? false,
-  }
-  const draft = useSettingDraft(`deploy.${projectId}.settings.route-pages`, saved)
+  const draft = useSettingDraft(`deploy.${projectId}.settings.route-pages`, routePagesOf(runtime))
   const pages = draft.value
   const [saving, setSaving] = useState(false)
   const [finding, setFinding] = useState(false)
@@ -2395,15 +2412,18 @@ function RoutePagesForm({
     setSaving(true)
     setRefusal(undefined)
     try {
-      await save({
-        runtime: (latest) => ({
-          ...latest.runtime,
-          maintenance: routeMaintenanceOf(retryAfter ?? undefined, pages.bypassFrom),
-          errorPages: pages.errorPages.length > 0 ? pages.errorPages : undefined,
-          interceptErrors: pages.errorPages.length > 0 && pages.interceptErrors ? true : undefined,
-        }),
+      await draft.send(async () => {
+        const now = await save({
+          runtime: (latest) => ({
+            ...latest.runtime,
+            maintenance: routeMaintenanceOf(retryAfter ?? undefined, pages.bypassFrom),
+            errorPages: pages.errorPages.length > 0 ? pages.errorPages : undefined,
+            interceptErrors:
+              pages.errorPages.length > 0 && pages.interceptErrors ? true : undefined,
+          }),
+        })
+        return routePagesOf(now.runtime)
       })
-      draft.settle()
       return true
     } catch (error) {
       const field = error instanceof ApiError ? refusedPage(error.field) : undefined
@@ -2433,7 +2453,7 @@ function RoutePagesForm({
 
   // A page exists to edit once its code is saved: one switched on and not yet
   // saved has no file behind it.
-  const editable = ERROR_PAGES.filter((code) => saved.errorPages.includes(code)).map(
+  const editable = ERROR_PAGES.filter((code) => draft.saved.errorPages.includes(code)).map(
     (code) => String(code) as DeploymentPageName,
   )
 

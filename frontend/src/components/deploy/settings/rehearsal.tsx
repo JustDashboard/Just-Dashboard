@@ -150,8 +150,7 @@ export function RehearsalForm({
     setSaving(true)
     setError(undefined)
     try {
-      await put(`${base}/rehearsal`, parsed)
-      draft.settle()
+      await draft.send(async () => draftOf(await put<RehearsalPolicy>(`${base}/rehearsal`, parsed)))
       read.refresh()
       return true
     } catch (failure) {

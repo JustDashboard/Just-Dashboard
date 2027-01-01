@@ -2318,6 +2318,46 @@ test.describe("One Save writes every edited form on the page", () => {
     expect(second.checks.length).toBe(first.checks.length + 1)
   })
 
+  test("a list the server sorts keeps each edit in its row", async ({ page }) => {
+    await mockProject(page, { normalized: true, showcase: true })
+    const puts: { checks: { name: string; required: boolean }[] }[] = []
+    const held = Promise.withResolvers<void>()
+    await page.route("**/api/v1/deploy/7/environments/12/configuration", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback()
+      const body = route.request().postDataJSON() as (typeof puts)[number]
+      puts.push(body)
+      if (puts.length === 1) await held.promise
+      const checks = [...body.checks].sort((a, b) => (a.name < b.name ? -1 : 1))
+      await route.fallback({ postData: { ...body, checks } })
+    })
+    await page.goto("/deploy/7/settings/runtime")
+    const checks = page.getByRole("form", { name: "Health checks" })
+    const sheet = page.getByRole("dialog")
+    await checks.getByRole("button", { name: "Add check", exact: true }).click()
+    await sheet.getByLabel(/^Health check \d name$/).fill("Aaa first")
+    await sheet.getByRole("button", { name: "Done", exact: true }).click()
+    await saveSettings(page)
+
+    // While it is saved, another check's form is open, and stays open on that one.
+    await checks.getByRole("button", { name: "Edit Answers on /health" }).click()
+    await sheet.getByRole("switch", { name: "Required" }).click()
+    held.resolve()
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+    await expect(sheet.getByLabel(/^Health check \d name$/)).toHaveValue("Answers on /health")
+    await expect(sheet.getByRole("switch", { name: "Required" })).not.toBeChecked()
+    await sheet.getByRole("button", { name: "Done", exact: true }).click()
+    await expect(checks.getByRole("button", { name: /^Edit / }).first()).toHaveAccessibleName(
+      "Edit Aaa first",
+    )
+    await saveSettings(page)
+    await expect.poll(() => puts.length).toBe(2)
+    expect(puts[1].checks.map(({ name, required }) => [name, required])).toEqual([
+      ["Aaa first", true],
+      ["Answers on /health", false],
+    ])
+    await expectSaved(page)
+  })
+
   test("Discard on the bar drops every form's edits", async ({ page }) => {
     await mockProject(page)
     await page.goto("/deploy/7/settings/runtime")

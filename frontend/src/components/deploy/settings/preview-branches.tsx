@@ -4,7 +4,7 @@ import { useState } from "react"
 import { put } from "@/lib/api"
 import { parseMaskedColumns } from "@/lib/pull-requests"
 import { notify } from "@/lib/toast"
-import type { DeploymentDatabaseLink, PreviewBranchMode } from "@/lib/types"
+import type { DeploymentDatabaseLink, PreviewBranchMode, PreviewBranchPolicy } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { Field, FieldRow, FormNote } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
@@ -17,13 +17,14 @@ type BranchDraft = Record<string, { mode: PreviewBranchMode; columns: string }>
 
 function draftOf(links: DeploymentDatabaseLink[]): BranchDraft {
   const draft: BranchDraft = {}
-  for (const link of links)
-    draft[link.connectionId] = {
-      mode: link.previews?.mode ?? "none",
-      columns: (link.previews?.maskedColumns ?? []).join("\n"),
-    }
+  for (const link of links) draft[link.connectionId] = entryOf(link.previews)
   return draft
 }
+
+const entryOf = (previews?: PreviewBranchPolicy): BranchDraft[number] => ({
+  mode: previews?.mode ?? "none",
+  columns: (previews?.maskedColumns ?? []).join("\n"),
+})
 
 const MODES: { value: PreviewBranchMode; label: string }[] = [
   { value: "none", label: "Nothing" },
@@ -58,9 +59,8 @@ export function PreviewBranchesForm({
 }) {
   const { can } = useAuth()
   const canEdit = can("system.admin")
-  const saved = draftOf(links)
-  const draft = useSettingDraft<BranchDraft>(`deploy.${projectId}.settings.preview-branches`, saved)
-  const value = draft.value
+  const draft = useSettingDraft(`deploy.${projectId}.settings.preview-branches`, draftOf(links))
+  const { value, saved } = draft
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -89,21 +89,25 @@ export function PreviewBranchesForm({
     setSaving(true)
     setError(undefined)
     try {
-      const went = { ...saved }
-      for (const link of changed) {
-        const entry = value[link.connectionId]
-        await put(
-          `/deploy/${projectId}/environments/${environmentId}/database-links/${link.connectionId}/previews`,
-          {
-            mode: entry.mode,
-            maskedColumns: entry.mode === "masked" ? parseMaskedColumns(entry.columns) : [],
-          },
-        )
-        // One by one: the next may be refused, and what was typed for it stays.
-        went[link.connectionId] = entry
-        draft.settle({ ...went }, { ...went })
-      }
-      draft.settle()
+      await draft.send(async (landed) => {
+        let now = saved
+        let went = saved
+        for (const { connectionId } of changed) {
+          const entry = value[connectionId]
+          const previews = await put<PreviewBranchPolicy>(
+            `/deploy/${projectId}/environments/${environmentId}/database-links/${connectionId}/previews`,
+            {
+              mode: entry.mode,
+              maskedColumns: entry.mode === "masked" ? parseMaskedColumns(entry.columns) : [],
+            },
+          )
+          // One by one: the next may be refused, and what was typed for it stays.
+          now = { ...now, [connectionId]: entryOf(previews) }
+          went = { ...went, [connectionId]: entry }
+          landed(now, went)
+        }
+        return now
+      })
       onSaved()
       return true
     } catch (failure) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { afterSave, edited, left, since, standing, typed, unsaved } from "./edits"
+import { afterSave, edited, left, sameRows, since, standing, typed, unsaved } from "./edits"
 
 const saved = { runs: "100", hours: "24" }
 
@@ -81,10 +81,67 @@ describe("what is typed while a save is on its way", () => {
     expect(afterSave([...from, { name: "c" }], from, now)).toEqual([...now, { name: "c" }])
     expect(afterSave([from[1]], from, now)).toEqual([{ name: "b" }])
     expect(afterSave([from[0], { name: "b2" }], from, now)).toEqual([{ name: "a" }, { name: "b2" }])
-    // A save that dropped a row leaves no telling which row is which.
+    // One the save dropped is gone, and one that was typed in since is not.
     expect(afterSave([from[0], { name: "b2" }], from, [{ name: "a" }])).toEqual([
-      from[0],
+      { name: "a" },
       { name: "b2" },
     ])
   })
+
+  test("stays with its row where the server sorts the list", () => {
+    const check = (name, required = true) => ({ name, type: "http", required, path: "/" })
+    const sent = [check("web"), check("worker"), check("api")]
+    const now = [check("api"), check("web"), check("worker")]
+    // A switch turned off, a row renamed, and one taken out: each in the row it was done in.
+    expect(afterSave([sent[0], check("worker", false), sent[2]], sent, now)).toEqual([
+      check("api"),
+      check("web"),
+      check("worker", false),
+    ])
+    expect(afterSave([check("site"), sent[1], sent[2]], sent, now)).toEqual([
+      check("api"),
+      check("site"),
+      check("worker"),
+    ])
+    expect(afterSave([sent[0], sent[2]], sent, now)).toEqual([check("api"), check("web")])
+    // One put in since comes last, and one the server put in is there.
+    expect(afterSave([...sent, check("new")], sent, now)).toEqual([...now, check("new")])
+    expect(afterSave([sent[0], check("worker", false)], sent.slice(0, 2), now)).toEqual([
+      check("api"),
+      check("web"),
+      check("worker", false),
+    ])
+    // Rows somebody has moved stay as they were moved.
+    expect(afterSave([sent[1], sent[0], sent[2]], sent, now)).toEqual([
+      check("worker"),
+      check("web"),
+      check("api"),
+    ])
+  })
+
+  test("stays with its row where the server wrote the rows anew", () => {
+    const row = (host, https = true) => ({ host, https })
+    const sent = [row("Web.example "), row("API.example")]
+    const now = [row("api.example"), row("web.example")]
+    expect(afterSave([sent[0], row("API.example", false)], sent, now)).toEqual([
+      row("api.example", false),
+      row("web.example"),
+    ])
+    // Two that say the same are two.
+    const twice = [row("a"), row("a")]
+    expect(afterSave([row("a"), row("a", false)], twice, twice)).toEqual([
+      row("a"),
+      row("a", false),
+    ])
+  })
+})
+
+test("a row is found again after it was edited, and where the list was sorted", () => {
+  const row = (name, on = true) => ({ name, on, path: "/" })
+  const list = [row("web"), row("worker"), row("api")]
+  expect(sameRows(list, [row("api"), row("web"), row("worker")])).toEqual([1, 2, 0])
+  expect(sameRows(list, [row("web"), row("w", false), row("api")])).toEqual([0, 1, 2])
+  expect(sameRows(list, [row("web"), { kind: "tcp" }, row("api")])).toEqual([0, 1, 2])
+  expect(sameRows(list, [row("web"), row("api")])).toEqual([0, -1, 1])
+  expect(sameRows(list, [...list, row("web")])).toEqual([0, 1, 2])
 })

@@ -535,10 +535,14 @@ are dated evidence, not proof of current attachment ownership.
   under the revision or name it was read from, so a save from anywhere starts it again from the server's
   copy — except where one revision covers several forms: every deployment settings form saves a new
   revision of the whole configuration, so each keys its draft on a digest of its *own* saved value
-  (`useSettingDraft`), and a save of the form beside it leaves the draft alone while its own save still
-  restarts it, with what was typed since (`settle`). That stays over every read until it is saved or
-  given up, because one save may take more than one. A form that saves in more than one write settles
+  (`useSettingDraft`), and a save of the form beside it leaves the draft alone while its own starts it
+  again, with what was typed since. Its own goes through `draft.send`, which is given the write and
+  resolves it to what the server answered, in the draft's shape. Until that answer the form stands on
+  what was saved at the press, whatever is read meanwhile; from then on it stands on the answer, each
+  field until a read says something else. A form that saves in more than one write calls `landed` after
   each, with the fields that went out in it, so a refusal of the second leaves what was typed for it.
+  The server sorts some lists as it saves them (checks, dependencies, domains): `afterSave` finds a row
+  by what it says, and `useRowKeys` keeps a row's key, and the form that is open for it, on that row.
 
   A project's Variables page keeps one Add or Edit draft per environment in tab memory.
   [Phone Back](../components/overlays-confirm.md#the-phone) sets the draft aside and masks a

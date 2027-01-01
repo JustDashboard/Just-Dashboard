@@ -124,8 +124,10 @@ function StorageForm({
     setSaving(true)
     setMountError(undefined)
     try {
-      await save({ runtime: (latest) => ({ ...latest.runtime, mounts }) })
-      draft.settle()
+      await draft.send(async () => {
+        const now = await save({ runtime: (latest) => ({ ...latest.runtime, mounts }) })
+        return now.runtime.mounts ?? []
+      })
       return true
     } catch (error) {
       const index =

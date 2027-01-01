@@ -201,8 +201,10 @@ function NameForm({
     setError(undefined)
     setSaving(true)
     try {
-      await put(`/deploy/${projectId}`, { name: value })
-      draft.settle()
+      await draft.send(async () => {
+        await put(`/deploy/${projectId}`, { name: value })
+        return value
+      })
       onSaved()
       return true
     } catch (caught) {
@@ -377,6 +379,22 @@ type SourceDraft = {
   includeLfs: boolean
 }
 
+function sourceDraftOf(
+  source: DeploymentEnvironmentConfiguration["source"],
+  { sourceKind, sourceRef }: DeploymentSummary,
+): SourceDraft {
+  return {
+    url: source?.url ?? connectedGithubUrl(source) ?? "",
+    ref: source?.ref ?? sourceRef ?? "",
+    subdirectory: source?.subdirectory ?? "",
+    image: source?.image ?? (sourceKind === "git" ? "" : (sourceRef ?? "")),
+    platform: source?.platform ?? "",
+    credentialId: source?.credentialId,
+    includeSubmodules: source?.includeSubmodules ?? false,
+    includeLfs: source?.includeLfs ?? false,
+  }
+}
+
 /**
  * Where the project builds from, editable in place. The backend fills
  * `source` on the configuration read; until it does the fields fall back to
@@ -417,16 +435,10 @@ function SourceForm({
   const isGit = deployment.sourceKind === "git"
   const sourceRef = deployment.sourceRef
   const prefillUrl = source?.url ?? connectedGithubUrl(source) ?? ""
-  const draft = useSettingDraft<SourceDraft>(`deploy.${projectId}.settings.source`, {
-    url: prefillUrl,
-    ref: source?.ref ?? sourceRef ?? "",
-    subdirectory: source?.subdirectory ?? "",
-    image: source?.image ?? (isGit ? "" : (sourceRef ?? "")),
-    platform: source?.platform ?? "",
-    credentialId: source?.credentialId,
-    includeSubmodules: source?.includeSubmodules ?? false,
-    includeLfs: source?.includeLfs ?? false,
-  })
+  const draft = useSettingDraft(
+    `deploy.${projectId}.settings.source`,
+    sourceDraftOf(source, deployment),
+  )
   const value = draft.value
   const patch = (fields: Partial<SourceDraft>) => draft.set((prev) => ({ ...prev, ...fields }))
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -527,20 +539,12 @@ function SourceForm({
               credentialId: value.credentialId,
             }
     try {
-      const updated = await put<{ proposal?: DeploymentDetectionProposal }>(
-        `/deploy/${projectId}/environments/${environmentId}/source`,
-        body,
-      )
-      setProposal(updated.proposal)
-      // The fields went out trimmed; the draft takes what was sent, or a
-      // trailing space would read as an edit the save did not make.
-      draft.settle({
-        ...value,
-        url: value.url.trim(),
-        ref: value.ref.trim(),
-        subdirectory: value.subdirectory.trim(),
-        image: value.image.trim(),
-        platform: value.platform.trim(),
+      await draft.send(async () => {
+        const now = await put<
+          DeploymentEnvironmentConfiguration & { proposal?: DeploymentDetectionProposal }
+        >(`/deploy/${projectId}/environments/${environmentId}/source`, body)
+        setProposal(now.proposal)
+        return sourceDraftOf(now.source, deployment)
       })
       onSaved()
       return true
@@ -1024,6 +1028,13 @@ function AutomaticDeployment({
 
 type PolicyDraft = { automatic: boolean; commitStatuses: boolean; include: string; exclude: string }
 
+const policyDraftOf = (policy: DeploymentGitPolicy): PolicyDraft => ({
+  automatic: policy.automatic,
+  commitStatuses: policy.commitStatuses ?? true,
+  include: policy.watchInclude.join("\n"),
+  exclude: policy.watchExclude.join("\n"),
+})
+
 /**
  * Whether production builds at all, once there is a staging environment to
  * build in instead.
@@ -1057,10 +1068,9 @@ function PromotionPolicy({
     [projectId, environmentId],
   )
   const policy = watch.data?.policy
-  const draft = useSettingDraft<{ promotionOnly: boolean }>(
-    `deploy.${projectId}.settings.promotion`,
-    { promotionOnly: Boolean(policy?.promotionOnly) },
-  )
+  const draft = useSettingDraft(`deploy.${projectId}.settings.promotion`, {
+    promotionOnly: Boolean(policy?.promotionOnly),
+  })
   const [saving, setSaving] = useState(false)
   const { promotionOnly } = draft.value
 
@@ -1068,15 +1078,20 @@ function PromotionPolicy({
     if (!policy) return false
     setSaving(true)
     try {
-      await put(`/deploy/${projectId}/environments/${environmentId}/git-policy`, {
-        automatic: policy.automatic,
-        commitStatuses: policy.commitStatuses ?? true,
-        watchInclude: policy.watchInclude,
-        watchExclude: policy.watchExclude,
-        revision: policy.revision,
-        promotionOnly,
+      await draft.send(async () => {
+        const now = await put<DeploymentGitPolicy>(
+          `/deploy/${projectId}/environments/${environmentId}/git-policy`,
+          {
+            automatic: policy.automatic,
+            commitStatuses: policy.commitStatuses ?? true,
+            watchInclude: policy.watchInclude,
+            watchExclude: policy.watchExclude,
+            revision: policy.revision,
+            promotionOnly,
+          },
+        )
+        return { promotionOnly: Boolean(now.promotionOnly) }
       })
-      draft.settle()
       watch.refresh()
       onSaved()
       return true
@@ -1164,12 +1179,7 @@ function AutomaticDeploymentForm({
     watchExclude: [],
     revision: 0,
   }
-  const draft = useSettingDraft<PolicyDraft>(`deploy.${projectId}.settings.policy`, {
-    automatic: policy.automatic,
-    commitStatuses: policy.commitStatuses ?? true,
-    include: policy.watchInclude.join("\n"),
-    exclude: policy.watchExclude.join("\n"),
-  })
+  const draft = useSettingDraft(`deploy.${projectId}.settings.policy`, policyDraftOf(policy))
   const { automatic, commitStatuses, include, exclude } = draft.value
   const patch = (fields: Partial<PolicyDraft>) => draft.set((prev) => ({ ...prev, ...fields }))
   const [saving, setSaving] = useState(false)
@@ -1209,19 +1219,18 @@ function AutomaticDeploymentForm({
   const save = async () => {
     setSaving(true)
     try {
-      await put(`/deploy/${projectId}/environments/${environmentId}/git-policy`, {
-        automatic,
-        commitStatuses,
-        revision: policy.revision,
-        watchInclude: linesOf(include),
-        watchExclude: linesOf(exclude),
-      })
-      // The globs went out one per line, trimmed; the draft takes that shape
-      // too, or a blank line left in would read as an edit the save did not make.
-      draft.settle({
-        ...draft.value,
-        include: linesOf(include).join("\n"),
-        exclude: linesOf(exclude).join("\n"),
+      await draft.send(async () => {
+        const now = await put<DeploymentGitPolicy>(
+          `/deploy/${projectId}/environments/${environmentId}/git-policy`,
+          {
+            automatic,
+            commitStatuses,
+            revision: policy.revision,
+            watchInclude: linesOf(include),
+            watchExclude: linesOf(exclude),
+          },
+        )
+        return policyDraftOf(now)
       })
       onSaved()
       return true

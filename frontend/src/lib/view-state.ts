@@ -316,13 +316,19 @@ export function forgetSessionState(prefix: string) {
   session.forget(prefix)
 }
 
-/** Whether anything is remembered under this key, be it what the page would fall back to. */
-export const holdsSessionState = (key: string) => session.read(key) !== undefined
-
 /** The memory-only twin of `forgetSessionState`. */
 export function forgetMemoryState(prefix: string) {
   memory.forget(prefix)
 }
+
+/**
+ * The two working stores by themselves, for what is still on its way once its page was left: the
+ * answer to a save finds no hook there to write through.
+ */
+export const workingState: Record<
+  "session" | "memory",
+  Pick<Store, "read" | "write" | "forget">
+> = { session, memory }
 
 /**
  * Everything in progress, gone: called on sign-out, so the next account to

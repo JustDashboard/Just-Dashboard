@@ -1,14 +1,9 @@
 "use client"
 
-import { useCallback, useLayoutEffect, useRef } from "react"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { get, put } from "@/lib/api"
 import { afterSave } from "@/lib/edits"
-import {
-  forgetSessionState,
-  holdsSessionState,
-  useMemoryState,
-  useSessionState,
-} from "@/lib/view-state"
+import { forgetSessionState, useMemoryState, useSessionState, workingState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentConfiguration, DeploymentEnvironmentConfiguration } from "@/lib/types"
 import { ErrorState } from "@/components/state"
@@ -31,7 +26,8 @@ type ConfigurationChanges = {
  * Every settings section reads the same document and writes it back with
  * the revision it read, so a save made from a stale tab is refused rather
  * than silently overwriting somebody else's. `save` takes only the parts a
- * form owns and fills the rest from the latest copy.
+ * form owns and fills the rest from the latest copy, and resolves to the
+ * configuration as the server wrote it.
  *
  * The latest copy is the one the last write handed back, not the one on
  * screen: the page's save bar writes its dirty forms one after another, and
@@ -78,6 +74,7 @@ export function useConfiguration(projectId: number, environmentId: number) {
         },
       )
       refresh()
+      return written.current
     },
     [current, projectId, environmentId, refresh],
   )
@@ -205,95 +202,125 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * A sibling's save leaves it alone, which is the independence each form
  * already claimed to have.
  *
- * Its own save is told apart from somebody else's by `settle`, which a form
- * calls once its save went through: what was typed while the save was on its
- * way is over the value that comes back, and still to be saved. Without it
- * that would go with the draft. It may take more than one read until the value
- * is back as it was saved, so what is left then stays over each of them, until
- * it is saved or given up. A form that sends its fields in another shape than
- * they were typed in (trimmed, without blank lines) hands that shape over, or
- * the difference would read as an edit the save did not make. One that saves in
- * more than one write settles each, with the fields that went out in it: a
- * refusal of the second then leaves what was typed for it where it is.
+ * Its own save goes through `send`, which takes the write and what the write
+ * is answered with, in the draft's own shape: the server sorts a list, trims
+ * a line and writes `5.50` as `5.5`. From the press to that answer the draft
+ * stands on what was saved when it was pressed, whatever is read meanwhile:
+ * a read may have left before the write or after it, and says nothing of
+ * which. With the answer it stands on that, and what was typed since is over
+ * it, still to be saved. A form that saves in more than one write calls
+ * `landed` after each but the last, with what is saved by then and with what
+ * went out so far: a refusal of the next leaves what was typed for it.
  *
- * `key` names the section (`deploy.7.settings.build`). `changed` answers for
- * a group of fields, so a section's head can say which part of a long form has
- * the edits; `changes` is the count the foot prints; `discard` drops the
- * draft and the form reads the saved value again.
+ * `key` names the section (`deploy.7.settings.build`). `saved` is what the
+ * edits are counted against, which is newer than `read` until the read after
+ * a save is there. `changed` answers for a group of fields, so a section's
+ * head can say which part of a long form has the edits; `changes` is the
+ * count the foot prints; `discard` drops the draft and the form reads the
+ * saved value again.
  */
-export function useSettingDraft<T>(key: string, saved: T) {
+export function useSettingDraft<T>(key: string, read: T) {
   // Staging starts as a copy of production, so the two hold equal saved
   // values often enough that the digest alone would hand one's draft to
   // the other.
   const section = `${key}${useDraftScope()}`
+  // In memory and not in the form: a save goes on where the page is left, and the page may be
+  // open again when it is answered.
+  const [out] = useMemoryState<Out<T> | null>(`${section}.out`, null)
+  const [last, setAnswer] = useMemoryState<Answer<T> | null>(`${section}.answer`, null)
+  // An answer is for the page that was there to get it. One opened since asks for itself, unless
+  // the save is still going on: that was the first write of two.
+  const past = { section, answer: out ? null : last }
+  const [opened, setOpened] = useState(past)
+  if (opened.section !== section) setOpened(past)
+  const answer = last === opened.answer ? null : last
+  const unread = answer ? standing(answer, read) : undefined
+  const saved = out ? out.saved : isRecord(unread) ? { ...read, ...unread } : (unread ?? read)
   const stored = `${section}@${settingDigest(saved)}`
-  const [sent, setSent] = useMemoryState<Sent<T> | null>(`${section}.sent`, null)
-  const landed = sent !== null && sent.from !== stored
-  const [held, set] = useSessionState<T>(landed ? sent.from : stored, saved)
-  const [, carry] = useSessionState<T>(stored, saved)
-  const value = landed ? afterSave(held, sent.draft, saved) : held
+  const [value, set] = useSessionState<T>(stored, saved)
+  useLayoutEffect(() => {
+    if (!last) return
+    if (unread === undefined) setAnswer(null)
+    else if (!answer?.over || !sameSaved(answer.over.read, read))
+      setAnswer({ now: unread, over: { read } })
+  })
 
   // Once the saved value has moved on, the draft typed against the old one is
   // finished with. Dropping it keeps it from resurfacing should the saved
   // value ever come back round to what it was — a saved draft reappearing as
   // unsaved edits the next time the setting is changed back. Before the next
   // key is pressed, or that key would be typed into the old one.
-  const shown = useRef({ stored, saved, value, carry })
-  const left = useRef(new Map<string, Left<T>>())
+  const before = useRef(stored)
   useLayoutEffect(() => {
-    const before = shown.current
-    shown.current = { stored, saved, value, carry }
-    if (before.stored !== stored) {
-      left.current.delete(stored)
-      left.current.set(before.stored, { value: before.value, carried: landed })
-    }
-    if (landed) {
-      const typed = draftChanges(value, saved) > 0
-      if (typed) carry(value)
-      forgetSessionState(sent.from)
-      // Another read is still to come where this one is of half the save, or of the one before it.
-      const whole = settingDigest(saved) === settingDigest(sent.draft)
-      setSent(typed || !whole ? { from: stored, draft: saved } : null)
-    } else if (before.stored !== stored) forgetSessionState(before.stored)
-  })
+    if (before.current !== stored) forgetSessionState(before.current)
+    before.current = stored
+  }, [stored])
 
   const changes = draftChanges(value, saved)
   const changed = (fields: (keyof T)[]) =>
-    fields.some(
-      (field) =>
-        canonical(asSaved((value as Record<keyof T, unknown>)[field])) !==
-        canonical(asSaved((saved as Record<keyof T, unknown>)[field])),
-    )
-  const discard = () => {
-    setSent(null)
-    forgetSessionState(stored)
-  }
-  /** `went` was saved, as `draft`. What was typed since is still to be. */
-  const settle = (draft: T = value, went: T = value) => {
-    const was = left.current.get(stored)
-    if (was) {
-      // It was read back, or something else was, before the save itself was answered.
-      const { stored: from, saved: read, carry } = shown.current
-      carry((now) =>
-        was.carried
-          ? afterSave(now, went, draft)
-          : afterSave(now, read, afterSave(was.value, went, read)),
-      )
-      setSent({ from, draft: read })
-      left.current.delete(stored)
-      forgetSessionState(stored)
-      return
+    fields.some((field) => !sameSaved((value as Fields<T>)[field], (saved as Fields<T>)[field]))
+  const discard = () => forgetSessionState(stored)
+
+  const send = async (write: (landed: Landed<T>) => Promise<T>) => {
+    const { session, memory } = workingState
+    const waiting = () => memory.read(`${section}.out`) as Out<T> | undefined
+    // `went` is saved, as `now`. What the draft says otherwise by now was typed since.
+    const landed: Landed<T> = (now, went = value) => {
+      const stands = waiting()?.saved ?? saved
+      const before = `${section}@${settingDigest(stands)}`
+      const next = afterSave((session.read(before) as T | undefined) ?? stands, went, now)
+      session.forget(before)
+      if (draftChanges(next, now) > 0) session.write(`${section}@${settingDigest(now)}`, next)
+      const earlier = memory.read(`${section}.answer`) as Answer<T> | null | undefined
+      const part = changedBy(stands, now)
+      const both = isRecord(part) && isRecord(earlier?.now) ? { ...earlier.now, ...part } : part
+      memory.write(`${section}.answer`, { now: both })
+      const still = waiting()
+      if (still) memory.write(`${section}.out`, { ...still, saved: now })
     }
-    // Nothing is left of it where the page was opened anew meanwhile and has read it already.
-    if (!holdsSessionState(stored)) return
-    set((now) => afterSave(now, went, draft))
-    setSent({ from: stored, draft })
+    memory.write(`${section}.out`, { saved, by: write })
+    try {
+      landed(await write(landed))
+    } finally {
+      if (waiting()?.by === write) memory.forget(`${section}.out`)
+    }
   }
-  return { value, set, dirty: changes > 0, changes, changed, discard, settle }
+  return { value, saved, set, dirty: changes > 0, changes, changed, discard, send }
 }
 
-/** A draft whose saved value has moved on, and whether what it held was carried over to the new one. */
-type Left<T> = { value: T; carried: boolean }
+type Fields<T> = Record<keyof T, unknown>
 
-/** A draft that was saved, until what is saved is read again: the key it was typed under, and what it said. */
-type Sent<T> = { from: string; draft: T }
+/** What a form hands over once a write went through: what is saved now, and what went out of it. */
+type Landed<T> = (now: T, went?: T) => void
+
+/** While a save is on its way: what the draft stands on until it is answered, and whose it is. */
+type Out<T> = { saved: T; by: unknown }
+
+/** What saves have changed, as they were answered, and what the page read by the time of that. */
+type Answer<T> = { now: T | Partial<T>; over?: { read: T } }
+
+const sameSaved = (a: unknown, b: unknown) => canonical(asSaved(a)) === canonical(asSaved(b))
+
+/** What a save made of `stood`: the fields of an object it changed, or else all of it. */
+function changedBy<T>(stood: T, now: T): T | Partial<T> {
+  if (!isRecord(stood) || !isRecord(now)) return now
+  const keys = [...new Set([...Object.keys(stood), ...Object.keys(now)])]
+  return Object.fromEntries(
+    keys.filter((key) => !sameSaved(stood[key], now[key])).map((key) => [key, now[key]]),
+  ) as Partial<T>
+}
+
+/**
+ * What of an answer the reads do not say yet. One that was asked later says something else than was
+ * read by the time of the answer. That is looked at for each field by itself, because a form may be
+ * filled from two reads, and the one is there before the other.
+ */
+function standing<T>({ now, over }: Answer<T>, read: T): T | Partial<T> | undefined {
+  const stands = (now: unknown, over: unknown, read: unknown) =>
+    sameSaved(over, read) && !sameSaved(now, read)
+  const then = over ? over.read : read
+  if (!isRecord(now) || !isRecord(then) || !isRecord(read))
+    return stands(now, then, read) ? now : undefined
+  const left = Object.entries(now).filter(([key, value]) => stands(value, then[key], read[key]))
+  return left.length > 0 ? (Object.fromEntries(left) as Partial<T>) : undefined
+}
