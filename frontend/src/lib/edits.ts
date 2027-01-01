@@ -1,3 +1,5 @@
+import { parseAddress } from "@/lib/cidr"
+
 /**
  * What somebody did to the fields of a form, and nothing else of it.
  *
@@ -126,6 +128,7 @@ export function afterSave<T>(draft: T, sent: T, saved: T, equal: Same = same): T
  * saved, the last one last. Where what is saved now is nearer to one of those than to `on`, the
  * draft is over that one. Otherwise a row that was added would be added once more. Such a row is
  * only there where one says all that it does: one that has but its name may be somebody else's.
+ * A list of words is over none of them as a whole: each word tells by itself.
  */
 export function carried<T>(
   draft: T,
@@ -146,14 +149,15 @@ export function carried<T>(
     }
     return eachField(draft, on, now, over) as T
   }
-  const far = (one: T) => (words ? Number(!agree(one, now, equal)) : apart(one, now, on, equal))
+  const lists = words ? undefined : entriesOf([now, draft, on, ...sent])
+  if (lists) return entriesOver(lists) as T
+  const far = (one: T) => (words ? off(one, now, equal) : apart(one, now, on, equal))
   const base = sent.reduceRight((near, one) => (far(one) < far(near) ? one : near), on)
   if (equal(draft, base)) return now
   const over = <V>(typed: V, was: V, is: V) => carried(typed, was, is, [], equal)
   const rows = rowsOf(draft, base, now)
-  if (rows) return rowsOver(rows, there(rows[1], rows[2], on, equal), over, equal) as T
-  const entries = words ? undefined : entriesOf([draft, base, now])
-  return entries ? (entriesOver(entries) as T) : draft
+  const went = (sent as unknown[]).flat().filter(isRecord)
+  return rows ? (rowsOver(rows, there(rows[1], rows[2], on, equal), over, equal, went) as T) : draft
 }
 
 /**
@@ -167,29 +171,27 @@ function there(rows: Row[], now: Row[], on: unknown, equal: Same): number[] {
 }
 
 /**
- * How far two values are from each other: how many fields of their rows do not say the same, or how
- * many words are only in one of the two.
+ * How far two values are from each other: not at all, or hardly where they are only written
+ * otherwise. Somebody may have changed no more than that, such as the order of a command's words.
  */
+const off = (one: unknown, other: unknown, equal: Same): number =>
+  equal(one, other) ? 0 : agree(one, other, equal) ? 0.001 : 1
+
+/** The same of two lists of rows, field by field. */
 function apart(one: unknown, now: unknown, on: unknown, equal: Same): number {
-  const words = entriesOf([one, now])
-  if (words) {
-    const [some, others] = words.map((list) => list.map(plain))
-    const only = (list: string[], other: string[]) => list.filter((word) => !other.includes(word))
-    return only(some, others).length + only(others, some).length
-  }
   const lists = rowsOf(one, now)
-  if (!lists) return agree(one, now, equal) ? 0 : 1
+  if (!lists) return off(one, now, equal)
   const [rows, others] = lists
   const is = there(rows, others, on, equal)
   const fields = (row: Row, other: Row = {}) =>
-    [...new Set([...Object.keys(row), ...Object.keys(other)])].filter(
-      (key) => !agree(row[key], other[key], equal),
-    ).length
+    [...new Set([...Object.keys(row), ...Object.keys(other)])].map((key) =>
+      off(row[key], other[key], equal),
+    )
   const gone = others.filter((_, at) => !is.includes(at))
   return [
-    ...rows.map((row, place) => fields(row, others[is[place]])),
-    ...gone.map((row) => fields(row)),
-  ].reduce((sum, count) => sum + count, 0)
+    ...rows.flatMap((row, place) => fields(row, others[is[place]])),
+    ...gone.flatMap((row) => fields(row)),
+  ].reduce((sum, far) => sum + far, 0)
 }
 
 /** An object made field by field, without those that are nothing. */
@@ -213,17 +215,30 @@ const isWords = (list: unknown): list is (string | number)[] =>
   list.every((entry) => typeof entry === "string" || typeof entry === "number")
 
 /**
- * Those that are there now, without what was taken out, and with what was put in. One that was
- * there and is not any more, as it was written, may be there as the server writes it. Otherwise two
- * that are written differently are two: names of variables may differ in no more than that.
+ * The words that are there now, without those that were taken out here, and with those that were put
+ * in. `known` is what was saved, and whatever went out since: a word that is in none of it is
+ * somebody else's. One that is in all of it and not there any more was taken out by somebody else,
+ * and one that is only in some of it was put in here.
+ *
+ * One that was known and is not there any more, as it was written, may be there as the server writes
+ * it. Otherwise two that are written differently are two: names of variables may differ in no more
+ * than that.
  */
-function entriesOver([draft, was, now]: [unknown[], unknown[], unknown[]]) {
-  const gone = was.filter((entry) => !now.includes(entry))
-  const before = (entry: unknown) =>
-    was.includes(entry) ? entry : gone.find((other) => plain(other) === plain(entry))
+function entriesOver([now, draft, ...known]: [unknown[], unknown[], ...unknown[][]]) {
+  const all = known.flat()
+  const gone = all.filter((entry) => !now.includes(entry))
+  const was = now.map((entry) =>
+    all.includes(entry) ? [entry] : gone.filter((other) => plain(other) === plain(entry)),
+  )
+  const rewritten = was.flat()
   return [
-    ...now.filter((entry) => before(entry) === undefined || draft.includes(before(entry))),
-    ...draft.filter((entry) => !was.includes(entry) && !now.includes(entry)),
+    ...now.filter((_, at) => !was[at].length || was[at].some((entry) => draft.includes(entry))),
+    ...draft.filter(
+      (entry) =>
+        !now.includes(entry) &&
+        !rewritten.includes(entry) &&
+        !known.every((list) => list.includes(entry)),
+    ),
   ]
 }
 
@@ -243,22 +258,23 @@ function rowsOf<T extends unknown[]>(...lists: T): { [K in keyof T]: Row[] } | u
  *
  * One that was put in is another than one somebody else put in, whatever their names: many begin
  * with the same. They are one where the other says all that it does, or has its address. What was
- * put in is over that then, and a field that holds nothing is none of it.
+ * put in is over that then (`putOver`). `went` are the rows of whatever went out since.
  */
 function rowsOver(
   [draft, was, now]: [Row[], Row[], Row[]],
   is: number[],
   over: (row: Row, was: Row, now: Row) => Row,
   equal: Same,
+  went: Row[] = [],
 ): Row[] {
   const from = paired(draft, was, EDITED, equal)
   const taken = [...is]
   const rows = draft.flatMap((row, place) => {
-    const before = was[from[place]]
-    const to = before ? is[from[place]] : -1
-    if (to >= 0) return [{ at: to, row: over(row, before, now[to]) }]
+    const stood = was[from[place]]
+    const to = stood ? is[from[place]] : -1
+    if (to >= 0) return [{ at: to, row: over(row, stood, now[to]) }]
     // One the save itself dropped is gone, unless it was typed in since.
-    if (before && equal(row, before)) return []
+    if (stood && equal(row, stood)) return []
     const address = addressOf(row)
     const at = now.findIndex(
       (other, at) =>
@@ -268,9 +284,8 @@ function rowsOver(
     )
     if (at < 0) return [{ at: now.length, row }]
     taken.push(at)
-    const put = Object.entries(row).filter(([, value]) => value !== undefined && value !== "")
-    const all = within(row, now[at], equal)
-    return [{ at, row: all ? now[at] : { ...now[at], ...Object.fromEntries(put) } }]
+    const before = went.filter((one) => address !== undefined && addressOf(one) === address)
+    return [{ at, row: putOver(row, now[at], before, equal) }]
   })
   const added = now.flatMap((row, at) => (taken.includes(at) ? [] : [{ at, row }]))
   // In the order the server gave them, where nobody has moved one since. New ones come last.
@@ -281,17 +296,44 @@ function rowsOver(
 }
 
 /**
+ * A row that was put in over the one of its address that is there `now`. A field that holds nothing
+ * is none of what was put in, unless it held something `before`, as the row went out: it was
+ * emptied since.
+ */
+function putOver(row: Row, now: Row, before: Row[], equal: Same): Row {
+  const keys = new Set([row, ...before].flatMap((one) => Object.keys(one)))
+  const put = [...keys].filter((key) =>
+    holds(row[key])
+      ? !within(row[key], now[key], equal)
+      : before.some((one) => holds(one[key])) && holds(now[key]),
+  )
+  const next = { ...now, ...Object.fromEntries(put.map((key) => [key, row[key]])) }
+  return Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined))
+}
+
+/** Whether there is anything in a field. What is switched off is something: that was done as well. */
+const holds = (value: unknown) =>
+  value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && !value.length)
+
+/**
  * A value as it is compared to tell rows apart: the server trims some, writes names small, and of a
  * list of words drops the empty ones and sorts the rest.
  */
 const plain = (value: unknown) =>
   JSON.stringify(value, (_, inner) => {
-    if (typeof inner === "string") return inner.trim().toLowerCase()
+    if (typeof inner === "string") return small(inner)
     if (!isWords(inner)) return inner
-    return [...new Set(inner.map((word) => String(word).trim().toLowerCase()))]
-      .filter(Boolean)
-      .sort()
+    return [...new Set(inner.map((word) => small(String(word))))].filter(Boolean).sort()
   })
+
+/** A word in small letters, and an IPv6 address in one of the many ways it can be written. */
+function small(word: string) {
+  const text = word.trim().toLowerCase()
+  if (!text.includes(":")) return text
+  const [address, ...range] = text.split("/")
+  const bytes = parseAddress(address)
+  return bytes ? [bytes.join("."), ...range].join("/") : text
+}
 
 /** A name as it is compared, or none where nothing was typed for it yet. */
 const named = (name: unknown) =>

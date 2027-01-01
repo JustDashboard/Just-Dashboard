@@ -8,13 +8,22 @@ test("a new check has a name that no other has", () => {
   expect(newCheck("smoke", names).name).toBe("Smoke check")
 })
 
-test("of two checks of one name the later one is told of it", () => {
-  const named = (...names) => names.map((name) => ({ name }))
-  expect(checkProblems(named("web", "up", " web "))).toEqual([
+test("of two checks of one name the one that is not as it was saved is told of it", () => {
+  const check = (name, path = "/") => ({ name, kind: "http", required: true, config: { path } })
+  const told = (checks, saved) => checkProblems(checks, saved).map(Boolean)
+  const saved = [check("web"), check("up", "/up")]
+  expect(checkProblems([...saved, check("web", "/new")], saved)).toEqual([
     undefined,
     undefined,
     "Another check has this name.",
   ])
-  // The server tells small letters from others, and says itself that a name is missing.
-  expect(checkProblems(named("web", "Web", "", "")).some(Boolean)).toBe(false)
+  // Given the name of one that comes after it, and of one that comes before.
+  expect(told([check("up"), saved[1]], saved)).toEqual([true, false])
+  expect(told([saved[0], check("web", "/up")], saved)).toEqual([false, true])
+  // Neither is saved: either can have another.
+  expect(told([check("new"), check("new", "/2")], [])).toEqual([true, true])
+  // The server tells small letters and blanks from others, and says itself that a name is missing.
+  expect(told([check("web"), check("Web"), check("web "), check(""), check("")], [])).not.toContain(
+    true,
+  )
 })

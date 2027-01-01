@@ -25,6 +25,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 
 import { Segments } from "@/components/segments"
+import { draftChanges } from "@/components/deploy/settings/use-configuration"
 
 export type Check = DeploymentConfiguration["checks"][number]
 type CheckKind = "http" | "tcp" | "docker_health" | "command"
@@ -90,13 +91,17 @@ export function newCheck(phase: Phase, taken: string[]): Check {
 
 /**
  * What is wrong with each check before the server is asked, or nothing. Somebody else may have added
- * one under the name of one that is not saved yet; that one is the later of the two.
+ * one under the name of one that is not saved yet, or a check may have been given the name of
+ * another: the one that is as it was `saved` is not the one to change. The server compares the names
+ * as they are written.
  */
-export function checkProblems(checks: Check[]) {
-  const names = checks.map((check) => check.name.trim())
-  return names.map((name, index) =>
-    name && names.indexOf(name) < index ? "Another check has this name." : undefined,
-  )
+export function checkProblems(checks: Check[], saved: Check[]) {
+  const names = checks.map((check) => check.name)
+  return checks.map((check) => {
+    const twice = check.name && names.indexOf(check.name) !== names.lastIndexOf(check.name)
+    const stands = () => saved.some((one) => draftChanges(check, one) === 0)
+    return twice && !stands() ? "Another check has this name." : undefined
+  })
 }
 
 /**
@@ -293,7 +298,7 @@ export function HealthChecks({
                             // For the save bar, which takes the reader here.
                             data-fault={name}
                             tabIndex={-1}
-                            className="rounded-sm text-destructive focus-ring"
+                            className="rounded-sm text-destructive focus-ring-inset max-sm:block max-sm:whitespace-normal"
                           >
                             {error}
                           </span>

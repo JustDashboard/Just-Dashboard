@@ -1731,7 +1731,7 @@ function HealthChecksForm({
     }
   }
 
-  const problems = checkProblems(checks)
+  const problems = checkProblems(checks, draft.saved)
   const required = checks.filter((check) => check.required).length
   const web = deployment.profile === "web" || deployment.profile === "static"
 

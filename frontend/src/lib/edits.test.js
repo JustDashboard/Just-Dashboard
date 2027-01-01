@@ -387,6 +387,71 @@ describe("a save nobody heard of", () => {
     expect(carried(typed, command("a"), command("a", "b", "c", "d"), [typed])).toEqual(typed)
   })
 
+  test("is told from what was there before by no more than the order of a command's words", () => {
+    const check = (...command) => ({ name: "up", kind: "command", config: { command } })
+    const [was, then] = [check("-c", "sh"), check("sh", "-c")]
+    const other = check("z")
+    other.name = "other"
+    // Stored: what was put back since is typed over it. Not stored: it is still to be saved.
+    expect(carried([was], [was], [then, other], [[then]])).toEqual([was, other])
+    expect(carried([then], [was], [then, other], [[then]])).toEqual([then, other])
+    expect(carried([then], [was], [was, other], [[then]])).toEqual([then, other])
+    expect(carried(was.config, was.config, then.config, [then.config])).toEqual(was.config)
+    // The order was wrong, and was put right in a second one that nobody heard of either.
+    const right = check("sh", "-c", "up")
+    const wrong = check("-c", "sh", "up")
+    expect(carried([right], [], [wrong], [[wrong], [right]])).toEqual([right])
+    expect(carried(right.config, was.config, wrong.config, [wrong.config, right.config])).toEqual(
+      right.config,
+    )
+    const task = (...env) => [{ name: "migrate", env }]
+    const both = task("HTTP_PROXY", "http_proxy")
+    expect(carried(task("HTTP_PROXY"), task("HTTP_PROXY"), both, [both])).toEqual(
+      task("HTTP_PROXY"),
+    )
+  })
+
+  test("of a list of words is told word by word", () => {
+    // Not stored, and somebody else put in two of the three.
+    expect(carried(["a", "b", "c"], [], ["a", "b"], [["a", "b", "c"]])).toEqual(["a", "b", "c"])
+    // Stored, and put back since, while somebody else put one in.
+    expect(carried(["x"], ["x"], ["y", "z"], [["y"]])).toEqual(["z", "x"])
+    expect(carried([], [], ["a", "b", "c"], [["a"]])).toEqual(["b", "c"])
+    // Three were taken out, and somebody else took out two.
+    expect(carried(["d"], ["a", "b", "c", "d"], ["c", "d"], [["d"]])).toEqual(["d"])
+    // One that was there all along, and is taken out by somebody else.
+    expect(carried(["a", "b"], ["a"], [], [["a", "b"]])).toEqual(["b"])
+    // The second of two is the one that was stored, as the server writes it.
+    const sent = [["Ann@example.com"], ["Ann@example.com", "Bob@example.com"]]
+    const now = ["ann@example.com", "bob@example.com", "eve@example.com"]
+    expect(carried(sent[1], [], now, sent)).toEqual(now)
+    // An address has more than one spelling.
+    const rule = (network) => [{ name: "rule-1", match: { clientFrom: [network] } }]
+    const stored = rule("2001:db8::/32")
+    expect(carried(rule("2001:DB8:0:0::/32"), [], stored, [rule("2001:DB8:0:0::/32")])).toEqual(
+      stored,
+    )
+    expect(carried(["2001:0db8::1"], [], ["2001:db8::1", "::1"], [["2001:0db8::1"]])).toEqual([
+      "2001:db8::1",
+      "::1",
+    ])
+  })
+
+  test("leaves a field that was emptied since as it is", () => {
+    const site = (more) => ({ hostname: "shop.example.com", https: true, ...more })
+    const went = site({ protection: { username: "ann" } })
+    // Stored, and changed by somebody else, so that it does not say all that went out.
+    const now = site({ protection: { username: "ann" }, https: false, redirectTo: "www" })
+    expect(carried([site()], [], [now], [[went]])).toEqual([site({ redirectTo: "www" })])
+    expect(carried([site({ protection: undefined })], [], [now], [[went]])).toEqual([
+      site({ redirectTo: "www" }),
+    ])
+    // One that never held anything says nothing about theirs.
+    expect(carried([site({ tunnel: undefined, allow: [] })], [], [now], [[site()]])).toEqual([
+      site({ protection: now.protection, redirectTo: "www" }),
+    ])
+  })
+
   test("is the one of several that what is read is nearest to", () => {
     const later = [check("Web "), check("api", "/health")]
     const now = [check("api"), check("web")]

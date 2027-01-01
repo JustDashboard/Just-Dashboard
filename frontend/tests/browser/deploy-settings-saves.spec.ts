@@ -555,7 +555,7 @@ test("somebody else's rollback terms are shown also where the plan could not be 
   const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
   const policy = {
     keepWarm: true,
-    windowMinutes: 10,
+    windowSeconds: 600,
     automatic: true,
     errorRateMargin: 5,
     latencyFactor: 2,
@@ -580,10 +580,10 @@ test("somebody else's rollback terms are shown also where the plan could not be 
   await saveSettings(page)
   await expect(saveBar(page)).toHaveCount(0)
   await expect.poll(() => failed).toBe(1)
-  expect(policy.windowMinutes).toBe(20)
+  expect(policy.windowSeconds).toBe(1200)
 
   const reads = server.reads
-  policy.windowMinutes = 45
+  policy.windowSeconds = 2700
   await nextRound(page)
   await expect(minutes).toHaveValue("45")
   expect(server.reads).toBe(reads + 1)

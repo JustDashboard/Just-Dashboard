@@ -561,11 +561,13 @@ are dated evidence, not proof of current attachment ownership.
   new kind has to be told to it. Two rows that were added under one name, which is what two people who
   press Add begin with, are two things and both kept, unless the one on the server says all that the
   other does; that goes for one whose save was never answered as well. The server keeps one check, task
-  or rule of a name, so the form says on the later one that it has to have another (`checkProblems`,
-  `edgeRuleProblem`). By a domain's host, a mount's target, a build secret's variable or what a backup is
-  of (`addressOf`) they are the same thing and one row, with what was typed over the rest. A list of
-  plain words, such as addresses or ports, is merged entry by entry, and a `command` is one value. `useRowKeys` keeps a
-  row's key, and the form that is open for it, on that row.
+  or rule of a name. Of two checks the form says on the one that is not saved yet that it has to have
+  another (`checkProblems`), of two rules on both (`edgeRuleProblem`), and of two release tasks the
+  server says it as they are saved. By a domain's host, a mount's target, a build secret's variable or
+  what a backup is of (`addressOf`) they are the same thing and one row, with what was typed over the
+  rest. A list of plain words, such as addresses or ports, is merged entry by entry: one is there unless
+  it was taken out here, or by somebody else where it was in all that is known. A `command` is one value.
+  `useRowKeys` keeps a row's key, and the form that is open for it, on that row.
   `useConfiguration` itself stands on the configuration a write was answered with (`save`, and `adopt` for
   a write at another address) until it reads a higher revision, so the next write goes out with the
   newest one the page knows. It reads again after a refusal too: one for its revision would be refused
