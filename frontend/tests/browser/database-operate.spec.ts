@@ -1,6 +1,6 @@
 import { navigationButton } from "./navigation-button"
 import { tabBar } from "./phone-frame"
-import { expect as baseExpect, test, type Page } from "@playwright/test"
+import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { hold } from "./database-fixture"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
@@ -30,6 +30,8 @@ import {
   refusal,
   role,
 } from "./database-operate-fixture"
+import { fadedText } from "./faded"
+import { expectReadable } from "./ink-contrast"
 
 /**
  * A database's Access, Backups and Settings pages, and the verbs its menu
@@ -965,6 +967,11 @@ test("a key–value dump is of the connection's own numbered database unless the
   await open()
   await numbered.getByRole("button", { name: "Every database" }).click()
   await expect(dialog(page)).toContainText("Every numbered database of the server")
+  // At a desk's width, where a dialog's glass is at its lightest under them.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const held of ["db 0", "db 3"])
+    await expectHeldReads(numbered.getByRole("button", { name: held }), `${held} in every database`)
+  expect(await fadedText(page)).toEqual([])
   await run.click()
   await expect
     .poll(() => server.sent.filter((one) => one.request === "POST 4/backup").at(-1)?.body)
@@ -2724,6 +2731,33 @@ test.describe("all six grant levels on a phone", () => {
     await expect(pending(page)).toContainText("1 change not applied")
     await expect(table).toContainText("orders")
   })
+})
+
+/** A control that is off is left out of the contrast rules; this one is there to be read. */
+async function expectHeldReads(chip: Locator, where: string) {
+  await expect(chip).toBeDisabled()
+  await chip.evaluate((el) => el.removeAttribute("disabled"))
+  await expectReadable(chip, where)
+}
+
+test("what an account holds by owning a table is read beside what it was granted", async ({
+  page,
+}) => {
+  const [database, customers, orders] = REPORTING_GRANTS
+  await mockOperate(page, {
+    answers: {
+      "GET 1/server/roles/reporting": detail("reporting", {
+        grants: [database, customers, { ...orders, privileges: ["ALL"], owner: true }],
+      }),
+    },
+  })
+  await visit(page, "/databases/1/access/reporting")
+  await page.getByRole("button", { name: /^Tables/ }).click()
+  const owned = matrix(page).getByRole("button", { name: "SELECT on orders" })
+  await expect(owned).toBeDisabled()
+  await expect(matrix(page)).toContainText("owner")
+  expect(await fadedText(page)).toEqual([])
+  await expectHeldReads(owned, "a privilege held by owning the table")
 })
 
 test("grants are pressed on a matrix, read as the server's statements, and only then applied", async ({

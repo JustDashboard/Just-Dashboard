@@ -55,6 +55,15 @@ export function FilterChip({
   )
 }
 
+/**
+ * A chip whose answer something else has already given (a privilege that comes with owning the
+ * table, a database while every one is taken), so it cannot be pressed here. It is still read: its
+ * words step back in ink and not in opacity. The quiet ink is 3.1:1 on a chosen chip, so a chosen
+ * one gives up the fill under its chosen face and takes the ink that reads there, as a row does.
+ */
+export const CHIP_HELD =
+  "text-muted-foreground data-selected:bg-transparent data-selected:text-(--chosen-note)"
+
 // How far the strip reaches past its box on a phone: the page's own inset, so
 // the chip cut at the edge is cut by the screen. `--page-inset` is the page's
 // gutter; until the page names it, the 20px Page draws below `md`.
