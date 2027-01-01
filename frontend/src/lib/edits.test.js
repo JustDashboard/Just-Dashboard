@@ -8,6 +8,7 @@ import {
   sameRows,
   since,
   standing,
+  stillOpen,
   typed,
   unsaved,
 } from "./edits"
@@ -238,6 +239,8 @@ describe("a draft over what somebody else saved", () => {
     // Where it says nothing else it is that one, with what the server put to it.
     const stored = { ...mine, id: 4 }
     expect(carried([...on, mine], on, [...on, stored])).toEqual([...on, stored])
+    // And of two that say the same only one of them is.
+    expect(carried([mine, mine], [], [stored])).toEqual([stored, mine])
   })
 
   test("is one with a row of its address, of which there can be only one", () => {
@@ -273,6 +276,9 @@ describe("a draft over what somebody else saved", () => {
     ])
     const volume = { kind: "storage", resourceKind: "volume", resourceId: "3" }
     expect(carried([job()], [], [volume])).toEqual([volume, job()])
+    // One of which no address was typed yet is nobody else's.
+    const blank = { https: true }
+    expect(carried([blank], [], [theirs])).toEqual([theirs, blank])
     // Two ports outside may lead to the same one inside.
     const port = (hostPort) => ({ hostPort, containerPort: 80 })
     expect(carried([port(8080)], [], [port(9090)])).toEqual([port(9090), port(8080)])
@@ -601,6 +607,11 @@ describe("a save nobody heard of", () => {
     ]
     expect(carried(went, { ...host("a.io"), port: 1 }, now, [went])).toEqual(now)
     expect(is("/Up", "/", "/up", "/Up")).toBe("/Up")
+    // Also where one word is both in one row.
+    const row = { ...host("Shop"), path: "Shop" }
+    expect(carried([row], [], [{ ...host("shop"), path: "shop" }])).toEqual([
+      { ...host("shop"), path: "Shop" },
+    ])
     // A blank that is being typed stays, and one that went out is dropped.
     const two = (name, port) => ({ name, port })
     expect(carried(two("web ", 1), two("web", 1), two("web", 2))).toEqual(two("web ", 2))
@@ -612,10 +623,15 @@ describe("a save nobody heard of", () => {
     expect(carried(line("a", "b"), line("x"), line("b", "a"), [line("a", "b")])).toEqual(
       line("a", "b"),
     )
-    // Two who each put in a group have each of its fields. Not so a name and its password, unless
-    // it is the name that went out.
-    const both = { required: true, age: 24 }
-    expect(is({ required: true }, undefined, { age: 24 })).toEqual(both)
+    // What is set of a requirement are things of their own, also where two set the first of them.
+    const config = (config) => ({ config })
+    expect(carried(config({ required: true }), {}, config({ age: 24 }))).toEqual(
+      config({ required: true, age: 24 }),
+    )
+    expect(
+      carried(config({ required: true }), {}, config({ age: 24 }), [config({ required: true })]),
+    ).toEqual(config({ required: true, age: 24 }))
+    // Any other group is one value: a name and its password, a sign-in and where it is asked for.
     const lock = (username, hash) => ({ protection: { username, ...(hash && { hash }) } })
     const [ann, stored] = [lock("ann"), lock("ann", "$2y$")]
     expect(carried(ann, {}, stored, [ann])).toEqual(stored)
@@ -672,9 +688,11 @@ describe("a save nobody heard of", () => {
       site({ redirectTo: "www" }),
     ])
     // One that never held anything says nothing about theirs.
-    expect(carried([site({ tunnel: undefined, allow: [] })], [], [now], [[site()]])).toEqual([
-      site({ protection: now.protection, redirectTo: "www" }),
-    ])
+    const says = (value) => JSON.stringify(value && Object.keys(value).length === 0 ? null : value)
+    const none = site({ tunnel: undefined, allow: [] })
+    const theirs = [site({ allow: ["::1"], tunnel: true })]
+    expect(carried([none], [], theirs, [[site()]], says)).toEqual(theirs)
+    expect(carried([none], [], theirs, [], says)).toEqual(theirs)
     // Nor does one of another address.
     const other = { ...went, hostname: "other.example.com" }
     const open = { ...other, protection: undefined }
@@ -682,6 +700,58 @@ describe("a save nobody heard of", () => {
       site({ protection: now.protection, redirectTo: "www" }),
       open,
     ])
+  })
+
+  test("is the whole of a group that was put in, which is not mixed with theirs", () => {
+    const access = (forwardAuth, hsts) => ({ allowFrom: [], forwardAuth, hsts })
+    const mine = { provider: "authelia", verify: "http://a:9091", signIn: "https://a" }
+    const others = { provider: "authentik", verify: "http://b:9000", previewsOnly: true }
+    // Theirs is asked for on previews only. Mine is not, and that is nowhere in it.
+    for (const theirs of [others, { ...mine, previewsOnly: true }]) {
+      expect(carried(access(mine), access(), access(theirs))).toEqual(access(mine))
+      expect(carried(access(mine), access(), access(theirs), [access(mine)])).toEqual(access(mine))
+      // Also where it was taken out in between, and put back.
+      expect(carried(access(mine), access(mine), access(theirs), [access()])).toEqual(access(mine))
+    }
+    const year = { maxAge: 31536000, includeSubDomains: true, preload: true }
+    const minutes = access(undefined, { maxAge: 300 })
+    expect(carried(minutes, access(), access(undefined, year))).toEqual(minutes)
+    // Where it was there all along each of its fields is one by itself.
+    const on = access({ ...mine, signIn: "" })
+    const now = access({ ...mine, signIn: "", previewsOnly: true })
+    expect(carried(access(mine), on, now)).toEqual(access({ ...mine, previewsOnly: true }))
+  })
+
+  test("takes the old one of a row that was given another name, whatever it says by now", () => {
+    const mount = (target, source, more) => ({ target, source, ownership: "managed", ...more })
+    // Somebody else put in one that is the same as mine, and changed the one it was.
+    const [old, mine] = [mount("/b", "s"), mount("/c", "s")]
+    expect(carried([mine], [old], [mount("/b", "u"), mine])).toEqual([mine])
+    // Or one of the same address. There can be only one of it.
+    const host = (hostname, port) => ({ hostname, port, https: true })
+    const now = [host("a.io", 80), host("b.io", 90)]
+    expect(carried([host("b.io", 80)], [host("a.io", 80)], now)).toEqual([host("b.io", 80)])
+    // What was not said of it here is as they have it, such as who may open it.
+    const locked = { ...host("b.io", 90), protection: { username: "bob" } }
+    expect(carried([host("b.io", 80)], [host("a.io", 80)], [now[0], locked])).toEqual([
+      { ...locked, port: 80 },
+    ])
+    // Unless it was emptied here, on the way to that name.
+    const went = [{ ...host("a.io", 80), redirectTo: "x.io" }]
+    const turned = [went[0], { ...host("b.io", 80), redirectTo: "y.io" }]
+    expect(carried([host("b.io", 80)], went, turned)).toEqual([host("b.io", 80)])
+    // Or what was said of it went with the one here that had the name before.
+    const tunnel = { ...host("b.io", 80), tunnel: true }
+    const both = [host("a.io", 80), tunnel]
+    expect(carried([host("b.io", 80)], both, [tunnel], [[both[0]]])).toEqual([host("b.io", 80)])
+    // Or a check of that name that says the same.
+    const [up, ready] = [check("up", "/up"), check("ready", "/up")]
+    expect(carried([ready], [up], [check("up", "/theirs"), ready])).toEqual([ready])
+    // The new name went out, and by now there is another under the old one.
+    const other = [mount("/b", "u"), mine]
+    expect(carried([mine], [old], other, [[mine]])).toEqual(other)
+    // It went out under both, and the server put something to the first.
+    expect(carried([mine], [], [{ ...old, id: 1 }, mine], [[old], [mine]])).toEqual([mine])
   })
 
   test("leaves one in a group as it is, also in a row that has no address", () => {
@@ -707,6 +777,20 @@ describe("a save nobody heard of", () => {
     const other = { name: "rule-2", match: { pathPrefix: "/other", userAgent: "curl" } }
     const bot = rule({ userAgent: "bot" })
     expect(carried([rule(), other], [], [bot], [[rule(), other]])).toEqual([bot, other])
+  })
+
+  test("is still not heard of where another saved only what it changed", () => {
+    const on = { window: 10, keep: true, skew: false }
+    const went = { ...on, skew: true }
+    const before = { ...on, window: 20 }
+    const open = stillOpen([before], { on, went, now: went })
+    expect(open).toEqual([{ ...before, skew: true }])
+    // The window was put back before that. It is there after all.
+    const now = { ...went, window: 20 }
+    expect(moved({ on: went, value: went, sent: open }, now, true).value).toEqual(went)
+    // What was written since is answered.
+    const again = { ...on, window: 30 }
+    expect(stillOpen([before], { on, went: again, now: again })).toEqual([])
   })
 
   test("is told in a long list as well, where each row is asked what it says but once", () => {
@@ -737,6 +821,15 @@ describe("a save nobody heard of", () => {
     // One that was asked for after it says by itself what there is.
     expect(moved(draft, before, true)).toEqual({ on: before, value: before })
     expect(moved(draft, on, true)).toBe(draft)
+    // What went out says what was there. It went out all the same.
+    const [off, turned] = [{ automatic: false }, { automatic: true }]
+    const late = moved({ on: off, value: turned, sent: [off] }, turned, false)
+    expect(moved(late, off, true)).toEqual({ on: off, value: turned })
+    // The second emptied what the first had put in, and it is put in again after the first is seen.
+    const [full, empty] = [[{ name: "a", env: "X" }], [{ name: "a" }]]
+    const seen = moved({ on: [], value: empty, sent: [full, empty] }, full, false)
+    expect(seen).toEqual({ on: full, value: empty, sent: [full, empty] })
+    expect(moved({ ...seen, value: full }, empty, true).value).toEqual(full)
   })
 
   test("is the last of several where that is the one that is there", () => {

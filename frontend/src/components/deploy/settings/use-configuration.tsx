@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { answers } from "@/lib/answers"
 import { get, put } from "@/lib/api"
 import { isTransient } from "@/lib/backoff"
-import { afterSave, moved, type Draft } from "@/lib/edits"
+import { afterSave, moved, stillOpen, type Draft } from "@/lib/edits"
 import {
   forgetSessionState,
   useMemoryState,
@@ -240,7 +240,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * after it has come, whatever that says and however long it takes. A form
  * that saves in more than one write calls `landed` after each but the last,
  * with what is saved by then and with what went out so far: a refusal of the
- * next leaves what was typed for it. `saving` is true all that while, also on
+ * next leaves what was typed for it. It says that it writes `inParts`, only
+ * what was changed: what it leaves out is not answered by the rest, if that
+ * went out before. `saving` is true all that while, also on
  * a page that is opened meanwhile, and holds the bar's Save and Discard: what
  * is on its way can neither be taken back nor be overtaken.
  *
@@ -270,10 +272,10 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
   const saved = useSettled(out ? out.saved : answer ? answer.now : read)
   const stored = `${section}@draft`
   const [held, setHeld] = useSessionState<Draft<T> | null>(stored, null)
-  // Whether what is read was asked for after the last save nobody heard of. Before that it cannot
-  // say whether that was stored.
+  // Whether this stands on what was asked for after the last save nobody heard of. What was read
+  // before that cannot say whether it was stored, nor can the answer to another.
   const unheard = workingState.memory.read(`${section}.unheard`) as number | undefined
-  const heard = !out && markOf(from) >= (unheard ?? 0)
+  const heard = !out && !answer && markOf(from) >= (unheard ?? 0)
   const draft = useMemo(() => held && moved(held, saved, heard, savedAs), [held, saved, heard])
   const value = draft ? draft.value : saved
 
@@ -312,7 +314,10 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
     fields.some((field) => !sameSaved((value as Fields<T>)[field], (saved as Fields<T>)[field]))
   const discard = () => forgetSessionState(stored)
 
-  const send = async (write: (landed: Landed<T>) => Promise<T>) => {
+  const send = async (
+    write: (landed: Landed<T>) => Promise<T>,
+    { inParts = false }: { inParts?: boolean } = {},
+  ) => {
     const { session, memory } = workingState
     // Signed out since: the draft is gone, and the next to sign in is told nothing of this.
     const signedIn = workingSession()
@@ -326,17 +331,18 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
     /** What of this is still to be answered, in the words of what is saved by now. */
     let left = value
     let before: { went: T; now: T } | undefined
-    const land = (now: T, went: T, more: boolean) => {
+    const land = (now: T, went: T, wrote: T, more: boolean) => {
       if (gone()) return
       const draft = typed()
       // What it says otherwise than what went out was typed since.
       const next = draft && afterSave(draft.value, went, now, savedAs)
       left = afterSave(left, went, now, savedAs)
-      open = []
-      // With another write to come it is written down even where it only says what is saved: that a
-      // field was put back is to be seen nowhere else.
-      if (next !== undefined && (more || draftChanges(next, now) > 0))
-        session.write(stored, { on: now, value: next, ...(more && { sent: [left] }) })
+      open = inParts ? stillOpen(open, { on: saved, went: wrote, now }, savedAs) : []
+      const noted = more ? [...open, left] : open
+      // With anything still to be answered it is written down even where it only says what is
+      // saved: that a field was put back is to be seen nowhere else.
+      if (next !== undefined && (noted.length > 0 || draftChanges(next, now) > 0))
+        session.write(stored, { on: now, value: next, ...(noted.length > 0 && { sent: noted }) })
       else session.forget(stored)
       memory.write(`${section}.answer`, { now, mark: answers.mark() })
       const still = waiting()
@@ -349,9 +355,9 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
       const answered = await write((now, went) => {
         const part = before ? afterSave(went, before.went, before.now, savedAs) : went
         before = { went, now }
-        land(now, part, true)
+        land(now, part, went, true)
       })
-      land(answered, left, false)
+      land(answered, left, value, false)
     } catch (error) {
       const draft = typed()
       if (draft && !gone()) {

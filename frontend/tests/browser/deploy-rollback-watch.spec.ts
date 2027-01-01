@@ -394,6 +394,42 @@ test.describe("metric-gated rollback", () => {
       await expect(visitors(page)).toBeChecked()
     })
 
+    test("says what was put back after a save nobody heard of, beside another that was", async ({
+      page,
+    }) => {
+      await mockProject(page)
+      // The terms are stored and the line drops. It is up again by the time the switch is saved.
+      let stored: unknown
+      let up = false
+      await page.route("**/environments/12/rollback-policy", async (route) => {
+        stored = route.request().postDataJSON()
+        await route.abort("connectionreset")
+      })
+      await page.route("**/environments/12/rollback-watch", async (route) => {
+        if (!stored) return route.fallback()
+        if (!up) return route.abort("connectionreset")
+        await route.fulfill({ json: { policy: stored, watch: null, preview: false } })
+      })
+      page.on("request", (request) => {
+        if (request.method() === "PUT" && request.url().endsWith("/configuration")) up = true
+      })
+      await page.goto("/deploy/7/settings/runtime")
+      const window = terms(page).getByLabel("Window")
+      await expect(window).toHaveValue("10")
+      await window.fill("20")
+      await saveSettings(page)
+      await expect.poll(() => stored).toMatchObject({ windowSeconds: 1200 })
+      await expect(unsaved(page).getByRole("button", { name: "Save" })).toBeEnabled()
+      await window.fill("10")
+      await visitors(page).click()
+      const read = page.waitForResponse((said) => said.url().endsWith("/rollback-watch"))
+      await saveSettings(page)
+      await read
+      await expect(unsaved(page)).toContainText("1 unsaved change")
+      await expect(window).toHaveValue("10")
+      await expect(visitors(page)).toBeChecked()
+    })
+
     test("stays where the first Save is read back during the second", async ({ page }) => {
       await mockProject(page)
       await page.goto("/deploy/7/settings/runtime")

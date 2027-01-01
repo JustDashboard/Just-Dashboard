@@ -94,25 +94,28 @@ export function PreviewBranchesForm({
     }
     setError(undefined)
     try {
-      await draft.send(async (landed) => {
-        let now = saved
-        let went = saved
-        for (const { connectionId } of changed) {
-          const entry = value[connectionId]
-          const previews = await put<PreviewBranchPolicy>(
-            `/deploy/${projectId}/environments/${environmentId}/database-links/${connectionId}/previews`,
-            {
-              mode: entry.mode,
-              maskedColumns: entry.mode === "masked" ? parseMaskedColumns(entry.columns) : [],
-            },
-          )
-          // One by one: the next may be refused, and what was typed for it stays.
-          now = { ...now, [connectionId]: entryOf(previews) }
-          went = { ...went, [connectionId]: entry }
-          landed(now, went)
-        }
-        return now
-      })
+      await draft.send(
+        async (landed) => {
+          let now = saved
+          let went = saved
+          for (const { connectionId } of changed) {
+            const entry = value[connectionId]
+            const previews = await put<PreviewBranchPolicy>(
+              `/deploy/${projectId}/environments/${environmentId}/database-links/${connectionId}/previews`,
+              {
+                mode: entry.mode,
+                maskedColumns: entry.mode === "masked" ? parseMaskedColumns(entry.columns) : [],
+              },
+            )
+            // One by one: the next may be refused, and what was typed for it stays.
+            now = { ...now, [connectionId]: entryOf(previews) }
+            went = { ...went, [connectionId]: entry }
+            landed(now, went)
+          }
+          return now
+        },
+        { inParts: true },
+      )
       return true
     } catch (failure) {
       notify.error("Could not save preview databases", failure)

@@ -193,22 +193,25 @@ export function RollbackWatchForm({
     }
     setError(undefined)
     try {
-      await draft.send(async (landed) => {
-        const { skewProtection } = value
-        let now = draft.saved
-        if (skewProtection !== now.skewProtection) {
-          await skew.save(skewProtection)
-          // Saved by itself: the terms below may still be refused, and what was typed for them stays.
-          now = { ...now, skewProtection }
-          landed(now, now)
-        }
-        if (draftChanges(value, now) > 0)
-          now = draftOf(
-            await put<RollbackPolicy>(`${base}/rollback-policy`, parsed),
-            skewProtection,
-          )
-        return now
-      })
+      await draft.send(
+        async (landed) => {
+          const { skewProtection } = value
+          let now = draft.saved
+          if (skewProtection !== now.skewProtection) {
+            await skew.save(skewProtection)
+            // Saved by itself: the terms below may still be refused, and what was typed for them stays.
+            now = { ...now, skewProtection }
+            landed(now, now)
+          }
+          if (draftChanges(value, now) > 0)
+            now = draftOf(
+              await put<RollbackPolicy>(`${base}/rollback-policy`, parsed),
+              skewProtection,
+            )
+          return now
+        },
+        { inParts: true },
+      )
       return true
     } catch (failure) {
       // A plan refusal names the switch, and is the form's sentence.

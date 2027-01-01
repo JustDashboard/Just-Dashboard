@@ -549,12 +549,17 @@ are dated evidence, not proof of current attachment ownership.
   that saves a setting has to answer with what its read says next, cleaned and sorted as it was stored;
   otherwise that read looks like somebody else's change. A form that saves
   in more than one write calls `landed` after each but the last, with everything that went out so far,
-  so a refusal of the next leaves what was typed for it, and asks again however it ended. What went out
+  so a refusal of the next leaves what was typed for it, and asks again however it ended. Each of its
+  writes holds only what was changed, which it says with `inParts`: an earlier save that was never
+  answered is still not for the fields that are in none of them (`stillOpen`). What went out
   is noted with the draft until it is answered. Where the line drops first nobody knows whether it was
   saved, and somebody else may have saved since, so `carried` concludes nothing from the whole: each
   field, row and word tells by itself. One that said the same when the edit was begun and in all that
   went out is as it is now, and any other is as it was typed; a group or a row that was not there said
-  nothing. At worst an edit that is saved already is shown as one. A row that went out and was taken out
+  nothing. A group that was put in here is one value, though, and never mixed with the one somebody else
+  put in: half of each of two sign-ins lets in people whom neither would. Only `APART` names those of
+  which each field is a thing of its own, and a new group of that kind has to be told to it.
+  At worst an edit that is saved already is shown as one. A row that went out and was taken out
   again is the one exception: where it says something else by now it may as well be somebody else's, so it
   is on the page once more and not taken out unseen. A read that was asked for before the line dropped
   says nothing of how the save ended, and the note stays (`moved`). So every form reads again however
@@ -571,7 +576,8 @@ are dated evidence, not proof of current attachment ownership.
   another (`checkProblems`), of two rules on both (`edgeRuleProblem`), and of two release tasks the
   server says it as they are saved. By a domain's host, a mount's target, a build secret's variable or
   what a backup is of (`addressOf`) they are the same thing and one row, with what was typed over the
-  rest. A list of plain words, such as addresses or ports, is merged entry by entry: one is there unless
+  rest, also where it is a row that was given this address here: the one under its old address is gone
+  then. A list of plain words, such as addresses or ports, is merged entry by entry: one is there unless
   it was taken out here, or by somebody else where it was in all that is known. A `command` is one value.
   `useRowKeys` keeps a row's key, and the form that is open for it, on that row.
   `useConfiguration` itself stands on the configuration a write was answered with (`save`, and `adopt` for
