@@ -65,16 +65,19 @@ A page never assembles a raw dialog. The anatomy is in
     never names one value while another is sent: hand `confirm` a function of what is read now.
 11. **It waits for the page behind it, and says so.** While that page stands on what it remembers and its
     request has failed, the act's button is shut, one line says that the server has not answered, and
-    *Try again* beside the line asks at once. The button opens by itself when the answer lands. Name the
-    reads the decision rests on (`useConfirm(poll)`, or `restsOn` in the request), or one that fails
-    elsewhere on the page shuts this button too. A question that sends nothing says
-    `sendsNothing: true` and waits for none.
+    *Try again* beside the line asks at once. The button opens by itself when the answer lands. Name
+    every read the question and its request are built from (`useConfirm(poll)`, or `restsOn` in the
+    request), and no other: a row's own list, not the figures beside it. Left out, one that fails
+    elsewhere on the page shuts this button too; left short, the question opens on a row nobody has
+    read again. A question that sends nothing says `sendsNothing: true` and waits for none.
 
 ## Held by
 
 Lint keeps raw `Dialog` and `Sheet` inside `Modal`, `PaletteModal` and `SidePanel`. The page specs
-press each destructive verb and read the dialog by its title and its subject. Whether an act
-should ask is review.
+press each destructive verb and read the dialog by its title and its subject.
+`components/confirm-reads.test.js` refuses a question that names a read which keeps its failures to
+itself, or a `refresh` made on the spot, which is no read of the page. Whether an act should ask, and
+whether all its reads are named, is review.
 
 ## Related
 

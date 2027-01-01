@@ -285,7 +285,12 @@ export function usePoll<T>(
     return !shared && result?.resource === resource ? result : known
   }
   const loading = enabled && !known.answered
-  useAwaited(loading ? known.lastSuccess : undefined, loading ? known.error : undefined, refresh)
+  useAwaited(
+    loading ? known.lastSuccess : undefined,
+    loading ? known.error : undefined,
+    refresh,
+    !enabled,
+  )
   return {
     data: known.answered || known.lastSuccess !== undefined ? known.data : seed,
     error: known.error,

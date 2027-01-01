@@ -264,7 +264,7 @@ function SiteMain({
   const [busy, setBusy] = useState<string>()
   const [renaming, setRenaming] = useState<VHost | null>(null)
   const hosts = useMemo(() => vhosts.data ?? [], [vhosts.data])
-  const { confirm, dialog } = useConfirm(read, hosts)
+  const { confirm, dialog } = useConfirm(vhosts, hosts)
   const changes = useSiteChanges({
     confirm,
     hosts,

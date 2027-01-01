@@ -9,6 +9,7 @@ import {
   isSettled,
   pictureOf,
   readAwaited,
+  readBy,
 } from "./remembered"
 
 /** What is awaited is weighed once a turn is over. */
@@ -91,6 +92,24 @@ test("a confirmation that names what it rests on waits for that, and not for the
   ends[1]()
   await turn()
   expect(pictureOf()).toBe("answered")
+})
+
+test("a read that is not asked for says nothing of what a question rests on", async () => {
+  const workers = { refresh: () => {} }
+  const figures = { refresh: () => {} }
+  readBy(workers.refresh)
+  readBy(figures.refresh, true)
+  const ends = awaitAfter(old, new Error("bad gateway"), workers.refresh)
+  await turn()
+  // It is beside one that is asked for, which is then what is waited for.
+  expect(pictureOf([figures, workers])).toBe("failed")
+  // By itself it has never waited for anything: the question is put on the whole page.
+  expect(pictureOf(figures)).toBe("failed")
+  // Asked for by now, it has been answered.
+  readBy(figures.refresh)
+  expect(pictureOf(figures)).toBe("answered")
+  ends()
+  await turn()
 })
 
 test("a failure repeated is the same standing, and is not said twice", async () => {

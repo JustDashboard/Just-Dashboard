@@ -129,12 +129,23 @@ swept out every five minutes once it is older than it is kept for.
    branches compared before a push), for a check that is made again by drawing it anew, and for an
    editor that writes back the whole of what it read. Such a read always asks the server itself,
    whatever another page was told a second ago. A draft that keeps the edits apart from the saved
-   values ([`settings-save-and-pending.md`](settings-save-and-pending.md)) or is tied to a revision
-   needs nothing.
+   values (`useEdits`, below) or is tied to a revision needs nothing.
 
    *Without its answer there is no form.* A draft that starts from `data ?? DEFAULTS` shows the
    defaults as if they were saved, and its Save sends all of them. Where the read failed the form's
    place is taken by the error with *Try again* (`SettingUnread` for a settings section).
+
+   *A form that stays open holds its edits and nothing else.* `useEdits(saved, poll.asked)`
+   (`hooks/use-edits.ts`) lays what was typed over what is read, so a field nobody touched follows the
+   server while the typed one stays, and a field put back to what it was is no edit. Never key such a
+   form on the values it was filled from: the change of somebody else would mount it anew and throw
+   away what was typed. Save sends the edits alone, or, on a route that replaces everything, the edits
+   over `await poll.fresh()`. `settle()` after it lets the saved values stand until a round asked later
+   has answered. An edit knows what it was made on (`from`): a list that somebody else changed since is
+   sent as the change done to the list as it is. Where the order of the list decides what it means, so
+   that no place in it is known to be the one that was meant (the commands of a Redis user with a `-`
+   rule among them, `aclOver`), nothing is sent: the form says what changed, keeps what was typed, and
+   `rebase` makes the next Save an informed one.
 
    *A dialog or sheet opened on a row* takes the row from `editCurrent`, and one filled from a whole
    answer from `openWhenRead(() => poll.fresh("editor"), open)` (`lib/opening.ts`). The control that was
@@ -150,9 +161,20 @@ swept out every five minutes once it is older than it is kept for.
    for a server that is slow, and until it answers for one whose request failed. That is about the
    picture; what the action sends is point 1. The dialog says what it waits for and offers *Try again*.
    Say what the decision rests on, `useConfirm(poll)` or `useConfirm([poll, other])`, and no other read
-   of the page can hold it up; `restsOn` in a request does the same for one question. A question whose
-   answer sends nothing ("Discard changes?", "Leave without saving?") says `sendsNothing: true` and
-   waits for none.
+   of the page can hold it up; `restsOn` in a request does the same for one question. Name each read
+   the question or its request takes something from. Two do not do: one whose fetcher turns a failure
+   into `null` (it always looks answered), and one that is not asked for here (`enabled: false`), which
+   says nothing of the page and is passed over; where none that is asked for is left, the question
+   waits for the whole page. What a provider read is named by its `refresh`
+   (`{ refresh: project.refreshDetail }`), the poll's own and not a function that calls it.
+
+   The question may open on the old reading and stand there when the new one lands. Where its words
+   come from what was read, give `confirm` a function of it and `useConfirm` what it is:
+   `useConfirm(preview, preview.data)`, then `confirm((now) => ({ description: sweepOf(now) … }))`. It is
+   read whenever the dialog is drawn, until the button is pressed. `asListed(rows, row)` is the row of
+   the question in the list as it is now. Words that only name the thing stay a plain request.
+   A question whose answer sends nothing ("Discard changes?", "Leave without saving?") says
+   `sendsNothing: true` and waits for none.
 6. **What only this tab has holds back a full load.** In a tab that outlived an update the next link
    loads its page anew, which ends what is kept in memory. `tabIsHeld` (`lib/routing/full-load.ts`) is
    asked first, and while it says yes the link stays inside the app: for a write on its way, a page

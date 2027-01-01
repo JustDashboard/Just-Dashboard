@@ -112,7 +112,6 @@ export function OnlineImport() {
     anyLive ? 3_000 : 20_000,
     [id],
   )
-  const { confirm, dialog } = useConfirm(list)
   const imports = useMemo(() => list.data?.imports ?? [], [list.data])
   const latestLive = imports.find((one) => isLive(one.status))
 
@@ -148,6 +147,7 @@ export function OnlineImport() {
         ? { import: record }
         : undefined
   const shown: DbImport | undefined = live?.import
+  const { confirm, dialog } = useConfirm([list, liveRead])
 
   // The job on screen: the one the address names, else the one the import is
   // running now. A job found running is put in the address so that it stays on

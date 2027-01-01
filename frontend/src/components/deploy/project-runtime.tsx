@@ -203,7 +203,8 @@ export function ProjectRuntime() {
   // listing says and what the stats socket carries, and each is on a timer;
   // reading them now is what lets the card say what happened rather than what
   // was true a few seconds ago.
-  const { confirm, dialog } = useConfirm(containers)
+  // The services are the project's own, and Docker's listing says what runs each.
+  const { confirm, dialog } = useConfirm([{ refresh: project.refreshDetail }, containers])
   const refreshProject = project.refresh
   const refreshStats = stats.refresh
   const changed = useCallback(() => {

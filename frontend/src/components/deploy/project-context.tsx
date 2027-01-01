@@ -98,6 +98,8 @@ export type ProjectContextValue = {
    */
   draftScope: string
   detail: ProjectDetail
+  /** Reads `detail` again, and names it for a question that is built from it (`useConfirm`). */
+  refreshDetail: () => void
   /** `buildMethod !== "legacy_compose"`: the persistent engine rather than the compatibility pipeline. */
   normalized: boolean
   archived: boolean
@@ -380,6 +382,7 @@ export function ProjectProvider({
       environmentQuery,
       draftScope: environment === "staging" ? ".staging" : "",
       detail: detail.data,
+      refreshDetail,
       normalized: summary.buildMethod !== "legacy_compose",
       archived,
       markArchived: () => setArchivedLocally(true),
@@ -424,6 +427,7 @@ export function ProjectProvider({
     archived,
     markUnarchived,
     refresh,
+    refreshDetail,
     start,
     starting,
     environment,

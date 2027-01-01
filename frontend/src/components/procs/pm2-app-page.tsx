@@ -310,7 +310,9 @@ function AppMain({
     [pids.join(",")],
     { enabled: pids.length > 0 },
   )
-  const { confirm, dialog } = useConfirm(table)
+  // On PM2's own list, which the workers are rows of. The table only adds their figures, and says
+  // nothing where a worker could not be read.
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const rows = useMemo(
     () => (table.data ?? []).filter((row) => row === null || pids.includes(row.pid)),
     [table.data, pids],

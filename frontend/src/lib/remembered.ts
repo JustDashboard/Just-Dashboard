@@ -62,8 +62,8 @@ const listeners = new Set<() => void>()
 let standing: Awaited | undefined
 /** Each of them, as they were when that was last weighed. */
 let waiting: readonly Waiting[] = []
-/** The reads of this tab that say here when they wait. */
-const heardOf = new WeakSet<Ask>()
+/** The reads of this tab that say here when they wait, and whether they are asked for at all. */
+const heardOf = new WeakMap<Ask, boolean>()
 
 /**
  * After the turn, not at each change: a reading that failed once more is taken off and put on
@@ -106,7 +106,7 @@ const settle = () => {
  * `ask` asks for it now. Returns what ends that.
  */
 export function awaitAfter(at: number, failure?: unknown, ask?: Ask): () => void {
-  if (ask) heardOf.add(ask)
+  if (ask) heardOf.set(ask, true)
   const wanted = askedToWait(failure)
   const mine: Waiting = { at, failure, ask, until: wanted && Date.now() + wanted }
   const wait = () => {
@@ -124,12 +124,13 @@ export function awaitAfter(at: number, failure?: unknown, ask?: Ask): () => void
   }
 }
 
+/** Says whether that read is asked for. One that is `off` never waits, and has nothing to say. */
+export const readBy = (ask: Ask, off?: boolean) => void heardOf.set(ask, !off)
+
 /** The same for a component, for as long as it is given a time. */
-export function useAwaited(at: number | undefined, failure: unknown, ask: Ask) {
-  useEffect(() => {
-    heardOf.add(ask)
-    return at === undefined ? undefined : awaitAfter(at, failure, ask)
-  }, [at, failure, ask])
+export function useAwaited(at: number | undefined, failure: unknown, ask: Ask, off: boolean) {
+  useEffect(() => readBy(ask, off), [ask, off])
+  useEffect(() => (at === undefined ? undefined : awaitAfter(at, failure, ask)), [at, failure, ask])
 }
 
 /**
@@ -171,9 +172,13 @@ export type RestsOn = { refresh: Ask } | readonly { refresh: Ask }[]
 export type Picture = "answered" | "slow" | "failed"
 
 export function pictureOf(restsOn?: RestsOn): Picture {
-  const named = restsOn && [restsOn].flat().map(({ refresh }) => refresh)
-  // One that is not a poll's own would never be seen waiting, so then it is the whole page.
-  const all = !named || !named.every((ask) => heardOf.has(ask))
+  const named = [restsOn ?? []]
+    .flat()
+    .map(({ refresh }) => refresh)
+    .filter((ask) => heardOf.get(ask) !== false)
+  // One that is not a poll's own would never be seen waiting, and where none of them is asked for
+  // nothing of it is known, so then it is the whole page.
+  const all = named.length === 0 || !named.every((ask) => heardOf.has(ask))
   const rests = all ? waiting : waiting.filter(({ ask }) => ask && named.includes(ask))
   if (rests.some(({ failure }) => failure !== undefined)) return "failed"
   return rests.some(({ recent }) => !recent) ? "slow" : "answered"
