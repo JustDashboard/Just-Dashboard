@@ -240,11 +240,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * after it has come, whatever that says and however long it takes. A form
  * that saves in more than one write calls `landed` after each but the last,
  * with what is saved by then and with what went out so far: a refusal of the
- * next leaves what was typed for it. It says that it writes `inParts`, only
- * what was changed: what it leaves out is not answered by the rest, if that
- * went out before. `saving` is true all that while, also on
- * a page that is opened meanwhile, and holds the bar's Save and Discard: what
- * is on its way can neither be taken back nor be overtaken.
+ * next leaves what was typed for it. It says that it writes `inParts`: what
+ * none of them wrote is not answered by the rest, if that went out before.
+ * `saving` is true all that while, also on a page that is opened meanwhile,
+ * and holds the bar's Save and Discard: what is on its way can neither be
+ * taken back nor be overtaken.
  *
  * What went out is noted with the draft until it is answered or refused. Where
  * the line drops in between, or the tab is loaded anew, nobody knows whether
@@ -331,13 +331,13 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
     /** What of this is still to be answered, in the words of what is saved by now. */
     let left = value
     let before: { went: T; now: T } | undefined
-    const land = (now: T, went: T, wrote: T, more: boolean) => {
+    const land = (now: T, went: T, more: boolean) => {
       if (gone()) return
       const draft = typed()
       // What it says otherwise than what went out was typed since.
       const next = draft && afterSave(draft.value, went, now, savedAs)
       left = afterSave(left, went, now, savedAs)
-      open = inParts ? stillOpen(open, { on: saved, went: wrote, now }, savedAs) : []
+      open = inParts ? stillOpen(open, saved, now, savedAs) : []
       const noted = more ? [...open, left] : open
       // With anything still to be answered it is written down even where it only says what is
       // saved: that a field was put back is to be seen nowhere else.
@@ -355,9 +355,9 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
       const answered = await write((now, went) => {
         const part = before ? afterSave(went, before.went, before.now, savedAs) : went
         before = { went, now }
-        land(now, part, went, true)
+        land(now, part, true)
       })
-      land(answered, left, value, false)
+      land(answered, left, false)
     } catch (error) {
       const draft = typed()
       if (draft && !gone()) {

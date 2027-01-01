@@ -109,6 +109,8 @@ type Ways = {
   equal: (a: unknown, b: unknown) => boolean
   /** Whether they do, written as they may be. `key` is the field they are of. */
   agree: (a: unknown, b: unknown, key?: string) => boolean
+  /** The groups somebody else put in where one was put in here, which stays. */
+  theirs: Set<unknown>
 }
 
 /** Each value is asked once what it says: a row is held against every other, and that several times. */
@@ -124,7 +126,8 @@ function waysOf(says: Says): Ways {
   }
   const [one, any] = [once(says), once(plain)]
   const equal = (a: unknown, b: unknown) => Object.is(a, b) || one(a) === one(b)
-  return { says: one, equal, agree: (a, b, key) => equal(a, b) || any(a, key) === any(b, key) }
+  const agree = (a: unknown, b: unknown, key?: string) => equal(a, b) || any(a, key) === any(b, key)
+  return { says: one, equal, agree, theirs: new Set() }
 }
 
 /**
@@ -172,10 +175,20 @@ export const carried = <T>(draft: T, on: T, now: T, sent: T[] = [], says: Says =
 
 /** What somebody typed and has not saved, and what was saved when they did. */
 export type Draft<T> = {
+  /** With `PUT` in the place of a group that was put in here as well as by somebody else. */
   on: T
   value: T
   /** What went out of it and was never answered, the last one last. It may have been saved. */
   sent?: T[]
+}
+
+/** Says of a group in `on` that the one in the draft was not made from what is there. */
+const PUT = "put in here"
+
+const marked = (value: unknown, theirs: Set<unknown>): unknown => {
+  if (theirs.has(value)) return PUT
+  if (Array.isArray(value)) return value.map((one) => marked(one, theirs))
+  return isRecord(value) ? eachField([value], (key) => marked(value[key], theirs)) : value
 }
 
 /**
@@ -186,7 +199,12 @@ export type Draft<T> = {
 export function moved<T>(draft: Draft<T>, now: T, heard: boolean, says: Says = words): Draft<T> {
   const { on, value, sent = [] } = draft
   if (says(on) === says(now)) return draft
-  const next = { on: now, value: carried(value, on, now, sent, says) }
+  const ways = waysOf(says)
+  const typed = merged(value, [on, ...sent], now, ways) as T
+  const base = ways.theirs.size ? (marked(now, ways.theirs) as T) : now
+  // Nothing has moved but a group of theirs that gives way to the one here, as it did before.
+  if (says(on) === says(base)) return draft
+  const next = { on: base, value: typed }
   if (heard || !sent.length) return next
   // What went out says what it did also where that is what was there, if it was typed in since.
   const open = sent.map((one, at) => carried(one, on, now, [...sent.slice(0, at), value], says))
@@ -194,19 +212,16 @@ export function moved<T>(draft: Draft<T>, now: T, heard: boolean, says: Says = w
 }
 
 /**
- * What was `sent` and never answered, once a save is that wrote only the fields in which `went` is
- * another than what was saved (`on`): it is saved as `now`. Of the others nobody knows any more
- * than before.
+ * What was `sent` and never answered, once a save is that wrote only some of the fields: what was
+ * saved (`on`) is saved as `now`. A field that says the same in both may not have been written, and
+ * nobody knows more of it than before.
  */
-export function stillOpen<T>(
-  sent: T[],
-  { on, went, now }: { on: T; went: T; now: T },
-  says: Says = words,
-): T[] {
-  const [was, is] = [on as Row, now as Row]
-  const wrote = Object.entries(went as Row).filter(([key, value]) => says(value) !== says(was[key]))
-  const answered = Object.fromEntries(wrote.map(([key]) => [key, is[key]]))
-  return sent.map((one): T => ({ ...one, ...answered })).filter((one) => says(one) !== says(now))
+export function stillOpen<T>(sent: T[], on: T, now: T, says: Says = words): T[] {
+  const was = on as Row
+  const wrote = Object.entries(now as Row).filter(([key, value]) => says(value) !== says(was[key]))
+  return sent
+    .map((one): T => ({ ...one, ...Object.fromEntries(wrote) }))
+    .filter((one) => says(one) !== says(now))
 }
 
 /**
@@ -226,7 +241,10 @@ function merged(draft: unknown, known: unknown[], now: unknown, ways: Ways, key 
     // a name the server puts something, the hash of its password.
     const stored = (one: unknown) =>
       isRecord(one) && (key === "protection" ? within(one, now, ways) : ways.agree(one, now, key))
-    if (!APART.has(key) && !known.every(isRecord) && !known.some(stored)) return draft
+    if (!APART.has(key) && !known.every(isRecord) && !known.some(stored)) {
+      ways.theirs.add(now)
+      return draft
+    }
     // Where there was none, none of its fields said anything.
     const was = known.map((one) => (isRecord(one) ? one : {}))
     return eachField([draft, ...was, now], (field) =>
@@ -296,7 +314,7 @@ function entriesOver([now, draft, ...known]: [Words, Words, ...Words[]]): Words 
     all.includes(entry) ? [entry] : gone.filter((_, at) => as[at] === small(entry)),
   )
   const rewritten = was.flat()
-  return [
+  const left = [
     ...now.filter(
       (entry, at) =>
         draft.includes(entry) || !was[at].length || was[at].some((other) => draft.includes(other)),
@@ -308,6 +326,9 @@ function entriesOver([now, draft, ...known]: [Words, Words, ...Words[]]): Words 
         !known.every((list) => list.includes(entry)),
     ),
   ]
+  // Two who each took out what the other left. None at all is another thing, which neither of them
+  // said: an empty list of addresses lets in everybody.
+  return left.length || !now.length ? left : draft
 }
 
 /** The values where they are lists of rows. One without any may have been left out. */
@@ -459,7 +480,10 @@ function putOver(row: Row, now: Row, before: Row[], ways: Ways): Row {
   return eachField([now, row, ...before], (key) => {
     const [typed, is, was] = [row[key], now[key], before.map((one) => one[key])]
     if (!holds(typed)) return was.some(holds) && holds(is) ? typed : is
-    if (!within(typed, is, ways, key)) return typed
+    if (!within(typed, is, ways, key)) {
+      if (isRecord(typed) && isRecord(is) && !APART.has(key)) ways.theirs.add(is)
+      return typed
+    }
     return isRecord(typed) && isRecord(is) ? putOver(typed, is, was.filter(isRecord), ways) : is
   })
 }

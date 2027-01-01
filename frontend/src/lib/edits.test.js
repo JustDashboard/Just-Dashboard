@@ -321,6 +321,12 @@ describe("a draft over what somebody else saved", () => {
       "ann",
       "tag:Prod",
     ])
+    // Two who each took out the other one. An empty list would let in everybody.
+    const allow = (...allow) => ({ allow })
+    const both = allow("10.0.0.1", "10.0.0.2")
+    expect(carried(allow("10.0.0.2"), both, allow("10.0.0.1"))).toEqual(allow("10.0.0.2"))
+    expect(carried(allow(), both, allow("10.0.0.1"))).toEqual(allow())
+    expect(carried(allow("10.0.0.2"), both, allow())).toEqual(allow())
     const typed = { command: ["sh", "-c", "up --fast"] }
     expect(carried(typed, { command: ["sh", "-c", "up"] }, { command: ["bash"] })).toEqual(typed)
   })
@@ -716,6 +722,25 @@ describe("a save nobody heard of", () => {
     const year = { maxAge: 31536000, includeSubDomains: true, preload: true }
     const minutes = access(undefined, { maxAge: 300 })
     expect(carried(minutes, access(), access(undefined, year))).toEqual(minutes)
+    // Nor where somebody else goes on with theirs, however often that is read.
+    const everywhere = access({ ...others, previewsOnly: undefined })
+    const first = moved({ on: access(), value: access(mine) }, everywhere, true)
+    expect(moved(first, everywhere, true)).toBe(first)
+    const second = moved(first, access(others, year), true)
+    expect(second.value).toEqual(access(mine, year))
+    const third = moved(second, access({ ...others, signIn: "https://b" }, year), true)
+    expect(third.value).toEqual(access(mine, year))
+    // It is theirs once it says the same, and taken out here it is taken out.
+    const taken = moved({ ...third, value: access(others, year) }, access(others, year), true)
+    expect(taken).toEqual({ on: access(others, year), value: access(others, year) })
+    const none = moved({ ...third, value: access() }, access(others), true)
+    expect(none.value).toEqual(access())
+    // In a row that two put in as well.
+    const site = (protection) => [{ hostname: "a.io", https: true, protection }]
+    const ann = site({ username: "ann", password: "x" })
+    const begun = moved({ on: [], value: ann }, site({ username: "ann", hash: "$1" }), true)
+    expect(begun.value).toEqual(ann)
+    expect(moved(begun, site({ username: "bob", hash: "$2" }), true).value).toEqual(ann)
     // Where it was there all along each of its fields is one by itself.
     const on = access({ ...mine, signIn: "" })
     const now = access({ ...mine, signIn: "", previewsOnly: true })
@@ -783,14 +808,23 @@ describe("a save nobody heard of", () => {
     const on = { window: 10, keep: true, skew: false }
     const went = { ...on, skew: true }
     const before = { ...on, window: 20 }
-    const open = stillOpen([before], { on, went, now: went })
+    const open = stillOpen([before], on, went)
     expect(open).toEqual([{ ...before, skew: true }])
     // The window was put back before that. It is there after all.
     const now = { ...went, window: 20 }
     expect(moved({ on: went, value: went, sent: open }, now, true).value).toEqual(went)
     // What was written since is answered.
     const again = { ...on, window: 30 }
-    expect(stillOpen([before], { on, went: again, now: again })).toEqual([])
+    expect(stillOpen([before], on, again)).toEqual([])
+    // A form that holds something of a field it did not write, as it is hidden, was not asked there.
+    const entry = (mode, columns = "") => ({ mode, columns })
+    const [first, second] = [entry("masked", "users.email"), entry("none", "users.email")]
+    const was = { 1: entry("none"), 2: entry("none") }
+    const wrote = { ...was, 2: entry("branch") }
+    const left = stillOpen([{ ...was, 1: first }], was, wrote)
+    expect(left).toEqual([{ ...wrote, 1: first }])
+    const draft = { on: wrote, value: { ...wrote, 1: second }, sent: left }
+    expect(moved(draft, { ...wrote, 1: first }, true).value).toEqual({ ...wrote, 1: second })
   })
 
   test("is told in a long list as well, where each row is asked what it says but once", () => {

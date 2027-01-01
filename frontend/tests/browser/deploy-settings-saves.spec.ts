@@ -252,6 +252,36 @@ test("a save that is refused for somebody else's change reads it, and keeps what
   expect(server.refused).toBe(1)
 })
 
+test("the terms of a canary are not sent once somebody else has chosen another strategy", async ({
+  page,
+}) => {
+  const server = await mockSource(page, { ref: "main", subdirectory: "" })
+  const canary = { percent: 10, durationSeconds: 600 }
+  const runtime = server.runtime
+  Object.assign(server, {
+    runtime: { ...runtime, strategy: "canary", canary },
+    domains: [{ hostname: "shop.example.com", https: true, ownership: "managed" }],
+  })
+  await page.goto("/deploy/7/settings/runtime")
+  const percent = page.locator("#runtime-canary-percent")
+  await expect(percent).toHaveValue("10")
+  await percent.fill("20")
+  await page.locator("#runtime-memory").fill("512")
+  server.runtime = runtime
+  server.revision++
+  // Refused, as it was made on the plan before, and read again.
+  await saveSettings(page)
+  await expect(percent).toBeHidden()
+  const again = page.waitForRequest(
+    (request) => request.method() === "PUT" && request.url().endsWith("/configuration"),
+  )
+  await saveSettings(page)
+  const sent = (await again).postDataJSON().runtime
+  expect(sent).toMatchObject({ strategy: "blue_green", memoryMb: 512 })
+  expect(sent).not.toHaveProperty("canary")
+  await expectSaved(page)
+})
+
 test("a save that was stored and never answered is not added once more", async ({ page }) => {
   const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
   await page.goto("/deploy/7/settings/runtime")

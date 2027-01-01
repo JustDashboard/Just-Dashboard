@@ -194,6 +194,8 @@ function runtimePlanOf(draft: RuntimeDraft): RuntimePlan {
     command: linesOf(draft.commandText),
     capabilities: linesOf(draft.capabilitiesText),
     devices: linesOf(draft.devicesText),
+    // Somebody else may have chosen another strategy while the terms of this one were typed.
+    canary: draft.strategy === "canary" ? draft.canary : undefined,
     replay: replayPlanOf(draft.replayDraft),
     sleep: sleepPlanOf(draft.sleepDraft),
     ...runtimeFlagsOf(draft.flagsDraft).plan,
