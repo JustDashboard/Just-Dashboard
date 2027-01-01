@@ -615,8 +615,8 @@ function StreamRow({
         // Between the stacked layout and a full row, a long state like
         // “not listening” still needs to leave room for the access warning.
         "@3xs/choice:@max-xs/choice:gap-x-1.5 @3xs/choice:@max-xs/choice:px-2",
-        stream.paused && "opacity-80",
       )}
+      off={stream.paused}
       leading={<ProductLogo id={portProduct(stream.listen)} size="sm" fallback={Connection} />}
       title={stream.name}
       description={
