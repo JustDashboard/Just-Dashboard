@@ -176,6 +176,8 @@ swept out every five minutes once it is older than it is kept for.
    `useConfirm(preview, preview.data)`, then `confirm((now) => ({ description: sweepOf(now) … }))`. It is
    read whenever the dialog is drawn, until the button is pressed. `asListed(rows, row)` is the row of
    the question in the list as it is now. Words that only name the thing stay a plain request.
+   A panel that shows an error in place of its rows draws `dialog` beside that too, in the same place:
+   one round of a poll that fails is no reason to put the question away.
    A question whose answer sends nothing ("Discard changes?", "Leave without saving?") says
    `sendsNothing: true` and waits for none.
 6. **What only this tab has holds back a full load.** In a tab that outlived an update the next link
@@ -534,7 +536,9 @@ are dated evidence, not proof of current attachment ownership.
   copy — except where one revision covers several forms: every deployment settings form saves a new
   revision of the whole configuration, so each keys its draft on a digest of its *own* saved value
   (`useSettingDraft`), and a save of the form beside it leaves the draft alone while its own save still
-  restarts it, with what was typed since (`settle`).
+  restarts it, with what was typed since (`settle`). That stays over every read until it is saved or
+  given up, because one save may take more than one. A form that saves in more than one write settles
+  each, with the fields that went out in it, so a refusal of the second leaves what was typed for it.
 
   A project's Variables page keeps one Add or Edit draft per environment in tab memory.
   [Phone Back](../components/overlays-confirm.md#the-phone) sets the draft aside and masks a
