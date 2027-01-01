@@ -46,6 +46,9 @@ this codebase are off or configured there with the reason beside them. Where a r
 place (a row that is the pointer's larger target for the link inside it), fix the markup if a
 keyboard really is left out, and otherwise say why on the line's own disable comment.
 
+`react/button-has-type` is on for the same files: a `<button>` that does not say what it is sends the form
+around it ([`components/forms.md`](components/forms.md#button)).
+
 That holds for every rule: an `eslint-disable` comment carries its reason after ` -- ` on the same
 line (`// eslint-disable-next-line react-hooks/exhaustive-deps -- key stands for value`), and a
 disable that silences nothing fails the lint (`reportUnusedDisableDirectives: "error"`), so one is

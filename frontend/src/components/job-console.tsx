@@ -247,6 +247,7 @@ export function RecentJobs({
       <span className="eyebrow">recent</span>
       {shown.map((job, i) => (
         <button
+          type="button"
           key={job.id}
           onClick={() => onOpen(job.id)}
           title={`${job.title} · ${job.status}${job.startedBy ? ` · started by ${job.startedBy}` : ""}`}

@@ -80,7 +80,12 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
               placeholder="origin/main"
             />
           </Field>
-          <Button size="sm" variant="outline" disabled={loading || !base.trim() || !!ctx.busy}>
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            disabled={loading || !base.trim() || !!ctx.busy}
+          >
             {loading ? "Loading…" : "Load commits"}
           </Button>
         </form>

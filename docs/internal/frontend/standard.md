@@ -152,5 +152,5 @@ rules. The server map's node shapes keep their own corner radii to distinguish a
 and a disk. This geometry exception is confined to `components/map/nodes.tsx` in `eslint.config.mjs`.
 
 `design-system/latency-words` refuses p50, p95 and p99 in text. `eslint.config.mjs` holds every
-`.tsx` to `jsx-a11y`'s recommended rules. Feature code opens `Modal`, `PaletteModal`, `StageModal`
-or `SidePanel`. The shared components own the raw `Dialog` and `Sheet` imports.
+`.tsx` to `jsx-a11y`'s recommended rules, and a raw `<button>` to a `type` (`react/button-has-type`).
+Feature code opens `Modal`, `PaletteModal`, `StageModal` or `SidePanel`. The shared components own the raw `Dialog` and `Sheet` imports.

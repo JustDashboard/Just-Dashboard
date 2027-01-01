@@ -314,6 +314,7 @@ export function Histogram({
       >
         {buckets.map((bucket, i) => (
           <button
+            type="button"
             key={bucket.start}
             style={scroll ? { minWidth: step - 1 } : undefined}
             onPointerEnter={(event) => {

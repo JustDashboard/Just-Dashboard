@@ -160,6 +160,7 @@ export const FileRow = memo(function FileRow({
           )}
           <div className="min-w-0">
             <button
+              type="button"
               data-file-name
               className={cn(
                 "flex max-w-full items-center text-left text-body hover:underline",

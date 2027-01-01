@@ -101,6 +101,9 @@ export function SettingForm({
       }}
       className="min-w-0"
     >
+      {/* What Enter in a field presses. Save stands in the page's bar, outside of the form, and a
+          form of several fields is sent by no key unless a button of its own submits it. */}
+      <button type="submit" hidden />
       <FormSections>{children}</FormSections>
       {error && (
         <FormNote tone="danger" role="alert" className="mt-3 animate-rise px-5">

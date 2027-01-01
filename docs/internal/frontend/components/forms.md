@@ -91,6 +91,13 @@ A button is a flat fill with no line, no shadow and no glass.
 - **A toggle keeps its variant and sets `aria-pressed`.** The chosen fill follows that state, including on
   `IconAction`. See the Match case and regular expression buttons in `files/quick-open.tsx`.
 
+**It submits a form only where it says so.** The browser's own default is `submit`, so a button in a form
+used to send the form as well as do its own act: *Read again* in nginx's settings saved what was typed.
+`Button` and `IconAction` are `type="button"` unless they are given another type, a form's own command says
+`type="submit"`, and the lint refuses a raw `<button>` without a type (`react/button-has-type`). A
+`SettingForm`, whose Save stands in the page's bar, holds a hidden submit button, so that Enter in any of
+its fields is that Save. A search box inside a form prevents Enter's default.
+
 `pending` disables the button and sets `aria-busy`. A button with its own label replaces its
 glyph with the spinner while it waits. `asChild` keeps the child's contents. Small buttons use
 `hit-area` for a 24px press box, 44px under a coarse pointer, without making the row taller.

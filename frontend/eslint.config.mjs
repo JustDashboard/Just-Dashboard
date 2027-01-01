@@ -117,6 +117,8 @@ const eslintConfig = defineConfig([
     files: ["src/**/*.tsx"],
     rules: {
       ...jsxA11y.flatConfigs.recommended.rules,
+      // A <button> that does not say what it is sends the form around it.
+      "react/button-has-type": "error",
       // The product's own controls are controls: a <label> that wraps a
       // Checkbox or a Switch and its words is labelled, as one that wraps an
       // <input> is.

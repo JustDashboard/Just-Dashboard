@@ -537,6 +537,7 @@ const GraphRow = memo(function GraphRow({
   const [delay] = useState(arrive)
   const button = (
     <button
+      type="button"
       onClick={(event) => {
         event.currentTarget.focus({ preventScroll: true })
         onOpen(commit)

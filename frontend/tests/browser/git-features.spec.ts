@@ -835,6 +835,28 @@ test("submodules update and confirm deinitialization", async ({ page }) => {
     .toEqual({ action: "deinit", path: "vendor/lib" })
 })
 
+for (const [how, send] of [
+  ["its button", (page: Page) => page.getByRole("button", { name: "Add submodule" }).click()],
+  [
+    "Enter in a field",
+    (page: Page) => page.getByRole("textbox", { name: "Submodule URL" }).press("Enter"),
+  ],
+] as const)
+  test(`a submodule is added once by ${how}`, async ({ page }) => {
+    const seen = await fixture(page)
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    await openAction(page, "Submodules")
+    await page
+      .getByRole("textbox", { name: "Submodule URL" })
+      .fill("https://example.com/library.git")
+    await page.getByRole("textbox", { name: "Submodule directory" }).fill("vendor/new")
+    await send(page)
+    const added = () => seen.filter((r) => r.path === "/git/submodule").map((r) => r.body)
+    await expect
+      .poll(added)
+      .toEqual([{ action: "add", path: "vendor/new", url: "https://example.com/library.git" }])
+  })
+
 test("LFS tracking uses the typed pattern", async ({ page }) => {
   const seen = await fixture(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")

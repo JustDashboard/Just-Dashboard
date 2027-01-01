@@ -36,7 +36,9 @@ says how many edits the page holds, where they are and when they take effect.
 
 ## The rules
 
-1. **One Save on a page.** A form never ends on its own button.
+1. **One Save on a page.** A form never ends on its own button. The bar's Save, Ctrl+S or ⌘S and Enter
+   in a field each send it once, and nothing else that can be pressed in it does
+   ([`forms.md`](../components/forms.md#button), held by `form-submit.spec.ts`).
 2. **The bar says when it applies.** `applies` on the form is `immediately`, `next-reload`,
    `restart` or `next-deployment`, and the bar's line says it in words (`appliesLine`).
 3. **A save that needs an answer waits for it.** Where saving replaces a container or turns

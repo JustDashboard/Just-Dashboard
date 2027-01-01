@@ -203,6 +203,7 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
               />
             </Field>
             <Button
+              type="submit"
               size="sm"
               variant="outline"
               disabled={!!ctx.busy || !url.trim() || !path.trim()}
