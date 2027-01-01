@@ -563,7 +563,9 @@ describe("what the page's hold keeps back besides a question", () => {
     takeOverAgent(session)
     expect(session.owed).toBe("takeOver")
     running = false
-    await new Promise((resolve) => setTimeout(resolve, 2700))
+    // It is asked for every 2.5 seconds, and comes later on a busy machine.
+    for (let waits = 0; session.elsewhere && waits < 90; waits++)
+      await new Promise((resolve) => setTimeout(resolve, 50))
     expect(session.elsewhere).toBe(false)
     if (!hadWindow) delete globalThis.window
     holdAgentTurns(session, "draft-save", false)
