@@ -1598,6 +1598,8 @@ test.describe("a group", () => {
     })
     await page.goto("/system-users/groups/developers?tab=members")
     await page.getByRole("switch", { name: "zoro" }).click()
+    // A Save takes a reading of the last five seconds (`IN_HAND_MS`) for what the server has.
+    await page.waitForTimeout(5_100)
     developers.members = ["ion", "mira", "www-data"]
     const save = saveBar(page).getByRole("button", { name: /Save/ })
     await save.click()
