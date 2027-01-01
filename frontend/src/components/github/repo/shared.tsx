@@ -22,6 +22,8 @@ import { labelColour, reasonFor, type RepoTab } from "@/components/github/repo/m
 export type RepoContextValue = {
   connection: number
   repo: GitHubRepositoryDetail
+  /** When it was asked for (`PollState.asked`). */
+  asked?: number
   /** The repository's API path with `suffix` appended. */
   path: (suffix?: string) => string
   /** Reads the repository again: after a change, its abilities and settings may differ. */

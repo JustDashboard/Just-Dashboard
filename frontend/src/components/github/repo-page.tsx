@@ -253,7 +253,7 @@ function RepoLoaded({
   connection: number
   repo: GitHubRepositoryDetail
   /** The read `repo` is from, which Settings is a form filled from. */
-  read: Pick<PollState<GitHubRepositoryDetail>, "loading">
+  read: Pick<PollState<GitHubRepositoryDetail>, "loading" | "asked">
   round: number
   refresh: () => void
   tab: RepoTab
@@ -327,6 +327,7 @@ function RepoLoaded({
   const value = {
     connection,
     repo,
+    asked: read.asked,
     path: repoPathOf(connection, repo.fullName),
     refresh,
     round,

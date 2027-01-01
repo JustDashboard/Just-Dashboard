@@ -46,6 +46,8 @@ type AccountContextValue = {
   refresh: () => void
   /** The account as the host has it now, for a change that writes a whole list of it. */
   fresh: () => Promise<SystemUserDetail>
+  /** When the account was last asked for and answered (`PollState.asked`). */
+  asked?: number
   /** The host has said something of it since the page opened: a form may be filled from it. */
   answered: boolean
 }
@@ -149,7 +151,7 @@ function AccountMain({
   // is looked at.
   const [settingsOpened, setSettingsOpened] = useState(tab === "settings")
   if (tab === "settings" && !settingsOpened) setSettingsOpened(true)
-  const { data: user, error, refresh, fresh } = account
+  const { data: user, error, refresh, fresh, asked } = account
   const answered = !account.loading
   const { data: disk } = usePoll(
     (signal) => get<{ bytes: number }>(`${path}/disk`, undefined, signal),
@@ -282,7 +284,9 @@ function AccountMain({
   ]
 
   return (
-    <AccountContext.Provider value={{ user, path, query, readOnly, refresh, fresh, answered }}>
+    <AccountContext.Provider
+      value={{ user, path, query, readOnly, refresh, fresh, asked, answered }}
+    >
       <AccountFrame
         refresh={refresh}
         title={name}

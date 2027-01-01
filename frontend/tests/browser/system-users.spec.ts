@@ -973,17 +973,19 @@ test.describe("an account's settings", () => {
     })
   })
 
-  test("the rules of an account that can sign in carry its expiry, as they did", async ({
-    page,
-  }) => {
+  test("the rules of an account carry its expiry only where that was typed", async ({ page }) => {
     await open(page, "/system-users/user/ion?tab=settings")
+    const patched = (r: Request) => r.method() === "PATCH" && r.url().endsWith("/system-users/ion")
+    const aging = { maxDays: 180, minDays: 0, warnDays: 14, inactiveDays: -1 }
     await page.getByLabel("Warn before it expires").fill("14")
-    const sent = write(page, (r) => r.method() === "PATCH" && r.url().endsWith("/system-users/ion"))
+    const rules = write(page, patched)
     await saveBar(page).getByRole("button", { name: /Save/ }).click()
-    expect((await sent).postDataJSON()).toEqual({
-      expiresOn: "",
-      aging: { maxDays: 180, minDays: 0, warnDays: 14, inactiveDays: -1 },
-    })
+    expect((await rules).postDataJSON()).toEqual({ aging })
+
+    await page.getByLabel("Account expires").fill("2031-05-01")
+    const dated = write(page, patched)
+    await saveBar(page).getByRole("button", { name: /Save/ }).click()
+    expect((await dated).postDataJSON()).toMatchObject({ expiresOn: "2031-05-01" })
   })
 
   test("saving the rules of a disabled account does not enable it", async ({ page }) => {

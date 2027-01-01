@@ -94,24 +94,24 @@ const detail = (over = {}) => ({
 describe("settingsChanges", () => {
   test("an untouched draft sends nothing", () => {
     const repo = detail()
-    expect(settingsChanges(repo, draftOf(repo))).toEqual({})
+    expect(settingsChanges(draftOf(repo), draftOf(repo))).toEqual({})
   })
 
   test("only the changed fields are sent", () => {
     const repo = detail()
     const draft = { ...draftOf(repo), description: "Orders and billing", hasWiki: true }
-    expect(settingsChanges(repo, draft)).toEqual({
+    expect(settingsChanges(draftOf(repo), draft)).toEqual({
       description: "Orders and billing",
       hasWiki: true,
     })
-    expect(changeCount(settingsChanges(repo, draft))).toBe(2)
+    expect(changeCount(settingsChanges(draftOf(repo), draft))).toBe(2)
   })
 
   test("a setting GitHub did not state is never sent", () => {
     const repo = detail()
     const draft = { ...draftOf(repo), allowSquashMerge: false }
     expect("allowSquashMerge" in draftOf(repo)).toBe(false)
-    expect(settingsChanges(repo, draft)).toEqual({})
+    expect(settingsChanges(draftOf(repo), draft)).toEqual({})
   })
 
   test("a rename, a topic list and a default branch", () => {
@@ -122,7 +122,7 @@ describe("settingsChanges", () => {
       topics: ["billing", "grpc"],
       defaultBranch: "trunk",
     }
-    expect(settingsChanges(repo, draft)).toEqual({
+    expect(settingsChanges(draftOf(repo), draft)).toEqual({
       name: "api-v2",
       topics: ["billing", "grpc"],
       defaultBranch: "trunk",
@@ -131,7 +131,9 @@ describe("settingsChanges", () => {
 
   test("whitespace typed around a value is not a change", () => {
     const repo = detail()
-    expect(settingsChanges(repo, { ...draftOf(repo), description: "Orders  " })).toEqual({})
+    expect(settingsChanges(draftOf(repo), { ...draftOf(repo), description: "Orders  " })).toEqual(
+      {},
+    )
   })
 
   test("a rename says where this server's checkouts now fetch from, naming any left behind", () => {

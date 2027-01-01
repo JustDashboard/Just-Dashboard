@@ -55,7 +55,9 @@ says how many edits the page holds, where they are and when they take effect.
    the reasoning behind the ⓘ beside its name. A small closed choice is `Segments`. A setting with
    a shape gets one line under its section's title saying what the fields decide, never a picture.
 8. **A draft outlives a visit to another page.** A reader who comes back sees which heads still
-   hold unsaved edits.
+   hold unsaved edits. It outlives a change by somebody else too: what was typed stays, the fields
+   nobody touched follow the server, and Save sends the difference (`useEdits`,
+   [`data-flow.md`](data-flow.md#remembered-answers)).
 9. **A setting on a reading page takes the same bar.** The page mounts a `SaveBarProvider` around
    one `SettingSection`. A column beside a rail passes `inline`, so the bar holds to the foot of
    the column it saves instead of floating over the area.

@@ -6,6 +6,7 @@ import { ApiError, errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { plural } from "@/lib/format"
 import type { ProxySetting, ProxySettingEdit, ProxySettings, ProxyValidation } from "@/lib/types"
+import { useEdits } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import { Field, OptionList, OptionRow } from "@/components/form"
 import { Well } from "@/components/panel"
@@ -87,8 +88,8 @@ export function ConfigSettingsView({
         ) : (
           <>
             <SettingsForm
-              key={report.settings.map((s) => `${s.name}=${s.value}@${s.file}:${s.line}`).join("|")}
               report={report}
+              asked={settings.asked}
               root={root}
               reading={settings.loading}
               onReadAgain={settings.refresh}
@@ -111,6 +112,7 @@ export function ConfigSettingsView({
 
 function SettingsForm({
   report,
+  asked,
   root,
   reading,
   onReadAgain,
@@ -118,13 +120,18 @@ function SettingsForm({
   onSaved,
 }: {
   report: ProxySettings
+  /** When it was asked for (`PollState.asked`). */
+  asked?: number
   root: string
   reading: boolean
   onReadAgain: () => void
   onOpen: (path: string, line?: number) => void
   onSaved: () => void
 }) {
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const { saved, edits, draft, set, discard, settle } = useEdits<Record<string, string>>(
+    Object.fromEntries(report.settings.map((setting) => [setting.name, initialOf(setting)])),
+    asked,
+  )
   const [reload, setReload] = useState(true)
   const [saving, setSaving] = useState(false)
   const [refused, setRefused] = useState<ProxyValidation>()
@@ -135,11 +142,8 @@ function SettingsForm({
     [report.settings],
   )
   const changes = report.settings
-    .filter((setting) => {
-      const draft = drafts[setting.name]
-      return draft !== undefined && normal(draft) !== normal(initialOf(setting))
-    })
-    .map((setting) => ({ name: setting.name, value: normal(drafts[setting.name]) }))
+    .map((setting) => ({ name: setting.name, value: normal(draft[setting.name]) }))
+    .filter(({ name, value }) => edits[name] && value !== normal(saved[name]))
   const empty = changes.filter((change) => change.value === "").map((change) => change.name)
   const refusedPreview = changes.some((change) => {
     const preview = previews[change.name]
@@ -190,7 +194,7 @@ function SettingsForm({
       await put("/proxy/settings", { changes, reload })
       const names = changes.map((change) => change.name).join(", ")
       notify.success(reload ? `${names} applied and reloaded` : `${names} written, not reloaded`)
-      setDrafts({})
+      settle()
       onSaved()
       return true
     } catch (err) {
@@ -209,6 +213,7 @@ function SettingsForm({
       if (err instanceof ApiError && err.code === "reload_failed") {
         // Written and tested before the reload was tried, so it is on disk
         // even though nginx is not serving it yet.
+        settle()
         notify.warning("Written, not reloaded", { description: errorMessage(err) })
         onSaved()
         return true
@@ -253,7 +258,7 @@ function SettingsForm({
       applies={reload ? "immediately" : "next-reload"}
       onSave={save}
       onDiscard={() => {
-        setDrafts({})
+        discard()
         setRefused(undefined)
       }}
       error={
@@ -288,8 +293,7 @@ function SettingsForm({
           >
             <div className="space-y-6">
               {section.settings.map((setting) => {
-                const draft = drafts[setting.name] ?? initialOf(setting)
-                const value = normal(draft)
+                const value = normal(draft[setting.name])
                 const changed = changes.some((change) => change.name === setting.name)
                 const preview = previews[setting.name]
                 const shown = changed && preview?.value === value ? preview : undefined
@@ -299,14 +303,14 @@ function SettingsForm({
                     setting={setting}
                     report={report}
                     root={root}
-                    value={draft}
+                    value={draft[setting.name]}
                     error={
                       changed && value === ""
                         ? `Give it a value; nginx's default is ${setting.default}.`
                         : shown?.error
                     }
                     edits={shown?.edits}
-                    onChange={(next) => setDrafts((was) => ({ ...was, [setting.name]: next }))}
+                    onChange={(next) => set({ [setting.name]: next })}
                     onOpen={onOpen}
                   />
                 )

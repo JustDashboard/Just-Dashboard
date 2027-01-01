@@ -1,13 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-  boxToDays,
-  countChanged,
-  daysToBox,
-  validDays,
-  validLimit,
-  validWhole,
-  validAccountName,
-} from "./fields"
+import { boxToDays, daysToBox, validDays, validLimit, validWhole, validAccountName } from "./fields"
 
 test("group and account names match the host's creation rule", () => {
   for (const name of ["_ops", "d-b_7", "a".repeat(32)]) expect(validAccountName(name)).toBe(true)
@@ -57,17 +49,5 @@ describe("validLimit", () => {
     expect(validLimit("1.5", 0)).toBe(false)
     expect(validLimit("1.5", 0, false)).toBe(true)
     expect(validLimit("-1", 0, false)).toBe(false)
-  })
-})
-
-describe("countChanged", () => {
-  test("counts the boxes that differ", () => {
-    expect(
-      countChanged([
-        ["a", "a"],
-        ["7", ""],
-        [true, false],
-      ]),
-    ).toBe(2)
   })
 })
