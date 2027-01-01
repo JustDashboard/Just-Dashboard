@@ -168,17 +168,17 @@ export function ResolverSettings({
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
   const settle = useRef<((saved: boolean) => void) | undefined>(undefined)
   const { confirm, dialog } = useConfirm()
-  const { draft, set, discard } = useEdits<Draft>(base)
+  const { draft, next, set, discard } = useEdits<Draft>(base)
   const edit = (patch: Partial<Draft>) => {
     set(patch)
     onOutcome(undefined)
     setPlanError(undefined)
   }
 
-  const servers = parseList(draft.servers)
-  const fallback = parseList(draft.fallback)
-  const domains = parseList(draft.domains)
-  const clear = clearedLists({ servers, fallback, domains }, draft.clear)
+  const servers = parseList(next.servers)
+  const fallback = parseList(next.fallback)
+  const domains = parseList(next.domains)
+  const clear = clearedLists({ servers, fallback, domains }, next.clear)
   const baseClear = clearedLists(
     {
       servers: parseList(base.servers),
@@ -188,11 +188,11 @@ export function ResolverSettings({
     base.clear,
   )
   const names = parseList(verificationNames)
-  const unnamed = draft.dot === "yes" ? missingTLSNames(servers) : []
-  const unnamedFallback = draft.dot === "yes" ? missingTLSNames(fallback) : []
+  const unnamed = next.dot === "yes" ? missingTLSNames(servers) : []
+  const unnamedFallback = next.dot === "yes" ? missingTLSNames(fallback) : []
   const serversError =
     dnsServersProblem(servers) ??
-    (draft.dot === "yes" && servers.length === 0
+    (next.dot === "yes" && servers.length === 0
       ? "DNS over TLS is required, so it needs servers to talk to."
       : unnamed.length > 0
         ? `Required DNS over TLS needs a name on every server: ${unnamed[0]} has none.`
@@ -209,9 +209,9 @@ export function ResolverSettings({
       fallback.join(" ") !== parseList(base.fallback).join(" ") ||
       domains.join(" ") !== parseList(base.domains).join(" ") ||
       clear.join(" ") !== baseClear.join(" "),
-    dot: draft.dot !== base.dot,
-    dnssec: draft.dnssec !== base.dnssec,
-    cache: draft.cache !== base.cache,
+    dot: next.dot !== base.dot,
+    dnssec: next.dnssec !== base.dnssec,
+    cache: next.cache !== base.cache,
   }
   const changes = Object.values(changed).filter(Boolean).length
   const dirty = changes > 0
@@ -238,9 +238,9 @@ export function ResolverSettings({
     servers,
     fallback,
     domains,
-    dnssec: draft.dnssec,
-    dnsOverTLS: draft.dot,
-    cache: draft.cache,
+    dnssec: next.dnssec,
+    dnsOverTLS: next.dot,
+    cache: next.cache,
     ...(clear.length > 0 ? { clear } : {}),
     ...(names.length > 0 ? { verificationNames: names } : {}),
   }
@@ -291,7 +291,7 @@ export function ResolverSettings({
                 : clear.includes("fallback")
                   ? "none"
                   : "the host's defaults"}
-              . Cache: {said(CACHE, draft.cache)?.label.toLowerCase()}.
+              . Cache: {said(CACHE, next.cache)?.label.toLowerCase()}.
             </p>
             <p>
               After the restart each check below runs; a required one that fails puts the previous

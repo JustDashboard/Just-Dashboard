@@ -3,9 +3,10 @@
 import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useAuth } from "@/hooks/use-auth"
+import { typingNow, useWhenLeft } from "@/hooks/use-edits"
 import { Fragment, useMemo, useRef, useState } from "react"
 import { del, post } from "@/lib/api"
-import { edited, typed, type Edits } from "@/lib/edits"
+import { edited, left, typed, type Edits } from "@/lib/edits"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -110,7 +111,10 @@ export function KernelSettings({
     if (!p) return
     onDraft({ profile: id, pending: edited(draft.pending, running, profileChanges(settings, p)) })
   }
-  const changes = useMemo(() => stagedChanges(settings, pending), [settings, pending])
+  // One that was only put back is shown while it is typed in, and is not staged.
+  const stands = left(draft.pending)
+  useWhenLeft(stands !== draft.pending, () => onDraft({ profile, pending: stands }))
+  const changes = useMemo(() => stagedChanges(settings, typed(stands)), [settings, stands])
   const keys = Object.keys(changes)
   const dirty = keys.length > 0
   const valueOf = (s: ProtectionSetting) => pending[s.key] ?? s.current
@@ -263,7 +267,7 @@ export function KernelSettings({
                       onChange={(value) =>
                         onDraft({
                           profile,
-                          pending: edited(draft.pending, running, { [s.key]: value }),
+                          pending: edited(draft.pending, running, { [s.key]: value }, typingNow()),
                         })
                       }
                       onLetGo={() => letGo(s)}

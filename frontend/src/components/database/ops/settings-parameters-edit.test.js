@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   configBody,
+  isPutBack,
   parameterChanges,
   parameterReport,
   rangeWords,
@@ -77,6 +78,16 @@ describe("the rows a save sends", () => {
     expect(typedIn(since, begun, "210")).toBeUndefined()
     expect(typedIn(since, begun, "300")).toBeUndefined()
     expect(typedIn(since, begun, "260")).toEqual({ value: "260", from: "210" })
+  })
+
+  test("a value that is back at its beginning for one key is held until the field is left", () => {
+    const since = { ...DELAY, value: "300" }
+    const passing = typedIn(since, { value: "2100", from: "210" }, "210", undefined, true)
+    // The field goes on saying 210 and not the 300 that was set since, and nothing is sent of it.
+    expect(shownValue(since, passing)).toBe("210")
+    expect(isPutBack(passing)).toBe(true)
+    expect(parameterChanges([since], { bgwriter_delay: passing })).toEqual([])
+    expect(typedIn(since, passing, "2105", undefined, true)).toEqual({ value: "2105", from: "210" })
   })
 
   test("a value the server would refuse is said with it", () => {

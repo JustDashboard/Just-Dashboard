@@ -137,7 +137,10 @@ swept out every five minutes once it is older than it is kept for.
 
    *A form that stays open holds its edits and nothing else.* `useEdits(saved, poll.asked)`
    (`hooks/use-edits.ts`) lays what was typed over what is read, so a field nobody touched follows the
-   server while the typed one stays, and a field put back to what it was is no edit. Never key such a
+   server while the typed one stays, and a field put back to what it was is no edit. It is let go when
+   the field is left and not at the key: on the way from 42 to 48 it says 4 for a moment, and would jump
+   to what somebody else has saved under the hand that is typing. So the fields show `draft`, while a
+   form that counts or sends from all of its fields takes `next`. Never key such a
    form on the values it was filled from: the change of somebody else would mount it anew and throw
    away what was typed. Save sends the edits alone, or, on a route that replaces everything, the edits
    over `await poll.fresh()`. `settle()` after it lets the saved values stand until a round asked later

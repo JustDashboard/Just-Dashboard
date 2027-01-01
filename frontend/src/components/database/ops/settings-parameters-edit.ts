@@ -55,17 +55,25 @@ export function shownValue(
 /**
  * The draft of a row after `value` was typed in it, and none where that only puts back what it
  * began from or says what the server has now: as an edit it would be sent over a value set since.
+ * While somebody is `typing`, one that is back at its beginning is held until the field is left, or
+ * the field would say what was set since under the hand that is typing (`lib/edits.ts`).
  */
 export function typedIn(
   parameter: Parameter,
   edit: ParameterEdit | undefined,
   value: string,
   held?: string,
+  typing = false,
 ): ParameterEdit | undefined {
   const now = held ?? startValue(parameter)
   const from = (edit && "value" in edit ? edit.from : undefined) ?? now
-  return value === from || value === now ? undefined : { value, from }
+  if (value === from) return typing ? { value, from } : undefined
+  return value === now ? undefined : { value, from }
 }
+
+/** Whether a draft is only held because its field is still being typed in: no change, and never sent. */
+export const isPutBack = (edit: ParameterEdit | undefined) =>
+  edit !== undefined && "value" in edit && edit.value === edit.from
 
 export type ParameterChange = {
   parameter: Parameter
@@ -107,7 +115,7 @@ export function parameterChanges(
   const changes: ParameterChange[] = []
   for (const parameter of parameters) {
     const edit = edits[parameter.name]
-    if (!edit) continue
+    if (!edit || isPutBack(edit)) continue
     if ("reset" in edit) {
       if (parameter.changed) changes.push({ parameter, edit })
       continue

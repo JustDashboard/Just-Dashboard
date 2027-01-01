@@ -140,10 +140,10 @@ function ResourcesForm({
   const [refusal, setRefusal] = useState<string>()
   const peaks = useContainerPeaks(summary?.container?.id)
 
-  const { draft, set: type, discard } = useEdits<LimitsDraft>(saved)
-  const changes = limitChanges(saved, draft)
+  const { draft, next, set: type, discard } = useEdits<LimitsDraft>(saved)
+  const changes = limitChanges(saved, next)
   const count = Object.keys(changes).length
-  const lifted = liftedLimits(saved, draft)
+  const lifted = liftedLimits(saved, next)
   const replaces = lifted.length > 0
   // What it uses now holds only a memory limit being changed: rounded to
   // whole MiB, the one it has may read a little under it.
@@ -160,7 +160,7 @@ function ResourcesForm({
     setRefusal(undefined)
   }
   const container = data.container ?? "its container"
-  const after = { memoryBytes: draft.memoryMb * MIB, cpus: draft.cpus }
+  const after = { memoryBytes: next.memoryMb * MIB, cpus: next.cpus }
   const without =
     lifted.length === 2
       ? "no limits"

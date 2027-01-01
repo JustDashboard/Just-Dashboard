@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { edited, since, typed, unsaved } from "./edits"
+import { edited, left, since, standing, typed, unsaved } from "./edits"
 
 const saved = { runs: "100", hours: "24" }
 
@@ -18,6 +18,21 @@ test("a field that was put back is no edit, whatever was saved meanwhile", () =>
   // And what is saved by now needs no saving either.
   expect(edited(edits, now, { runs: "300" })).toEqual({})
   expect(edited({}, saved, { runs: "100" })).toEqual({})
+})
+
+test("a field that says what it began from for one key goes on saying what is typed in it", () => {
+  // From 4 to 42, somebody else saves 8, and on to 48: a backspace, and another key.
+  let edits = edited({}, { retries: "4" }, { retries: "42" }, true)
+  const now = { retries: "8" }
+  const shows = () => ({ ...now, ...typed(standing(edits, now)) }).retries
+  edits = edited(edits, now, { retries: shows().slice(0, -1) }, true)
+  expect(shows()).toBe("4")
+  // It is not to be saved as it stands, and once the field is left it says what is saved.
+  expect(unsaved(edits, now)).toEqual({})
+  expect(left(edits)).toEqual({})
+  edits = edited(edits, now, { retries: `${shows()}8` }, true)
+  expect(shows()).toBe("48")
+  expect(unsaved(edits, now)).toEqual({ retries: { from: "4", to: "48" } })
 })
 
 test("what the server says by itself is no longer to be saved", () => {

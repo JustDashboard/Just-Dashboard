@@ -155,11 +155,12 @@ const CASES: Case[] = [
       await page.getByRole("button", { name: "Saved run actions", exact: true }).click()
       await page.getByRole("menuitem", { name: "Retention policy", exact: true }).click()
       await page.getByRole("textbox", { name: "Retention hours" }).fill("24")
-      // Typed into and put back: nothing of it is meant to be saved.
+      // Typed into, put back and left: nothing of it is meant to be saved.
       const runs = page.getByRole("textbox", { name: "Finished runs to retain" })
       const held = await runs.inputValue()
       await runs.fill("50")
       await runs.fill(held)
+      await runs.blur()
     },
     confirm: async (page) => {
       await slowly(page.getByRole("textbox", { name: "Finished runs to retain" })).toHaveValue("20")
@@ -184,9 +185,11 @@ const CASES: Case[] = [
       await page.getByRole("button", { name: "More recorder actions" }).click()
       await page.getByRole("menuitem", { name: "Sample interval and retention" }).click()
       await page.getByLabel("Retention (days)").fill("1")
-      // Typed into and put back: nothing of it is meant to be saved.
-      await page.getByLabel("Sample interval (seconds)").fill("45")
-      await page.getByLabel("Sample interval (seconds)").fill("30")
+      // Typed into, put back and left: nothing of it is meant to be saved.
+      const interval = page.getByLabel("Sample interval (seconds)")
+      await interval.fill("45")
+      await interval.fill("30")
+      await interval.blur()
     },
     confirm: async (page) => {
       // What was typed is still there, beside what was set since.

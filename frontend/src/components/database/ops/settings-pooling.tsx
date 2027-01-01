@@ -149,10 +149,10 @@ function PoolerSection({
   const [refusal, setRefusal] = useState<string>()
 
   const saved = pooler.enabled ? pooler.settings : pooler.defaults
-  const { draft, set: type, discard } = useEdits<PoolingDraft>(draftOfPooling(saved))
+  const { draft, next, set: type, discard } = useEdits<PoolingDraft>(draftOfPooling(saved))
   const problems = poolingProblems(draft, pooler.limits)
   const invalid = Boolean(problems.poolSize || problems.maxClientConn)
-  const changes = pooler.enabled ? poolingChanges(saved, draft) : 0
+  const changes = pooler.enabled ? poolingChanges(saved, next) : 0
   const set = (patch: Partial<PoolingDraft>) => {
     type(patch)
     setRefusal(undefined)
@@ -163,7 +163,7 @@ function PoolerSection({
   })
 
   const apply = async () => {
-    const settings = poolingSettings(draft, pooler.limits)
+    const settings = poolingSettings(next, pooler.limits)
     if (!settings) return false
     setSaving(true)
     setRefusal(undefined)
@@ -318,7 +318,7 @@ function PoolerSection({
       }}
       error={refusal && `It was not saved. ${refusal}`}
       note={
-        restartsPooler(saved, draft) &&
+        restartsPooler(saved, next) &&
         "Changing how clients authenticate restarts the pooler, which drops the connections going through it. Every other change is reloaded without dropping any."
       }
     >

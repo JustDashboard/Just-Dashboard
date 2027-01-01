@@ -53,8 +53,8 @@ export function ConnectionForm() {
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
-  const { draft, set: type, discard } = useEdits<ConnectionDraft>(saved)
-  const changes = connectionChanges(saved, draft)
+  const { draft, next, set: type, discard } = useEdits<ConnectionDraft>(saved)
+  const changes = connectionChanges(saved, next)
   const count = Object.keys(changes).length
   const labelsEdited = LABELS.some((key) => key in changes)
   const protectionEdited = "readOnly" in changes

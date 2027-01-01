@@ -15,15 +15,25 @@ const same = (a: unknown, b: unknown) => Object.is(a, b) || JSON.stringify(a) ==
 const keysOf = <T extends object>(one: T) => Object.keys(one) as (keyof T)[]
 
 /**
- * `edits` with `patch` typed over them. A field that is put back to what it began from, or to what
+ * `edits` with `patch` put over them. A field that is put back to what it began from, or to what
  * is `saved` now, is no edit any more: it would be sent over a value set since.
+ *
+ * Where somebody is `typing`, one that is back at its beginning is held until the field is left
+ * (`left`). On the way from 42 to 48 it says 4 for one key, and let go at that key it would say
+ * what was saved meanwhile, under the hand that is typing.
  */
-export function edited<T extends object>(edits: Edits<T>, saved: T, patch: Partial<T>): Edits<T> {
+export function edited<T extends object>(
+  edits: Edits<T>,
+  saved: T,
+  patch: Partial<T>,
+  typing = false,
+): Edits<T> {
   const next: { [K in keyof T]?: Edit<T[K]> } = { ...edits }
   for (const key of keysOf(patch)) {
     const to = patch[key] as T[typeof key]
     const from = (next[key] ?? { from: saved[key] }).from
-    if (same(to, from) || same(to, saved[key])) delete next[key]
+    const back = same(to, from)
+    if (back ? !typing : same(to, saved[key])) delete next[key]
     else next[key] = { from, to }
   }
   return next
@@ -56,9 +66,16 @@ function only<T extends object>(
   return Object.fromEntries(left.map((key) => [key, edits[key]])) as Edits<T>
 }
 
-/** Those that are still to be saved: not the ones the server says by itself now. */
-export const unsaved = <T extends object>(edits: Edits<T>, saved: T) =>
-  only(edits, (key, { to }) => !same(to, saved[key]))
+/** Without those the server says by itself now. One that was only put back is still held. */
+export const standing = <T extends object>(edits: Edits<T>, saved: T) =>
+  only(edits, (key, { from, to }) => same(to, from) || !same(to, saved[key]))
+
+/** Once the field is left: without those that were only put back. */
+export const left = <T extends object>(edits: Edits<T>) =>
+  only(edits, (_, { from, to }) => !same(to, from))
+
+/** Those that are to be saved: neither put back, nor what the server says by itself now. */
+export const unsaved = <T extends object>(edits: Edits<T>, saved: T) => left(standing(edits, saved))
 
 /** Those typed since `sent` left. */
 export const since = <T extends object>(edits: Edits<T>, sent: Edits<T>) =>

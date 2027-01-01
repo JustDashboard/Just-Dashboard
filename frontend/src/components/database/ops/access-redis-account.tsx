@@ -303,11 +303,14 @@ function RuleSettings({
   onPending: (count: number) => void
 }) {
   const { id, href } = useDatabase()
-  const { saved, edits, draft, set, discard, settle, rebase } = useEdits(aclDraftOf(user), asked)
+  const { saved, edits, draft, next, set, discard, settle, rebase } = useEdits(
+    aclDraftOf(user),
+    asked,
+  )
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const [notice, setNotice] = useState<string>()
-  const changes = Object.keys(aclRequest(saved, draft)).length
+  const changes = Object.keys(aclRequest(saved, next)).length
   useEffect(() => {
     onPending(changes)
   }, [changes, onPending])
