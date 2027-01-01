@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   afterSave,
   carried,
+  moved,
   edited,
   left,
   sameRows,
@@ -130,7 +131,7 @@ describe("what is typed while a save is on its way", () => {
   })
 
   test("stays with its row where the server wrote the rows anew", () => {
-    const row = (host, https = true) => ({ host, https })
+    const row = (hostname, https = true) => ({ hostname, https })
     const sent = [row("Web.example "), row("API.example")]
     const now = [row("api.example"), row("web.example")]
     expect(afterSave([sent[0], row("API.example", false)], sent, now)).toEqual([
@@ -178,10 +179,9 @@ describe("a draft over what somebody else saved", () => {
   })
 
   test("takes an empty field for none where the form does", () => {
-    const empty = (a, b) => (a || undefined) === (b || undefined)
-    const equal = (a, b) => empty(a, b) || JSON.stringify(a) === JSON.stringify(b)
+    const says = (value) => JSON.stringify(value || undefined)
     const draft = { port: 3000, user: "" }
-    expect(carried(draft, { port: 3000 }, { port: 3000, user: "app" }, [], equal)).toEqual({
+    expect(carried(draft, { port: 3000 }, { port: 3000, user: "app" }, [], says)).toEqual({
       port: 3000,
       user: "app",
     })
@@ -236,7 +236,7 @@ describe("a draft over what somebody else saved", () => {
     const theirs = check("Readiness check", "/theirs")
     expect(carried([...on, mine], on, [...on, theirs])).toEqual([...on, theirs, mine])
     // Where it says nothing else it is that one, with what the server put to it.
-    const stored = { ...check("readiness check", "/mine"), id: 4 }
+    const stored = { ...mine, id: 4 }
     expect(carried([...on, mine], on, [...on, stored])).toEqual([...on, stored])
   })
 
@@ -247,9 +247,9 @@ describe("a draft over what somebody else saved", () => {
     expect(carried([mine], [], [theirs])).toEqual([{ ...theirs, protection: mine.protection }])
     expect(carried([site()], [], [theirs])).toEqual([theirs])
     // What is off was put in as well, also where the form takes that for nothing.
-    const equal = (a, b) => (a || undefined) === (b || undefined)
+    const says = (value) => JSON.stringify(value || undefined)
     const off = site({ https: false })
-    expect(carried([off], [], [theirs], [], equal)).toEqual([{ ...theirs, https: false }])
+    expect(carried([off], [], [theirs], [], says)).toEqual([{ ...theirs, https: false }])
     // Taken out by somebody else and put in again, while it was being edited here.
     const was = [site()]
     expect(carried(carried([mine], was, []), [], [theirs])).toEqual([
@@ -381,7 +381,7 @@ describe("a save nobody heard of", () => {
     )
     // Taken out again since, while somebody else put one in.
     expect(carried(allow(), allow(), now, [sent])).toEqual(allow("bob@example.com"))
-    // A command is nearer to no other for having some of its words.
+    // Some of its words in another is not that command.
     const command = (...words) => ({ command: words })
     const typed = command("a", "b", "c")
     expect(carried(typed, command("a"), command("a", "b", "c", "d"), [typed])).toEqual(typed)
@@ -423,7 +423,7 @@ describe("a save nobody heard of", () => {
     expect(carried([guarded], [plain], [stored], [[guarded]])).toEqual([stored])
     const to = (redirectTo) => site({ redirectTo })
     expect(carried([plain], [plain], [to("www.x.io")], [[to("WWW.x.io")]])).toEqual([plain])
-    // Two fields of which one was read before: what went out has to be nearer in more than a word.
+    // Two fields of which one was read before: each tells by itself.
     const check = (path, ...command) => ({ name: "up", config: path, command })
     const [was, went] = [check("/Up", "a", "b"), check("/up", "a", "b")]
     const now = check("/Up", "b", "a")
@@ -543,6 +543,11 @@ describe("a save nobody heard of", () => {
     const turned = [on[1], on[0]]
     const later = [turned[0], check("web", "/health")]
     expect(carried(on, on, later, [turned])).toEqual([later[1], later[0]])
+    const moved = [on[1], check("web", "/health")]
+    expect(carried(moved, on, [on[0], check("worker", "/x")], [turned])).toEqual([
+      check("worker", "/x"),
+      moved[1],
+    ])
   })
 
   test("says of each row which it is, followed from one save to the next", () => {
@@ -560,8 +565,8 @@ describe("a save nobody heard of", () => {
     const sync = check("Sync", "/x")
     const edit = check("Sync", "/")
     expect(
-      carried([web, edit], [job, web, old], [job, web, check("sync", "/x")], [[job, web, sync]]),
-    ).toEqual([web, check("sync", "/")])
+      carried([web, edit], [job, web, old], [job, web, { ...sync, id: 4 }], [[job, web, sync]]),
+    ).toEqual([web, { ...edit, id: 4 }])
     // Edited in one save and given another name in the next, and edited by somebody else since.
     const [went, api] = [check("web", "/z"), check("api", "/z")]
     expect(carried([api], [web], [check("api", "/q")], [[went], [api]])).toEqual([api])
@@ -585,10 +590,17 @@ describe("a save nobody heard of", () => {
         { is: now },
         sent.map((one) => ({ is: one })),
       ).is
-    // Written small by the server. Not so where it is only alike, or an earlier one that went out.
-    expect(is("WWW.x.io", undefined, "www.x.io", "WWW.x.io")).toBe("www.x.io")
-    expect(is("WWW.x.io", undefined, "www.x.io")).toBe("WWW.x.io")
-    expect(is("/up", "/", "/Up", "/Up", "/up")).toBe("/up")
+    // A host is written small by the server, once it went out. A path in small letters is another.
+    const host = (hostname) => ({ hostname })
+    const typed = host("WWW.x.io")
+    expect(carried(typed, {}, host("www.x.io"), [typed])).toEqual(host("www.x.io"))
+    expect(carried(typed, {}, host("www.x.io"))).toEqual(typed)
+    const [went, now] = [
+      { ...typed, port: 1 },
+      { ...host("www.x.io"), port: 2 },
+    ]
+    expect(carried(went, { ...host("a.io"), port: 1 }, now, [went])).toEqual(now)
+    expect(is("/Up", "/", "/up", "/Up")).toBe("/Up")
     // A blank that is being typed stays, and one that went out is dropped.
     const two = (name, port) => ({ name, port })
     expect(carried(two("web ", 1), two("web", 1), two("web", 2))).toEqual(two("web ", 2))
@@ -600,12 +612,54 @@ describe("a save nobody heard of", () => {
     expect(carried(line("a", "b"), line("x"), line("b", "a"), [line("a", "b")])).toEqual(
       line("a", "b"),
     )
-    // A group of fields where there was none is the one that went out, or somebody else's.
-    const ann = { username: "ann" }
-    const stored = { ...ann, hash: "$2y$" }
-    expect(is(ann, undefined, stored, ann)).toEqual(stored)
-    expect(is({ username: "eve" }, undefined, stored, ann)).toEqual({ ...stored, username: "eve" })
-    expect(is(ann, undefined, { username: "bob", hash: "$2y$" }, ann)).toEqual(ann)
+    // Two who each put in a group have each of its fields. Not so a name and its password, unless
+    // it is the name that went out.
+    const both = { required: true, age: 24 }
+    expect(is({ required: true }, undefined, { age: 24 })).toEqual(both)
+    const lock = (username, hash) => ({ protection: { username, ...(hash && { hash }) } })
+    const [ann, stored] = [lock("ann"), lock("ann", "$2y$")]
+    expect(carried(ann, {}, stored, [ann])).toEqual(stored)
+    expect(carried(lock("eve"), {}, stored, [ann])).toEqual(lock("eve", "$2y$"))
+    expect(carried(ann, {}, lock("bob", "$2y$"), [ann])).toEqual(ann)
+    expect(carried(ann, {}, lock("bob", "$2y$"))).toEqual(ann)
+  })
+
+  test("is no less an edit where a group or a row was gone in between", () => {
+    const lock = (username) => ({ hostname: "a.io", https: true, protection: { username } })
+    const open = { hostname: "a.io", https: true }
+    // Taken out, and put back as it was. Somebody else has another there by now.
+    expect(carried([lock("ann")], [lock("ann")], [lock("bob")], [[open]])).toEqual([lock("ann")])
+    const [up, theirs] = [check("up"), check("up", "/theirs")]
+    expect(carried([up], [up], [theirs], [[]])).toEqual([up])
+    // Sent twice, and neither is known to be there. Theirs is another one.
+    expect(carried([up], [], [theirs], [[up], [up]])).toEqual([theirs, up])
+    // One line in another order is another command.
+    const run = (...command) => ({ name: "up", command })
+    expect(carried([run("a", "b")], [], [run("b", "a")])).toEqual([run("b", "a"), run("a", "b")])
+    // Two that were given one address here. The one there is, is not both of them.
+    const two = [open, { ...open, https: false }]
+    expect(carried(two, [], [{ ...open, redirectTo: "www" }])).toEqual([
+      { ...open, redirectTo: "www" },
+      two[1],
+    ])
+    // Put in, taken out, and put in again.
+    expect(carried([up], [], [theirs], [[up], []])).toEqual([theirs, up])
+    expect(carried([lock("ann")], [], [lock("bob")], [[lock("ann")], []])).toEqual([lock("ann")])
+    // Put in for another that was like it. What that one said is nothing this one ever did.
+    const [blog, shop] = ["blog.io", "shop.io"].map((hostname) => ({
+      hostname,
+      https: true,
+      on: 1,
+    }))
+    const off = { ...shop, https: false }
+    expect(carried([shop], [blog], [off], [[shop]])).toEqual([shop])
+    const env = (name, ...env) => ({ name, command: "run", timeoutSeconds: 60, env })
+    expect(carried([env("b")], [env("a", "X")], [env("b", "X", "Y")], [[env("b")]])).toEqual([
+      env("b", "Y"),
+    ])
+    // Put in and taken out again, and it says something else by now: whoever put it in, it is seen.
+    expect(carried([], [], [theirs], [[up]])).toEqual([theirs])
+    expect(carried([], [], [up], [[up]])).toEqual([])
   })
 
   test("leaves a field that was emptied since as it is", () => {
@@ -630,7 +684,62 @@ describe("a save nobody heard of", () => {
     ])
   })
 
-  test("is the one of several that what is read is nearest to", () => {
+  test("leaves one in a group as it is, also in a row that has no address", () => {
+    const up = (port) => ({
+      name: "up",
+      kind: "http",
+      config: { path: "/", ...(port && { port }) },
+    })
+    expect(carried([up()], [], [up(90)], [[up(80)]])).toEqual([up()])
+    expect(carried([up()], [up(80)], [up(90)], [])).toEqual([up()])
+    // A group with something the server put to it is the one that was put in.
+    const host = (https, protection) => ({ hostname: "a.io", https, protection })
+    const [bob, stored] = [{ username: "bob" }, { username: "bob", hash: "$2y$" }]
+    expect(carried([host(true, bob)], [], [host(false, stored)])).toEqual([host(true, stored)])
+    // Nothing was ever in it: it is theirs.
+    expect(carried([up()], [], [up(90)], [[up()]])).toEqual([up(90)])
+    const rule = (match) => ({ name: "rule-1", match: { pathPrefix: "/", ...match } })
+    const went = rule({ userAgent: "curl", methods: ["GET"] })
+    expect(
+      carried([rule()], [], [rule({ userAgent: "bot", methods: ["GET", "PUT"] })], [[went]]),
+    ).toEqual([rule()])
+    // Another rule was the one that had it.
+    const other = { name: "rule-2", match: { pathPrefix: "/other", userAgent: "curl" } }
+    const bot = rule({ userAgent: "bot" })
+    expect(carried([rule(), other], [], [bot], [[rule(), other]])).toEqual([bot, other])
+  })
+
+  test("is told in a long list as well, where each row is asked what it says but once", () => {
+    const list = (at, path) => Array.from({ length: 128 }, (_, i) => check(`c${i}`, i < at && path))
+    const [on, draft] = [list(0), list(4, "/d")]
+    let asked = 0
+    const says = (value) => {
+      if (Array.isArray(value) || typeof value === "object") asked++
+      return JSON.stringify(value)
+    }
+    const now = [...on.slice(0, 127), check("c127", "/z")]
+    const sent = [list(1, "/a"), list(2, "/a"), list(3, "/a")]
+    expect(carried(draft, on, now, sent, says)).toEqual([...draft.slice(0, 127), now[127]])
+    expect(asked).toBeLessThanOrEqual(6 * 129)
+  })
+
+  test("is still not heard of where what is read was asked for before it", () => {
+    const [on, went, put] = [42, 48, 42].map((memory) => ({ memory, pids: 100 }))
+    const draft = { on, value: put, sent: [went] }
+    // Somebody else changed the other field, and then the save is there after all.
+    const before = { memory: 42, pids: 200 }
+    const open = moved(draft, before, false)
+    expect(open).toEqual({ on: before, value: before, sent: [{ memory: 48, pids: 200 }] })
+    expect(moved(open, { memory: 48, pids: 200 }, true)).toEqual({
+      on: { memory: 48, pids: 200 },
+      value: { memory: 42, pids: 200 },
+    })
+    // One that was asked for after it says by itself what there is.
+    expect(moved(draft, before, true)).toEqual({ on: before, value: before })
+    expect(moved(draft, on, true)).toBe(draft)
+  })
+
+  test("is the last of several where that is the one that is there", () => {
     const later = [check(" web "), check("api", "/health")]
     const now = [check("api"), check("web")]
     expect(carried(later, on, now, [sent, later])).toEqual([check("api", "/health"), check("web")])

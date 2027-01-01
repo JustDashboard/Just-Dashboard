@@ -553,14 +553,18 @@ are dated evidence, not proof of current attachment ownership.
   is noted with the draft until it is answered. Where the line drops first nobody knows whether it was
   saved, and somebody else may have saved since, so `carried` concludes nothing from the whole: each
   field, row and word tells by itself. One that said the same when the edit was begun and in all that
-  went out is as it is now, and any other is as it was typed. At worst an edit that is saved already is
-  shown as one; an edit that was not is never dropped without a word. So every form reads again however
+  went out is as it is now, and any other is as it was typed; a group or a row that was not there said
+  nothing. At worst an edit that is saved already is shown as one. A row that went out and was taken out
+  again is the one exception: where it says something else by now it may as well be somebody else's, so it
+  is on the page once more and not taken out unseen. A read that was asked for before the line dropped
+  says nothing of how the save ended, and the note stays (`moved`). So every form reads again however
   its save ended, in a `finally`, two that share a key are filled from the same read, and one that is
   filled from two hands the hook the older of them (`earliest`) and reads that one again where it stays
   behind. The server sorts some lists as it saves them (checks, dependencies, domains), so a row is found
-  by what it says and not by its place. In what was read, which somebody else may have written, it is the one of its name
-  or none, so an edit never ends up in another row: `nameOf` says what each kind of row goes by, and a
-  new kind has to be told to it. Two rows that were added under one name, which is what two people who
+  by what it says and not by its place. In what was read, which somebody else may have written, it is the
+  one of its name or none, so an edit never ends up in another row: `nameOf` says what each kind of row
+  goes by, and a new kind has to be told to it, as `SMALL` has to be of a field that the server writes in
+  small letters. Two rows that were added under one name, which is what two people who
   press Add begin with, are two things and both kept, unless the one on the server says all that the
   other does; that goes for one whose save was never answered as well. The server keeps one check, task
   or rule of a name. Of two checks the form says on the one that is not saved yet that it has to have
