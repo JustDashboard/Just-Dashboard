@@ -464,7 +464,7 @@ const rail = (page: Page) => page.locator("[data-slot=sidebar]")
 const switcher = (page: Page) => page.locator("[data-slot=server-switcher]:visible")
 const servers = (page: Page) => page.getByRole("menu", { name: "Servers" })
 const scopeCard = (page: Page, scope: string) =>
-  page.getByRole("button", { name: `Choose the ${scope} scope` })
+  page.getByRole("group", { name: "Scope" }).getByRole("button", { name: new RegExp(`^${scope}`) })
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" })
 
 function framedPanels(page: Page) {
@@ -1691,7 +1691,7 @@ test("Hub leaves the host and the full scope consequence visible before a change
     await expectTextFits(choice)
     await detail.scrollIntoViewIfNeeded()
     await expectTextFits(detail)
-    await expect(maintain).toHaveAccessibleDescription(impact)
+    await expect(maintain).toHaveAccessibleName(`Maintain ${impact}`)
     expect(await scrollsSideways(page)).toBe(false)
   }
   await maintain.click()

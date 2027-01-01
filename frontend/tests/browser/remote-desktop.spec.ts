@@ -7,6 +7,7 @@ import {
   ENGINE,
   PEERS,
   instruction,
+  mockSession,
   mockRemoteDesktop,
   overview,
   OFFICE,
@@ -1213,19 +1214,7 @@ test("a computer opened while the session's code cannot be had leaves the page s
 }) => {
   await mockRemoteDesktop(page)
   const code = await forgetCode(page, "This computer is not in Remote Desktop")
-  let opened = 0
-  await page.routeWebSocket(
-    /\/api\/v1\/remote-desktop\/computers\/[0-9a-f]+\/session/,
-    (socket) => {
-      opened += 1
-      socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
-      socket.send(
-        instruction("size", "0", "1280", "720") +
-          instruction("rect", "0", "0", "0", "1280", "720") +
-          instruction("sync", "1"),
-      )
-    },
-  )
+  const session = await mockSession(page)
   await page.goto(`/remote-desktop/${OFFICE}`)
   const said = page.getByRole("alert").filter({ hasText: "The remote session could not be loaded" })
   await expect(said).toBeVisible()
@@ -1255,12 +1244,53 @@ test("a computer opened while the session's code cannot be had leaves the page s
   // Fixed wait for a non-event: the code is here by now, and nothing connects.
   await page.waitForTimeout(600)
   await expect(page.getByRole("complementary", { name: "Remote sessions" })).toHaveCount(0)
-  expect(opened).toBe(0)
+  expect(session.opened).toBe(0)
 
   await page.goBack()
   await rows.first().click()
   await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
-  expect(opened).toBe(1)
+  expect(session.opened).toBe(1)
+})
+
+test("a session whose Guacamole cannot be loaded says so, and Try again connects it", async ({
+  page,
+}) => {
+  await mockRemoteDesktop(page)
+  // What only Guacamole's own file says: the session's page is drawn without it.
+  const code = await forgetCode(page, "audio/L8")
+  const session = await mockSession(page)
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const pane = page.locator("[data-slot=remote-screen-pane]")
+  await expect(pane).toContainText("The remote session could not be loaded")
+  await expect(pane).toContainText("Nothing was sent to office-pc")
+  await expect(pane).toContainText("not connected")
+  await expect(page.getByText(/connecting/i)).toHaveCount(0)
+
+  await code.givenUp()
+  const before = code.asked()
+  await pane.getByRole("button", { name: "Try again" }).click()
+  await expect.poll(code.asked).toBeGreaterThan(before)
+  await code.givenUp()
+  await expect(pane).toContainText("The remote session could not be loaded")
+
+  // It was never connected, so it is over when its page is left.
+  await pane.getByRole("link", { name: "Back to the computers" }).last().click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  await expect(page.getByRole("link", { name: "Remote Desktop", exact: true })).toHaveAttribute(
+    "href",
+    "/remote-desktop",
+  )
+  await expect(page.getByRole("complementary", { name: "Remote sessions" })).toHaveCount(0)
+
+  await page.getByRole("link", { name: "Connect to office-pc" }).first().click()
+  await expect(pane).toContainText("The remote session could not be loaded")
+  await code.givenUp()
+  expect(session.opened).toBe(0)
+  code.back()
+  await pane.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+  await expect(pane).not.toContainText("could not be loaded")
+  expect(session.opened).toBe(1)
 })
 
 test("a stream keeps playing while another page is up, with only the computer's own pointer", async ({
@@ -1338,6 +1368,8 @@ test("the session's column switches how the screen is drawn, and the computers c
   await expect(panel).toContainText("Paired with Sunshine")
   await expect(panel).toContainText("Moonlight on this server reaches Sunshine")
   const quality = panel.getByRole("radiogroup", { name: "Stream quality" })
+  // Each is named by all it shows, so what is read aloud can be said (WCAG 2.5.3).
+  await expect(quality.getByRole("radio", { name: /^Smooth 1080p.*20 Mb\/s$/ })).toBeVisible()
   await quality.getByRole("radio", { name: "Smooth" }).press("End")
   await expect(quality.getByRole("radio", { name: "Max" })).toBeChecked()
   await expect(quality.locator('[role="radio"][tabindex="0"]')).toHaveCount(1)

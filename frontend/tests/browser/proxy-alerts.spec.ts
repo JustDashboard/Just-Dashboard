@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { mockAlerts } from "./proxy-alerts-fixture"
 import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { risen } from "./risen"
 
@@ -61,54 +62,7 @@ for (const width of [390, 1440]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 })
-    await mockProxy(page, { included: true })
-    const now = new Date().toISOString()
-    await page.route("**/api/v1/proxy/alerts", (route) =>
-      json(route, {
-        intervalSeconds: 300,
-        lastPass: now,
-        rules: [
-          {
-            id: 1,
-            kind: "site_errors",
-            params: { threshold: 5, minutes: 15, minRequests: 20 },
-            channels: [],
-            enabled: true,
-            createdAt: now,
-            updatedAt: now,
-          },
-        ],
-        subjects: [
-          {
-            ruleId: 1,
-            kind: "site_errors",
-            subject: "legacy.example.com",
-            level: "danger",
-            label: "legacy.example.com",
-            detail: "12% answered 5xx",
-            state: "firing",
-            since: now,
-            muted: false,
-          },
-        ],
-        history: [],
-      }),
-    )
-    await page.route("**/api/v1/deploy/notifications", (route) =>
-      json(route, [
-        {
-          id: 1,
-          name: "#ops",
-          kind: "slack",
-          url: "",
-          target: "hooks.slack.com/services/T0",
-          events: [],
-          enabled: true,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ]),
-    )
+    await mockAlerts(page)
     await page.goto("/proxy")
     // The overview's line says what fires, and the words lead to it.
     await expect(

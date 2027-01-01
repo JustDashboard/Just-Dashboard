@@ -334,7 +334,6 @@ export function StreamSections({
             <ChoiceCard
               key={preset.key}
               selected={preset.key === quality}
-              aria-label={preset.label}
               onClick={() => onQuality(preset.key)}
               className="gap-0.5"
             >
@@ -466,19 +465,11 @@ export function ControlSections({
             columns={2}
             className="grid-cols-2 gap-2"
           >
-            <ChoiceCard
-              selected={density === "smooth"}
-              aria-label="Smooth"
-              onClick={() => onDensity("smooth")}
-            >
+            <ChoiceCard selected={density === "smooth"} onClick={() => onDensity("smooth")}>
               <ChoiceCardTitle>Smooth</ChoiceCardTitle>
               <ChoiceCardHint>Standard resolution</ChoiceCardHint>
             </ChoiceCard>
-            <ChoiceCard
-              selected={density === "sharp"}
-              aria-label="Sharp"
-              onClick={() => onDensity("sharp")}
-            >
+            <ChoiceCard selected={density === "sharp"} onClick={() => onDensity("sharp")}>
               <ChoiceCardTitle>Sharp</ChoiceCardTitle>
               <ChoiceCardHint>Full resolution</ChoiceCardHint>
             </ChoiceCard>

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { CHOICE_ROW_BOX, ChoiceListSkeleton } from "./choice-row"
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime"
+import { CHOICE_ROW_BOX, ChoiceListSkeleton, ChoiceRow } from "./choice-row"
 
 describe("ChoiceListSkeleton", () => {
   const cards = (html) => html.match(/<li[^>]*>[\s\S]*?<\/li>/g) ?? []
@@ -41,5 +42,55 @@ describe("ChoiceListSkeleton", () => {
 
   test("no rows draws nothing: the empty slab is the caller's", () => {
     expect(renderToStaticMarkup(h(ChoiceListSkeleton, { rows: 0 }))).toBe("")
+  })
+})
+
+describe("ChoiceRow", () => {
+  const row = (props) =>
+    renderToStaticMarkup(
+      h(
+        AppRouterContext.Provider,
+        { value: { push() {} } },
+        h(ChoiceRow, {
+          title: "shop.example.com",
+          verb: "Open shop.example.com",
+          description: "127.0.0.1:3000",
+          leading: h("i", { "data-mark": "" }),
+          href: "/proxy/sites/shop",
+          ...props,
+        }),
+      ),
+    )
+  // The classes of every element open around a word, outermost first.
+  const around = (html, word) => {
+    const open = []
+    for (const [, close, tag, attributes, empty] of html
+      .slice(0, html.indexOf(`>${word}`) + 1)
+      .matchAll(/<(\/?)([a-z]+)([^>]*?)(\/?)>/g)) {
+      if (close) open.pop()
+      else if (!empty && tag !== "link")
+        open.push((attributes.match(/class="([^"]*)"/)?.[1] ?? "").split(" "))
+    }
+    return open
+  }
+
+  test("what is off steps back in ink, and only its mark in opacity", () => {
+    const html = row({ off: true })
+    for (const [word, ink] of [
+      ["shop.example.com", "text-muted-foreground"],
+      ["127.0.0.1:3000", "text-faint"],
+    ]) {
+      const classes = around(html, word)
+      expect(classes.at(-1)).toContain(ink)
+      expect(classes.flat().filter((name) => /^opacity-/.test(name))).toEqual([])
+    }
+    expect(around(html, "</i>").flat()).toContain("opacity-80")
+  })
+
+  test("what is on keeps the first ink", () => {
+    const html = row({})
+    expect(around(html, "shop.example.com").flat()).not.toContain("text-muted-foreground")
+    expect(around(html, "127.0.0.1:3000").at(-1)).toContain("text-muted-foreground")
+    expect(html).not.toContain("opacity-80")
   })
 })

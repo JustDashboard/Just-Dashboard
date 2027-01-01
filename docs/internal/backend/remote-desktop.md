@@ -68,7 +68,8 @@ browser ──WebSocket "guacamole"──▶ backend ──TCP 127.0.0.1──�
 - **Lengths count code points, not bytes** (`protocol.go`). The reader scans whole buffered chunks
   for rune starts rather than decoding rune by rune, since image blobs are megabytes of ASCII a
   second.
-- **The browser end** is `guacamole-common-js` 1.5.0 (Apache-2.0), loaded on the session page only.
+- **The browser end** is `guacamole-common-js` 1.5.0 (Apache-2.0), loaded on the session page only;
+  when it cannot be loaded the page says so, with *Try again*, and no connection is opened.
   Its `WebSocketTunnel` asks for the `guacamole` subprotocol, so the route upgrades through
   `wsx.Upgrader.UpgradeProtocol`, which answers with the protocol only when the client offered it.
 

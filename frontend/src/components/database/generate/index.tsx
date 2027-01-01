@@ -312,27 +312,33 @@ function Generators({ beside }: { beside: boolean }) {
                 <ChoiceCard
                   key={entry.id}
                   selected={!seeding && entry.id === target.id}
-                  aria-label={cannot ? `${entry.label}, not for ${engine.label}` : entry.label}
                   onClick={() => choose(entry)}
-                  className={cn(CARD, cannot && "opacity-55")}
+                  className={CARD}
                   data-target={entry.id}
                   data-group={groupIndex}
                 >
-                  <TargetLogo target={entry} />
+                  {/* One this engine has no use for steps back in ink; only its logo fades. */}
+                  <span className={cn("flex shrink-0", cannot && "opacity-55")}>
+                    <TargetLogo target={entry} />
+                  </span>
                   <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
                     <span
                       title={cannot ?? entry.description}
-                      className="max-w-full text-left text-body font-medium wrap-anywhere"
+                      className={cn(
+                        "max-w-full text-left text-body font-medium wrap-anywhere",
+                        cannot && "text-muted-foreground",
+                      )}
                     >
                       {entry.label}
                     </span>
                     {/* "Prisma" over "prisma" says the name twice: the tag is for a
                         language other than the generator's own name. */}
                     {!sameWord(entry.language, entry.label) && (
-                      <Tag className="max-w-full">
+                      <Tag className={cn("max-w-full", cannot && "text-faint")}>
                         <LanguageMark language={entry.language} />
                       </Tag>
                     )}
+                    {cannot && <span className="sr-only">not for {engine.label}</span>}
                   </span>
                 </ChoiceCard>
               )
@@ -344,13 +350,7 @@ function Generators({ beside }: { beside: boolean }) {
         <section aria-label="Data" className="space-y-2">
           <GroupRule label="Data" count={1} />
           <div className="grid gap-2 @xs/choices:grid-cols-2 @xl/choices:grid-cols-3">
-            <ChoiceCard
-              selected={seeding}
-              aria-label="Seed data"
-              onClick={chooseSeed}
-              className={CARD}
-              data-target={SEED}
-            >
+            <ChoiceCard selected={seeding} onClick={chooseSeed} className={CARD} data-target={SEED}>
               <ProductLogo size="sm" fallback={Table} />
               <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
                 <span

@@ -6,7 +6,13 @@ import { mockStackProject, mockStackSources, stackState } from "./deploy-stack-f
 import { risen, stillFrame } from "./risen"
 import { SHIFT_BUDGET, watchShifts } from "./layout-shift"
 import { mockWorkbench } from "./workbench-fixture"
-import { mockOverview as mockProxyOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
+import {
+  mockOverview as mockProxyOverview,
+  mockProxy,
+  mockShowcase,
+  mockSitesPage,
+} from "./proxy-fixtures"
+import { mockCarrying } from "./fixtures/proxy/stream-traffic"
 import { mockIntrusion } from "./security-intrusion-fixture"
 import { mockLogins, securityReads } from "./security-logins-fixture"
 import { mockNetwork } from "./network-fixture"
@@ -1993,6 +1999,15 @@ test("no page fades its words with opacity", async ({ page }) => {
     [PROJECT_SURFACES, (page: Page) => mockProject(page, { showcase: true })],
     // Its crontab has a job that is off, which stepped back in opacity.
     [["/processes/scheduled"], mockProcesses],
+    // A site that is not served and a stream that is paused did too.
+    [["/proxy/sites"], mockSitesPage],
+    [
+      ["/proxy/streams"],
+      async (page: Page) => {
+        await mockProxy(page, { included: true })
+        await mockCarrying(page)
+      },
+    ],
   ] as const) {
     await mock(page)
     for (const path of paths) {

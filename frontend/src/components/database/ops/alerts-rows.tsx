@@ -234,7 +234,8 @@ export function AlertRow({
       actions={
         verbs && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${sentence(rule)}`} />
       }
-      className={cn(!rule.enabled && "opacity-80", className)}
+      off={!rule.enabled}
+      className={className}
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-3 pl-11 @max-xs/choice:pl-0">

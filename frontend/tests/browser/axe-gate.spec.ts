@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 import { ROUTES } from "./every-route"
 import { KNOWN, UNREAD } from "./axe-known"
-import { unread } from "./unread"
+import { arrived, unread, waiting } from "./unread"
 
 /**
  * The accessibility gate: axe on every page the fixtures reach, failing on a
@@ -23,10 +23,10 @@ import { unread } from "./unread"
  * is the one that spec asserts, with rows, figures and controls in it. A page
  * whose fixture is private to its spec is opened with the nearest shared one;
  * an empty list drawn then is still a state a person meets, and is held to the
- * same rules. An error screen or a part that could not be read is not: it is
- * the fixture leaving an answer out, axe finds nothing on it, and the page
- * itself is never looked at. Such a route fails the gate unless `UNREAD` names
- * what it draws and why.
+ * same rules. An error screen, a part that could not be read, a placeholder
+ * that stays or a page without a word is not: it is the fixture leaving an
+ * answer out, axe finds nothing on it, and the page itself is never looked at.
+ * Such a route fails the gate unless `UNREAD` names what it draws and why.
  *
  * Every page is read at a desk's width. The shell, a page of each register,
  * a detail page with its rail and a settings page are read on a touch phone
@@ -35,12 +35,14 @@ import { unread } from "./unread"
  */
 
 /**
- * Read on a touch phone too: the shell, a reading page, a flow page, a detail
- * page with its views, a settings page, the identity lines whose verbs
- * become icons there, and the pages the gate had only ever read as an error
- * screen until 31 Dec 2026, which no width had been checked at.
+ * Read on a touch phone too: the Overview, the shell, a reading page, a flow
+ * page, a detail page with its views, a settings page, the identity lines
+ * whose verbs become icons there, and the pages the gate had only ever read
+ * as an error screen, or without some of their answers, until 1 Jan 2027,
+ * which no width had been checked at.
  */
 const ON_A_PHONE = new Set([
+  "overview",
   "audit",
   "account",
   "account__security",
@@ -49,13 +51,44 @@ const ON_A_PHONE = new Set([
   "deploy__new",
   "backups__new",
   "backups__import",
+  "dashboard",
+  "dashboard__configuration",
+  "dashboard__link",
+  "dashboard__migration",
+  "deploy__id__assistant",
   "proxy__new",
   "deploy__id__deployments__compare",
   "deploy__id__settings__general",
   "docker__containers__id",
   "processes__pm2__app",
   "proxy",
+  "proxy__alerts",
+  "proxy__certificates__name",
+  "proxy__ports__port",
+  "proxy__sites",
+  "proxy__streams",
+  "proxy__streams__name",
+  "proxy__traffic",
+  "proxy__traffic--errors",
   "databases__id__settings__resources",
+  "databases__id",
+  "databases__4",
+  "databases__id__access",
+  "databases__id__access__account",
+  "databases__id__backups",
+  "databases__id__generate",
+  "databases__id__import",
+  "databases__id__import--copying",
+  "databases__id__performance",
+  "databases__id__performance--statements",
+  "databases__id__performance__sessions__pid",
+  "databases__id__performance__statements__key",
+  "databases__id__performance__tables__name",
+  "databases__id__settings__extensions",
+  "databases__id__settings__network",
+  "databases__id__settings__parameters",
+  "databases__id__settings__pooling",
+  "databases__id__settings__version",
   "excalidraw__id",
   "files",
   "files__editor",
@@ -70,6 +103,7 @@ const ON_A_PHONE = new Set([
   "network__investigate",
   "network__runs",
   "network__runs__id",
+  "remote-desktop__id",
   "vms",
   "vms__provider--setup",
   "vms__provider__id",
@@ -83,22 +117,16 @@ for (const name of [...ON_A_PHONE, ...Object.keys(UNREAD)]) {
 
 /**
  * Waits for the page at rest: drawn, its reads landed (no bone and nothing
- * busy left), and nothing still on its way in. A page that polls is never
- * idle on the network, so that wait is short and its end is not an error.
+ * busy left, further down the page either), and nothing still on its way in.
+ * What stays is the gate's to refuse. A page that polls is never idle on the
+ * network, so that wait is short and its end is not an error.
  */
 async function settle(page: Page) {
   await expect(page.locator("main, [data-slot=page]").first()).toBeVisible({ timeout: 20_000 })
-  await expect
-    .poll(
-      () =>
-        page.locator("[data-slot=skeleton], [aria-busy=true]").filter({ visible: true }).count(),
-      {
-        timeout: 8_000,
-      },
-    )
-    .toBe(0)
-    .catch(() => undefined)
+  await arrived(page, 8_000)
   await page.waitForLoadState("networkidle", { timeout: 2_500 }).catch(() => undefined)
+  // What the last answer opened may have asked for more.
+  await arrived(page, 8_000)
   // A figure that has just landed is still rising, and a colour mid-fade is a
   // contrast axe would measure on the way in rather than at rest.
   await page.evaluate(
@@ -265,20 +293,22 @@ async function unspoken(page: Page): Promise<string[]> {
 }
 
 /**
- * Holds a route to drawing its page and not an error in place of it. What
- * `UNREAD` lists is waited for, since a read fails only once it has been asked
- * again; a part of it that never comes is one the fixture answers by now.
+ * Holds a route to drawing its page, and not an error or a placeholder where
+ * its content should be. What `UNREAD` lists is waited for, since a read fails
+ * only once it has been asked again; a part of it that never comes is one the
+ * fixture answers by now.
  */
 async function drawsItself(page: Page, key: string, url: string) {
   const known = [...(UNREAD[key.replace(/ at 390$/, "")]?.drawn ?? [])].sort()
+  const stands = async () => [...(await unread(page)), ...(await waiting(page))].sort()
   if (known.length > 0) {
     await expect
-      .poll(() => unread(page), { timeout: 12_000 })
+      .poll(stands, { timeout: 12_000 })
       .toEqual(known)
       .catch(() => undefined)
   }
   expect(
-    await unread(page),
+    await stands(),
     `what ${url} draws in place of its content: give the page the answer it asks for, ` +
       "or take what it no longer draws out of UNREAD in axe-known.ts",
   ).toEqual(known)

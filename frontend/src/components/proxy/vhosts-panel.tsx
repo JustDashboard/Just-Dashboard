@@ -1519,7 +1519,8 @@ function SiteRow({
             )}
             <span
               className={cn(
-                "max-w-full shrink-0 truncate text-foreground",
+                "max-w-full shrink-0 truncate",
+                vhost.enabled && "text-foreground",
                 beside && "@3xs/route:max-w-3/4",
               )}
             >
@@ -1537,12 +1538,8 @@ function SiteRow({
       index={index}
       busy={Boolean(busy)}
       wrapTitle
-      className={cn(
-        phone && "gap-2 px-2",
-        cursor && rowChosen,
-        arrived && "animate-rise",
-        !vhost.enabled && "opacity-80",
-      )}
+      className={cn(phone && "gap-2 px-2", cursor && rowChosen, arrived && "animate-rise")}
+      off={!vhost.enabled}
       leading={
         <>
           {cursor && <ScrollHere />}
@@ -1573,6 +1570,7 @@ function SiteRow({
             hour={narrowHour}
             target={linkOnly ? vhost.linkTarget || kind : destination}
             route={linkOnly ? undefined : `${beside || names || "Default host"} → ${destination}`}
+            off={!vhost.enabled}
           />
         ) : (
           details
@@ -1645,6 +1643,7 @@ function PhoneSiteLine({
   hour,
   target,
   route,
+  off,
 }: {
   state: React.ReactNode
   risk?: string | false
@@ -1653,6 +1652,8 @@ function PhoneSiteLine({
   target: string
   /** The names and the address they reach, for the hover; a link to nothing has none. */
   route?: string
+  /** A site that is not served: its address takes the line's ink. */
+  off?: boolean
 }) {
   const quiet = hour && errorRateTone(hour.errorRate) === "default"
   return (
@@ -1699,7 +1700,7 @@ function PhoneSiteLine({
               ·
             </span>
           )}
-          <span className="text-foreground">{target.replace(/^http:\/\//, "")}</span>
+          <span className={cn(!off && "text-foreground")}>{target.replace(/^http:\/\//, "")}</span>
         </span>
       </span>
     </span>
