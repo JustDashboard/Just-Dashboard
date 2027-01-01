@@ -47,7 +47,7 @@ import {
 } from "@/components/network/flows/flows-table"
 import { FlowsHours } from "@/components/network/flows/flows-hours"
 import { FlowsBoundaries, FlowsSample } from "@/components/network/flows/flows-sample"
-import { FlowPolicySheet } from "@/components/network/flows/flows-policy"
+import { FlowPolicySheet, type FlowPolicyEdits } from "@/components/network/flows/flows-policy"
 import { UTCTime } from "@/components/network/flows/marks"
 import {
   FLOW_ANCHOR_VIEW,
@@ -58,6 +58,12 @@ import {
   type FlowViewKey,
 } from "@/components/network/flows/views"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+
+/** The recorder's two terms, which are saved together, with what was typed over them. */
+const withEdits = (settings: FlowSettings, edits: FlowPolicyEdits) => ({
+  intervalSeconds: edits.intervalSeconds ?? settings.intervalSeconds,
+  retentionDays: edits.retentionDays ?? settings.retentionDays,
+})
 
 /**
  * Reading register: the socket recorder, the hours it has kept and what
@@ -116,6 +122,8 @@ export function SocketHistoryPage() {
   const busy = action !== null
   const [actionError, setActionError] = useState("")
   const [policyOpen, setPolicyOpen] = useState(false)
+  // What was typed outlives its review, and not its saving.
+  const [policyEdit, setPolicyEdit] = useState(0)
   const [selectedKey, setSelectedKey] = useState("")
   const { confirm, dialog } = useConfirm(read)
   const data = read.data
@@ -208,7 +216,9 @@ export function SocketHistoryPage() {
       setAction(null)
     }
   }
-  const reviewPolicy = (intervalSeconds: number, retentionDays: number) => {
+  const reviewPolicy = (edits: FlowPolicyEdits) => {
+    if (!data) return
+    const { intervalSeconds, retentionDays } = withEdits(data.settings, edits)
     // One dialog at a time: the sheet keeps what was typed and gives way to the review.
     setPolicyOpen(false)
     confirm({
@@ -216,9 +226,12 @@ export function SocketHistoryPage() {
       description: `Sample every ${intervalSeconds} seconds and retain up to ${retentionDays} days. Expired and over-cap observations are erased immediately. Changing the interval resets the byte baseline; shorter intervals still miss short-lived sockets.`,
       confirmLabel: "Save policy",
       action: async () => {
-        await put("/network/flows/policy", { intervalSeconds, retentionDays })
+        await put("/network/flows/policy", withEdits((await read.fresh()).settings, edits))
       },
-      onDone: read.refresh,
+      onDone: () => {
+        setPolicyEdit((n) => n + 1)
+        read.refresh()
+      },
     })
   }
   const erase = () =>
@@ -456,7 +469,7 @@ export function SocketHistoryPage() {
       )}
       {data && (
         <FlowPolicySheet
-          key={`${data.settings.intervalSeconds}:${data.settings.retentionDays}`}
+          key={policyEdit}
           open={policyOpen}
           onOpenChange={setPolicyOpen}
           settings={data.settings}

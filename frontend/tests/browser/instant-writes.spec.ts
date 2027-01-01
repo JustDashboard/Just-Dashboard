@@ -5,8 +5,10 @@ import { home, mockFiles } from "./files-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { iso, mockHost, now } from "./host-fixture"
 import { type Answer, json, leaveAndChange, open, slowly } from "./instant-fixture"
+import { flowReport } from "./network-evidence-fixture"
 import { mockNetwork } from "./network-fixture"
 import { overrides } from "./network-gateway-fixture"
+import { mockRuns } from "./network-runs-fixture"
 import { mockServices } from "./services-fixture"
 import { mockSystemUsers } from "./system-users-fixture"
 
@@ -136,6 +138,54 @@ const CASES: Case[] = [
       path: "/system/alerts/rules/3",
       body: expect.objectContaining({ params: { threshold: 95 }, enabled: false }),
     },
+  },
+  {
+    // Both terms are saved together, and one of them was typed here.
+    name: "how long runs are kept is saved with the number of runs set since",
+    mock: (page) => mockRuns(page),
+    path: "/network/runs",
+    drawn: (page) => page.getByRole("button", { name: "Saved run actions", exact: true }),
+    read: "/network/diagnostics/policy",
+    change: (policy) => {
+      policy.maxRuns = 20
+    },
+    press: async (page) => {
+      await page.getByRole("button", { name: "Saved run actions", exact: true }).click()
+      await page.getByRole("menuitem", { name: "Retention policy", exact: true }).click()
+      await page.getByRole("textbox", { name: "Retention hours" }).fill("24")
+    },
+    confirm: async (page) => {
+      await slowly(page.getByRole("textbox", { name: "Finished runs to retain" })).toHaveValue("20")
+      await dialogButton(page, "Save retention").click()
+      await page
+        .getByRole("dialog", { name: "Change diagnostic retention" })
+        .getByRole("button", { name: "Save retention", exact: true })
+        .click()
+    },
+    sent: { path: "/network/diagnostics/policy", body: { maxRuns: 20, maxAgeHours: 24 } },
+  },
+  {
+    name: "how long sockets are kept is saved with the interval set since",
+    mock: (page) => mockNetwork(page, [], { overrides: { "/network/flows/": flowReport } }),
+    path: "/network/flows",
+    drawn: (page) => page.getByRole("button", { name: "More recorder actions" }),
+    read: "/network/flows/",
+    change: ({ settings }) => {
+      settings.intervalSeconds = 300
+    },
+    press: async (page) => {
+      await page.getByRole("button", { name: "More recorder actions" }).click()
+      await page.getByRole("menuitem", { name: "Sample interval and retention" }).click()
+      await page.getByLabel("Retention (days)").fill("1")
+    },
+    confirm: async (page) => {
+      // What was typed is still there, beside what was set since.
+      await slowly(page.getByLabel("Sample interval (seconds)")).toHaveValue("300")
+      await expect(page.getByLabel("Retention (days)")).toHaveValue("1")
+      await dialogButton(page, "Review recording policy").click()
+      await dialogButton(page, "Save policy").click()
+    },
+    sent: { path: "/network/flows/policy", body: { intervalSeconds: 300, retentionDays: 1 } },
   },
 ]
 

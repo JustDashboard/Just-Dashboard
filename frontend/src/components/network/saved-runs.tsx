@@ -291,9 +291,7 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
       <RetentionDialog
         open={retention}
         onOpenChange={setRetention}
-        policy={policy.data}
-        error={policy.error}
-        onRetry={policy.refresh}
+        read={policy}
         onChanged={() => {
           policy.refresh()
           poll.refresh()
