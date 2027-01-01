@@ -409,6 +409,25 @@ describe("a save nobody heard of", () => {
     expect(carried(task("HTTP_PROXY"), task("HTTP_PROXY"), both, [both])).toEqual(
       task("HTTP_PROXY"),
     )
+    // The server drops an empty line. What it says now is not what it said before, so it was stored.
+    const line = { command: ["sh", "-c", ""] }
+    expect(carried(was.config, was.config, then.config, [line])).toEqual(was.config)
+  })
+
+  test("was stored where the server writes a field otherwise, or puts something to it", () => {
+    const site = (more) => ({ hostname: "shop.example.com", https: true, ...more })
+    const [plain, guarded] = [site(), site({ protection: { username: "ann" } })]
+    const stored = site({ protection: { username: "ann", hash: "$2y$" } })
+    // Taken off again since, and left as it was typed.
+    expect(carried([plain], [plain], [stored], [[guarded]])).toEqual([plain])
+    expect(carried([guarded], [plain], [stored], [[guarded]])).toEqual([stored])
+    const to = (redirectTo) => site({ redirectTo })
+    expect(carried([plain], [plain], [to("www.x.io")], [[to("WWW.x.io")]])).toEqual([plain])
+    // Two fields of which one was read before: what went out has to be nearer in more than a word.
+    const check = (path, ...command) => ({ name: "up", config: path, command })
+    const [was, went] = [check("/Up", "a", "b"), check("/up", "a", "b")]
+    const now = check("/Up", "b", "a")
+    expect(carried([went], [was], [now], [[went]])).toEqual([check("/up", "b", "a")])
   })
 
   test("of a list of words is told word by word", () => {
@@ -425,6 +444,9 @@ describe("a save nobody heard of", () => {
     const sent = [["Ann@example.com"], ["Ann@example.com", "Bob@example.com"]]
     const now = ["ann@example.com", "bob@example.com", "eve@example.com"]
     expect(carried(sent[1], [], now, sent)).toEqual(now)
+    // Sent in two spellings, of which the last one is the one that is typed.
+    const spelled = [["Ann@example.com"], ["ANN@example.com"]]
+    expect(carried(spelled[1], [], ["ann@example.com"], spelled)).toEqual(["ann@example.com"])
     // An address has more than one spelling.
     const rule = (network) => [{ name: "rule-1", match: { clientFrom: [network] } }]
     const stored = rule("2001:db8::/32")
@@ -435,6 +457,20 @@ describe("a save nobody heard of", () => {
       "2001:db8::1",
       "::1",
     ])
+    // Two ranges of one address are two.
+    expect(carried(["2001:DB8::/32"], [], ["2001:db8::/48"], [["2001:DB8::/32"]])).toEqual([
+      "2001:db8::/48",
+      "2001:DB8::/32",
+    ])
+    // Put right since to what the server says anyway, and by two people to the same.
+    expect(carried(["2001:db8::1", "b"], [], ["2001:db8::1"], [["2001:0db8::1"]])).toEqual([
+      "2001:db8::1",
+      "b",
+    ])
+    expect(carried(["http_proxy", "X"], ["HTTP_PROXY"], ["http_proxy"])).toEqual([
+      "http_proxy",
+      "X",
+    ])
   })
 
   test("leaves a field that was emptied since as it is", () => {
@@ -443,12 +479,19 @@ describe("a save nobody heard of", () => {
     // Stored, and changed by somebody else, so that it does not say all that went out.
     const now = site({ protection: { username: "ann" }, https: false, redirectTo: "www" })
     expect(carried([site()], [], [now], [[went]])).toEqual([site({ redirectTo: "www" })])
-    expect(carried([site({ protection: undefined })], [], [now], [[went]])).toEqual([
+    expect(carried([site({ protection: undefined })], [], [now], [[went]])).toStrictEqual([
       site({ redirectTo: "www" }),
     ])
     // One that never held anything says nothing about theirs.
     expect(carried([site({ tunnel: undefined, allow: [] })], [], [now], [[site()]])).toEqual([
       site({ protection: now.protection, redirectTo: "www" }),
+    ])
+    // Nor does one of another address.
+    const other = { ...went, hostname: "other.example.com" }
+    const open = { ...other, protection: undefined }
+    expect(carried([site(), open], [], [now], [[site(), other]])).toEqual([
+      site({ protection: now.protection, redirectTo: "www" }),
+      open,
     ])
   })
 

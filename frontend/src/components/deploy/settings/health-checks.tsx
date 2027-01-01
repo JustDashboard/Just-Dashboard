@@ -92,15 +92,15 @@ export function newCheck(phase: Phase, taken: string[]): Check {
 /**
  * What is wrong with each check before the server is asked, or nothing. Somebody else may have added
  * one under the name of one that is not saved yet, or a check may have been given the name of
- * another: the one that is as it was `saved` is not the one to change. The server compares the names
- * as they are written.
+ * another: the one that is as it was `saved` is not the one to change, and there is one such for each
+ * that was. The server compares the names as they are written.
  */
 export function checkProblems(checks: Check[], saved: Check[]) {
   const names = checks.map((check) => check.name)
-  return checks.map((check) => {
-    const twice = check.name && names.indexOf(check.name) !== names.lastIndexOf(check.name)
-    const stands = () => saved.some((one) => draftChanges(check, one) === 0)
-    return twice && !stands() ? "Another check has this name." : undefined
+  const stand = saved.map((one) => checks.findIndex((check) => draftChanges(check, one) === 0))
+  return names.map((name, index) => {
+    const twice = name && names.indexOf(name) !== names.lastIndexOf(name)
+    return twice && !stand.includes(index) ? "Another check has this name." : undefined
   })
 }
 

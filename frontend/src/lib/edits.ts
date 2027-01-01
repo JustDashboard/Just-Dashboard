@@ -151,7 +151,7 @@ export function carried<T>(
   }
   const lists = words ? undefined : entriesOf([now, draft, on, ...sent])
   if (lists) return entriesOver(lists) as T
-  const far = (one: T) => (words ? off(one, now, equal) : apart(one, now, on, equal))
+  const far = (one: T) => (words ? off(one, now, equal, one === on) : apart(one, now, on, equal))
   const base = sent.reduceRight((near, one) => (far(one) < far(near) ? one : near), on)
   if (equal(draft, base)) return now
   const over = <V>(typed: V, was: V, is: V) => carried(typed, was, is, [], equal)
@@ -171,21 +171,24 @@ function there(rows: Row[], now: Row[], on: unknown, equal: Same): number[] {
 }
 
 /**
- * How far two values are from each other: not at all, or hardly where they are only written
- * otherwise. Somebody may have changed no more than that, such as the order of a command's words.
+ * How far a value is from what is saved now: not at all, or hardly where it is only written
+ * otherwise, or where the server has put something to it, such as the hash of a password. Somebody
+ * may have changed no more than that, such as the order of a command's words. What was `read` is as
+ * the server writes it, and would say the very same were it still there: it is the further of two.
  */
-const off = (one: unknown, other: unknown, equal: Same): number =>
-  equal(one, other) ? 0 : agree(one, other, equal) ? 0.001 : 1
+const off = (one: unknown, now: unknown, equal: Same, read: boolean): number =>
+  equal(one, now) ? 0 : within(one, now, equal) ? (read ? 0.0015 : 0.001) : 1
 
 /** The same of two lists of rows, field by field. */
 function apart(one: unknown, now: unknown, on: unknown, equal: Same): number {
   const lists = rowsOf(one, now)
-  if (!lists) return off(one, now, equal)
+  const read = one === on
+  if (!lists) return off(one, now, equal, read)
   const [rows, others] = lists
   const is = there(rows, others, on, equal)
   const fields = (row: Row, other: Row = {}) =>
     [...new Set([...Object.keys(row), ...Object.keys(other)])].map((key) =>
-      off(row[key], other[key], equal),
+      off(row[key], other[key], equal, read),
     )
   const gone = others.filter((_, at) => !is.includes(at))
   return [
@@ -232,7 +235,10 @@ function entriesOver([now, draft, ...known]: [unknown[], unknown[], ...unknown[]
   )
   const rewritten = was.flat()
   return [
-    ...now.filter((_, at) => !was[at].length || was[at].some((entry) => draft.includes(entry))),
+    ...now.filter(
+      (entry, at) =>
+        draft.includes(entry) || !was[at].length || was[at].some((other) => draft.includes(other)),
+    ),
     ...draft.filter(
       (entry) =>
         !now.includes(entry) &&

@@ -20,6 +20,8 @@ test("of two checks of one name the one that is not as it was saved is told of i
   // Given the name of one that comes after it, and of one that comes before.
   expect(told([check("up"), saved[1]], saved)).toEqual([true, false])
   expect(told([saved[0], check("web", "/up")], saved)).toEqual([false, true])
+  // It says all that the other does by then, and is still one too many.
+  expect(told([check("web"), check("web")], [check("web"), check("web 2")])).toEqual([false, true])
   // Neither is saved: either can have another.
   expect(told([check("new"), check("new", "/2")], [])).toEqual([true, true])
   // The server tells small letters and blanks from others, and says itself that a name is missing.
