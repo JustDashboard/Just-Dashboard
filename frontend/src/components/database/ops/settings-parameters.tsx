@@ -479,10 +479,6 @@ export function ParametersSection() {
                   setSearch(event.target.value)
                   setAll(false)
                 }}
-                // The page's form is around it: Enter here filters, it does not save.
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.preventDefault()
-                }}
               />
               {(changed > 0 || pending.length > 0 || only !== "") && (
                 <ChipStrip role="group" aria-label={`Which ${noun}s are listed`}>

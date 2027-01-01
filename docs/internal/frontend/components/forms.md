@@ -96,7 +96,11 @@ used to send the form as well as do its own act: *Read again* in nginx's setting
 `Button` and `IconAction` are `type="button"` unless they are given another type, a form's own command says
 `type="submit"`, and the lint refuses a raw `<button>` without a type (`react/button-has-type`). A
 `SettingForm`, whose Save stands in the page's bar, holds a hidden submit button, so that Enter in any of
-its fields is that Save. A search box inside a form prevents Enter's default.
+its fields is that Save.
+
+**A search inside a form does not send it.** `SearchInput`, and an `Input` of type `search`, keep Enter to
+themselves (`keepFormUnsent`, `lib/keys.ts`): it is pressed to find something, and would save what is half
+filled in. A form that is the search itself has `role="search"`, and Enter sends that one.
 
 `pending` disables the button and sets `aria-busy`. A button with its own label replaces its
 glyph with the spinner while it waits. `asChild` keeps the child's contents. Small buttons use

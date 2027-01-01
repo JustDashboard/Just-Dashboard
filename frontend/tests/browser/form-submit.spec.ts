@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
 import { mockConfigViews } from "./fixtures/proxy/config-views"
 import { json, slowly } from "./instant-fixture"
+import { mockNetwork } from "./network-fixture"
+import { overrides } from "./network-gateway-fixture"
 import { mockProxy } from "./proxy-fixtures"
 import { mockSystemUsers } from "./system-users-fixture"
 import { jobs, mockWorkbench } from "./workbench-fixture"
@@ -9,7 +11,8 @@ import { jobs, mockWorkbench } from "./workbench-fixture"
  * A form is sent by its Save and by Enter in a field of it, once each, and by nothing else that can
  * be pressed in it. A `Button` submits where it says so (`components/ui/button.tsx`), and a settings
  * form holds the button Enter presses, since its Save stands outside of it
- * (`components/settings/setting-card.tsx`).
+ * (`components/settings/setting-card.tsx`). A box that searches sends no form around it
+ * (`keepFormUnsent` in `lib/keys.ts`).
  */
 
 const saveBar = (page: Page) => page.getByRole("region", { name: "Save changes" })
@@ -117,4 +120,24 @@ test("a backup job is edited row by row and searched, and saved by neither", asy
   await expect(folders).toContainText("/srv/kept")
   await expect(saveBar(page)).toContainText("1 unsaved change")
   expect(asked).toEqual([])
+})
+
+test("Enter in the search of a form sends nothing of that form", async ({ page }) => {
+  await mockNetwork(page, [], { overrides })
+  const asked = writes(page)
+  await page.goto("/network/protection")
+  await page.getByRole("button", { name: "New blocklist" }).click()
+  const sheet = page.getByRole("dialog")
+  const search = sheet.getByRole("searchbox", { name: "Search countries" })
+  await search.fill("china")
+  await sheet.getByRole("checkbox", { name: /China/ }).click()
+  await expect(sheet.getByRole("button", { name: "Make list" })).toBeEnabled()
+  await search.fill("russia")
+  await search.press("Enter")
+  await expect(sheet.getByRole("checkbox", { name: /Russia/ })).toBeVisible()
+  await expect(search).toHaveValue("russia")
+  expect(asked).toEqual([])
+  // The form is sent by its fields all the same.
+  await sheet.getByRole("textbox", { name: "Name", exact: true }).press("Enter")
+  await slowly.poll(() => asked).toEqual([expect.stringContaining('"countries":["cn"]')])
 })
