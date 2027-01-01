@@ -5,7 +5,7 @@ import Link from "@/components/link"
 import { useSearchParams } from "next/navigation"
 import { GridSquare, Plus, SidebarRightOpen, Table } from "@/components/icons"
 import { usePanelSize } from "@/lib/panel-size"
-import { useMemoryState, useViewState } from "@/lib/view-state"
+import { useMemoryDraft, useMemoryState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useIsPhone } from "@/hooks/use-mobile"
 import { useColumnRoom } from "@/hooks/use-column-width"
@@ -253,7 +253,7 @@ export function SqlData() {
 
   /* ------------------------------------------- what the rail knows of sets */
 
-  const [staged, setStaged] = useMemoryState<Record<string, number>>(
+  const [staged, setStaged] = useMemoryDraft<Record<string, number>>(
     `databases.${id}.data.staged`,
     NO_STAGED,
   )

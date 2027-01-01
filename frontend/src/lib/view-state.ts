@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { holdTab } from "@/lib/routing/full-load"
 
 /**
  * What a page remembers about itself, kept in the browser.
@@ -277,6 +278,34 @@ export function useSessionState<T>(key: string, fallback: T, arrival?: T | null)
  */
 export function useMemoryState<T>(key: string, fallback: T, arrival?: T | null): [T, Setter<T>] {
   return useStored(memory, key, fallback, arrival)
+}
+
+/** What is typed into memory alone: under each key, whether the value there is. */
+const typedIn = new Map<string, () => boolean>()
+
+/** Whether memory alone holds something somebody typed. A reload would be the end of it. */
+export const holdsTyped = () => [...typedIn.values()].some((typed) => typed())
+holdTab(holdsTyped)
+
+/**
+ * `useMemoryState` for what somebody types: the tab is not loaded anew by itself while it is there
+ * (`lib/routing/full-load.ts`). It is there while the value is another than `fallback`; `typed` is
+ * for one that is filled in before anybody has typed. So a form that is saved or given up puts its
+ * values back, or forgets them.
+ */
+export function useMemoryDraft<T>(
+  key: string,
+  fallback: T,
+  arrival?: T | null,
+  typed: (value: T) => boolean = (value) => JSON.stringify(value) !== JSON.stringify(fallback),
+): [T, Setter<T>] {
+  useEffect(() => {
+    typedIn.set(key, () => {
+      const value = memory.read(key)
+      return value !== undefined && value !== null && typed(value as T)
+    })
+  })
+  return useMemoryState(key, fallback, arrival)
 }
 
 /**

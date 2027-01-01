@@ -1,7 +1,12 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { forgetMemoryState, useMemoryState, useSessionState } from "@/lib/view-state"
+import {
+  forgetMemoryState,
+  useMemoryDraft,
+  useMemoryState,
+  useSessionState,
+} from "@/lib/view-state"
 import { Clock, Copy, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
 import { put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
@@ -730,14 +735,14 @@ function CronJobForm({
     setBaseline((previous) => previous)
   }, [setBaseline])
   const [saveError, setSaveError] = useState<string>()
-  const [preset, setPreset] = useMemoryState<CronPreset>(`${draft}.preset`, initial.preset)
-  const [time, setTime] = useMemoryState(`${draft}.time`, initial.time)
-  const [weekday, setWeekday] = useMemoryState(`${draft}.weekday`, initial.weekday)
-  const [monthDay, setMonthDay] = useMemoryState(`${draft}.monthDay`, initial.monthDay)
-  const [custom, setCustom] = useMemoryState(`${draft}.custom`, job?.schedule ?? "")
-  const [command, setCommand] = useMemoryState(`${draft}.command`, job?.command ?? "")
-  const [comment, setComment] = useMemoryState(`${draft}.comment`, job?.comment ?? "")
-  const [enabled, setEnabled] = useMemoryState(`${draft}.enabled`, job ? !job.disabled : true)
+  const [preset, setPreset] = useMemoryDraft<CronPreset>(`${draft}.preset`, initial.preset)
+  const [time, setTime] = useMemoryDraft(`${draft}.time`, initial.time)
+  const [weekday, setWeekday] = useMemoryDraft(`${draft}.weekday`, initial.weekday)
+  const [monthDay, setMonthDay] = useMemoryDraft(`${draft}.monthDay`, initial.monthDay)
+  const [custom, setCustom] = useMemoryDraft(`${draft}.custom`, job?.schedule ?? "")
+  const [command, setCommand] = useMemoryDraft(`${draft}.command`, job?.command ?? "")
+  const [comment, setComment] = useMemoryDraft(`${draft}.comment`, job?.comment ?? "")
+  const [enabled, setEnabled] = useMemoryDraft(`${draft}.enabled`, job ? !job.disabled : true)
   const [busy, setBusy] = useState(false)
 
   const [hh, mm] = time.split(":").map((v) => Number(v))

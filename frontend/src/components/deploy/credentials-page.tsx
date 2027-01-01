@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { useMemoryState } from "@/lib/view-state"
+import { useMemoryDraft, useMemoryState } from "@/lib/view-state"
 import { currentRow, editCurrent } from "@/lib/current-row"
 import Link from "@/components/link"
 import { INLINE_LINK } from "@/components/inline-link"
@@ -386,7 +386,7 @@ export function CredentialsPage() {
   // The open form is kept in memory for the tab — memory, because the secret
   // is typed into it — so a look at the provider for the token does not
   // mean starting the credential again.
-  const [draft, setDraft] = useMemoryState<Draft | undefined>("deploy.credentials.draft", undefined)
+  const [draft, setDraft] = useMemoryDraft<Draft | undefined>("deploy.credentials.draft", undefined)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState("")
   const [saving, setSaving] = useState(false)

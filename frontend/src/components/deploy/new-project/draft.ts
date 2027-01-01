@@ -1,5 +1,5 @@
 import { del, get, post, put } from "@/lib/api"
-import { forgetMemoryState, forgetSessionState } from "@/lib/view-state"
+import { forgetMemoryState, forgetSessionState, useMemoryDraft } from "@/lib/view-state"
 import {
   defaultConfiguration,
   detectedVariableDeclarations,
@@ -423,6 +423,20 @@ export type EnvironmentDraft = {
   dotenv: string
   retainedKeys: string[]
 }
+
+/** Whether somebody has typed into it. The page lists what it found in the source before that. */
+export const holdsValues = (environment: EnvironmentDraft | null) =>
+  environment !== null &&
+  (environment.dotenv !== "" || environment.rows.some((row) => row.value && !row.generated))
+
+/** The environment being written: secrets, so in memory only, never Web Storage and never the URL. */
+export const useEnvironmentDraft = () =>
+  useMemoryDraft<EnvironmentDraft | null>(
+    "deploy.new.configure.environment",
+    null,
+    null,
+    holdsValues,
+  )
 
 function effectiveConfiguration(
   fallbackProfile: WorkloadProfile,

@@ -4,7 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { forgetSessionState, useMemoryState, useSessionState } from "@/lib/view-state"
+import {
+  forgetSessionState,
+  useMemoryDraft,
+  useMemoryState,
+  useSessionState,
+} from "@/lib/view-state"
 import { ApiError, del, get, post, put } from "@/lib/api"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
@@ -312,8 +317,8 @@ function VariablesBody({
   const remedyValue = remedy && !remedyTarget ? (search.get("value") ?? "") : ""
   const [editorOpen, setEditorOpen] = useMemoryState(`${draft}.open`, false, remedy ? true : null)
   const [importOpen, setImportOpen] = useMemoryState(`${draft}.import`, false)
-  const [name, setName] = useMemoryState(`${draft}.name`, "", remedy)
-  const [input, setInput] = useMemoryState(
+  const [name, setName] = useMemoryDraft(`${draft}.name`, "", remedy)
+  const [input, setInput] = useMemoryDraft(
     `${draft}.input`,
     variableInput(),
     remedy ? variableInput(remedyTarget, remedyValue) : null,
@@ -1552,7 +1557,7 @@ function ImportSheet({
   configuration: DeploymentEnvironmentConfiguration
   onImported: (names: string[]) => void
 }) {
-  const [dotenv, setDotenv] = useMemoryState(`${draft}.dotenv`, "")
+  const [dotenv, setDotenv] = useMemoryDraft(`${draft}.dotenv`, "")
   const [sensitivity, setSensitivity] = useMemoryState<Sensitivity>(
     `${draft}.import.sensitivity`,
     "secret",

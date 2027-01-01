@@ -51,6 +51,9 @@ rules keep the figures where they are:
   nothing. It is the names of a page's scripts, the same for every account; the readings are not in it.
   A tab that outlives an update holds the old build's: once the update report, read every five minutes,
   is answered by another build (`lib/routing/server-build.ts`), a press on a link loads the page anew.
+  While the tab has something a load would end (a remote session, an answer being written, a secret
+  typed and not saved) it stays in the app instead
+  ([`patterns/data-flow.md`](patterns/data-flow.md#remembered-answers), *What a caller has to know*).
   The same listener asks for what the page reads first (`readAhead`,
   [`patterns/data-flow.md`](patterns/data-flow.md#remembered-answers)).
   ESLint refuses `next/link` anywhere else.

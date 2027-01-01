@@ -11,7 +11,7 @@ import type {
   Container,
   DbConnection,
 } from "@/lib/types"
-import { forgetMemoryState, useMemoryState } from "@/lib/view-state"
+import { forgetMemoryState, useMemoryDraft } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { Fact } from "@/components/fact-line"
@@ -59,6 +59,10 @@ import {
  */
 type Held = { opened: BackupJob; first: JobDraft; draft: JobDraft }
 
+/** Whether somebody has typed into it. */
+const edited = (held: Held | null) =>
+  held !== null && JSON.stringify(held.draft) !== JSON.stringify(held.first)
+
 /** The same changes drive the save bar's count and the section that owns each edit. */
 function differences(a: JobBody, b: JobBody) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof JobBody>
@@ -104,7 +108,7 @@ export function EditBackup() {
   const resources = useMemo<BackupResource[]>(() => coverage.data?.resources ?? [], [coverage.data])
 
   const key = editDraftKey(jobId)
-  const [held, setHeld] = useMemoryState<Held | null>(key, null)
+  const [held, setHeld] = useMemoryDraft<Held | null>(key, null, null, edited)
   const start = (opened: BackupJob): Held => {
     const first = startDraft({
       job: opened,
@@ -123,8 +127,7 @@ export function EditBackup() {
     if (!ready || !job.data || left.current) return
     // A draft nobody has typed into follows the job: one left from an earlier
     // visit would otherwise save against a revision that has since moved on.
-    const typed = held && JSON.stringify(held.draft) !== JSON.stringify(held.first)
-    if (held && (typed || held.opened.revision === job.data.revision)) return
+    if (held && (edited(held) || held.opened.revision === job.data.revision)) return
     setHeld(start(job.data))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `start` reads the report `ready` waits for
   }, [ready, job.data, held, setHeld])

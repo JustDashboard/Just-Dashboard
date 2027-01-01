@@ -6,7 +6,7 @@ import { Copy, Download, FloppyDisk, Pencil } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { bytes as formatBytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { useMemoryState } from "@/lib/view-state"
+import { useMemoryDraft } from "@/lib/view-state"
 import { CodeEditor } from "@/components/code-editor"
 import { PaneFooter } from "@/components/panel"
 import { ViewTabs } from "@/components/tabs"
@@ -103,7 +103,7 @@ export function StringEditor({ redis, name, meta, epoch, onChanged }: KeyEditorP
 
   // Held in memory only, by key: a value may be a secret, and a draft of one
   // is not written to the browser's storage.
-  const [drafts, setDrafts] = useMemoryState<Record<string, Draft>>(
+  const [drafts, setDrafts] = useMemoryDraft<Record<string, Draft>>(
     `databases.${id}.redis.drafts`,
     {},
   )

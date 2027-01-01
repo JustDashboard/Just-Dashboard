@@ -36,7 +36,7 @@
       "TableView": 609
     },
     "src/components/deploy/new-project/configure.tsx": {
-      "Configure": 881
+      "Configure": 877
     },
     "src/components/deploy/new-project/step-project.tsx": {
       "StepProject": 987
@@ -93,7 +93,7 @@
       "SitesPage": 1100
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 705
+      "RemoteSession": 699
     },
     "src/components/xterm-pane.tsx": {
       "XtermPane": 1390,

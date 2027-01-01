@@ -9,6 +9,7 @@ import { Page, PageContext } from "@/components/page"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { useLatePart } from "@/hooks/use-late-part"
+import { holdTab } from "@/lib/routing/full-load"
 import { REMOTE_DESKTOP_HREF, sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
 
 // The Guacamole client draws into the page's own DOM and reads the window's
@@ -90,6 +91,8 @@ export function HeldSessionsProvider({ children }: { children: React.ReactNode }
   const release = useCallback((id: string) => {
     setHeld((sessions) => sessions.filter((session) => session.id !== id))
   }, [])
+  const live = held.some((session) => session.live)
+  useEffect(() => (live ? holdTab(() => true) : undefined), [live])
   const latest = held.find((session) => session.id === latestId) ?? held.at(-1)
   const value = useMemo(
     () => ({ held, latest, hold, describe, release }),

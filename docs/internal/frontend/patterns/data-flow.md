@@ -142,6 +142,17 @@ swept out every five minutes once it is older than it is kept for.
    minute old, so nothing is deleted on a picture the server has not confirmed: four seconds at most
    for a server that is slow, and until it answers for one whose request failed. That is about the
    picture; what the action sends is point 1. The dialog says what it waits for and offers *Try again*.
+   Say what the decision rests on, `useConfirm(poll)` or `useConfirm([poll, other])`, and no other read
+   of the page can hold it up; `restsOn` in a request does the same for one question. A question whose
+   answer sends nothing ("Discard changes?", "Leave without saving?") says `sendsNothing: true` and
+   waits for none.
+6. **What only this tab has holds back a full load.** In a tab that outlived an update the next link
+   loads its page anew, which ends what is kept in memory. `tabIsHeld` (`lib/routing/full-load.ts`) is
+   asked first, and while it says yes the link stays inside the app: for a write on its way, a page
+   whose `beforeunload` guard would ask, and whatever registered itself with `holdTab` (a live remote
+   session, an answer of the assistant or a question queued behind it). Something typed that is kept
+   in memory because it is secret is a `useMemoryDraft`, which does that for as long as it differs
+   from what it started with. What is in session storage comes back after a load and needs nothing.
 
 `bun scripts/page-loads.ts` counts what each main page costs to open (reads, reads that wait for
 another, time as a skeleton) on a load, a first visit, a second and Back, against the browser specs'
@@ -481,13 +492,15 @@ are dated evidence, not proof of current attachment ownership.
   pages and a reload and is gone when the tab closes. `useMemoryState` is the same for a value that must
   never be written down by the browser (a secret in an unsaved form: a credential, a database password,
   a backup destination's keys, an environment value): it lives as long as the page's JavaScript does,
-  across navigation but not a reload. All three have `useState`'s shape; a dotted key names the page and
-  the thing, and a third argument to `useSessionState` is the value the address bar handed over, which
-  wins on arrival and is remembered from then on. A form draft is keyed under the revision or name it
-  was read from, so a save from anywhere starts it again from the server's copy — except where one
-  revision covers several forms: every deployment settings form saves a new revision of the whole
-  configuration, so each keys its draft on a digest of its *own* saved value (`useSettingDraft`), and
-  a save of the form beside it leaves the draft alone while its own save still restarts it.
+  across navigation but not a reload. `useMemoryDraft` is that for what somebody typed: while it differs
+  from its start, a tab that outlived an update is not loaded anew. All of them have `useState`'s shape;
+  a dotted key names the page and the thing, and a third argument to `useSessionState` is the value the
+  address bar handed over, which wins on arrival and is remembered from then on. A form draft is keyed
+  under the revision or name it was read from, so a save from anywhere starts it again from the server's
+  copy — except where one revision covers several forms: every deployment settings form saves a new
+  revision of the whole configuration, so each keys its draft on a digest of its *own* saved value
+  (`useSettingDraft`), and a save of the form beside it leaves the draft alone while its own save still
+  restarts it.
 
   A project's Variables page keeps one Add or Edit draft per environment in tab memory.
   [Phone Back](../components/overlays-confirm.md#the-phone) sets the draft aside and masks a

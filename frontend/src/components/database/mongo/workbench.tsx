@@ -11,7 +11,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
-import { useMemoryState, useViewState } from "@/lib/view-state"
+import { useMemoryDraft, useViewState } from "@/lib/view-state"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState } from "@/components/state"
@@ -130,7 +130,7 @@ export function MongoWorkbench({
   // Field edits staged on documents and not yet sent, in any collection here.
   // They are kept while the reader moves about the database, and a reload or
   // a closed tab would lose them: the browser asks first.
-  const [staged, setStaged] = useMemoryState<StagedEdits>(stagedKey(id), {})
+  const [staged, setStaged] = useMemoryDraft<StagedEdits>(stagedKey(id), {})
   useUnloadGuard(Object.keys(staged).length > 0)
   const unsent = (name: string) => Object.keys(staged[collectionKey(database, name)] ?? {}).length
   /** A collection that is gone, or goes by another name, takes the edits staged on its documents with it. */

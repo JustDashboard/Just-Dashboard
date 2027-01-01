@@ -3,6 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react"
 import { answers } from "@/lib/answers"
 import { API_BASE, ApiError, errorMessage, fetchResponse, get } from "@/lib/api"
+import { holdTab } from "@/lib/routing/full-load"
 import type { AssistantMode } from "@/components/assistant/settings"
 import {
   EMPTY_AGENT,
@@ -968,6 +969,18 @@ export function useAgentSession(scope: AgentScope) {
 /** Whether a conversation is answering in this tab right now. */
 export const agentBusy = (session: AgentSession) =>
   session.flight !== null || (!session.elsewhere && answering(session.transcript.turns.at(-1)))
+
+// The server ends an answer whose reader has gone, and what waits behind it is only here.
+holdTab(() =>
+  [...sessions.values()].some(
+    (session) =>
+      agentBusy(session) ||
+      session.queue.length > 0 ||
+      session.returned.length > 0 ||
+      session.held !== undefined ||
+      session.owed !== undefined,
+  ),
+)
 
 /** Whether it is answering anywhere: here, or in the tab it is followed from. */
 export const agentWorking = (session: AgentSession) =>

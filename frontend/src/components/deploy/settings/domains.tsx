@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useMemoryState, useSessionState } from "@/lib/view-state"
+import { useMemoryDraft, useSessionState } from "@/lib/view-state"
 import { Answered } from "@/components/answered"
 import {
   ArrowUpRight,
@@ -457,7 +457,7 @@ function DomainsForm({
   // draft above is written to sessionStorage: it stays in memory, beside the
   // draft, and joins it only on the way to the server.
   const scope = useDraftScope()
-  const [passwords, setPasswords] = useMemoryState<Record<string, string>>(
+  const [passwords, setPasswords] = useMemoryDraft<Record<string, string>>(
     `deploy.${project.projectId}.settings.domains.passwords${scope}`,
     {},
   )

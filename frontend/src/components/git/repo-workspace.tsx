@@ -35,7 +35,7 @@ import type {
   GitStash,
   GitStatus,
 } from "@/lib/types"
-import { useMemoryState, useViewState } from "@/lib/view-state"
+import { useMemoryDraft, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
 import { usePoll } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -189,7 +189,7 @@ export function RepoWorkspace({
     },
     [setTab, single, setPreview],
   )
-  const [fileDrafts, setFileDrafts] = useMemoryState<Record<string, GitFileDraft>>(
+  const [fileDrafts, setFileDrafts] = useMemoryDraft<Record<string, GitFileDraft>>(
     `git.repo.${repo.path}.drafts`,
     {},
   )

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useMemoryState } from "@/lib/view-state"
+import { useMemoryDraft } from "@/lib/view-state"
 import { currentRow, editCurrent } from "@/lib/current-row"
 import {
   Bell,
@@ -518,7 +518,7 @@ export function NotificationsPage() {
   const logs = useDeliveryLogs(channels.data)
   // The open form is kept in memory for the tab — memory, because webhook
   // URLs and bot tokens are typed into it — until it is saved or closed.
-  const [draft, setDraft] = useMemoryState<Draft | undefined>(
+  const [draft, setDraft] = useMemoryDraft<Draft | undefined>(
     "deploy.notifications.draft",
     undefined,
   )

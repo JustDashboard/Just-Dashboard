@@ -2,6 +2,7 @@
 
 import NextLink from "next/link"
 import type { ComponentProps } from "react"
+import { tabIsHeld } from "@/lib/routing/full-load"
 import { tabOutlivedUpdate } from "@/lib/routing/server-build"
 
 /**
@@ -14,7 +15,7 @@ import { tabOutlivedUpdate } from "@/lib/routing/server-build"
  * (`lib/routing/link-intent.ts`), which is one request that saves the click a wait.
  *
  * In a tab that outlived an update the press loads the page anew: what the tab kept is the old
- * build's.
+ * build's. Unless the tab holds something a full load would end (`lib/routing/full-load.ts`).
  */
 export default function Link({
   prefetch = false,
@@ -33,7 +34,7 @@ export default function Link({
           },
         })
         const { href, replace } = rest
-        if (stays || typeof href !== "string" || !tabOutlivedUpdate()) return
+        if (stays || typeof href !== "string" || !tabOutlivedUpdate() || tabIsHeld()) return
         event.preventDefault()
         if (replace) window.location.replace(href)
         else window.location.assign(href)

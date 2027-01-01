@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test"
 import { currentDashboard } from "./current-dashboard"
+import { mockProject } from "./deploy-fixture"
 import { mockDockerHost } from "./docker-fixture"
 import { mockHost } from "./host-fixture"
 import { navigationButton } from "./navigation-button"
+import { mockRemoteDesktop, mockSession, OFFICE } from "./remote-desktop-fixture"
 
 /**
  * What a page costs before and beside what it shows: `scripts/page-weight.ts` prints the figures
@@ -99,12 +101,11 @@ test("a load has the server look for a new version, whatever was answered before
   expect(new URL((await report).url()).searchParams.get("nudge")).toBe("true")
 })
 
-test("a tab that outlived an update loads the next page anew, and stays one tab until then", async ({
-  page,
-}) => {
-  await mockDockerHost(page)
-  // The report is read as the page opens and once more some seconds later, here from a server
-  // that was updated in between.
+/**
+ * A server that is updated while the page is open. The report is read as the page opens and once
+ * more some seconds later, here from the new version, after `update` has been called.
+ */
+async function mockUpdate(page: Page) {
   let update = () => {}
   const updated = new Promise<void>((resolve) => (update = resolve))
   let reads = 0
@@ -113,28 +114,119 @@ test("a tab that outlived an update loads the next page anew, and stays one tab 
     if (!first) await updated
     await route.fulfill({ json: currentDashboard(first ? "1.0.0" : "1.0.1") })
   })
+  return {
+    /** Updates it, and waits for the page to have read so. */
+    async update() {
+      const answered = page.waitForResponse(
+        async (answer) =>
+          answer.url().includes("/dashboard/update") && (await answer.text()).includes("1.0.1"),
+      )
+      update()
+      await answered
+    },
+    /** Whether the page is still the one that was open when this was called. */
+    async tab() {
+      await page.evaluate(() => Object.assign(window, { sameTab: true }))
+      return () => page.evaluate(() => "sameTab" in window)
+    },
+  }
+}
+
+const inSidebar = (page: Page, name: string | RegExp) =>
+  page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name, exact: true })
+
+test("a tab that outlived an update loads the next page anew, and stays one tab until then", async ({
+  page,
+}) => {
+  await mockDockerHost(page)
+  const server = await mockUpdate(page)
   await page.goto("/docker/containers")
   await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible()
-  await page.evaluate(() => Object.assign(window, { sameTab: true }))
-  const sameTab = () => page.evaluate(() => "sameTab" in window)
-  const link = (name: string) =>
-    page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name, exact: true })
+  const sameTab = await server.tab()
 
-  await link("Images").click()
+  await inSidebar(page, "Images").click()
   await expect(page).toHaveURL(/\/docker\/images$/)
   expect(await sameTab()).toBe(true)
 
-  const answered = page.waitForResponse(
-    async (answer) =>
-      answer.url().includes("/dashboard/update") && (await answer.text()).includes("1.0.1"),
-  )
-  update()
-  await answered
+  await server.update()
   await expect(page).toHaveURL(/\/docker\/images$/)
   expect(await sameTab()).toBe(true)
-  await link("Containers").click()
+  await inSidebar(page, "Containers").click()
   await expect(page).toHaveURL(/\/docker\/containers$/)
   await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible()
+  expect(await sameTab()).toBe(false)
+})
+
+test("a remote session goes on in a tab that outlived an update, until it is over", async ({
+  page,
+}) => {
+  await mockRemoteDesktop(page)
+  const server = await mockUpdate(page)
+  const session = await mockSession(page)
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const screen = page.getByRole("application", { name: "The screen of office-pc" })
+  await expect(screen).toBeVisible()
+  const sameTab = await server.tab()
+  await server.update()
+
+  // The screen goes with its page's code: a page loaded anew would have ended it.
+  await page
+    .getByRole("navigation", { name: "Computers" })
+    .getByRole("link", { name: "Computers" })
+    .click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  const dock = page.getByRole("complementary", { name: "Remote sessions" })
+  await dock.getByRole("link", { name: "Open office-pc" }).click()
+  await expect(screen).toBeVisible()
+  expect(await sameTab()).toBe(true)
+  expect(session).toEqual({ opened: 1, closed: 0 })
+
+  await page.getByRole("link", { name: "Disconnect" }).click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  await expect.poll(() => session.closed).toBe(1)
+  await page.getByRole("link", { name: "Add a computer" }).first().click()
+  await expect(page).toHaveURL(/\/remote-desktop\/new$/)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  expect(await sameTab()).toBe(false)
+})
+
+test("a value typed and set aside is still there in a tab that outlived an update", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await mockProject(page)
+  const server = await mockUpdate(page)
+  // Back puts a sheet aside only when the page before it was of this document.
+  await page.goto("/deploy/7/settings/general")
+  await expect(page.getByRole("form", { name: "Source" })).toBeVisible()
+  const edit = page
+    .getByRole("list", { name: "Environment variables" })
+    .getByRole("button", { name: "Edit API_TOKEN" })
+  const sheet = page.getByRole("dialog", { name: "Edit variable" })
+  const value = sheet.getByLabel("Value", { exact: true })
+  const go = async (name: RegExp, to: RegExp) => {
+    await navigationButton(page).click()
+    await inSidebar(page, name).click()
+    await expect(page).toHaveURL(to)
+  }
+  await go(/^Variables/, /settings\/variables$/)
+  await edit.click()
+  const sameTab = await server.tab()
+  await server.update()
+  await value.fill("typed-and-not-saved")
+  await page.evaluate(() => history.back())
+  await expect(sheet).toHaveCount(0)
+
+  // A secret is kept in memory and nowhere else, so the page it was typed on cannot be loaded anew.
+  await go(/^General/, /settings\/general$/)
+  expect(await sameTab()).toBe(true)
+  await go(/^Variables/, /settings\/variables$/)
+  await edit.click()
+  await expect(value).toHaveValue("typed-and-not-saved")
+  await sheet.getByRole("button", { name: "Cancel" }).click()
+  await expect(sheet).toHaveCount(0)
+  await go(/^General/, /settings\/general$/)
+  await expect(page.getByRole("form", { name: "Source" })).toBeVisible()
   expect(await sameTab()).toBe(false)
 })
 

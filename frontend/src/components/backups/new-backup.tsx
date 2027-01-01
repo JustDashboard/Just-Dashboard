@@ -18,7 +18,7 @@ import type {
 import {
   forgetMemoryState,
   forgetSessionState,
-  useMemoryState,
+  useMemoryDraft,
   useSessionState,
 } from "@/lib/view-state"
 import { cn } from "@/lib/utils"
@@ -155,7 +155,7 @@ export function NewBackup() {
         : ""
 
   const [stored, setHeld] = useSessionState<HeldDraft | null>(DRAFT, null)
-  const [keys, setKeys] = useMemoryState<DraftSecrets>(KEYS, NO_SECRETS)
+  const [keys, setKeys] = useMemoryDraft<DraftSecrets>(KEYS, NO_SECRETS)
   // What the tab kept, as long as it is a draft this page can read.
   const blank = useMemo(
     () => splitDraft(startDraft({ resources: [], schedule: scheduleFields("0 3 * * *") })).kept,
