@@ -1,8 +1,16 @@
 package deploy
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	basestore "github.com/Wayy01/Just-Dashboard/backend/internal/store"
 )
 
 func TestNormalizeGroup(t *testing.T) {
@@ -67,5 +75,113 @@ func TestDraftIntentKeepsItsGroupUntilItIsCleared(t *testing.T) {
 	}
 	if got := save(&none); got != "" || draft.Data.Intent.Group != nil {
 		t.Fatalf("group after clearing = %q, want none", got)
+	}
+}
+
+// beforePrepare opens SQLite connections that call before with each statement
+// about to be prepared, so a test can put another writer's commit exactly
+// between a method's read and its write.
+type beforePrepare struct {
+	driver driver.Driver
+	dsn    string
+	before func(query string)
+}
+
+func (c *beforePrepare) Driver() driver.Driver { return c.driver }
+
+func (c *beforePrepare) Connect(context.Context) (driver.Conn, error) {
+	conn, err := c.driver.Open(c.dsn)
+	if err != nil {
+		return nil, err
+	}
+	return &beforePrepareConn{Conn: conn, before: c.before}, nil
+}
+
+type beforePrepareConn struct {
+	driver.Conn
+	before func(query string)
+}
+
+func (c *beforePrepareConn) Prepare(query string) (driver.Stmt, error) {
+	c.before(query)
+	return c.Conn.Prepare(query)
+}
+
+// An archive that commits after a change has looked at the project and before
+// it writes wins: the archived row keeps its group and its tombstone name, and
+// the name the change asked for stays free.
+func TestAnArchiveLandingBeforeTheWriteOfAProjectChangeWins(t *testing.T) {
+	t.Parallel()
+	group, name := "Games", "wanted-name"
+	for _, change := range []struct {
+		title string
+		apply func(*Store, context.Context, *Project) (*Project, error)
+	}{
+		{"relabel group", func(s *Store, ctx context.Context, p *Project) (*Project, error) {
+			return s.Relabel(ctx, p.ID, nil, &group)
+		}},
+		{"relabel name and group", func(s *Store, ctx context.Context, p *Project) (*Project, error) {
+			return s.Relabel(ctx, p.ID, &name, &group)
+		}},
+		{"full update", func(s *Store, ctx context.Context, p *Project) (*Project, error) {
+			return s.Update(ctx, p.ID, &Project{Name: name, RepoPath: p.RepoPath, Branch: "develop", Enabled: true}, &group)
+		}},
+	} {
+		t.Run(change.title, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			dir, root := t.TempDir(), t.TempDir()
+			base, err := basestore.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = base.Close() })
+			sealer, err := auth.NewSealer(strings.Repeat("cd", 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			projects := NewStore(base, sealer, []string{root})
+			project, _, err := projects.Create(ctx, &Project{Name: "archived-meanwhile", Group: "Media", RepoPath: root, Enabled: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			row := func() (stored [5]string) {
+				t.Helper()
+				if err := base.DB.QueryRowContext(ctx, `SELECT name, archived_name, group_name, branch, enabled FROM deploy_projects WHERE id = ?`, project.ID).
+					Scan(&stored[0], &stored[1], &stored[2], &stored[3], &stored[4]); err != nil {
+					t.Fatal(err)
+				}
+				return stored
+			}
+			var archived [5]string
+			racing := sql.OpenDB(&beforePrepare{
+				driver: base.DB.Driver(),
+				dsn:    filepath.Join(dir, basestore.DatabaseFile) + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)",
+				before: func(query string) {
+					if archived[0] != "" || !strings.Contains(query, "UPDATE deploy_projects") {
+						return
+					}
+					if _, err := projects.Archive(ctx, project.ID); err != nil {
+						t.Error(err)
+					}
+					archived = row()
+				},
+			})
+			t.Cleanup(func() { _ = racing.Close() })
+
+			_, err = change.apply(NewStore(&basestore.Store{DB: racing}, sealer, []string{root}), ctx, project)
+			if archived[0] == "" {
+				t.Fatal("the archive never landed before the write")
+			}
+			if !errors.Is(err, ErrProjectArchived) {
+				t.Errorf("err = %v, want ErrProjectArchived", err)
+			}
+			if after := row(); after != archived {
+				t.Errorf("archived row = %q, was %q", after, archived)
+			}
+			if _, _, err := projects.Create(ctx, &Project{Name: name, RepoPath: root, Enabled: true}); err != nil {
+				t.Errorf("creating a project with the name asked for: %v", err)
+			}
+		})
 	}
 }

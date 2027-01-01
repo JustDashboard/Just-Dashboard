@@ -105,10 +105,12 @@ only renderer/executor/validation authority for their feature.
   without touching any other column (`Store.Relabel`). A new name is held to the same
   name rule draft intent validation uses, with uniqueness enforced by
   the existing unique index on `deploy_projects.name` (archived projects hold only an internal
-  tombstone there, never their display name), and a taken name answers `409 name_taken`. This shape
-  refuses an archived project outright with `409 project_archived` rather than writing the requested name
-  over that tombstone — a project's display name comes back only through `POST /deploy/{id}/unarchive`.
-  Both shapes audit as `deploy.project.update`.
+  tombstone there, never their display name), and a taken name answers `409 name_taken`. Both shapes
+  refuse an archived project outright with `409 project_archived` rather than writing the requested name
+  over that tombstone — a project's display name comes back only through `POST /deploy/{id}/unarchive` —
+  and a missing one answers `404`. The check is the write's own `archived_at = 0`, so an archive that
+  commits while the request is under way is not written over, and a form left open from before the
+  archive does not enable the project again. Both shapes audit as `deploy.project.update`.
 - A deployment's **group** is the operator's own name for the deployments it is listed with: additive
   `deploy_projects.group_name`, empty (none) by default, and answered as `group` — left out when there is
   none — on the project record (`GET /deploy/{id}`, the archived and legacy lists), on every

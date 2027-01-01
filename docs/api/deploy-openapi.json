@@ -21109,6 +21109,7 @@
         }
       ],
       "put": {
+        "description": "Answers 409 project_archived for an archived deployment, which keeps everything it has, and 404 for one that does not exist.",
         "operationId": "deployUpdate",
         "requestBody": {
           "content": {

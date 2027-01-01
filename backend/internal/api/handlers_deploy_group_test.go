@@ -172,6 +172,57 @@ func TestALegacyProjectKeepsItsGroupThroughAFullBodyWithoutOne(t *testing.T) {
 	}
 }
 
+// A legacy form left open while its project was archived sends the whole body.
+// The archived row keeps its group and its tombstone name, and the name the
+// form asked for stays free.
+func TestAStaleFullBodyLeavesAnArchivedProjectAlone(t *testing.T) {
+	c, s := newClient(t)
+	project := createLegacyDeploymentFixture(t, s, "stale-form")
+	path := fmt.Sprintf("/api/v1/deploy/%d", project.ID)
+	if w := c.do(http.MethodPut, path, `{"group":"Media"}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("set = %d %s", w.Code, w.Body.String())
+	}
+	if w := c.do(http.MethodPost, path+"/archive", `{}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("archive = %d %s", w.Code, w.Body.String())
+	}
+	row := func() (stored [5]string) {
+		t.Helper()
+		if err := s.Store.DB.QueryRow(`SELECT name, archived_name, group_name, branch, enabled FROM deploy_projects WHERE id = ?`, project.ID).
+			Scan(&stored[0], &stored[1], &stored[2], &stored[3], &stored[4]); err != nil {
+			t.Fatal(err)
+		}
+		return stored
+	}
+	full := func(labels string) string {
+		return fmt.Sprintf(`{%s,"repoPath":%q,"branch":"develop","composeFile":"compose.yml","preCommand":"","postCommand":"","enabled":true}`,
+			labels, project.RepoPath)
+	}
+	archived := row()
+	for _, labels := range []string{
+		`"name":"stale-form"`,
+		`"name":"stale-form","group":"Games"`,
+		`"name":"stale-form-renamed","group":"Games"`,
+	} {
+		w := c.do(http.MethodPut, path, full(labels), nil)
+		if w.Code != http.StatusConflict || decodedAPIError(t, w.Body.Bytes()).Code != "project_archived" {
+			t.Errorf("full body with %s = %d %s, want 409 project_archived", labels, w.Code, w.Body.String())
+		}
+		if after := row(); after != archived {
+			t.Errorf("after a full body with %s the row is %q, was %q", labels, after, archived)
+		}
+	}
+	if w := c.do(http.MethodPost, "/api/v1/deploy/", full(`"name":"stale-form-renamed"`), nil); w.Code != http.StatusCreated {
+		t.Errorf("creating a project with the name asked for = %d %s", w.Code, w.Body.String())
+	}
+
+	// A project that is not there is missing, not archived.
+	for _, body := range []string{`{"group":"Games"}`, `{"name":"nobody"}`, full(`"name":"nobody","group":"Games"`)} {
+		if w := c.do(http.MethodPut, "/api/v1/deploy/999999", body, nil); w.Code != http.StatusNotFound {
+			t.Errorf("%s on a missing project = %d %s, want 404", body, w.Code, w.Body.String())
+		}
+	}
+}
+
 // The group is saved with the name, committed with the deployment, and
 // copied into a duplicate's draft.
 func TestADraftCommitsAndDuplicatesItsGroup(t *testing.T) {

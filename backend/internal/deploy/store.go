@@ -152,7 +152,9 @@ func (s *Store) Create(ctx context.Context, p *Project) (*Project, string, error
 
 // Update replaces a project's legacy settings with p's. The group is the one
 // it does not replace unasked: clients written before groups send every other
-// field and no group, and a nil group keeps the saved one.
+// field and no group, and a nil group keeps the saved one. An archived project
+// is refused, as Relabel refuses it: a form left open from before the archive
+// would also enable the project again.
 func (s *Store) Update(ctx context.Context, id int64, p *Project, group *string) (*Project, error) {
 	if group != nil {
 		normalized, err := NormalizeGroup(*group)
@@ -164,21 +166,38 @@ func (s *Store) Update(ctx context.Context, id int64, p *Project, group *string)
 	if err := p.Validate(s.paths); err != nil {
 		return nil, err
 	}
-	if _, err := s.Get(ctx, id); err != nil {
-		return nil, err
-	}
 	enabled := 0
 	if p.Enabled {
 		enabled = 1
 	}
-	_, err := s.st.DB.ExecContext(ctx,
+	result, err := s.st.DB.ExecContext(ctx,
 		`UPDATE deploy_projects SET name = ?, repo_path = ?, branch = ?, compose_file = ?,
-		 pre_command = ?, post_command = ?, enabled = ?, group_name = COALESCE(?, group_name) WHERE id = ?`,
+		 pre_command = ?, post_command = ?, enabled = ?, group_name = COALESCE(?, group_name)
+		 WHERE id = ? AND archived_at = 0`,
 		p.Name, p.RepoPath, p.Branch, p.ComposeFile, p.PreCommand, p.PostCommand, enabled, group, id)
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, id)
+	return s.changedProject(ctx, id, result)
+}
+
+// changedProject reads back the project a write guarded by archived_at = 0 was
+// for. The guard is part of the write, not a read before it, so an archive
+// cannot land in between; a write that matched no row was for a project that
+// is archived (ErrProjectArchived) or not there (ErrNotFound).
+func (s *Store) changedProject(ctx context.Context, id int64, result sql.Result) (*Project, error) {
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	project, err := s.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if affected == 0 {
+		return nil, ErrProjectArchived
+	}
+	return project, nil
 }
 
 // Relabel changes only what a project is called: its display name, its group,
@@ -210,23 +229,16 @@ func (s *Store) Relabel(ctx context.Context, id int64, name, group *string) (*Pr
 		}
 		group = &normalized
 	}
-	project, err := s.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if project.ArchivedAt != nil {
-		return nil, ErrProjectArchived
-	}
-	_, err = s.st.DB.ExecContext(ctx,
+	result, err := s.st.DB.ExecContext(ctx,
 		`UPDATE deploy_projects SET name = COALESCE(?, name), group_name = COALESCE(?, group_name), updated_at = ?
-		 WHERE id = ?`, name, group, time.Now().UTC().Unix(), id)
+		 WHERE id = ? AND archived_at = 0`, name, group, time.Now().UTC().Unix(), id)
 	if err != nil {
 		if isUniqueConstraint(err) {
 			return nil, ErrNameTaken
 		}
 		return nil, err
 	}
-	return s.Get(ctx, id)
+	return s.changedProject(ctx, id, result)
 }
 
 func (s *Store) Delete(ctx context.Context, id int64) error {
