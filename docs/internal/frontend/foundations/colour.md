@@ -9,7 +9,7 @@ few things to look at. Every colour is a token in `app/globals.css`, and
 | Dark only. No light palette and no theme switch. | convention |
 | Every colour is a token. No Tailwind palette, no tint mixed by hand, no `[var(--…)]` for a registered colour. | lint `hardcoded-palette`, `tone-tint`, `colour-var` |
 | Three inks for text. Each keeps 4.5:1 on every ground it is set on. | unit `lib/utils.test.js`; spec `design-system.spec.ts` (*faded secondary text keeps 4.5:1 …*) |
-| No opacity on a text ink. A fainter word is `text-faint`. | lint `ink-opacity` |
+| No opacity on a text ink, nor on the box its words are in. A fainter word is `text-faint`. | lint `ink-opacity`, `word-fade`; spec `axe-gate.spec.ts` |
 | Blue is the one command, where you are, and focus. | convention |
 | No white text on the brand ink. A face you press is `command-face`. | lint `brand-face` |
 | One blue button to a view. | convention |
@@ -42,9 +42,23 @@ loads no stylesheet: `/hub/enter` (`lib/hub-enter.ts`). `hub-enter.test.js` fail
 ```
 
 A count beside a label is faint at rest and takes the label's ink when its chip or tab is chosen
-(`--count-ink`). A glyph may be faded with opacity when it carries no meaning of its own. Glass
-changes the second and third ink for everything on it
+(`--count-ink`, which `ChipCount` reads). A glyph may be faded with opacity when it carries no meaning
+of its own. Glass changes the second and third ink for everything on it
 ([`surfaces.md`](surfaces.md#words-on-glass)).
+
+**What is off steps back in ink.** A job that is paused, a database a copy leaves out, a stage that is
+skipped, a file that was cut: the name takes the second ink, the line under it the third, and only
+its logo or glyph fades. An `opacity-60` on the whole row takes its words under 4.5:1 and its red
+with them. Three fades are left, and the lint `word-fade` knows each by how it is written:
+
+- a control that cannot be used, by its own state (`disabled:opacity-50`, `aria-disabled:opacity-50`);
+- what ends by itself, by a condition of that name: an old answer while the new one is on its way
+  (`loading`, `pending`, `waiting`, `settling`), a thing being carried (`dragging`, `moving`), and the
+  rest of a picture while one part of it is singled out (`dim`, `dimmed`);
+- a mark, by its component's name (`…Logo`, `…Glyph`, `…Mark`, `…Icon`), or a box that holds only one.
+
+An answer that is out of date for longer than a read takes is not faded. A line over it says so, as
+the generator's "Not written again" does.
 
 ## 3. One blue, three jobs
 

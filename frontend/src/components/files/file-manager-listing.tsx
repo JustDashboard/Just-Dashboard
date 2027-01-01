@@ -80,7 +80,7 @@ export type ListingProps = {
   caps: RowCaps
   clip: HeldClip | null
   setClip: Dispatch<SetStateAction<HeldClip | null>>
-  dimmed: Set<string>
+  cut: Set<string>
   dragging: Set<string>
   setDragging: (paths: Set<string>) => void
   up: string | null
@@ -119,7 +119,7 @@ export function FileManagerListing(props: ListingProps) {
   const { reducedMotion, path, listing, entries, byPath, selected, setSelected } = props
   const { clearSelection, activeEntry, setActive, view, tile, sortBy, canWrite, canDestruct } =
     props
-  const { caps, clip, setClip, dimmed, dragging, setDragging, navigate, actionsFor } = props
+  const { caps, clip, setClip, cut, dragging, setDragging, navigate, actionsFor } = props
   const { backgroundVerbs, entryHandlers, listingElement, marquee, dropZone, uploads } = props
   const { openFileInput, cutCopy, paste, bulkDelete } = props
   // A Copy toast must leave both Clear selection and Forget the clipboard reachable.
@@ -282,7 +282,7 @@ export function FileManagerListing(props: ListingProps) {
                   entries={entries}
                   selected={selected}
                   activePath={activeEntry?.path ?? null}
-                  dimmed={dimmed}
+                  cut={cut}
                   dragging={dragging}
                   caps={caps}
                   size={tile}
@@ -373,7 +373,7 @@ export function FileManagerListing(props: ListingProps) {
                       entry={entry}
                       selected={selected.has(entry.path)}
                       active={activeEntry?.path === entry.path}
-                      dimmed={dimmed.has(entry.path)}
+                      cut={cut.has(entry.path)}
                       dragging={dragging.has(entry.path)}
                       caps={caps}
                       handlers={entryHandlers}

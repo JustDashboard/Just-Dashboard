@@ -14,6 +14,7 @@ import { loaded } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
 import { expectPressBox } from "./press-box"
 import { rowHeights } from "./row-heights"
+import { fadedText } from "./faded"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -2153,6 +2154,8 @@ test("the snippet names the jump through this server and each host picked", asyn
   await page.getByRole("button", { name: /^office-nas/ }).click()
   await page.getByLabel("Another host").fill("db.internal")
   await page.getByLabel("Another host").press("Enter")
+  // An address beside its name is quieter than it, by its ink.
+  expect(await fadedText(page)).toEqual([])
 
   const config = page.locator("[data-slot=snippet]").first()
   await expect(config).toContainText(

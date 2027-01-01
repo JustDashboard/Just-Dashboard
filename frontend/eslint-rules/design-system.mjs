@@ -149,6 +149,18 @@ const COLOUR_VAR =
 const INK_FADE = /^text-(?:foreground|muted-foreground|primary|faint)\/(?:\[[^\]]+\]|\d+)$/
 // Where the glyphs come from: a fade on one of these is a glyph's, not a word's.
 const ICON_MODULE = /(?:^|\/)icons$|lucide|heroicons|@mdi\//
+// `opacity-60`, whole or typed: anything between gone and there.
+const FADE = /^opacity-(?:\[[^\]]+\]|(?!0$|100$)[\d.]+)$/
+// A fade at a width is still a fade at rest; `disabled:` and `hover:` are a control's own state.
+const WIDTH_VARIANT = /^(?:@|(?:min|max)-|(?:sm|md|lg|xl|2xl)$|pointer-)/
+// What a mark is called here, and the prop a card or a row is given one by.
+const MARK = /(?:Icon|Glyph|Logo|Mark|Dot|Fallback|Thumbnail|Skeleton)$/
+// What a picture is drawn from: its words are `text`, and a `title` is a tip.
+const SHAPE = /^(?:svg|img|path|rect|circle|ellipse|line|polyline|polygon)$/
+const MARK_SLOT = /^(?:icon|glyph|logo|mark|leading)$/
+// The name of a fade that ends by itself: an old answer while the new one is on its way, a thing
+// being dragged, the rest of a picture while one part of it is singled out.
+const MOMENT = /^(?:loading|pending|waiting|settling|dragging|moving|dim|dimmed)$/
 const BACKDROP = /^-?backdrop-/
 const Z_RAW = /^-?z-(?:\d+|\[[^\]]+\])$/
 const RADIUS_ARBITRARY =
@@ -163,6 +175,85 @@ const SCREEN_HEIGHT = /^(?:min-|max-)?h-screen$/
 const OWN_RING = /^(?:ring(?:-|$)|outline(?:-|$)|border-ring$)/
 const FOCUS_VARIANT = /^(?:focus|focus-visible|focus-within)$/
 const NO_OUTLINE = /^outline-(?:none|hidden)$/
+
+/** The names an expression is made of: `state === "dim"` is `state` and `dim`. */
+function namesIn(node) {
+  switch (node?.type) {
+    case "Identifier":
+      return [node.name]
+    case "Literal":
+      return [String(node.value)]
+    case "MemberExpression":
+      return [...namesIn(node.object), ...namesIn(node.property)]
+    case "UnaryExpression":
+      return namesIn(node.argument)
+    case "ChainExpression":
+      return namesIn(node.expression)
+    case "LogicalExpression":
+    case "BinaryExpression":
+      return [...namesIn(node.left), ...namesIn(node.right)]
+    case "CallExpression":
+      return [...namesIn(node.callee), ...node.arguments.flatMap(namesIn)]
+    default:
+      return []
+  }
+}
+
+/** Whether a class is only there for a moment its condition names: `loading && "opacity-70"`. */
+function momentary(node) {
+  for (let at = node; THROUGH.has(at.parent?.type); at = at.parent) {
+    const { type, left, test } = at.parent
+    const when =
+      type === "LogicalExpression" ? left : type === "ConditionalExpression" ? test : null
+    if (when && when !== at && namesIn(when).some((name) => MOMENT.test(name))) return true
+  }
+  return false
+}
+
+/**
+ * Whether a person reads words in this element, as far as its file tells. A mark has none, and
+ * neither has what is hidden from a reader because the words are beside it. A component with
+ * nothing inside it draws what it was given, which may be words.
+ */
+function holdsWords(opening, icons) {
+  const name = elementName(opening) ?? ""
+  if (SHAPE.test(name) || MARK.test(name) || icons.has(name)) return false
+  const hidden = literalProp(opening, "aria-hidden")
+  if (hidden === true || hidden === "true") return false
+  if (opening.selfClosing) return /^(?:[A-Z]|input$|textarea$)/.test(name)
+  const words = (node) => {
+    switch (node?.type) {
+      case undefined:
+      case "JSXEmptyExpression":
+        return false
+      case "JSXText":
+      case "Literal":
+        return /[\p{L}\p{N}]/u.test(String(node.value ?? ""))
+      case "JSXElement":
+        return holdsWords(node.openingElement, icons)
+      case "JSXFragment":
+        return node.children.some(words)
+      case "JSXExpressionContainer":
+        return words(node.expression)
+      case "LogicalExpression":
+        return words(node.right) || (node.operator !== "&&" && words(node.left))
+      case "ConditionalExpression":
+        return words(node.consequent) || words(node.alternate)
+      case "Identifier":
+        return !MARK_SLOT.test(node.name)
+      case "MemberExpression":
+        return words(node.property)
+      case "CallExpression": {
+        // A list is what its callback draws for each.
+        const draws = node.arguments.find((one) => one.type === "ArrowFunctionExpression")
+        return draws && draws.body.type !== "BlockStatement" ? words(draws.body) : true
+      }
+      default:
+        return true
+    }
+  }
+  return opening.parent.children.some(words)
+}
 
 /**
  * Each rule reads the contents of a string literal: `re` is a regex over the
@@ -281,6 +372,27 @@ const BANNED = [
     },
     message:
       "A text ink faded with opacity. The inks are text-foreground, text-muted-foreground and text-faint, which keeps 4.5:1; a fainter word is text-faint, never a `/NN` on an ink (foundations/colour.md).",
+  },
+  {
+    // The same fade a second way, on the box the words are in: a skipped
+    // database, a row that is off and a log's context lines each took their
+    // words under 4.5:1 with an `opacity-60` no ink rule could see. A mark may
+    // fade, a control that cannot be used carries its own (`disabled:`,
+    // `aria-disabled:`), and a fade that ends by itself says so in the name of
+    // its condition. A list held in a constant has no element to ask: one that
+    // sizes something is a mark's.
+    id: "word-fade",
+    find(text, { node, icons }) {
+      const list = classes(text)
+      if (!list.some((c) => FADE.test(c.utility) && c.variants.every((v) => WIDTH_VARIANT.test(v))))
+        return false
+      // Only a mark has a colour to take out of it.
+      if (momentary(node) || list.some((c) => c.utility === "grayscale")) return false
+      const element = elementOf(node)
+      return element ? holdsWords(element, icons) : !list.some((c) => /^size-/.test(c.utility))
+    },
+    message:
+      "Words faded with opacity. What is off, skipped or held steps back in ink: its name in text-muted-foreground, its second line in text-faint, and only its mark fades. A control that cannot be used fades by `disabled:` or `aria-disabled:`, and a fade that ends by itself is named for it: loading, pending, waiting, settling, dragging, moving, dimmed (foundations/colour.md).",
   },
   {
     id: "colour-var",

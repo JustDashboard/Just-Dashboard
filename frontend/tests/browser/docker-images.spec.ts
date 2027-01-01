@@ -1,8 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
-import { CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
+import { CLEANUP, CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
+import { fadedText } from "./faded"
 
 /**
  * /docker/images drawn as /docker/containers is: the engine's identity line,
@@ -440,6 +441,25 @@ test("a pull draws its layers and does not start again once it ends", async ({ p
   expect(mocks.pulls).toBe(1)
 })
 
+test("a kind with nothing to reclaim steps back in ink, and only its box is off", async ({
+  page,
+}) => {
+  await mockImages(page)
+  const categories = CLEANUP.categories.map((kind) =>
+    kind.key === "containers" ? { ...kind, items: 0, reclaimable: 0, examples: [] } : kind,
+  )
+  await page.route("**/api/v1/docker/cleanup/preview", (route) =>
+    route.fulfill({ json: { ...CLEANUP, categories } }),
+  )
+  await page.goto("/docker/images")
+  await reclaim(page).click()
+  const dialog = page.getByRole("dialog", { name: "Reclaim space" })
+  const empty = dialog.getByRole("listitem").filter({ hasText: "Stopped containers" })
+  await expect(empty).toContainText("0 items")
+  await expect(empty.getByRole("checkbox")).toBeDisabled()
+  expect(await fadedText(page)).toEqual([])
+})
+
 test("Reclaim names what it gives back, and removes only what was chosen", async ({ page }) => {
   const mocks = await mockImages(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -469,7 +489,6 @@ test("Reclaim names what it gives back, and removes only what was chosen", async
     "/docker/volumes",
   )
   await expect(dialog.getByRole("checkbox", { name: /Stopped containers/ })).not.toBeChecked()
-
   // Taking the build cache out changes what the press says it gives back.
   await dialog.getByRole("checkbox", { name: /Build cache/ }).click()
   const go = dialog.getByRole("button", { name: /^Reclaim/ })

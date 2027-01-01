@@ -226,7 +226,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
                   timeZone={zone}
                   color={KIND.timer.color}
                   spread={spread}
-                  className={cn(stopped && "opacity-50")}
+                  quiet={stopped}
                 />
               ) : undefined
             }

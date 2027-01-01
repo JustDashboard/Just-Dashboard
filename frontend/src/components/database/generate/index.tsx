@@ -652,7 +652,7 @@ function Output({
   }
 
   const panel = (
-    <div className={cn("relative transition-opacity", problem && "opacity-60")}>
+    <div className="relative">
       <CodeView
         code={current.content}
         language={editorLanguage(result.language)}

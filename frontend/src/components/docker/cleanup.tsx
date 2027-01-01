@@ -270,7 +270,6 @@ export function CategoryRow({
         "@max-md/reclaim:grid @max-md/reclaim:grid-cols-[auto_minmax(0,1fr)] @max-md/reclaim:gap-y-1",
         "@max-3xs/reclaim:compact-toolbar @max-3xs/reclaim:gap-x-2",
         ROW_BLEED,
-        empty && "opacity-50",
         category.destroys && !empty && "bg-wash-danger",
       )}
     >
@@ -293,6 +292,8 @@ export function CategoryRow({
           <span
             className={cn(
               "truncate @max-md/reclaim:wrap-anywhere @max-md/reclaim:whitespace-normal",
+              // Nothing to clear: its words step back in ink.
+              empty && "text-muted-foreground",
               aside?.words && "sm:shrink-0 @max-md/reclaim:shrink",
             )}
           >
@@ -326,10 +327,20 @@ export function CategoryRow({
           dash sit on the same right edge. In the narrower Reclaim review,
           keep both readings together beneath the full category name. */}
       <div className="contents @max-md/reclaim:col-start-2 @max-md/reclaim:flex @max-md/reclaim:min-w-0 @max-md/reclaim:flex-wrap @max-md/reclaim:items-baseline @max-md/reclaim:gap-x-3">
-        <span className="numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+        <span
+          className={cn(
+            "numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left",
+            empty && "text-faint",
+          )}
+        >
           {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
         </span>
-        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-24 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+        <span
+          className={cn(
+            "numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-24 @max-md/reclaim:w-auto @max-md/reclaim:text-left",
+            empty && "text-faint",
+          )}
+        >
           {category.destroys ? (
             <>
               <span aria-hidden className="text-destructive sm:hidden">

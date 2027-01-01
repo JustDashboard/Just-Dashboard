@@ -195,9 +195,10 @@ export function StageCard({
           aria-label={`Operator of stage ${number}`}
           className={cn(
             "h-7 gap-1.5 px-2 font-id text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7",
-            !stage.enabled && "opacity-60",
+            // A stage that is skipped steps back in ink and loses its kind's colour.
+            !stage.enabled && "text-muted-foreground",
           )}
-          style={{ color: stageColor(spec?.kind) }}
+          style={stage.enabled ? { color: stageColor(spec?.kind) } : undefined}
           contentClassName="[--menu-limit:--spacing(80)]"
         >
           {foreign.length > 0 && (
@@ -229,8 +230,8 @@ export function StageCard({
         </Select>
         <span
           className={cn(
-            "min-w-0 flex-1 truncate text-hint text-muted-foreground",
-            !stage.enabled && "opacity-60",
+            "min-w-0 flex-1 truncate text-hint",
+            stage.enabled ? "text-muted-foreground" : "text-faint",
           )}
         >
           {spec?.hint ?? "Not one of the stages the builder knows: the server decides what it does"}
@@ -273,14 +274,14 @@ export function StageCard({
       </div>
 
       <div className="grid min-w-0 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className={cn("min-w-0 space-y-1 p-2", !stage.enabled && "opacity-60")}>
+        <div className="min-w-0 space-y-1 p-2">
           <CodeField
             id={bodyId}
             value={stage.body}
             invalid={Boolean(problem)}
             aria-label={`What ${stage.op} is given, stage ${number}`}
             aria-describedby={problem ? `${bodyId}-problem` : undefined}
-            className="max-h-96 min-h-16"
+            className={cn("max-h-96 min-h-16", !stage.enabled && "text-muted-foreground")}
             onChange={(body) => onChange({ ...stage, body })}
             onSubmit={onRun}
           />

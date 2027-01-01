@@ -177,12 +177,7 @@ export function CronJobOverview({
               unreadableZone ? "This browser cannot read its time zone." : "Not in the next week."
             }
             week={
-              <WeekStrip
-                schedule={job.schedule}
-                timeZone={clock}
-                color={color}
-                className={cn(quiet && "opacity-50")}
-              />
+              <WeekStrip schedule={job.schedule} timeZone={clock} color={color} quiet={quiet} />
             }
           />
         </Section>

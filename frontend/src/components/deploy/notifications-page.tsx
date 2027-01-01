@@ -2224,7 +2224,7 @@ function MailFields({
           >
             {/* Dimmed once, border and all, as the username beside it is: the
                 controls inside drop their own disabled dimming. */}
-            <InputGroup className={cn(plain && "opacity-50 [&_:disabled]:opacity-100")}>
+            <InputGroup className="has-disabled:opacity-50 [&_:disabled]:opacity-100">
               <InputGroupInput
                 id="notification-smtp-password"
                 type={shown ? "text" : "password"}

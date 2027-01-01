@@ -31,7 +31,7 @@ export function GridView({
   entries,
   selected,
   activePath,
-  dimmed,
+  cut,
   dragging,
   caps,
   size,
@@ -42,7 +42,7 @@ export function GridView({
   /** The row the inspector is showing, which is not the same as the selection. */
   activePath: string | null
   /** Paths on the clipboard waiting to be moved. */
-  dimmed: Set<string>
+  cut: Set<string>
   dragging: Set<string>
   caps: RowCaps
   size: TileSize
@@ -62,7 +62,7 @@ export function GridView({
           entry={entry}
           selected={selected.has(entry.path)}
           active={activePath === entry.path}
-          dimmed={dimmed.has(entry.path)}
+          cut={cut.has(entry.path)}
           dragging={dragging.has(entry.path)}
           caps={caps}
           size={size}
@@ -78,7 +78,7 @@ const Tile = memo(function Tile({
   entry,
   selected,
   active,
-  dimmed,
+  cut,
   dragging,
   caps,
   size,
@@ -87,7 +87,7 @@ const Tile = memo(function Tile({
   entry: FileEntry
   selected: boolean
   active: boolean
-  dimmed: boolean
+  cut: boolean
   dragging: boolean
   caps: RowCaps
   size: TileSize
@@ -130,7 +130,6 @@ const Tile = memo(function Tile({
         "group relative flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-transparent px-1.5 py-1.5 text-center transition-[background-color,border-color,opacity] duration-150 select-none",
         "focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-24",
         (active || selected) && rowChosen,
-        dimmed && "opacity-50",
         dragging && "opacity-40",
         drop.over && "border-rule-brand bg-wash-brand",
       )}
@@ -155,7 +154,7 @@ const Tile = memo(function Tile({
       <TileContextMark path={entry.path} />
 
       {near || active ? (
-        <Thumbnail entry={entry} size={size} hoverPlay />
+        <Thumbnail entry={entry} size={size} hoverPlay className={cn(cut && "opacity-50")} />
       ) : (
         <span
           aria-hidden
@@ -170,7 +169,11 @@ const Tile = memo(function Tile({
         <button
           data-file-name
           type="button"
-          className="line-clamp-2 w-full rounded-sm text-xs leading-snug break-words focus-ring"
+          className={cn(
+            "line-clamp-2 w-full rounded-sm text-xs leading-snug break-words focus-ring",
+            // On the clipboard to be moved: the name steps back in ink, the mark fades.
+            cut && "text-muted-foreground",
+          )}
           onClick={(e) => {
             e.stopPropagation()
             onSelect(e)

@@ -191,11 +191,13 @@ export function RestoreDataDialog({
             </li>
           ))}
           {skipped.map((point) => (
-            <li key={point.connectionId} className="flex min-w-0 items-center gap-3 opacity-70">
-              <ProductLogo id={point.engine} size="sm" />
+            <li key={point.connectionId} className="flex min-w-0 items-center gap-3">
+              <ProductLogo id={point.engine} size="sm" className="opacity-70" />
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="truncate text-body font-medium">{point.name} · not restored</p>
-                <p className="text-hint text-muted-foreground">{dataPointWords(point)}</p>
+                <p className="truncate text-body font-medium text-muted-foreground">
+                  {point.name} · not restored
+                </p>
+                <p className="text-hint text-faint">{dataPointWords(point)}</p>
               </div>
             </li>
           ))}

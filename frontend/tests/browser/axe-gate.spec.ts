@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 import { ROUTES } from "./every-route"
 import { KNOWN, UNREAD } from "./axe-known"
+import { fadedText } from "./faded"
 import { arrived, unread, waiting } from "./unread"
 
 /**
@@ -389,6 +390,8 @@ async function gate(page: Page, key: string, url: string) {
   })
   expect(fresh, `serious or critical axe violations on ${url}`).toEqual([])
   expect(await unspoken(page), `presses on ${url} not named by the words they lie over`).toEqual([])
+  // Axe measures a faded word's contrast, and passes one that only just keeps it on this ground.
+  expect(await fadedText(page), `words faded with opacity on ${url}`).toEqual([])
   const fixed = gone()
   expect(
     fixed.map(

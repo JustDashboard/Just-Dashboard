@@ -659,7 +659,7 @@ function ManagerBody({
     () => entries.filter((e) => !e.isDir && !guard.leaves(e)),
     [entries, guard],
   )
-  const dimmed = useMemo(() => new Set(clip?.mode === "cut" ? clip.paths : []), [clip])
+  const cut = useMemo(() => new Set(clip?.mode === "cut" ? clip.paths : []), [clip])
   const bookmarks = useMemo(() => places.data?.bookmarks ?? [], [places.data])
   const starred = path !== null && bookmarks.some((b) => b.path === path)
   const { colours, defaultColour, setColour, setDefaultColour } = useFolderColours(places)
@@ -1157,7 +1157,7 @@ function ManagerBody({
               caps={caps}
               clip={clip}
               setClip={setClip}
-              dimmed={dimmed}
+              cut={cut}
               dragging={dragging}
               setDragging={setDragging}
               up={up}

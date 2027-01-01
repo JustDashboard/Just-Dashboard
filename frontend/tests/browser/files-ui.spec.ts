@@ -8,6 +8,7 @@ import { heldResponse, recordProgress } from "./progress-recording"
 import { risen } from "./risen"
 import { navigationButton } from "./navigation-button"
 import { mockFiles, now, entries, entry, home, user, json } from "./files-fixture"
+import { fadedText } from "./faded"
 
 test.use({
   video:
@@ -2259,6 +2260,10 @@ test("a partially failed cut paste retries only files that have not moved", asyn
     .getByRole("toolbar", { name: "Selection actions" })
     .getByRole("button", { name: "Cut", exact: true })
     .click()
+  // What is on its way out steps back in ink, and only its mark fades.
+  const cut = listing.locator(`[data-entry-path="${home}/notes.md"]`)
+  await expect(cut.locator("[data-file-name]")).toHaveClass(/text-muted-foreground/)
+  expect(await fadedText(page)).toEqual([])
   await listing.locator(`[data-entry-path="${home}/photos"]`).dblclick()
   await page.getByRole("button", { name: "Paste here", exact: true }).click()
   await expect(page.getByText("1 item ready to move", { exact: true })).toBeVisible()
