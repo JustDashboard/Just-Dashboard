@@ -43,6 +43,7 @@ import { BlamePreview, RecoveryPreview, CommitSignature } from "@/components/git
 import { SourceBranch, SourceCommit, SourceMerge } from "@/components/git/glyphs"
 import { AuthorMark } from "@/components/git/marks"
 import { RefTags } from "@/components/git/ref-tags"
+import { stashPlace } from "@/components/git/stash-place"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { rowChosen } from "@/components/row-list"
@@ -573,6 +574,7 @@ function StashPreview({
     [ctx.repoPath, stash.sha],
   )
   const q = { path: ctx.repoPath }
+  const place = () => stashPlace(ctx.repoPath, stash)
   const verbs: Verb[] = []
   if (ctx.canControl) {
     verbs.push({
@@ -583,8 +585,8 @@ function StashPreview({
       disabled: !!ctx.busy,
       run: () =>
         void ctx
-          .run("Stash applied", () =>
-            post<GitResult>("/git/stash/apply", { index: stash.index, pop: false }, { query: q }),
+          .run("Stash applied", async () =>
+            post<GitResult>("/git/stash/apply", { index: await place(), pop: false }, { query: q }),
           )
           .then(onClose)
           .catch(() => undefined),
@@ -597,8 +599,8 @@ function StashPreview({
       disabled: !!ctx.busy,
       run: () =>
         void ctx
-          .run("Stash popped", () =>
-            post<GitResult>("/git/stash/apply", { index: stash.index, pop: true }, { query: q }),
+          .run("Stash popped", async () =>
+            post<GitResult>("/git/stash/apply", { index: await place(), pop: true }, { query: q }),
           )
           .then(onClose)
           .catch(() => undefined),
@@ -624,7 +626,7 @@ function StashPreview({
             <p>“{stash.message}” is thrown away. The changes it holds are not recoverable.</p>
           ),
           action: async (c) => {
-            await post("/git/stash/drop", { index: stash.index }, { confirm: c, query: q })
+            await post("/git/stash/drop", { index: await place() }, { confirm: c, query: q })
             ctx.onChanged()
             onClose()
           },

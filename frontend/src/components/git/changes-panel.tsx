@@ -15,15 +15,17 @@ import {
 import { notify } from "@/lib/toast"
 import { post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
+import { asListed } from "@/lib/current-row"
 import { cn } from "@/lib/utils"
 import { describeChange, gitLetter, gitStyle, gitTone, type GitSide } from "@/lib/git-status"
 import type { GitFileChange, GitResult, GitStash, GitStatus } from "@/lib/types"
 import type { usePoll } from "@/hooks/use-poll"
-import type { ConfirmRequest } from "@/components/confirm-dialog"
+import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { SourceCommit } from "@/components/git/glyphs"
 import { FileIcon } from "@/components/file-icon"
 import { FormNote } from "@/components/form"
 import { GitExplain } from "@/components/git/help"
+import { stashPlace } from "@/components/git/stash-place"
 import { IdentityDialog } from "@/components/git/identity-dialog"
 import type { GitPreview } from "@/components/git/preview-panel"
 import type { GitRun } from "@/components/git/run"
@@ -90,6 +92,8 @@ export function ChangesPanel({
   const [amend, setAmend] = useState(false)
   const [identityOpen, setIdentityOpen] = useState(false)
   const q = { path: repoPath }
+  // What discarding a file does is for git to say, and it may say another thing by now.
+  const { confirm: ask, dialog } = useConfirm(status, status.data?.files)
 
   const showDiff = (file: GitFileChange, side: GitSide) => {
     onSelect(
@@ -126,9 +130,10 @@ export function ChangesPanel({
     }
   }
 
-  const discard = (file: GitFileChange) => {
+  const discardOf = (file: GitFileChange): ConfirmRequest => {
     const untracked = file.label === "untracked"
-    confirm({
+    return {
+      comesTo: untracked ? "delete" : file.staged ? "staged" : "committed",
       title: untracked
         ? `Delete ${file.path.split("/").pop()}`
         : `Discard changes to ${file.path.split("/").pop()}`,
@@ -167,8 +172,10 @@ export function ChangesPanel({
         await post("/git/discard", { file: file.path }, { confirm: c, query: q })
         onChanged()
       },
-    })
+    }
   }
+  const discard = (file: GitFileChange) =>
+    ask((files) => discardOf(asListed(files, file, (one) => one.path)))
 
   const discardAll = (clean: boolean) =>
     confirm({
@@ -235,10 +242,10 @@ export function ChangesPanel({
                       label="Pop this stash"
                       disabled={!!busy}
                       onClick={() =>
-                        void run("Stash popped", () =>
+                        void run("Stash popped", async () =>
                           post<GitResult>(
                             "/git/stash/apply",
-                            { index: s.index, pop: true },
+                            { index: await stashPlace(repoPath, s), pop: true },
                             { query: q },
                           ),
                         ).catch(() => {})
@@ -501,6 +508,7 @@ export function ChangesPanel({
         identity={identity}
         onSaved={onChanged}
       />
+      {dialog}
     </div>
   )
 }
