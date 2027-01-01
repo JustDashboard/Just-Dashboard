@@ -27,6 +27,8 @@ async function mockList(page: Page) {
     status: 200,
     /** What the dashboard says with a status that is no answer. A proxy in front of it says nothing. */
     says: undefined as { code: string; message: string } | undefined,
+    /** How long a refusal asks the reader to wait, in seconds. */
+    wait: undefined as number | undefined,
     asked: 0,
     /** Answers nothing until what this returns is called. */
     hold() {
@@ -44,7 +46,14 @@ async function mockList(page: Page) {
     list.asked++
     await held
     if (list.says) return json(route, { error: list.says }, list.status)
-    if (list.status !== 200) return route.fulfill({ status: list.status })
+    if (list.status !== 200)
+      return route.fulfill({
+        status: list.status,
+        headers: list.wait === undefined ? {} : { "Retry-After": String(list.wait) },
+        // What a proxy writes for itself. It is no reason to give to anyone.
+        contentType: "text/html",
+        body: "<html>bad gateway</html>",
+      })
     await json(route, list.volumes)
   })
   return { list, mocks }
@@ -311,7 +320,9 @@ test("a server that does not answer is said to, and nothing is removed until it 
   await link(page, "Volumes").click()
   // The rows stay: they are the last there was. That they are old, and why, is said at once.
   await slowly(page.getByText("Not updating", { exact: true }).first()).toBeVisible()
-  await expect(page.getByText(READ_TEN_MINUTES_AGO)).toBeVisible()
+  await expect(page.getByText(READ_TEN_MINUTES_AGO)).toContainText(
+    "The server did not answer (status 502). Some of this page",
+  )
   await expect(row(page, VOLUMES[0].name)).toBeVisible()
   await page
     .locator('[data-slot=volume-list] [data-workspace-item="scratch"]')
@@ -384,6 +395,39 @@ test("the notice of a silent server is in nobody's way, and asks again when it i
   answer()
   await slowly(notice).toHaveCount(0)
   await expect(last).toBeVisible()
+})
+
+test("a server that says how long to wait is asked again then, and a press says so", async ({
+  page,
+}) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+  const now = Date.now()
+  await page.clock.setFixedTime(now)
+  Object.assign(list, { status: 429, wait: 90 })
+  await link(page, "Volumes").click()
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Not updating" })
+  await slowly(notice).toBeInViewport({ ratio: 1 })
+
+  // All that waits has been told when to come back, so a press would ask for nothing.
+  const again = notice.getByRole("button", { name: /^(Try again|Asking…)/ })
+  await expect(again).toContainText("Try again in 1m 30s")
+  const asked = list.asked
+  await again.press("Enter")
+  await page.clock.setFixedTime(now + 60_000)
+  await expect(again).toContainText("Try again in 30s")
+  await expect(again).toBeFocused()
+  expect(list.asked).toBe(asked)
+
+  // That time is over, and who still has the button asks at once.
+  await page.clock.setFixedTime(now + 91_000)
+  await expect(again).toHaveText("Try again")
+  list.status = 200
+  await again.press("Enter")
+  await slowly(notice).toHaveCount(0)
+  expect(list.asked).toBe(asked + 1)
 })
 
 test("a question waits for the read it rests on, and one that sends nothing for none", async ({

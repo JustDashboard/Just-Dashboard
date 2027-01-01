@@ -39,13 +39,20 @@ export type Awaited = {
   failure?: unknown
   /** The reader asked for them now (`askAgain`), and one of them has not been heard of since. */
   asking?: true
+  /**
+   * The server has told every one of them how long to wait: when the first may be asked for again,
+   * in epoch milliseconds.
+   */
+  againAt?: number
 }
 
 type Ask = () => void
 
 /** One reading that waits, and how it is asked for now instead of when its schedule says. */
-type Waiting = Awaited & {
+type Waiting = Omit<Awaited, "againAt"> & {
   ask?: Ask
+  /** Until when the server told it to wait. */
+  until?: number
   /** It was given within the last minute: said after a while, and good enough to decide on. */
   recent?: true
 }
@@ -73,6 +80,7 @@ const settle = () => {
   settling = false
   const all = [...awaited]
   waiting = all
+  const againAt = Math.min(...all.map(({ until = 0 }) => until))
   const next: Awaited | undefined =
     all.length === 0
       ? undefined
@@ -80,11 +88,13 @@ const settle = () => {
           at: Math.min(...all.map(({ at }) => at)),
           failure: all.find(({ failure }) => failure !== undefined)?.failure,
           asking: all.some(({ asking }) => asking) || undefined,
+          againAt: againAt > Date.now() ? againAt : undefined,
         }
   // The same failure again is another error with the same words.
   if (
     standing?.at !== next?.at ||
     standing?.asking !== next?.asking ||
+    standing?.againAt !== next?.againAt ||
     String(standing?.failure) !== String(next?.failure)
   )
     standing = next
@@ -97,7 +107,8 @@ const settle = () => {
  */
 export function awaitAfter(at: number, failure?: unknown, ask?: Ask): () => void {
   if (ask) heardOf.add(ask)
-  const mine: Waiting = { at, failure, ask }
+  const wanted = askedToWait(failure)
+  const mine: Waiting = { at, failure, ask, until: wanted && Date.now() + wanted }
   const wait = () => {
     awaited.add(mine)
     changed()
@@ -124,12 +135,14 @@ export function useAwaited(at: number | undefined, failure: unknown, ask: Ask) {
 /**
  * "Try again": whatever waits is asked for now. A reading counts as asked for until it is answered
  * or fails once more, which puts it here anew. One the server has told how long to wait is left to
- * its schedule, which keeps to that: asking sooner is one more request the limiter counts.
+ * its schedule until then, and does not count: asking sooner is one more request for the limiter.
  */
 export function askAgain() {
+  const now = Date.now()
   for (const one of [...awaited]) {
+    if (!one.ask || (one.until ?? 0) > now) continue
     one.asking = true
-    if (askedToWait(one.failure) === undefined) one.ask?.()
+    one.ask()
   }
   changed()
 }

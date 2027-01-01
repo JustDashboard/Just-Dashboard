@@ -142,14 +142,24 @@ test("Try again asks for all that waits, until each of them has been heard of", 
 })
 
 test("Try again leaves a read the server told how long to wait to its schedule", async () => {
-  const ask = jest.fn()
   const limited = Object.assign(new Error("slow down"), { status: 429, retryAfterMs: 30_000 })
-  const end = awaitAfter(old, limited, ask)
+  const [early, other] = [jest.fn(), jest.fn()]
+  const ends = [awaitAfter(old, limited, early), awaitAfter(old, new Error("gone"), other)]
   askAgain()
   await turn()
-  expect(ask).not.toHaveBeenCalled()
-  expect(readAwaited().asking).toBe(true)
-  end()
+  expect([early, other].map((ask) => ask.mock.calls.length)).toEqual([0, 1])
+  expect(readAwaited()).toMatchObject({ asking: true, againAt: undefined })
+  // The one that was asked is heard of. Who asked is not kept waiting for the other.
+  ends[1]()
+  await turn()
+  expect(readAwaited()).toMatchObject({ asking: undefined, againAt: NOW + 30_000 })
+  // That wait is over, and it may be asked for like any other.
+  clock.mockReturnValue(NOW + 30_000)
+  askAgain()
+  await turn()
+  expect(early).toHaveBeenCalledTimes(1)
+  expect(readAwaited()).toMatchObject({ asking: true, againAt: undefined })
+  ends[0]()
   await turn()
 })
 
