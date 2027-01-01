@@ -66,20 +66,30 @@ func TestParseLastReadsEveryShapeOfRecord(t *testing.T) {
 }
 
 // A busybox `last` refuses -F, and its output carries no year. It still has to
-// parse: the alternative is an empty table on those hosts.
+// parse: the alternative is an empty table on those hosts. Each login happened
+// at a known time and is printed without its year, so reading it back has to
+// give that time again, whatever day the test runs on.
 func TestParseLastWithoutTheYear(t *testing.T) {
-	got := parseLast("root     pts/0        10.0.0.2         Wed Aug 20 03:15 - 04:02  (00:46)\n", 10)
-	if len(got) != 1 {
-		t.Fatalf("parsed %d records, want 1", len(got))
-	}
-	if got[0].LoginTime == nil {
-		t.Fatal("no login time")
-	}
-	if got[0].LoginTime.Year() != time.Now().Year() {
-		t.Errorf("year = %d, want the current one", got[0].LoginTime.Year())
-	}
-	if got[0].LoginTime.Format("01-02 15:04") != "08-20 03:15" {
-		t.Errorf("login time = %v", got[0].LoginTime)
+	now := time.Now().UTC()
+	for name, login := range map[string]time.Time{
+		// The earliest date of this year is never ahead of today.
+		"already past this year": time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, time.UTC),
+		// Next week's date, a year ago: still ahead this year. In the last week
+		// of December it is early January, which this year has already had.
+		"still ahead this year": now.AddDate(-1, 0, 7).Truncate(time.Minute),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := parseLast("root     pts/0        10.0.0.2         "+login.Format("Mon Jan _2 15:04")+" - 04:02  (00:46)\n", 10)
+			if len(got) != 1 {
+				t.Fatalf("parsed %d records, want 1", len(got))
+			}
+			if got[0].LoginTime == nil {
+				t.Fatal("no login time")
+			}
+			if !got[0].LoginTime.Equal(login) {
+				t.Errorf("login time = %v, want %v", got[0].LoginTime, login)
+			}
+		})
 	}
 }
 
