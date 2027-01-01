@@ -24,6 +24,7 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
       memoryMb: 256,
     },
     checks: [] as { name: string }[],
+    domains: [] as { hostname: string; https: boolean; ownership: string }[],
     revision: 3,
     refused: 0,
     reads: 0,
@@ -40,7 +41,7 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
     runtime: { ...server.runtime },
     dependencies: [],
     checks: server.checks,
-    domains: [],
+    domains: server.domains,
     variables: [],
     pending: { pending: false, desiredRevision: server.revision, changes: [] },
   })
@@ -60,6 +61,12 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
     if (route.request().method() === "PUT") {
       const { revision, runtime, checks } = route.request().postDataJSON() as typeof server
       if (await stale(route, revision)) return
+      // The table of checks takes one of a name, and says no more than that something went wrong.
+      if (new Set(checks.map(({ name }) => name)).size < checks.length)
+        return route.fulfill({
+          status: 500,
+          json: { error: { code: "internal", message: "internal error" } },
+        })
       server.revision++
       Object.assign(server, { runtime, checks })
       return server.dropped ? route.abort("connectionreset") : json(route, body())
@@ -474,21 +481,46 @@ for (const heard of [true, false])
     server.dropped = !heard
     await saveSettings(page)
     await expect(page.getByText("Could not save health checks")).toBeVisible()
-    await expect(checks.getByRole("button", { name: /^Edit / })).toHaveCount(2)
+    const rows = checks.getByRole("button", { name: /^Edit / })
+    await expect(rows).toHaveCount(2)
     await expect(saveBar(page)).toContainText("1 unsaved change")
     server.dropped = false
+
+    // The server keeps one of a name, so the one that is not saved yet has to have another.
+    await expect(checks.getByRole("alert")).toHaveText("Another check has this name.")
+    await expect(saveBar(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+    await expect(saveBar(page)).toContainText(name)
+    await rows.last().click()
+    await sheet.getByLabel("Health check 2 name").fill("Mine")
+    await expect(sheet.getByRole("alert")).toHaveCount(0)
+    await sheet.getByRole("button", { name: "Done", exact: true }).click()
     await saveSettings(page)
     await expect(saveBar(page)).toHaveCount(0)
     expect(server.checks).toHaveLength(2)
     expect(server.checks).toContainEqual(theirs)
+    expect(server.checks.map((check) => check.name)).toContain("Mine")
   })
+
+test("a second check that is added has a name of its own", async ({ page }) => {
+  const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+  await page.goto("/deploy/7/settings/runtime")
+  const checks = page.getByRole("form", { name: "Health checks" })
+  for (let n = 0; n < 2; n++) {
+    await checks.getByRole("button", { name: "Add check", exact: true }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click()
+  }
+  await saveSettings(page)
+  await expect(saveBar(page)).toHaveCount(0)
+  expect(server.checks.map((check) => check.name)).toEqual(["Readiness check", "Readiness check 2"])
+})
 
 test("a switch that is put back while only one of its form's two reads is there stays put back", async ({
   page,
 }) => {
   const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+  server.domains = [{ hostname: "api.example.com", https: true, ownership: "managed" }]
   await page.goto("/deploy/7/settings/runtime")
-  const keeps = page.getByRole("switch", { name: /Skew protection/ })
+  const keeps = page.getByRole("switch", { name: /^Keep each visitor on the release/ })
   await expect(keeps).not.toBeChecked()
 
   // Stored and never answered. The terms beside it are read again at once, and the plan later.
@@ -515,6 +547,46 @@ test("a switch that is put back while only one of its form's two reads is there 
   await saveSettings(page)
   await expect(saveBar(page)).toHaveCount(0)
   expect(server.runtime).not.toHaveProperty("skewProtection", true)
+})
+
+test("somebody else's rollback terms are shown also where the plan could not be read after a save", async ({
+  page,
+}) => {
+  const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+  const policy = {
+    keepWarm: true,
+    windowMinutes: 10,
+    automatic: true,
+    errorRateMargin: 5,
+    latencyFactor: 2,
+    minRequests: 50,
+  }
+  await page.route("**/api/v1/deploy/7/environments/12/rollback-watch", (route) =>
+    json(route, { policy }),
+  )
+  await page.route("**/api/v1/deploy/7/environments/12/rollback-policy", (route) =>
+    json(route, Object.assign(policy, route.request().postDataJSON())),
+  )
+  await page.goto("/deploy/7/settings/runtime")
+  const minutes = page.locator("#rollback-watch").getByLabel("Window")
+  await expect(minutes).toHaveValue("10")
+  let failed = 0
+  await page.route(configuration, (route) => {
+    if (route.request().method() !== "GET" || failed > 0) return route.fallback()
+    failed++
+    return route.fulfill({ status: 502, body: "" })
+  })
+  await minutes.fill("20")
+  await saveSettings(page)
+  await expect(saveBar(page)).toHaveCount(0)
+  await expect.poll(() => failed).toBe(1)
+  expect(policy.windowMinutes).toBe(20)
+
+  const reads = server.reads
+  policy.windowMinutes = 45
+  await nextRound(page)
+  await expect(minutes).toHaveValue("45")
+  expect(server.reads).toBe(reads + 1)
 })
 
 /** The General page of a project with staging, and the one policy two of its forms write. */

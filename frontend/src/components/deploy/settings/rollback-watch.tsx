@@ -1,10 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ApiError, get, put } from "@/lib/api"
 import { Answered } from "@/components/answered"
 import { notify } from "@/lib/toast"
-import { earliest } from "@/hooks/poll-reading"
+import { earliest, markOf } from "@/hooks/poll-reading"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { RollbackPolicy, RollbackWatchResponse } from "@/lib/types"
@@ -163,6 +163,15 @@ export function RollbackWatchForm({
     draftOf(saved, skew.saved),
     earliest(read.data, skew.from),
   )
+  // The plan is read once and not in rounds, so it is read again with the terms where it is older
+  // than they are. Left at that, as after one read that failed, the form would stand on the answer
+  // to its last save for good, and somebody else's change to the terms would not be seen.
+  const planMark = markOf(skew.from)
+  const behind = planMark >= 0 && markOf(read.data) > planMark
+  const { refresh: readPlan } = skew
+  useEffect(() => {
+    if (behind) readPlan()
+  }, [behind, read.lastSuccess, readPlan])
   const value = draft.value
   const patch = (next: Partial<PolicyDraft>) => draft.set({ ...value, ...next })
   const [error, setError] = useState<string>()
@@ -213,7 +222,6 @@ export function RollbackWatchForm({
     } finally {
       // Refused as well: the switch may have been saved before the terms were.
       read.refresh()
-      skew.refresh()
     }
   }
 

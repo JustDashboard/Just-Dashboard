@@ -255,8 +255,24 @@ describe("a draft over what somebody else saved", () => {
     expect(carried(carried([mine], was, []), [], [theirs])).toEqual([
       { ...theirs, protection: mine.protection },
     ])
-    const mount = (source) => ({ source, target: "/data" })
+    // Nothing was put in where a field is empty, or was only taken out.
+    const open = site({ protection: undefined, tunnel: undefined, https: false })
+    expect(carried([open], [], [theirs])).toEqual([{ ...theirs, https: false }])
+    const mount = (source, target = "/data") => ({ source, target })
     expect(carried([mount("a")], [], [mount("b")])).toEqual([mount("a")])
+    expect(carried([mount("")], [], [mount("b")])).toEqual([mount("b")])
+    // Only a host is the same in small letters.
+    const both = [mount("b"), mount("a", "/Data")]
+    expect(carried([both[1]], [], [both[0]])).toEqual(both)
+    const secret = (variable) => ({ variable, step: "build" })
+    const secrets = [secret("HTTP_PROXY"), secret("http_proxy")]
+    expect(carried([secrets[1]], [], [secrets[0]])).toEqual(secrets)
+    const job = (more) => ({ kind: "backup", resourceKind: "job", resourceId: "3", ...more })
+    expect(carried([job()], [], [job({ config: { maxAge: 24 } })])).toEqual([
+      job({ config: { maxAge: 24 } }),
+    ])
+    const volume = { kind: "storage", resourceKind: "volume", resourceId: "3" }
+    expect(carried([job()], [], [volume])).toEqual([volume, job()])
     // Two ports outside may lead to the same one inside.
     const port = (hostPort) => ({ hostPort, containerPort: 80 })
     expect(carried([port(8080)], [], [port(9090)])).toEqual([port(9090), port(8080)])
@@ -286,10 +302,19 @@ describe("a draft over what somebody else saved", () => {
       pages: [404],
       command: ["up"],
     })
-    // Written small by the server, and the same.
-    const people = { allow: ["Ann@Example.com"] }
-    const stored = { allow: ["ann@example.com", "bob@example.com"] }
-    expect(carried(people, { allow: [] }, stored)).toEqual(stored)
+    // A name is another one in small letters, be it put in, taken out or corrected.
+    const names = (...env) => ({ env })
+    const proxies = ["HTTP_PROXY", "http_proxy"]
+    expect(
+      carried(names(...proxies), names("HTTP_PROXY"), names("DB_URL", "HTTP_PROXY")).env,
+    ).toEqual(["DB_URL", ...proxies])
+    expect(
+      carried(names("HTTP_PROXY"), names(...proxies), names("DB_URL", ...proxies)).env,
+    ).toEqual(["DB_URL", "HTTP_PROXY"])
+    expect(carried(names("tag:Prod"), names("tag:prod"), names("ann", "tag:prod")).env).toEqual([
+      "ann",
+      "tag:Prod",
+    ])
     const typed = { command: ["sh", "-c", "up --fast"] }
     expect(carried(typed, { command: ["sh", "-c", "up"] }, { command: ["bash"] })).toEqual(typed)
   })
@@ -336,6 +361,30 @@ describe("a save nobody heard of", () => {
     }
     const site = (username) => ({ hostname: "shop.example.com", protection: { username } })
     expect(carried([site("ann")], [], [site("bob")], [[site("ann")]])).toEqual([site("ann")])
+  })
+
+  test("was stored where the server sorts a list of words, writes it small or drops empty ones", () => {
+    const rule = (...methods) => ({ name: "rule-1", match: { methods, pathPrefix: "/" } })
+    const went = [rule("POST", "PUT", "PATCH", "DELETE")]
+    const stored = [rule("DELETE", "PATCH", "POST", "PUT")]
+    expect(carried(went, [], stored, [went])).toEqual(stored)
+    const run = (...command) => ({ name: "up", kind: "command", config: { command } })
+    const lines = [run("sh", "-c", "up", "")]
+    expect(carried(lines, [], [run("sh", "-c", "up")], [lines])).toEqual([run("sh", "-c", "up")])
+
+    const allow = (...people) => ({ allow: people })
+    const sent = allow("Ann@Example.com")
+    const now = allow("ann@example.com", "bob@example.com")
+    expect(carried(sent, allow(), now, [sent])).toEqual(now)
+    expect(carried(allow("Ann@Example.com", "eve"), allow(), now, [sent])).toEqual(
+      allow("ann@example.com", "bob@example.com", "eve"),
+    )
+    // Taken out again since, while somebody else put one in.
+    expect(carried(allow(), allow(), now, [sent])).toEqual(allow("bob@example.com"))
+    // A command is nearer to no other for having some of its words.
+    const command = (...words) => ({ command: words })
+    const typed = command("a", "b", "c")
+    expect(carried(typed, command("a"), command("a", "b", "c", "d"), [typed])).toEqual(typed)
   })
 
   test("is the one of several that what is read is nearest to", () => {

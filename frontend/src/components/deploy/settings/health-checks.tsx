@@ -74,14 +74,29 @@ function defaultsFor(kind: CheckKind): Config {
   }
 }
 
-function newCheck(phase: Phase): Check {
+/** A fresh check, named so it is not one of the names already `taken`: the server keeps one of each. */
+export function newCheck(phase: Phase, taken: string[]): Check {
+  const first = phase === "readiness" ? "Readiness check" : "Smoke check"
+  let name = first
+  for (let n = 2; taken.includes(name); n++) name = `${first} ${n}`
   return {
-    name: phase === "readiness" ? "Readiness check" : "Smoke check",
+    name,
     kind: "http",
     phase,
     required: true,
     config: defaultsFor("http") as Record<string, unknown>,
   }
+}
+
+/**
+ * What is wrong with each check before the server is asked, or nothing. Somebody else may have added
+ * one under the name of one that is not saved yet; that one is the later of the two.
+ */
+export function checkProblems(checks: Check[]) {
+  const names = checks.map((check) => check.name.trim())
+  return names.map((name, index) =>
+    name && names.indexOf(name) < index ? "Another check has this name." : undefined,
+  )
 }
 
 /**
@@ -273,7 +288,13 @@ export function HealthChecks({
                       // refused check is the height of every other.
                       description={
                         error ? (
-                          <span role="alert" className="text-destructive">
+                          <span
+                            role="alert"
+                            // For the save bar, which takes the reader here.
+                            data-fault={name}
+                            tabIndex={-1}
+                            className="rounded-sm text-destructive focus-ring"
+                          >
                             {error}
                           </span>
                         ) : (
@@ -324,7 +345,8 @@ export function HealthChecks({
           size="sm"
           variant="outline"
           onClick={() => {
-            onChange([...checks, newCheck("readiness")])
+            const taken = checks.map((check) => check.name.trim())
+            onChange([...checks, newCheck("readiness", taken)])
             setOpened(next)
           }}
         >

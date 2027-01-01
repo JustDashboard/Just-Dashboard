@@ -146,13 +146,13 @@ export function carried<T>(
     }
     return eachField(draft, on, now, over) as T
   }
-  const far = (one: T) => apart(one, now, on, equal)
+  const far = (one: T) => (words ? Number(!agree(one, now, equal)) : apart(one, now, on, equal))
   const base = sent.reduceRight((near, one) => (far(one) < far(near) ? one : near), on)
   if (equal(draft, base)) return now
   const over = <V>(typed: V, was: V, is: V) => carried(typed, was, is, [], equal)
   const rows = rowsOf(draft, base, now)
   if (rows) return rowsOver(rows, there(rows[1], rows[2], on, equal), over, equal) as T
-  const entries = words ? undefined : entriesOf(draft, base, now)
+  const entries = words ? undefined : entriesOf([draft, base, now])
   return entries ? (entriesOver(entries) as T) : draft
 }
 
@@ -166,8 +166,17 @@ function there(rows: Row[], now: Row[], on: unknown, equal: Same): number[] {
   return paired(rows, now, { ...BY_NAME, put }, equal)
 }
 
-/** How far two values are from each other: how many fields of their rows do not say the same. */
+/**
+ * How far two values are from each other: how many fields of their rows do not say the same, or how
+ * many words are only in one of the two.
+ */
 function apart(one: unknown, now: unknown, on: unknown, equal: Same): number {
+  const words = entriesOf([one, now])
+  if (words) {
+    const [some, others] = words.map((list) => list.map(plain))
+    const only = (list: string[], other: string[]) => list.filter((word) => !other.includes(word))
+    return only(some, others).length + only(others, some).length
+  }
   const lists = rowsOf(one, now)
   if (!lists) return agree(one, now, equal) ? 0 : 1
   const [rows, others] = lists
@@ -192,21 +201,27 @@ function eachField(draft: Row, was: Row, now: Row, field: (key: string) => unkno
 }
 
 /** The values where they are lists of addresses, methods or pages: each is in it, or it is not. */
-function entriesOf(...lists: [unknown, unknown, unknown]) {
+function entriesOf<T extends [unknown, ...unknown[]]>(lists: T): { [K in keyof T]: unknown[] } | undefined {
   const given = lists.map((list) => list ?? [])
-  const plainly = (entry: unknown) => typeof entry === "string" || typeof entry === "number"
-  return given.every((list) => Array.isArray(list) && list.every(plainly))
-    ? (given as [unknown[], unknown[], unknown[]])
-    : undefined
+  return given.every(isWords) ? (given as { [K in keyof T]: unknown[] }) : undefined
 }
 
-/** Those that are there now, without what was taken out, and with what was put in. */
+const isWords = (list: unknown): list is (string | number)[] =>
+  Array.isArray(list) &&
+  list.every((entry) => typeof entry === "string" || typeof entry === "number")
+
+/**
+ * Those that are there now, without what was taken out, and with what was put in. One that was
+ * there and is not any more, as it was written, may be there as the server writes it. Otherwise two
+ * that are written differently are two: names of variables may differ in no more than that.
+ */
 function entriesOver([draft, was, now]: [unknown[], unknown[], unknown[]]) {
-  const isIn = (list: unknown[], entry: unknown) =>
-    list.some((other) => plain(other) === plain(entry))
+  const gone = was.filter((entry) => !now.includes(entry))
+  const before = (entry: unknown) =>
+    was.includes(entry) ? entry : gone.find((other) => plain(other) === plain(entry))
   return [
-    ...now.filter((entry) => isIn(draft, entry) || !isIn(was, entry)),
-    ...draft.filter((entry) => !isIn(was, entry) && !isIn(now, entry)),
+    ...now.filter((entry) => before(entry) === undefined || draft.includes(before(entry))),
+    ...draft.filter((entry) => !was.includes(entry) && !now.includes(entry)),
   ]
 }
 
@@ -225,7 +240,8 @@ function rowsOf<T extends unknown[]>(...lists: T): { [K in keyof T]: Row[] } | u
  * must never end up in another. `is` says for each row that `was` there which of those `now` it is.
  *
  * One that was put in is another than one somebody else put in, whatever their names: many begin
- * with the same. They are one where the other says all that it does, or has its address.
+ * with the same. They are one where the other says all that it does, or has its address. What was
+ * put in is over that then, and a field that holds nothing is none of it.
  */
 function rowsOver(
   [draft, was, now]: [Row[], Row[], Row[]],
@@ -241,11 +257,18 @@ function rowsOver(
     if (to >= 0) return [{ at: to, row: over(row, before, now[to]) }]
     // One the save itself dropped is gone, unless it was typed in since.
     if (before && equal(row, before)) return []
-    const one = (other: Row) => within(row, other, equal) || sameAddress(row, other)
-    const at = now.findIndex((other, at) => !taken.includes(at) && one(other))
+    const address = addressOf(row)
+    const at = now.findIndex(
+      (other, at) =>
+        !taken.includes(at) &&
+        addressOf(other) === address &&
+        (address !== undefined || within(row, other, equal)),
+    )
     if (at < 0) return [{ at: now.length, row }]
     taken.push(at)
-    return [{ at, row: within(row, now[at], equal) ? now[at] : { ...now[at], ...row } }]
+    const put = Object.entries(row).filter(([, value]) => value !== undefined && value !== "")
+    const all = within(row, now[at], equal)
+    return [{ at, row: all ? now[at] : { ...now[at], ...Object.fromEntries(put) } }]
   })
   const added = now.flatMap((row, at) => (taken.includes(at) ? [] : [{ at, row }]))
   // In the order the server gave them, where nobody has moved one since. New ones come last.
@@ -255,11 +278,18 @@ function rowsOver(
   return (moved ? all : all.sort((a, b) => a.at - b.at)).map(({ row }) => row)
 }
 
-/** A value as it is compared to tell rows apart: the server trims some, and writes names small. */
+/**
+ * A value as it is compared to tell rows apart: the server trims some, writes names small, and of a
+ * list of words drops the empty ones and sorts the rest.
+ */
 const plain = (value: unknown) =>
-  JSON.stringify(value, (_, inner) =>
-    typeof inner === "string" ? inner.trim().toLowerCase() : inner,
-  )
+  JSON.stringify(value, (_, inner) => {
+    if (typeof inner === "string") return inner.trim().toLowerCase()
+    if (!isWords(inner)) return inner
+    return [...new Set(inner.map((word) => String(word).trim().toLowerCase()))]
+      .filter(Boolean)
+      .sort()
+  })
 
 /** A name as it is compared, or none where nothing was typed for it yet. */
 const named = (name: unknown) =>
@@ -268,22 +298,23 @@ const named = (name: unknown) =>
     .toLowerCase() || undefined
 
 /**
- * The address of a row, where the server takes no second one that has it: a domain's host, where a
- * mount is, the variable of a build secret. Their forms go by it too.
+ * The address of a row, where the server takes no second one that has it and the other could be
+ * nothing else: a domain's host, where a mount is, the variable of a build secret, a backup or a
+ * volume by what it is of. Only a host is the same in small letters. The name of a check, a task or a
+ * rule is none, though there can be only one of it as well: two people gave it to two things, and the
+ * form says that one of them has to have another.
  */
-const addressOf = (row: Row) => named(row.hostname ?? row.target ?? row.variable)
-
-const sameAddress = (row: Row, other: Row) =>
-  addressOf(row) !== undefined && addressOf(row) === addressOf(other)
+function addressOf({ hostname, target, variable, kind, resourceKind, resourceId }: Row) {
+  if (resourceId) return [kind, resourceKind, resourceId].join("/")
+  return named(hostname) ?? (String(target ?? variable ?? "").trim() || undefined)
+}
 
 /**
- * What a row goes by: a check, a task or a rule its name, a backup or a database its resource, a
- * published port the one inside, and any other its address.
+ * What a row goes by: a check, a task or a rule its name, a published port the one inside, and any
+ * other its address.
  */
 const nameOf = (row: unknown) =>
-  isRecord(row)
-    ? named(row.name ?? row.resourceId ?? row.containerPort ?? addressOf(row))
-    : undefined
+  isRecord(row) ? (named(row.name ?? row.containerPort) ?? addressOf(row)) : undefined
 
 /** Whether two values say the same, written as they may be. */
 const agree = (a: unknown, b: unknown, equal: Same) => equal(a, b) || plain(a) === plain(b)
@@ -327,7 +358,8 @@ function paired(
 ): number[] {
   const likeness = (row: unknown, other: unknown) => {
     if (equal(row, other)) return 3
-    if (put?.includes(row as Row)) return within(row, other, equal) ? 2 : 0
+    if (put?.includes(row as Row))
+      return within(row, other, equal) && addressOf(row as Row) === addressOf(other as Row) ? 2 : 0
     const much = alike(row, other, equal)
     const [name, others] = [nameOf(row), nameOf(other)]
     if (name && name === others) return 1 + much

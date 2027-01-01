@@ -76,6 +76,7 @@ import {
 import {
   HealthChecks,
   hasReadiness,
+  checkProblems,
   savedChecks,
   type Check,
 } from "@/components/deploy/settings/health-checks"
@@ -1730,6 +1731,7 @@ function HealthChecksForm({
     }
   }
 
+  const problems = checkProblems(checks)
   const required = checks.filter((check) => check.required).length
   const web = deployment.profile === "web" || deployment.profile === "static"
 
@@ -1740,6 +1742,7 @@ function HealthChecksForm({
       dirty={draft.dirty}
       changes={draft.changes}
       saving={draft.saving}
+      invalid={problems.some(Boolean)}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)
@@ -1774,7 +1777,7 @@ function HealthChecksForm({
           ),
           settingStatus({
             dirty: draft.dirty,
-            refused: rowError !== undefined || Boolean(error),
+            refused: rowError !== undefined || Boolean(error) || problems.some(Boolean),
             notLive: configuration.pending.changes.some((change) => change.kind === "check"),
           }),
         )}
@@ -1783,7 +1786,9 @@ function HealthChecksForm({
           checks={checks}
           disabled={!canEdit}
           onChange={(next) => draft.set(next)}
-          rowError={(index) => (rowError?.index === index ? rowError.message : undefined)}
+          rowError={(index) =>
+            problems[index] ?? (rowError?.index === index ? rowError.message : undefined)
+          }
           port={port}
         />
       </SettingSection>
