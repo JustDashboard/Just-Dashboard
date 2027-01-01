@@ -503,6 +503,8 @@ const SETTINGS: {
   read: string
   change: (answer: Answer) => void
   field: (page: Page) => ReturnType<Page["getByLabel"]>
+  /** Whether the form is there to be looked at while it waits, or a placeholder in its stead. */
+  drawn: boolean
 }[] = [
   {
     name: "a repository's settings",
@@ -513,6 +515,7 @@ const SETTINGS: {
       repository.description = "Said by somebody else"
     },
     field: (page) => page.locator("[data-slot=settings-column]").getByLabel("Description"),
+    drawn: true,
   },
   {
     name: "a system account's settings",
@@ -523,10 +526,11 @@ const SETTINGS: {
       user.comment = "Said by somebody else"
     },
     field: (page) => page.getByLabel("Full name"),
+    drawn: false,
   },
 ]
 
-for (const { name, mock, path, read, change, field } of SETTINGS) {
+for (const { name, mock, path, read, change, field, drawn } of SETTINGS) {
   test(`${name} start from what is set now, opened from another view`, async ({ page }) => {
     await mock(page)
     await page.setViewportSize({ width: 1720, height: 900 })
@@ -542,9 +546,11 @@ for (const { name, mock, path, read, change, field } of SETTINGS) {
     // What was typed into it now would be of the values from before, or gone with the answer.
     const typed = field(page)
     await page.waitForTimeout(300)
-    if (await typed.isVisible()) {
+    if (drawn) {
       await typed.evaluate((element: HTMLElement) => element.focus())
       await expect(typed).not.toBeFocused()
+    } else {
+      await expect(typed).toHaveCount(0)
     }
     answer()
     await slowly(typed).toHaveValue("Said by somebody else")
