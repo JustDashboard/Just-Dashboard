@@ -83,6 +83,52 @@ test("one that sends nothing, or could not read, gives its turn up", async () =>
   expect(server.groups).toEqual(["docker"])
 })
 
+test("a turn lasts as long as the write it was given for, and no longer", async () => {
+  const { turns, server, leave } = host(["sudo", "docker"])
+  // An upload leaves in the moment the first switch is pressed, and takes its time.
+  const first = turns.inTurn(["/accounts/deploy"], async () => ["sudo", "docker"])
+  void first.then(() => turns.leaves("/files/upload"))
+  const second = first.then(async () => {
+    const ended = turns.leaves("/accounts/deploy/groups")
+    await turn()
+    server.groups = ["docker"]
+    ended()
+  })
+  const third = leave("docker")
+  await second
+  await turn()
+  expect(server.sent).toEqual([[]])
+  await third
+
+  // And one that leaves while the first is still out holds up nobody after it.
+  const [writing, written] = held()
+  server.holdWrite = writing
+  server.groups = ["sudo", "docker"]
+  const both = [leave("sudo"), leave("docker")]
+  await turn()
+  turns.leaves("/images/pull")
+  written()
+  await Promise.all(both)
+  expect(server.groups).toEqual([])
+})
+
+test("a write with an address of its own is waited for like one of the row's", async () => {
+  const { turns, server, read, leave } = host(["sudo", "docker"])
+  const [ends, letEnd] = held()
+  const first = turns.inTurn(["/accounts/deploy"], read).then(async () => {
+    const ended = turns.leaves("/jobs")
+    await ends
+    server.groups = ["docker"]
+    ended()
+  })
+  const second = leave("docker")
+  await turn()
+  expect(server.asked).toBe(1)
+  letEnd()
+  await Promise.all([first, second])
+  expect(server.sent).toEqual([[]])
+})
+
 test("an editor waits for what is out, and holds nobody up", async () => {
   const { turns, server, read, write, leave } = host(["sudo", "docker"])
   const [writing, written] = held()

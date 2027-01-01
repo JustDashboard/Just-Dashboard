@@ -116,7 +116,8 @@ swept out every five minutes once it is older than it is kept for.
    `fresh` hands over the answer on screen while it is under five seconds old and nothing has been
    changed since it was asked for (`answers.mark()`): by this tab, another one, an upload or the
    assistant. Two such writes take turns (`lib/in-turn.ts`): one that is pressed while another is out
-   reads after it, so the second is built on what the first one did. Nothing is to be added for that.
+   reads after it, so the second is built on what the first one did. Nothing is to be added for that. A
+   turn ends with the one write it was given for: an upload that leaves at the same time holds up no switch.
    A write that does not go through `lib/api.ts` says so with `changing`.
 2. **A form that is filled from a read is filled from the server's answer.** Its fields take their
    value once, so an old one would be saved as if the person had typed it. Around a form on the page,

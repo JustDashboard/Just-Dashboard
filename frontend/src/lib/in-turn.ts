@@ -59,7 +59,8 @@ export function createTurns(later: (run: () => void) => void = (run) => setTimeo
     /**
      * Reads what a write is built on, when it is that write's turn. The turn lasts until the write
      * has ended. It is known by leaving as soon as its maker has the answer, before anything else
-     * can run; a maker that sends nothing then gives the turn up.
+     * can run; a maker that sends nothing then gives the turn up. Only that one is waited for: an
+     * upload that happens to leave in the same moment, or after it, is nobody's turn.
      */
     async inTurn<T>(addresses: string[], read: () => Promise<T>): Promise<T> {
       const paths = addresses.map(pathOf)
@@ -74,7 +75,11 @@ export function createTurns(later: (run: () => void) => void = (run) => setTimeo
       } finally {
         const others = new Set(out)
         later(() => {
-          void end((write) => !others.has(write)).then(() => {
+          const left = [...out].filter((write) => !others.has(write))
+          // A write may have an address of its own ("/restart"), so what is not near counts too,
+          // where nothing nearer has left.
+          const made = left.find(ofPath(paths)) ?? left[0]
+          void Promise.resolve(made?.ended).then(() => {
             for (const path of paths) if (turns.get(path) === mine) turns.delete(path)
             pass()
           })
