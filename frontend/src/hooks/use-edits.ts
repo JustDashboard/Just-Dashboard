@@ -69,7 +69,11 @@ export function useEdits<T extends object>(saved: T, asked?: number) {
     settle: () =>
       setHeld((now) => ({
         edits: since(now.edits, edits),
-        sent: asked === undefined ? undefined : { edits, step: nextStep() },
+        sent:
+          asked === undefined
+            ? undefined
+            : // One that was saved a moment ago may not have been read either.
+              { edits: { ...now.sent?.edits, ...edits }, step: nextStep() },
       })),
   }
 }

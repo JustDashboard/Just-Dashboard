@@ -144,7 +144,7 @@ swept out every five minutes once it is older than it is kept for.
    form on the values it was filled from: the change of somebody else would mount it anew and throw
    away what was typed. Save sends the edits alone, or, on a route that replaces everything, the edits
    over `await poll.fresh()`. `settle()` after it lets the saved values stand until a round asked later
-   has answered. An edit knows what it was made on (`from`): a list that somebody else changed since is
+   has answered, those of an earlier save among them. An edit knows what it was made on (`from`): a list that somebody else changed since is
    sent as the change done to the list as it is. Where the order of the list decides what it means, so
    that no place in it is known to be the one that was meant (the commands of a Redis user with a `-`
    rule among them, `aclOver`), nothing is sent: the form says what changed, keeps what was typed, and
