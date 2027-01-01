@@ -178,7 +178,7 @@ function SettingsForm({
   // The archive's own sentence, as Access and the backend say it.
   const held = administer ?? (repo.archived ? archivedReason(repo.fullName) : undefined)
   const canEdit = !held
-  const { saved, edits, draft, set, discard, settle } = useEdits(draftOf(repo), asked)
+  const { saved, edits, draft, next, set, discard, settle } = useEdits(draftOf(repo), asked)
   // As they were typed, commas and all, for as long as they still say the topics of the draft.
   const [topicsTyped, setTopicsTyped] = useState("")
   const topicsText = sameTopics(parseTopics(topicsTyped), draft.topics)
@@ -193,7 +193,7 @@ function SettingsForm({
     [repo.fullName],
     { enabled: canEdit },
   )
-  const changes = settingsChanges(saved, draft)
+  const changes = settingsChanges(saved, next)
   const count = changeCount(changes)
   const dirty = count > 0
   // Once another view is open the bar still says an edit waits, but not

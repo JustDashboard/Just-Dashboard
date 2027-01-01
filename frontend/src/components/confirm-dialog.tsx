@@ -69,6 +69,14 @@ export type ConfirmRequest = {
    */
   restsOn?: RestsOn
   /**
+   * What the question comes to, in a word, where what is read may make another question of it while
+   * it is open: a link that points at nothing, or at a file that is served. Somebody about to press
+   * has read the old one, so the button then waits until they say that they have read the new one.
+   */
+  comesTo?: string
+  /** Nothing is left to confirm by now. The description says why, and the button waits for good. */
+  held?: boolean
+  /**
    * Nothing on the server changes ("Discard your changes", "Leave without saving?"), so there is
    * nothing to wait for.
    */
@@ -143,9 +151,13 @@ function ConfirmBody({
   // Not on what the page remembered from the last time it was open: whether
   // the thing is still there, and still the reader's to remove, is on its way.
   const { settled, unanswered } = usePicture(request.sendsNothing ? "nothing" : request.restsOn)
+  // What it came to when it was read last.
+  const [read, setRead] = useState(request.comesTo)
+  const turned = !busy && request.comesTo !== read
+  const ready = matches && settled && !turned && !request.held
 
   const run = async () => {
-    if (!matches || !settled || busy) return
+    if (!ready || busy) return
     setAnswered(request)
     setStartedAt(Date.now())
     setProgress({ label: request.workingLabel ?? `${request.title}…` })
@@ -197,7 +209,7 @@ function ConfirmBody({
           <Button
             variant={request.tone === "command" ? "default" : "destructive"}
             onClick={run}
-            disabled={!matches || !settled || busy}
+            disabled={!ready || busy}
             pending={busy}
           >
             {request.confirmLabel ?? request.title}
@@ -216,6 +228,18 @@ function ConfirmBody({
               The server has not answered since this page was opened. You can confirm once it does.
             </p>
             <AskAgain size="sm" />
+          </div>
+        )}
+
+        {turned && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p role="status" className="min-w-0 flex-1 basis-60 text-hint text-warning">
+              This is not what was asked at first: it changed on the server. Read it again before
+              you confirm.
+            </p>
+            <Button size="sm" variant="outline" onClick={() => setRead(request.comesTo)}>
+              I have read it
+            </Button>
           </div>
         )}
 

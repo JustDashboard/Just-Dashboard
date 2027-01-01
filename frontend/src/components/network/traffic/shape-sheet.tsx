@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { ApiError, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -84,6 +84,7 @@ export function ShapeSheet({
   onSaved: () => void
   stale: boolean
 }) {
+  const form = useId()
   const [qdisc, setQdisc] = useState(opened.qdisc || opened.root?.kind || "")
   const [upload, setUpload] = useState(kbitToMbit(opened.egressKbit))
   const [download, setDownload] = useState(kbitToMbit(opened.ingressKbit))
@@ -179,7 +180,7 @@ export function ShapeSheet({
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
-            <Button onClick={() => void submit()} pending={busy} disabled={blocked}>
+            <Button type="submit" form={form} pending={busy} disabled={blocked}>
               Apply
             </Button>
           </>
@@ -191,6 +192,7 @@ export function ShapeSheet({
       }
     >
       <form
+        id={form}
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()

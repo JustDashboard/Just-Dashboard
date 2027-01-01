@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { changeRead, nextRound, slowly } from "./instant-fixture"
 import { expectPressBox } from "./press-box"
 import { heldResponse } from "./progress-recording"
 import { watchGitPane } from "./git-layout"
@@ -581,6 +582,95 @@ test("the tree draws folders in the colours chosen in Files", async ({ page }) =
 
   await expect(drawn("src")).toHaveAttribute("style", /--folder-green/)
   await expect(drawn("docs")).toHaveAttribute("style", /--folder-green/)
+})
+
+test("Enter in who commits are recorded as saves it, and not while an address is missing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const seen = await mockGit(page)
+  const sent = () => seen.filter(({ path }) => path === "/git/identity").map(({ body }) => body)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("button", { name: "as Ada", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const email = dialog.getByLabel("Email")
+  await email.fill("ada")
+  await email.press("Enter")
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  await email.fill("ada@lovelace.example")
+  await email.press("Enter")
+  await expect
+    .poll(sent)
+    .toEqual([expect.objectContaining({ name: "Ada", email: "ada@lovelace.example" })])
+})
+
+test("discarding a file asks again when git would delete it by now", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const seen = await mockGit(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("button", { name: "Actions for a.txt" }).click()
+  await page.getByRole("menuitem", { name: "Discard", exact: true }).click()
+  const question = page.getByRole("dialog")
+  await expect(question).toContainText("Restores a.txt to the version you staged.")
+  await slowly(question.getByRole("button", { name: "Discard", exact: true })).toBeEnabled()
+  ;(
+    await changeRead(page, "/git/status", ({ files }) => {
+      Object.assign(files[0], { index: "?", worktree: "?", label: "untracked", staged: false })
+    })
+  )()
+  await nextRound(page)
+  await slowly(question).toContainText(
+    "a.txt has never been committed, so discarding it deletes it",
+  )
+  const press = question.getByRole("button", { name: "Delete", exact: true })
+  await expect(press).toBeDisabled()
+  expect(seen.some(({ path }) => path === "/git/discard")).toBe(false)
+  await question.getByRole("button", { name: "I have read it" }).click()
+  await press.click()
+  await expect
+    .poll(() => seen.filter(({ path }) => path === "/git/discard").map(({ body }) => body))
+    .toEqual([{ file: "a.txt" }])
+})
+
+test("a stash is dropped and popped by what it is, and not by the number it had", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const seen = await mockGit(page)
+  const sent = () =>
+    seen.filter(({ path }) => path.startsWith("/git/stash/") && path !== "/git/stash/diff")
+  const stash = (index: number, sha: string, message: string) => ({
+    index,
+    sha,
+    at: now,
+    branch: "main",
+    message,
+  })
+  const parked = (index: number) => stash(index, "s0", "parked work")
+  let stashes = [parked(0)]
+  await page.route("**/api/v1/git/stashes?*", (route) => json(route, stashes))
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  const pop = page.getByRole("button", { name: "Pop this stash" })
+  await slowly(pop).toBeVisible()
+  await page.getByRole("button", { name: /^parked work/ }).click()
+  await page
+    .getByRole("button", { name: /^(More|Actions)/ })
+    .last()
+    .click()
+  await page.getByRole("menuitem", { name: "Drop", exact: true }).click()
+  const question = page.getByRole("dialog")
+  await expect(question).toContainText("“parked work” is thrown away.")
+
+  // One was made in a terminal since: it is number 0 now.
+  stashes = [stash(0, "s1", "somebody's work"), parked(1)]
+  await question.getByRole("button", { name: "Drop", exact: true }).click()
+  await expect.poll(() => sent().map(({ body }) => body)).toEqual([{ index: 1 }])
+
+  // And where it is gone, no other one is taken in its place.
+  stashes = [stash(0, "s1", "somebody's work")]
+  await pop.click()
+  await expect(page.getByText("It was removed since this page read it")).toBeVisible()
+  expect(sent()).toHaveLength(1)
 })
 
 test("discarding a file uses ordinary confirmation", async ({ page }) => {

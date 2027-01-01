@@ -82,7 +82,9 @@ Refs reject leading dashes, traversal-like
 `..`, invalid characters, and `.lock` suffixes (`~` and `^` are allowed, for `HEAD~1`); a working-tree
 path is judged by segment, so `v1..v2.diff` is an ordinary file, and rejects absolute, traversing and
 option-shaped values behind an explicit `--`. A stash is addressed by integer index and the `stash@{N}`
-form is built server-side, because the braces are exactly what the ref validator refuses. Remote URLs
+form is built server-side, because the braces are exactly what the ref validator refuses. Git counts
+stashes from the newest, so a stash made meanwhile moves every index: the page finds the index by the
+stash's `sha` as it sends the verb, and sends nothing for one that is gone (`git/stash-place.ts`). Remote URLs
 accept `https://`, `http://`, `ssh://`, `git://` and the scp-like `user@host:path` and nothing that could be
 a local path or an option. A clone also restricts Git's transport list to these protocols.
 A clone's directory name is one path segment that is neither hidden nor

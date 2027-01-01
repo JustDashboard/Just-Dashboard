@@ -22,6 +22,7 @@ import {
 } from "@/components/icons"
 import { ApiError, get, put, refusedIndex } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
+import { afterSave } from "@/lib/edits"
 import { plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -292,6 +293,7 @@ function TailnetForm({
         ...(value.on ? { domains: [] } : {}),
         runtime: (latest) => tailnetRuntime(latest.runtime, value.on ? value.allow : undefined),
       })
+      draft.settle()
       return true
     } catch (error) {
       if (error instanceof ApiError && error.field?.startsWith("runtime.tailnet")) {
@@ -533,9 +535,13 @@ function DomainsForm({
   const typePassword = (hostname: string, password: string) =>
     setPasswords((typed) => withTypedPassword(typed, hostname, password))
 
-  const persist = async (next: DomainValue[]) => {
-    await save({ domains: next })
-    setPasswords({})
+  /** Saves the list with one name more, and puts it into what the form says by then. */
+  const persist = async (added: DomainValue) => {
+    await save({ domains: [...toSave, added] })
+    const row = withoutPassword(added)
+    setDomains((now) => [...now, row])
+    draft.settle([...domains, row])
+    setPasswords((now) => afterSave(now, passwords, {}))
     notify.success("Domains saved")
   }
 
@@ -544,7 +550,8 @@ function DomainsForm({
     setRowError(undefined)
     try {
       await save({ domains: toSave })
-      setPasswords({})
+      draft.settle()
+      setPasswords((now) => afterSave(now, passwords, {}))
       return true
     } catch (error) {
       const index = error instanceof ApiError ? refusedIndex(error.field, "domains") : undefined
@@ -586,7 +593,7 @@ function DomainsForm({
     if (kept) return setDomains([...domains, kept])
     setAssigning(true)
     try {
-      await persist([...toSave, { hostname: appName, https: true, ownership: "managed" }])
+      await persist({ hostname: appName, https: true, ownership: "managed" })
     } catch (error) {
       notify.error("Could not save domains", error)
     } finally {
@@ -800,7 +807,7 @@ function DomainsForm({
         gated={gated}
         fenced={fenced}
         onAdd={async (domain) => {
-          await persist([...toSave, domain])
+          await persist(domain)
           setAdding(false)
         }}
       />
@@ -1943,6 +1950,7 @@ function RouteRulesForm({
           hsts: savedHSTS(rules.hsts),
         }),
       })
+      draft.settle()
       return true
     } catch (error) {
       const refused = error instanceof ApiError ? refusedRule(error.field) : undefined
@@ -2240,6 +2248,7 @@ function MaintenanceForm({
     setRefusal(undefined)
     try {
       await put<DeploymentMaintenanceSwitch>(path, { on: draft.value.on })
+      draft.settle()
       live.refresh()
       return true
     } catch (error) {
@@ -2394,6 +2403,7 @@ function RoutePagesForm({
           interceptErrors: pages.errorPages.length > 0 && pages.interceptErrors ? true : undefined,
         }),
       })
+      draft.settle()
       return true
     } catch (error) {
       const field = error instanceof ApiError ? refusedPage(error.field) : undefined

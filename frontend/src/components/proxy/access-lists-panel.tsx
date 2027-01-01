@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "@/components/link"
 import { Copy, Key, Pencil, Plus, Shield, Trash, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { currentRow, editCurrent } from "@/lib/current-row"
+import { asListed, currentRow, editCurrent } from "@/lib/current-row"
 import { useBelow } from "@/lib/breakpoints"
 import { ApiError, del, get, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
@@ -71,8 +71,8 @@ export function AccessListsPanel() {
     (signal) => get("/proxy/access-lists/", undefined, signal),
     30_000,
   )
-  const { confirm, dialog } = useConfirm(read)
   const { data, error, loading, refresh } = read
+  const { confirm, dialog } = useConfirm(read, data)
   const current = currentRow(
     read,
     (answer) => answer.lists,
@@ -102,22 +102,33 @@ export function AccessListsPanel() {
       })
       return
     }
-    confirm({
-      title: `Delete ${list.name}`,
-      confirmLabel: "Delete",
-      description: (
-        <p>
-          No site includes <b>{list.name}</b>, so nothing nginx serves changes. A copy stays beside
-          it as <code className="font-id wrap-anywhere">{list.name}.conf.bak</code>.
-        </p>
-      ),
-      action: async () => {
-        try {
-          await del(`/proxy/access-lists/${encodeURIComponent(list.name)}`)
-        } finally {
-          refresh()
-        }
-      },
+    confirm((now) => {
+      const { usedBy } = asListed(now?.lists, list, (one) => one.name)
+      return {
+        title: `Delete ${list.name}`,
+        confirmLabel: "Delete",
+        // A site may have taken it in since this was asked.
+        held: usedBy.length > 0,
+        description:
+          usedBy.length > 0 ? (
+            <p>
+              <b>{list.name}</b> is in use. Take its include out of {siteNames(usedBy)} before
+              deleting it.
+            </p>
+          ) : (
+            <p>
+              No site includes <b>{list.name}</b>, so nothing nginx serves changes. A copy stays
+              beside it as <code className="font-id wrap-anywhere">{list.name}.conf.bak</code>.
+            </p>
+          ),
+        action: async () => {
+          try {
+            await del(`/proxy/access-lists/${encodeURIComponent(list.name)}`)
+          } finally {
+            refresh()
+          }
+        },
+      }
     })
   }
 

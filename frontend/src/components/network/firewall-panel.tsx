@@ -961,6 +961,7 @@ function FirewallDefaults({
           void saveAll?.()
         }}
       >
+        <button type="submit" hidden />
         <GroupSection
           title="Defaults"
           actions={settingStatus({ dirty: staged.length > 0 })}

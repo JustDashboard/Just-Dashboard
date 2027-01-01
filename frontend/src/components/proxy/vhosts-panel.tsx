@@ -139,6 +139,7 @@ import {
   downloadFrom,
   opensFile,
   leftoverRetirement,
+  linkRemoval,
   retireLeftovers,
   siteDeletable,
   siteKey,
@@ -148,8 +149,8 @@ import {
 } from "@/components/proxy/site-verbs"
 import { useSiteChanges } from "@/components/proxy/site-changes"
 import { isDisabled, sharedNames } from "@/components/proxy/site-order"
-import { MonoValue } from "@/components/wire/mono-value"
 import { Button } from "@/components/ui/button"
+import { asListed } from "@/lib/current-row"
 import { cn } from "@/lib/utils"
 import { saveText } from "@/lib/download"
 
@@ -566,25 +567,11 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     }
     return "reported"
   }
-  /** What a link removal asks, from a card or from the overview's finding. */
-  const linkRemoval = (vhost: VHost) => ({
-    title: `Remove sites-enabled/${vhost.name}`,
-    confirmLabel: "Remove and reload",
-    description:
-      vhost.broken === "dangling" ? (
-        <p>
-          The link points at <MonoValue value={vhost.linkTarget ?? ""} />, which is missing.
-          Removing it is what lets nginx load its configuration again; nothing else is deleted.
-        </p>
-      ) : (
-        <p>
-          nginx stops reading <MonoValue value={vhost.linkTarget ?? ""} /> once it reloads. The file
-          itself stays where it is, but nothing on this page links it back.
-        </p>
-      ),
-  })
   const unlink = (vhost: VHost) =>
-    confirm({ ...linkRemoval(vhost), action: () => removeLink(vhost) })
+    confirm((hosts) => {
+      const now = asListed(hosts, vhost, siteKey)
+      return { ...linkRemoval(now), action: () => removeLink(now) }
+    })
   // A save of the site as the form reads it with the switch changed, which
   // the server refuses for a file the form would not write back whole.
   const maintenance = (vhost: VHost, on: boolean) => {
@@ -732,18 +719,28 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   // a deployment removes its own route, on either engine. Each row keeps its
   // busy word while the whole run is in flight.
   const leftovers = hosts.filter(isLeftover)
-  const removeLeftovers = () =>
-    confirm({
-      ...leftoverRetirement(leftovers),
-      action: async () => {
-        for (const v of leftovers) setBusy(v.name, "Removing")
-        try {
-          return await retireLeftovers(leftovers)
-        } finally {
-          for (const v of leftovers) reread(v.name, false)
-        }
-      },
+  const removeLeftovers = () => {
+    const asked = new Set(leftovers.map(siteKey))
+    confirm((hosts) => {
+      // Of those it was asked for, the ones nothing deploys by now either.
+      const left = hosts.filter((v) => isLeftover(v) && asked.has(siteKey(v)))
+      return {
+        ...leftoverRetirement(left.length > 0 ? left : leftovers),
+        ...(left.length === 0 && {
+          held: true,
+          description: <p>No route is left over by now, so there is nothing to remove.</p>,
+        }),
+        action: async () => {
+          for (const v of left) setBusy(v.name, "Removing")
+          try {
+            return await retireLeftovers(left)
+          } finally {
+            for (const v of left) reread(v.name, false)
+          }
+        },
+      }
     })
+  }
 
   const handlers = {
     admin,

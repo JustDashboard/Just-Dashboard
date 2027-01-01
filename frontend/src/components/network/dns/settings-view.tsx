@@ -92,6 +92,7 @@ export function SettingsView({
           <Answered by={dns}>
             <ResolverSettings
               view={view}
+              asked={dns.asked}
               readOnly={readOnly}
               onChanged={dns.refresh}
               onOutcome={setOutcome}

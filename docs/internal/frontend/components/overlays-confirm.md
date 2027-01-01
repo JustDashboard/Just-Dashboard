@@ -261,7 +261,10 @@ server re-decides either way; this is a guard against a slip, not the enforcemen
   in plain words), `subject` (`DialogSubject`'s props), `phrase`, `confirmLabel`, `workingLabel`,
   `action(confirm, report)`, `onDone`. `useConfirm(restsOn, now)` names the reads the question is built
   from and what they say; a request given as a function of it is worded anew when they answer
-  ([`../patterns/data-flow.md`](../patterns/data-flow.md#remembered-answers), point 5).
+  ([`../patterns/data-flow.md`](../patterns/data-flow.md#remembered-answers), point 5). `comesTo` is the
+  word for what such a question comes to: when it changes, the button waits for *I have read it*.
+  `held` shuts it for good, where nothing is left to confirm
+  ([`../patterns/confirmations.md`](../patterns/confirmations.md), rule 12).
 - **States.** At rest; typing the phrase (a tick at the field's end when it matches, the button
   live); running (`progress` in the footer, the dialog held open); failed (a toast titled "*title*
   failed" with the reason under it, the dialog still open). The reason is the error's own message,

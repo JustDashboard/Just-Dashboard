@@ -250,10 +250,11 @@ function GroupViews({
     try {
       // What was changed here, on the members it has now: untouched, they are left as they are.
       const { members: now } = await current(group)
+      const wanted = membersDraft ? reapply(membersBefore, membersDraft, now) : now
       await patch(
         path,
         {
-          members: membersDraft ? reapply(membersBefore, membersDraft, now) : now,
+          members: wanted,
           ...(renumbered ? { gid: Number(gid) } : {}),
           ...(renamed ? { newName: name } : {}),
         },
@@ -263,7 +264,13 @@ function GroupViews({
       refresh()
       // A renamed group lives at another address; the form there starts clean.
       if (renamed) router.replace(groupHref(name, tab))
-      else discard()
+      else {
+        // What was changed while it was saved stays, as a change to what was saved.
+        setMembersBefore(wanted)
+        setMembersDraft((later) => (later === membersDraft ? null : later))
+        setNameDraft((later) => (later === nameDraft ? null : later))
+        setGidDraft((later) => (later === gidDraft ? null : later))
+      }
       return true
     } catch (err) {
       notify.error("The group was not changed", err)
@@ -392,6 +399,8 @@ function GroupViews({
               }}
               className="settings-column animate-rise pb-(--form-foot)"
             >
+              {/* What Enter in a field presses: Save stands in the page's bar. */}
+              <button type="submit" hidden />
               <FormSections>
                 <SettingSection
                   title="Name and number"

@@ -20,7 +20,7 @@ export type PoolingDraft = {
   authMode: DbPoolerSettings["authMode"]
 }
 
-export function draftOfPooling(settings: DbPoolerSettings): PoolingDraft {
+export function draftOfPooling(settings: DbPoolerSettings | PoolingDraft): PoolingDraft {
   return {
     poolMode: settings.poolMode,
     poolSize: String(settings.poolSize),
@@ -69,15 +69,21 @@ export function poolingSettings(
 }
 
 /** How many of the four settings differ from what is saved. */
-export function poolingChanges(saved: DbPoolerSettings, draft: PoolingDraft): number {
+export function poolingChanges(
+  saved: DbPoolerSettings | PoolingDraft,
+  draft: PoolingDraft,
+): number {
   const held = draftOfPooling(saved)
   return (Object.keys(held) as (keyof PoolingDraft)[]).filter(
-    (key) => String(draft[key]).trim() !== held[key],
+    (key) => String(draft[key]).trim() !== held[key].trim(),
   ).length
 }
 
 /** Whether changing from one authentication to the other restarts the pooler, which drops its clients. */
-export function restartsPooler(saved: DbPoolerSettings, draft: PoolingDraft): boolean {
+export function restartsPooler(
+  saved: Pick<PoolingDraft, "authMode">,
+  draft: PoolingDraft,
+): boolean {
   return saved.authMode !== draft.authMode
 }
 

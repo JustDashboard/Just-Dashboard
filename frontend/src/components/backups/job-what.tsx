@@ -156,10 +156,6 @@ export function WhatFields({
               onChange={(event) => setFilter(event.target.value)}
               placeholder="Find by name or path"
               aria-label="Find something to back up"
-              // A saved job's form is around it: Enter here filters, it does not save.
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.preventDefault()
-              }}
               containerClassName={
                 compactFilters ? "w-full sm:w-full" : "w-full sm:w-64 sm:@max-lg/backup:w-full"
               }

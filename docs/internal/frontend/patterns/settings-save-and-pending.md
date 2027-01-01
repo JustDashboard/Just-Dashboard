@@ -38,7 +38,8 @@ says how many edits the page holds, where they are and when they take effect.
 
 1. **One Save on a page.** A form never ends on its own button. The bar's Save, Ctrl+S or ⌘S and Enter
    in a field each send it once, and nothing else that can be pressed in it does
-   ([`forms.md`](../components/forms.md#button), held by `form-submit.spec.ts`).
+   ([`forms.md`](../components/forms.md#button), held by `form-submit.spec.ts`). Enter in a search box
+   inside the form searches.
 2. **The bar says when it applies.** `applies` on the form is `immediately`, `next-reload`,
    `restart` or `next-deployment`, and the bar's line says it in words (`appliesLine`).
 3. **A save that needs an answer waits for it.** Where saving replaces a container or turns
@@ -59,7 +60,9 @@ says how many edits the page holds, where they are and when they take effect.
 8. **A draft outlives a visit to another page.** A reader who comes back sees which heads still
    hold unsaved edits. It outlives a change by somebody else too: what was typed stays, the fields
    nobody touched follow the server, and Save sends the difference (`useEdits`,
-   [`data-flow.md`](data-flow.md#remembered-answers)).
+   [`data-flow.md`](data-flow.md#remembered-answers)). And it outlives its own save: after the write a
+   form calls `settle()`, which leaves what was typed since as unsaved. `discard()` is the bar's Discard
+   and never follows a save, unless the fields are shut while it runs.
 9. **A setting on a reading page takes the same bar.** The page mounts a `SaveBarProvider` around
    one `SettingSection`. A column beside a rail passes `inline`, so the bar holds to the foot of
    the column it saves instead of floating over the area.

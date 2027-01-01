@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { CloudUpload, Database } from "@/components/icons"
 import { ApiError, errorMessage, post, postForm } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -65,6 +65,7 @@ function SiteImportBody({
   onImported: (res: SitePlacementResult) => void
   onNpmImported: (res: NpmImportResult) => void
 }) {
+  const form = useId()
   const [source, setSource] = useState("block")
   const [npmBusy, setNpmBusy] = useState(false)
   const [name, setName] = useState("")
@@ -132,7 +133,8 @@ function SiteImportBody({
             </Button>
             <Button
               variant="outline"
-              onClick={() => void run(false)}
+              type="submit"
+              form={form}
               disabled={Boolean(busy) || !ready}
               pending={busy === "test"}
             >
@@ -156,6 +158,7 @@ function SiteImportBody({
         </TabsList>
         <TabsContent value="block">
           <form
+            id={form}
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault()

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Check, Minus } from "@/components/icons"
 import { ApiError, post } from "@/lib/api"
@@ -44,6 +44,7 @@ export function DuplicateProjectDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const form = useId()
   const router = useRouter()
   const project = useProject()
   const { deployment, project: record } = project.detail
@@ -109,13 +110,14 @@ export function DuplicateProjectDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={() => void duplicate()} pending={busy}>
+          <Button type="submit" form={form} pending={busy}>
             Duplicate project
           </Button>
         </>
       }
     >
       <form
+        id={form}
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault()

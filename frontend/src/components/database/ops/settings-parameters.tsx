@@ -8,6 +8,7 @@ import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { typingNow, useWhenLeft } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
@@ -37,6 +38,7 @@ import {
   valueFacts,
   type ParameterEdit,
   type ParameterEdits,
+  isPutBack,
   typedIn,
 } from "@/components/database/ops/settings-parameters-edit"
 import {
@@ -258,6 +260,10 @@ export function ParametersSection() {
     })
   }
 
+  useWhenLeft(Object.values(edits).some(isPutBack), () =>
+    setEdits((all) => Object.fromEntries(Object.entries(all).filter(([, one]) => !isPutBack(one)))),
+  )
+
   /** The bar's Save: one request a row, in the list's order; a refused one keeps its draft. */
   const save = async () => {
     if (!data || changes.length === 0) return true
@@ -473,10 +479,6 @@ export function ParametersSection() {
                   setSearch(event.target.value)
                   setAll(false)
                 }}
-                // The page's form is around it: Enter here filters, it does not save.
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.preventDefault()
-                }}
               />
               {(changed > 0 || pending.length > 0 || only !== "") && (
                 <ChipStrip role="group" aria-label={`Which ${noun}s are listed`}>
@@ -661,14 +663,17 @@ function ParameterRow({
   const field = useId()
   const shown = shownValue(parameter, edit, held)
   const resetting = Boolean(edit && "reset" in edit)
-  const unsaved = edit !== undefined && (resetting || shown !== (held ?? startValue(parameter)))
+  const unsaved =
+    edit !== undefined &&
+    !isPutBack(edit) &&
+    (resetting || shown !== (held ?? startValue(parameter)))
   const problem =
     unsaved && edit && !("reset" in edit)
       ? (refusal ?? parameterProblem(parameter, edit.value))
       : refusal
   const facts = valueFacts(parameter, shown)
   const range = rangeWords(parameter)
-  const set = (value: string) => onEdit(typedIn(parameter, edit, value, held))
+  const set = (value: string) => onEdit(typedIn(parameter, edit, value, held, typingNow()))
 
   return (
     <li

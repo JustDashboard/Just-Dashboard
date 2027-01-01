@@ -125,6 +125,7 @@ export function EdgeRulesForm({
           crowdSec: value.crowdSec || undefined,
         }),
       })
+      draft.settle()
       return true
     } catch (error) {
       if (error instanceof ApiError && error.field === "runtime.rateLimit") {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Check, Minus } from "@/components/icons"
 import { ApiError, post } from "@/lib/api"
@@ -39,6 +39,7 @@ export function AddStagingDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const form = useId()
   const router = useRouter()
   const project = useProject()
   const source = project.configuration?.source
@@ -125,7 +126,8 @@ export function AddStagingDialog({
               Cancel
             </Button>
             <Button
-              onClick={() => void create()}
+              type="submit"
+              form={form}
               pending={busy}
               disabled={busy || (remote && !branch.trim())}
             >
@@ -139,6 +141,7 @@ export function AddStagingDialog({
         <StagingResult result={result} />
       ) : (
         <form
+          id={form}
           className="space-y-5"
           onSubmit={(event) => {
             event.preventDefault()

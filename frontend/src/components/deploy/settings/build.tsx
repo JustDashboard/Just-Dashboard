@@ -651,12 +651,9 @@ function BuildForm({
       // Release tasks and the detected framework are not this form's to
       // write, so they are taken from the copy the save goes out against.
       await save({
-        build: (latest) => ({
-          ...next,
-          releaseTasks: latest.build.releaseTasks,
-          framework: latest.build.framework,
-        }),
+        build: ({ build: { releaseTasks, framework } }) => ({ ...next, releaseTasks, framework }),
       })
+      draft.settle()
       return true
     } catch (caught) {
       if (caught instanceof ApiError && caught.field && BUILD_FIELD_IDS[caught.field]) {
@@ -1737,6 +1734,7 @@ function ReleaseTasksForm({
     setSaving(true)
     try {
       await save({ build: (latest) => ({ ...latest.build, releaseTasks: tasks }) })
+      draft.settle()
       return true
     } catch (caught) {
       const index =

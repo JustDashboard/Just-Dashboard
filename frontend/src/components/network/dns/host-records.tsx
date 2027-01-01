@@ -144,7 +144,7 @@ export function HostRecordsEditor({
         if (value.issues.some(issueMatters)) return false
       }
       await put("/network/dns/hosts", { records: payload })
-      setEdits(undefined)
+      setEdits((now) => (now === edits ? undefined : now))
       setPreview(undefined)
       onSaved()
       if (payload.length > 0) void checkResolution()

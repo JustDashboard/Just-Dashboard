@@ -146,8 +146,8 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       } else {
         notify.success("The catch-all is live")
       }
-      setDraft(undefined)
-      setRedirectDraft(undefined)
+      setDraft((now) => (now === draft ? undefined : now))
+      setRedirectDraft((now) => (now === redirectDraft ? undefined : now))
       return true
     } catch (err) {
       notify.error("Catch-all not applied", err)

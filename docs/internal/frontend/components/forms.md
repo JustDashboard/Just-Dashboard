@@ -96,7 +96,14 @@ used to send the form as well as do its own act: *Read again* in nginx's setting
 `Button` and `IconAction` are `type="button"` unless they are given another type, a form's own command says
 `type="submit"`, and the lint refuses a raw `<button>` without a type (`react/button-has-type`). A
 `SettingForm`, whose Save stands in the page's bar, holds a hidden submit button, so that Enter in any of
-its fields is that Save. A search box inside a form prevents Enter's default.
+its fields is that Save. The command of a dialog or sheet stands in its footer, outside of the form: it is
+`type="submit" form={id}` with the form's `id` from `useId`, and no `onClick`. Enter in any field is then that
+command, and is nothing while the command is disabled or pending. `form-submits.test.js` refuses a
+`<form onSubmit>` no button submits.
+
+**A search inside a form does not send it.** `SearchInput`, and an `Input` of type `search`, keep Enter to
+themselves (`keepFormUnsent`, `lib/keys.ts`): it is pressed to find something, and would save what is half
+filled in. A form that is the search itself has `role="search"`, and Enter sends that one.
 
 `pending` disables the button and sets `aria-busy`. A button with its own label replaces its
 glyph with the spinner while it waits. `asChild` keeps the child's contents. Small buttons use
@@ -378,7 +385,9 @@ whose purposes and rail switches are one draft of the sidebar, and the profile, 
 and sign-in name are a draft beside the rail's card drawn from it (the picture still applies the
 moment it is chosen). A deployment form keys its draft on a digest of its own saved value
 (`useSettingDraft`). Saving a neighbouring section writes a new revision of the whole
-configuration, so the revision alone would throw away the draft.
+configuration, so the revision alone would throw away the draft. After its own save the form calls
+`draft.settle()`, with the shape it sent where that is not what the fields say (trimmed, without blank
+rows): what was typed while the save was on its way is laid over the value that comes back.
 
 **Ask once before leaving a draft.** A `SaveBarProvider` with `guard="page"` asks
 when leaving the page. Use `guard="view"` if changing the `tab` also drops the draft.

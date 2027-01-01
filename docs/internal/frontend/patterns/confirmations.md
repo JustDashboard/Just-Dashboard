@@ -62,7 +62,11 @@ A page never assembles a raw dialog. The anatomy is in
     minutes, over a page drawn from memory. An act that saves a whole row or list takes it from
     `currentRow` or `fresh` as it runs ([`data-flow.md`](data-flow.md#remembered-answers)). Words that
     state what was read (a size, an interval, what uses a volume) follow the read too, so the question
-    never names one value while another is sent: hand `confirm` a function of what is read now.
+    never names one value while another is sent: hand `confirm` a function of what is read now. That
+    holds for the request too: a bulk removal takes of the things it was asked for the ones it still
+    applies to, and counts those. A request stays a plain object where its words name the thing and
+    nothing else of it, say what was typed or chosen, come from a plan the server checks again, or rest
+    on what cannot change.
 11. **It waits for the page behind it, and says so.** While that page stands on what it remembers and its
     request has failed, the act's button is shut, one line says that the server has not answered, and
     *Try again* beside the line asks at once. The button opens by itself when the answer lands. Name
@@ -70,6 +74,14 @@ A page never assembles a raw dialog. The anatomy is in
     request), and no other: a row's own list, not the figures beside it. Left out, one that fails
     elsewhere on the page shuts this button too; left short, the question opens on a row nobody has
     read again. A question that sends nothing says `sendsNothing: true` and waits for none.
+
+12. **Another question is another press.** What is read can turn a question into a different one while a
+    hand is on its way to the button: a link that pointed at nothing leads to a site again, a file git
+    would have restored is one it would delete. The words change, the button shuts, and a line says that
+    this is not what was asked at first, with *I have read it* beside it, which opens the button again.
+    Say what the question comes to in a word (`comesTo`). Use it where the server would carry out either,
+    and not for a figure that moved: a count that is right again needs no second look. Where nothing is
+    left to confirm the request says `held: true`, the description why, and the button stays shut.
 
 ## Held by
 

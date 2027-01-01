@@ -109,6 +109,18 @@ export function isComposingKey(event: Pick<KeyboardEvent, "isComposing" | "keyCo
   return event.isComposing || event.keyCode === 229
 }
 
+/**
+ * Enter in a box that searches never sends the form around it: it is pressed to find something, and
+ * would save what is half filled in. A form that is the search itself says so (`role="search"`).
+ */
+export function keepFormUnsent(
+  event: Pick<KeyboardEvent, "key" | "preventDefault">,
+  form: Element | null,
+) {
+  if (event.key === "Enter" && form && form.getAttribute("role") !== "search")
+    event.preventDefault()
+}
+
 // Radix decides dismissal during document capture. Only a press we held for
 // the search field may still clear it. A nested menu owns its own Escape.
 const searchEscapes = new WeakSet<KeyboardEvent>()

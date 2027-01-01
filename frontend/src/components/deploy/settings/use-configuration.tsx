@@ -1,8 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useLayoutEffect, useRef } from "react"
 import { get, put } from "@/lib/api"
-import { forgetSessionState, useSessionState } from "@/lib/view-state"
+import { afterSave } from "@/lib/edits"
+import { forgetSessionState, useMemoryState, useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentConfiguration, DeploymentEnvironmentConfiguration } from "@/lib/types"
 import { ErrorState } from "@/components/state"
@@ -199,29 +200,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * A sibling's save leaves it alone, which is the independence each form
  * already claimed to have.
  *
+ * Its own save is told apart from somebody else's by `settle`, which a form
+ * calls once its save went through: what was typed while the save was on its
+ * way is over the value that comes back, and still to be saved. Without it
+ * that would go with the draft. A form that sends its fields in another shape
+ * than they were typed in (trimmed, without blank lines) hands that shape
+ * over, or the difference would read as an edit the save did not make.
+ *
  * `key` names the section (`deploy.7.settings.build`). `changed` answers for
  * a group of fields, so a section's head can say which part of a long form has
  * the edits; `changes` is the count the foot prints; `discard` drops the
  * draft and the form reads the saved value again.
  */
 export function useSettingDraft<T>(key: string, saved: T) {
-  const digest = settingDigest(saved)
   // Staging starts as a copy of production, so the two hold equal saved
   // values often enough that the digest alone would hand one's draft to
   // the other.
-  const scope = useDraftScope()
-  const stored = `${key}${scope}@${digest}`
-  const [value, set] = useSessionState<T>(stored, saved)
+  const section = `${key}${useDraftScope()}`
+  const stored = `${section}@${settingDigest(saved)}`
+  const [sent, setSent] = useMemoryState<Sent<T> | null>(`${section}.sent`, null)
+  const landed = sent !== null && sent.from !== stored
+  const [held, set] = useSessionState<T>(landed ? sent.from : stored, saved)
+  const [, carry] = useSessionState<T>(stored, saved)
+  const value = landed ? afterSave(held, sent.draft, saved) : held
 
   // Once the saved value has moved on, the draft typed against the old one is
   // finished with. Dropping it keeps it from resurfacing should the saved
   // value ever come back round to what it was — a saved draft reappearing as
-  // unsaved edits the next time the setting is changed back.
-  const previous = useRef(stored)
-  useEffect(() => {
-    if (previous.current !== stored) forgetSessionState(previous.current)
-    previous.current = stored
-  }, [stored])
+  // unsaved edits the next time the setting is changed back. Before the next
+  // key is pressed, or that key would be typed into the old one.
+  const shown = useRef({ stored, value, carry })
+  const left = useRef<{ stored: string; value: T }>(undefined)
+  useLayoutEffect(() => {
+    const before = shown.current
+    shown.current = { stored, value, carry }
+    if (before.stored !== stored) left.current = before
+    if (landed) {
+      if (draftChanges(value, saved) > 0) carry(value)
+      forgetSessionState(sent.from)
+      setSent(null)
+    } else if (before.stored !== stored) forgetSessionState(before.stored)
+  })
 
   const changes = draftChanges(value, saved)
   const changed = (fields: (keyof T)[]) =>
@@ -230,6 +249,24 @@ export function useSettingDraft<T>(key: string, saved: T) {
         canonical(asSaved((value as Record<keyof T, unknown>)[field])) !==
         canonical(asSaved((saved as Record<keyof T, unknown>)[field])),
     )
-  const discard = () => forgetSessionState(stored)
-  return { value, set, dirty: changes > 0, changes, changed, discard }
+  const discard = () => {
+    setSent(null)
+    forgetSessionState(stored)
+  }
+  /** `value` was saved, as `draft`. What was typed since is still to be. */
+  const settle = (draft: T = value) => {
+    // A round of the poll may have brought it back before the save itself was answered.
+    if (left.current?.stored === stored) {
+      const typed = left.current.value
+      shown.current.carry((now) => afterSave(typed, value, now))
+      forgetSessionState(stored)
+      return
+    }
+    set((now) => afterSave(now, value, draft))
+    if (settingDigest(draft) !== settingDigest(saved)) setSent({ from: stored, draft })
+  }
+  return { value, set, dirty: changes > 0, changes, changed, discard, settle }
 }
+
+/** A draft that was saved, until what is saved is read again: the key it was typed under, and what it said. */
+type Sent<T> = { from: string; draft: T }

@@ -72,7 +72,7 @@ function Workspace() {
       save: async () => {
         try {
           await save([...current])
-          setDraft(null)
+          setDraft((now) => (now === draft ? null : now))
           return true
         } catch (err) {
           notify.error("Could not save your sidebar", err)
