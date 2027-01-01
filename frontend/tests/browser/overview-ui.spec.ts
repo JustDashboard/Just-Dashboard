@@ -943,6 +943,31 @@ test("the shortcuts start something, each counting what it adds to", async ({ pa
   expect(created).toEqual({ name: "Untitled drawing" })
 })
 
+test("while a drawing is being made the other shortcuts are off, for a key as for a pointer", async ({
+  page,
+}) => {
+  await mockOverview(page)
+  let finish = () => {}
+  const made = new Promise<void>((resolve) => (finish = resolve))
+  await page.route("**/api/v1/boards/", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    await made
+    return json(route, { id: 9, name: "Untitled drawing", revision: 1, scene: {} })
+  })
+  await page.goto("/")
+  const card = (name: string) => page.locator("[data-slot=shortcut]").filter({ hasText: name })
+  await card("New drawing").click()
+  const other = card("New project")
+  await expect(other).toHaveAttribute("aria-disabled", "true")
+  await expect(other).toHaveCSS("opacity", "0.5")
+  await other.press("Enter")
+  // Fixed wait for a non-event: the press goes nowhere.
+  await page.waitForTimeout(1000)
+  expect(new URL(page.url()).pathname).toBe("/")
+  finish()
+  await expect(page).toHaveURL(/\/excalidraw\/9$/)
+})
+
 test.describe("Overview shortcuts on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
 

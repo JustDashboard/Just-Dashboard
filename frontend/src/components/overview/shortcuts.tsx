@@ -139,7 +139,7 @@ function ShortcutCard({
     "group/shortcut flex w-full min-w-0 items-center gap-2 rounded-inherit py-2.5 pr-2 pl-3 text-left focus-ring",
     "sm:gap-3 sm:pr-5 @max-xs/shortcuts:gap-x-1.5 @max-xs/shortcuts:px-1.5",
     "@max-3xs/shortcuts:grid @max-3xs/shortcuts:grid-cols-start-main @max-3xs/shortcuts:gap-y-0.5 @max-3xs/shortcuts:wrap-anywhere",
-    idle && "pointer-events-none opacity-50",
+    "aria-disabled:pointer-events-none aria-disabled:opacity-50",
   )
   return (
     <PickSurface className="h-full rounded-full @max-3xs/shortcuts:rounded-choice">
@@ -148,13 +148,20 @@ function ShortcutCard({
           type="button"
           data-slot="shortcut"
           disabled={working}
+          aria-disabled={idle || undefined}
           onClick={() => onCreate(shortcut.create)}
           className={shape}
         >
           {face}
         </button>
       ) : (
-        <Link data-slot="shortcut" href={shortcut.href} className={shape}>
+        <Link
+          data-slot="shortcut"
+          href={shortcut.href}
+          aria-disabled={idle || undefined}
+          onClick={idle ? (event) => event.preventDefault() : undefined}
+          className={shape}
+        >
           {face}
         </Link>
       )}
