@@ -1,4 +1,6 @@
+import { reapply } from "@/lib/current-row"
 import { buildDsn } from "@/lib/db-dsn"
+import { typed, type Edits } from "@/lib/edits"
 import { plural } from "@/lib/format"
 import type { DbConnection } from "@/lib/types"
 import type {
@@ -741,17 +743,54 @@ export function aclDraftOf(user: RedisACLUser | undefined): AclDraft {
  * that exists, only the fields that differ — the route leaves an absent field
  * as it is, so a change of the key patterns cannot touch the password.
  */
-export function aclRequest(user: RedisACLUser | undefined, draft: AclDraft): RedisACLRequest {
-  const saved = aclDraftOf(user)
-  const request: RedisACLRequest = user ? {} : { create: true }
+export function aclRequest(saved: AclDraft | undefined, draft: AclDraft): RedisACLRequest {
+  const request: RedisACLRequest = saved ? {} : { create: true }
   const differs = (a: string, b: string) => ruleList(a).join(" ") !== ruleList(b).join(" ")
-  if (!user || draft.enabled !== saved.enabled) request.enabled = draft.enabled
-  if (draft.noPassword && (!user || !saved.noPassword)) request.noPassword = true
-  else if (draft.password) request.password = draft.password
-  if (!user || differs(draft.keys, saved.keys)) request.keys = ruleList(draft.keys)
-  if (!user || differs(draft.channels, saved.channels)) request.channels = ruleList(draft.channels)
-  if (!user || differs(draft.commands, saved.commands)) request.commands = ruleList(draft.commands)
+  if (!saved || draft.enabled !== saved.enabled) request.enabled = draft.enabled
+  if (draft.noPassword && !saved?.noPassword) request.noPassword = true
+  else if (draft.password && draft.password !== saved?.password) request.password = draft.password
+  if (!saved || differs(draft.keys, saved.keys)) request.keys = ruleList(draft.keys)
+  if (!saved || differs(draft.channels, saved.channels)) request.channels = ruleList(draft.channels)
+  if (!saved || differs(draft.commands, saved.commands)) request.commands = ruleList(draft.commands)
   return request
+}
+
+/**
+ * The draft of a form laid over the user as the server has it `now`. The route replaces each list
+ * whole, so what was typed into one is done to the list as it is: sent as it stood in the form, a
+ * right taken away since would be given back.
+ *
+ * Patterns are a set, and so are commands that only allow. With a `-` among them they are read in
+ * their order, `+@all -set` being another rule than `-set +@all`, and no place in a changed list is
+ * known to be the one that was meant. `moved` then says what changed, and nothing may be sent
+ * until whoever typed has seen it.
+ */
+export function aclOver(
+  edits: Edits<AclDraft>,
+  now: AclDraft,
+): { draft: AclDraft; moved?: string } {
+  const lists = { keys: now.keys, channels: now.channels, commands: now.commands }
+  let moved: string | undefined
+  for (const key of ["keys", "channels", "commands"] as const) {
+    const edit = edits[key]
+    if (!edit) continue
+    const [from, to, current] = [edit.from, edit.to, now[key]].map(ruleList)
+    if (from.join(" ") === current.join(" ")) lists[key] = edit.to
+    else if (key === "commands" && ![...from, ...to, ...current].every((one) => one[0] === "+"))
+      moved = movedWords(from, current)
+    else lists[key] = reapply(from, to, current).join("\n")
+  }
+  return { draft: { ...now, ...typed(edits), ...lists }, moved }
+}
+
+function movedWords(from: string[], now: string[]): string {
+  const added = now.filter((one) => !from.includes(one))
+  const taken = from.filter((one) => !now.includes(one))
+  const what = [
+    added.length > 0 && `${added.join(" ")} added`,
+    taken.length > 0 && `${taken.join(" ")} taken away`,
+  ].filter(Boolean)
+  return what.length > 0 ? what.join(" and ") : "put in another order"
 }
 
 /** Whether a request changes anything at all. */

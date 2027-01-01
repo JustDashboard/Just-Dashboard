@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { rebased } from "@/lib/edits"
 import {
   accountCounts,
   accountDsn,
@@ -7,6 +8,7 @@ import {
   accountTags,
   aclChanged,
   aclDraftOf,
+  aclOver,
   aclRequest,
   aclSummary,
   attributeValue,
@@ -795,15 +797,65 @@ describe("a key–value server's ACL users", () => {
 
   test("only what was edited is sent for a user that exists", () => {
     const saved = aclDraftOf(user)
-    expect(aclRequest(user, saved)).toEqual({})
-    expect(aclChanged(aclRequest(user, saved))).toBe(false)
-    expect(aclRequest(user, { ...saved, keys: "~app:*\n%R~shared:*" })).toEqual({
+    expect(aclRequest(saved, saved)).toEqual({})
+    expect(aclChanged(aclRequest(saved, saved))).toBe(false)
+    expect(aclRequest(saved, { ...saved, keys: "~app:*\n%R~shared:*" })).toEqual({
       keys: ["~app:*", "%R~shared:*"],
     })
-    expect(aclRequest(user, { ...saved, enabled: false })).toEqual({ enabled: false })
-    expect(aclRequest(user, { ...saved, password: "new" })).toEqual({ password: "new" })
-    expect(aclRequest(user, { ...saved, noPassword: true, password: "ignored" })).toEqual({
+    expect(aclRequest(saved, { ...saved, enabled: false })).toEqual({ enabled: false })
+    expect(aclRequest(saved, { ...saved, password: "new" })).toEqual({ password: "new" })
+    expect(aclRequest(saved, { ...saved, noPassword: true, password: "ignored" })).toEqual({
       noPassword: true,
+    })
+  })
+
+  describe("an edit of a user that was changed meanwhile", () => {
+    const rule = (commands, over = {}) => ({
+      ...aclDraftOf(user),
+      keys: "~app:*",
+      channels: "",
+      commands,
+      ...over,
+    })
+    const sent = (edits, now) => {
+      const { draft, moved } = aclOver(edits, now)
+      return moved ?? aclRequest(now, draft)
+    }
+    const adding = { commands: { from: "+@read\n+@write", to: "+@read\n+@write\n+@hash" } }
+
+    test("gives back no right that was taken away", () => {
+      expect(sent(adding, rule("+@read\n+@write"))).toEqual({
+        commands: ["+@read", "+@write", "+@hash"],
+      })
+      expect(sent(adding, rule("+@read"))).toEqual({ commands: ["+@read", "+@hash"] })
+      const key = { keys: { from: "~app:*\n~old:*", to: "~app:*\n~old:*\n~new:*" } }
+      expect(sent(key, rule("+@read"))).toEqual({ keys: ["~app:*", "~new:*"] })
+      const channel = { channels: { from: "&a\n&b", to: "&a" } }
+      expect(sent(channel, rule("+@read", { channels: "&a\n&c" }))).toEqual({})
+      expect(sent(channel, rule("+@read", { channels: "&a\n&b\n&c" }))).toEqual({
+        channels: ["&a", "&c"],
+      })
+    })
+
+    test("is not guessed at where the commands are read in their order", () => {
+      expect(sent(adding, rule("+@read\n+@write\n-set"))).toBe("-set added")
+      const denying = { commands: { from: "+@all", to: "+@all\n-flushall" } }
+      expect(sent(denying, rule("+@all"))).toEqual({ commands: ["+@all", "-flushall"] })
+      expect(sent(denying, rule("+@read\n-keys"))).toBe("+@read -keys added and +@all taken away")
+      const first = { commands: { from: "+@all\n-set", to: "+@all\n-set\n+get" } }
+      expect(sent(first, rule("-set\n+@all"))).toBe("put in another order")
+      // Once it was said, the same edit begins from there and is sent as it was typed.
+      const now = rule("-set\n+@all")
+      expect(sent(rebased(first, { commands: now.commands }), now)).toEqual({
+        commands: ["+@all", "-set", "+get"],
+      })
+    })
+
+    test("says nothing of what somebody else has done already, nor of what was not touched", () => {
+      expect(sent(adding, rule("+@hash\n+@read"))).toEqual({})
+      expect(sent({ enabled: { from: true, to: false } }, rule("+@read"))).toEqual({
+        enabled: false,
+      })
     })
   })
 

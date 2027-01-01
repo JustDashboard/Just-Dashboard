@@ -21,7 +21,9 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { useEdits } from "@/hooks/use-edits"
+import { usePoll, type PollState } from "@/hooks/use-poll"
+import { asListed, GONE } from "@/lib/current-row"
 import { errorMessage, put } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -31,9 +33,9 @@ import { useAccessFilter } from "@/components/database/ops/access-filter"
 import {
   aclChanged,
   aclDraftOf,
+  aclOver,
   aclRequest,
   aclSummary,
-  type AclDraft,
   type AclShow,
 } from "@/components/database/ops/access-model"
 import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
@@ -93,7 +95,7 @@ export function RedisAccount({ name }: { name: string }) {
     [id],
     { enabled: !down },
   )
-  const { confirm, dialog } = useConfirm(acl)
+  const { confirm, dialog } = useConfirm(acl, acl.data?.users)
   const all = useMemo(() => acl.data?.users ?? [], [acl.data])
   const user = all.find((one) => one.name === name)
   const mayEdit = can("system.admin") && !readOnly
@@ -112,11 +114,15 @@ export function RedisAccount({ name }: { name: string }) {
             icon: Trash,
             danger: true,
             run: () =>
-              confirm(
-                redisDropRequest(id, user, () => {
-                  acl.refresh()
-                  router.replace(accessHref(id, show))
-                }),
+              confirm((listed) =>
+                redisDropRequest(
+                  id,
+                  asListed(listed, user, (one) => one.name),
+                  () => {
+                    acl.refresh()
+                    router.replace(accessHref(id, show))
+                  },
+                ),
               ),
           },
         ]
@@ -220,9 +226,9 @@ export function RedisAccount({ name }: { name: string }) {
                   <RuleSettings
                     key={user.name}
                     user={user}
+                    read={acl}
                     shown={tab === "settings"}
                     onPending={setUnsaved}
-                    onSaved={acl.refresh}
                   />
                 </Answered>
               ) : acl.data ? (
@@ -285,25 +291,23 @@ function RuleReading({ user }: { user: RedisACLUser }) {
  */
 function RuleSettings({
   user,
+  read: { asked, fresh, refresh },
   shown,
   onPending,
-  onSaved,
 }: {
   user: RedisACLUser
+  /** What `user` is a row of. */
+  read: PollState<RedisACL>
   /** The view is on screen: its edits are on the save bar only then. */
   shown: boolean
   onPending: (count: number) => void
-  onSaved: () => void
 }) {
   const { id, href } = useDatabase()
-  const [edits, setEdits] = useState<Partial<AclDraft>>({})
+  const { saved, edits, draft, set, discard, settle, rebase } = useEdits(aclDraftOf(user), asked)
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const [notice, setNotice] = useState<string>()
-  const draft = { ...aclDraftOf(user), ...edits }
-  const request = aclRequest(user, draft)
-  const changed = aclChanged(request)
-  const changes = Object.keys(request).length
+  const changes = Object.keys(aclRequest(saved, draft)).length
   useEffect(() => {
     onPending(changes)
   }, [changes, onPending])
@@ -315,16 +319,35 @@ function RuleSettings({
     setSaving(true)
     setRefusal(undefined)
     try {
+      const listed = (await fresh()).users.find((one) => one.name === user.name)
+      if (!listed) throw new Error(GONE)
+      const now = aclDraftOf(listed)
+      const over = aclOver(edits, now)
+      if (over.moved) {
+        rebase({ commands: now.commands })
+        refresh()
+        setRefusal(
+          `The user's commands were changed since you began: ${over.moved}. They are read in their order, so go over what is typed here; Save then puts it in their place.`,
+        )
+        return false
+      }
+      const request = aclRequest(now, over.draft)
+      if (!aclChanged(request)) {
+        // Somebody else has made the same change.
+        discard()
+        refresh()
+        return true
+      }
       const answer = await put<RedisACLChange>(
         `/databases/${id}/redis/acl/${encodeURIComponent(user.name)}`,
         request,
       )
+      settle()
       notify.success(`Saved ${user.name}`, {
         description: answer.persisted ? undefined : "Kept until the server restarts.",
       })
       setNotice(answer.notice)
-      setEdits({})
-      onSaved()
+      refresh()
       return true
     } catch (err) {
       setRefusal(errorMessage(err))
@@ -352,13 +375,13 @@ function RuleSettings({
           <SettingForm
             name="The user's rule"
             canEdit={shown}
-            dirty={changed}
+            dirty={changes > 0}
             changes={changes}
             saving={saving}
             applies="immediately"
             onSave={save}
             onDiscard={() => {
-              setEdits({})
+              discard()
               setRefusal(undefined)
             }}
             error={refusal && <>Nothing was changed. {refusal}</>}
@@ -370,7 +393,7 @@ function RuleSettings({
                 tips
                 held={held}
                 onChange={(patch) => {
-                  setEdits((now) => ({ ...now, ...patch }))
+                  set(patch)
                   setRefusal(undefined)
                 }}
               />
