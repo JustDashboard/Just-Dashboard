@@ -251,8 +251,9 @@ export function useSettingDraft<T>(key: string, saved: T) {
       const typed = draftChanges(value, saved) > 0
       if (typed) carry(value)
       forgetSessionState(sent.from)
-      // Another read of the same save, or of the next one, may still be on its way.
-      setSent(typed ? { from: stored, draft: saved } : null)
+      // Another read is still to come where this one is of half the save, or of the one before it.
+      const whole = settingDigest(saved) === settingDigest(sent.draft)
+      setSent(typed || !whole ? { from: stored, draft: saved } : null)
     } else if (before.stored !== stored) forgetSessionState(before.stored)
   })
 
