@@ -2,7 +2,7 @@ package netsec
 
 import (
 	"testing"
-	"time"
+	"testing/synctest"
 )
 
 // Real `last -F -w` output from a util-linux host. The columns are padded
@@ -66,31 +66,27 @@ func TestParseLastReadsEveryShapeOfRecord(t *testing.T) {
 }
 
 // A busybox `last` refuses -F, and its output carries no year. It still has to
-// parse: the alternative is an empty table on those hosts. Each login happened
-// at a known time and is printed without its year, so reading it back has to
-// give that time again, whatever day the test runs on.
+// parse: the alternative is an empty table on those hosts. The bubble's clock
+// stands at 1 January 2000 UTC, so that day is this year's and 31 December,
+// still ahead, is last year's.
 func TestParseLastWithoutTheYear(t *testing.T) {
-	now := time.Now().UTC()
-	for name, login := range map[string]time.Time{
-		// The earliest date of this year is never ahead of today.
-		"already past this year": time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, time.UTC),
-		// Next week's date, a year ago: still ahead this year. In the last week
-		// of December it is early January, which this year has already had.
-		"still ahead this year": now.AddDate(-1, 0, 7).Truncate(time.Minute),
-	} {
-		t.Run(name, func(t *testing.T) {
-			got := parseLast("root     pts/0        10.0.0.2         "+login.Format("Mon Jan _2 15:04")+" - 04:02  (00:46)\n", 10)
+	synctest.Test(t, func(t *testing.T) {
+		for printed, want := range map[string]string{
+			"Sat Jan  1 00:00": "2000-01-01 00:00",
+			"Fri Dec 31 03:15": "1999-12-31 03:15",
+		} {
+			got := parseLast("root     pts/0        10.0.0.2         "+printed+" - 04:02  (00:46)\n", 10)
 			if len(got) != 1 {
-				t.Fatalf("parsed %d records, want 1", len(got))
+				t.Fatalf("%s: parsed %d records, want 1", printed, len(got))
 			}
 			if got[0].LoginTime == nil {
-				t.Fatal("no login time")
+				t.Fatalf("%s: no login time", printed)
 			}
-			if !got[0].LoginTime.Equal(login) {
-				t.Errorf("login time = %v, want %v", got[0].LoginTime, login)
+			if at := got[0].LoginTime.Format("2006-01-02 15:04"); at != want {
+				t.Errorf("%s: login time = %s, want %s", printed, at, want)
 			}
-		})
-	}
+		}
+	})
 }
 
 // Headers, footers and anything else without a timestamp are skipped rather
