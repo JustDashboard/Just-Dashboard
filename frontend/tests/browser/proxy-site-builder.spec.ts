@@ -1896,7 +1896,10 @@ test("Review waits for the new draft’s checks and a failed check request can b
   let refuse = false
   await page.route("**/api/v1/proxy/sites/preflight", (route) =>
     refuse
-      ? route.fulfill({ status: 503, json: { message: "Server unavailable" } })
+      ? route.fulfill({
+          status: 503,
+          json: { error: { code: "unavailable", message: "Server unavailable" } },
+        })
       : json(route, { checks: [] }),
   )
   await page.goto("/proxy/new?step=routing")

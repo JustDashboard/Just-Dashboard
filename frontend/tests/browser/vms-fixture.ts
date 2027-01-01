@@ -422,14 +422,16 @@ export async function mockVMs(
     const missing = () =>
       route.fulfill({
         status: 404,
-        json: { code: "vm_not_found", message: "The virtual machine was not found." },
+        json: { error: { code: "vm_not_found", message: "The virtual machine was not found." } },
       })
     const changed = () =>
       route.fulfill({
         status: 409,
         json: {
-          code: "vm_changed",
-          message: "The machine changed. Review the selected machine again.",
+          error: {
+            code: "vm_changed",
+            message: "The machine changed. Review the selected machine again.",
+          },
         },
       })
     if (!provider) return missing()
@@ -476,7 +478,7 @@ export async function mockVMs(
     }
     return route.fulfill({
       status: 409,
-      json: { code: "vm_conflict", message: "This action is unavailable." },
+      json: { error: { code: "vm_conflict", message: "This action is unavailable." } },
     })
   })
   return { inventory, jobs, requests, choices }

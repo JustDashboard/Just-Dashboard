@@ -567,6 +567,9 @@ test.describe("the control center", () => {
     expect(server.asked).not.toContain(call)
     await dialog.getByRole("button", { name: "Show the password" }).click()
     await expect(text).toHaveText(expected)
+    // The first Escape is the tip's, where the pointer has rested on the button long enough for one.
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
     await page.keyboard.press("Escape")
     await expect(dialog).toHaveCount(0)
     await actions.click()

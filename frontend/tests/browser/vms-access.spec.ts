@@ -380,7 +380,7 @@ test("a conflicting detail refresh closes even a hidden SSH session", async ({ p
   await page.route("**/api/v1/vms/incus/" + INCUS_ID, (route) =>
     route.fulfill({
       status: 409,
-      json: { code: "vm_conflict", message: "This machine has changed." },
+      json: { error: { code: "vm_conflict", message: "This machine has changed." } },
     }),
   )
   await refreshGuest(page)
