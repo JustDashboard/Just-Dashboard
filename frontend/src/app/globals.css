@@ -892,6 +892,10 @@
   --animate-bone:
     jd-unseen 1ms linear var(--bone-grace, 0ms) backwards,
     pulse 2s cubic-bezier(0.4, 0, 0.6, 1) var(--bone-grace, 0ms) infinite;
+  /* What arrives over the page unasked takes no press for its first moment: a
+   * finger that is already coming down was sent to what it covers. A delay, as
+   * above, so it holds under reduced motion. */
+  --animate-arriving: jd-untouched 1ms linear 600ms backwards;
   --animate-drill: jd-drill var(--duration-base) var(--ease-arrive) both;
 }
 
@@ -999,6 +1003,13 @@
 @keyframes jd-unseen {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes jd-untouched {
+  from,
+  to {
+    pointer-events: none;
   }
 }
 

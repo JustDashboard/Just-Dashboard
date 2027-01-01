@@ -27,6 +27,8 @@ async function refusedSite(page: Page) {
   await expect(toast).toHaveAttribute("data-mounted", "true")
   await expect(toast.locator("[data-description]")).toContainText(path)
   await expect(toast).toBeInViewport({ ratio: 1 })
+  // A toast takes no press for its first moment (`--animate-arriving`).
+  await expect(toast).not.toHaveCSS("pointer-events", "none")
   return toast
 }
 
