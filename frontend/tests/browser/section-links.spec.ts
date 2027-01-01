@@ -94,6 +94,43 @@ for (const width of [1440, 390]) {
     await expect(rule).toBeInViewport({ ratio: 1 })
   })
 
+  for (const failed of [false, true])
+    test(`Health checks waits for the settings above it ${failed ? "until they cannot be read" : "to be read"} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await mockProject(page)
+      const read = Promise.withResolvers<void>()
+      const asked = Promise.withResolvers<void>()
+      await page.route("**/api/v1/deploy/7/environments/12/rollback-watch", async (route) => {
+        asked.resolve()
+        await read.promise
+        if (failed) await route.fulfill({ status: 502, body: "" })
+        else await route.fallback()
+      })
+      const heading = page.locator("#health-checks").getByRole("heading").first()
+      const above = page.locator("#rollback-watch")
+      try {
+        await page.goto("/deploy/7/settings/runtime#health-checks")
+        await asked.promise
+        await expect(heading).toBeVisible()
+        // Longer than the shell takes to go to a section that is ready.
+        await page.evaluate(
+          () =>
+            new Promise((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done(0))),
+            ),
+        )
+        await expect(above).toHaveAttribute("data-section-pending")
+        await expect(heading).not.toBeFocused()
+      } finally {
+        read.resolve()
+      }
+      await expect(above.getByRole(failed ? "alert" : "switch").first()).toBeAttached()
+      await expect(heading).toBeFocused()
+      await expect(heading).toBeInViewport({ ratio: 1 })
+    })
+
   test(`a firewall fragment reaches the status without touching enforcement at ${width}px`, async ({
     page,
   }) => {

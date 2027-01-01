@@ -5,7 +5,7 @@ import { FormNote, FormSection, FormSections } from "@/components/form"
 import { useWaiting } from "@/components/answered"
 import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonOf } from "@/components/loading"
 import type { PollState } from "@/hooks/use-poll"
 import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save-bar"
 
@@ -175,30 +175,49 @@ export function SettingSection({
  *
  * It is drawn in the place of the form and never under one. A form filled from defaults would show
  * them as if they were what is saved, and its Save would send every one of them with the one field
- * somebody changed.
+ * somebody changed. Its `state` and its fields (`children`), filled from the defaults, are handed
+ * over all the same: unseen, they say how high the form will be, so the page under it holds still.
+ *
+ * While it is read, a link to a section further down waits for it (`app/(dashboard)/section-links`).
  */
 export function SettingUnread({
   id,
   title,
   what,
   read,
-  rows = 1,
+  rows,
+  state,
+  children,
 }: {
   id?: string
   title: React.ReactNode
   /** What could not be read, as the error's headline says it: "the rollback terms". */
   what: string
   read: Pick<PollState<unknown>, "error" | "refresh">
-  /** How many rows the form has, so the page does not move as it arrives. */
+  /** In how many parts its room is drawn, one for each part of the form. */
   rows?: number
+  state?: React.ReactNode
+  children: React.ReactNode
 }) {
   return (
     <FormSections>
-      <SettingSection id={id} title={title} sectionPending={!read.error}>
+      <SettingSection
+        id={id}
+        title={title}
+        sectionPending={!read.error}
+        state={
+          state &&
+          !read.error && (
+            <div inert className="invisible">
+              {state}
+            </div>
+          )
+        }
+      >
         {read.error ? (
           <ErrorState what={what} error={read.error} onRetry={read.refresh} />
         ) : (
-          Array.from({ length: rows }, (_, row) => <Skeleton key={row} className="h-11 w-full" />)
+          <SkeletonOf rows={rows}>{children}</SkeletonOf>
         )}
       </SettingSection>
     </FormSections>

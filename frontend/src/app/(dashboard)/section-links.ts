@@ -69,6 +69,13 @@ function followSection(main: HTMLElement, id: string) {
       section.closest('[inert], [aria-hidden="true"]')
     )
       return
+    // What is still read above it may grow as it lands, and would push the section out of view.
+    for (const above of main.querySelectorAll("[data-section-pending]"))
+      if (
+        above.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING &&
+        above.getClientRects().length
+      )
+        return
     const heading = section.querySelector<HTMLElement>("h1, h2, h3, h4, [role=heading]")
     stop()
     section.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" })

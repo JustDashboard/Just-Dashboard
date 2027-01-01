@@ -75,6 +75,27 @@ export function LoadingRows({
 }
 
 /**
+ * The room of something that is coming, taken from the thing itself: `children` is laid out as it
+ * will be, unseen and out of reach, with `rows` bones over it. For a form, whose height depends on
+ * its width and on how its sentences wrap, so no number of rows is right for it. What is passed is
+ * the usual case, never drawn: it is not what was saved.
+ */
+export function SkeletonOf({ rows = 1, children }: { rows?: number; children: ReactNode }) {
+  return (
+    <div data-slot="skeleton-of" className="relative">
+      <div inert className="invisible">
+        {children}
+      </div>
+      <div aria-hidden className="absolute inset-0 flex flex-col gap-3">
+        {Array.from({ length: rows }, (_, row) => (
+          <Skeleton key={row} className="min-h-0 w-full flex-1" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
  * The bar for work whose progress cannot be known: a third of the track
  * crossing it (`animate-sweep`), for a pull, a prune, a query that has not
  * answered. It was copied seventeen times with three fills and three answers

@@ -185,6 +185,124 @@ export function RehearsalForm({
     </InputGroup>
   )
 
+  const state = (
+    <FactsLine
+      line={typeof said === "string" ? said : rehearsalPolicyLine(said)}
+      about="How a rehearsal works"
+    >
+      Before they run against production, the release tasks run against a copy restored from the
+      database&apos;s newest backup — its point-in-time archive where it has one, else the newest
+      dump a backup job made — on a network of its own with nothing published. A task that fails
+      there stops the release, and production is never touched.
+    </FactsLine>
+  )
+  const fields = (
+    <>
+      <OptionList>
+        <OptionRow
+          title="Rehearse release tasks on a copy of the database"
+          hint="A task that fails on the copy stops the release"
+          checked={value.enabled}
+          onCheckedChange={(enabled) => patch({ enabled })}
+          disabled={!canEdit}
+        >
+          <div className="space-y-4">
+            {choices.length > 1 && (
+              <FieldRow>
+                <Field
+                  label="Database"
+                  htmlFor="rehearsal-database"
+                  info="The release tasks reach more than one database. The one chosen is restored and every other address is left as it is, so a task should migrate this one."
+                  error={
+                    chosen === 0 ? "Choose the database the release tasks migrate." : undefined
+                  }
+                >
+                  <Select
+                    value={chosen > 0 ? String(chosen) : undefined}
+                    onValueChange={(connectionId) => patch({ connectionId })}
+                    disabled={!canEdit}
+                    id="rehearsal-database"
+                    className="w-full"
+                    placeholder="Choose a database"
+                  >
+                    {choices.map((id) => (
+                      <SelectItem key={id} value={String(id)}>
+                        {nameOf(id)}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                </Field>
+              </FieldRow>
+            )}
+            <FieldRow>
+              <Field
+                label="Without a backup to restore"
+                htmlFor="rehearsal-unavailable"
+                info="A rehearsal cannot run when the database has no backup, its backup is over the size limit, or its restore takes longer than the restore limit. Stopping keeps the promise that nothing reaches production unrehearsed; continuing records a warning on the run."
+              >
+                <Segments
+                  id="rehearsal-unavailable"
+                  label="Without a backup to restore"
+                  value={value.whenUnavailable}
+                  options={[
+                    { value: "block", label: "Stop the release" },
+                    { value: "warn", label: "Continue with a warning" },
+                  ]}
+                  onChange={(whenUnavailable) => patch({ whenUnavailable })}
+                  disabled={!canEdit}
+                  fill
+                />
+              </Field>
+            </FieldRow>
+            <FieldRow>
+              <Field
+                label="Restore limit"
+                htmlFor="rehearsal-restore"
+                info="How long restoring the copy may take before the rehearsal counts as unavailable. Each release task keeps its own timeout against the copy, the same as against production."
+                error={problems.restoreMinutes}
+              >
+                {number("rehearsal-restore", "restoreMinutes", "minutes", 360)}
+              </Field>
+              <Field
+                label="Largest backup restored"
+                htmlFor="rehearsal-size"
+                info="A dump larger than this, or a base backup that unpacks to more, is not restored; the copy needs that much free disk for as long as the rehearsal runs."
+                error={problems.maxBackupMb}
+              >
+                {number("rehearsal-size", "maxBackupMb", "MB", 1_048_576)}
+              </Field>
+            </FieldRow>
+          </div>
+        </OptionRow>
+      </OptionList>
+      {value.enabled && tasks.length === 0 && (
+        <FormNote className="animate-rise">
+          There are no release tasks yet, so a deployment has nothing to rehearse and skips the
+          step.
+        </FormNote>
+      )}
+      {value.enabled && shellTask && (
+        <FormNote tone="warning" className="animate-rise">
+          {shellTask.name} runs in the dashboard&apos;s shell, and only a task that runs in the
+          release image can be rehearsed, so every deployment would{" "}
+          {value.whenUnavailable === "warn" ? "warn that it was not rehearsed" : "be stopped"}.
+        </FormNote>
+      )}
+      {value.enabled && tasks.length > 0 && candidates.length === 0 && (
+        <FormNote tone="warning" className="animate-rise">
+          No variable the release tasks receive references a database this dashboard manages (such
+          as <code className="font-mono">{"${{database.5.url}}"}</code>), so there is nothing to
+          restore a copy of.
+        </FormNote>
+      )}
+      {value.enabled && candidates.length === 1 && (
+        <FormNote className="animate-rise">
+          Rehearses against a copy of {nameOf(candidates[0])}, the database the release tasks reach.
+        </FormNote>
+      )}
+    </>
+  )
+
   if (!read.data)
     return (
       <SettingUnread
@@ -192,7 +310,10 @@ export function RehearsalForm({
         title="Migration rehearsal"
         what="the rehearsal terms"
         read={read}
-      />
+        state={state}
+      >
+        {fields}
+      </SettingUnread>
     )
   return (
     <Answered by={read}>
@@ -213,122 +334,10 @@ export function RehearsalForm({
         <SettingSection
           id="rehearsal"
           title="Migration rehearsal"
-          state={
-            <FactsLine
-              line={typeof said === "string" ? said : rehearsalPolicyLine(said)}
-              about="How a rehearsal works"
-            >
-              Before they run against production, the release tasks run against a copy restored from
-              the database&apos;s newest backup — its point-in-time archive where it has one, else
-              the newest dump a backup job made — on a network of its own with nothing published. A
-              task that fails there stops the release, and production is never touched.
-            </FactsLine>
-          }
+          state={state}
           status={settingStatus({ dirty: draft.dirty, refused: Boolean(error) })}
         >
-          <OptionList>
-            <OptionRow
-              title="Rehearse release tasks on a copy of the database"
-              hint="A task that fails on the copy stops the release"
-              checked={value.enabled}
-              onCheckedChange={(enabled) => patch({ enabled })}
-              disabled={!canEdit}
-            >
-              <div className="space-y-4">
-                {choices.length > 1 && (
-                  <FieldRow>
-                    <Field
-                      label="Database"
-                      htmlFor="rehearsal-database"
-                      info="The release tasks reach more than one database. The one chosen is restored and every other address is left as it is, so a task should migrate this one."
-                      error={
-                        chosen === 0 ? "Choose the database the release tasks migrate." : undefined
-                      }
-                    >
-                      <Select
-                        value={chosen > 0 ? String(chosen) : undefined}
-                        onValueChange={(connectionId) => patch({ connectionId })}
-                        disabled={!canEdit}
-                        id="rehearsal-database"
-                        className="w-full"
-                        placeholder="Choose a database"
-                      >
-                        {choices.map((id) => (
-                          <SelectItem key={id} value={String(id)}>
-                            {nameOf(id)}
-                          </SelectItem>
-                        ))}
-                      </Select>
-                    </Field>
-                  </FieldRow>
-                )}
-                <FieldRow>
-                  <Field
-                    label="Without a backup to restore"
-                    htmlFor="rehearsal-unavailable"
-                    info="A rehearsal cannot run when the database has no backup, its backup is over the size limit, or its restore takes longer than the restore limit. Stopping keeps the promise that nothing reaches production unrehearsed; continuing records a warning on the run."
-                  >
-                    <Segments
-                      id="rehearsal-unavailable"
-                      label="Without a backup to restore"
-                      value={value.whenUnavailable}
-                      options={[
-                        { value: "block", label: "Stop the release" },
-                        { value: "warn", label: "Continue with a warning" },
-                      ]}
-                      onChange={(whenUnavailable) => patch({ whenUnavailable })}
-                      disabled={!canEdit}
-                      fill
-                    />
-                  </Field>
-                </FieldRow>
-                <FieldRow>
-                  <Field
-                    label="Restore limit"
-                    htmlFor="rehearsal-restore"
-                    info="How long restoring the copy may take before the rehearsal counts as unavailable. Each release task keeps its own timeout against the copy, the same as against production."
-                    error={problems.restoreMinutes}
-                  >
-                    {number("rehearsal-restore", "restoreMinutes", "minutes", 360)}
-                  </Field>
-                  <Field
-                    label="Largest backup restored"
-                    htmlFor="rehearsal-size"
-                    info="A dump larger than this, or a base backup that unpacks to more, is not restored; the copy needs that much free disk for as long as the rehearsal runs."
-                    error={problems.maxBackupMb}
-                  >
-                    {number("rehearsal-size", "maxBackupMb", "MB", 1_048_576)}
-                  </Field>
-                </FieldRow>
-              </div>
-            </OptionRow>
-          </OptionList>
-          {value.enabled && tasks.length === 0 && (
-            <FormNote className="animate-rise">
-              There are no release tasks yet, so a deployment has nothing to rehearse and skips the
-              step.
-            </FormNote>
-          )}
-          {value.enabled && shellTask && (
-            <FormNote tone="warning" className="animate-rise">
-              {shellTask.name} runs in the dashboard&apos;s shell, and only a task that runs in the
-              release image can be rehearsed, so every deployment would{" "}
-              {value.whenUnavailable === "warn" ? "warn that it was not rehearsed" : "be stopped"}.
-            </FormNote>
-          )}
-          {value.enabled && tasks.length > 0 && candidates.length === 0 && (
-            <FormNote tone="warning" className="animate-rise">
-              No variable the release tasks receive references a database this dashboard manages
-              (such as <code className="font-mono">{"${{database.5.url}}"}</code>), so there is
-              nothing to restore a copy of.
-            </FormNote>
-          )}
-          {value.enabled && candidates.length === 1 && (
-            <FormNote className="animate-rise">
-              Rehearses against a copy of {nameOf(candidates[0])}, the database the release tasks
-              reach.
-            </FormNote>
-          )}
+          {fields}
         </SettingSection>
       </SettingForm>
     </Answered>

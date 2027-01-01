@@ -25,6 +25,7 @@ last answer ([Remembered answers](data-flow.md#remembered-answers)).
 | A reading line | `NoReading`, at `readingLineHeight` |
 | A list whose length is not known | as many ghosts as it drew last time (`useViewState`), its empty note in one row's box (the Docker overview's lists) |
 | A search box, a view strip, a toolbar | their own bones (`SearchInputSkeleton`) or the control itself, disabled |
+| A form | `SkeletonOf`, over the form itself filled from the defaults: laid out, unseen and out of reach. `SettingUnread` is that for a settings section |
 | A panel whose shape is not known | `LoadingPanel`, `LoadingRows`; in a line of words, `Bone` |
 | A whole page | `PageState skeleton`, given the page's final shape |
 

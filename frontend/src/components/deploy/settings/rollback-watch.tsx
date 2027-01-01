@@ -228,6 +228,119 @@ export function RollbackWatchForm({
     </InputGroup>
   )
 
+  const state = (
+    <FactsLine
+      line={typeof said === "string" ? said : factsLine(said, value.skewProtection)}
+      about="What happens after a release goes live"
+    >
+      {typeof said === "string" ? said : policyLine(said)}
+      {typeof said !== "string" && skewLine(value.skewProtection, said) && (
+        <> {skewLine(value.skewProtection, said)}</>
+      )}{" "}
+      With skew protection, each visitor&apos;s first answer sets a jd_release cookie naming the
+      release that gave it, and the previous release keeps answering the visitors whose cookie names
+      it — pages, scripts and styles alike — so a page loaded before the cutover never asks the new
+      release for files it does not have.
+    </FactsLine>
+  )
+  const fields = (
+    <>
+      <OptionList>
+        <OptionRow
+          title="Keep the previous release warm"
+          hint="Paused, not removed, so traffic can switch back in a moment"
+          checked={value.keepWarm}
+          onCheckedChange={(keepWarm) => patch({ keepWarm })}
+          disabled={!canEdit}
+        >
+          <FieldRow>
+            <Field
+              label="Window"
+              htmlFor="rollback-window"
+              info="How long the previous release is held, with its memory and doing no work. A new deployment, or less than a tenth of the server's memory left, removes it early."
+              error={problems.windowMinutes}
+            >
+              {number("rollback-window", "windowMinutes", "minutes", { min: 1, max: 60 })}
+            </Field>
+          </FieldRow>
+        </OptionRow>
+        <OptionRow
+          title="Roll back automatically"
+          hint="Traffic goes back when the new release fails or slows past these lines"
+          checked={value.keepWarm && value.automatic}
+          onCheckedChange={(automatic) => patch({ automatic })}
+          disabled={!canEdit || !value.keepWarm}
+        >
+          <div className="space-y-4">
+            <FieldRow>
+              <Field
+                label="5xx share above the previous release"
+                htmlFor="rollback-margin"
+                info="During the window the new release's requests are read against the previous release's own, and a rollback tells every channel that hears about failures. In percentage points: with 5, a release whose 5xx share is more than five points above the previous release's is rolled back. A previous release that served too little to trust is taken as clean."
+                error={problems.errorRateMargin}
+              >
+                {number("rollback-margin", "errorRateMargin", "points", {
+                  min: 0.5,
+                  max: 50,
+                  step: 0.5,
+                })}
+              </Field>
+              <Field
+                label="Slowdown against the previous release"
+                htmlFor="rollback-factor"
+                info="A multiple of the time 19 in 20 of the previous release's requests finished inside, and always at least a quarter of a second slower, so 4 ms becoming 9 ms is not a regression. An nginx ingress records no durations, so there only the 5xx share decides."
+                error={problems.latencyFactor}
+              >
+                {number("rollback-factor", "latencyFactor", "×", {
+                  min: 1.2,
+                  max: 10,
+                  step: 0.1,
+                })}
+              </Field>
+            </FieldRow>
+            <FieldRow>
+              <Field
+                label="Requests before deciding"
+                htmlFor="rollback-requests"
+                info="Nothing is decided over fewer requests than this, so three unlucky ones cannot roll a release back."
+                error={problems.minRequests}
+              >
+                {number("rollback-requests", "minRequests", "requests", {
+                  min: 5,
+                  max: 100000,
+                })}
+              </Field>
+            </FieldRow>
+          </div>
+        </OptionRow>
+        <OptionRow
+          title="Keep each visitor on the release that answered them"
+          hint="Skew protection: a page loaded before a cutover keeps its release"
+          checked={value.skewProtection}
+          onCheckedChange={(skewProtection) => patch({ skewProtection })}
+          disabled={!canEdit || (Boolean(skew.refusal) && !value.skewProtection)}
+        />
+      </OptionList>
+      {skew.refusal && value.skewProtection && (
+        <FormNote tone="warning" className="animate-rise">
+          Skew protection will be refused on the next save: {skew.refusal}.
+        </FormNote>
+      )}
+      {value.skewProtection && !skew.refusal && !value.keepWarm && (
+        <FormNote className="animate-rise">
+          With the previous release not kept warm, its visitors stay on it only while it drains,
+          then move to the new release.
+        </FormNote>
+      )}
+      {!blueGreen && value.keepWarm && (
+        <FormNote className="animate-rise">
+          Only a blue / green release is kept warm. This environment releases stop first, so the
+          previous release is stopped before the new one starts and there is nothing to keep.
+        </FormNote>
+      )}
+    </>
+  )
+
   if (!read.data)
     return (
       <SettingUnread
@@ -236,7 +349,10 @@ export function RollbackWatchForm({
         what="the rollback terms"
         read={read}
         rows={3}
-      />
+        state={state}
+      >
+        {fields}
+      </SettingUnread>
     )
   return (
     <Answered by={read}>
@@ -254,116 +370,10 @@ export function RollbackWatchForm({
         <SettingSection
           id="rollback-watch"
           title="After a release goes live"
-          state={
-            <FactsLine
-              line={typeof said === "string" ? said : factsLine(said, value.skewProtection)}
-              about="What happens after a release goes live"
-            >
-              {typeof said === "string" ? said : policyLine(said)}
-              {typeof said !== "string" && skewLine(value.skewProtection, said) && (
-                <> {skewLine(value.skewProtection, said)}</>
-              )}{" "}
-              With skew protection, each visitor&apos;s first answer sets a jd_release cookie naming
-              the release that gave it, and the previous release keeps answering the visitors whose
-              cookie names it — pages, scripts and styles alike — so a page loaded before the
-              cutover never asks the new release for files it does not have.
-            </FactsLine>
-          }
+          state={state}
           status={settingStatus({ dirty: draft.dirty })}
         >
-          <OptionList>
-            <OptionRow
-              title="Keep the previous release warm"
-              hint="Paused, not removed, so traffic can switch back in a moment"
-              checked={value.keepWarm}
-              onCheckedChange={(keepWarm) => patch({ keepWarm })}
-              disabled={!canEdit}
-            >
-              <FieldRow>
-                <Field
-                  label="Window"
-                  htmlFor="rollback-window"
-                  info="How long the previous release is held, with its memory and doing no work. A new deployment, or less than a tenth of the server's memory left, removes it early."
-                  error={problems.windowMinutes}
-                >
-                  {number("rollback-window", "windowMinutes", "minutes", { min: 1, max: 60 })}
-                </Field>
-              </FieldRow>
-            </OptionRow>
-            <OptionRow
-              title="Roll back automatically"
-              hint="Traffic goes back when the new release fails or slows past these lines"
-              checked={value.keepWarm && value.automatic}
-              onCheckedChange={(automatic) => patch({ automatic })}
-              disabled={!canEdit || !value.keepWarm}
-            >
-              <div className="space-y-4">
-                <FieldRow>
-                  <Field
-                    label="5xx share above the previous release"
-                    htmlFor="rollback-margin"
-                    info="During the window the new release's requests are read against the previous release's own, and a rollback tells every channel that hears about failures. In percentage points: with 5, a release whose 5xx share is more than five points above the previous release's is rolled back. A previous release that served too little to trust is taken as clean."
-                    error={problems.errorRateMargin}
-                  >
-                    {number("rollback-margin", "errorRateMargin", "points", {
-                      min: 0.5,
-                      max: 50,
-                      step: 0.5,
-                    })}
-                  </Field>
-                  <Field
-                    label="Slowdown against the previous release"
-                    htmlFor="rollback-factor"
-                    info="A multiple of the time 19 in 20 of the previous release's requests finished inside, and always at least a quarter of a second slower, so 4 ms becoming 9 ms is not a regression. An nginx ingress records no durations, so there only the 5xx share decides."
-                    error={problems.latencyFactor}
-                  >
-                    {number("rollback-factor", "latencyFactor", "×", {
-                      min: 1.2,
-                      max: 10,
-                      step: 0.1,
-                    })}
-                  </Field>
-                </FieldRow>
-                <FieldRow>
-                  <Field
-                    label="Requests before deciding"
-                    htmlFor="rollback-requests"
-                    info="Nothing is decided over fewer requests than this, so three unlucky ones cannot roll a release back."
-                    error={problems.minRequests}
-                  >
-                    {number("rollback-requests", "minRequests", "requests", {
-                      min: 5,
-                      max: 100000,
-                    })}
-                  </Field>
-                </FieldRow>
-              </div>
-            </OptionRow>
-            <OptionRow
-              title="Keep each visitor on the release that answered them"
-              hint="Skew protection: a page loaded before a cutover keeps its release"
-              checked={value.skewProtection}
-              onCheckedChange={(skewProtection) => patch({ skewProtection })}
-              disabled={!canEdit || (Boolean(skew.refusal) && !value.skewProtection)}
-            />
-          </OptionList>
-          {skew.refusal && value.skewProtection && (
-            <FormNote tone="warning" className="animate-rise">
-              Skew protection will be refused on the next save: {skew.refusal}.
-            </FormNote>
-          )}
-          {value.skewProtection && !skew.refusal && !value.keepWarm && (
-            <FormNote className="animate-rise">
-              With the previous release not kept warm, its visitors stay on it only while it drains,
-              then move to the new release.
-            </FormNote>
-          )}
-          {!blueGreen && value.keepWarm && (
-            <FormNote className="animate-rise">
-              Only a blue / green release is kept warm. This environment releases stop first, so the
-              previous release is stopped before the new one starts and there is nothing to keep.
-            </FormNote>
-          )}
+          {fields}
         </SettingSection>
       </SettingForm>
     </Answered>

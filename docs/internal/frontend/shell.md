@@ -182,9 +182,11 @@ link or history traversal. The route chooses its own tab and decides whether the
 see the section. Give the destination an `id`, register the fragment in `sections` and use the
 page's usual scroll margin. If a heading arrives before the panel is ready, set
 `data-section-pending` until the first reading settles. On a `SettingSection` or `FormSection`,
-pass `sectionPending`. Include earlier rows that can still shift the destination. For example,
-Traffic alerts waits for the webhook, schedule and preview lists above it, and Unknown hosts
-waits for its settings to replace the loading rows. The shell waits for a visible box, scrolls
+pass `sectionPending`. The shell waits for every part so marked that stands above the destination
+too, since it may grow as it lands: Health checks waits for the rollback terms above it
+(`SettingUnread` carries the mark while it reads). Drop the mark when the read has failed, or the
+link never arrives. Rows above that carry no mark of their own are included in the destination's:
+Traffic alerts waits for the webhook, schedule and preview lists. The shell waits for a visible box, scrolls
 it into view once and focuses its heading. The firewall link targets the status text.
 Pending navigation expires after 30 seconds and yields to a new address, scrolling, a press or
 keyboard input. Polling leaves the reader in place. Sign-in, board imports, validation, selections

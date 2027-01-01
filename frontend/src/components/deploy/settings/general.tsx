@@ -35,6 +35,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
+import { SkeletonOf } from "@/components/loading"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useProject } from "@/components/deploy/project-context"
@@ -982,6 +983,7 @@ function AutomaticDeployment({
     // receive focus from an Automatic deployment link.
     return (
       <SettingSection
+        sectionPending
         title="Automatic deployment"
         state={<Skeleton className="h-4 w-72 max-w-full" />}
       >
@@ -1083,6 +1085,18 @@ function PromotionPolicy({
     }
   }
 
+  const option = (
+    <OptionList>
+      <OptionRow
+        title="Take only promotions from staging"
+        hint="Production builds nothing: a push, a webhook, a schedule and Deploy are all refused, and new code reaches production only as an image staging already ran. Redeploy, restart and rollback still work."
+        checked={promotionOnly}
+        onCheckedChange={(next) => draft.set({ promotionOnly: next })}
+        disabled={!canEdit}
+      />
+    </OptionList>
+  )
+
   return (
     <SettingForm
       name="Promotion"
@@ -1096,6 +1110,7 @@ function PromotionPolicy({
     >
       <SettingSection
         id="promotion"
+        sectionPending={!policy && !watch.error}
         title="Promotion"
         status={
           <>
@@ -1109,20 +1124,12 @@ function PromotionPolicy({
           </>
         }
       >
-        {!policy && watch.error ? (
+        {policy ? (
+          option
+        ) : watch.error ? (
           <ErrorState what="the promotion policy" error={watch.error} onRetry={watch.refresh} />
-        ) : !policy ? (
-          <Skeleton className="h-11 w-full" />
         ) : (
-          <OptionList>
-            <OptionRow
-              title="Take only promotions from staging"
-              hint="Production builds nothing: a push, a webhook, a schedule and Deploy are all refused, and new code reaches production only as an image staging already ran. Redeploy, restart and rollback still work."
-              checked={promotionOnly}
-              onCheckedChange={(next) => draft.set({ promotionOnly: next })}
-              disabled={!canEdit}
-            />
-          </OptionList>
+          <SkeletonOf>{option}</SkeletonOf>
         )}
       </SettingSection>
     </SettingForm>

@@ -111,6 +111,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Bone` | [States](states.md) | `components/bone.tsx` | A bone in a line of words that keeps the height the words will give it. | keep |
 | `Spinner` | [States](states.md) | `components/loading.tsx` | A small turning mark for a wait too short for a skeleton. | keep |
 | `LoadingRows`, `LoadingPanel` | [States](states.md) | `components/loading.tsx` | Skeleton rows for a list whose shape is not known yet, and a panel's skeleton at the panel's height. | keep |
+| `SkeletonOf` | [States](states.md) | `components/loading.tsx` | The room of a form that is coming, taken from the form itself: laid out unseen and out of reach, with bones over it. | new (0.10.4, instant pages) |
 | `Hold`, `HOLD_AT_MOST_MS` | [States](states.md) | `components/loading.tsx` | Keeps what is under a block off the page until the read above it answers, so nothing moves. | keep |
 | `nearestPage`, `NearestPage` (type) | [States](states.md) | `components/missing-page-model.ts` | The not-found page's nearest page: the section's own page the address starts with, where the role reaches it. It carries the section's name, or the page's own where the landing page is a list with a name (`/deploy` is Projects). | keep |
 | `MissingPage` | [States](states.md) | `components/missing-page.tsx` | An unknown path, shown whole, with links to the nearest page and the Overview. | keep |
@@ -259,7 +260,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useSaveBarHost` | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | Where the save bar is drawn; `useFloatingBarHost` is. | retired (0.9.0) |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/settings-page.tsx` | A deployment's settings page: its configuration read, what is saved but not live, and its forms, in the one settings column. | keep |
 | `SettingForm`, `SettingSection`, `settingStatus` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | One form of a settings page, one section, and where a section stands against what is live. | keep |
-| `SettingUnread` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | A section in the place of its form while the saved values are on their way or could not be read, so that defaults are never drawn as if they were saved. | new (0.10.4, instant pages) |
+| `SettingUnread` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | A section in the place of its form while the saved values are on their way, with the form's own height, or could not be read, so that defaults are never drawn as if they were saved. | new (0.10.4, instant pages) |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | The settings page's old home, re-exported; `SettingsPage` from `settings/settings-page.tsx` is the one. | retired (0.9.0) |
 | `SettingsColumn` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A form up to 48rem wide centred in its page or local view. | keep |
 | `SwitchRows`, `SwitchRow` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A switch as a full-width row, in a run ruled apart. | keep |
