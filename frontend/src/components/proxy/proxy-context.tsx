@@ -91,7 +91,7 @@ export function useProxyRead<K extends keyof ProxyReads>(
     error: poll.error,
     loading: poll.loading,
     refresh: poll.refresh,
-    fresh: async (within) => (await poll.fresh(within)).value,
+    fresh: async (wanted) => (await poll.fresh(wanted)).value,
   }
 }
 

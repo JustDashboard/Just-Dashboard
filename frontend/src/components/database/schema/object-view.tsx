@@ -145,7 +145,7 @@ export function ObjectView({
   // The dialog replaces the whole program, so it opens on the one the server has.
   const edit = async () => {
     try {
-      const now = await editable.fresh(Infinity)
+      const now = await editable.fresh("editor")
       if (now.editable) setEditing(now)
       else editable.refresh()
     } catch (err) {

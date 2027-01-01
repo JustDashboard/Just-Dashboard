@@ -29,6 +29,8 @@
  * it is not kept at all.
  */
 
+import { writes } from "@/lib/in-turn"
+
 /** An answer this young is current: a page that has just opened need not ask for it again. */
 export const FRESH_MS = 2000
 
@@ -324,12 +326,25 @@ export const answers = createAnswers({
 if (otherTabs) otherTabs.onmessage = ({ data }: MessageEvent<News>) => answers.hear(data)
 
 /**
+ * A change leaves: what is remembered goes as it does, and again as it ends, which the caller says
+ * with what this returns. Until then whatever is to be written on top of it waits (`lib/in-turn.ts`).
+ */
+export function changing(path: string): () => void {
+  if (!changesSomething(path)) return () => {}
+  answers.changed(path)
+  const ended = writes.leaves(path)
+  return () => {
+    answers.changed(path)
+    ended()
+  }
+}
+
+/**
  * For a change sent past `lib/api.ts`, with the one browser transport that reports an upload's
- * progress: what is remembered goes as it leaves and as it ends. Called before the request's own
- * handlers are set, so whoever is told that it ended already finds nothing of before.
+ * progress. Called before the request's own handlers are set, so whoever is told that it ended
+ * already finds nothing of before.
  */
 export function changedBy(request: XMLHttpRequest, path: string) {
-  answers.changed(path)
-  for (const end of ["load", "error", "abort"])
-    request.addEventListener(end, () => answers.changed(path))
+  const ended = changing(path)
+  for (const end of ["load", "error", "abort", "timeout"]) request.addEventListener(end, ended)
 }

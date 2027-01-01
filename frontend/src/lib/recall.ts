@@ -156,6 +156,10 @@ export function nameOf(
   return askedBy(mine, out, deps, ask)
 }
 
+/** What a fetcher asks for, as far as it can be told without an answer. Nothing is sent. */
+export const addressesOf = (ask: (signal: AbortSignal) => Promise<unknown>) =>
+  run(ask, true).mine.reads
+
 /** Keeps what an async function made of its answers, for the page that asks the same again. */
 export function rememberMade(
   asked: Asked,

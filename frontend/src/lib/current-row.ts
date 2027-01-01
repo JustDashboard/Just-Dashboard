@@ -10,7 +10,7 @@ import { notify } from "@/lib/toast"
  * it asks for the row when it is pressed, and gets the one in hand while that is new enough
  * (`PollState.fresh`).
  */
-export type CurrentRow<R> = (row: R, within?: number) => Promise<R>
+export type CurrentRow<R> = (row: R, wanted?: "write" | "editor") => Promise<R>
 
 export const GONE = "It was removed since this page read it"
 
@@ -20,8 +20,8 @@ export function currentRow<T, R>(
   rows: (answer: T) => readonly R[] | null | undefined,
   key: (row: R) => unknown = (row) => (row as { id: unknown }).id,
 ): CurrentRow<R> {
-  return async (row, within) => {
-    const now = rows(await fresh(within))?.find((one) => key(one) === key(row))
+  return async (row, wanted) => {
+    const now = rows(await fresh(wanted))?.find((one) => key(one) === key(row))
     if (!now) throw new Error(GONE)
     return now
   }
@@ -30,7 +30,7 @@ export function currentRow<T, R>(
 /** Opens an editor on a row as the server has it, or says why it was not opened. */
 export async function editCurrent<R>(current: CurrentRow<R>, row: R, open: (row: R) => void) {
   try {
-    open(await current(row, Infinity))
+    open(await current(row, "editor"))
   } catch (err) {
     notify.error("Not opened for editing", err)
   }

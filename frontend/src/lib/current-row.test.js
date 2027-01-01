@@ -3,15 +3,15 @@ import { GONE, currentRow, reapply } from "./current-row"
 
 const poll = (answer) => {
   const asked = []
-  return { asked, fresh: async (within) => (asked.push(within), answer) }
+  return { asked, fresh: async (wanted) => (asked.push(wanted), answer) }
 }
 
 test("a row is the one the server has now, whatever the one on screen says", async () => {
   const list = poll({ rows: [{ id: 1, target: "10.0.0.9" }, { id: 2 }] })
   const current = currentRow(list, (answer) => answer.rows)
   expect(await current({ id: 1, target: "10.0.0.2" })).toEqual({ id: 1, target: "10.0.0.9" })
-  await current({ id: 2 }, Infinity)
-  expect(list.asked).toEqual([undefined, Infinity])
+  await current({ id: 2 }, "editor")
+  expect(list.asked).toEqual([undefined, "editor"])
 })
 
 test("a row that is gone is not sent back as it was", async () => {

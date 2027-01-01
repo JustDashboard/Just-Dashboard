@@ -11,7 +11,7 @@
  *    phrase on the server and return the expected phrase in the error body.
  */
 
-import { answers } from "@/lib/answers"
+import { answers, changing } from "@/lib/answers"
 import { isTransient, retryAfterMs } from "@/lib/backoff"
 import { earlyReads } from "@/lib/early-reads"
 import { networkPendingHeaders } from "@/lib/network/pending"
@@ -442,12 +442,12 @@ export async function fetchResponse(
   // What is remembered goes both as a change leaves, so a page opened while it runs is not drawn
   // as it was before, and as it ends, for what was read in between. One that failed counts too:
   // the server may have done half of it.
-  if (!read) answers.changed(path)
+  const ended = read ? undefined : changing(path)
   let res: Response
   try {
     res = await send()
   } finally {
-    if (!read) answers.changed(path)
+    ended?.()
   }
   // A read the rate limit refused is asked again once, after the wait the server named
   // (about a second): a panel that is not polled would otherwise show "too many requests"

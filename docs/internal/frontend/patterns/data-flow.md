@@ -104,8 +104,15 @@ swept out every five minutes once it is older than it is kept for.
    before the wait, so either would put back what somebody changed since. Take
    `currentRow(poll, rows)` (`lib/current-row.ts`), which gives the row as the server has it, or
    `poll.fresh()` for the whole answer, inside the action and not before the question. A list
-   somebody edited is sent as what they did to it (`reapply`). A route that takes one changed field,
-   or refuses an old revision, needs nothing.
+   somebody edited is sent as what they did to it (`reapply`), and a form with two fields sends the one
+   that was typed in with the other as it is now. A route that takes one changed field, or refuses an
+   old revision, needs nothing.
+
+   `fresh` hands over the answer on screen while it is under five seconds old and nothing has been
+   changed since it was asked for (`answers.mark()`): by this tab, another one, an upload or the
+   assistant. Two such writes take turns (`lib/in-turn.ts`): one that is pressed while another is out
+   reads after it, so the second is built on what the first one did. Nothing is to be added for that.
+   A write that does not go through `lib/api.ts` says so with `changing`.
 2. **A form that is filled from a read is filled from the server's answer.** Its fields take their
    value once, so an old one would be saved as if the person had typed it. Around a form on the page,
    `<Answered by={poll}>` (`components/answered.tsx`): it is there to be looked at, holds still while

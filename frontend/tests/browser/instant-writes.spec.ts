@@ -1,8 +1,9 @@
-import { expect, test, type Page, type Route } from "@playwright/test"
-import { FRESH_MS } from "../../src/lib/answers"
+import { expect, test, type Page } from "@playwright/test"
 import { N8N, mockContainerPage } from "./container-page-fixture"
+import { home, mockFiles } from "./files-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { iso, mockHost, now } from "./host-fixture"
+import { type Answer, json, leaveAndChange, open, slowly } from "./instant-fixture"
 import { mockNetwork } from "./network-fixture"
 import { overrides } from "./network-gateway-fixture"
 import { mockServices } from "./services-fixture"
@@ -17,12 +18,6 @@ import { mockSystemUsers } from "./system-users-fixture"
  * Each case leaves its page, changes something on the server from outside, comes back, and presses
  * while the page still stands on what it remembers.
  */
-
-/** On a machine with other work, opening a page can take longer than a check's five seconds. */
-const slowly = expect.configure({ timeout: 25_000 })
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a fixture's answer, whatever its shape
-type Answer = any
 
 type Case = {
   name: string
@@ -53,6 +48,23 @@ const rule = {
 const dialogButton = (page: Page, name: string) =>
   page.getByRole("dialog").getByRole("button", { name, exact: true })
 
+const leaveGroup = (page: Page, group: string) =>
+  page
+    .getByRole("listitem")
+    .filter({ hasText: `Through ${group}` })
+    .getByRole("button", { name: "Leave group" })
+
+/** Every write the page sends from here on. */
+function writesOf(page: Page) {
+  const writes: { path: string; body: unknown }[] = []
+  page.on("request", (request) => {
+    if (request.method() === "GET" || request.method() === "OPTIONS") return
+    const { pathname } = new URL(request.url())
+    writes.push({ path: pathname.replace(/^\/api\/v1/, ""), body: request.postDataJSON() })
+  })
+  return writes
+}
+
 const CASES: Case[] = [
   {
     // The server replaces the whole list of groups with the one it is sent.
@@ -64,12 +76,7 @@ const CASES: Case[] = [
     change: (user) => {
       user.groups = user.groups.filter((group: string) => group !== "sudo")
     },
-    press: (page) =>
-      page
-        .getByRole("listitem")
-        .filter({ hasText: "Through docker" })
-        .getByRole("button", { name: "Leave group" })
-        .click(),
+    press: (page) => leaveGroup(page, "docker").click(),
     confirm: (page) => dialogButton(page, "Leave group").click(),
     sent: { path: "/system-users/ion", body: { groups: ["adm"] } },
   },
@@ -142,12 +149,7 @@ const alerts = {
 for (const { name, mock, path, drawn, read, change, press, confirm, sent } of CASES) {
   test(name, async ({ page }) => {
     await mock(page)
-    const writes: { path: string; body: unknown }[] = []
-    page.on("request", (request) => {
-      if (request.method() === "GET" || request.method() === "OPTIONS") return
-      const { pathname } = new URL(request.url())
-      writes.push({ path: pathname.replace(/^\/api\/v1/, ""), body: request.postDataJSON() })
-    })
+    const writes = writesOf(page)
     await page.goto(path)
     await slowly(drawn(page)).toBeVisible()
     const answer = await leaveAndChange(page, read, change)
@@ -157,6 +159,128 @@ for (const { name, mock, path, drawn, read, change, press, confirm, sent } of CA
     answer()
     await confirm?.(page)
     await slowly.poll(() => writes.filter((write) => write.path === sent.path)).toEqual([sent])
+  })
+}
+
+/**
+ * Two changes to one thing, the second made before the page has read what the first one did. Both
+ * send the whole of it, so the second must be built on the first: what the page has in hand by then
+ * is from before this very tab wrote.
+ */
+const PAIRS: {
+  name: string
+  mock: (page: Page) => Promise<unknown>
+  path: string
+  /** What both are built on, and what a write does to it on the server. */
+  read: string
+  keep: (kept: Answer, body: Answer) => void
+  drawn: (page: Page) => ReturnType<Page["locator"]>
+  first: (page: Page) => Promise<void>
+  second: (page: Page) => Promise<void>
+  write: string
+  sent: unknown[]
+}[] = [
+  {
+    name: "an account leaves two groups and is back in neither",
+    mock: (page) => mockSystemUsers(page),
+    path: "/system-users/user/ion",
+    read: "/system-users/ion",
+    keep: (user, { groups }) => {
+      user.groups = ["ion", ...groups]
+    },
+    drawn: (page) => leaveGroup(page, "sudo"),
+    first: async (page) => {
+      await leaveGroup(page, "sudo").click()
+      await dialogButton(page, "Leave group").click()
+    },
+    second: async (page) => {
+      await leaveGroup(page, "docker").click()
+      await dialogButton(page, "Leave group").click()
+    },
+    write: "/system-users/ion",
+    sent: [{ groups: ["docker", "adm"] }, { groups: ["adm"] }],
+  },
+  {
+    name: "a forward that is given another target and switched off keeps the new target",
+    mock: (page) => mockNetwork(page, [], { overrides }),
+    path: "/network/gateway",
+    read: "/network/gateway",
+    keep: ({ forwards }, body) => Object.assign(forwards[0], body),
+    drawn: (page) => page.getByRole("switch", { name: ":8080 → 10.0.4.5:80 in force" }),
+    first: async (page) => {
+      await page.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80" }).click()
+      await page.getByRole("dialog").getByLabel("Target address").fill("10.0.9.9")
+      await dialogButton(page, "Save forward").click()
+    },
+    second: async (page) => {
+      await page.getByRole("switch", { name: ":8080 → 10.0.4.5:80 in force" }).click()
+      await dialogButton(page, "Switch off").click()
+    },
+    write: "/network/gateway/forwards/1",
+    sent: [
+      expect.objectContaining({ target: "10.0.9.9" }),
+      expect.objectContaining({ target: "10.0.9.9", enabled: false }),
+    ],
+  },
+  {
+    name: "two folders starred one after the other are both starred",
+    mock: (page) => mockFiles(page),
+    path: "/files",
+    read: "/files/places",
+    keep: (places, { bookmarks }) => {
+      places.bookmarks = bookmarks
+    },
+    drawn: (page) => page.locator(`tr[data-entry-path='${home}/site']`),
+    first: async (page) => {
+      await page.locator(`tr[data-entry-path='${home}/site']`).click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Star folder" }).click()
+    },
+    second: (page) => page.getByRole("button", { name: "Star this folder" }).click(),
+    write: "/files/bookmarks",
+    sent: [
+      ["photos", "site"],
+      ["photos", "site", "operator"],
+    ].map((names) => ({
+      bookmarks: names.map((name) => expect.objectContaining({ name })),
+    })),
+  },
+]
+
+for (const { name, mock, path, read, keep, drawn, first, second, write, sent } of PAIRS) {
+  test(name, async ({ page }) => {
+    await mock(page)
+    await page.goto(path)
+    await slowly(drawn(page)).toBeVisible()
+    const kept = await page.evaluate(
+      (url) => fetch(url).then((res) => res.json()),
+      `/api/v1${read}`,
+    )
+
+    // From the first write on, the server takes its time to say what it did.
+    const writes = writesOf(page)
+    const sentTo = () => writes.filter((one) => one.path === write).map(({ body }) => body)
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await page.route(
+      ({ pathname }) => pathname === `/api/v1${read}` || pathname === `/api/v1${write}`,
+      async (route) => {
+        if (route.request().method() !== "GET") {
+          keep(kept, route.request().postDataJSON())
+          return json(route, {})
+        }
+        if (sentTo().length > 0) await held
+        await json(route, kept)
+      },
+    )
+    await first(page)
+    await slowly.poll(sentTo).toHaveLength(1)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await second(page)
+    // It waits for the read after the first one.
+    await page.waitForTimeout(300)
+    expect(sentTo()).toHaveLength(1)
+    answer()
+    await slowly.poll(sentTo).toEqual(sent)
   })
 }
 
@@ -273,45 +397,4 @@ for (const { name, mock, path, read, change, field } of SETTINGS) {
     await typed.fill("Typed here")
     await expect(typed).toHaveValue("Typed here")
   })
-}
-
-async function json(route: Route, body: unknown) {
-  await route.fulfill({ json: body })
-}
-
-const open = (page: Page, path: string) =>
-  page.evaluate((path) => {
-    ;(window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push(
-      path,
-    )
-  }, path)
-
-/**
- * Leaves the page until its answers are old enough to be asked for again, and lets a read say
- * something else from here on. It is held back until what this returns is called.
- */
-async function leaveAndChange(
-  page: Page,
-  read: string,
-  change: (answer: Answer) => void,
-  elsewhere = "/account/sessions",
-) {
-  await open(page, elsewhere)
-  await slowly(page).toHaveURL(new RegExp(`${elsewhere}$`))
-  // Counted from here: a page that is still open may have read it again a moment ago.
-  await page.waitForTimeout(FRESH_MS)
-  const address = `/api/v1${read}`
-  const said = await page.evaluate((url) => fetch(url).then((res) => res.json()), address)
-  change(said)
-  let answer = () => {}
-  const held = new Promise<void>((done) => (answer = done))
-  await page.route(
-    ({ pathname }) => pathname === address,
-    async (route) => {
-      if (route.request().method() !== "GET") return route.fallback()
-      await held
-      await json(route, said)
-    },
-  )
-  return answer
 }

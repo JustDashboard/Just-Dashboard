@@ -7,7 +7,14 @@ import { isTransient } from "@/lib/backoff"
  * it is what the same read said the last time (`lib/recall.ts`): it may be drawn, and nothing may
  * be decided on it.
  */
-export type Reading<T> = { data?: T; error?: Error; lastSuccess?: number; answered: boolean }
+export type Reading<T> = {
+  data?: T
+  error?: Error
+  lastSuccess?: number
+  answered: boolean
+  /** What this tab had changed when the request for it set off (`answers.mark`). */
+  mark?: number
+}
 
 /**
  * Whether a failed request leaves its question open: nothing came back, or a proxy's bare 502, or
@@ -42,10 +49,13 @@ export function afterFailure<T>(last: Reading<T>, err: unknown): Reading<T> {
 
 /**
  * Whether a write may be built on this reading, or has to ask for a newer one (`PollState.fresh`):
- * the server said it since the page opened, has not failed to repeat it, and that was not long ago.
+ * the server said it since the page opened, has not failed to repeat it, that was not long ago, and
+ * nothing was changed since it was asked for. The last is the person's own write before this one:
+ * the page reads again after it, and until that lands its rows are the ones from before.
  */
 export const inHand = (
-  { answered, error, lastSuccess = 0 }: Reading<unknown>,
+  { answered, error, lastSuccess = 0, mark }: Reading<unknown>,
   within: number,
   now: number,
-) => answered && !error && now - lastSuccess < within
+  changes: number,
+) => answered && !error && mark === changes && now - lastSuccess < within

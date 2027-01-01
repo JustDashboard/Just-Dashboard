@@ -64,12 +64,17 @@ test("a shared key that failed leaves a reader what it remembers, still waiting"
 })
 
 test("a write is built on what the server has said since the page opened, and only while it is young", () => {
-  const said = { data: ["now"], lastSuccess: 1000, answered: true }
-  expect(inHand(said, 5000, 3000)).toBe(true)
-  expect(inHand(said, 5000, 6000)).toBe(false)
-  // For an editor, whatever has been said since then will do, but not what was remembered.
-  expect(inHand(said, Infinity, 600_000)).toBe(true)
-  expect(inHand({ ...said, answered: false }, Infinity, 1001)).toBe(false)
-  expect(inHand({ ...said, error: new Error("502") }, Infinity, 1001)).toBe(false)
-  expect(inHand({ answered: false }, Infinity, 1001)).toBe(false)
+  const said = { data: ["now"], lastSuccess: 1000, answered: true, mark: 7 }
+  expect(inHand(said, 5000, 3000, 7)).toBe(true)
+  expect(inHand(said, 5000, 6000, 7)).toBe(false)
+  // What was remembered never is, nor what the server failed to repeat.
+  expect(inHand({ ...said, answered: false }, 5000, 1001, 7)).toBe(false)
+  expect(inHand({ ...said, error: new Error("502") }, 5000, 1001, 7)).toBe(false)
+  expect(inHand({ answered: false }, 5000, 1001, 7)).toBe(false)
+})
+
+test("an answer from before the last change is nothing to build the next one on", () => {
+  const said = { data: ["sudo", "docker"], lastSuccess: 1000, answered: true, mark: 7 }
+  expect(inHand(said, 5000, 1001, 8)).toBe(false)
+  expect(inHand({ ...said, mark: undefined }, 5000, 1001, 0)).toBe(false)
 })

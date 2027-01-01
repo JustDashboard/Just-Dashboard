@@ -10,7 +10,15 @@ import {
   type SharedSnapshot,
 } from "@/hooks/poll-share"
 import { answers } from "@/lib/answers"
-import { nameOf, recall, rememberMade, type Asked, type Recollection } from "@/lib/recall"
+import { writes } from "@/lib/in-turn"
+import {
+  addressesOf,
+  nameOf,
+  recall,
+  rememberMade,
+  type Asked,
+  type Recollection,
+} from "@/lib/recall"
 import { useAwaited } from "@/lib/remembered"
 import { newRound, nextStep, readerSignal } from "@/lib/shared-reads"
 
@@ -33,17 +41,20 @@ export type PollState<T> = {
   /**
    * What this read says at the moment it is called, for a write that sends back what was read: a
    * switch that saves its whole row, a list saved without one of its lines. It is the answer in
-   * hand while that is `within` milliseconds young (`IN_HAND_MS`), and otherwise asked for. Called
-   * when the write is sent and not before: a page may stand on a remembered answer, and a
-   * confirmation on what the page said when it opened. A remembered answer is never in hand, so
-   * `fresh(Infinity)` is whatever the server has said since the page opened, for an editor that is
-   * filled from it. It rejects when the server does not answer.
+   * hand while that is young (`IN_HAND_MS`) and nothing was changed since it was asked for, and
+   * otherwise asked for. Two such writes to one thing take turns: the second is given its answer
+   * once the first has ended (`lib/in-turn.ts`). So it is called when the write is sent and right
+   * before it: a page may stand on a remembered answer, which is never in hand, and a confirmation
+   * on what the page said when it opened.
+   *
+   * `"editor"` is for a form that is filled from the answer: it may be a little older, and holds
+   * nobody else up. It rejects when the server does not answer.
    */
-  fresh: (within?: number) => Promise<T>
+  fresh: (wanted?: "write" | "editor") => Promise<T>
 }
 
-/** How old an answer may be for a write to be built on it without asking again. */
-const IN_HAND_MS = 5000
+/** How old an answer may be for a write to be built on it, or an editor filled, without asking. */
+const IN_HAND_MS = { write: 5000, editor: 60_000 }
 
 type PollOptions<T> = {
   /**
@@ -212,8 +223,8 @@ export function usePoll<T>(
           const lastSuccess = reader.at ?? Date.now()
           // The same answer again is nothing to draw, unless somebody draws when it came.
           if (last?.resource === resource && last.data === next && !last.error && !dated.current)
-            Object.assign(last, { lastSuccess })
-          else settle({ resource, data: next, lastSuccess, answered: true })
+            Object.assign(last, { lastSuccess, mark })
+          else settle({ resource, data: next, lastSuccess, answered: true, mark })
         } catch (err) {
           if (cancelled || controller.signal.aborted) return
           if (err instanceof DOMException && err.name === "AbortError") return
@@ -254,11 +265,16 @@ export function usePoll<T>(
   useEffect(() => {
     standing.current = known
   })
-  const fresh = useCallback(async (within = IN_HAND_MS) => {
-    if (inHand(standing.current, within, Date.now())) return standing.current.data as T
-    const { signal } = new AbortController()
-    readerSignal(signal, { size: 0 })
-    return fetcherRef.current(signal)
+  const fresh = useCallback((wanted: "write" | "editor" = "write") => {
+    const read = async () => {
+      if (inHand(standing.current, IN_HAND_MS[wanted], Date.now(), answers.mark()))
+        return standing.current.data as T
+      const { signal } = new AbortController()
+      readerSignal(signal, { size: 0 })
+      return fetcherRef.current(signal)
+    }
+    const asked = addressesOf(fetcherRef.current)
+    return wanted === "write" ? writes.inTurn(asked, read) : writes.afterWrites(asked, read)
   }, [])
   const loading = enabled && !known.answered
   useAwaited(loading ? known.lastSuccess : undefined, loading ? known.error : undefined, refresh)
