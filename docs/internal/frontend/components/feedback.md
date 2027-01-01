@@ -42,7 +42,8 @@ moves under a toast that is up (the save bar going after *Saved*), the toast sli
 
 It arrives unasked, and may arrive over the button a hand is on its way to. So it takes no press for its
 first 600 ms (`--animate-arriving`): the press goes to what it covers. That is a delay and no movement, and
-holds under reduced motion. A browser test that presses inside a toast waits for it, as Playwright's `click`
+holds under reduced motion. A toast that is swiped away is without it, or Sonner's own animation would wait
+as long and the toast be gone before it moved. A browser test that presses inside a toast waits for it, as Playwright's `click`
 does by itself.
 
 **The phone.** Keep the toast inside the safe edges, including in landscape. The first-line mark

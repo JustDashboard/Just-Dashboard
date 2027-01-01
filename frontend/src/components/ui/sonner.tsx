@@ -76,8 +76,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
         classNames: {
           toast: cn(
             // It may arrive over the button a hand is already on its way to. The
-            // press was meant for that button, and goes to it.
-            "animate-arriving",
+            // press was meant for that button, and goes to it. Not on one that is swiped away:
+            // Sonner's own animation would take over its wait, and the toast be gone before it moved.
+            "data-[swipe-out=false]:animate-arriving",
             "group/toast grid w-full grid-cols-1 grid-rows-1 gap-y-3 glass-menu px-4 py-3 text-body font-normal focus-ring!",
             // A collapsed toast takes the front one's height. Keep its hidden
             // controls from reaching below a shorter one and swallowing Save.
