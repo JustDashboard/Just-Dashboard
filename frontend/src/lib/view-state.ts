@@ -316,6 +316,9 @@ export function forgetSessionState(prefix: string) {
   session.forget(prefix)
 }
 
+/** Whether anything is remembered under this key, be it what the page would fall back to. */
+export const holdsSessionState = (key: string) => session.read(key) !== undefined
+
 /** The memory-only twin of `forgetSessionState`. */
 export function forgetMemoryState(prefix: string) {
   memory.forget(prefix)

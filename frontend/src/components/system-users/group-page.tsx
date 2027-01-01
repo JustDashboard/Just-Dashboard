@@ -206,8 +206,7 @@ function GroupViews({
   // What the form holds apart from the host: nothing, until something is
   // changed. The host's own answer shows through an untouched field, so a
   // refresh that brings somebody else's change is not read as an edit here.
-  const [membersDraft, setMembersDraft] = useState<string[] | null>(null)
-  const [membersBefore, setMembersBefore] = useState<string[]>([])
+  const [chosen, setChosen] = useState<{ before: string[]; members: string[] } | null>(null)
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [gidDraft, setGidDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -223,7 +222,8 @@ function GroupViews({
   )
   const users = accounts.data
 
-  const members = membersDraft ?? group.members
+  // Whoever somebody else put in or took out meanwhile is shown so, and is no edit made here.
+  const members = chosen ? reapply(chosen.before, chosen.members, group.members) : group.members
   const name = nameDraft ?? group.name
   const gid = gidDraft ?? String(group.gid)
   const path = `/system-accounts/groups/${encodeURIComponent(group.name)}`
@@ -240,7 +240,7 @@ function GroupViews({
   const people = groupPeople(group)
 
   const discard = () => {
-    setMembersDraft(null)
+    setChosen(null)
     setNameDraft(null)
     setGidDraft(null)
   }
@@ -250,7 +250,7 @@ function GroupViews({
     try {
       // What was changed here, on the members it has now: untouched, they are left as they are.
       const { members: now } = await current(group)
-      const wanted = membersDraft ? reapply(membersBefore, membersDraft, now) : now
+      const wanted = chosen ? reapply(chosen.before, chosen.members, now) : now
       await patch(
         path,
         {
@@ -265,9 +265,12 @@ function GroupViews({
       // A renamed group lives at another address; the form there starts clean.
       if (renamed) router.replace(groupHref(name, tab))
       else {
-        // What was changed while it was saved stays, as a change to what was saved.
-        setMembersBefore(wanted)
-        setMembersDraft((later) => (later === membersDraft ? null : later))
+        // What was changed while it was saved stays, as a change to what the switches said then.
+        setChosen((later) => {
+          if (later === chosen) return null
+          if (!later || !chosen) return later
+          return { ...later, before: reapply(chosen.before, chosen.members, later.before) }
+        })
         setNameDraft((later) => (later === nameDraft ? null : later))
         setGidDraft((later) => (later === gidDraft ? null : later))
       }
@@ -378,10 +381,7 @@ function GroupViews({
                 group={group}
                 accounts={accounts}
                 members={members}
-                onChange={(next) => {
-                  if (!membersDraft) setMembersBefore(group.members)
-                  setMembersDraft(next)
-                }}
+                onChange={(next) => setChosen({ before: group.members, members: next })}
                 changed={toggled}
               />
             </div>

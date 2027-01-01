@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
-import { changeRead, nextRound, slowly } from "./instant-fixture"
 import { expectPhoneBack } from "./phone-screen"
 import {
   deployment,
@@ -425,35 +424,30 @@ test("staging is added from the header, read through the switch and promoted wit
   expect(requests.find((entry) => entry.path.endsWith("/promote"))?.body).toEqual({ releaseId: 31 })
 })
 
-test("removing staging names its volumes, also one the page did not know of when it asked", async ({
-  page,
-}) => {
-  await mockProject(page)
-  await mockStaging(page)
-  const configuration = "/deploy/7/environments/13/configuration"
-  await page.route(`**/api/v1${configuration}`, async (route) => {
-    const production = await page.evaluate(
-      (url) => fetch(url).then((answer) => answer.json()),
-      "/api/v1/deploy/7/environments/12/configuration",
-    )
-    await json(route, production)
+for (const [volumes, sentence] of [
+  [false, "Staging's containers and its route are removed."],
+  [true, "Staging's containers, its route and its volumes are removed."],
+] as const)
+  test(`removing staging ${volumes ? "with" : "without"} volumes says what goes`, async ({
+    page,
+  }) => {
+    await mockProject(page)
+    await mockStaging(page)
+    await page.route("**/api/v1/deploy/7/environments/13/configuration", async (route) => {
+      const configuration = await page.evaluate(
+        (url) => fetch(url).then((answer) => answer.json()),
+        "/api/v1/deploy/7/environments/12/configuration",
+      )
+      if (volumes)
+        configuration.runtime.mounts = [
+          { type: "volume", source: "jd-staging-e13-1a2b", target: "/data" },
+        ]
+      await json(route, configuration)
+    })
+    await page.goto("/deploy/7/settings/danger?env=staging")
+    await page.getByRole("button", { name: "Remove staging", exact: true }).click()
+    await expect(page.getByRole("dialog")).toContainText(sentence)
   })
-  await page.goto("/deploy/7/settings/danger?env=staging")
-  await page.getByRole("button", { name: "Remove staging", exact: true }).click()
-  const question = page.getByRole("dialog")
-  await expect(question).toContainText("Staging's containers and its route are removed.")
-  const answer = await changeRead(page, configuration, ({ runtime }) => {
-    runtime.mounts = [
-      ...(runtime.mounts ?? []),
-      { type: "volume", source: "jd-staging-e13-1a2b", target: "/data" },
-    ]
-  })
-  answer()
-  await nextRound(page)
-  await slowly(question).toContainText(
-    "Staging's containers, its route and its volumes are removed.",
-  )
-})
 
 test("a production that takes only promotions offers Promote where it offered Deploy", async ({
   page,

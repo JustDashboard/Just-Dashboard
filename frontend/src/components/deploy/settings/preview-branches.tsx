@@ -89,6 +89,7 @@ export function PreviewBranchesForm({
     setSaving(true)
     setError(undefined)
     try {
+      const went = { ...saved }
       for (const link of changed) {
         const entry = value[link.connectionId]
         await put(
@@ -98,6 +99,9 @@ export function PreviewBranchesForm({
             maskedColumns: entry.mode === "masked" ? parseMaskedColumns(entry.columns) : [],
           },
         )
+        // One by one: the next may be refused, and what was typed for it stays.
+        went[link.connectionId] = entry
+        draft.settle({ ...went }, { ...went })
       }
       draft.settle()
       onSaved()

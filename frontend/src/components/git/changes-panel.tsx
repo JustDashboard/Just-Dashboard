@@ -202,8 +202,19 @@ export function ChangesPanel({
       },
     })
 
-  if (status.error) return <ErrorState error={status.error} className="m-3" />
-  if (status.loading && !status.data) return <LoadingRows className="p-3" rows={5} />
+  // A question that is open stays open, and the same one, while a round of the reading fails.
+  const unread = status.error ? (
+    <ErrorState error={status.error} className="m-3" />
+  ) : status.loading && !status.data ? (
+    <LoadingRows className="p-3" rows={5} />
+  ) : null
+  if (unread)
+    return (
+      <>
+        {unread}
+        {dialog}
+      </>
+    )
 
   const files = status.data?.files ?? []
   const staged = files.filter((f) => f.staged)

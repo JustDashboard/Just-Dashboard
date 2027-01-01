@@ -1572,6 +1572,49 @@ test.describe("a group", () => {
     expect(new URL(request.url()).searchParams.get("allowSystem")).toBeNull()
   })
 
+  test("a second Save leaves whom somebody else put in meanwhile", async ({ page }) => {
+    const developers = {
+      name: "developers",
+      gid: 1100,
+      members: ["ion", "mira"],
+      primary: [],
+      system: false,
+      rootEquivalent: false,
+      sudoRules: [],
+      protected: false,
+    }
+    await mockSystemUsers(page)
+    await page.route(pathIs("/system-accounts/groups"), (route) =>
+      route.fulfill({ json: [developers] }),
+    )
+    const sent: string[][] = []
+    let saved = () => {}
+    await page.route(pathIs("/system-accounts/groups/developers"), async (route) => {
+      const { members } = route.request().postDataJSON() as { members: string[] }
+      sent.push([...members].sort())
+      await new Promise<void>((done) => (saved = done))
+      developers.members = members
+      await route.fulfill({ json: {} })
+    })
+    await page.goto("/system-users/groups/developers?tab=members")
+    await page.getByRole("switch", { name: "zoro" }).click()
+    developers.members = ["ion", "mira", "www-data"]
+    const save = saveBar(page).getByRole("button", { name: /Save/ })
+    await save.click()
+    await expect.poll(() => sent).toEqual([["ion", "mira", "www-data", "zoro"]])
+    // Ticked and taken back while the first Save is on its way.
+    await page.getByRole("switch", { name: "alex" }).click()
+    await page.getByRole("switch", { name: "zoro" }).click()
+    saved()
+    await expect(saveBar(page)).toContainText("2 unsaved changes")
+    await expect(page.getByRole("switch", { name: "www-data" })).toBeChecked()
+    await expect(page.getByRole("switch", { name: "zoro" })).not.toBeChecked()
+    await save.click()
+    await expect.poll(() => sent[1]).toEqual(["alex", "ion", "mira", "www-data"])
+    saved()
+    await expect(saveBar(page).getByText(/unsaved/)).toHaveCount(0)
+  })
+
   test("a member the people's list does not hold is shown, so it can be taken out", async ({
     page,
   }) => {

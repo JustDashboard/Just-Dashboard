@@ -185,7 +185,12 @@ export function RollbackWatchForm({
     setSaving(true)
     setError(undefined)
     try {
-      if (value.skewProtection !== skew.saved) await skew.save(value.skewProtection)
+      if (value.skewProtection !== skew.saved) {
+        await skew.save(value.skewProtection)
+        // Saved by itself: the terms below may still be refused, and what was typed for them stays.
+        const switched = draftOf(saved, value.skewProtection)
+        draft.settle(switched, switched)
+      }
       const policyDirty =
         settingDigestOf({ ...value, skewProtection: false }) !==
         settingDigestOf(draftOf(saved, false))

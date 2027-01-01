@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import type { RollbackWatch } from "../../src/lib/types"
 import { expectSaved, mockProject, saveSettings } from "./deploy-fixture"
 import { risen } from "./risen"
@@ -290,6 +290,113 @@ test.describe("metric-gated rollback", () => {
     // Turning keep warm off says what is left of it.
     await section.getByRole("switch", { name: "Keep the previous release warm" }).click()
     await expect(section.getByText(/stay on it only while it drains/)).toBeVisible()
+  })
+
+  test.describe("what is typed while the terms are saved", () => {
+    const terms = (page: Page) => page.locator("#rollback-watch")
+    const visitors = (page: Page) =>
+      terms(page).getByRole("switch", {
+        name: "Keep each visitor on the release that answered them",
+      })
+    const unsaved = (page: Page) => page.getByRole("region", { name: "Save changes" })
+
+    /** Lets each write of the terms wait until it is told what to answer. */
+    async function holdTerms(page: Page) {
+      const waiting: ((refused?: true) => void)[] = []
+      await page.route("**/environments/12/rollback-policy", async (route) => {
+        const refused = await new Promise<true | undefined>((done) => waiting.push(done))
+        if (!refused) return route.fallback()
+        await route.fulfill({
+          status: 500,
+          json: { error: { code: "internal", message: "The store did not answer." } },
+        })
+      })
+      return async (nth: number, refused?: true) => {
+        await expect.poll(() => waiting.length).toBeGreaterThan(nth)
+        waiting[nth](refused)
+      }
+    }
+
+    // The switch goes out with the plan and the terms by themselves, so there are two reads.
+    test("stays through the reads of both its writes", async ({ page }) => {
+      await mockProject(page)
+      const answer = await holdTerms(page)
+      await page.goto("/deploy/7/settings/runtime")
+      await visitors(page).click()
+      await terms(page).getByLabel("Window").fill("12")
+      const planned = page.waitForResponse(
+        (said) => said.request().method() === "PUT" && said.url().endsWith("/configuration"),
+      )
+      await saveSettings(page)
+      await planned
+      await terms(page).getByLabel("Requests before deciding").fill("33")
+      const read = page.waitForResponse(
+        (said) => said.request().method() === "GET" && said.url().endsWith("/rollback-watch"),
+      )
+      await answer(0)
+      await read
+      await expect(unsaved(page)).toContainText("1 unsaved change")
+      await expect(terms(page).getByLabel("Requests before deciding")).toHaveValue("33")
+      await expect(terms(page).getByLabel("Window")).toHaveValue("12")
+      await expect(visitors(page)).toBeChecked()
+    })
+
+    test("is not lost with terms that are refused after the switch was saved", async ({ page }) => {
+      await mockProject(page)
+      const answer = await holdTerms(page)
+      await page.goto("/deploy/7/settings/runtime")
+      await visitors(page).click()
+      await terms(page).getByLabel("Window").fill("12")
+      await saveSettings(page)
+      await answer(0, true)
+      await expect(page.getByRole("alert").getByText("The store did not answer.")).toBeVisible()
+      await expect(unsaved(page)).toContainText("1 unsaved change")
+      await expect(terms(page).getByLabel("Window")).toHaveValue("12")
+      await expect(visitors(page)).toBeChecked()
+    })
+
+    test("stays where the first Save is read back during the second", async ({ page }) => {
+      await mockProject(page)
+      await page.goto("/deploy/7/settings/runtime")
+      const window = terms(page).getByLabel("Window")
+      const requests = terms(page).getByLabel("Requests before deciding")
+      await expect(window).toHaveValue("10")
+      // The read after the first Save says what was saved by then, and says it late.
+      const first = Promise.withResolvers<void>()
+      const saves: unknown[] = []
+      let late = true
+      await page.route("**/environments/12/rollback-watch", async (route) => {
+        if (route.request().method() !== "GET" || !late) return route.fallback()
+        late = false
+        const policy = saves[0]
+        await first.promise
+        await route.fulfill({ json: { policy, watch: null, preview: false } })
+      })
+      const answer = await holdTerms(page)
+      await page.route("**/environments/12/rollback-policy", async (route) => {
+        saves.push(route.request().postDataJSON())
+        await route.fallback()
+      })
+      await window.fill("12")
+      await saveSettings(page)
+      await answer(0)
+      await expect.poll(() => late).toBe(false)
+      await window.fill("13")
+      await saveSettings(page)
+      await expect.poll(() => saves.length).toBe(2)
+      await requests.fill("33")
+      const readBack = page.waitForResponse((said) => said.url().endsWith("/rollback-watch"))
+      first.resolve()
+      await readBack
+      await requests.press("End")
+      await requests.press("0")
+      const readAgain = page.waitForResponse((said) => said.url().endsWith("/rollback-watch"))
+      await answer(1)
+      await readAgain
+      await expect(unsaved(page)).toContainText("1 unsaved change")
+      await expect(window).toHaveValue("13")
+      await expect(requests).toHaveValue("330")
+    })
   })
 
   test("a stop-first plan cannot keep visitors on their release", async ({ page }) => {

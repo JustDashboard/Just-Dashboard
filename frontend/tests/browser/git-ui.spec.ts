@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
-import { changeRead, nextRound, slowly } from "./instant-fixture"
+import { changeRead, INTERNAL, nextRound, slowly } from "./instant-fixture"
 import { expectPressBox } from "./press-box"
 import { heldResponse } from "./progress-recording"
 import { watchGitPane } from "./git-layout"
@@ -613,6 +613,14 @@ test("discarding a file asks again when git would delete it by now", async ({ pa
   const question = page.getByRole("dialog")
   await expect(question).toContainText("Restores a.txt to the version you staged.")
   await slowly(question.getByRole("button", { name: "Discard", exact: true })).toBeEnabled()
+
+  // A round of the reading that fails does not put the question away, nor make a new one of it.
+  const status = "**/api/v1/git/status?*"
+  await page.route(status, (route) => route.fulfill({ json: INTERNAL, status: 500 }))
+  await nextRound(page)
+  await slowly(page.getByText("The store did not answer.")).toBeVisible()
+  await expect(question).toContainText("Restores a.txt to the version you staged.")
+  await page.unroute(status)
   ;(
     await changeRead(page, "/git/status", ({ files }) => {
       Object.assign(files[0], { index: "?", worktree: "?", label: "untracked", staged: false })
