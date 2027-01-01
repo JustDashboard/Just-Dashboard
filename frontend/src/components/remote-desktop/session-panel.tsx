@@ -17,7 +17,7 @@ import { KEYCAP } from "@/components/keycaps"
 import { ProductGlyph } from "@/components/product-logo"
 import { ComputerMark } from "@/components/remote-desktop/marks"
 import { Notice } from "@/components/state"
-import { StatusDot } from "@/components/status-dot"
+import { Status, StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -161,26 +161,15 @@ function Readout({ items }: { items: { label: string; value: string }[] }) {
   )
 }
 
-/** The round trip, coloured by how it will feel: green is not felt, amber is, red is in the way. */
+/** The round trip, toned by how it will feel: green is not felt, amber is, red is in the way. */
 function RoundTrip({ ms }: { ms: number }) {
-  const tone = ms < 60 ? "good" : ms < 120 ? "fair" : "slow"
   return (
-    <span
-      data-tone={tone}
-      className={cn(
-        "numeric flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-hint font-semibold",
-        tone === "good" && "bg-wash-success text-success",
-        tone === "fair" && "bg-wash-warning text-warning",
-        tone === "slow" && "bg-wash-danger text-destructive",
-      )}
-    >
-      <StatusDot
-        tone={tone === "good" ? "running" : tone === "fair" ? "warning" : "danger"}
-        live
-        className="size-1.5"
-      />
-      {latency(ms)}
-    </span>
+    <Status
+      tone={ms < 60 ? "running" : ms < 120 ? "warning" : "danger"}
+      live
+      label={latency(ms)}
+      className="numeric shrink-0"
+    />
   )
 }
 
@@ -289,16 +278,8 @@ export function StreamSections({
       <PanelSection
         title="Route"
         aside={
-          <span className="flex items-center gap-1.5 font-id text-hint text-muted-foreground">
-            H.264
-            <span
-              className={cn(
-                "rounded-sm px-1.5 py-0.5 font-sans text-micro font-semibold",
-                webrtc ? "bg-wash-success text-success" : "bg-fill text-muted-foreground",
-              )}
-            >
-              {webrtc ? "WebRTC" : "WebSocket"}
-            </span>
+          <span className="text-hint text-muted-foreground">
+            <span className="font-id">H.264</span> · {webrtc ? "WebRTC" : "WebSocket"}
           </span>
         }
       >

@@ -152,7 +152,8 @@ setting up Sunshine, pairing and recovering the stream.
 A session uses the terminal's workspace with the live screen between the computers and the
 session tools. The top bar toggles the computers and shows the computer, mode and round trip,
 key combinations, fullscreen, keyboard and Disconnect. The session tools show latency only
-once the session is live and a measurement is available. Below 28rem of screen pane width the
+once the session is live and a measurement is available, as a state: a dot toned by how it will feel
+and the figure. What carries the stream is plain text beside its codec. Below 28rem of screen pane width the
 name and state stack. Below 18rem the commands can wrap under the computer name. This keeps Disconnect in reach when a phone uses
 enlarged text. In the session tools, **How the screen
 is drawn** offers Control through guacd (labelled *Remote Desktop*, *Screen Sharing* or *VNC*)

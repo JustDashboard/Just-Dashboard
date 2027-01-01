@@ -18,6 +18,7 @@ import {
 import { forgetCode } from "./missing-code"
 import { risen } from "./risen"
 import { expectPressBox } from "./press-box"
+import { colouredPills } from "./coloured-pills"
 import { expectNamedByItsWords } from "./named-by-words"
 import { navigationButton } from "./navigation-button"
 
@@ -1382,6 +1383,16 @@ test("the session's column switches how the screen is drawn, and the computers c
   await expect(computers).toBeVisible()
 })
 
+test("the session's column states the round trip as a dot and a figure", async ({ page }) => {
+  await mockRemoteDesktop(page)
+  await mockSession(page)
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const state = page.getByRole("complementary", { name: "Session" }).locator("[data-slot=status]")
+  await expect(state).toHaveText("43 ms")
+  await expect(state.locator("[data-slot=status-dot]")).toHaveCount(1)
+  expect(await colouredPills(page)).toEqual([])
+})
+
 test("each choice in the session's column is named by what it shows", async ({ page }) => {
   await mockRemoteDesktop(page)
   await mockSession(page)
@@ -1406,7 +1417,9 @@ test("a browser on the tailnet is sent the stream over WebRTC, at up to Max", as
   await page.goto(`/remote-desktop/${MAC}?mode=stream`)
   await expect(page.locator('iframe[data-slot="remote-stream"]')).toBeVisible()
   const panel = page.getByRole("complementary", { name: "Session" })
-  await expect(panel.getByText("WebRTC", { exact: true })).toBeVisible()
+  // What carries the picture is a fact of the route, and no more coloured than its codec.
+  await expect(panel.getByText("H.264 · WebRTC", { exact: true })).toBeVisible()
+  await expect(panel.locator(".bg-wash-success")).toHaveCount(0)
   const settings = async () =>
     page.evaluate(() => JSON.parse(localStorage.getItem("mlSettings") ?? "{}"))
   await expect.poll(async () => (await settings()).dataTransport).toBe("auto")
