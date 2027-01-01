@@ -373,13 +373,13 @@ function RemoveStagingRow({
 }) {
   const project = useProject()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const held = Boolean(project.production?.promotionOnly)
   const hosts = configuration.domains.map((domain) => domain.hostname)
   const prefix = `jd-staging-e${project.environmentId}-`
   const volumes = (configuration.runtime.mounts ?? [])
     .map((mount) => mount.source)
     .filter((source) => source.startsWith(prefix))
+  const { confirm, dialog } = useConfirm(undefined, volumes)
   return (
     <DangerRow
       title="Remove staging"
@@ -405,7 +405,8 @@ function RemoveStagingRow({
           variant="danger"
           disabled={held}
           onClick={() =>
-            confirm({
+            // Its volumes go whether the page knew of them or not, so the question names them as read now.
+            confirm((volumes) => ({
               title: "Remove staging",
               confirmLabel: "Remove staging",
               subject: {
@@ -414,9 +415,9 @@ function RemoveStagingRow({
               },
               description: (
                 <p>
-                  Staging&apos;s containers, its route
-                  {volumes.length > 0 ? " and its volumes" : ""} are removed. Production keeps
-                  running as it is.
+                  Staging&apos;s containers
+                  {volumes.length > 0 ? ", its route and its volumes" : " and its route"} are
+                  removed. Production keeps running as it is.
                 </p>
               ),
               action: async () => {
@@ -429,7 +430,7 @@ function RemoveStagingRow({
                 project.refresh()
                 router.push(`/deploy/${project.projectId}`)
               },
-            })
+            }))
           }
         >
           <Trash className="size-3.5" />
