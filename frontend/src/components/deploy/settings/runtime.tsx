@@ -389,11 +389,13 @@ export function RuntimeSettings({
             }
             skew={{
               saved: Boolean(configuration.runtime.skewProtection),
+              from: configuration,
               refusal: skewRefusal(configuration),
               save: (on) =>
                 state.save({
                   runtime: (latest) => ({ ...latest.runtime, skewProtection: on || undefined }),
                 }),
+              refresh: state.refresh,
             }}
           />
           <HealthChecksForm projectId={projectId} configuration={configuration} save={state.save} />

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { ApiError, get, put } from "@/lib/api"
 import { Answered } from "@/components/answered"
 import { notify } from "@/lib/toast"
+import { earliest } from "@/hooks/poll-reading"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { RollbackPolicy, RollbackWatchResponse } from "@/lib/types"
@@ -140,9 +141,12 @@ export function RollbackWatchForm({
   skew: {
     /** The saved plan's switch. */
     saved: boolean
+    /** The plan it is from. */
+    from: object
     /** Why the plan cannot have it, when it cannot. */
     refusal?: string
     save: (on: boolean) => Promise<unknown>
+    refresh: () => void
   }
 }) {
   const { can } = useAuth()
@@ -157,7 +161,7 @@ export function RollbackWatchForm({
   const draft = useSettingDraft<PolicyDraft>(
     `deploy.${projectId}.settings.rollback`,
     draftOf(saved, skew.saved),
-    read.data,
+    earliest(read.data, skew.from),
   )
   const value = draft.value
   const patch = (next: Partial<PolicyDraft>) => draft.set({ ...value, ...next })
@@ -209,6 +213,7 @@ export function RollbackWatchForm({
     } finally {
       // Refused as well: the switch may have been saved before the terms were.
       read.refresh()
+      skew.refresh()
     }
   }
 

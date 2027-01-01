@@ -27,7 +27,7 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
     revision: 3,
     refused: 0,
     reads: 0,
-    /** Whether a save is stored and the line drops before it is answered. */
+    /** Whether the line drops before a save is answered, be it stored or refused. */
     dropped: false,
     /** Waited for before a read, or the answer to a save, leaves the server. */
     read: Promise.resolve(),
@@ -48,10 +48,12 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
   const stale = async (route: Route, revision: number) => {
     if (revision === server.revision) return false
     server.refused++
-    await route.fulfill({
-      status: 409,
-      json: { error: { code: "revision_conflict", message: "The settings changed." } },
-    })
+    if (server.dropped) await route.abort("connectionreset")
+    else
+      await route.fulfill({
+        status: 409,
+        json: { error: { code: "revision_conflict", message: "The settings changed." } },
+      })
     return true
   }
   await page.route(configuration, async (route) => {
@@ -448,35 +450,71 @@ test("a form with no round of its own reads again when its save was never answer
   expect(policy.enabled).toBe(true)
 })
 
-test("two checks that two people add under the same first name are both kept", async ({ page }) => {
+for (const heard of [true, false])
+  test(`two checks that two people add under the same first name are both kept${heard ? "" : ", also where the refusal never arrived"}`, async ({
+    page,
+  }) => {
+    const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+    await page.goto("/deploy/7/settings/runtime")
+    const checks = page.getByRole("form", { name: "Health checks" })
+    await checks.getByRole("button", { name: "Add check", exact: true }).click()
+    const sheet = page.getByRole("dialog")
+    const name = await sheet.getByLabel("Health check 1 name").inputValue()
+    await sheet.getByRole("button", { name: "Done", exact: true }).click()
+
+    const theirs = {
+      name,
+      kind: "http",
+      phase: "readiness",
+      required: true,
+      config: { path: "/theirs" },
+    }
+    server.revision++
+    server.checks = [theirs]
+    server.dropped = !heard
+    await saveSettings(page)
+    await expect(page.getByText("Could not save health checks")).toBeVisible()
+    await expect(checks.getByRole("button", { name: /^Edit / })).toHaveCount(2)
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+    server.dropped = false
+    await saveSettings(page)
+    await expect(saveBar(page)).toHaveCount(0)
+    expect(server.checks).toHaveLength(2)
+    expect(server.checks).toContainEqual(theirs)
+  })
+
+test("a switch that is put back while only one of its form's two reads is there stays put back", async ({
+  page,
+}) => {
   const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
   await page.goto("/deploy/7/settings/runtime")
-  const checks = page.getByRole("form", { name: "Health checks" })
-  await checks.getByRole("button", { name: "Add check", exact: true }).click()
-  const sheet = page.getByRole("dialog")
-  const name = await sheet.getByLabel("Health check 1 name").inputValue()
-  await sheet.getByRole("button", { name: "Done", exact: true }).click()
+  const keeps = page.getByRole("switch", { name: /Skew protection/ })
+  await expect(keeps).not.toBeChecked()
 
-  const theirs = {
-    name,
-    kind: "tcp",
-    phase: "readiness",
-    required: true,
-    config: { port: 9000 },
-    timeoutSeconds: 5,
-    intervalSeconds: 2,
-    retries: 3,
-  }
-  server.revision++
-  server.checks = [theirs]
+  // Stored and never answered. The terms beside it are read again at once, and the plan later.
+  server.dropped = true
+  const plan = Promise.withResolvers<void>()
+  await keeps.click()
+  const reads = server.reads
+  server.read = plan.promise
+  const terms = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" && response.url().endsWith("/rollback-watch"),
+  )
   await saveSettings(page)
-  await expect(page.getByText("Could not save health checks")).toBeVisible()
-  await expect(checks.getByRole("button", { name: /^Edit / })).toHaveCount(2)
+  await terms
+  await expect(page.getByText("Could not save the rollback terms")).toBeVisible()
+  await expect.poll(() => server.reads).toBeGreaterThan(reads)
+  await keeps.click()
+  await expect(saveBar(page)).toHaveCount(0)
+
+  plan.resolve()
   await expect(saveBar(page)).toContainText("1 unsaved change")
+  await expect(keeps).not.toBeChecked()
+  server.dropped = false
   await saveSettings(page)
   await expect(saveBar(page)).toHaveCount(0)
-  expect(server.checks).toHaveLength(2)
-  expect(server.checks).toContainEqual(theirs)
+  expect(server.runtime).not.toHaveProperty("skewProtection", true)
 })
 
 /** The General page of a project with staging, and the one policy two of its forms write. */

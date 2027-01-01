@@ -33,6 +33,13 @@ export function noteMark(answer: unknown, mark: number) {
 export const markOf = (answer: object | undefined) => (answer && marks.get(answer)) ?? -1
 
 /**
+ * Of the answers one form is filled from, the one that was asked for first. What a save did is to be
+ * seen in the form once each of them was asked for after it.
+ */
+export const earliest = (...from: (object | undefined)[]) =>
+  from.reduce((first, answer) => (markOf(answer) < markOf(first) ? answer : first))
+
+/**
  * Whether a failed request leaves its question open: nothing came back, or a proxy's bare 502, or
  * the limiter's "not now".
  *

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { NO_SHARED_ANSWER } from "./poll-share"
-import { afterFailure, inHand, leavesOpen } from "./poll-reading"
+import { afterFailure, earliest, inHand, leavesOpen, markOf, noteMark } from "./poll-reading"
 import { sharedReading } from "./use-poll"
 
 const down = { status: 502, message: "bad gateway" }
@@ -77,4 +77,14 @@ test("an answer from before the last change is nothing to build the next one on"
   const said = { data: ["sudo", "docker"], lastSuccess: 1000, answered: true, mark: 7 }
   expect(inHand(said, 5000, 1001, 8)).toBe(false)
   expect(inHand({ ...said, mark: undefined }, 5000, 1001, 0)).toBe(false)
+})
+
+test("a form that is filled from two answers goes by the one that was asked for first", () => {
+  const [plan, terms, remembered] = [{}, {}, {}]
+  noteMark(plan, 4)
+  noteMark(terms, 6)
+  expect(earliest(terms, plan)).toBe(plan)
+  expect(earliest(plan, terms)).toBe(plan)
+  expect(markOf(earliest(plan, remembered))).toBe(-1)
+  expect(markOf(earliest(undefined, plan))).toBe(-1)
 })

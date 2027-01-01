@@ -240,6 +240,28 @@ describe("a draft over what somebody else saved", () => {
     expect(carried([...on, mine], on, [...on, stored])).toEqual([...on, stored])
   })
 
+  test("is one with a row of its address, of which there can be only one", () => {
+    const site = (more) => ({ hostname: "shop.example.com", https: true, ...more })
+    const mine = site({ protection: { username: "ann" } })
+    const theirs = site({ protection: { username: "bob", hash: "$2y$" }, tunnel: true })
+    expect(carried([mine], [], [theirs])).toEqual([{ ...theirs, protection: mine.protection }])
+    expect(carried([site()], [], [theirs])).toEqual([theirs])
+    // What is off was put in as well, also where the form takes that for nothing.
+    const equal = (a, b) => (a || undefined) === (b || undefined)
+    const off = site({ https: false })
+    expect(carried([off], [], [theirs], [], equal)).toEqual([{ ...theirs, https: false }])
+    // Taken out by somebody else and put in again, while it was being edited here.
+    const was = [site()]
+    expect(carried(carried([mine], was, []), [], [theirs])).toEqual([
+      { ...theirs, protection: mine.protection },
+    ])
+    const mount = (source) => ({ source, target: "/data" })
+    expect(carried([mount("a")], [], [mount("b")])).toEqual([mount("a")])
+    // Two ports outside may lead to the same one inside.
+    const port = (hostPort) => ({ hostPort, containerPort: 80 })
+    expect(carried([port(8080)], [], [port(9090)])).toEqual([port(9090), port(8080)])
+  })
+
   test("is done to a list that is a field too", () => {
     const rule = (name, action = "deny") => ({ name, action })
     const was = { rules: [rule("a"), rule("b")], allow: ["10.0.0.1"] }
@@ -264,6 +286,10 @@ describe("a draft over what somebody else saved", () => {
       pages: [404],
       command: ["up"],
     })
+    // Written small by the server, and the same.
+    const people = { allow: ["Ann@Example.com"] }
+    const stored = { allow: ["ann@example.com", "bob@example.com"] }
+    expect(carried(people, { allow: [] }, stored)).toEqual(stored)
     const typed = { command: ["sh", "-c", "up --fast"] }
     expect(carried(typed, { command: ["sh", "-c", "up"] }, { command: ["bash"] })).toEqual(typed)
   })
@@ -287,6 +313,29 @@ describe("a save nobody heard of", () => {
     const now = [check("web", "/health"), check("worker", "/up")]
     expect(carried(sent, on, now, [sent])).toEqual([check("Web ", "/health"), check("api")])
     expect(carried({ port: 2 }, { port: 1 }, { port: 3 }, [{ port: 2 }])).toEqual({ port: 2 })
+  })
+
+  test("was not where only a row of the same name is there, which somebody else put in", () => {
+    const [mine, theirs] = [check("new", "/mine"), check("new", "/theirs")]
+    for (const before of [[], on]) {
+      const went = [...before, mine]
+      const now = [...before, theirs]
+      expect(carried(went, before, now, [went])).toEqual([...now, mine])
+      // Typed in since, and never into theirs.
+      const typed = { ...mine, required: false }
+      expect(carried([...before, typed], before, now, [went])).toEqual([...now, typed])
+      // Taken out again since.
+      expect(carried(before, before, now, [went])).toEqual(now)
+      // Both are there.
+      const both = [...now, { ...mine, attempts: 20 }]
+      expect(carried(went, before, both, [went])).toEqual(both)
+      expect(carried([...before, typed], before, both, [went])).toEqual([
+        ...now,
+        { ...typed, attempts: 20 },
+      ])
+    }
+    const site = (username) => ({ hostname: "shop.example.com", protection: { username } })
+    expect(carried([site("ann")], [], [site("bob")], [[site("ann")]])).toEqual([site("ann")])
   })
 
   test("is the one of several that what is read is nearest to", () => {

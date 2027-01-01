@@ -247,7 +247,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * What went out is noted with the draft until it is answered or refused. Where
  * the line drops in between, or the tab is loaded anew, nobody knows whether
  * it was saved until the next read says so: every form reads again however its
- * save ended. Two that share a key have to be filled from the same read.
+ * save ended. Two that share a key have to be filled from the same read, and
+ * one that is filled from two hands over the older of them (`earliest`).
  *
  * `key` names the section (`deploy.7.settings.build`), `read` is what it says
  * by the last read, and `from` is that read's answer itself, as the poll
