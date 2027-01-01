@@ -320,13 +320,7 @@ async function request<T>(path: string, options: RequestOptions): Promise<T> {
  * Successful binary and streaming responses never pass through this reader.
  */
 export async function responseError(res: Response, path: string): Promise<ApiError> {
-  return errorFromResponse(
-    res.status,
-    await res.text(),
-    path,
-    res.statusText,
-    res.headers.get("Retry-After"),
-  )
+  return errorFromResponse(res.status, await res.text(), path, res.headers.get("Retry-After"))
 }
 
 /**
@@ -337,19 +331,34 @@ export async function responseError(res: Response, path: string): Promise<ApiErr
 export const HUB_SESSION_REFUSED =
   "Sign in on this server itself to do this. A session opened through Just Hub cannot create or change credentials, links or this dashboard's own settings."
 
+/**
+ * What a refusal is called that came without the API's own error: whatever stands in front of the
+ * server wrote it, and its body is a page or a bare "Bad Gateway". That is nobody's sentence to
+ * this reader, so the body is never shown, in a notice, a toast or a dialog.
+ */
+export function unexplained(status: number): string {
+  const said = `(status ${status})`
+  // 520 to 527 are a CDN's own ways of saying the same.
+  if ([502, 503, 504].includes(status) || (status >= 520 && status <= 527))
+    return `The server did not answer ${said}.`
+  if (status === 413) return `That is larger than the server takes ${said}.`
+  return status >= 500
+    ? `The server failed without saying why ${said}.`
+    : `The server refused without saying why ${said}.`
+}
+
 /** XHR upload readers share the same error and recovery contract as fetch. */
 export function errorFromResponse(
   status: number,
   text: string,
   path: string,
-  statusText = "",
   retryAfter?: string | null,
 ): ApiError {
   let parsed: ApiErrorBody | undefined
   try {
     parsed = text ? JSON.parse(text) : undefined
   } catch {
-    // A proxy failure can be plain text; only recognized API codes trigger recovery.
+    // A proxy's own page or a line of text; only recognized API codes trigger recovery.
   }
   const body = parsed?.error
   // A 500 hides its cause on purpose ("internal error"), which leaves the
@@ -375,9 +384,7 @@ export function errorFromResponse(
   return new ApiError(
     status,
     body?.code ?? "unknown",
-    body?.code === "hub_session_not_allowed"
-      ? HUB_SESSION_REFUSED
-      : (message ?? (text.slice(0, 300) || statusText || `HTTP ${status}`)),
+    body?.code === "hub_session_not_allowed" ? HUB_SESSION_REFUSED : message || unexplained(status),
     body?.phrase,
     {
       resource: body?.resource,

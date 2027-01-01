@@ -103,7 +103,7 @@ export function sendPiece(
         } catch {
           reject(new ApiError(0, "unknown", "The answer to a piece could not be read."))
         }
-      } else reject(errorFromResponse(xhr.status, xhr.responseText, path, xhr.statusText))
+      } else reject(errorFromResponse(xhr.status, xhr.responseText, path))
     }
     xhr.onerror = () => {
       hold.xhr = undefined

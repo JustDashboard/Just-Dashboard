@@ -52,14 +52,7 @@ function sendDump(
         resolve(parsed as DbBackupFile)
         return
       }
-      reject(
-        errorFromResponse(
-          request.status,
-          request.responseText,
-          "/databases/backups/upload",
-          request.statusText,
-        ),
-      )
+      reject(errorFromResponse(request.status, request.responseText, "/databases/backups/upload"))
     }
     signal.addEventListener("abort", () => request.abort())
     const body = new FormData()

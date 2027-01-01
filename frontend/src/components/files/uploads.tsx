@@ -568,11 +568,10 @@ function sentenceOf(err: unknown): string {
 }
 
 function failureOf(xhr: XMLHttpRequest): string {
-  const error = errorFromResponse(xhr.status, xhr.responseText, "/files/upload", xhr.statusText)
+  const error = errorFromResponse(xhr.status, xhr.responseText, "/files/upload")
   if (error.code === "already_exists") return "A file with this name already exists."
-  if (error.code !== "unknown") return error.message
-  if (xhr.status === 413) return "Too large for one request."
-  return xhr.statusText || `Failed (${xhr.status})`
+  if (error.code === "unknown" && xhr.status === 413) return "Too large for one request."
+  return error.message
 }
 
 /**

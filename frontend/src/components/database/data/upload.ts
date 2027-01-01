@@ -58,10 +58,7 @@ export function uploadForm<T>(
 }
 
 /** The answer of a finished request: its JSON, or the refusal it carries. */
-export function readAnswer(
-  xhr: Pick<XMLHttpRequest, "status" | "statusText" | "responseText">,
-  path: string,
-) {
+export function readAnswer(xhr: Pick<XMLHttpRequest, "status" | "responseText">, path: string) {
   let parsed: unknown
   try {
     parsed = xhr.responseText ? JSON.parse(xhr.responseText) : undefined
@@ -69,5 +66,5 @@ export function readAnswer(
     parsed = undefined
   }
   if (xhr.status >= 200 && xhr.status < 300) return parsed
-  return errorFromResponse(xhr.status, xhr.responseText, path, xhr.statusText)
+  return errorFromResponse(xhr.status, xhr.responseText, path)
 }

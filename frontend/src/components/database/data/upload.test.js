@@ -18,7 +18,6 @@ function fixture(status, code) {
   const requests = []
   globalThis.XMLHttpRequest = class extends EventTarget {
     status = status
-    statusText = "Refused"
     responseText = JSON.stringify({ error: { code, message: "Request refused" } })
     headers = {}
     upload = {}
