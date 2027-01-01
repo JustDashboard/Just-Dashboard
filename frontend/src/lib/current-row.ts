@@ -1,5 +1,5 @@
 import type { PollState } from "@/hooks/use-poll"
-import { notify } from "@/lib/toast"
+import { openWhenRead } from "@/lib/opening"
 
 /**
  * One row of a list as the server has it now, for whatever sends it back or fills a form with it.
@@ -27,14 +27,9 @@ export function currentRow<T, R>(
   }
 }
 
-/** Opens an editor on a row as the server has it, or says why it was not opened. */
-export async function editCurrent<R>(current: CurrentRow<R>, row: R, open: (row: R) => void) {
-  try {
-    open(await current(row, "editor"))
-  } catch (err) {
-    notify.error("Not opened for editing", err)
-  }
-}
+/** Opens an editor on a row as the server has it, for the press that is being handled. */
+export const editCurrent = <R>(current: CurrentRow<R>, row: R, open: (row: R) => void) =>
+  openWhenRead(() => current(row, "editor"), open)
 
 /**
  * A list somebody edited, sent as what they did to it: what they added and took away is done to

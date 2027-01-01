@@ -317,29 +317,70 @@ test("a service's limits start from what is set now, and not from what the page 
     .toEqual({ persistent: true, cpuQuota: "150%" })
 })
 
-test("a container's Limits open on what they are now", async ({ page }) => {
-  await mockContainerPage(page)
-  const path = `/docker/containers/${N8N}?tab=usage`
-  const change = page.getByRole("button", { name: "Change limits" })
-  await page.goto(path)
-  await slowly(change).toBeVisible()
+// What opens over the page is filled from what the server has now, and waits for it.
+const EDITORS: {
+  name: string
+  mock: (page: Page) => Promise<unknown>
+  path: string
+  read: string
+  change: (answer: Answer) => void
+  /** What it is opened from, and what that leads to when it is not the control itself. */
+  control: (page: Page) => ReturnType<Page["locator"]>
+  item?: string
+  dialog: string | RegExp
+  field: string | RegExp
+  value: string
+}[] = [
+  {
+    name: "a container's Limits",
+    mock: (page) => mockContainerPage(page),
+    path: `/docker/containers/${N8N}?tab=usage`,
+    read: `/docker/containers/${N8N}`,
+    change: (detail) => {
+      detail.memoryLimit = 512 * 1024 * 1024
+    },
+    control: (page) => page.getByRole("button", { name: "Change limits" }),
+    dialog: "Limits",
+    field: /Memory in MiB/,
+    value: "512",
+  },
+]
 
-  let memory = 0
-  const answer = await leaveAndChange(page, `/docker/containers/${N8N}`, (detail) => {
-    memory = detail.memoryLimit
-    detail.memoryLimit = 512 * 1024 * 1024
+for (const { name, mock, path, read, change, control, item, dialog, field, value } of EDITORS) {
+  test(`${name} opens on what it is now, and not over anything else`, async ({ page }) => {
+    await mock(page)
+    const press = async () => {
+      await control(page).click()
+      if (item) await page.getByRole("menuitem", { name: item, exact: true }).click()
+    }
+    const opened = page.getByRole("dialog", { name: dialog })
+    await page.goto(path)
+    await slowly(control(page)).toBeVisible()
+    const answer = await leaveAndChange(page, read, change)
+    await open(page, path)
+    await slowly(control(page)).toBeVisible()
+    await press()
+    // It has nothing to open on until the server has answered, and the control says it was pressed.
+    await expect(control(page)).toHaveAttribute("aria-busy", "true")
+    await page.waitForTimeout(300)
+    await expect(opened).toHaveCount(0)
+
+    // Somebody who has gone on to something else by then is left alone with it.
+    await page.keyboard.press("Control+k")
+    const palette = page.getByRole("dialog", { name: "Command palette" })
+    await expect(palette).toBeVisible()
+    answer()
+    // By its mark: the page behind the palette has no roles to be found by.
+    await slowly(page.locator("[data-opening]")).toHaveCount(0)
+    await page.waitForTimeout(300)
+    await expect(opened).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(palette).toHaveCount(0)
+
+    await press()
+    await slowly(opened.getByLabel(field)).toHaveValue(value)
   })
-  await open(page, path)
-  await slowly(change).toBeVisible()
-  await change.click()
-  const dialog = page.getByRole("dialog", { name: "Limits" })
-  // It has nothing to open on until the server has said what they are.
-  await page.waitForTimeout(300)
-  await expect(dialog).toHaveCount(0)
-  answer()
-  await slowly(dialog.getByRole("textbox", { name: /Memory in MiB/ })).toHaveValue("512")
-  expect(memory).toBe(2048 * 1024 * 1024)
-})
+}
 
 // Opened from another view, while the page still stands on what it remembers.
 const SETTINGS: {

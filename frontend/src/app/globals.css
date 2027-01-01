@@ -1013,6 +1013,12 @@
   }
 }
 
+@keyframes jd-opening {
+  to {
+    opacity: 0.5;
+  }
+}
+
 @keyframes jd-sweep {
   from {
     transform: translateX(-100%);
@@ -1170,6 +1176,14 @@
   [role="menuitemradio"]:not([data-disabled]),
   [role="option"]:not([data-disabled]) {
     cursor: pointer;
+  }
+
+  /* Pressed, and what it opens is still being read (`lib/opening.ts`): it is
+   * dimmed like a button whose request is out. Not for the first moment, which
+   * is all that usually takes. */
+  [data-opening][aria-busy="true"] {
+    cursor: progress;
+    animation: jd-opening var(--duration-fast) linear 150ms forwards;
   }
 
   /* A label wrapping a control belongs to that control: clicking the words is

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import Link from "@/components/link"
 import { Code, Copy, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
+import { openWhenRead } from "@/lib/opening"
 import { notify } from "@/lib/toast"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
@@ -143,15 +144,14 @@ export function ObjectView({
     { enabled: mayAuthor && !missing },
   )
   // The dialog replaces the whole program, so it opens on the one the server has.
-  const edit = async () => {
-    try {
-      const now = await editable.fresh("editor")
-      if (now.editable) setEditing(now)
-      else editable.refresh()
-    } catch (err) {
-      notify.error("Not opened for editing", err)
-    }
-  }
+  const edit = () =>
+    openWhenRead(
+      () => editable.fresh("editor"),
+      (now) => {
+        if (now.editable) return setEditing(now)
+        editable.refresh()
+      },
+    )
   const drop = () => {
     if (!program || !data) return
     const trigger = program === "trigger"
