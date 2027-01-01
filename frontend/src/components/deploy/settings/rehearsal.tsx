@@ -123,7 +123,6 @@ export function RehearsalForm({
   )
   const value = draft.value
   const patch = (next: Partial<RehearsalDraft>) => draft.set({ ...value, ...next })
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const parsed = policyOf(value)
   const problems = problemsOf(value)
@@ -148,7 +147,6 @@ export function RehearsalForm({
       setError(parsed)
       return false
     }
-    setSaving(true)
     setError(undefined)
     try {
       await draft.send(async () => draftOf(await put<RehearsalPolicy>(`${base}/rehearsal`, parsed)))
@@ -158,8 +156,6 @@ export function RehearsalForm({
       notify.error("Could not save the rehearsal terms", failure)
       setError(failure instanceof Error ? failure.message : String(failure))
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -323,7 +319,7 @@ export function RehearsalForm({
         onSave={save}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         invalid={typeof parsed === "string"}
         canEdit={canEdit}
         onDiscard={() => {

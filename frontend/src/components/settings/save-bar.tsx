@@ -217,7 +217,9 @@ export function SaveBarProvider({
   const saveAll = useCallback(async () => {
     if (!showBar || phaseRef.current === "saving") return
     const dirty = Object.entries(latest.current).filter(([, entry]) => entry.dirty)
-    if (dirty.length === 0 || dirty.some(([, entry]) => entry.invalid)) return
+    // One that is saving was sent before this page was opened: the key must wait as the button does.
+    const held = Object.values(latest.current).some((entry) => entry.saving)
+    if (held || dirty.length === 0 || dirty.some(([, entry]) => entry.invalid)) return
     phaseRef.current = "saving"
     setPhase("saving")
     setSaved(dirty.map(([, entry]) => entry))

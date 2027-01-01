@@ -605,6 +605,8 @@ test("Enter in who commits are recorded as saves it, and not while an address is
 })
 
 test("discarding a file asks again when git would delete it by now", async ({ page }) => {
+  // The round after one that failed waits its turn, which is most of the time this takes.
+  test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const seen = await mockGit(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")

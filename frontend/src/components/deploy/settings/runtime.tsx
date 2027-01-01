@@ -467,7 +467,6 @@ function RuntimeForm({
   const draft = useRuntimeDraft(projectId, configuration)
   const runtime = draft.value
   const patch = (fields: Partial<RuntimeDraft>) => draft.set((prev) => ({ ...prev, ...fields }))
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [fieldError, setFieldError] = useState<{ id: string; message: string }>()
   const [accessOpen, setAccessOpen] = useState(false)
@@ -556,7 +555,6 @@ function RuntimeForm({
       })
       return false
     }
-    setSaving(true)
     try {
       await draft.send(async () => {
         const now = await save({
@@ -589,8 +587,6 @@ function RuntimeForm({
         notify.error("Could not save runtime settings", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -610,7 +606,7 @@ function RuntimeForm({
       onSave={submit}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)
@@ -1709,14 +1705,12 @@ function HealthChecksForm({
   const draft = useChecksDraft(projectId, configuration)
   const checks = draft.value
   const port = useRuntimeDraft(projectId, configuration).value.internalPort
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [rowError, setRowError] = useState<{ index: number; message: string }>()
 
   const submit = async () => {
     setError(undefined)
     setRowError(undefined)
-    setSaving(true)
     const next = savedChecks(checks)
     try {
       await draft.send(async () => (await save({ checks: next })).checks)
@@ -1731,8 +1725,6 @@ function HealthChecksForm({
         notify.error("Could not save health checks", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1745,7 +1737,7 @@ function HealthChecksForm({
       onSave={submit}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)

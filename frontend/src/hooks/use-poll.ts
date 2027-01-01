@@ -225,8 +225,10 @@ export function usePoll<T>(
           noteMark(next, mark)
           const last = latest.current
           const lastSuccess = reader.at ?? Date.now()
-          // The same answer again is nothing to draw, unless somebody draws when it came.
-          if (last?.resource === resource && last.data === next && !last.error && !dated.current)
+          // The same answer again is nothing to draw, unless somebody draws when it came. After a
+          // change it is: a form that was saved waits for a read from after that, whatever it says.
+          const again = last?.resource === resource && last.data === next && last.mark === mark
+          if (again && !last.error && !dated.current)
             Object.assign(last, { lastSuccess, asked: order, mark })
           else settle({ resource, data: next, lastSuccess, asked: order, mark, answered: true })
         } catch (err) {

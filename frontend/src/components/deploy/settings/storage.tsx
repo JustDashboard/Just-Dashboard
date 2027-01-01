@@ -110,7 +110,6 @@ function StorageForm({
     configuration,
   )
   const mounts = draft.value
-  const [saving, setSaving] = useState(false)
   const [mountError, setMountError] = useState<{ index: number; message: string }>()
   const storage = facts.operations?.storage
 
@@ -122,7 +121,6 @@ function StorageForm({
   )
 
   const onSave = async () => {
-    setSaving(true)
     setMountError(undefined)
     try {
       await draft.send(async () => {
@@ -139,8 +137,6 @@ function StorageForm({
         notify.error("Could not save storage", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -189,7 +185,7 @@ function StorageForm({
         onSave={onSave}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         canEdit={canAdmin}
         onDiscard={() => {
           setMountError(undefined)

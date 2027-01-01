@@ -68,7 +68,6 @@ export function PreviewBranchesForm({
     from,
   )
   const { value, saved } = draft
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
 
   const changed = links.filter((link) => {
@@ -93,7 +92,6 @@ export function PreviewBranchesForm({
       setError(`Name the columns to mask in ${missingColumns.name}, as table.column.`)
       return false
     }
-    setSaving(true)
     setError(undefined)
     try {
       await draft.send(async (landed) => {
@@ -123,7 +121,6 @@ export function PreviewBranchesForm({
     } finally {
       // Refused as well: those before the refused one are saved.
       onSaved()
-      setSaving(false)
     }
   }
 
@@ -135,7 +132,7 @@ export function PreviewBranchesForm({
       onSave={save}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       invalid={Boolean(missingColumns)}
       canEdit={canEdit}
       applies="next-deployment"

@@ -38,7 +38,7 @@ type ConfigurationChanges = {
  * configuration as the server wrote it.
  *
  * A write answers with the whole configuration, and that answer is the
- * latest copy until a read that was asked for after it is there. The page's
+ * latest copy until one of a higher revision is read. The page's
  * save bar writes its dirty forms one after another, and the second used to
  * go out with the revision the first had just replaced — refused — and with
  * the first form's part as it was before, which would have undone it. A form
@@ -64,18 +64,22 @@ export function useConfiguration(projectId: number, environmentId: number) {
   const { data: read, refresh } = state
   const key = `deploy.${projectId}.${environmentId}.configuration`
   const [written] = useMemoryState<DeploymentEnvironmentConfiguration | null>(key, null)
-  const current = read && !state.loading ? newer(read, written) : read
+  const current = read && newer(read, written)
 
   const adopt = useCallback(
     async <T extends DeploymentEnvironmentConfiguration>(write: Promise<T>) => {
       const session = workingSession()
-      const now = await write
-      if (workingSession() === session) {
-        noteMark(now, answers.mark())
-        workingState.memory.write(key, now)
+      try {
+        const now = await write
+        if (workingSession() === session) {
+          noteMark(now, answers.mark())
+          workingState.memory.write(key, now)
+        }
+        return now
+      } finally {
+        // After a refusal too: one for its revision is refused again for as long as that is not read.
+        refresh()
       }
-      refresh()
-      return now
     },
     [key, refresh],
   )
@@ -118,9 +122,9 @@ export function useConfiguration(projectId: number, environmentId: number) {
   }
 }
 
-/** What a write was answered with, until the read was asked for after it. */
-const newer = <T extends object>(read: T, written: T | null | undefined): T =>
-  written && markOf(read) < markOf(written) ? written : read
+/** Each write makes a revision one higher than the last. What is remembered may be the older one. */
+const newer = <T extends { revision: number }>(read: T, written: T | null | undefined): T =>
+  written && written.revision > read.revision ? written : read
 
 /**
  * The three states a settings section passes through before it has a form
@@ -230,10 +234,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * save on the page bumps — so saving Health checks restarted the Runtime
  * form beside it from the server's copy, and an operator's unsaved port and
  * memory limit were gone without a word. Keyed on a digest of *this*
- * section's saved value instead, a draft restarts only when that value
- * moves: its own save landing, or somebody else changing the same thing.
- * A sibling's save leaves it alone, which is the independence each form
- * already claimed to have.
+ * section's saved value instead, a sibling's save leaves the draft alone,
+ * which is the independence each form already claimed to have. Where that
+ * value moves because somebody else changed the same thing, the draft moves
+ * with it: what was typed is over the new value, and the rest of it is new.
  *
  * Its own save goes through `send`, which takes the write and what the write
  * is answered with, in the draft's own shape: the server sorts a list, trims
@@ -245,7 +249,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * after it has come, whatever that says and however long it takes. A form
  * that saves in more than one write calls `landed` after each but the last,
  * with what is saved by then and with what went out so far: a refusal of the
- * next leaves what was typed for it.
+ * next leaves what was typed for it. `saving` is true all that while, also on
+ * a page that is opened meanwhile, and holds the bar's Save and Discard: what
+ * is on its way can neither be taken back nor be overtaken.
  *
  * `key` names the section (`deploy.7.settings.build`), `read` is what it says
  * by the last read, and `from` is that read's answer itself, as the poll
@@ -266,7 +272,7 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
   const [out] = useMemoryState<Out<T> | null>(`${section}.out`, null)
   const [last, setAnswer] = useMemoryState<Answer<T> | null>(`${section}.answer`, null)
   const answer = last && markOf(from) < last.mark ? last : null
-  const saved = out ? out.saved : answer ? over(read, answer.now) : read
+  const saved = out ? out.saved : answer ? answer.now : read
   const stored = `${section}@${settingDigest(saved)}`
   const [value, set] = useSessionState<T>(stored, saved)
   // Not while a save is out: what it has written so far is put together in there.
@@ -274,16 +280,22 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
     if (last && !answer && !out) setAnswer(null)
   })
 
-  // Once the saved value has moved on, the draft typed against the old one is
-  // finished with. Dropping it keeps it from resurfacing should the saved
-  // value ever come back round to what it was — a saved draft reappearing as
-  // unsaved edits the next time the setting is changed back. Before the next
+  // Once the saved value has moved on, the draft typed against the old one goes with it. Left where
+  // it was it would resurface should the saved value ever come back round to what it was — a saved
+  // draft reappearing as unsaved edits the next time the setting is changed back. Before the next
   // key is pressed, or that key would be typed into the old one.
-  const before = useRef(stored)
+  const before = useRef({ section, stored, saved })
   useLayoutEffect(() => {
-    if (before.current !== stored) forgetSessionState(before.current)
-    before.current = stored
-  }, [stored])
+    const was = before.current
+    before.current = { section, stored, saved }
+    if (was.stored === stored) return
+    const { session } = workingState
+    const draft = session.read(was.stored) as T | undefined
+    forgetSessionState(was.stored)
+    if (draft === undefined || was.section !== section || session.read(stored) !== undefined) return
+    const next = afterSave(draft, was.saved, saved)
+    if (draftChanges(next, saved) > 0) session.write(stored, next)
+  })
 
   const changes = draftChanges(value, saved)
   const changed = (fields: (keyof T)[]) =>
@@ -301,19 +313,14 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
       const still = waiting()
       const stands = still ? still.saved : saved
       const before = `${section}@${settingDigest(stands)}`
-      // No draft there is one that was discarded meanwhile, and nothing was typed since.
+      // No draft there is one that only said what was saved, and nothing was typed since.
       const next = afterSave((session.read(before) as T | undefined) ?? went, went, now)
       session.forget(before)
       // With another write to come it is written down even where it only says what is saved: that a
       // field was put back is to be seen nowhere else.
-      if (more || (still && still.by !== write) || draftChanges(next, now) > 0)
+      if (more || draftChanges(next, now) > 0)
         session.write(`${section}@${settingDigest(now)}`, next)
-      const earlier = memory.read(`${section}.answer`) as Answer<T> | null | undefined
-      const part = changedBy(stands, now)
-      memory.write(`${section}.answer`, {
-        now: isRecord(part) && isRecord(earlier?.now) ? { ...earlier.now, ...part } : part,
-        mark: answers.mark(),
-      })
+      memory.write(`${section}.answer`, { now, mark: answers.mark() })
       if (still) memory.write(`${section}.out`, { ...still, saved: now })
     }
     memory.write(`${section}.out`, { saved, by: write })
@@ -323,7 +330,8 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
       if (waiting()?.by === write) memory.forget(`${section}.out`)
     }
   }
-  return { value, saved, set, dirty: changes > 0, changes, changed, discard, send }
+  const saving = out !== null
+  return { value, saved, set, dirty: changes > 0, changes, changed, discard, send, saving }
 }
 
 type Fields<T> = Record<keyof T, unknown>
@@ -334,20 +342,7 @@ type Landed<T> = (now: T, went: T) => void
 /** While a save is on its way: what the draft stands on until it is answered, and whose it is. */
 type Out<T> = { saved: T; by: unknown }
 
-/** What saves have changed, as they were answered, and how much this tab had changed by then. */
-type Answer<T> = { now: T | Partial<T>; mark: number }
+/** What a save was answered with, and how much this tab had changed by then. */
+type Answer<T> = { now: T; mark: number }
 
 const sameSaved = (a: unknown, b: unknown) => canonical(asSaved(a)) === canonical(asSaved(b))
-
-/** What a save made of `stood`: the fields of an object it changed, or else all of it. */
-function changedBy<T>(stood: T, now: T): T | Partial<T> {
-  if (!isRecord(stood) || !isRecord(now)) return now
-  const keys = [...new Set([...Object.keys(stood), ...Object.keys(now)])]
-  return Object.fromEntries(
-    keys.filter((key) => !sameSaved(stood[key], now[key])).map((key) => [key, now[key]]),
-  ) as Partial<T>
-}
-
-/** What is read with what a save changed over it. */
-const over = <T,>(read: T, now: T | Partial<T>): T =>
-  isRecord(read) && isRecord(now) ? { ...read, ...now } : (now as T)

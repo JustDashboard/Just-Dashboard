@@ -385,9 +385,11 @@ whose purposes and rail switches are one draft of the sidebar, and the profile, 
 and sign-in name are a draft beside the rail's card drawn from it (the picture still applies the
 moment it is chosen). A deployment form keys its draft on a digest of its own saved value
 (`useSettingDraft`). Saving a neighbouring section writes a new revision of the whole
-configuration, so the revision alone would throw away the draft. After its own save the form calls
-`draft.settle()`, with the shape it sent where that is not what the fields say (trimmed, without blank
-rows): what was typed while the save was on its way is laid over the value that comes back.
+configuration, so the revision alone would throw away the draft. Its own save goes through `draft.send`,
+which lays what was typed while it was on its way over the value that comes back, and the form hands
+`draft.saving` to the bar: Save and Discard are held until the answer, also on a page that is opened
+meanwhile. A save refused because somebody else changed the same settings reads them, and what was typed
+stands over them ([Data flow](../patterns/data-flow.md)).
 
 **Ask once before leaving a draft.** A `SaveBarProvider` with `guard="page"` asks
 when leaving the page. Use `guard="view"` if changing the `tab` also drops the draft.

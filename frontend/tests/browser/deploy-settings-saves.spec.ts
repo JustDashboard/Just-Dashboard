@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectSaved, json, mockProject, saveBar, saveSettings } from "./deploy-fixture"
-import { leave, open } from "./instant-fixture"
+import { leave, nextRound, open } from "./instant-fixture"
 
 /**
  * What a settings form stands on while it is saved and right after. The answer to a save stands
@@ -10,12 +10,19 @@ import { leave, open } from "./instant-fixture"
 
 const configuration = "**/api/v1/deploy/7/environments/12/configuration"
 
-/** The General page with a source that can be edited, kept by a server that takes one save per revision. */
+/** A project's settings, its source among them, kept by a server that takes one save per revision. */
 async function mockSource(page: Page, stored: { ref: string; subdirectory: string }) {
   await mockProject(page)
   await page.route("**/api/v1/deploy/credentials", (route) => json(route, []))
   const server = {
     source: { kind: "git", mode: "git_url", url: "https://github.com/acme/api.git", ...stored },
+    runtime: {
+      image: "",
+      command: ["bun", "start"],
+      internalPort: 3000,
+      strategy: "blue_green",
+      memoryMb: 256,
+    },
     revision: 3,
     refused: 0,
     reads: 0,
@@ -27,15 +34,31 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
     revision: server.revision,
     source: { ...server.source },
     build: { method: "recipe", recipe: "node" },
-    runtime: { image: "", command: ["bun", "start"], internalPort: 3000, strategy: "blue_green" },
+    runtime: { ...server.runtime },
     dependencies: [],
     checks: [],
     domains: [],
     variables: [],
     pending: { pending: false, desiredRevision: server.revision, changes: [] },
   })
+  /** Whether a save is for the revision that is stored. It is answered here if it is not. */
+  const stale = async (route: Route, revision: number) => {
+    if (revision === server.revision) return false
+    server.refused++
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: "revision_conflict", message: "The settings changed." } },
+    })
+    return true
+  }
   await page.route(configuration, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback()
+    if (route.request().method() === "PUT") {
+      const { revision, runtime } = route.request().postDataJSON() as typeof server
+      if (await stale(route, revision)) return
+      server.revision++
+      server.runtime = runtime
+      return json(route, body())
+    }
     const now = body()
     server.reads++
     await server.read
@@ -45,13 +68,7 @@ async function mockSource(page: Page, stored: { ref: string; subdirectory: strin
     const { revision, ...sent } = route.request().postDataJSON() as typeof server.source & {
       revision: number
     }
-    if (revision !== server.revision) {
-      server.refused++
-      return route.fulfill({
-        status: 409,
-        json: { error: { code: "revision_conflict", message: "The settings changed." } },
-      })
-    }
+    if (await stale(route, revision)) return
     server.revision++
     // Cleaned as it is stored, which is what the save answers with.
     server.source = { ...sent, subdirectory: sent.subdirectory.replace(/\/+$/, "") }
@@ -142,6 +159,85 @@ test("a page that is opened while a save runs shows what was saved, not what was
   expect(server.refused).toBe(0)
 })
 
+test("a page that is opened while a save runs can neither save nor discard until it is answered", async ({
+  page,
+}) => {
+  const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+  await page.goto("/deploy/7/settings/general")
+  const { branch } = sourceFields(page)
+  await expect(branch).toHaveValue("main")
+
+  const answer = Promise.withResolvers<void>()
+  server.answer = answer.promise
+  await branch.fill("release/1.0")
+  await saveSettings(page)
+  await leave(page)
+  await open(page, "/deploy/7/settings/general")
+  await expect(branch).toHaveValue("release/1.0")
+  const bar = saveBar(page)
+  await expect(bar).toContainText("Saving 1 change")
+  await expect(bar.getByRole("button", { name: "Discard", exact: true })).toBeDisabled()
+  await expect(bar.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  // The key does no more than the button. A second save would be refused: the first is stored.
+  await page.keyboard.press("Control+s")
+
+  answer.resolve()
+  await expect(bar).toHaveCount(0)
+  await expect(branch).toHaveValue("release/1.0")
+  expect(server.source.ref).toBe("release/1.0")
+  expect(server.refused).toBe(0)
+  expect(server.revision).toBe(4)
+})
+
+test("a save goes out with the newest revision the page knows, also before it has read again", async ({
+  page,
+}) => {
+  const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+  await page.goto("/deploy/7/settings/runtime")
+  const memory = page.getByRole("form", { name: "Runtime" }).getByLabel("Memory limit")
+  await memory.fill("512")
+  await saveSettings(page)
+  await expectSaved(page)
+  await leave(page)
+
+  // Something else of the project is saved from another page, and this one reads that.
+  server.revision = 9
+  const reads = server.reads
+  await open(page, "/deploy/7/settings/runtime")
+  await expect.poll(() => server.reads).toBeGreaterThan(reads)
+  await memory.fill("768")
+  await leave(page)
+  server.read = new Promise(() => {})
+  await open(page, "/deploy/7/settings/runtime")
+  // Its fields wait for the server and have no role until then; what is typed in them can be saved.
+  await expect(page.getByLabel("Memory limit")).toHaveValue("768")
+  await saveSettings(page)
+  await expect.poll(() => server.runtime.memoryMb).toBe(768)
+  expect(server.refused).toBe(0)
+})
+
+test("a save that is refused for somebody else's change reads it, and keeps what was typed", async ({
+  page,
+}) => {
+  const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
+  await page.goto("/deploy/7/settings/general")
+  const { branch, root } = sourceFields(page)
+  await expect(root).toHaveValue("apps/api")
+  server.revision++
+  server.source = { ...server.source, subdirectory: "apps/web" }
+
+  await branch.fill("release/1.0")
+  await saveSettings(page)
+  await expect(page.getByText("Could not update source")).toBeVisible()
+  await expect(root).toHaveValue("apps/web")
+  await expect(branch).toHaveValue("release/1.0")
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  await saveSettings(page)
+  await expect.poll(() => server.source.ref).toBe("release/1.0")
+  expect(server.source.subdirectory).toBe("apps/web")
+  expect(server.refused).toBe(1)
+})
+
 test("signing out while a save runs leaves no edit for the next to sign in", async ({ page }) => {
   const server = await mockSource(page, { ref: "main", subdirectory: "apps/api" })
   await page.route("**/api/v1/auth/logout", (route) => json(route, {}))
@@ -197,9 +293,44 @@ test("a change somebody else makes right after a save is shown", async ({ page }
   await expect(saveBar(page)).toHaveCount(0)
 })
 
-test("Automatic deployment and Promotion are one policy, and one Save writes both", async ({
+test("so is one that leaves the setting as the page had read it before the save", async ({
   page,
 }) => {
+  await mockProject(page)
+  const answer = Promise.withResolvers<void>()
+  await page.route("**/api/v1/deploy/7/environments/12/maintenance", async (route) => {
+    const on = route.request().method() === "PUT"
+    if (on) await answer.promise
+    // Every read says off: the first from before the save, and the next because of somebody else.
+    await json(route, { driver: "nginx", route: true, ready: true, on })
+  })
+  const read = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" && response.url().endsWith("/12/maintenance"),
+    )
+  await page.goto("/deploy/7/settings/domains")
+  const on = page.getByRole("switch", { name: /Answer with the maintenance page/ })
+  await on.click()
+  await saveSettings(page)
+  await leave(page)
+  const first = read()
+  await open(page, "/deploy/7/settings/domains")
+  await first
+  await expect(saveBar(page)).toContainText("Saving 1 change")
+  answer.resolve()
+  await expect(saveBar(page)).toHaveCount(0)
+  await expect(on).toBeChecked()
+
+  const next = read()
+  await nextRound(page)
+  await next
+  await expect(on).not.toBeChecked()
+  await expect(saveBar(page)).toHaveCount(0)
+})
+
+/** The General page of a project with staging, and the one policy two of its forms write. */
+async function mockPolicy(page: Page) {
   await mockProject(page)
   const now = new Date().toISOString()
   const environment = { slug: "production", desiredRevision: 3, liveReleaseId: 20, createdAt: now }
@@ -209,35 +340,40 @@ test("Automatic deployment and Promotion are one policy, and one Save writes bot
       { ...environment, id: 13, name: "Staging", slug: "staging", kind: "staging" },
     ]),
   )
-  let policy = {
-    automatic: true,
-    commitStatuses: true,
-    promotionOnly: false,
-    watchInclude: [] as string[],
-    watchExclude: [] as string[],
-    revision: 1,
+  const server = {
+    policy: {
+      automatic: true,
+      commitStatuses: true,
+      promotionOnly: false,
+      watchInclude: [] as string[],
+      watchExclude: [] as string[],
+      revision: 1,
+    },
+    refused: 0,
+    /** Waited for before a read leaves the server. */
+    read: Promise.resolve(),
   }
-  let refused = 0
-  await page.route("**/api/v1/deploy/7/environments/12/git-watch", (route) =>
-    json(route, {
+  await page.route("**/api/v1/deploy/7/environments/12/git-watch", async (route) => {
+    await server.read
+    await json(route, {
       automatic: true,
       branch: "main",
       status: "watching",
       intervalSeconds: 5,
-      policy,
-    }),
-  )
+      policy: server.policy,
+    })
+  })
   await page.route("**/api/v1/deploy/7/environments/12/git-policy", (route) => {
-    const sent = route.request().postDataJSON() as typeof policy
-    if (sent.revision !== policy.revision) {
-      refused++
+    const sent = route.request().postDataJSON() as typeof server.policy
+    if (sent.revision !== server.policy.revision) {
+      server.refused++
       return route.fulfill({
         status: 409,
         json: { error: { code: "revision_conflict", message: "The policy changed." } },
       })
     }
-    policy = { ...policy, ...sent, revision: policy.revision + 1 }
-    return json(route, policy)
+    server.policy = { ...server.policy, ...sent, revision: server.policy.revision + 1 }
+    return json(route, server.policy)
   })
   await page.goto("/deploy/7/settings/general")
   const automatic = page
@@ -246,20 +382,56 @@ test("Automatic deployment and Promotion are one policy, and one Save writes bot
   const only = page
     .getByRole("form", { name: "Promotion" })
     .getByRole("switch", { name: "Take only promotions from staging" })
+  return { server, automatic, only }
+}
+
+test("Automatic deployment and Promotion are one policy, and one Save writes both", async ({
+  page,
+}) => {
+  const { server, automatic, only } = await mockPolicy(page)
   await automatic.click()
   await only.click()
   await expect(saveBar(page)).toContainText("2 unsaved changes")
   await saveSettings(page)
   await expectSaved(page)
-  expect(policy).toMatchObject({ automatic: false, promotionOnly: true, revision: 3 })
+  expect(server.policy).toMatchObject({ automatic: false, promotionOnly: true, revision: 3 })
 
   // And again at once, before the page has read the policy by itself.
   await automatic.click()
   await saveSettings(page)
   await expect
-    .poll(() => policy)
+    .poll(() => server.policy)
     .toMatchObject({ automatic: true, promotionOnly: true, revision: 4 })
-  expect(refused).toBe(0)
+  expect(server.refused).toBe(0)
+})
+
+test("a policy somebody else changed right after a save is shown before it is written over", async ({
+  page,
+}) => {
+  const { server, automatic } = await mockPolicy(page)
+  const read = Promise.withResolvers<void>()
+  await expect(automatic).toBeChecked()
+  server.read = read.promise
+  await automatic.click()
+  await saveSettings(page)
+  await expectSaved(page)
+
+  // The page has only the answer to its own save when the next is pressed.
+  server.policy = { ...server.policy, watchInclude: ["services/api/**"], revision: 3 }
+  await automatic.click()
+  await saveSettings(page)
+  read.resolve()
+  await expect(page.getByText("Could not save deployment policy")).toBeVisible()
+  await expect(page.getByLabel("Include paths")).toHaveValue("services/api/**")
+  await expect(automatic).toBeChecked()
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  expect(server.policy).toMatchObject({ automatic: false, revision: 3 })
+
+  await saveSettings(page)
+  await expect
+    .poll(() => server.policy)
+    .toMatchObject({ automatic: true, watchInclude: ["services/api/**"], revision: 4 })
+  expect(server.refused).toBe(0)
 })
 
 test("a backup row that is put in is nothing of the one that was taken out", async ({ page }) => {

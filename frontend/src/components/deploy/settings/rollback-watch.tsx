@@ -161,7 +161,6 @@ export function RollbackWatchForm({
   )
   const value = draft.value
   const patch = (next: Partial<PolicyDraft>) => draft.set({ ...value, ...next })
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const parsed = policyOf(value)
   const problems = problemsOf(value)
@@ -179,7 +178,6 @@ export function RollbackWatchForm({
       setError(parsed)
       return false
     }
-    setSaving(true)
     setError(undefined)
     try {
       await draft.send(async (landed) => {
@@ -211,7 +209,6 @@ export function RollbackWatchForm({
     } finally {
       // Refused as well: the switch may have been saved before the terms were.
       read.refresh()
-      setSaving(false)
     }
   }
 
@@ -370,7 +367,7 @@ export function RollbackWatchForm({
         onSave={save}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         invalid={invalid}
         canEdit={canEdit}
         onDiscard={draft.discard}

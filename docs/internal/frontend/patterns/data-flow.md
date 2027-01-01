@@ -536,20 +536,26 @@ are dated evidence, not proof of current attachment ownership.
   under the revision or name it was read from, so a save from anywhere starts it again from the server's
   copy — except where one revision covers several forms: every deployment settings form saves a new
   revision of the whole configuration, so each keys its draft on a digest of its *own* saved value
-  (`useSettingDraft`), and a save of the form beside it leaves the draft alone while its own starts it
-  again, with what was typed since. Its own goes through `draft.send`, which is given the write and
+  (`useSettingDraft`), and a save of the form beside it leaves the draft alone. When that value moves,
+  by its own save or by somebody else's, the draft moves with it: what was typed stays over the new
+  value, field by field and row by row (`afterSave`, `lib/edits.ts`), and the rest of it is new.
+  Its own save goes through `draft.send`, which is given the write and
   resolves it to what the server answered, in the draft's shape. Until that answer the form stands on
-  what was saved at the press, whatever is read meanwhile. From then on it stands on the answer, until
+  what was saved at the press, whatever is read meanwhile, and `draft.saving` holds the bar's Save and
+  Discard, on a page that is opened meanwhile as well. From then on it stands on the answer, until
   a read that was asked for after it has come: every form hands the hook the answer it is filled from,
   and a poll notes of each answer when it was asked for (`markOf`, `hooks/poll-reading.ts`). So a route
   that saves a setting has to answer with what its read says next, cleaned and sorted as it was stored;
-  otherwise that read looks like somebody else's change, which starts the form again. A form that saves
+  otherwise that read looks like somebody else's change. A form that saves
   in more than one write calls `landed` after each but the last, with everything that went out so far,
   so a refusal of the next leaves what was typed for it, and asks again however it ended. The server
   sorts some lists as it saves them (checks, dependencies, domains): `afterSave` finds a row by what it
   says, and `useRowKeys` keeps a row's key, and the form that is open for it, on that row.
-  `useConfiguration` itself stands on the configuration a write was answered with in the same way
-  (`save`, and `adopt` for a write at another address), so the next write goes out with the new revision.
+  `useConfiguration` itself stands on the configuration a write was answered with (`save`, and `adopt` for
+  a write at another address) until it reads a higher revision, so the next write goes out with the
+  newest one the page knows. It reads again after a refusal too: one for its revision would be refused
+  for ever. Where a form sends the revision it has just read (the Git policy, which two forms write), it
+  refuses by itself when the fields no longer say what they were edited from.
 
   A project's Variables page keeps one Add or Edit draft per environment in tab memory.
   [Phone Back](../components/overlays-confirm.md#the-phone) sets the draft aside and masks a

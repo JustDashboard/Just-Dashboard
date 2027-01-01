@@ -220,7 +220,6 @@ function DatabasesBody({
   // also writes a variable), so it is never staged here.
   const draft = useOthersDraft(projectId, configuration)
   const { value: otherDependencies, saved: savedOthers, set: setOtherDependencies } = draft
-  const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState<string>()
   const { keys: rowKeys } = useRowKeys(otherDependencies)
   // The backup rows whose job is being changed, by their keys: drawn as the
@@ -476,7 +475,6 @@ function DatabasesBody({
   }
 
   const onSaveOthers = async () => {
-    setSaving(true)
     setDependencyError(undefined)
     const merged = [...databaseDependencies, ...otherDependencies]
     try {
@@ -496,8 +494,6 @@ function DatabasesBody({
         notify.error("Could not save dependencies", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -852,7 +848,7 @@ function DatabasesBody({
         onSave={onSaveOthers}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         canEdit={canAdmin}
         onDiscard={() => {
           setDependencyError(undefined)

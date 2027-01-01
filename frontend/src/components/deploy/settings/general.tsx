@@ -189,7 +189,6 @@ function NameForm({
   // the field with a bad name says so under it, but only a save that was
   // refused puts "Not saved" on the head.
   const [refused, setRefused] = useState(false)
-  const [saving, setSaving] = useState(false)
 
   const save = async () => {
     setRefused(false)
@@ -199,7 +198,6 @@ function NameForm({
       return false
     }
     setError(undefined)
-    setSaving(true)
     try {
       await draft.send(async () => {
         await put(`/deploy/${projectId}`, { name: value })
@@ -215,8 +213,6 @@ function NameForm({
         notify.error("Could not rename project", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -226,7 +222,7 @@ function NameForm({
       onSave={save}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)
@@ -446,7 +442,6 @@ function SourceForm({
   const patch = (fields: Partial<SourceDraft>) => draft.set((prev) => ({ ...prev, ...fields }))
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string>()
-  const [saving, setSaving] = useState(false)
   // What detection read at the source just saved, where it answers a build
   // field differently than it did when the plan was saved: the plan keeps
   // the old answer until one is applied.
@@ -504,7 +499,6 @@ function SourceForm({
   const needsReentry = isGit ? !prefillUrl : !source || !source.image
 
   const save = async () => {
-    setSaving(true)
     setFieldErrors({})
     setFormError(undefined)
     const keepConnected =
@@ -568,8 +562,6 @@ function SourceForm({
         notify.error("Could not update source", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -591,7 +583,7 @@ function SourceForm({
       onSave={save}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setFieldErrors({})
@@ -1082,12 +1074,10 @@ function PromotionPolicy({
     { promotionOnly: Boolean(policy?.promotionOnly) },
     watch.data,
   )
-  const [saving, setSaving] = useState(false)
   const { promotionOnly } = draft.value
 
   const save = async () => {
     if (!policy) return false
-    setSaving(true)
     try {
       await draft.send(async () => {
         // One Save writes Automatic deployment right before this one, and it is the same policy.
@@ -1111,8 +1101,6 @@ function PromotionPolicy({
     } catch (error) {
       notify.error("Could not save the promotion policy", error)
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1134,7 +1122,7 @@ function PromotionPolicy({
       onSave={save}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit && Boolean(policy)}
       onDiscard={draft.discard}
       applies="immediately"
@@ -1198,7 +1186,6 @@ function AutomaticDeploymentForm({
   const draft = useSettingDraft(`deploy.${projectId}.settings.policy`, policyDraftOf(policy), watch)
   const { automatic, commitStatuses, include, exclude } = draft.value
   const patch = (fields: Partial<PolicyDraft>) => draft.set((prev) => ({ ...prev, ...fields }))
-  const [saving, setSaving] = useState(false)
 
   const unavailable = UNAVAILABLE.includes(watch.status)
   const tone: DotTone = unavailable
@@ -1233,33 +1220,33 @@ function AutomaticDeploymentForm({
   const excluded = linesOf(exclude).length
 
   const save = async () => {
-    setSaving(true)
     try {
       await draft.send(async () => {
         // The policy has one revision, and a save right before this one, of these fields or of
         // Promotion's, has moved it. It is taken where the fields still say what they were edited
-        // from; over somebody else's change the server is to refuse the old one.
+        // from, and nothing is sent over somebody else's change before it has been seen here.
         const stands = (await fresh()).policy ?? policy
-        const moved = draftChanges(policyDraftOf(stands), draft.saved) > 0
+        if (draftChanges(policyDraftOf(stands), draft.saved) > 0)
+          throw new Error("Somebody changed it meanwhile. Look at it again, then save.")
         const now = await put<DeploymentGitPolicy>(
           `/deploy/${projectId}/environments/${environmentId}/git-policy`,
           {
             automatic,
             commitStatuses,
-            revision: moved ? policy.revision : stands.revision,
+            revision: stands.revision,
             watchInclude: linesOf(include),
             watchExclude: linesOf(exclude),
           },
         )
         return policyDraftOf(now)
       })
-      onSaved()
       return true
     } catch (error) {
       notify.error("Could not save deployment policy", error)
       return false
     } finally {
-      setSaving(false)
+      // After a refusal too: what it was refused for is to be seen.
+      onSaved()
     }
   }
 
@@ -1269,7 +1256,7 @@ function AutomaticDeploymentForm({
       onSave={save}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={draft.discard}
       applies="immediately"

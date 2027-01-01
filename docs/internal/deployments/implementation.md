@@ -2753,8 +2753,9 @@ only renderer/executor/validation authority for their feature.
   SaveEnvironmentSource` writes a new `deploy_sources` revision and clones build/runtime forward unchanged —
   exactly as a configuration save clones the source row the other way. The source kind cannot change; build
   and runtime were built for the kind that is already live. Response is the refreshed
-  `EnvironmentConfiguration` plus the saved `source` and the freshly resolved `identity`, since the
-  configuration response alone carries no source field. Nothing else needed to change for this to work:
+  `EnvironmentConfiguration`, its `source` as it was stored (`nginx` is `docker.io/library/nginx:latest`) and
+  not as it was sent, so that the form which stands on the answer finds its next read saying the same, with
+  the freshly resolved `identity`. Nothing else needed to change for this to work:
   `PendingState` already compares the live release's frozen source digest against the desired one, so a new
   source revision alone is what makes it report a `source` pending change, and the Git watcher already keys
   its cursor on the desired source's own config digest, so a changed URL/ref/subdirectory resets that cursor

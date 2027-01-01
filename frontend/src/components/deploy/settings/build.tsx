@@ -574,7 +574,6 @@ function BuildForm({
   const draft = useBuildDraft(projectId, configuration)
   const build = draft.value
   const setBuild = (next: BuildDraft) => draft.set(next)
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [fieldError, setFieldError] = useState<{ id: string; message: string }>()
   const errorFor = (id: string) => (fieldError?.id === id ? fieldError.message : undefined)
@@ -663,7 +662,6 @@ function BuildForm({
     }
     setError(undefined)
     setFieldError(undefined)
-    setSaving(true)
     try {
       await draft.send(async () => buildDraftOf((await save({ build: planOf(next) })).build))
       return true
@@ -678,8 +676,6 @@ function BuildForm({
         notify.error("Could not save build settings", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -815,7 +811,7 @@ function BuildForm({
       onSave={submit}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)
@@ -1727,7 +1723,6 @@ function ReleaseTasksForm({
   const { deployment } = useProject().detail
   const draft = useTasksDraft(projectId, configuration)
   const tasks = draft.value
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [rowError, setRowError] = useState<{ index: number; message: string }>()
 
@@ -1743,7 +1738,6 @@ function ReleaseTasksForm({
     }
     setError(undefined)
     setRowError(undefined)
-    setSaving(true)
     try {
       await draft.send(async () => {
         const now = await save({ build: (latest) => ({ ...latest.build, releaseTasks: tasks }) })
@@ -1761,8 +1755,6 @@ function ReleaseTasksForm({
         notify.error("Could not save release tasks", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1772,7 +1764,7 @@ function ReleaseTasksForm({
       onSave={submit}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)

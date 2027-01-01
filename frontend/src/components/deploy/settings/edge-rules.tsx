@@ -94,7 +94,6 @@ export function EdgeRulesForm({
     configuration,
   )
   const value = draft.value
-  const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<{ rule: number; message: string }>()
   const [limitRefusal, setLimitRefusal] = useState<string>()
   const reading = usePoll<RequestReading>(
@@ -118,7 +117,6 @@ export function EdgeRulesForm({
 
   const onSave = async () => {
     if (problems.some(Boolean) || limitProblem) return false
-    setSaving(true)
     setRefusal(undefined)
     setLimitRefusal(undefined)
     try {
@@ -146,8 +144,6 @@ export function EdgeRulesForm({
         notify.error("Could not save the edge rules", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -169,7 +165,7 @@ export function EdgeRulesForm({
       onSave={onSave}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       invalid={problems.some(Boolean) || Boolean(limitProblem)}
       canEdit={canAdmin}
       onDiscard={() => {

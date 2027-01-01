@@ -289,14 +289,12 @@ function TailnetForm({
     configuration,
   )
   const value = draft.value
-  const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const live = project.operations?.tailnet
   const clears = value.on && !savedTailnet ? tailnetSwitchClears(configuration) : []
   const blockers = value.on ? tailnetBlockers(configuration.runtime) : []
 
   const onSave = async () => {
-    setSaving(true)
     setRefusal(undefined)
     try {
       await draft.send(async () => {
@@ -314,8 +312,6 @@ function TailnetForm({
         notify.error("Could not save the tailnet setting", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -325,7 +321,7 @@ function TailnetForm({
       onSave={onSave}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       held={blockers.length > 0 ? `it cannot be tailnet-only while ${blockers[0]}` : undefined}
       canEdit={canAdmin}
       onDiscard={() => {
@@ -483,7 +479,6 @@ function DomainsForm({
   useEffect(() => {
     if (written) setDomains((current) => current.map(withoutPassword))
   }, [written, setDomains])
-  const [saving, setSaving] = useState(false)
   const [adding, setAdding] = useSessionState(
     `deploy.${project.projectId}.settings.domains.adding`,
     false,
@@ -559,7 +554,6 @@ function DomainsForm({
   }
 
   const onSave = async () => {
-    setSaving(true)
     setRowError(undefined)
     try {
       await write(toSave)
@@ -572,8 +566,6 @@ function DomainsForm({
         notify.error("Could not save domains", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -595,20 +587,16 @@ function DomainsForm({
   // Served through Cloudflare Tunnel, a deployment's names live in the operator's own zone.
   const tunnelled = domains.length > 0 && domains.every((domain) => domain.tunnel)
   const appNameHere = appName ? drafted.has(appName) : false
-  const [assigning, setAssigning] = useState(false)
   const switchAppName = async (on: boolean) => {
     if (!appName) return
     if (!on) return removeName(appName)
     // A saved name removed only in the draft comes back as it was saved.
     const kept = draft.saved.find((domain) => domain.hostname.toLowerCase() === appName)
     if (kept) return setDomains([...domains, kept])
-    setAssigning(true)
     try {
       await persist({ hostname: appName, https: true, ownership: "managed" })
     } catch (error) {
       notify.error("Could not save domains", error)
-    } finally {
-      setAssigning(false)
     }
   }
 
@@ -682,7 +670,7 @@ function DomainsForm({
         onSave={onSave}
         dirty={changes > 0}
         changes={changes}
-        saving={saving}
+        saving={draft.saving}
         invalid={protectionsIncomplete(domains, passwords)}
         canEdit={canAdmin}
         onDiscard={() => {
@@ -801,7 +789,7 @@ function DomainsForm({
                   </>
                 }
                 checked={appNameHere}
-                disabled={assigning}
+                disabled={draft.saving}
                 onCheckedChange={(on) => void switchAppName(on)}
               />
             </OptionList>
@@ -816,6 +804,7 @@ function DomainsForm({
         existing={domains}
         gated={gated}
         fenced={fenced}
+        saving={draft.saving}
         onAdd={async (domain) => {
           await persist(domain)
           setAdding(false)
@@ -1489,6 +1478,7 @@ function AddDomainPanel({
   existing,
   gated,
   fenced,
+  saving,
   onAdd,
 }: {
   open: boolean
@@ -1505,6 +1495,8 @@ function AddDomainPanel({
   gated: boolean
   /** The route has a saved address list, which rules out a tunnel. */
   fenced: boolean
+  /** The list is being saved: by this panel, or by the page's bar before it. */
+  saving: boolean
   onAdd: (domain: DomainValue) => Promise<void>
 }) {
   // Kept per project: a name half-typed for one is not the next one's.
@@ -1522,7 +1514,6 @@ function AddDomainPanel({
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [checking, setChecking] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [suggestion, setSuggestion] = useState<DeploymentHostnameSuggestion>()
 
   const reset = () => {
@@ -1596,7 +1587,6 @@ function AddDomainPanel({
 
   const add = async () => {
     if (!typed || problem) return
-    setSaving(true)
     try {
       await onAdd({
         hostname: typed,
@@ -1608,8 +1598,6 @@ function AddDomainPanel({
       reset()
     } catch (error) {
       notify.error("Could not save domains", error)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1941,7 +1929,6 @@ function RouteRulesForm({
     configuration,
   )
   const rules = draft.value
-  const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<{
     rule: keyof RouteRules
     part?: SignInField
@@ -1953,7 +1940,6 @@ function RouteRulesForm({
   const tunnelled = configuration.domains.some((domain) => domain.tunnel)
 
   const onSave = async () => {
-    setSaving(true)
     setRefusal(undefined)
     try {
       await draft.send(async () => {
@@ -1977,8 +1963,6 @@ function RouteRulesForm({
         notify.error("Could not save access and headers", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1988,7 +1972,7 @@ function RouteRulesForm({
       onSave={onSave}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canAdmin}
       onDiscard={() => {
         setRefusal(undefined)
@@ -2258,12 +2242,10 @@ function MaintenanceForm({
     { on: switched?.on ?? false },
     switched,
   )
-  const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const unready = maintenanceUnready(switched)
 
   const onSave = async () => {
-    setSaving(true)
     setRefusal(undefined)
     try {
       await draft.send(async () => {
@@ -2275,8 +2257,6 @@ function MaintenanceForm({
     } catch (error) {
       setRefusal(error instanceof Error ? error.message : String(error))
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -2287,7 +2267,7 @@ function MaintenanceForm({
         onSave={onSave}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         canEdit={canSwitch}
         applies="immediately"
         onDiscard={() => {
@@ -2409,7 +2389,6 @@ function RoutePagesForm({
     configuration,
   )
   const pages = draft.value
-  const [saving, setSaving] = useState(false)
   const [finding, setFinding] = useState(false)
   const [refusal, setRefusal] = useState<{ field: keyof RoutePages; message: string }>()
   const [editing, setEditing] = useState<DeploymentPageName | null>(null)
@@ -2418,7 +2397,6 @@ function RoutePagesForm({
   const set = (patch: Partial<RoutePages>) => draft.set({ ...pages, ...patch })
 
   const onSave = async () => {
-    setSaving(true)
     setRefusal(undefined)
     try {
       await draft.send(async () => {
@@ -2439,8 +2417,6 @@ function RoutePagesForm({
       if (error instanceof ApiError && field) setRefusal({ field, message: error.message })
       else notify.error("Could not save the pages", error)
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -2473,7 +2449,7 @@ function RoutePagesForm({
         onSave={onSave}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         invalid={retryAfter === null}
         canEdit={canAdmin}
         onDiscard={() => {
