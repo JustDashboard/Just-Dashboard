@@ -124,7 +124,6 @@ export function VolumesPage() {
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
     5 * 60_000,
   )
-  const { confirm, dialog } = useConfirm([list, coverage])
   const engine = usePoll(
     (signal) => get<{ serverVersion?: string }>("/docker/ping", undefined, signal),
     0,
@@ -146,6 +145,7 @@ export function VolumesPage() {
     [containers],
   )
   const volumes = useMemo(() => withLiveStates(list.data ?? [], states), [list.data, states])
+  const { confirm, dialog } = useConfirm([list, coverage], volumes)
   const ownerOf = useVolumeOwners(containers)
   const backups = useMemo(() => {
     const map = new Map<string, Backup>()

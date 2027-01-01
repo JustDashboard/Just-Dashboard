@@ -117,7 +117,7 @@ export function StreamsPage() {
   const [forwards, width] = useColumnWidth<HTMLUListElement>("rem")
   const params = useSearchParams()
   const { data, error, refresh } = useProxyRead("streams")
-  const { confirm, dialog } = useConfirm({ refresh })
+  const { confirm, dialog } = useConfirm({ refresh }, data)
   // A re-check reads the listing again; it is over when the reading it was
   // asked from is replaced — by the next one, or by a failure.
   const reading: unknown = error ?? data
@@ -204,7 +204,6 @@ export function StreamsPage() {
   useShortcuts({ n: canCreate && (() => openNew()) }, { enabled: !formOpen })
 
   const verbs = useStreamVerbs({
-    status: data,
     admin,
     confirm,
     refresh,
@@ -220,31 +219,35 @@ export function StreamsPage() {
   const disconnect = () => {
     if (!connection || !data) return
     let result: StreamIncludeResult | undefined
-    const count = data.streams.length
-    confirm({
-      title: "Disconnect the stream directory",
-      confirmLabel: "Disconnect and reload",
-      description: (
-        <p>
-          nginx stops reading <code className="font-id">{data.dir}</code>
-          {count > 0
-            ? `, and ${count === 1 ? "its stream stops" : `its ${count} streams stop`} forwarding as soon as it reloads`
-            : ""}
-          . {disconnectChange(connection.mode, connection.path)} The stream files stay, and Connect
-          puts it back.
-        </p>
-      ),
-      action: async () => {
-        result = await post<StreamIncludeResult>("/proxy/streams/include/remove", { reload: true })
-        refresh()
-      },
-      onDone: () => {
-        if (result?.reloadError) {
-          notify.warning("nginx did not reload", {
-            description: `The include is out and nginx's test passed, but the streams forward until nginx reloads: ${result.reloadError}`,
+    confirm((now = data) => {
+      const count = now.streams.length
+      return {
+        title: "Disconnect the stream directory",
+        confirmLabel: "Disconnect and reload",
+        description: (
+          <p>
+            nginx stops reading <code className="font-id">{now.dir}</code>
+            {count > 0
+              ? `, and ${count === 1 ? "its stream stops" : `its ${count} streams stop`} forwarding as soon as it reloads`
+              : ""}
+            . {disconnectChange(connection.mode, connection.path)} The stream files stay, and
+            Connect puts it back.
+          </p>
+        ),
+        action: async () => {
+          result = await post<StreamIncludeResult>("/proxy/streams/include/remove", {
+            reload: true,
           })
-        }
-      },
+          refresh()
+        },
+        onDone: () => {
+          if (result?.reloadError) {
+            notify.warning("nginx did not reload", {
+              description: `The include is out and nginx's test passed, but the streams forward until nginx reloads: ${result.reloadError}`,
+            })
+          }
+        },
+      }
     })
   }
   const directoryVerbs: Verb[] =

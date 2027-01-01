@@ -25,7 +25,7 @@ import {
 } from "@/components/icons"
 import { SourceBranch, SourceCommit, SourcePull } from "@/components/git/glyphs"
 import { del, get, post, put } from "@/lib/api"
-import { currentRow, editCurrent } from "@/lib/current-row"
+import { asListed, currentRow, editCurrent } from "@/lib/current-row"
 import { hostOf } from "@/lib/clients"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
@@ -220,7 +220,7 @@ export function Webhooks({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
-  const { confirm, dialog } = useConfirm(automation.triggers)
+  const { confirm, dialog } = useConfirm(automation.triggers, automation.triggers.data)
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { triggers } = automation
   const [openId, setOpenId] = useState<number>()
@@ -258,25 +258,28 @@ export function Webhooks({
     }
   }
 
-  const remove = (trigger: DeploymentTrigger) =>
-    confirm({
-      title: `Remove ${trigger.name}`,
-      confirmLabel: "Remove webhook",
-      subject: {
-        mark: <TriggerMark trigger={{ ...trigger, enabled: true }} />,
-        name: trigger.name,
-        facts: <SenderFacts trigger={trigger} />,
-      },
-      description: trigger.config.repository
-        ? `Deliveries from ${trigger.config.repository} stop immediately.`
-        : "Anything that signs requests to its payload URL is refused from now on.",
-      action: async () => {
-        await del(`${base}/triggers/${trigger.id}`)
-      },
-      onDone: () => {
-        setOpenId(undefined)
-        automation.refresh()
-      },
+  const remove = (row: DeploymentTrigger) =>
+    confirm((listed) => {
+      const trigger = asListed(listed, row)
+      return {
+        title: `Remove ${trigger.name}`,
+        confirmLabel: "Remove webhook",
+        subject: {
+          mark: <TriggerMark trigger={{ ...trigger, enabled: true }} />,
+          name: trigger.name,
+          facts: <SenderFacts trigger={trigger} />,
+        },
+        description: trigger.config.repository
+          ? `Deliveries from ${trigger.config.repository} stop immediately.`
+          : "Anything that signs requests to its payload URL is refused from now on.",
+        action: async () => {
+          await del(`${base}/triggers/${trigger.id}`)
+        },
+        onDone: () => {
+          setOpenId(undefined)
+          automation.refresh()
+        },
+      }
     })
 
   const rotate = (trigger: DeploymentTrigger) => {

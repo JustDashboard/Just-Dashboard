@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useDetailTab } from "@/components/detail-page"
-import { useImageActions } from "@/components/docker/image-actions"
+import { useImageActions, type NamedImage } from "@/components/docker/image-actions"
 import { ImageConfiguration } from "@/components/docker/image-configuration"
 import { ImageLayersView } from "@/components/docker/image-layers"
 import { ImageLogo, ReferenceWords, RegistryState } from "@/components/docker/image-marks"
@@ -109,7 +109,6 @@ function ImageBody({
     30_000,
     [request],
   )
-  const { confirm, dialog } = useConfirm(reading)
   const detail = reading.data
   const missing = reading.error instanceof ApiError && reading.error.status === 404
   // One registry request per tag in use, kept half an hour on the server: the
@@ -180,6 +179,9 @@ function ImageBody({
       following.current = false
     }
   }
+  const { confirm, dialog } = useConfirm(reading, (image: NamedImage) =>
+    detail ? { ...detail, inUse: detail.usedBy.length > 0 } : image,
+  )
   const actions = useImageActions({
     confirm,
     onChanged: changed,

@@ -50,12 +50,12 @@ export function useEgressVerbs({
   const { can } = useAuth()
   const admin = can("system.admin")
   const destructive = admin && can("destructive")
-  const { confirm, dialog } = useConfirm({ refresh: onChanged })
+  const { confirm, dialog } = useConfirm({ refresh: onChanged }, group)
   const [busy, setBusy] = useState(false)
   const manual = egressManualActions(group)
 
   const switchTo = (action: "failover" | "failback") =>
-    confirm({
+    confirm((group) => ({
       title: action === "failover" ? `Fail ${group.name} over now` : `Fail ${group.name} back now`,
       confirmLabel: action === "failover" ? "Fail over" : "Fail back",
       description: (
@@ -86,10 +86,10 @@ export function useEgressVerbs({
         onChanged()
         return "reported"
       },
-    })
+    }))
 
   const setEnabled = (on: boolean) =>
-    confirm({
+    confirm((group) => ({
       title: on ? `Enable ${group.name}` : `Disable ${group.name}`,
       confirmLabel: on ? "Enable" : "Disable",
       tone: on ? "command" : undefined,
@@ -114,10 +114,10 @@ export function useEgressVerbs({
         onChanged()
         return "reported"
       },
-    })
+    }))
 
   const automationOn = () =>
-    confirm({
+    confirm((group) => ({
       title: `Automate ${group.name}`,
       confirmLabel: "Turn on",
       description: (
@@ -137,7 +137,7 @@ export function useEgressVerbs({
         onChanged()
         return "reported"
       },
-    })
+    }))
 
   // Turning automation off only takes a switch away from the monitor, so it
   // is not confirmed; the server does not count it as destructive either.
@@ -155,7 +155,7 @@ export function useEgressVerbs({
   }
 
   const remove = () =>
-    confirm({
+    confirm((group) => ({
       title: `Remove ${group.name}`,
       confirmLabel: "Remove",
       description: (
@@ -172,7 +172,7 @@ export function useEgressVerbs({
         onRemoved?.()
         return "reported"
       },
-    })
+    }))
 
   const simulate = async () => {
     setBusy(true)

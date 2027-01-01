@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown, Download, Globe, Play, RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import { duration, plural } from "@/lib/format"
 import type {
@@ -733,7 +734,6 @@ export function EngineExtras({
   useEffect(() => {
     if (landed > 0) refreshUpdates()
   }, [landed, refreshUpdates])
-  const { confirm, dialog } = useConfirm()
 
   const report = updates.error ? undefined : updates.data
   const manager = report?.available ? report.manager : undefined
@@ -745,19 +745,23 @@ export function EngineExtras({
       ? report?.packages.find((p) => NGINX_PACKAGES.includes(p.name))
       : undefined
 
-  const askUpgrade = (pkg: UpdatePackage) =>
-    confirm({
-      title: `Upgrade ${pkg.name}`,
-      confirmLabel: "Upgrade",
-      tone: "command",
-      description: (
-        <p>
-          {manager} installs {pkg.name} {pkg.candidate} over {pkg.current}, keeping the
-          configuration files as they are. The package restarts nginx, so every site is offline for
-          a moment.
-        </p>
-      ),
-      action: () => install("upgrade", [pkg.name], pkg.name),
+  const { confirm, dialog } = useConfirm(updates, report?.packages)
+  const askUpgrade = (asked: UpdatePackage) =>
+    confirm((packages) => {
+      const pkg = asListed(packages, asked, (one) => one.name)
+      return {
+        title: `Upgrade ${pkg.name}`,
+        confirmLabel: "Upgrade",
+        tone: "command",
+        description: (
+          <p>
+            {manager} installs {pkg.name} {pkg.candidate} over {pkg.current}, keeping the
+            configuration files as they are. The package restarts nginx, so every site is offline
+            for a moment.
+          </p>
+        ),
+        action: () => install("upgrade", [pkg.name], pkg.name),
+      }
     })
 
   const offersCertbot = admin && wantsCertbot && Boolean(certbotPackages)

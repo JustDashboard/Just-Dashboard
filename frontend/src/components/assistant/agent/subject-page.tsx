@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
-import { useConfirm } from "@/components/confirm-dialog"
 import { Notice } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AssistantOff } from "@/components/assistant/off"
@@ -84,7 +83,6 @@ export function SubjectAssistant({
   className?: string
 }) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   const settings = useAssistantSettings(true)
   const [settingUp, setSettingUp] = useState(false)
   // The failed read a retry was pressed for: the button waits while that same
@@ -220,10 +218,8 @@ export function SubjectAssistant({
           settings={view}
           onClose={() => setSettingUp(false)}
           onSaved={settings.refresh}
-          confirm={confirm}
         />
       )}
-      {dialog}
     </div>
   )
 }

@@ -1,8 +1,11 @@
 "use client"
 
 import { useCallback, useState, useSyncExternalStore } from "react"
-import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
+import { ConfirmDialog, type Question } from "@/components/confirm-dialog"
+import type { DbFleetEntry } from "@/lib/types"
 import { returnFocus } from "@/components/database/connect/focus"
+
+type Ask = Question<readonly DbFleetEntry[]>
 
 /**
  * The confirmation dialog of the control center: the product's own
@@ -14,16 +17,21 @@ import { returnFocus } from "@/components/database/connect/focus"
  * focus to and a keyboard user was put back at the top of the page after
  * every cancelled Stop or Forget. The caller names the control that stands
  * for the database (its menu, by accessible name) and focus goes there.
+ *
+ * `entries` is the fleet as it stands, for the questions whose words say something of it.
  */
-export function useFleetConfirm() {
-  const [asked, setAsked] = useState<{ request: ConfirmRequest; returnTo?: string } | null>(null)
+export function useFleetConfirm(entries: readonly DbFleetEntry[]) {
+  const [asked, setAsked] = useState<{ question: Ask; nth: number; returnTo?: string } | null>(null)
   const confirm = useCallback(
-    (request: ConfirmRequest, returnTo?: string) => setAsked({ request, returnTo }),
+    (question: Ask, returnTo?: string) =>
+      setAsked((last) => ({ question, nth: (last?.nth ?? 0) + 1, returnTo })),
     [],
   )
+  const question = asked?.question ?? null
   const dialog = (
     <ConfirmDialog
-      request={asked?.request ?? null}
+      question={asked?.nth}
+      request={typeof question === "function" ? question(entries) : question}
       onOpenChange={(open) => {
         if (open) return
         returnFocus(asked?.returnTo)

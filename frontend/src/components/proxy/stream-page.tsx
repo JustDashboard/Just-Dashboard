@@ -159,7 +159,7 @@ function StreamMain({
   setTab: (tab: string) => void
 }) {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm(read)
+  const { confirm, dialog } = useConfirm(read, status)
   const stream = useMemo(
     () => [...(status?.streams ?? []), ...(status?.paused ?? [])].find((s) => s.name === name),
     [status, name],
@@ -194,7 +194,6 @@ function StreamMain({
 
   const canCreate = admin && Boolean(status) && !saveBlocked(status!)
   const verbs = useStreamVerbs({
-    status,
     admin,
     confirm,
     refresh,

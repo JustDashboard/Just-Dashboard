@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Archive, RotateCounterClockwise, Trash } from "@/components/icons"
 import { del, errorMessage, post } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { SiteBackup, SitePlacementResult } from "@/lib/types"
@@ -46,26 +47,29 @@ export function SiteBackupsPanel({
   backups: PollState<SiteBackup[]>
   onRestored: (res: SitePlacementResult) => void
 }) {
-  const { confirm, dialog } = useConfirm(backups)
+  const { confirm, dialog } = useConfirm(backups, backups.data)
   const [restoring, setRestoring] = useState<SiteBackup | null>(null)
   const { data, error, loading, refresh } = backups
 
-  const purge = (b: SiteBackup) =>
-    confirm({
-      title: `Delete ${b.file}`,
-      confirmLabel: "Delete",
-      description: (
-        <p>
-          <span className="font-id">{b.path}</span> is removed for good.
-          {b.site && !b.siteExists
-            ? ` It is the only copy of ${b.site} left on this host.`
-            : " nginx never read it, so no site changes."}
-        </p>
-      ),
-      action: async () => {
-        await del(backupPath(b))
-        refresh()
-      },
+  const purge = (row: SiteBackup) =>
+    confirm((listed) => {
+      const b = asListed(listed, row, (one) => one.path)
+      return {
+        title: `Delete ${b.file}`,
+        confirmLabel: "Delete",
+        description: (
+          <p>
+            <span className="font-id">{b.path}</span> is removed for good.
+            {b.site && !b.siteExists
+              ? ` It is the only copy of ${b.site} left on this host.`
+              : " nginx never read it, so no site changes."}
+          </p>
+        ),
+        action: async () => {
+          await del(backupPath(b))
+          refresh()
+        },
+      }
     })
 
   return (

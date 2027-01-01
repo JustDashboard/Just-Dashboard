@@ -6,6 +6,21 @@ import { EngineMark } from "@/components/database/kit"
 import { POWER } from "@/components/database/home/power"
 import type { DbConnectionSummary } from "@/components/database/shell/types"
 import { agree } from "@/components/database/kit/figures"
+import { useDatabase } from "@/components/database/shell/database-context"
+
+/**
+ * What the deployments that hold this database meet with, where any do. It is a component and not a
+ * sentence: a question may be open before the server has said how many there are.
+ */
+export function BoundEnvironments({ children }: { children: React.ReactNode }) {
+  const consumers = useDatabase().summary?.consumers ?? 0
+  if (consumers === 0) return null
+  return (
+    <p>
+      {plural(consumers, "deployment environment")} {agree(consumers, "is", "are")} {children}
+    </p>
+  )
+}
 
 /**
  * What a stop or a restart is confirmed with: the server drawn as itself —
@@ -56,13 +71,10 @@ export function powerConfirmation(
             ? `The container${target ? ` ${target}` : ""} is given 90 seconds to shut down cleanly before Docker ends it.`
             : `systemd stops the unit${target ? ` ${target}` : ""} and waits for it.`}
         </p>
-        {summary.consumers > 0 && (
-          <p>
-            {plural(summary.consumers, "deployment environment")}{" "}
-            {agree(summary.consumers, "is", "are")} bound to this database and will lose it
-            {action === "stop" ? "." : " for as long as that takes."}
-          </p>
-        )}
+        <BoundEnvironments>
+          bound to this database and will lose it
+          {action === "stop" ? "." : " for as long as that takes."}
+        </BoundEnvironments>
       </>
     ),
   }

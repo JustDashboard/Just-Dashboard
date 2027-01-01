@@ -5,6 +5,7 @@ import Link from "@/components/link"
 import { Key, Plus, Trash, UserMinus } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { del, get, post } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import type { AuthFile } from "@/lib/types"
@@ -51,7 +52,7 @@ export function AuthFilesPanel() {
     (signal) => get("/proxy/auth-files/", undefined, signal),
     0,
   )
-  const { confirm, dialog } = useConfirm({ refresh })
+  const { confirm, dialog } = useConfirm({ refresh }, data)
   const open = data?.find((file) => file.name === opened)
 
   const removeUser = (file: AuthFile, user: string) =>
@@ -74,28 +75,30 @@ export function AuthFilesPanel() {
 
   // The server refuses a file a site names unless told to go ahead, so the
   // sites are named here and going ahead is the confirmation.
-  const removeFile = (file: AuthFile) => {
-    const inUse = file.usedBy.length > 0
-    return confirm({
-      title: `Delete ${file.name}`,
-      confirmLabel: inUse ? "Delete anyway" : "Delete",
-      description: inUse ? (
-        <p className="text-destructive">
-          {file.usedBy.join(", ")} {file.usedBy.length === 1 ? "names" : "name"} this file. nginx
-          keeps running without it, and every login to{" "}
-          {file.usedBy.length === 1 ? "that site" : "those sites"} is refused. Point them at another
-          file first.
-        </p>
-      ) : (
-        <p>No site names this file. Its logins are gone for good once it is deleted.</p>
-      ),
-      action: async () => {
-        await del(`/proxy/auth-files/${encodeURIComponent(file.name)}${inUse ? "?force=1" : ""}`)
-        setOpened(null)
-        refresh()
-      },
+  const removeFile = (row: AuthFile) =>
+    confirm((files) => {
+      const file = asListed(files, row, (one) => one.name)
+      const inUse = file.usedBy.length > 0
+      return {
+        title: `Delete ${file.name}`,
+        confirmLabel: inUse ? "Delete anyway" : "Delete",
+        description: inUse ? (
+          <p className="text-destructive">
+            {file.usedBy.join(", ")} {file.usedBy.length === 1 ? "names" : "name"} this file. nginx
+            keeps running without it, and every login to{" "}
+            {file.usedBy.length === 1 ? "that site" : "those sites"} is refused. Point them at
+            another file first.
+          </p>
+        ) : (
+          <p>No site names this file. Its logins are gone for good once it is deleted.</p>
+        ),
+        action: async () => {
+          await del(`/proxy/auth-files/${encodeURIComponent(file.name)}${inUse ? "?force=1" : ""}`)
+          setOpened(null)
+          refresh()
+        },
+      }
     })
-  }
   const addLogin = (file = "") => setTarget({ file, user: "", change: false })
   // The login dialog and the confirmations. Opened from a file's sheet they
   // are drawn inside it, so each is layered over it: Escape and a press

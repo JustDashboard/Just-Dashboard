@@ -8,7 +8,6 @@ import { transcriptLine } from "@/lib/transcript"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentRunDiagnosis } from "@/lib/types"
-import { useConfirm } from "@/components/confirm-dialog"
 import { Disclosure, FormNote } from "@/components/form"
 import { Markdown } from "@/components/markdown"
 import { GROUP, Well } from "@/components/panel"
@@ -68,7 +67,6 @@ export function RunDiagnosis({
     [projectId, runId],
   )
   const settings = useAssistantSettings(canAsk)
-  const { confirm, dialog } = useConfirm()
   const [asked, setAsked] = useState<DeploymentRunDiagnosis>()
   const [asking, setAsking] = useState(false)
   const [failure, setFailure] = useState<string>()
@@ -97,19 +95,15 @@ export function RunDiagnosis({
   if (!diagnosis && (!canAsk || kept.data === undefined)) return null
 
   const sheet = canSetUp && (
-    <>
-      <AssistantSettingsSheet
-        open={settingUp}
-        settings={view}
-        onClose={() => setSettingUp(false)}
-        onSaved={() => {
-          settings.refresh()
-          setFailure(undefined)
-        }}
-        confirm={confirm}
-      />
-      {dialog}
-    </>
+    <AssistantSettingsSheet
+      open={settingUp}
+      settings={view}
+      onClose={() => setSettingUp(false)}
+      onSaved={() => {
+        settings.refresh()
+        setFailure(undefined)
+      }}
+    />
   )
 
   if (!diagnosis) {

@@ -151,7 +151,7 @@ export function TrashView() {
     20_000,
     [],
   )
-  const { confirm, dialog } = useConfirm(trash)
+  const { confirm, dialog } = useConfirm(trash, trash.data)
   const items = trash.data?.items ?? []
   const chosenId = params.get("item")
   const chosen = items.find((item) => item.id === chosenId) ?? null
@@ -232,13 +232,13 @@ export function TrashView() {
     })
 
   const empty = () =>
-    confirm({
+    confirm((listed) => ({
       title: "Empty Trash",
       confirmLabel: "Empty Trash",
       description: (
         <p>
-          Everything in the Trash, {trashSentence(trash.data ?? { items, bytes: 0, partial: true })}
-          , is deleted permanently. This cannot be undone.
+          Everything in the Trash, {trashSentence(listed ?? { items, bytes: 0, partial: true })}, is
+          deleted permanently. This cannot be undone.
         </p>
       ),
       action: async () => {
@@ -261,7 +261,7 @@ export function TrashView() {
         }
         return "reported" as const
       },
-    })
+    }))
 
   const verbs: VerbSpec[] = [
     {

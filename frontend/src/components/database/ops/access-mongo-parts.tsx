@@ -77,6 +77,9 @@ export function userTags(user: MongoUser) {
   )
 }
 
+/** A name stands once in each database that has users of its own. */
+export const mongoUserKey = ({ db, user }: MongoUser) => JSON.stringify([db, user])
+
 /** The question asked before a user is dropped, with the user named. */
 export function mongoDropRequest(
   id: number,

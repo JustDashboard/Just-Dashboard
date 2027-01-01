@@ -314,7 +314,6 @@ export default function BackupsPage() {
           sectionPending={(jobs.loading && !jobs.data) || (coverage.loading && !coverage.data)}
           encrypting={list.some((job) => job.encrypt)}
           importing={list.some((job) => job.imported)}
-          confirm={confirm}
         />
 
         <KeptPeersPanel admin={admin} confirm={confirm} />

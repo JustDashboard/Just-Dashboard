@@ -4,7 +4,7 @@ import { readersByProject } from "@/components/deploy/readers-by-project"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Lightning, LockClosed, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
-import { currentRow, editCurrent } from "@/lib/current-row"
+import { asListed, currentRow, editCurrent } from "@/lib/current-row"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -181,7 +181,7 @@ export function SecretStoresPage() {
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
   const [formError, setFormError] = useState<string>()
-  const { confirm, dialog } = useConfirm(stores)
+  const { confirm, dialog } = useConfirm(stores, stores.data)
   const list = stores.data
   const problem = draft && saveProblem(draft)
 
@@ -247,21 +247,25 @@ export function SecretStoresPage() {
     }
   }
 
-  const remove = (store: SecretStore) =>
-    confirm({
-      title: `Remove ${store.name}`,
-      confirmLabel: "Remove store",
-      description: (
-        <p>
-          This deletes the connection and its sealed credentials. Secrets in the store stay intact.
-          {store.usedBy.length > 0 &&
-            ` The server will refuse removal until you change the references in ${plural(store.usedBy.length, "variable")}.`}
-        </p>
-      ),
-      action: async () => {
-        await del(`/deploy/secret-stores/${store.id}`)
-      },
-      onDone: () => stores.refresh(),
+  const remove = (row: SecretStore) =>
+    confirm((listed) => {
+      const store = asListed(listed, row)
+      return {
+        title: `Remove ${store.name}`,
+        confirmLabel: "Remove store",
+        description: (
+          <p>
+            This deletes the connection and its sealed credentials. Secrets in the store stay
+            intact.
+            {store.usedBy.length > 0 &&
+              ` The server will refuse removal until you change the references in ${plural(store.usedBy.length, "variable")}.`}
+          </p>
+        ),
+        action: async () => {
+          await del(`/deploy/secret-stores/${store.id}`)
+        },
+        onDone: () => stores.refresh(),
+      }
     })
 
   const verbsFor = (store: SecretStore): Verb[] => {

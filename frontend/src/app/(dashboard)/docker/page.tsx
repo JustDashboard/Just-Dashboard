@@ -22,7 +22,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { useHost, useMetricsValue } from "@/hooks/use-metrics"
 import type { MetricsState } from "@/lib/metrics/store"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
-import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
 import { ChoiceList, ChoiceListSkeleton } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
@@ -102,7 +101,6 @@ const selectMemory = (state: MetricsState) => state.snapshot?.memory?.total ?? 0
 export default function DockerOverviewPage() {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   // The host's name and its size, and not the frame: the whole metrics state
   // drew the page again every two seconds for two numbers.
   const host = useHost()
@@ -286,7 +284,6 @@ export default function DockerOverviewPage() {
       <Page rise>
         {header}
         <FirstRun canDeploy={can("service.control")} />
-        {dialog}
       </Page>
     )
   }
@@ -449,7 +446,6 @@ export default function DockerOverviewPage() {
           */}
           {can("destructive") && reclaimable > GIGABYTE ? (
             <CleanupPanel
-              confirm={confirm}
               onDone={() => {
                 disk.refresh()
                 list.refresh()
@@ -497,8 +493,6 @@ export default function DockerOverviewPage() {
             )
           )}
         </div>
-
-        {dialog}
       </Page>
     </Workspace>
   )

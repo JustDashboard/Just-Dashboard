@@ -27,6 +27,16 @@ export function currentRow<T, R>(
   }
 }
 
+/**
+ * The same row as the list on screen has it now, for the words of a question that was asked on it.
+ * One that is gone from the list is said as it was: whatever is sent for it is refused.
+ */
+export const asListed = <R>(
+  rows: readonly R[] | null | undefined,
+  row: R,
+  key: (row: R) => unknown = (row) => (row as { id: unknown }).id,
+): R => rows?.find((one) => key(one) === key(row)) ?? row
+
 /** Opens an editor on a row as the server has it, for the press that is being handled. */
 export const editCurrent = <R>(current: CurrentRow<R>, row: R, open: (row: R) => void) =>
   openWhenRead(() => current(row, "editor"), open)

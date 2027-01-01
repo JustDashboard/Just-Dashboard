@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { del, post, put } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import type { CurrentRow } from "@/lib/current-row"
 import { calendarDate, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -75,7 +76,7 @@ export function LimitList({
   onOpen: (limit: ProtectionLimit) => void
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm({ refresh: onChanged })
+  const { confirm, dialog } = useConfirm({ refresh: onChanged }, limits)
   const { can } = useAuth()
   const admin = can("system.admin")
   const [busy, setBusy] = useState<number>()
@@ -88,20 +89,20 @@ export function LimitList({
             label: "Remove",
             icon: Trash,
             danger: true,
-            run: () => confirm(removal(limit, onChanged)),
+            run: () => confirm((limits) => removal(asListed(limits, limit), onChanged)),
           },
         ]
       : []),
   ]
   const toggle = (limit: ProtectionLimit, enabled: boolean) => {
     if (!enabled) {
-      confirm({
+      confirm((limits) => ({
         title: `Switch off ${limit.name}`,
         confirmLabel: "Switch off",
         description: (
           <p>
-            {portsWord(limit)} is no longer limited until it is switched on again:{" "}
-            {limitSentence(limit)}. The limit is kept.
+            {portsWord(asListed(limits, limit))} is no longer limited until it is switched on again:{" "}
+            {limitSentence(asListed(limits, limit))}. The limit is kept.
           </p>
         ),
         action: async () => {
@@ -112,7 +113,7 @@ export function LimitList({
           notify.success(`${limit.name} is off`)
           onChanged()
         },
-      })
+      }))
       return
     }
     setBusy(limit.id)

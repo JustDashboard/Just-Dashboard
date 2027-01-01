@@ -191,7 +191,7 @@ function PeerIdentity({
 }) {
   const { can } = useAuth()
   const hub = useHubSession()
-  const { confirm, dialog } = useConfirm({ refresh: onChanged })
+  const { confirm, dialog } = useConfirm({ refresh: onChanged }, peer.hasConfig)
   const [editing, setEditing] = useState<WGPeer>()
   const handshake = handshakeReading(peer)
   const findings = peerFindings(tunnel, peer).length
@@ -200,14 +200,14 @@ function PeerIdentity({
   const moved = peer.rxBytes + peer.txBytes
   const base = `/network/vpn/wireguard/${encodeURIComponent(tunnel.name)}/peers/${peer.id}`
   const remove = () =>
-    confirm({
+    confirm((hasConfig) => ({
       title: `Remove ${name}`,
       confirmLabel: "Remove",
       description: (
         <p>
           Its key stops working now. The device or site is cut off from {tunnel.name} until it is
           added again with a new one.
-          {peer.hasConfig && " To delete only the saved configuration, forget the saved copy."}
+          {hasConfig && " To delete only the saved configuration, forget the saved copy."}
         </p>
       ),
       action: async () => {
@@ -215,7 +215,7 @@ function PeerIdentity({
         notify.success(`${name} removed`)
         onRemoved()
       },
-    })
+    }))
   const verbs: Verb[] = []
   if (made && !hub)
     verbs.push({

@@ -40,6 +40,14 @@ function DashboardGlyph({ className }: { className?: string }) {
   return <LogoGlyph small className={cn(className, "w-auto text-brand")} />
 }
 
+/** What would be left of it, as the server says it while the question is open. */
+function LastDump() {
+  const { summary } = useDatabase()
+  return summary?.lastBackup
+    ? `Its last dump was taken ${relativeTime(summary.lastBackup)}.`
+    : "No dump of it is kept on this server."
+}
+
 /**
  * The acts that end a connection or a database: forget the connection, delete
  * the database it names, remove the container that runs its server.
@@ -75,10 +83,6 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
   // The server types its phrase from the database a request names; a
   // connection that names none sends the container's own name there.
   const containerPhrase = phrase || container?.name || ""
-  const lastDump = summary?.lastBackup
-    ? `Its last dump was taken ${relativeTime(summary.lastBackup)}.`
-    : "No dump of it is kept on this server."
-
   const gone = (answer: Dropped, what: string) => {
     for (const warning of answer.warnings ?? []) notify.warning("Kept", { description: warning })
     notify.success(what, { description: answer.detail })
@@ -116,7 +120,9 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         <>
           <LinkedNotice linked={linked} what="deleted" />
           <p>{dropEffect(kind, engine.nouns.row)}</p>
-          <p>Nothing here brings it back. {lastDump}</p>
+          <p>
+            Nothing here brings it back. <LastDump />
+          </p>
         </>
       ),
       action: async (typed) => {
@@ -146,7 +152,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
             connection.
           </p>
           <p>
-            Nothing here brings it back. {lastDump} A volume another container still uses is kept,
+            Nothing here brings it back. <LastDump /> A volume another container still uses is kept,
             and said.
           </p>
         </>

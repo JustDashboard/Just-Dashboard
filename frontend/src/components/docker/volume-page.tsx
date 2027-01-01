@@ -119,7 +119,6 @@ function VolumeBody({ name }: { name: string }) {
   const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 60_000, [], {
     enabled: (backup?.jobs.length ?? 0) > 0,
   })
-  const { confirm, dialog } = useConfirm([detail, jobs])
   const stackList = usePoll(
     (signal) => get<ComposeStack[]>("/docker/stacks/", undefined, signal),
     60_000,
@@ -133,6 +132,7 @@ function VolumeBody({ name }: { name: string }) {
     () => (detail.data ? withLiveStates([detail.data], live.states)[0] : undefined),
     [detail.data, live.states],
   )
+  const { confirm, dialog } = useConfirm([detail, jobs], volume ? [volume] : [])
   const { verbsFor } = useVolumeVerbs({
     confirm,
     backupOf: () => backup,

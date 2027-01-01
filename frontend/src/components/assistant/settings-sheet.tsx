@@ -8,7 +8,7 @@ import { Answered } from "@/components/answered"
 import { calendarDate } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import type { ConfirmRequest } from "@/components/confirm-dialog"
+import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceGrid, ProductCard } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
 import { Field, FormFact, FormFacts, FormNote, FormSection, OptionRow } from "@/components/form"
@@ -87,7 +87,6 @@ export function AssistantSettingsSheet({
   preset,
   onClose,
   onSaved,
-  confirm,
 }: {
   open: boolean
   settings: AssistantSettings | undefined
@@ -95,7 +94,6 @@ export function AssistantSettingsSheet({
   preset?: string
   onClose: () => void
   onSaved: () => void
-  confirm: (request: ConfirmRequest) => void
 }) {
   // The page's own read of them, asked here for whether it is of now: the form saves every field.
   const read = useAssistantSettings(open)
@@ -130,7 +128,7 @@ export function AssistantSettingsSheet({
             initial={preset}
             onClose={onClose}
             onSaved={onSaved}
-            confirm={confirm}
+            read={read}
           />
         </Answered>
       )}
@@ -139,22 +137,23 @@ export function AssistantSettingsSheet({
 }
 
 function SettingsForm({
+  read,
   settings,
   initial,
   onClose,
   onSaved,
-  confirm,
 }: {
+  read: ReturnType<typeof useAssistantSettings>
   settings: AssistantSettings
   initial?: string
   onClose: () => void
   onSaved: () => void
-  confirm: (request: ConfirmRequest) => void
 }) {
   const presets = settings.presets?.length ? settings.presets : [FALLBACK_PRESET]
   const [presetId, setPresetId] = useState(initial ?? settings.preset ?? presets[0].id)
   const preset = presets.find((entry) => entry.id === presetId) ?? presets[0]
   const profile = settings.profiles?.find((entry) => entry.preset === preset.id)
+  const { confirm, dialog } = useConfirm(read, profile)
   const [draft, setDraft] = useState<AssistantSetup>(() => draftOf(preset, profile, settings))
   const [shown, setShown] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -253,7 +252,7 @@ function SettingsForm({
   }
 
   const remove = () =>
-    confirm({
+    confirm((profile) => ({
       title: `Remove ${preset.label}`,
       confirmLabel: "Remove",
       subject: {
@@ -275,7 +274,7 @@ function SettingsForm({
         onSaved()
         onClose()
       },
-    })
+    }))
 
   return (
     <form
@@ -470,6 +469,7 @@ function SettingsForm({
           Save and use
         </Button>
       </SidePanelFooter>
+      {dialog}
     </form>
   )
 }

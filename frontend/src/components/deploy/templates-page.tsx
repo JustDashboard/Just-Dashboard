@@ -5,6 +5,7 @@ import { TextLink } from "@/components/inline-link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { CloudUpload, Download, Layers, Plus, Rocket, Trash } from "@/components/icons"
 import { ApiError, del, get, getText, post } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import { useBelow } from "@/lib/breakpoints"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -137,7 +138,7 @@ export function TemplatesPage() {
   const [composeOpen, setComposeOpen] = useState(false)
   const [importing, setImporting] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const { confirm, dialog } = useConfirm(templates)
+  const { confirm, dialog } = useConfirm(templates, templates.data)
   const list = templates.data
   const { page, selected, detail, choose, back } = useTemplateViewer(list)
 
@@ -171,25 +172,28 @@ export function TemplatesPage() {
     }
   }
 
-  const remove = (template: UserTemplate) =>
-    confirm({
-      title: `Remove ${template.name}`,
-      confirmLabel: "Remove template",
-      description: (
-        <p>
-          {template.deployments > 0
-            ? `${templateUse(template.deployments)}, and each keeps running and redeploying from its own copy.`
-            : "No deployment uses it."}{" "}
-          Export it first to reuse it later.
-        </p>
-      ),
-      action: async () => {
-        await del(`/deploy/templates/${encodeURIComponent(template.id)}`)
-      },
-      onDone: () => {
-        if (detail) back()
-        templates.refresh()
-      },
+  const remove = (row: UserTemplate) =>
+    confirm((listed) => {
+      const template = asListed(listed, row)
+      return {
+        title: `Remove ${template.name}`,
+        confirmLabel: "Remove template",
+        description: (
+          <p>
+            {template.deployments > 0
+              ? `${templateUse(template.deployments)}, and each keeps running and redeploying from its own copy.`
+              : "No deployment uses it."}{" "}
+            Export it first to reuse it later.
+          </p>
+        ),
+        action: async () => {
+          await del(`/deploy/templates/${encodeURIComponent(template.id)}`)
+        },
+        onDone: () => {
+          if (detail) back()
+          templates.refresh()
+        },
+      }
     })
 
   const verbsFor = (template: UserTemplate): Verb[] => {

@@ -141,6 +141,7 @@ import {
   leftoverRetirement,
   retireLeftovers,
   siteDeletable,
+  siteKey,
   sitePath,
   siteSwitchable,
   useSiteVerbs,
@@ -176,7 +177,6 @@ const CHIP_TONE: Partial<Record<SiteChip, string>> = {
 }
 
 /** A card's identity in the list: two entries may share a name across layouts. */
-const siteKey = (v: VHost) => `${v.kind}:${v.layout ?? ""}:${v.name}`
 
 /**
  * One read of the list: the rows, and the error when the read failed; and the
@@ -245,7 +245,6 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   const [requested, setRequested] = useQuerySelection("site")
   useRequestedFilter(setFilter, setChip)
   const { data, error, loading, refresh } = useProxyRead("vhosts")
-  const { confirm, dialog } = useConfirm({ refresh })
   // Readings other parts of the proxy own. Each draws nothing where its
   // endpoint does not answer — no certificates readable, no health check or
   // traffic summary on this build — rather than an error on a page about
@@ -411,6 +410,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   }
 
   const hosts = useMemo(() => data ?? [], [data])
+  const { confirm, dialog } = useConfirm({ refresh }, hosts)
   const shared = useMemo(() => sharedNames(hosts), [hosts])
   const arrived = useArrivals(hosts.map(siteKey))
   const counts = useMemo(

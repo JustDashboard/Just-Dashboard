@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { Check } from "@/components/icons"
 import { usePicture, type RestsOn } from "@/lib/remembered"
 import { notify } from "@/lib/toast"
@@ -76,6 +76,14 @@ export type ConfirmRequest = {
 }
 
 /**
+ * A question, or how it is put. One whose words state what was read ("Two sites use it", "every
+ * 300 seconds") is given as a function of that reading and is put anew whenever it is drawn: it may
+ * have been opened on what the page remembered, and its button opens on what the server says now.
+ */
+export type Question<N = unknown> = ConfirmRequest | ((now: N) => ConfirmRequest)
+export type Confirm<N = unknown> = (question: Question<N>) => void
+
+/**
  * The confirmation dialog, in its two forms: a plain "are you sure" for the
  * ordinary destructive act, and the same dialog with a phrase to type for the
  * resource kinds named in ConfirmRequest.phrase.
@@ -93,8 +101,11 @@ export function ConfirmDialog({
   request,
   onOpenChange,
   role = "dialog",
+  question,
 }: {
   request: ConfirmRequest | null
+  /** Tells one question from the next where the title of one that is open may change. */
+  question?: number
   onOpenChange: (open: boolean) => void
   role?: "dialog" | "alertdialog"
 }) {
@@ -103,7 +114,7 @@ export function ConfirmDialog({
   // was typed into the previous one — which would defeat the whole point.
   return (
     <ConfirmBody
-      key={request.phrase ?? request.title}
+      key={question ?? request.phrase ?? request.title}
       request={request}
       role={role}
       onOpenChange={onOpenChange}
@@ -112,7 +123,7 @@ export function ConfirmDialog({
 }
 
 function ConfirmBody({
-  request,
+  request: put,
   onOpenChange,
   role,
 }: {
@@ -121,7 +132,10 @@ function ConfirmBody({
   role: "dialog" | "alertdialog"
 }) {
   const [typed, setTyped] = useState("")
-  const [busy, setBusy] = useState(false)
+  // What was answered stays as it was while it is carried out: its own doing changes the reading.
+  const [answered, setAnswered] = useState<ConfirmRequest>()
+  const busy = answered !== undefined
+  const request = answered ?? put
   const [startedAt, setStartedAt] = useState(0)
   const [progress, setProgress] = useState<OperationReading>({ label: "" })
   const cancel = useRef<HTMLButtonElement>(null)
@@ -132,7 +146,7 @@ function ConfirmBody({
 
   const run = async () => {
     if (!matches || !settled || busy) return
-    setBusy(true)
+    setAnswered(request)
     setStartedAt(Date.now())
     setProgress({ label: request.workingLabel ?? `${request.title}…` })
     try {
@@ -145,7 +159,7 @@ function ConfirmBody({
     } catch (err) {
       confirmFailed(request.title, err)
     } finally {
-      setBusy(false)
+      setAnswered(undefined)
     }
   }
 
@@ -257,15 +271,23 @@ export function confirmFailed(title: string, err: unknown) {
  * Drives a single ConfirmDialog from anywhere in a page. `restsOn` is what its confirmations are
  * decided on, unless one says so itself (`ConfirmRequest.restsOn`).
  * A part of a page that is handed its list's `refresh` names the list with it:
- * `useConfirm({ refresh: onChanged })`.
+ * `useConfirm({ refresh: onChanged })`. `now` is the reading as it is drawn at present, for the
+ * questions whose words come from it: `confirm((now) => ({ … }))`.
  */
-export function useConfirm(restsOn?: RestsOn) {
-  const [request, setRequest] = useState<ConfirmRequest | null>(null)
+export function useConfirm<N = undefined>(restsOn?: RestsOn, now?: N) {
+  const [asked, setAsked] = useState<{ question: Question<N>; nth: number } | null>(null)
+  const confirm = useCallback<Confirm<N>>(
+    (question) => setAsked((last) => ({ question, nth: (last?.nth ?? 0) + 1 })),
+    [],
+  )
+  const put = (question: Question<N>) =>
+    typeof question === "function" ? question(now as N) : question
   const dialog = (
     <ConfirmDialog
-      request={request && { restsOn, ...request }}
-      onOpenChange={(o) => !o && setRequest(null)}
+      question={asked?.nth}
+      request={asked && { restsOn, ...put(asked.question) }}
+      onOpenChange={(o) => !o && setAsked(null)}
     />
   )
-  return { confirm: setRequest, dialog }
+  return { confirm, dialog }
 }

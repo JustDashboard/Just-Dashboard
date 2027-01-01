@@ -229,7 +229,6 @@ function SiteMain({
     [name],
     { enabled: nginx },
   )
-  const { confirm, dialog } = useConfirm(read)
   // How nginx spreads the site's requests, and what it logged meeting each
   // server: read with every route's, which the server checks at most every
   // fifteen seconds whoever asks.
@@ -265,6 +264,7 @@ function SiteMain({
   const [busy, setBusy] = useState<string>()
   const [renaming, setRenaming] = useState<VHost | null>(null)
   const hosts = useMemo(() => vhosts.data ?? [], [vhosts.data])
+  const { confirm, dialog } = useConfirm(read, hosts)
   const changes = useSiteChanges({
     confirm,
     hosts,

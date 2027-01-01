@@ -147,11 +147,11 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
   const { status } = useProxy()
   const router = useRouter()
   const params = useSearchParams()
-  const { confirm, dialog } = useConfirm()
   const admin = can("system.admin")
   const hasNginx = status?.nginx ?? false
 
   const certs = useProxyRead("certs")
+  const { confirm, dialog } = useConfirm(undefined, certs.data)
   const certbot = usePoll<CertbotState>(
     (signal) => get("/certificates/certbot", undefined, signal),
     300_000,
@@ -297,50 +297,51 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
   // Deleting revokes nothing. A certificate a site names is deleted only once
   // the dialog has named those sites, and only then is force sent: nginx keeps
   // serving it until its next reload, which fails for an enabled one.
-  const remove = (source: string, name: string, onDone?: () => void) => {
-    const usedBy = certs.data?.find((c) => c.source === source && c.name === name)?.usedBy ?? []
-    const force = usedBy.length > 0
-    confirm({
-      title: `Delete ${name}`,
-      confirmLabel: force ? "Delete anyway" : "Delete",
-      description: (
-        <div className="space-y-3">
-          <p>
-            {source === "certbot"
-              ? "certbot deletes the certificate, its key and its renewal configuration, so the renewal schedule stops renewing it. Nothing is revoked: a copy elsewhere stays valid until it expires."
-              : "The certificate, its key and the copies kept when it was replaced are deleted. Import the pair again to bring it back."}
-          </p>
-          {force && (
-            <>
-              <p className="text-destructive">
-                {usedBy.length === 1 ? "This site names" : "These sites name"} it. nginx keeps
-                serving it until its next reload, which fails for an enabled site until it names
-                another certificate.
-              </p>
-              <ul className="space-y-1 font-id text-hint wrap-anywhere">
-                {usedBy.map((site) => (
-                  <li key={site}>{site}</li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      ),
-      action: async () => {
-        if (source === "certbot") {
-          console_.attach(await post<Job>("/certificates/delete", { names: [name], force }))
+  const remove = (source: string, name: string, onDone?: () => void) =>
+    confirm((listed) => {
+      const usedBy = listed?.find((c) => c.source === source && c.name === name)?.usedBy ?? []
+      const force = usedBy.length > 0
+      return {
+        title: `Delete ${name}`,
+        confirmLabel: force ? "Delete anyway" : "Delete",
+        description: (
+          <div className="space-y-3">
+            <p>
+              {source === "certbot"
+                ? "certbot deletes the certificate, its key and its renewal configuration, so the renewal schedule stops renewing it. Nothing is revoked: a copy elsewhere stays valid until it expires."
+                : "The certificate, its key and the copies kept when it was replaced are deleted. Import the pair again to bring it back."}
+            </p>
+            {force && (
+              <>
+                <p className="text-destructive">
+                  {usedBy.length === 1 ? "This site names" : "These sites name"} it. nginx keeps
+                  serving it until its next reload, which fails for an enabled site until it names
+                  another certificate.
+                </p>
+                <ul className="space-y-1 font-id text-hint wrap-anywhere">
+                  {usedBy.map((site) => (
+                    <li key={site}>{site}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        ),
+        action: async () => {
+          if (source === "certbot") {
+            console_.attach(await post<Job>("/certificates/delete", { names: [name], force }))
+            onDone?.()
+            return
+          }
+          await del(`/certificates/imported/${encodeURIComponent(name)}`, {
+            query: { force: force ? 1 : undefined },
+          })
+          notify.success(`Deleted ${name}`)
+          certs.refresh()
           onDone?.()
-          return
-        }
-        await del(`/certificates/imported/${encodeURIComponent(name)}`, {
-          query: { force: force ? 1 : undefined },
-        })
-        notify.success(`Deleted ${name}`)
-        certs.refresh()
-        onDone?.()
-      },
+        },
+      }
     })
-  }
 
   // What Caddy holds for a name no route serves. The server reads the routes
   // again before it removes anything, and keeps one a route serves by then.

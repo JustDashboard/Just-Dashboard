@@ -4,7 +4,7 @@ import { readersByProject } from "@/components/deploy/readers-by-project"
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { ApiError, del, get, put } from "@/lib/api"
-import { currentRow, editCurrent } from "@/lib/current-row"
+import { asListed, currentRow, editCurrent } from "@/lib/current-row"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
 import { NOT_A_SIGN_IN } from "@/lib/secret-field"
@@ -114,7 +114,7 @@ export function SharedVariables({
   const list = variables.data
   const [column, columnWidth] = useColumnWidth("rem")
   useFocusTrail()
-  const { confirm, dialog } = useConfirm(variables)
+  const { confirm, dialog } = useConfirm(variables, variables.data)
   const [draft, setDraft] = useState<Draft>()
   const [shown, setShown] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -202,30 +202,33 @@ export function SharedVariables({
     }
   }
 
-  const remove = (variable: DeploymentSharedVariable) =>
-    confirm({
-      title: `Remove ${word} variable`,
-      confirmLabel: "Remove variable",
-      workingLabel: "Removing variable…",
-      subject: {
-        mark: <VariableMark variable={variable} product={variableProduct(variable.name)} />,
-        name: <MonoValue value={variable.name} className="whitespace-normal" />,
-        facts: (
-          <FormFact label="Type">
-            {variable.sensitivity === "secret" ? "Secret" : "Config"}
-          </FormFact>
-        ),
-      },
-      // The server stays the authority: the verb is not withheld while the
-      // variable is read, because its refusal names the readers.
-      description: <p className="wrap-anywhere">{removalNote(variable)}</p>,
-      action: async () => {
-        await del(`${base}/${encodeURIComponent(variable.name)}`)
-      },
-      onDone: () => {
-        setRevealed((current) => without(current, variable.name))
-        variables.refresh()
-      },
+  const remove = (row: DeploymentSharedVariable) =>
+    confirm((listed) => {
+      const variable = asListed(listed, row, (one) => one.name)
+      return {
+        title: `Remove ${word} variable`,
+        confirmLabel: "Remove variable",
+        workingLabel: "Removing variable…",
+        subject: {
+          mark: <VariableMark variable={variable} product={variableProduct(variable.name)} />,
+          name: <MonoValue value={variable.name} className="whitespace-normal" />,
+          facts: (
+            <FormFact label="Type">
+              {variable.sensitivity === "secret" ? "Secret" : "Config"}
+            </FormFact>
+          ),
+        },
+        // The server stays the authority: the verb is not withheld while the
+        // variable is read, because its refusal names the readers.
+        description: <p className="wrap-anywhere">{removalNote(variable)}</p>,
+        action: async () => {
+          await del(`${base}/${encodeURIComponent(variable.name)}`)
+        },
+        onDone: () => {
+          setRevealed((current) => without(current, variable.name))
+          variables.refresh()
+        },
+      }
     })
 
   const verbsFor = (variable: DeploymentSharedVariable): Verb[] => {

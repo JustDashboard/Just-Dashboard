@@ -6,11 +6,12 @@ import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
 import { del } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import { bytes, plural } from "@/lib/format"
 import { failureReason, notify } from "@/lib/toast"
 import type { VolumeDetail } from "@/lib/types"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
-import type { ConfirmFn } from "@/components/docker/shared"
+import type { Confirm } from "@/components/confirm-dialog"
 import { paced } from "@/components/docker/container-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
 import { someNames } from "@/components/docker/containers"
@@ -51,7 +52,7 @@ export function useVolumeChoice({
   onDone,
 }: {
   volumes: VolumeDetail[]
-  confirm: ConfirmFn
+  confirm: Confirm<readonly VolumeDetail[]>
   ownerOf: (volume: VolumeDetail) => VolumeOwner
   /** What the list is showing; when it changes, the choice is let go of. */
   scope: string
@@ -119,75 +120,79 @@ export function useVolumeChoice({
         setBusy(undefined)
       }
     }
-    const left = apply.filter((v) => standing(v) === "down")
-    // What a volume mounts from elsewhere is not deleted with it, so the
-    // words about destroying go to the rest (`deleteKeepsFiles`).
-    const kept = apply.filter(deleteKeepsFiles)
-    const lost = apply.length - kept.length
-    const deployments = [
-      ...new Map(
-        apply
-          .map(ownerOf)
-          .filter((owner) => owner.kind === "deployment")
-          .map((owner) => [owner.key, owner]),
-      ).values(),
-    ]
-    confirm({
-      title: `Delete ${plural(apply.length, "volume")}`,
-      confirmLabel: `Delete ${apply.length}`,
-      workingLabel: `Deleting ${plural(apply.length, "volume")}…`,
-      description: (
-        <>
-          <p className="text-destructive">
-            {lost === 0 ? (
-              "Docker forgets them; what they mount keeps its files."
-            ) : (
-              <>
-                Everything stored in {kept.length > 0 ? `${lost} of them` : "them"}
-                {size > 0 && <> — {bytes(size)} —</>} is destroyed permanently.
-              </>
-            )}
-          </p>
-          <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
-            {apply.map((v) => (
-              <li key={v.name} className="flex min-w-0 justify-between gap-3">
-                <span className="truncate">{v.name}</span>
-                <span className="shrink-0 text-muted-foreground">
-                  {deleteKeepsFiles(v)
-                    ? `${v.mountType} · files kept`
-                    : v.size > 0
-                      ? bytes(v.size)
-                      : "—"}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {left.length > 0 && (
-            <p>
-              {left.length === apply.length ? "They are" : `${left.length} of them are`} what a
-              stack left when it was taken down: deploying it again would start it empty.
+    confirm((listed) => {
+      const now = apply.map((volume) => asListed(listed, volume, (one) => one.name))
+      const size = storedIn(now)
+      const left = now.filter((v) => standing(v) === "down")
+      // What a volume mounts from elsewhere is not deleted with it, so the
+      // words about destroying go to the rest (`deleteKeepsFiles`).
+      const kept = now.filter(deleteKeepsFiles)
+      const lost = now.length - kept.length
+      const deployments = [
+        ...new Map(
+          now
+            .map(ownerOf)
+            .filter((owner) => owner.kind === "deployment")
+            .map((owner) => [owner.key, owner]),
+        ).values(),
+      ]
+      return {
+        title: `Delete ${plural(apply.length, "volume")}`,
+        confirmLabel: `Delete ${apply.length}`,
+        workingLabel: `Deleting ${plural(apply.length, "volume")}…`,
+        description: (
+          <>
+            <p className="text-destructive">
+              {lost === 0 ? (
+                "Docker forgets them; what they mount keeps its files."
+              ) : (
+                <>
+                  Everything stored in {kept.length > 0 ? `${lost} of them` : "them"}
+                  {size > 0 && <> — {bytes(size)} —</>} is destroyed permanently.
+                </>
+              )}
             </p>
-          )}
-          {deployments.length > 0 && (
-            <DeploymentsNote
-              owners={deployments}
-              count={apply.filter((v) => ownerOf(v).kind === "deployment").length}
-            />
-          )}
-        </>
-      ),
-      // `deleteMany` says how it went, failures included, and never throws.
-      action: async (_phrase, report) => {
-        await go(({ completed, total }) =>
-          report({
-            completed,
-            total,
-            showCount: false,
-            detail: `${completed} of ${total} deleted`,
-          }),
-        )
-        return "reported" as const
-      },
+            <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
+              {now.map((v) => (
+                <li key={v.name} className="flex min-w-0 justify-between gap-3">
+                  <span className="truncate">{v.name}</span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {deleteKeepsFiles(v)
+                      ? `${v.mountType} · files kept`
+                      : v.size > 0
+                        ? bytes(v.size)
+                        : "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {left.length > 0 && (
+              <p>
+                {left.length === now.length ? "They are" : `${left.length} of them are`} what a
+                stack left when it was taken down: deploying it again would start it empty.
+              </p>
+            )}
+            {deployments.length > 0 && (
+              <DeploymentsNote
+                owners={deployments}
+                count={now.filter((v) => ownerOf(v).kind === "deployment").length}
+              />
+            )}
+          </>
+        ),
+        // `deleteMany` says how it went, failures included, and never throws.
+        action: async (_phrase, report) => {
+          await go(({ completed, total }) =>
+            report({
+              completed,
+              total,
+              showCount: false,
+              detail: `${completed} of ${total} deleted`,
+            }),
+          )
+          return "reported" as const
+        },
+      }
     })
   }
 

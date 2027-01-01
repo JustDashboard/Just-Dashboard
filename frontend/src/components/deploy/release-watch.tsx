@@ -65,12 +65,12 @@ export function ReleaseWatch({
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [acting, setActing] = useState<"keep" | null>(null)
   const { base, watch, now } = state
+  const { confirm, dialog } = useConfirm(undefined, watch)
 
   const rollBack = () =>
-    confirm({
+    confirm((watch) => ({
       title: "Roll back instantly",
       description: (
         <>
@@ -90,7 +90,7 @@ export function ReleaseWatch({
         onChange?.()
         router.push(`/deploy/${projectId}/runs/${run.id}`)
       },
-    })
+    }))
 
   const keep = async () => {
     setActing("keep")

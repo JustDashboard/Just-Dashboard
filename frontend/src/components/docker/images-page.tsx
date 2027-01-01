@@ -14,7 +14,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { BuildDialog } from "@/components/docker/build-dialog"
 import { DockerIdentity, useDockerHost } from "@/components/docker/docker-identity"
 import { VerdictButton } from "@/components/verdict-button"
-import { useImageActions } from "@/components/docker/image-actions"
+import { useImageActions, type NamedImage } from "@/components/docker/image-actions"
 import { InventorySort } from "@/components/docker/inventory-toolbar"
 import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useImageChoice } from "@/components/docker/image-bulk"
@@ -132,7 +132,6 @@ export function ImagesPage() {
     [],
     { key: "/docker/containers/" },
   )
-  const { confirm, dialog } = useConfirm([images, containers])
   const engine = usePoll(
     (signal) => get<{ serverVersion?: string }>("/docker/ping", undefined, signal),
     0,
@@ -195,6 +194,10 @@ export function ImagesPage() {
     refresh()
     reclaim.refresh()
   }
+  const { confirm, dialog } = useConfirm([images, containers], (image: NamedImage) => {
+    const now = list.find((one) => one.id === image.id)
+    return now ? { ...now, inUse: inUse(now) } : image
+  })
   const actions = useImageActions({ confirm, onChanged: changed, onRemoved: changed })
   const { ref: inventoryRef, wide } = useInventoryLayout()
   const choice = useImageChoice({

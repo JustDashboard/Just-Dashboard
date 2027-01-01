@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { del, post, put } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import type { CurrentRow } from "@/lib/current-row"
 import { plural, relativeTime } from "@/lib/format"
 import { flag } from "@/lib/countries"
@@ -132,7 +133,7 @@ export function BlocklistList({
   onOpen: (list: ProtectionBlocklist) => void
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm({ refresh: onChanged })
+  const { confirm, dialog } = useConfirm({ refresh: onChanged }, lists)
   const { can } = useAuth()
   const admin = can("system.admin")
   const [refreshing, setRefreshing] = useState<number>()
@@ -166,13 +167,13 @@ export function BlocklistList({
   }
   const toggle = (list: ProtectionBlocklist, enabled: boolean) => {
     if (enabled) return void setEnabled(list, true)
-    confirm({
+    confirm((lists) => ({
       title: `Switch off ${list.name}`,
       confirmLabel: "Switch off",
       description: (
         <p>
-          The {list.count.toLocaleString()} networks in it are let through again until it is
-          switched on. The list is kept.
+          The {asListed(lists, list).count.toLocaleString()} networks in it are let through again
+          until it is switched on. The list is kept.
         </p>
       ),
       action: async () => {
@@ -183,7 +184,7 @@ export function BlocklistList({
         notify.success(`${list.name} is off`)
         onChanged()
       },
-    })
+    }))
   }
   const verbs = (list: ProtectionBlocklist): Verb[] => [
     ...(isFetched(list)
@@ -205,7 +206,7 @@ export function BlocklistList({
             label: "Remove",
             icon: Trash,
             danger: true,
-            run: () => confirm(removal(list, onChanged)),
+            run: () => confirm((lists) => removal(asListed(lists, list), onChanged)),
           },
         ]
       : []),

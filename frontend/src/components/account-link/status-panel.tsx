@@ -234,9 +234,9 @@ export function LinkMenu({
   appDomain?: { hostname: string; usedBy: AppDomainUse[] }
   onUnlink: () => Promise<void>
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(undefined, appDomain)
   const askUnlink = () =>
-    confirm({
+    confirm((appDomain) => ({
       title: "Unlink this server",
       confirmLabel: "Unlink",
       description: (
@@ -274,7 +274,7 @@ export function LinkMenu({
         notify.success(`Unlinked from ${site}`)
         return "reported"
       },
-    })
+    }))
 
   return (
     <>

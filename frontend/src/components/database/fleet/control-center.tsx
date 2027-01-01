@@ -129,7 +129,7 @@ export function ControlCenter() {
     return new Set(jobs.data.filter(runsByItself).flatMap((job) => job.databaseDumps ?? []))
   }, [jobs.data])
 
-  const { confirm, dialog } = useFleetConfirm()
+  const { confirm, dialog } = useFleetConfirm(data.entries)
   const [connecting, setConnecting] = useState<DbFleetEntry | null>(null)
   const control = useFleetControl({
     data,

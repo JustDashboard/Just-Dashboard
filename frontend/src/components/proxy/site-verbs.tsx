@@ -129,6 +129,9 @@ export function siteRetirable(vhost: VHost): boolean {
   return isLeftover(vhost) && !siteDeletable(vhost)
 }
 
+/** What tells one site from another: a name stands in more than one directory. */
+export const siteKey = (v: VHost) => `${v.kind}:${v.layout ?? ""}:${v.name}`
+
 /** What Remove route asks before it runs. */
 export function routeRetirement(vhost: VHost) {
   const names = vhost.serverNames.filter((n) => n && n !== "_")

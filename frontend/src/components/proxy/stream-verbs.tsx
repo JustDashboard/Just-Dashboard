@@ -16,6 +16,7 @@ import {
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { copyText } from "@/lib/clipboard"
+import { asListed } from "@/lib/current-row"
 import { del, post } from "@/lib/api"
 import type {
   StreamDeleteResult,
@@ -35,7 +36,7 @@ import {
   testSummary,
 } from "@/lib/streams"
 import { investigateHref } from "@/lib/network/investigator"
-import type { useConfirm } from "@/components/confirm-dialog"
+import type { Confirm } from "@/components/confirm-dialog"
 import { Status } from "@/components/status-dot"
 import { Modal } from "@/components/modal"
 import { LoadingRows } from "@/components/loading"
@@ -66,7 +67,6 @@ function streamTarget(stream: StreamEntry): string {
  * that moment, not of the stream.
  */
 export function useStreamVerbs({
-  status,
   admin,
   confirm,
   refresh,
@@ -76,9 +76,9 @@ export function useStreamVerbs({
   onRaw,
   onDeleted,
 }: {
-  status: StreamStatus | undefined
   admin: boolean
-  confirm: ReturnType<typeof useConfirm>["confirm"]
+  /** Of a `useConfirm` that is given the status as it stands, for what a question says of it. */
+  confirm: Confirm<StreamStatus | undefined>
   refresh: () => void
   /** A re-check is out. */
   checking: boolean
@@ -90,108 +90,119 @@ export function useStreamVerbs({
   onDeleted?: () => void
 }) {
   const router = useRouter()
-  const live = status ? streamsLive(status) : false
   const [resuming, setResuming] = useState("")
   const [report, setReport] = useState("")
   const [tests, setTests] = useState<Record<string, StreamTestResult[] | "running">>({})
 
-  const remove = (stream: StreamEntry) => {
+  const asRead = (status: StreamStatus | undefined, row: StreamEntry) =>
+    asListed(status && [...status.streams, ...(status.paused ?? [])], row, (one) => one.name)
+
+  const remove = (row: StreamEntry) => {
     let result: StreamDeleteResult | undefined
-    // A file the listing could not read has no port to name and no content
-    // to keep; a link goes as a link, and what it points to stays.
-    const port = stream.error ? null : stream.listen
-    // Included inside http, nginx does read these — as http, refusing them.
-    const misplaced = status?.includedIn
-      ? `nginx reads these ${includedPlace(status.includedIn)}, where its test refuses them`
-      : ""
-    confirm({
-      title: `Delete ${stream.name}`,
-      confirmLabel: live && !stream.paused ? "Delete and reload" : "Delete",
-      description: (
-        <p>
-          {stream.paused
-            ? "It is paused, so nginx is not reading it and nothing stops forwarding."
-            : port === null
-              ? live
-                ? "nginx reloads without it."
-                : misplaced
-                  ? `${misplaced}, so this file never forwarded anything.`
-                  : "nginx is not reading these, so this only removes the file."
-              : live
-                ? `Port ${port} stops being forwarded as soon as nginx reloads.`
-                : misplaced
-                  ? `${misplaced}, so port ${port} was never forwarded.`
-                  : `nginx is not reading these, so port ${port} was never forwarded — this removes the file before it ever took effect.`}{" "}
-          {stream.link ? (
-            <>
-              This removes the link only, not <code className="font-id">{stream.link}</code>.
-            </>
-          ) : stream.error ? (
-            "It could not be read, so no copy of it is kept."
-          ) : (
-            <>
-              The file is kept as <code className="font-id">{stream.name}.conf.bak</code>.
-            </>
-          )}
-        </p>
-      ),
-      action: async () => {
-        result = await del<StreamDeleteResult>(`/proxy/streams/${encodeURIComponent(stream.name)}`)
-        refresh()
-      },
-      // The delete itself completed; a reload that did not is its own news,
-      // because the port stays forwarded until one succeeds.
-      onDone: () => {
-        if (result?.reloadError) {
-          notify.warning("nginx did not reload", {
-            description:
-              live && port !== null
-                ? `Port ${port} is still forwarded until nginx reloads. ${result.reloadError}`
-                : result.reloadError,
-          })
-        }
-        // The dialog promised a .bak for a file the listing could read.
-        if (result?.unread && !stream.error) {
-          notify.warning("No copy was kept", {
-            description: `${stream.name}.conf could not be read when it was deleted: ${result.unread}`,
-          })
-        }
-        if (result) onDeleted?.()
-      },
+    confirm((status) => {
+      const live = status ? streamsLive(status) : false
+      const stream = asRead(status, row)
+      // A file the listing could not read has no port to name and no content
+      // to keep; a link goes as a link, and what it points to stays.
+      const port = stream.error ? null : stream.listen
+      // Included inside http, nginx does read these — as http, refusing them.
+      const misplaced = status?.includedIn
+        ? `nginx reads these ${includedPlace(status.includedIn)}, where its test refuses them`
+        : ""
+      return {
+        title: `Delete ${stream.name}`,
+        confirmLabel: live && !stream.paused ? "Delete and reload" : "Delete",
+        description: (
+          <p>
+            {stream.paused
+              ? "It is paused, so nginx is not reading it and nothing stops forwarding."
+              : port === null
+                ? live
+                  ? "nginx reloads without it."
+                  : misplaced
+                    ? `${misplaced}, so this file never forwarded anything.`
+                    : "nginx is not reading these, so this only removes the file."
+                : live
+                  ? `Port ${port} stops being forwarded as soon as nginx reloads.`
+                  : misplaced
+                    ? `${misplaced}, so port ${port} was never forwarded.`
+                    : `nginx is not reading these, so port ${port} was never forwarded — this removes the file before it ever took effect.`}{" "}
+            {stream.link ? (
+              <>
+                This removes the link only, not <code className="font-id">{stream.link}</code>.
+              </>
+            ) : stream.error ? (
+              "It could not be read, so no copy of it is kept."
+            ) : (
+              <>
+                The file is kept as <code className="font-id">{stream.name}.conf.bak</code>.
+              </>
+            )}
+          </p>
+        ),
+        action: async () => {
+          result = await del<StreamDeleteResult>(
+            `/proxy/streams/${encodeURIComponent(stream.name)}`,
+          )
+          refresh()
+        },
+        // The delete itself completed; a reload that did not is its own news,
+        // because the port stays forwarded until one succeeds.
+        onDone: () => {
+          if (result?.reloadError) {
+            notify.warning("nginx did not reload", {
+              description:
+                live && port !== null
+                  ? `Port ${port} is still forwarded until nginx reloads. ${result.reloadError}`
+                  : result.reloadError,
+            })
+          }
+          // The dialog promised a .bak for a file the listing could read.
+          if (result?.unread && !stream.error) {
+            notify.warning("No copy was kept", {
+              description: `${stream.name}.conf could not be read when it was deleted: ${result.unread}`,
+            })
+          }
+          if (result) onDeleted?.()
+        },
+      }
     })
   }
 
   // Pausing moves the file into paused/, out of the include's reach; the
   // form cannot edit it there, and Resume puts it back under a save's checks.
-  const pause = (stream: StreamEntry) => {
+  const pause = (row: StreamEntry) => {
     let result: StreamResult | undefined
-    const reads = live && stream.state !== "not-read"
-    confirm({
-      title: `Pause ${stream.name}`,
-      confirmLabel: reads ? "Pause and reload" : "Pause",
-      description: (
-        <p>
-          {reads
-            ? `Port ${stream.listen} stops being forwarded as soon as nginx reloads.`
-            : "nginx is not reading this stream, so nothing stops forwarding."}{" "}
-          The file moves to <code className="font-id">paused/</code> unchanged, and Resume puts it
-          back.
-        </p>
-      ),
-      action: async () => {
-        result = await post<StreamResult>(
-          `/proxy/streams/${encodeURIComponent(stream.name)}/enabled`,
-          { enabled: false },
-        )
-        refresh()
-      },
-      onDone: () => {
-        if (result?.reloadError) {
-          notify.warning("nginx did not reload", {
-            description: `Port ${stream.listen} is still forwarded until nginx reloads. ${result.reloadError}`,
-          })
-        }
-      },
+    confirm((status) => {
+      const stream = asRead(status, row)
+      const reads = Boolean(status && streamsLive(status)) && stream.state !== "not-read"
+      return {
+        title: `Pause ${stream.name}`,
+        confirmLabel: reads ? "Pause and reload" : "Pause",
+        description: (
+          <p>
+            {reads
+              ? `Port ${stream.listen} stops being forwarded as soon as nginx reloads.`
+              : "nginx is not reading this stream, so nothing stops forwarding."}{" "}
+            The file moves to <code className="font-id">paused/</code> unchanged, and Resume puts it
+            back.
+          </p>
+        ),
+        action: async () => {
+          result = await post<StreamResult>(
+            `/proxy/streams/${encodeURIComponent(stream.name)}/enabled`,
+            { enabled: false },
+          )
+          refresh()
+        },
+        onDone: () => {
+          if (result?.reloadError) {
+            notify.warning("nginx did not reload", {
+              description: `Port ${stream.listen} is still forwarded until nginx reloads. ${result.reloadError}`,
+            })
+          }
+        },
+      }
     })
   }
 

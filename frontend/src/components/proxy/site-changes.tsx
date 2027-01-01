@@ -1,14 +1,15 @@
 "use client"
 
 import { ApiError, del, post } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import type { SiteDeleteResult, SiteRenameResult, VHost, VHostLinkResult } from "@/lib/types"
-import type { ConfirmRequest } from "@/components/confirm-dialog"
+import type { Confirm } from "@/components/confirm-dialog"
 import { useNginxOutput } from "@/components/proxy/nginx-output"
 import { siteTitle } from "@/components/proxy/site-details"
 import { reloadFailure, reloadOutput } from "@/components/proxy/site-outcome"
 import { reloadOutcome, type ReloadOutcome } from "@/components/proxy/site-serving"
-import { retireRoute, routeRetirement, sitePath } from "@/components/proxy/site-verbs"
+import { retireRoute, routeRetirement, siteKey, sitePath } from "@/components/proxy/site-verbs"
 import { MonoValue } from "@/components/wire/mono-value"
 
 /**
@@ -39,7 +40,8 @@ export function useSiteChanges({
   onDeleted,
   onRenamed,
 }: {
-  confirm: (request: ConfirmRequest) => void
+  /** Of a `useConfirm` that is given every site as it stands, for what a question says of them. */
+  confirm: Confirm<VHost[]>
   /** Every site, for the one an enable would displace. */
   hosts: VHost[]
   /** A verb started on the site of this file name, with its present participle. */
@@ -159,64 +161,70 @@ export function useSiteChanges({
       return "reported"
     }
     if (!enabled) {
-      confirm({
-        title: `Disable ${title}`,
-        confirmLabel: "Disable and reload",
-        description: (
-          <p>
-            <b>{title}</b> stops serving as soon as nginx reloads. The config file stays on disk.
-            {vhost.linkedAs?.length ? (
-              <>
-                {" "}
-                Disabling removes{" "}
-                {vhost.linkedAs.map((alias, i) => (
-                  <span key={alias}>
-                    {i > 0 && " and "}
-                    <code className="font-id wrap-anywhere">sites-enabled/{alias}</code>
-                  </span>
-                ))}
-                , which {vhost.linkedAs.length === 1 ? "serves" : "serve"} it under another name.
-              </>
-            ) : null}{" "}
-            If taking it out breaks a configuration nginx was loading, the link goes back and
-            nothing changes.
-          </p>
-        ),
-        action: apply,
+      confirm((hosts) => {
+        const { linkedAs } = asListed(hosts, vhost, siteKey)
+        return {
+          title: `Disable ${title}`,
+          confirmLabel: "Disable and reload",
+          description: (
+            <p>
+              <b>{title}</b> stops serving as soon as nginx reloads. The config file stays on disk.
+              {linkedAs?.length ? (
+                <>
+                  {" "}
+                  Disabling removes{" "}
+                  {linkedAs.map((alias, i) => (
+                    <span key={alias}>
+                      {i > 0 && " and "}
+                      <code className="font-id wrap-anywhere">sites-enabled/{alias}</code>
+                    </span>
+                  ))}
+                  , which {linkedAs.length === 1 ? "serves" : "serve"} it under another name.
+                </>
+              ) : null}{" "}
+              If taking it out breaks a configuration nginx was loading, the link goes back and
+              nothing changes.
+            </p>
+          ),
+          action: apply,
+        }
       })
       return
     }
     // The name in sites-enabled is how nginx reads some other file; the
     // enable points it at this one, and that file loses its only way in.
     if (vhost.broken === "stale" && vhost.linkTarget && !vhost.targetServedElsewhere) {
-      const displaced = hosts.find((h) => h.linkedAs?.includes(vhost.name))
-      confirm({
-        title: `Enable ${title}`,
-        confirmLabel: "Enable and reload",
-        description: (
-          <p>
-            <code className="font-id wrap-anywhere">sites-enabled/{vhost.name}</code> is how nginx
-            serves{" "}
-            {displaced ? (
-              <b>{displaced.name}</b>
-            ) : (
-              <code className="font-id wrap-anywhere">
-                <MonoValue value={vhost.linkTarget} />
-              </code>
-            )}{" "}
-            now. Enabling points it at this site&apos;s file, and{" "}
-            {displaced ? (
-              <>
-                <b>{displaced.name}</b> stops serving once nginx reloads, until it is enabled under
-                its own name.
-              </>
-            ) : (
-              "nginx stops reading that file once it reloads; nothing on this page links it back."
-            )}{" "}
-            If nginx refuses {vhost.name}, the link goes back and nothing changes.
-          </p>
-        ),
-        action: apply,
+      const { linkTarget } = vhost
+      confirm((hosts) => {
+        const displaced = hosts.find((h) => h.linkedAs?.includes(vhost.name))
+        return {
+          title: `Enable ${title}`,
+          confirmLabel: "Enable and reload",
+          description: (
+            <p>
+              <code className="font-id wrap-anywhere">sites-enabled/{vhost.name}</code> is how nginx
+              serves{" "}
+              {displaced ? (
+                <b>{displaced.name}</b>
+              ) : (
+                <code className="font-id wrap-anywhere">
+                  <MonoValue value={linkTarget} />
+                </code>
+              )}{" "}
+              now. Enabling points it at this site&apos;s file, and{" "}
+              {displaced ? (
+                <>
+                  <b>{displaced.name}</b> stops serving once nginx reloads, until it is enabled
+                  under its own name.
+                </>
+              ) : (
+                "nginx stops reading that file once it reloads; nothing on this page links it back."
+              )}{" "}
+              If nginx refuses {vhost.name}, the link goes back and nothing changes.
+            </p>
+          ),
+          action: apply,
+        }
       })
       return
     }
@@ -256,8 +264,8 @@ export function useSiteChanges({
     })
 
   const retire = (vhost: VHost) =>
-    confirm({
-      ...routeRetirement(vhost),
+    confirm((hosts) => ({
+      ...routeRetirement(asListed(hosts, vhost, siteKey)),
       action: async () => {
         begin(vhost.name, "Removing")
         try {
@@ -268,7 +276,7 @@ export function useSiteChanges({
           settle(vhost.name, false)
         }
       },
-    })
+    }))
 
   /**
    * Moves a site to a new name. A refusal is thrown back into the dialog,

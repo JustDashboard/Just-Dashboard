@@ -163,7 +163,7 @@ function Connected({
   onAnswer: (status: TunnelStatus) => void
 }) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(undefined, status)
   const [syncing, setSyncing] = useState(false)
   const now = useNow(15_000)
   const connection = status.connection
@@ -201,7 +201,7 @@ function Connected({
       icon: Trash,
       danger: true,
       run: () =>
-        confirm({
+        confirm((status) => ({
           title: "Disconnect the tunnel",
           confirmLabel: "Disconnect",
           subject: {
@@ -221,7 +221,7 @@ function Connected({
           action: async () => {
             onAnswer(await del<TunnelStatus>("/proxy/tunnel"))
           },
-        }),
+        })),
     })
   }
 

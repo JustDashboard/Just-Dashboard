@@ -61,8 +61,8 @@ export function SuricataSetup({
   admin: boolean
 }) {
   const job = useEngineJob(onChanged)
-  const { confirm, dialog } = useConfirm()
   const configured = data.interfaces.configured[0]
+  const { confirm, dialog } = useConfirm(undefined, configured)
   const [iface, setIface] = useState<string>()
   const chosen = iface ?? configured
   const host = data.interfaces.host ?? []
@@ -74,7 +74,7 @@ export function SuricataSetup({
 
   const move = () =>
     chosen &&
-    confirm({
+    confirm((configured) => ({
       title: `Capture on ${chosen}`,
       confirmLabel: "Move",
       description: (
@@ -96,7 +96,7 @@ export function SuricataSetup({
         )
         return "reported" as const
       },
-    })
+    }))
 
   const rows: {
     key: string

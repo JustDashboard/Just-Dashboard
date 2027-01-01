@@ -4,11 +4,13 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Archive, Copy, FolderOpen, Trash } from "@/components/icons"
 import { del, get, post } from "@/lib/api"
+import { asListed } from "@/lib/current-row"
 import { copyText } from "@/lib/clipboard"
 import { bytes, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { VolumeDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import type { Confirm } from "@/components/confirm-dialog"
 import type { ConfirmFn } from "@/components/docker/shared"
 import {
   backUpFolder,
@@ -37,7 +39,8 @@ export function useVolumeVerbs({
   onRemoved,
   ownerOf = holderOf,
 }: {
-  confirm: ConfirmFn
+  /** Of a `useConfirm` that is given the volumes as they stand, for what a question says of one. */
+  confirm: Confirm<readonly VolumeDetail[]>
   /** What the Backups page says about a volume; undefined when it could not be read. */
   backupOf: (name: string) => Backup | undefined
   onRemoved: (volume: VolumeDetail) => void
@@ -48,47 +51,50 @@ export function useVolumeVerbs({
   const router = useRouter()
   const [removing, setRemoving] = useState<string>()
 
-  const remove = (volume: VolumeDetail) =>
-    confirm({
-      title: "Delete volume",
-      confirmLabel: "Delete",
-      description: (
-        <>
-          <p className="text-destructive">
-            {deleteKeepsFiles(volume) ? (
-              // Docker unmounts it and removes the empty mount point; the
-              // folder or share it mounted is not touched.
-              <>
-                Docker forgets <b>{volume.name}</b>; what it mounts ({volume.mountType}) keeps its
-                files.
-              </>
-            ) : (
-              <>
-                Everything stored in <b>{volume.name}</b>
-                {volume.size > 0 && <> — {bytes(volume.size)} —</>} is destroyed permanently.
-              </>
-            )}
-          </p>
-          <p>
-            {volume.usersUnread
-              ? "Which containers mount it could not be read. Docker refuses to delete a volume a container mounts, running or stopped."
-              : standing(volume) === "down"
-                ? `It is what ${ownerOf(volume).name} left when it was taken down; deploying it again would start it empty.`
-                : "Nothing mounts it. A volume outlives the container that created it, so this is often the data from something that was removed and rebuilt — look at what is in it first if you are not sure."}
-          </p>
-        </>
-      ),
-      action: async (phrase) => {
-        setRemoving(volume.name)
-        try {
-          await del(`/docker/volumes/${encodeURIComponent(volume.name)}`, { confirm: phrase })
-          notify.success(`${volume.name} deleted`)
-          onRemoved(volume)
-        } finally {
-          setRemoving(undefined)
-        }
-        return "reported"
-      },
+  const remove = (row: VolumeDetail) =>
+    confirm((listed) => {
+      const volume = asListed(listed, row, (one) => one.name)
+      return {
+        title: "Delete volume",
+        confirmLabel: "Delete",
+        description: (
+          <>
+            <p className="text-destructive">
+              {deleteKeepsFiles(volume) ? (
+                // Docker unmounts it and removes the empty mount point; the
+                // folder or share it mounted is not touched.
+                <>
+                  Docker forgets <b>{volume.name}</b>; what it mounts ({volume.mountType}) keeps its
+                  files.
+                </>
+              ) : (
+                <>
+                  Everything stored in <b>{volume.name}</b>
+                  {volume.size > 0 && <> — {bytes(volume.size)} —</>} is destroyed permanently.
+                </>
+              )}
+            </p>
+            <p>
+              {volume.usersUnread
+                ? "Which containers mount it could not be read. Docker refuses to delete a volume a container mounts, running or stopped."
+                : standing(volume) === "down"
+                  ? `It is what ${ownerOf(volume).name} left when it was taken down; deploying it again would start it empty.`
+                  : "Nothing mounts it. A volume outlives the container that created it, so this is often the data from something that was removed and rebuilt — look at what is in it first if you are not sure."}
+            </p>
+          </>
+        ),
+        action: async (phrase) => {
+          setRemoving(volume.name)
+          try {
+            await del(`/docker/volumes/${encodeURIComponent(volume.name)}`, { confirm: phrase })
+            notify.success(`${volume.name} deleted`)
+            onRemoved(volume)
+          } finally {
+            setRemoving(undefined)
+          }
+          return "reported"
+        },
+      }
     })
 
   const verbsFor = (volume: VolumeDetail): Verb[] => {

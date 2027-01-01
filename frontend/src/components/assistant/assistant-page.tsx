@@ -33,7 +33,6 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentSummary } from "@/lib/types"
-import { useConfirm } from "@/components/confirm-dialog"
 import { ExcalidrawGlyph } from "@/components/boards/glyphs"
 import { ProjectMark } from "@/components/project-mark"
 import { Page, PageContext } from "@/components/page"
@@ -261,7 +260,6 @@ export function AssistantPage() {
 function ServerChat({ settings }: { settings: ReturnType<typeof useAssistantSettings> }) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { confirm, dialog } = useConfirm()
   const [settingUp, setSettingUp] = useState(false)
   const { can } = useAuth()
   const view = settings.data!
@@ -316,10 +314,8 @@ function ServerChat({ settings }: { settings: ReturnType<typeof useAssistantSett
             settings={view}
             onClose={() => setSettingUp(false)}
             onSaved={settings.refresh}
-            confirm={confirm}
           />
         )}
-        {dialog}
       </>
     )
   }
@@ -391,7 +387,6 @@ function AssistantSettingsView({
   const { can } = useAuth()
   const admin = can("system.admin")
   const line = !usePhoneScreen() && named
-  const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<{ preset?: string } | null>(null)
   // The mode being written: a second press waits for the first.
   const [choosing, setChoosing] = useState<AssistantMode>()
@@ -606,10 +601,8 @@ function AssistantSettingsView({
           preset={editing?.preset}
           onClose={() => setEditing(null)}
           onSaved={settings.refresh}
-          confirm={confirm}
         />
       )}
-      {dialog}
     </>
   )
 }

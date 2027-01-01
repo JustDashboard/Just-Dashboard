@@ -961,7 +961,6 @@ export function SqlQuery() {
           settings={assistantSettings.data}
           onClose={() => setSettingUp(false)}
           onSaved={assistantSettings.refresh}
-          confirm={confirm}
         />
       )}
 

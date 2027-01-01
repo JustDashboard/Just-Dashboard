@@ -3,6 +3,7 @@
 import { TextLink } from "@/components/inline-link"
 import { SecretField } from "@/components/secret-field"
 import { useConfirm } from "@/components/confirm-dialog"
+import { asListed } from "@/lib/current-row"
 import { generatePassword } from "@/lib/password"
 import { read } from "@/components/database/home/read"
 import { ProtectedTag, SectionFrame } from "@/components/database/kit"
@@ -16,6 +17,7 @@ import {
   RolePicker,
   UserPassword,
   mongoDropRequest,
+  mongoUserKey,
   useDatabaseNames,
   useRoles,
   userTags,
@@ -87,7 +89,7 @@ export function MongoAccess() {
     [id],
     { enabled: !down },
   )
-  const { confirm, dialog } = useConfirm(users)
+  const { confirm, dialog } = useConfirm(users, users.data?.users)
   const list = useMemo(() => users.data?.users ?? [], [users.data])
   const mayEdit = can("system.admin") && !readOnly
   const mayDrop = mayEdit && can("destructive")
@@ -183,7 +185,14 @@ export function MongoAccess() {
                                 label: "Drop user",
                                 icon: Trash,
                                 danger: true,
-                                run: () => confirm(mongoDropRequest(id, user, users.refresh)),
+                                run: () =>
+                                  confirm((listed) =>
+                                    mongoDropRequest(
+                                      id,
+                                      asListed(listed, user, mongoUserKey),
+                                      users.refresh,
+                                    ),
+                                  ),
                               },
                             ]
                           : []),
