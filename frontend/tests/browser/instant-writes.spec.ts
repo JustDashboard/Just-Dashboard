@@ -9,6 +9,7 @@ import { flowReport } from "./network-evidence-fixture"
 import { mockNetwork } from "./network-fixture"
 import { overrides } from "./network-gateway-fixture"
 import { mockRuns } from "./network-runs-fixture"
+import { mockOnboarding } from "./onboarding-fixture"
 import { mockServices } from "./services-fixture"
 import { mockSystemUsers } from "./system-users-fixture"
 
@@ -334,6 +335,23 @@ for (const { name, mock, path, read, keep, drawn, first, second, write, sent } o
     await slowly.poll(sentTo).toEqual(sent)
   })
 }
+
+test("a section shown again here leaves hidden what another machine has hidden since", async ({
+  page,
+}) => {
+  const { account, saved } = await mockOnboarding(page, {
+    needsOnboarding: false,
+    hiddenSections: ["network", "proxy"],
+  })
+  await page.goto("/proxy/sites")
+  const note = page.locator("[data-slot=hidden-section-note]")
+  await slowly(note).toBeVisible()
+  // The session this tab read says nothing of it.
+  account.hiddenSections = ["backups", "network", "proxy"]
+  await note.getByRole("button", { name: "Show it" }).click()
+  await slowly(note).toHaveCount(0)
+  expect(saved.map((sections) => [...sections].sort())).toEqual([["backups", "network"]])
+})
 
 test("a service's limits start from what is set now, and not from what the page remembers", async ({
   page,
