@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProxy, mockShowcase, now, user } from "./proxy-fixtures"
-import { accessDir, accessLists, clientAddress } from "./fixtures/proxy/sites-tools"
+import { accessDir, accessLists, clientAddress, siteBackups } from "./fixtures/proxy/sites-tools"
 import { risen } from "./risen"
 import { expectPressBox } from "./press-box"
 
@@ -599,45 +599,13 @@ test("the URL resolver says who may take the route from an address, layer by lay
 
 test("backups are one line each, and a press on one is its restore", async ({ page }) => {
   await mockProxy(page, { included: true })
-  const backups = [
-    {
-      file: "old.example.com.bak",
-      layout: "sites-available",
-      path: "/etc/nginx/sites-available/old.example.com.bak",
-      size: 1840,
-      modified: now,
-      site: "old.example.com",
-      siteExists: false,
-      restorable: true,
-    },
-    {
-      file: "app.example.com.bak",
-      layout: "sites-available",
-      path: "/etc/nginx/sites-available/app.example.com.bak",
-      size: 2210,
-      modified: now,
-      site: "app.example.com",
-      siteExists: true,
-      restorable: true,
-    },
-    {
-      file: "notes.txt~",
-      layout: "conf.d",
-      path: "/etc/nginx/conf.d/notes.txt~",
-      size: 12,
-      modified: now,
-      siteExists: false,
-      restorable: false,
-      reason: "it holds no server block",
-    },
-  ]
   let deleted = ""
   await page.route(/\/api\/v1\/proxy\/site-backups/, (route) => {
     if (route.request().method() === "DELETE") {
       deleted = new URL(route.request().url()).pathname
       return route.fulfill({ status: 204 })
     }
-    return json(route, backups)
+    return json(route, siteBackups)
   })
   await page.goto("/proxy/sites")
 

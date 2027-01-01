@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { availability, ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { configFiles } from "./fixtures/proxy/engine"
 import { mockConfigViews } from "./fixtures/proxy/config-views"
+import { unknownHosts } from "./fixtures/proxy/sites-tools"
 import { risen } from "./risen"
 import { choosePageView } from "./page-views"
 import { expectPhoneScreen } from "./phone-screen"
@@ -34,16 +35,7 @@ test("the Unknown hosts link leaves the full phone screen available for reading"
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProxy(page, { included: true })
   await mockConfigViews(page)
-  await page.route("**/api/v1/proxy/default-site", (route) =>
-    json(route, {
-      installed: false,
-      pageDir: "/var/www/html",
-      covers: ["*:80", "*:443"],
-      answering: [],
-      others: [],
-      uncovered: [],
-    }),
-  )
+  await page.route("**/api/v1/proxy/default-site", (route) => json(route, unknownHosts))
   const section = page.locator("#unknown-hosts")
   const pane = page.locator("[data-workspace-shell-scroll]")
   const check = async () => {
