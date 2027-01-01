@@ -3,9 +3,13 @@ import { writes } from "@/lib/in-turn"
 import { holdsTyped } from "@/lib/view-state"
 import { holdTab, tabIsHeld } from "./full-load"
 
-const before = globalThis.window
+const before = Object.getOwnPropertyDescriptor(globalThis, "window")
 beforeEach(() => (globalThis.window = new EventTarget()))
-afterEach(() => (globalThis.window = before))
+// Taken away again where there was none: one that is only undefined is still there for `in`.
+afterEach(() => {
+  delete globalThis.window
+  if (before) Object.defineProperty(globalThis, "window", before)
+})
 
 test("a tab with nothing of its own may be loaded anew", () => {
   expect(holdsTyped()).toBe(false)

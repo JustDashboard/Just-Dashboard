@@ -40,8 +40,9 @@ export const TLS_ON = {
   names: ["127.0.0.1", "::1", "db-1.jd.internal", "localhost", "shop-db"],
   serial: "4F2A81C07B93D5E61A",
   issuedAt: minutes(-(40 * DAY + 37)),
-  notAfter: minutes(325 * DAY + 7),
-  renewAt: minutes(295 * DAY + 7),
+  // Half a day over, so it is still 325 days in a run that has been going for long.
+  notAfter: minutes(325 * DAY + DAY / 2),
+  renewAt: minutes(295 * DAY + DAY / 2),
   authority: AUTHORITY,
   applications: "plain",
   client: {
