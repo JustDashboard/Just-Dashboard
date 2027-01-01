@@ -85,6 +85,7 @@ the time a request takes, and never wrong about what this person just did or may
   was asked after it has answered. It goes by the order of asking (`PollState.asked`), never by
   `lastSuccess`: a round the server answered before the press can land after it, two answers can share
   a millisecond, and a clock can be set back.
+  The settings drafts do the same by what the tab had changed when a read was asked for (`markOf`).
 - *Before what the assistant did.* It changes things on the server, past this tab. Each step of it that
   reports a success drops everything, and so does the end of its turn (`assistant/agent/sessions.ts`).
 - *After a refusal.* A 401, or a 403 on an address that answered before, drops everything: which other
@@ -538,11 +539,17 @@ are dated evidence, not proof of current attachment ownership.
   (`useSettingDraft`), and a save of the form beside it leaves the draft alone while its own starts it
   again, with what was typed since. Its own goes through `draft.send`, which is given the write and
   resolves it to what the server answered, in the draft's shape. Until that answer the form stands on
-  what was saved at the press, whatever is read meanwhile; from then on it stands on the answer, each
-  field until a read says something else. A form that saves in more than one write calls `landed` after
-  each, with the fields that went out in it, so a refusal of the second leaves what was typed for it.
-  The server sorts some lists as it saves them (checks, dependencies, domains): `afterSave` finds a row
-  by what it says, and `useRowKeys` keeps a row's key, and the form that is open for it, on that row.
+  what was saved at the press, whatever is read meanwhile. From then on it stands on the answer, until
+  a read that was asked for after it has come: every form hands the hook the answer it is filled from,
+  and a poll notes of each answer when it was asked for (`markOf`, `hooks/poll-reading.ts`). So a route
+  that saves a setting has to answer with what its read says next, cleaned and sorted as it was stored;
+  otherwise that read looks like somebody else's change, which starts the form again. A form that saves
+  in more than one write calls `landed` after each but the last, with everything that went out so far,
+  so a refusal of the next leaves what was typed for it, and asks again however it ended. The server
+  sorts some lists as it saves them (checks, dependencies, domains): `afterSave` finds a row by what it
+  says, and `useRowKeys` keeps a row's key, and the form that is open for it, on that row.
+  `useConfiguration` itself stands on the configuration a write was answered with in the same way
+  (`save`, and `adopt` for a write at another address), so the next write goes out with the new revision.
 
   A project's Variables page keeps one Add or Edit draft per environment in tab memory.
   [Phone Back](../components/overlays-confirm.md#the-phone) sets the draft aside and masks a

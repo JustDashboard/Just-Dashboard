@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -155,6 +156,46 @@ func TestDeploymentSourceUpdateChangesSubdirectoryAndRefusesAKindChange(t *testi
 	})
 	if stale.Code != http.StatusConflict || !strings.Contains(stale.Body.String(), `"code":"revision_conflict"`) {
 		t.Fatalf("stale revision = %d %s, want 409 revision_conflict", stale.Code, stale.Body.String())
+	}
+}
+
+// A form that is saved stands on the answer until it is read again, so the
+// answer has to say what that read will: the source as it was stored.
+func TestDeploymentSourceUpdateAnswersWithTheSourceAsItIsReadBack(t *testing.T) {
+	s := testServer(t)
+	fakeDocker := &fakePlanningDocker{image: &dockerx.DistributionImage{
+		Digest: "sha256:" + strings.Repeat("a", 64), Platforms: []string{"linux/amd64"},
+	}}
+	s.modules.deployPlanning = deploy.NewPlanningStore(s.Store, s.Sealer, []string{t.TempDir()})
+	s.modules.deploySources = deploy.NewHostSourceAnalyzer(
+		nil, nil, filepath.Join(s.Cfg.DataDir, "planning-test-cache"), fakeDocker, s.modules.deployPlanning,
+	)
+	client := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+	projectID, environmentID := seedCommittedDeployment(t, s, "answer-app",
+		deploy.DraftSourceConfig{Kind: deploy.SourceImage, Mode: deploy.SourceModeImageReference, Image: "docker.io/library/nginx:1.26"},
+		deploy.SourceIdentity{
+			Kind: deploy.SourceImage, Repository: "docker.io/library/nginx:1.26", Digest: "sha256:" + strings.Repeat("0", 64),
+		},
+	)
+	base := "/api/v1/deploy/" + strconv.FormatInt(projectID, 10) + "/environments/" + strconv.FormatInt(environmentID, 10)
+
+	changed := doDeployJSON(t, client, http.MethodPut, base+"/source", map[string]any{
+		"revision": 1, "kind": "image", "mode": "image_reference", "image": "nginx:1.27",
+	})
+	if changed.Code != http.StatusOK {
+		t.Fatalf("image change = %d %s", changed.Code, changed.Body.String())
+	}
+	read := client.do(http.MethodGet, base+"/configuration", "", nil)
+	var answered, stored struct {
+		Source deploy.DraftSourceConfig `json:"source"`
+	}
+	decodeDeployResponse(t, changed.Body.Bytes(), &answered)
+	decodeDeployResponse(t, read.Body.Bytes(), &stored)
+	if stored.Source.Image != "docker.io/library/nginx:1.27" {
+		t.Fatalf("stored image = %q", stored.Source.Image)
+	}
+	if !reflect.DeepEqual(answered.Source, stored.Source) {
+		t.Fatalf("the save answered %#v, and it is read back as %#v", answered.Source, stored.Source)
 	}
 }
 

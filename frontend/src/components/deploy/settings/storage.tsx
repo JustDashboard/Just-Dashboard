@@ -107,6 +107,7 @@ function StorageForm({
   const draft = useSettingDraft<MountValue[]>(
     `deploy.${project.projectId}.settings.storage`,
     configuration.runtime.mounts ?? [],
+    configuration,
   )
   const mounts = draft.value
   const [saving, setSaving] = useState(false)

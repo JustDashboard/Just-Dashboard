@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { pollLoop, type PollHandle } from "@/hooks/poll-loop"
-import { afterFailure, inHand, type Reading } from "@/hooks/poll-reading"
+import { afterFailure, inHand, noteMark, type Reading } from "@/hooks/poll-reading"
 import {
   NO_SHARED_ANSWER,
   sharedPoll,
@@ -222,6 +222,7 @@ export function usePoll<T>(
           reader.since ??= nextStep()
           if (making === undefined) making = nameOf(fetcherRef.current, identity.current) ?? null
           if (making) rememberMade(making, next, reader, mark)
+          noteMark(next, mark)
           const last = latest.current
           const lastSuccess = reader.at ?? Date.now()
           // The same answer again is nothing to draw, unless somebody draws when it came.

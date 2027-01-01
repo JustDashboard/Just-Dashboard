@@ -6,7 +6,7 @@ import { Connection, Globe, Heart, Plus, Terminal, Trash } from "@/components/ic
 import { cn } from "@/lib/utils"
 import type { DeploymentConfiguration } from "@/lib/types"
 import { useIsPhone } from "@/hooks/use-mobile"
-import { nextKey, useRowKeys } from "@/hooks/use-row-keys"
+import { useRowKeys } from "@/hooks/use-row-keys"
 import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { DimActions, IconAction } from "@/components/icon-action"
@@ -220,7 +220,7 @@ export function HealthChecks({
   port?: number
 }) {
   const phone = useIsPhone()
-  const keys = useRowKeys(checks)
+  const { keys, next } = useRowKeys(checks)
   // The check whose form is open. Ctrl+S saves with the form open, and sorts the list under it.
   const [opened, setOpened] = useState<number>()
   const open = opened === undefined || !keys.includes(opened) ? undefined : keys.indexOf(opened)
@@ -325,7 +325,7 @@ export function HealthChecks({
           variant="outline"
           onClick={() => {
             onChange([...checks, newCheck("readiness")])
-            setOpened(nextKey(keys))
+            setOpened(next)
           }}
         >
           <Plus className="size-3.5" />

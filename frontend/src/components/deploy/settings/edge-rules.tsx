@@ -91,6 +91,7 @@ export function EdgeRulesForm({
   const draft = useSettingDraft(
     `deploy.${project.projectId}.settings.edge-rules`,
     edgeDraftOf(configuration.runtime),
+    configuration,
   )
   const value = draft.value
   const [saving, setSaving] = useState(false)

@@ -330,12 +330,21 @@ export const workingState: Record<
   Pick<Store, "read" | "write" | "forget">
 > = { session, memory }
 
+let cleared = 0
+
+/**
+ * How often the working stores were emptied. An answer that comes after the next time is nobody's
+ * here any more, and is not to be written into them.
+ */
+export const workingSession = () => cleared
+
 /**
  * Everything in progress, gone: called on sign-out, so the next account to
  * sign in on this browser does not open on the last one's half-typed forms
  * and filters. The furniture stays — it belongs to the screen, not the account.
  */
 export function forgetWorkingState() {
+  cleared++
   session.forget("")
   memory.forget("")
   if (typeof window !== "undefined") window.dispatchEvent(new Event(WORKING_STATE_CLEARED))

@@ -2342,7 +2342,8 @@ test.describe("One Save writes every edited form on the page", () => {
     await checks.getByRole("button", { name: "Edit Answers on /health" }).click()
     await sheet.getByRole("switch", { name: "Required" }).click()
     held.resolve()
-    await expect(saveBar(page)).toContainText("1 unsaved change")
+    // By its words: an open sheet hides the bar from a search by role.
+    await expect(page.getByText("1 unsaved change")).toBeVisible()
     await expect(sheet.getByLabel(/^Health check \d name$/)).toHaveValue("Answers on /health")
     await expect(sheet.getByRole("switch", { name: "Required" })).not.toBeChecked()
     await sheet.getByRole("button", { name: "Done", exact: true }).click()
@@ -2354,6 +2355,7 @@ test.describe("One Save writes every edited form on the page", () => {
     expect(puts[1].checks.map(({ name, required }) => [name, required])).toEqual([
       ["Aaa first", true],
       ["Answers on /health", false],
+      ["Checkout page renders", false],
     ])
     await expectSaved(page)
   })

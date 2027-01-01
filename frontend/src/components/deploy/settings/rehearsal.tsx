@@ -119,6 +119,7 @@ export function RehearsalForm({
   const draft = useSettingDraft<RehearsalDraft>(
     `deploy.${projectId}.settings.rehearsal`,
     draftOf(saved),
+    read.data,
   )
   const value = draft.value
   const patch = (next: Partial<RehearsalDraft>) => draft.set({ ...value, ...next })

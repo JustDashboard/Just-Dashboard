@@ -210,11 +210,16 @@ function useRuntimeDraft(projectId: number, configuration: DeploymentEnvironment
   return useSettingDraft(
     `deploy.${projectId}.settings.runtime`,
     runtimeDraftOf(configuration.runtime),
+    configuration,
   )
 }
 
 function useChecksDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
-  return useSettingDraft<Check[]>(`deploy.${projectId}.settings.checks`, configuration.checks)
+  return useSettingDraft<Check[]>(
+    `deploy.${projectId}.settings.checks`,
+    configuration.checks,
+    configuration,
+  )
 }
 
 const BIND_ADDRESSES: [string, string][] = [

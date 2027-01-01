@@ -286,6 +286,7 @@ function TailnetForm({
   const draft = useSettingDraft(
     `deploy.${project.projectId}.settings.tailnet`,
     tailnetDraftOf(configuration.runtime),
+    configuration,
   )
   const value = draft.value
   const [saving, setSaving] = useState(false)
@@ -463,6 +464,7 @@ function DomainsForm({
   const draft = useSettingDraft(
     `deploy.${project.projectId}.settings.domains`,
     configuration.domains,
+    configuration,
   )
   const domains = draft.value
   const setDomains = draft.set
@@ -1936,6 +1938,7 @@ function RouteRulesForm({
   const draft = useSettingDraft(
     `deploy.${project.projectId}.settings.route-rules`,
     routeRulesOf(configuration.runtime),
+    configuration,
   )
   const rules = draft.value
   const [saving, setSaving] = useState(false)
@@ -2250,9 +2253,11 @@ function MaintenanceForm({
     [path],
   )
   const switched = live.data
-  const draft = useSettingDraft(`deploy.${projectId}.settings.maintenance`, {
-    on: switched?.on ?? false,
-  })
+  const draft = useSettingDraft(
+    `deploy.${projectId}.settings.maintenance`,
+    { on: switched?.on ?? false },
+    switched,
+  )
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const unready = maintenanceUnready(switched)
@@ -2398,7 +2403,11 @@ function RoutePagesForm({
   const { can } = useAuth()
   const canAdmin = can("system.admin")
   const { runtime } = configuration
-  const draft = useSettingDraft(`deploy.${projectId}.settings.route-pages`, routePagesOf(runtime))
+  const draft = useSettingDraft(
+    `deploy.${projectId}.settings.route-pages`,
+    routePagesOf(runtime),
+    configuration,
+  )
   const pages = draft.value
   const [saving, setSaving] = useState(false)
   const [finding, setFinding] = useState(false)

@@ -132,13 +132,18 @@ function planOf(draft: BuildDraft) {
 }
 
 function useBuildDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
-  return useSettingDraft(`deploy.${projectId}.settings.build`, buildDraftOf(configuration.build))
+  return useSettingDraft(
+    `deploy.${projectId}.settings.build`,
+    buildDraftOf(configuration.build),
+    configuration,
+  )
 }
 
 function useTasksDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
   return useSettingDraft<ReleaseTask[]>(
     `deploy.${projectId}.settings.releaseTasks`,
     configuration.build.releaseTasks ?? [],
+    configuration,
   )
 }
 

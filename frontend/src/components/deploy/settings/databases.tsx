@@ -176,6 +176,14 @@ type Poll<T> = ReturnType<typeof usePoll<T>>
 const othersOf = (dependencies: DeploymentEnvironmentConfiguration["dependencies"]) =>
   dependencies.filter((dependency) => dependency.kind !== "database")
 
+function useOthersDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
+  return useSettingDraft(
+    `deploy.${projectId}.settings.dependencies`,
+    othersOf(configuration.dependencies),
+    configuration,
+  )
+}
+
 function DatabasesBody({
   projectId,
   environmentId,
@@ -210,14 +218,11 @@ function DatabasesBody({
   // Backup and volume dependencies stage through one draft and one Save, the
   // way the other settings forms do; a database link is its own mutation (it
   // also writes a variable), so it is never staged here.
-  const draft = useSettingDraft(
-    `deploy.${projectId}.settings.dependencies`,
-    othersOf(configuration.dependencies),
-  )
+  const draft = useOthersDraft(projectId, configuration)
   const { value: otherDependencies, saved: savedOthers, set: setOtherDependencies } = draft
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState<string>()
-  const rowKeys = useRowKeys(otherDependencies)
+  const { keys: rowKeys } = useRowKeys(otherDependencies)
   // The backup rows whose job is being changed, by their keys: drawn as the
   // job picker rather than as the job's card.
   const [changing, setChanging] = useState<number[]>([])
@@ -837,6 +842,7 @@ function DatabasesBody({
           projectId={projectId}
           environmentId={environmentId}
           links={observedLinks}
+          from={links.data}
           onSaved={() => links.refresh()}
         />
       )}

@@ -157,6 +157,7 @@ export function RollbackWatchForm({
   const draft = useSettingDraft<PolicyDraft>(
     `deploy.${projectId}.settings.rollback`,
     draftOf(saved, skew.saved),
+    read.data,
   )
   const value = draft.value
   const patch = (next: Partial<PolicyDraft>) => draft.set({ ...value, ...next })
@@ -197,7 +198,6 @@ export function RollbackWatchForm({
           )
         return now
       })
-      read.refresh()
       return true
     } catch (failure) {
       // A plan refusal names the switch, and is the form's sentence.
@@ -209,6 +209,8 @@ export function RollbackWatchForm({
       setError(failure instanceof Error ? failure.message : String(failure))
       return false
     } finally {
+      // Refused as well: the switch may have been saved before the terms were.
+      read.refresh()
       setSaving(false)
     }
   }

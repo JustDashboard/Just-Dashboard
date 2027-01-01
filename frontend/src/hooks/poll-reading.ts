@@ -18,6 +18,20 @@ export type Reading<T> = {
   answered: boolean
 }
 
+const marks = new WeakMap<object, number>()
+
+/** Notes of an answer what this tab had changed when the request for it set off. */
+export function noteMark(answer: unknown, mark: number) {
+  if (typeof answer === "object" && answer !== null) marks.set(answer, mark)
+}
+
+/**
+ * That of an answer, for whoever was handed the answer and not the poll it is from. A form that was
+ * saved goes by it: an answer that was asked for before the save had ended may be the picture from
+ * before it. One nobody asked for now, as a remembered one, is before everything.
+ */
+export const markOf = (answer: object | undefined) => (answer && marks.get(answer)) ?? -1
+
 /**
  * Whether a failed request leaves its question open: nothing came back, or a proxy's bare 502, or
  * the limiter's "not now".

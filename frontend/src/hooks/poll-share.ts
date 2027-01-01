@@ -1,5 +1,5 @@
 import { pollLoop, type PollFailure, type PollHandle, type PollPage } from "@/hooks/poll-loop"
-import { afterFailure, leavesOpen, type Reading } from "@/hooks/poll-reading"
+import { afterFailure, leavesOpen, noteMark, type Reading } from "@/hooks/poll-reading"
 import { answers } from "@/lib/answers"
 import { newRound, nextStep, readerSignal, type Reader } from "@/lib/shared-reads"
 
@@ -233,6 +233,7 @@ class SharedPoll {
       if (controller.signal.aborted) return
       // The next round is the cadence's own and is owed a new answer.
       asking.since ??= nextStep()
+      noteMark(data, mark)
       this.set({ data, lastSuccess: asking.at ?? this.clock.now(), asked, mark, answered: true })
     } catch (err) {
       if (controller.signal.aborted) return

@@ -50,16 +50,23 @@ export function PreviewBranchesForm({
   projectId,
   environmentId,
   links,
+  from,
   onSaved,
 }: {
   projectId: number
   environmentId: number
   links: DeploymentDatabaseLink[]
+  /** The answer the links are from, as their poll handed it out. */
+  from: DeploymentDatabaseLink[] | undefined
   onSaved: () => void
 }) {
   const { can } = useAuth()
   const canEdit = can("system.admin")
-  const draft = useSettingDraft(`deploy.${projectId}.settings.preview-branches`, draftOf(links))
+  const draft = useSettingDraft(
+    `deploy.${projectId}.settings.preview-branches`,
+    draftOf(links),
+    from,
+  )
   const { value, saved } = draft
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
@@ -108,13 +115,14 @@ export function PreviewBranchesForm({
         }
         return now
       })
-      onSaved()
       return true
     } catch (failure) {
       notify.error("Could not save preview databases", failure)
       setError(failure instanceof Error ? failure.message : String(failure))
       return false
     } finally {
+      // Refused as well: those before the refused one are saved.
+      onSaved()
       setSaving(false)
     }
   }
