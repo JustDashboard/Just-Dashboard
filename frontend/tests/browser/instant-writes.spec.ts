@@ -5,6 +5,7 @@ import { home, mockFiles } from "./files-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { iso, mockHost, now } from "./host-fixture"
 import { type Answer, json, leaveAndChange, open, slowly } from "./instant-fixture"
+import { mockDNSServicePage } from "./network-dns-services-fixture"
 import { flowReport } from "./network-evidence-fixture"
 import { mockNetwork } from "./network-fixture"
 import { overrides } from "./network-gateway-fixture"
@@ -412,6 +413,21 @@ const EDITORS: {
     dialog: "Limits",
     field: /Memory in MiB/,
     value: "512",
+  },
+  {
+    name: "a DNS engine's connection",
+    mock: (page) => mockDNSServicePage(page),
+    path: "/network/dns/services/dns-fixture",
+    read: "/network/dns/services/dns-fixture",
+    change: ({ connection }) => {
+      connection.name = "Named by somebody else"
+      connection.generation += 1
+    },
+    control: (page) => page.getByRole("button", { name: "Engine actions", exact: true }),
+    item: "Update connection",
+    dialog: /^Update /,
+    field: "Connection name",
+    value: "Named by somebody else",
   },
 ]
 
