@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { Play, StopCircle, Warning } from "@/components/icons"
 import { clockAt, duration, plural } from "@/lib/format"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
@@ -51,6 +51,7 @@ function at(seconds: number): string {
  */
 export function MonitorView({ redis }: { redis: Redis }) {
   const { id } = redis
+  const exposure = useId()
   const [seconds, setSeconds] = useState("30")
   const [running, setRunning] = useState(false)
   const [events, setEvents] = useMemoryState<RedisMonitorEvent[]>(
@@ -143,8 +144,21 @@ export function MonitorView({ redis }: { redis: Redis }) {
   const idle = !running && events.length === 0 && !ended
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline px-3 py-2">
+        {!running && (
+          <div id={exposure} className="basis-full">
+            <Notice
+              tone="warning"
+              icon={Warning}
+              title="A run shows every client's commands, with their arguments"
+            >
+              It covers all databases, including the dashboard’s reads. Arguments can expose session
+              tokens and passwords. Recording slows the server until you stop it or{" "}
+              {duration(Number(seconds))} elapses.
+            </Notice>
+          </div>
+        )}
         {running ? (
           <Status tone="running" live label={opened ? "Recording" : "Opening the feed"} />
         ) : ended ? (
@@ -162,6 +176,17 @@ export function MonitorView({ redis }: { redis: Redis }) {
           {plural(events.length, "command")}
           {ended && ended.dropped > 0 ? ` · ${ended.dropped.toLocaleString()} dropped` : ""}
         </span>
+        {running && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto pointer-coarse:min-h-11"
+            onClick={() => setRunning(false)}
+          >
+            <StopCircle />
+            Stop
+          </Button>
+        )}
         <span className="min-w-0 flex-1" />
         {events.length > 0 && (
           <SearchInput
@@ -175,23 +200,24 @@ export function MonitorView({ redis }: { redis: Redis }) {
             onChange={(event) => setFilter(event.target.value)}
           />
         )}
-        <Segments
-          label="How long the run lasts"
-          value={seconds}
-          onChange={setSeconds}
-          disabled={running}
-          options={SPANS}
-        />
-        {running ? (
-          <Button size="sm" variant="outline" onClick={() => setRunning(false)}>
-            <StopCircle />
-            Stop
-          </Button>
-        ) : (
-          <Button size="sm" onClick={start}>
-            <Play />
-            {events.length > 0 || ended ? "Record again" : "Start recording"}
-          </Button>
+        {!running && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Segments
+              label="How long the run lasts"
+              value={seconds}
+              onChange={setSeconds}
+              options={SPANS}
+            />
+            <Button
+              size="sm"
+              aria-describedby={exposure}
+              className="pointer-coarse:min-h-11"
+              onClick={start}
+            >
+              <Play />
+              {events.length > 0 || ended ? "Record again" : "Start recording"}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -204,23 +230,8 @@ export function MonitorView({ redis }: { redis: Redis }) {
         </p>
       )}
 
-      {idle ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-          <Notice
-            tone="warning"
-            icon={Warning}
-            title="A run shows every client's commands, with their arguments"
-            className="max-w-xl"
-          >
-            <p>
-              Session tokens and passwords being checked are among them, and the server is slower
-              for as long as the run lasts. It records for {duration(Number(seconds))} and stops on
-              its own, or when you stop it. The dashboard&apos;s own reads appear in it too.
-            </p>
-          </Notice>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 max-lg:flex-col">
+      {!idle && (
+        <div className="flex min-h-52 flex-1 max-lg:flex-col">
           <FeedList
             label="Commands the server ran"
             rows={shown}
@@ -236,7 +247,7 @@ export function MonitorView({ redis }: { redis: Redis }) {
               </>
             )}
           />
-          <div className="shrink-0 overflow-auto border-hairline p-3 max-lg:max-h-48 max-lg:border-t lg:w-64 lg:border-l">
+          <div className="shrink-0 overflow-auto border-hairline p-3 max-lg:max-h-[40%] max-lg:border-t lg:w-64 lg:border-l">
             <p className="eyebrow pb-1">Most run</p>
             <RankList items={top} emptyLabel="Nothing has run yet." />
           </div>

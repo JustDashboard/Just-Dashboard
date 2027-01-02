@@ -1,4 +1,4 @@
-import { useBelow } from "@/lib/breakpoints"
+import { BREAKPOINTS, PHONE_SCREEN, useBelow, useMediaQuery } from "@/lib/breakpoints"
 
 /**
  * `useMediaQuery` lives with the breakpoints now (`lib/breakpoints.ts`); it is
@@ -14,12 +14,16 @@ export function useIsPhone() {
   return useBelow("sm")
 }
 
+/** A task remains a screen after rotation. Matches phone-screen in globals.css. */
+export function usePhoneScreen() {
+  return useMediaQuery(PHONE_SCREEN)
+}
+
 /**
- * The sidebar's drawer width: narrower than `xl`, where the shell's rail is a
- * sheet rather than a column (`components/ui/sidebar.tsx` and its `xl:`
- * classes). Not a phone — a 700px window is not a phone and still gets the
- * drawer. A layout that means "phone" asks `useIsPhone`.
+ * The drawer follows xl and the shell's actual width in rem. Text-only
+ * magnification can double the rail without changing a viewport media query.
+ * A layout that means "phone" asks useIsPhone.
  */
-export function useIsMobile() {
-  return useBelow("xl")
+export function useIsMobile(shellRem = 0) {
+  return useBelow("xl") || (shellRem > 0 && shellRem < BREAKPOINTS.xl / 16)
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
@@ -33,6 +34,46 @@ test.describe("narrow image inventory", () => {
     await expect(items).toHaveCount(IMAGES.length)
     await expectInventoryFacts(items)
     await expectInventoryFilters(items, "All images", "Registry: every answer", "Untagged", 2)
+  })
+
+  test("the build switches have separate press targets when they wrap", async ({ page }) => {
+    const mocks = await mockImages(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/docker/images")
+    await page.getByRole("button", { name: "More image actions" }).tap()
+    await page.getByRole("menuitem", { name: "Build image…" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Build an image" })
+    const pull = dialog.getByRole("switch", { name: "Pull base images" })
+    const cache = dialog.getByRole("switch", { name: "Ignore the cache" })
+    await expectPressBoxes(dialog.getByRole("switch"))
+    await expect(pull).toBeChecked()
+    await expect(cache).not.toBeChecked()
+    await cache.tap()
+    await expect(cache).toBeChecked()
+    await expect(pull).toBeChecked()
+    await pull.press("Space")
+    await expect(pull).not.toBeChecked()
+    await expect(cache).toBeChecked()
+    expect(mocks.calls).toEqual([])
+  })
+
+  test("asking about reclaim costs keeps the selected category intact", async ({ page }) => {
+    await mockImages(page)
+    await page.goto("/docker/images")
+    await reclaim(page).tap()
+    const dialog = page.getByRole("dialog", { name: "Reclaim space" })
+    const cache = dialog.getByRole("checkbox", { name: /Build cache/ })
+    const help = dialog.getByRole("button", { name: "What removing Build cache costs" })
+    await cache.evaluate((node) => node.scrollIntoView({ block: "center" }))
+    await expectPressBox(cache)
+    await expectPressBox(help)
+    await help.tap()
+    await expect(page.locator('[data-slot="explain-content"]')).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(cache).toBeChecked()
+    await page.addStyleTag({ content: "html {font-size:200% !important}" })
+    const choices = dialog.getByRole("list", { name: "What can be reclaimed" })
+    expect(await choices.evaluate((list) => list.scrollWidth <= list.clientWidth)).toBe(true)
   })
 })
 
@@ -297,7 +338,22 @@ test("Build is behind the menu beside the one command", async ({ page }) => {
   await page.goto("/docker/images")
   await page.getByRole("button", { name: "More image actions" }).click()
   await page.getByRole("menuitem", { name: "Build image…" }).click()
-  await expect(page.getByRole("dialog", { name: "Build an image" })).toBeVisible()
+  const dialog = page.getByRole("dialog", { name: "Build an image" })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel("Directory", { exact: true })).toBeFocused()
+  await expectPressBoxes(dialog.getByRole("switch"), 24)
+  await dialog.getByLabel("Directory", { exact: true }).fill("/srv/app")
+  const result = dialog.getByLabel("Name the result")
+  await result.fill("invalid tag")
+  await expect(result).toHaveAccessibleDescription(/repository and optional tag/)
+  await expect(dialog.getByRole("button", { name: "Build", exact: true })).toBeDisabled()
+  await result.fill("registry.local:5000/app:v2")
+  await expect(dialog.getByRole("button", { name: "Build", exact: true })).toBeEnabled()
+  await dialog
+    .locator("[data-overlay-footer]")
+    .getByRole("button", { name: "Close", exact: true })
+    .click()
+  await expect(dialog).toBeHidden()
 })
 
 for (const width of [1440, 1280, 820, 390]) {
@@ -321,7 +377,7 @@ for (const width of [1440, 1280, 820, 390]) {
   })
 }
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 820, 390]) {
   test(`the list waits in rows of its own height, and the toolbar holds still as it lands at ${width}px`, async ({
     page,
   }) => {
@@ -477,7 +533,7 @@ test("Reclaim says what a choice takes with it, read from what is there now", as
     .toContain('POST /docker/cleanup {"categories":["build-cache","containers"]}')
 })
 
-for (const width of [1440, 820, 390]) {
+for (const width of [1440, 820, 430, 390, 360, 320]) {
   test(`Reclaim names each kind whole at ${width}px`, async ({ page }) => {
     const mocks = await mockImages(page)
     await page.setViewportSize({ width, height: 900 })
@@ -487,23 +543,22 @@ for (const width of [1440, 820, 390]) {
     const names = dialog.locator("label[for^='cleanup-'] > span:first-child")
     await expect(names).toHaveCount(4)
     expect(mocks.calls.some((call) => call.startsWith("POST /docker/cleanup"))).toBe(false)
-    // A name is cut only when it cannot fit, never by the words beside it or by a count a
-    // phone needs least: "Untagged images" stays whole beside "with the unused".
+    // The first category is already selected. Its whole name is part of the decision.
     const cut = await names.evaluateAll((all) =>
       all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent),
     )
-    expect(cut.filter((name) => name !== "Images no container is using")).toEqual([])
+    expect(cut).toEqual([])
     const unused = dialog.locator("label[for='cleanup-unused-images'] > span:first-child")
     expect((await unused.boundingBox())!.width).toBeGreaterThanOrEqual(120)
-    // On a phone the count and the words beside a name are a reader's (`sr-only`, a 1px box),
-    // and the reason the untagged cannot be cleared is a tap away under its `?`.
+    // Keep the exact count alongside the amount, including on a phone.
+    // The reason the untagged cannot be cleared is a tap away under its `?`.
     const drawn = async (text: string) =>
       (await dialog.getByText(text, { exact: true }).boundingBox())!.width > 1
-    expect(await drawn("48 items")).toBe(width !== 390)
-    expect(await drawn("with the unused")).toBe(width !== 390)
+    expect(await drawn("48 items")).toBe(true)
+    expect(await drawn("with the unused")).toBe(width >= 640)
     // Where the words are drawn they are read whole: the dialog is one width at every window,
     // and "with the unused images" was cut there.
-    if (width !== 390) {
+    if (width >= 640) {
       const words = dialog.getByText("with the unused", { exact: true })
       expect(await words.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     }
@@ -533,10 +588,23 @@ test("an image nobody runs can be removed, and any image can be tagged", async (
     .click()
   await page.getByRole("menuitem", { name: "Tag…" }).click()
   const dialog = page.getByRole("dialog", { name: "Tag nginx:1.27-alpine" })
-  await expect(dialog.getByRole("textbox", { name: "New tag" })).toHaveValue(
-    "nginx:1.27-alpine-previous",
-  )
-  await dialog.getByRole("button", { name: "Tag", exact: true }).click()
+  const field = dialog.getByRole("textbox", { name: "New tag" })
+  const submit = dialog.getByRole("button", { name: "Tag", exact: true })
+  const suggestion = "nginx:1.27-alpine-previous"
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue(suggestion)
+  await expect(field).toHaveAccessibleDescription(/nothing is copied/)
+  expect(
+    await field.evaluate((input: HTMLInputElement) =>
+      input.value.slice(input.selectionStart!, input.selectionEnd!),
+    ),
+  ).toBe(suggestion)
+  await field.fill("api:bad tag")
+  await expect(field).toHaveAttribute("aria-invalid", "true")
+  await expect(field).toHaveAccessibleDescription(/repository and optional tag/)
+  await expect(submit).toBeDisabled()
+  await field.fill(suggestion)
+  await submit.click()
   await expect
     .poll(() => mocks.calls.join("\n"))
     .toContain('/tag {"tag":"nginx:1.27-alpine-previous"}')
@@ -706,4 +774,72 @@ test("unknown registry checks never claim that every image is current", async ({
   const identity = page.locator("[data-slot=host-identity]")
   await expect(identity).toContainText("unverified")
   await expect(identity).not.toContainText("Tags in use are current")
+})
+
+test("reclaim opens safely, fits enlarged text and returns to its launcher", async ({ page }) => {
+  const mocks = await mockImages(page)
+  await page.setViewportSize({ width: 320, height: 770 })
+  await page.goto("/docker/images")
+  await page.addStyleTag({ content: "html {font-size:200% !important}" })
+  const start = reclaim(page)
+  await start.click()
+  const dialog = page.getByRole("dialog", { name: "Reclaim space" })
+  await expect(dialog).toContainText("Unused images and build cache start selected")
+  await expect(dialog.getByRole("checkbox", { name: /Images no container is using/ })).toBeChecked()
+  await expect(dialog.getByRole("checkbox", { name: /Stopped containers/ })).not.toBeChecked()
+  await expect(dialog.locator('[tabindex="-1"]:focus')).toHaveCount(1)
+  await page.keyboard.press("Space")
+  await expect(dialog).toBeVisible()
+  expect(mocks.calls.some((call) => call.startsWith("POST /docker/cleanup"))).toBe(false)
+  const clipped = await dialog
+    .locator("li, label span:first-child, [data-overlay-footer], [data-overlay-footer] button")
+    .evaluateAll((nodes) =>
+      nodes
+        .filter((node) => node.scrollWidth > node.clientWidth + 1)
+        .map((node) => node.textContent),
+    )
+  expect(clipped).toEqual([])
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(start).toBeFocused()
+})
+
+test("a partial reclaim keeps the refused choice and retries only that operation", async ({
+  page,
+}) => {
+  await mockImages(page)
+  const attempts: string[][] = []
+  await page.route("**/api/v1/docker/cleanup", async (route) => {
+    attempts.push(route.request().postDataJSON().categories)
+    await route.fulfill({
+      json:
+        attempts.length === 1
+          ? {
+              reports: [
+                // Untagging a shared layer need not free any space.
+                { kind: "images", items: ["old"], spaceReclaimed: 0 },
+                { kind: "", error: "cache busy", items: [], spaceReclaimed: 0 },
+              ],
+              reclaimed: 0,
+            }
+          : {
+              reports: [{ kind: "build cache", items: ["layer"], spaceReclaimed: 10 }],
+              reclaimed: 10,
+            },
+    })
+  })
+  await page.goto("/docker/images")
+  await reclaim(page).click()
+  const dialog = page.getByRole("dialog", { name: "Reclaim space" })
+  const go = dialog.getByRole("button", { name: /^Reclaim/ })
+  await go.click()
+  await expect(dialog.getByRole("alert")).toContainText("Build cache · cache busy")
+  await expect(page.getByText(/some parts did not run/)).toBeVisible()
+  await expect(
+    dialog.getByRole("checkbox", { name: /Images no container is using/ }),
+  ).not.toBeChecked()
+  await expect(dialog.getByRole("checkbox", { name: /Untagged images/ })).not.toBeChecked()
+  await expect(dialog.getByRole("checkbox", { name: /Build cache/ })).toBeChecked()
+  await go.click()
+  await expect(dialog).toBeHidden()
+  expect(attempts).toEqual([["unused-images", "dangling-images", "build-cache"], ["build-cache"]])
 })

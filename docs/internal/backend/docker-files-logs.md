@@ -921,17 +921,19 @@ exact binary revisions, changes during staging, concurrent text/image writers an
 `files-ui.spec.ts` checks conflict retention, Save as, confirmed reload and full-editor handoff.
 
 Editor reads (`GET /files/read`) return a SHA-256 `revision` of the bytes they read
-(`internal/contentguard`, which Compose and crontab edits share). The Files
-and Git editors send it as `expectedRevision` to `PUT /files/write`, whose successful response
+(`internal/contentguard`, which Compose and crontab edits share). The Files, Git and
+Terminal editors send it as `expectedRevision` to `PUT /files/write`, whose successful response
 returns the saved revision (and the saved file's `identity` and `previousIdentity`, for the Files undo,
 below). `WriteChecked` serializes the content comparison and atomic publish
 with Compose saves to the same resolved path, checks the bytes before staging and immediately
 before publish, and reports a stale, removed, nonregular or oversized backing file as
 `409 content_conflict`. Guarded disk reads use nonblocking open and an opened-file type check, so a
 FIFO introduced by a native writer cannot leave Save waiting for a pipe producer.
-The editor retains the draft after refusal and offers a fresh comparison or confirmed discard and
-reload. **Save as** sends an empty expected revision, requiring a name that remains unoccupied when
-it is published. API clients that omit the precondition keep their previous unconditional behavior.
+All three editors retain the draft after refusal. Files and Git offer a fresh comparison or
+confirmed discard and reload. Terminal keeps the original revision for a retry, including across
+a branch switch. **Save as** sends an empty expected revision, requiring a name that remains
+unoccupied when it is published. API clients that omit the precondition keep their previous
+unconditional behavior.
 These are optimistic guards: an independent native writer can still change a path between the final
 comparison and rename. They do not make outside processes participate in a filesystem transaction.
 `revision_test.go`, `revision_shared_test.go`, `compose_revision_test.go` and
@@ -1733,9 +1735,11 @@ Frontend `components/logs/`: the page is a workbench like the terminal — one f
 full-height panes, **Log** and **Sources** (`components/phone-panes.tsx`). In **Log**, the source
 name opens its details and Export stays in reach. A mode picker beside the time window holds
 every view. Search stays visible and **Filters** counts the active choices and opens a sheet for
-levels, lens shortcuts, fields, the journal unit and search options. A request record's Requests
-view leaves its chart to Insights on a phone. From `md` to `lg` the rail stacks over the lines and
-the page scrolls.
+levels, lens shortcuts, fields, the journal unit and search options. In a short window the
+same bar gives the whole frame to the selected pane, including at increased text sizes.
+Open the source name for its full facts. A request record keeps its chart in Insights and
+offers it from the filters when the chart would crowd out the rows. From `md` to `lg` with
+enough height the rail stacks over the lines and the page scrolls.
 
 From `md` up, the chosen source sits above the frame as on a deployment's Logs page.
 `SourceIdentity` in `source-facts.tsx` follows the Overview's `IdentityHeader` shape. It shows the
@@ -1746,10 +1750,14 @@ The first is a strip of `ViewTabs` buttons with `aria-pressed`. On `/logs` the r
 toggle precedes **Stream**, **History**, **Insights** and the source's own views. A service page
 calls the first view **Live**. Its strip starts with the source's name and `SourceFacts`, which
 adapt to the strip's width, and ends with the page's actions, including Export as an `IconAction`.
+The modes scroll together beside those actions when the name needs its own line.
 
 `filter-bar.tsx` puts the search field, journal unit, time window and **Options** on one row.
-The field holds the `.*` (regular expression) and `Aa` (match case) switches and, in History and
-Insights, Search. The **Options** popover counts active choices for the exclusion, lines around
+The field measures its available text area and uses **Filter entries** or **Search logs** when
+the longer hint would clip. The full hint remains its accessible description. The field holds
+the `.*` (regular expression) and `Aa` (match case) switches and, in History and Insights, Search.
+When space is tight, the switches move into **Options** or the **Filters** sheet.
+The **Options** popover counts active choices for the exclusion, lines around
 each match, **Read as** (Auto with the detected lens, each lens or None), rotated files and This
 boot only. The window (`time-window.tsx`) shows **Latest lines** with a clock on the stream,
 or the chosen preset or span. Its popover offers the live tail where available, six presets and
@@ -1865,9 +1873,12 @@ moves to a source in another lens, unless the reader changed them. `insights.tsx
 filter on screen, drawn the way the request record's Insights is: the events over time under a block's
 head, the measure's figures where it is milliseconds, a `RankList` per key — the value as what it is, its
 lines and its share of the window, a press narrows and stays — with one `SplitBar` over a key every line
-has one of (the levels, the events, a status class) in the chart's colours, each group as a ranked table
-whose rows are one line (a group's samples sit beside the value and give way first), and the log's
-patterns last. A level list of one level is left out, and so is a level list that would be the only
+has one of (the levels, the events, a status class) in the chart's colours, then the groups and
+the log's patterns. `InsightRanking` keeps them in the server's order. One or two rows and
+narrow columns use `RankList`. A wider column compares three or more in a table.
+The row filters the group or opens the pattern in History. A separate button in the
+ranked list shows the full text, samples, dates and available figures without applying the filter.
+A level list of one level is left out, and so is a level list that would be the only
 list. The readings, the chart's legend and the level chips already count them. A new question keeps the
 last answer on screen, dimmed and `aria-busy`, until the new one lands, and nothing remounts; an answer
 is never held over a change of source.
@@ -1879,14 +1890,16 @@ between the stream, History and Insights. `LensReadingLine` animates the figure 
 Insights computes its own readings for the chosen window. `Readings` in `insights.tsx` shows
 matched lines, errors, warnings, the busiest minute and, where available, the number of distinct
 addresses and the busiest one. Press Errors or Warnings to narrow the levels. The peak rate
-includes its time. A log without timestamps says why it has no busiest minute. These figures use
+includes its time. A positive peak under one line per minute reads `<1/min`. Only a completed
+empty search confirms zero. A log without timestamps says why it has no busiest minute.
+These figures use
 `ReadingLine` (a row of `StatTile`s until 14 Dec 2026, #724). The full chart follows the readings
 and a measure's p95 appears with its figures below it. The database Logs page passes
 `insightTiles={false}` through `ServiceLogs` to open Insights directly on the chart.
 
 A page with its own readings hands the results of `useLensReadings` to the pane (`answeredBy`).
-`only` limits which readings are queried. On SSH and fail2ban, `DayCounts` pairs a `FilterChip`
-with a `ChipCount` for each **Last 24 hours** filter. A dash means unavailable and zero means
+`only` limits which readings are queried. On SSH and fail2ban, `DayCounts` shows the **Last 24
+hours** counts as one group of labels and figures. A dash means unavailable and zero means
 no matches. Selecting a count opens the matching log lines. On SSH a second press clears it.
 
 **`service-logs.tsx` is the one thing a page that shows a service's log embeds** — a database's server
@@ -1927,6 +1940,19 @@ alike: `docker:` and `stack:` get Events, a unit's journal Runs, a container or 
 connection's server Queries (a container through `/databases/fleet`, a file or unit by asking each of
 the host's connections of that engine for its log sources), and an nginx site's access or error log
 Requests.
+
+In Runs, the count on a folded row opens the latest 50 matching invocations in a bounded
+popover and says how many came earlier. Each invocation opens its own lines in History.
+**Back to Runs** restores the group, scroll position and keyboard focus on the invocation.
+The place is kept in memory for the page and source. On `/logs`, the return follows the
+same browser history entry as the original question.
+
+The Requests and Queries readers share `components/logs/inspection.tsx`. A selected record
+opens beside the list when there is room or occupies the pane with a Back control. Arrow keys
+walk the current results. Escape and the visible Back control return focus to the row.
+Supported phone Back does the same while the inspector replaces the list. A record that falls out of the
+window stays readable without neighbours. A trip into History remembers the selected key,
+scroll offsets and action in memory for the return to that source.
 
 The page (`app/(dashboard)/logs/page.tsx`) is every service page's reading in one place. The rail groups
 sources as System, the Systemd journal (with the journal's readings by program: SSH log for an

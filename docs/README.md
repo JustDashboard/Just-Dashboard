@@ -11,7 +11,7 @@ repository root; contributors start from [`../AGENTS.md`](../AGENTS.md).
 | --- | --- | --- |
 | [`features/`](features/) | One page per area of the product: what it does, in the operator's words | Operators |
 | [`guides/`](guides/) | Installing, configuring, administering, the `jd` command line, linking | Operators |
-| [`readme/`](readme/) | The screenshots `README.md` and `FEATURES.md` show | Readers of the repository |
+| [`readme/`](readme/) | Screenshots for `README.md` and `FEATURES.md`, plus the README's sponsor logos | Readers of the repository |
 | [`internal/`](internal/README.md) | The engineering reference: architecture, security invariants, one guide per backend feature, the deployment subsystem, the frontend and its design system | Contributors |
 | [`api/`](api/) | `deploy-openapi.json`, the deployment API's description. Generated from the router and held to it by a test; never edited by hand | Users of the API and the SDKs |
 | [`audits/`](audits/README.md) | Dated records of audits and redesigns, one folder each. History: a record describes the code as it was on its date. Their pictures and recordings are on a `pr-assets/*` branch, linked by commit | Contributors |

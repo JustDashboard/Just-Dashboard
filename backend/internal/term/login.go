@@ -5,8 +5,12 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/linuxusers"
 )
 
 // This file answers one question: what does "open a terminal" mean on a
@@ -32,6 +36,9 @@ type Account struct {
 	GID   int
 	Home  string
 	Shell string
+	// A substitute must reach su explicitly, even without our prompt
+	// setup. Otherwise su reads the missing shell from passwd again.
+	substituted bool
 }
 
 // IsRoot reports whether this account is the superuser, which is the one case
@@ -56,7 +63,11 @@ func resolveAccount(configured string) (Account, error) {
 		if err != nil {
 			return Account{}, fmt.Errorf("JD_TERMINAL_USER: no such account %q on this host", configured)
 		}
-		return accountFrom(u.Username, u.Uid, u.Gid, u.HomeDir, loginShellOf(u.Username))
+		shell := loginShellOf(u.Username)
+		if shell != "" && !isLoginShell(shell) {
+			return Account{}, fmt.Errorf("JD_TERMINAL_USER: %w: %s", ErrAccountCannotLogin, configured)
+		}
+		return accountFrom(u.Username, u.Uid, u.Gid, u.HomeDir, shell)
 	}
 	if a, ok := lowestRegularAccount(); ok {
 		return a, nil
@@ -68,7 +79,11 @@ func resolveAccount(configured string) (Account, error) {
 	if err != nil {
 		return Account{}, fmt.Errorf("no usable account for a terminal session: %w", err)
 	}
-	return accountFrom(u.Username, u.Uid, u.Gid, u.HomeDir, loginShellOf(u.Username))
+	shell := loginShellOf(u.Username)
+	if shell != "" && !isLoginShell(shell) {
+		return Account{}, fmt.Errorf("%w: %s", ErrAccountCannotLogin, u.Username)
+	}
+	return accountFrom(u.Username, u.Uid, u.Gid, u.HomeDir, shell)
 }
 
 // resolveLoginAccount is one session's account rather than every session's. A
@@ -108,6 +123,9 @@ func accountFrom(name, uid, gid, home, shell string) (Account, error) {
 // see the real /home.
 var passwdFile = "/etc/passwd"
 
+// shadowFile is where the same database keeps when an account expires.
+var shadowFile = "/etc/shadow"
+
 // lowestRegularAccount picks the first human account on the host.
 //
 // "Regular" is the same test `adduser` and the login utilities use: a UID at
@@ -115,6 +133,11 @@ var passwdFile = "/etc/passwd"
 // starts a session. Service accounts are created with /usr/sbin/nologin
 // precisely so that things like this skip them, and honouring that is what
 // keeps the default from landing an operator in `postgres`.
+//
+// An expired account, which is what disabling one on the Users page makes it,
+// is passed over too, since su refuses it as sshd does, but only for another
+// regular one. When every one is closed the lowest is still the answer:
+// falling through to root would turn disabling an account into a root shell.
 func lowestRegularAccount() (Account, bool) {
 	f, err := os.Open(passwdFile)
 	if err != nil {
@@ -122,7 +145,8 @@ func lowestRegularAccount() (Account, bool) {
 	}
 	defer f.Close()
 
-	best := Account{UID: -1}
+	best, shut := Account{UID: -1}, Account{UID: -1}
+	closed := linuxusers.ClosedAccounts(shadowFile, time.Now())
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		fields := strings.Split(scanner.Text(), ":")
@@ -136,7 +160,11 @@ func lowestRegularAccount() (Account, bool) {
 		if !isLoginShell(fields[6]) {
 			continue
 		}
-		if best.UID == -1 || uid < best.UID {
+		pick := &best
+		if closed[fields[0]] {
+			pick = &shut
+		}
+		if pick.UID == -1 || uid < pick.UID {
 			gid, err := strconv.Atoi(fields[3])
 			if err != nil {
 				continue
@@ -145,8 +173,11 @@ func lowestRegularAccount() (Account, bool) {
 			if home == "" {
 				home = "/"
 			}
-			best = Account{Name: fields[0], UID: uid, GID: gid, Home: home, Shell: fields[6]}
+			*pick = Account{Name: fields[0], UID: uid, GID: gid, Home: home, Shell: fields[6]}
 		}
+	}
+	if best.UID == -1 {
+		best = shut
 	}
 	if best.UID == -1 {
 		return Account{}, false
@@ -156,14 +187,8 @@ func lowestRegularAccount() (Account, bool) {
 
 // isLoginShell rejects the shells that exist to refuse a session.
 func isLoginShell(shell string) bool {
-	switch {
-	case shell == "":
-		return false
-	case strings.HasSuffix(shell, "/nologin"):
-		return false
-	case strings.HasSuffix(shell, "/false"):
-		return false
-	case strings.HasSuffix(shell, "/sync"):
+	switch filepath.Base(shell) {
+	case ".", "nologin", "false", "sync":
 		return false
 	}
 	return true
@@ -203,6 +228,10 @@ func loginShellOf(name string) string {
 // into a string for a shell to parse, which is what keeps the promise the rest
 // of this codebase makes about host commands.
 func (a Account) loginArgv(shellOverride string, keepCWD bool) []string {
+	return a.loginArgvAs(os.Geteuid(), shellOverride, keepCWD)
+}
+
+func (a Account) loginArgvAs(euid int, shellOverride string, keepCWD bool) []string {
 	shell := shellOverride
 	if shell == "" {
 		shell = a.Shell
@@ -216,14 +245,14 @@ func (a Account) loginArgv(shellOverride string, keepCWD bool) []string {
 	// applies, since it is what makes the shell read the profile. A login
 	// *shell* does not change directory (that is su's doing, below), so this
 	// form already honours whatever working directory it is started in.
-	if a.IsRoot() || os.Geteuid() != 0 {
+	if a.IsRoot() || euid != 0 {
 		return []string{shell, "-l"}
 	}
 	// Options come before the user: su passes anything *after* the name on to
 	// the shell as arguments, so `su - name -s sh` would hand the shell a
 	// stray `-s` instead of choosing one.
 	if !keepCWD {
-		if shellOverride != "" {
+		if shellOverride != "" || a.substituted {
 			return []string{"su", "-s", shell, "-l", a.Name}
 		}
 		return []string{"su", "-l", a.Name}

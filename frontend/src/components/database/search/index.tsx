@@ -1,7 +1,7 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { MagnifyingGlass, StopCircle } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -45,8 +45,18 @@ import {
   type TableHits,
 } from "@/components/database/search/search"
 
-/** What the last search came back with, kept with the question it answers. */
-type Held = { q: string; scope: string; tables: string; result: SearchResult; tookMs: number }
+/** A fresh answer starts with all its tables in view and no link to return to. */
+type Held = {
+  q: string
+  scope: string
+  tables: string
+  result: SearchResult
+  tookMs: number
+  only?: string | null
+  keys: Record<string, string[]>
+  place?: { link: number; top: number }
+}
+type Remember = (change: (answer: Held) => Partial<Held>) => void
 
 type Schema = { name: string; system?: boolean; tables: number }
 type Head = { defaultSchema: string; schemas: Schema[] }
@@ -229,9 +239,10 @@ export function SqlSearch() {
         scope,
         tables: tablesKey,
         result,
+        keys: result.keys ?? {},
         tookMs: performance.now() - started,
       }
-      setKept(found)
+      if (!signal.aborted) setKept(found)
       return found
     },
     0,
@@ -243,7 +254,7 @@ export function SqlSearch() {
   )
   const busy = search.loading
   const failed = search.error
-  const held = search.data ?? (sameQuestion(kept) ? kept : null)
+  const held = sameQuestion(kept) ? kept : search.data
   const halted = stopped === asking && !held
 
   const submit = () => {
@@ -265,12 +276,24 @@ export function SqlSearch() {
   }
   const stop = () => setStopped(asking)
 
-  const groups = useMemo(() => (held ? groupHits(held.result, held.q) : []), [held])
-  const skipped = held?.result.tablesSkipped ?? []
-  const [only, setOnly] = useState<string | null>(null)
+  // The chip changes only the presentation of this answer. A key arriving
+  // later must preserve the chip and the link the reader left through.
+  const result = held?.result
+  const remember = useCallback<Remember>(
+    (change) =>
+      setKept((answer) =>
+        answer && answer.result === result ? { ...answer, ...change(answer) } : answer,
+      ),
+    [result, setKept],
+  )
+  const groups = useMemo(() => (result ? groupHits(result, q) : []), [result, q])
+  const skipped = result?.tablesSkipped ?? []
+  const only = held?.only
+  const setOnly = (only: string | null) => remember(() => ({ only, place: undefined }))
   const shown = only && groups.some((group) => group.key === only) ? only : null
   const visible = shown ? groups.filter((group) => group.key === shown) : groups
-  const keys = usePrimaryKeys(id, groups, held?.result.keys)
+  const keys = usePrimaryKeys(id, groups, held?.keys, remember)
+  const place = useResultPlace(held?.place, remember)
 
   const scopeWord = scope || (scoped ? `every ${engine.nouns.container}` : "this database")
   const whereWord =
@@ -385,6 +408,7 @@ export function SqlSearch() {
         />
       ) : (
         <div
+          {...place}
           key={`${held.q}\u0000${held.scope}\u0000${held.tables}`}
           className="min-w-0 animate-rise space-y-6"
         >
@@ -612,6 +636,64 @@ function Searching({ word, progress }: { word: string; progress?: { done: number
 }
 
 /**
+ * A held answer and its chip fix the order of the links. Their addresses can
+ * change as keys arrive and contain row values, so remember just the position.
+ * Database pages scroll inside the connection's frame.
+ */
+function useResultPlace(place: Held["place"], remember: Remember) {
+  const ref = useRef<HTMLDivElement>(null)
+  const links = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll<HTMLAnchorElement>("[data-slot=search-table] a[href]"))
+  const frame = (root: HTMLElement) => root.closest<HTMLElement>("[data-slot=database-pages]")
+  const arrival = useEffectEvent(() => place)
+  useEffect(() => {
+    const from = arrival()
+    if (!from) return
+    // Let Next finish placing the route before giving the link the keyboard.
+    let handle = requestAnimationFrame(() => {
+      handle = requestAnimationFrame(() => {
+        finish()
+        const root = ref.current
+        if (!root || document.activeElement !== document.body) return
+        const link = links(root)[from.link]
+        if (!link) return
+        const page = frame(root)
+        if (page) page.scrollTop = from.top
+        link.focus({ preventScroll: true })
+        link.scrollIntoView({ block: "nearest", inline: "nearest" })
+        remember(() => ({ place: undefined }))
+      })
+    })
+    const finish = () => {
+      cancelAnimationFrame(handle)
+      window.removeEventListener("pointerdown", finish, true)
+      window.removeEventListener("keydown", finish, true)
+      window.removeEventListener("wheel", finish, true)
+    }
+    window.addEventListener("pointerdown", finish, true)
+    window.addEventListener("keydown", finish, true)
+    window.addEventListener("wheel", finish, { capture: true, passive: true })
+    return finish
+  }, [remember])
+
+  const onClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const anchor = target.closest("a")
+    if (!anchor && window.getSelection()?.toString()) return
+    const link =
+      anchor ?? target.closest("[data-slot=choice-row]")?.querySelector<HTMLAnchorElement>("a")
+    if (!link) return
+    const index = links(event.currentTarget).indexOf(link)
+    if (index < 0) return
+    const top = frame(event.currentTarget)?.scrollTop ?? 0
+    remember(() => ({ place: { link: index, top } }))
+  }
+  return { ref, onClickCapture }
+}
+
+/**
  * The key of each table that has a match: it is what makes "this row" a
  * condition the table editor can find. A search of ticked tables says it with
  * the rows; a search of a whole schema does not, and it is read once per
@@ -622,23 +704,23 @@ function usePrimaryKeys(
   id: number,
   groups: TableHits[],
   known: Record<string, string[]> | undefined,
+  remember: Remember,
 ) {
   const { engine } = useDatabase()
-  const [keys, setKeys] = useState<Record<string, string[]>>({})
-  const asked = useRef(new Set<string>())
+  // Read completed lookups once on arrival. Finishing one should not
+  // cancel the other workers or start the queue again.
+  const completed = useEffectEvent(() => known)
   // An engine whose key repeats (a sorting key) has no key to find a row by.
   const keyed = engine.capabilities.rowIdentity !== "none"
   useEffect(() => {
     if (!keyed) return
     const controller = new AbortController()
-    const wanted = groups.filter(
-      (group) => !asked.current.has(group.key) && !(known && group.key in known),
-    )
+    const keys = completed()
+    const wanted = groups.filter((group) => !keys || !(group.key in keys))
     let next = 0
     const take = async (): Promise<void> => {
       const group = wanted[next++]
-      if (!group) return
-      asked.current.add(group.key)
+      if (!group || controller.signal.aborted) return
       try {
         const detail = await get<{ primaryKey?: string[] }>(
           `/databases/${id}/table`,
@@ -646,18 +728,18 @@ function usePrimaryKeys(
           controller.signal,
         )
         const key = Array.isArray(detail?.primaryKey) ? detail.primaryKey : []
-        setKeys((held) => ({ ...held, [group.key]: key }))
+        if (controller.signal.aborted) return
+        remember((answer) => ({ keys: { ...answer.keys, [group.key]: key } }))
       } catch {
         // No key known: the row is found by its values instead.
-        if (controller.signal.aborted) asked.current.delete(group.key)
       }
       return take()
     }
     // A few at a time: a search that found forty tables is not forty reads at once.
     void Promise.all([take(), take(), take(), take()])
     return () => controller.abort()
-  }, [id, groups, keyed, known])
-  return useMemo(() => (keyed ? { ...keys, ...known } : {}), [keyed, keys, known])
+  }, [id, groups, keyed, remember])
+  return keyed && known ? known : {}
 }
 
 function TableGroup({

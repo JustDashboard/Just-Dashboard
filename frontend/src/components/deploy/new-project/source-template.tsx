@@ -356,7 +356,6 @@ export function SourceTemplate({
       {/* On a phone the form loads above the catalogue. Anchoring to a card
           while it loads would scroll the new heading and first fields away. */}
       <Panel
-        plain
         id="template-catalogue"
         aria-label="Application templates"
         tabIndex={-1}

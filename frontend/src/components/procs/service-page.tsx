@@ -5,9 +5,9 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { ArrowUpRight, Copy, Servers } from "@/components/icons"
+import { ArrowUpRight, Servers } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
-import { copyText } from "@/lib/clipboard"
+import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
@@ -17,6 +17,7 @@ import type {
   SystemdSecurity,
   SystemdUnit,
   SystemdUnitDetail,
+  SystemdUnitFiles,
 } from "@/lib/types"
 import { COPY_ID, COPY_TITLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
@@ -24,7 +25,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
-import { rowReveal } from "@/components/icon-action"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -33,6 +33,7 @@ import { PageContext, Page } from "@/components/page"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -54,7 +55,6 @@ import {
   relations,
   splitEnvironment,
   startupSummary,
-  words,
 } from "@/components/procs/service-facts"
 import { useUnitControl, useUnitVerbs } from "@/components/procs/unit-actions"
 import { unitBucket, unitShortName, unitStateWord, unitTone } from "@/components/procs/units"
@@ -143,12 +143,23 @@ export function ServicePage() {
     { enabled: Boolean(service) && !missing && name.endsWith(".service") },
   )
 
+  // FragmentPath and DropInPaths describe what systemd loaded. A file can
+  // have disappeared or become unreadable since then, so count the reading.
+  const files = usePoll(
+    (signal) =>
+      get<SystemdUnitFiles>(`/systemd/${encodeURIComponent(name)}/files`, undefined, signal),
+    30_000,
+    [name, service?.fragmentPath, properties?.DropInPaths],
+    { enabled: tab === "file" && Boolean(service) && !missing },
+  )
+  const refreshFiles = files.refresh
   const refreshDetail = detail.refresh
   const refreshRelated = related.refresh
   const changed = useCallback(() => {
     refreshDetail()
     refreshRelated()
-  }, [refreshDetail, refreshRelated])
+    refreshFiles()
+  }, [refreshDetail, refreshRelated, refreshFiles])
   const control = useUnitControl(changed)
   const daemonReload = useCallback(async () => {
     try {
@@ -195,7 +206,7 @@ export function ServicePage() {
         {
           key: "file",
           label: "Unit file",
-          count: service.fragmentPath ? 1 + words(p.DropInPaths).length : undefined,
+          count: files.data?.files?.filter((file) => !file.error).length,
         },
         {
           key: "environment",
@@ -211,8 +222,9 @@ export function ServicePage() {
   return (
     <DetailPage
       name="Service"
-      stateKey="service.page"
-      refresh={detail.refresh}
+      stateKey={`service.page.${name}.${shown}`}
+      rememberScroll
+      refresh={changed}
       back={BACK}
       title={service && !missing ? service.name : failed ? "Service" : unitShortName(name)}
       identity={
@@ -298,7 +310,9 @@ export function ServicePage() {
             )}
           </TabsContent>
           <TabsContent value="file">
-            {shown === "file" && <ServiceFile unit={service} onDaemonReload={onDaemonReload} />}
+            {shown === "file" && (
+              <ServiceFile unit={service} files={files} onDaemonReload={onDaemonReload} />
+            )}
           </TabsContent>
           <TabsContent value="environment" className="flex flex-col">
             {shown === "environment" && <ServiceEnvironment unit={service} properties={p} />}
@@ -419,23 +433,18 @@ function ServiceIdentity({
       title={
         <span className={COPY_TITLE}>
           <span className="truncate">{unitShortName(unit.name)}</span>
-          <button
-            type="button"
-            onClick={() => void copyText(unit.name, "Unit name copied")}
-            aria-label={`Copy ${unit.name}`}
+          <CopyIdentifier
+            value={unit.name}
+            display={unit.name.slice(unitShortName(unit.name).length) || unit.name}
+            announce="Unit name copied"
+            reveal
             className={COPY_ID}
-          >
-            {unit.name.slice(unitShortName(unit.name).length) || unit.name}
-            <Copy aria-hidden className={cn("size-3", rowReveal())} />
-          </button>
+          />
         </span>
       }
       state={
         busy ? (
-          <span className="inline-flex items-center gap-1.5 text-body font-medium">
-            <StatusDot tone="notice" />
-            <TextShimmer>{`${busy}…`}</TextShimmer>
-          </span>
+          <PendingStatus verb={busy} size="body" />
         ) : (
           <span className="inline-flex" title={`${unit.activeState} (${unit.subState})`}>
             <Status

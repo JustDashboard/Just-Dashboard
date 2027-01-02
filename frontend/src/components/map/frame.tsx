@@ -13,7 +13,7 @@ import {
   type SectionShape,
   type SectionTint,
 } from "@/lib/server-map"
-import { SYSTEM_LABEL, SYSTEM_LOOK, lookOf, type SystemKind } from "@/lib/server-systems"
+import { FRAME, SYSTEM_LABEL, SYSTEM_LOOK, lookOf, type SystemKind } from "@/lib/server-systems"
 import type { MapItem } from "@/lib/types"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
@@ -241,13 +241,19 @@ function WindowDots() {
  * Stop at half the header's width and keep clear of the top resize grip.
  * Only this wrapper follows zoom, so a pan never redraws the menus.
  */
-function FrameActions({ children }: { children: React.ReactNode }) {
+function FrameActions({ children, folded }: { children: React.ReactNode; folded: boolean }) {
   const target = useMediaQuery("(pointer: coarse)") ? 44 : 24
   const size = useStore(({ transform }) => Math.max(32, target, Math.ceil(target / transform[2])))
+  // Leave 8px above the controls for the resize grip. On an open frame,
+  // the inset before the first node can absorb a taller press box.
+  const height = Math.min(size, folded ? FRAME.head - 4 : FRAME.head + FRAME.pad - 10)
   return (
     <DimActions
-      className="-mr-2 max-w-1/2 [&>button]:size-(--frame-hit) [&>button]:max-h-12 [&>button]:shrink"
-      style={{ "--frame-hit": `${size}px` } as React.CSSProperties}
+      className={cn(
+        "-mr-2 max-w-1/2 [&>button]:h-(--frame-height) [&>button]:w-(--frame-hit) [&>button]:shrink",
+        !folded && height > FRAME.head - 16 && "mt-2 self-start",
+      )}
+      style={{ "--frame-hit": `${size}px`, "--frame-height": `${height}px` } as React.CSSProperties}
     >
       {children}
     </DimActions>
@@ -328,7 +334,7 @@ function Head({
       {/* A column of their own, so always drawn and quiet until the pointer
           is on the frame (`DimActions`): hidden, they kept their width empty. */}
       {controls && (
-        <FrameActions>
+        <FrameActions folded={folded}>
           {/* The verb it does, as the menu's Fold says it. */}
           <IconAction
             label={folded ? `Unfold ${data.title}` : `Fold ${data.title}`}

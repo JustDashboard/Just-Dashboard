@@ -233,7 +233,7 @@ function AddressMain({
     <Button
       size="sm"
       variant="destructive"
-      disabled={blocking || !blocksRead}
+      disabled={!blocksRead}
       aria-label="Block at the firewall"
       onClick={() => setBlocking(true)}
     >
@@ -259,7 +259,13 @@ function AddressMain({
             block={block}
             oldest={oldestSocket(detail.data)}
             command={command}
-            menu={<VerbMenu verbs={lookups} label={`Actions for ${address}`} />}
+            menu={
+              <VerbMenu
+                verbs={lookups}
+                label={`Actions for ${address}`}
+                phoneTitle={`Tools for ${address}`}
+              />
+            }
           />
           <StaleNotice
             reading="network state"

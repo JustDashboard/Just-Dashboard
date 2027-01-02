@@ -202,13 +202,18 @@ function recordReading(health: RenewalHealth): {
  * Renewal view now, which "Show log" brings into view, because what certbot
  * printed is read beside the record that says the run failed.
  */
-export function RenewalRuns({ id }: { id?: string }) {
-  const log = usePoll<RenewalLog>(
+export function useRenewalRuns(enabled: boolean) {
+  return usePoll<RenewalLog>(
     (signal) => get("/certificates/renewal/log", undefined, signal),
     0,
+    [],
+    { enabled },
   )
+}
+
+export function RenewalRuns({ id, log }: { id?: string; log: ReturnType<typeof useRenewalRuns> }) {
   return (
-    <Panel plain id={id} aria-label="Renewal runs" className="scroll-mt-6">
+    <Panel id={id} aria-label="Renewal runs" className="scroll-mt-6">
       <PanelHeader
         title="Runs"
         actions={

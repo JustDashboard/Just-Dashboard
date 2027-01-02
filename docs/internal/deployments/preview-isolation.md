@@ -118,8 +118,9 @@ The `Pull requests` panel on the project Overview, the header's **Test a pull re
 Git page's card strip and workspace all post here, and all hold the verb back while the preview is
 Ready at this commit, Building, Closing or its cleanup failed (`previewHeld`, `lib/pull-requests.ts`);
 the dialog then says "Nothing to build right now" with the reason (`heldReason`) and disables Build.
-The dialog reads the head and the preview from the live listing rather than the row it was opened
-from, and the fork acknowledgement is keyed to the head sha, so a head that moved after a
+The dialog first matches the host, repository and pull number on the selected row to the project's
+live listing. Build stays disabled if the project cannot confirm that same open request. The listing
+supplies the head and the preview, and the fork acknowledgement is keyed to the head sha, so a head that moved after a
 `pull_request_head_changed` refusal is reviewed again before Build enables.
 
 The head the route builds is read from GitHub through the trusted identity, never from the request alone
@@ -549,7 +550,9 @@ pull request numbered 429 is not a rate limit), `TestPullRequestRateLimitIsAQuot
 `TestTestPullRequestPreviewAuditsARefusalAfterTheApproval`,
 `TestTestPullRequestPreviewRebuildsAfterItsAddressWentDead`,
 `TestPullRequestListsDropAPreviewWhoseCleanupSucceeded` (both listings),
-`TestClosePullRequestPreviewIsDestructiveIdempotentAndAudited` and
+`TestClosePullRequestPreviewIsDestructiveIdempotentAndAudited`,
+`TestDeploymentMergeRejectsMalformedOrIncompleteTargetsBeforeGitHub`,
+`TestDeploymentMergeRechecksTheTargetDespiteACachedListing` and
 `TestMergePullRequestFromDeployPageReconcilesAndRequiresSession`;
 `TestOpenAddsPullRequestPreviewColumnsToAPreExistingDatabase` covers the added columns and table on a
 pre-feature database. Database branches: `TestNormalizePreviewBranchPolicy`,
@@ -569,7 +572,9 @@ removing the preview removes the branch with nothing left carrying its label and
 posts the exact head with the variable choice and the fork acceptance, reads a fork before building it,
 refuses a held preview from the picker and re-reads a head that moved under the dialog, retries a failed
 cleanup from the Git page's row rather than testing again, holds the strip's verb on a Ready preview, and
-confirms the close against its project; `lib/pull-requests.test.js` pins the readings the surfaces share
+confirms the close against its project. A merge from Overview sends the reviewed repository, base and
+head, and a refused retarget at the same commit keeps confirmation disabled.
+`lib/pull-requests.test.js` pins the readings the surfaces share
 (a removal that ended short of success is a failed cleanup, which previews hold the verb back, the Merge
 verb's promise, why a listing could not be read). Not verified here: a real tailnet — `tailscale serve`
 is exercised through its recorded status shapes; the sweep's place before the engine is

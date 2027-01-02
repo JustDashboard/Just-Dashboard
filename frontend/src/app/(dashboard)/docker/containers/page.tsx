@@ -25,13 +25,17 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Status } from "@/components/status-dot"
 import { EmptyState, ErrorState } from "@/components/state"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
-import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
+import { DockerIdentity } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
 import { useContainerControl } from "@/components/docker/container-actions"
+import { InventorySort } from "@/components/docker/inventory-toolbar"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useContainerChoice } from "@/components/docker/container-bulk"
 import { ContainerList } from "@/components/docker/container-list"
 import { ContainerToolbar, type ListView } from "@/components/docker/container-toolbar"
 import { useContainerOwners } from "@/components/docker/use-container-owners"
 import {
+  BUCKET_RANK,
   CONTAINER_FILTER_KEYS,
   containerBucket,
   DEFAULT_CONTAINER_SORT,
@@ -90,7 +94,28 @@ import { Button } from "@/components/ui/button"
 
 type StateFilter = ContainerBucket
 
-const FILTERS = new Set<string>(["running", "failing", "starting", "paused", "stopped"])
+function statusFilter(value: string | null) {
+  return value && Object.hasOwn(BUCKET_RANK, value) ? (value as StateFilter) : ""
+}
+
+// A shared status wins over this tab's last chip. Remember it for the
+// detail page's bare Back link and don't let a reload undo an edit to it.
+function useContainerFilter(status: string | null) {
+  const linked = statusFilter(status)
+  const [remembered, remember] = useSessionState<string>(CONTAINER_FILTER_KEYS.state, "")
+  useEffect(() => {
+    if (linked) remember(linked)
+  }, [linked, remember])
+  const change = (next: StateFilter | "") => {
+    remember(next)
+    if (!linked) return
+    const url = new URL(window.location.href)
+    if (next) url.searchParams.set("status", next)
+    else url.searchParams.delete("status")
+    window.history.replaceState(null, "", url)
+  }
+  return [linked || statusFilter(remembered), change] as const
+}
 
 const VIEWS = new Set<string>(["list", "projects"])
 
@@ -117,15 +142,15 @@ export default function ContainersPage() {
   const [socketError, setSocketError] = useState<string>()
   // The first list could not be had, from the socket or over HTTP.
   const [listError, setListError] = useState<Error>()
+  const params = useSearchParams()
   const [query, setQuery] = useSessionState(CONTAINER_FILTER_KEYS.query, "")
-  const [remembered, setFilter] = useSessionState<string>(CONTAINER_FILTER_KEYS.state, "")
-  // A remembered "all" from before the chips were toggles is no filter.
-  const filter = (FILTERS.has(remembered) ? remembered : "") as StateFilter | ""
+  const [filter, setFilter] = useContainerFilter(params.get("status"))
   const [stack, setStack] = useSessionState<string>(CONTAINER_FILTER_KEYS.stack, "")
   const [rememberedView, setView] = useSessionState<string>(CONTAINER_FILTER_KEYS.view, "list")
   // Below `md` there is no control for it, so a By project remembered from a
   // wider window is not a list cut into groups with no way back.
-  const roomy = useBreakpoint("md")
+  const { ref: inventoryRef, wide, maxPorts, rem } = useInventoryLayout()
+  const roomy = useBreakpoint("md") && rem >= 36
   const view = (roomy && VIEWS.has(rememberedView) ? rememberedView : "list") as ListView
   const [sort, setSort] = useSessionState<ContainerSort>(
     CONTAINER_FILTER_KEYS.sort,
@@ -251,7 +276,7 @@ export default function ContainersPage() {
     browser, a link pasted into a ticket — so they land on the container
     instead of on a list that quietly ignores them.
   */
-  const legacy = useSearchParams().get("container")
+  const legacy = params.get("container")
   useEffect(() => {
     if (legacy) router.replace(`/docker/containers/${encodeURIComponent(legacy)}`)
   }, [legacy, router])
@@ -313,6 +338,7 @@ export default function ContainersPage() {
   // What is chosen is let go of when what is shown changes: a verb pressed
   // under "shop" would otherwise reach the twenty-five chosen under "Stopped".
   const choice = useContainerChoice({
+    wide,
     containers,
     confirm,
     actMany,
@@ -458,8 +484,17 @@ export default function ContainersPage() {
         {/* No frame and no title: the page is the list, and the identity line
             above names it. The toolbar and the rows are one block, so they sit
             closer than the page's sections do. */}
-        <section aria-label="Every container" className="min-w-0 space-y-4">
+        <section ref={inventoryRef} aria-label="Every container" className="min-w-0 space-y-4">
           <ContainerToolbar
+            sort={
+              !wide && (
+                <InventorySort
+                  order={sort}
+                  labels={{ name: "Container", state: "State", cpu: "CPU", memory: "Memory" }}
+                  onSort={chooseSort}
+                />
+              )
+            }
             query={query}
             onQuery={setQuery}
             counts={counts}
@@ -468,7 +503,7 @@ export default function ContainersPage() {
             owners={projects}
             owner={stackFilter}
             onOwner={chooseOwner}
-            view={view}
+            view={roomy ? view : undefined}
             onView={setView}
             connection={stream.state}
             stale={loaded && feed.dropped}
@@ -507,6 +542,8 @@ export default function ContainersPage() {
             />
           ) : (
             <ContainerList
+              maxPorts={maxPorts}
+              wide={wide}
               key={listKey}
               rows={visible}
               groups={groups}

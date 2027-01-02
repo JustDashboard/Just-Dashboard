@@ -1,19 +1,21 @@
 "use client"
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
-import { errorMessage, get, post } from "@/lib/api"
+import { errorMessage, get } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
 import { FormFact, FormNote, Statement } from "@/components/form"
-import { RunPhases } from "@/components/run-phases"
+import { SetupSequence } from "./setup-sequence"
 import { Notice } from "@/components/state"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { changePower, type PowerResponse } from "@/components/database/home/power"
+import { changePower } from "@/components/database/home/power"
 import { powerConfirmation } from "@/components/database/home/power-subject"
+import { requestRestart } from "@/components/database/home/restart"
 import { enableExtension, preloadStatements } from "@/components/database/ops/performance-api"
 import type { DbStatementsEnable } from "@/components/database/ops/performance-types"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
 import {
+  SETUP_STEPS,
   restartAnswer,
   setupPhases,
   setupStart,
@@ -97,7 +99,7 @@ export function useStatementsSetup(refresh: () => void) {
  * "add pg_stat_statements to shared_preload_libraries and restart".
  *
  * One dialog carries the three steps (`statements-setup-model.ts`), each
- * drawn on the run path the provisioning flow draws, and each its own press:
+ * shown in execution order as in extension setup:
  * the library is added with the statement shown before it runs; the restart
  * is asked for separately, after the reader has been told what it does to the
  * sessions on the server, and only where the dashboard can restart it; the
@@ -120,8 +122,9 @@ function StatementsSetup({
   onClose: () => void
   onDone: () => void
 }) {
-  const { id, conn, engine, summary, status } = useDatabase()
+  const { id, conn, engine, summary, status, powerTarget } = useDatabase()
   const { can } = useAuth()
+  const [openedFor] = useState(powerTarget)
   const [progress, setProgress] = useState<SetupProgress>(() => ({
     step: setupStart(enable) ?? "preload",
     state: "waiting",
@@ -145,7 +148,13 @@ function StatementsSetup({
     return () => window.clearInterval(timer)
   }, [since])
 
-  const restart = restartAnswer(summary?.power, can("service.control") && can("destructive"))
+  const restart =
+    summary?.power.restart && (!openedFor || powerTarget !== openedFor)
+      ? {
+          can: false as const,
+          reason: "Check the saved server and reopen setup before restarting.",
+        }
+      : restartAnswer(summary?.power, can("service.control") && can("destructive"))
   const busy = progress.state === "running"
   const name = conn.name
   const database = conn.database
@@ -187,7 +196,7 @@ function StatementsSetup({
     setSince(Date.now())
     try {
       const { settled } = await changePower(id, "restart", {
-        request: () => post<PowerResponse>(`/databases/${id}/power`, { action: "restart" }),
+        request: () => requestRestart(summary),
         read: async () => (await get<DbConnectionSummary>(`/databases/${id}`)).state,
       })
       status.refresh()
@@ -229,6 +238,63 @@ function StatementsSetup({
   }
   const asked = summary && restart.can ? powerConfirmation("restart", engine, summary) : undefined
 
+  const detail = busy ? (
+    <p
+      className="flex min-w-0 flex-wrap items-baseline justify-between gap-3 text-body"
+      role="status"
+    >
+      <TextShimmer className="font-medium">
+        {progress.step === "preload"
+          ? "Adding pg_stat_statements to shared_preload_libraries…"
+          : progress.step === "restart"
+            ? `Restarting ${name} and waiting for it to answer…`
+            : `Creating the extension in ${database}…`}
+      </TextShimmer>
+      {progress.step === "restart" && (
+        <span className="numeric shrink-0 text-hint text-muted-foreground">{elapsed}s</span>
+      )}
+    </p>
+  ) : progress.step === "preload" ? (
+    <>
+      <p className="text-body leading-relaxed">
+        PostgreSQL counts statements only when pg_stat_statements is loaded as the server starts.
+        The command adds it to shared_preload_libraries on{" "}
+        <span className="font-medium">{name}</span> and keeps the existing libraries. Nothing
+        restarts yet.
+      </p>
+      <Statement label="Runs" sql={enable.preload ?? ""} placeholder="" />
+      {!restart.can && (
+        <Notice title="The restart is yours to do">
+          {restart.reason} Once <span className="font-medium">{name}</span> has been restarted where
+          it runs, Turn on statement statistics finishes the setup from this page.
+        </Notice>
+      )}
+    </>
+  ) : progress.step === "restart" ? (
+    <>
+      <p className="text-body leading-relaxed">
+        pg_stat_statements is now in shared_preload_libraries on{" "}
+        <span className="font-medium">{name}</span>. It loads the next time the server starts, and
+        then the extension is created in <span className="font-medium">{database}</span>.
+      </p>
+      {asked ? (
+        <Notice tone="warning" title={`Restart ${name} to load it`}>
+          {asked.description}
+        </Notice>
+      ) : (
+        <Notice title="Restart it where it runs">
+          {restart.can ? "" : restart.reason} Once it is back, Turn on statement statistics creates
+          the extension from this page.
+        </Notice>
+      )}
+    </>
+  ) : (
+    <FormNote>
+      <span className="font-medium">{name}</span> is back with pg_stat_statements loaded. Creating
+      the extension in <span className="font-medium">{database}</span> is what is left.
+    </FormNote>
+  )
+
   return (
     <TaskDialog
       title="Turn on statement statistics"
@@ -261,63 +327,16 @@ function StatementsSetup({
       // A restart disconnects every session, as the menu's Restart does.
       destructive={progress.step === "restart"}
       onRun={run}
-      cancelLabel={busy ? null : command ? "Not now" : "Close"}
+      cancelLabel={busy ? null : command ? "Cancel" : "Close"}
       onClose={onClose}
     >
-      <RunPhases phases={setupPhases(progress)} />
-      {busy ? (
-        <p className="flex items-baseline justify-between gap-3 text-body" role="status">
-          <TextShimmer className="font-medium">
-            {progress.step === "preload"
-              ? "Adding pg_stat_statements to shared_preload_libraries…"
-              : progress.step === "restart"
-                ? `Restarting ${name} and waiting for it to answer…`
-                : `Creating the extension in ${database}…`}
-          </TextShimmer>
-          {progress.step === "restart" && (
-            <span className="numeric shrink-0 text-hint text-muted-foreground">{elapsed}s</span>
-          )}
-        </p>
-      ) : progress.step === "preload" ? (
-        <>
-          <p className="text-body leading-relaxed">
-            PostgreSQL counts statements only when pg_stat_statements is loaded as the server
-            starts. This adds pg_stat_statements to shared_preload_libraries on{" "}
-            <span className="font-medium">{name}</span>; the libraries already listed stay. Nothing
-            restarts yet.
-          </p>
-          <Statement label="Runs" sql={enable.preload ?? ""} placeholder="" />
-          {!restart.can && (
-            <Notice title="The restart is yours to do">
-              {restart.reason} Once <span className="font-medium">{name}</span> has been restarted
-              where it runs, Turn on statement statistics finishes the setup from this page.
-            </Notice>
-          )}
-        </>
-      ) : progress.step === "restart" ? (
-        <>
-          <p className="text-body leading-relaxed">
-            pg_stat_statements is now in shared_preload_libraries on{" "}
-            <span className="font-medium">{name}</span>. It loads the next time the server starts,
-            and then the extension is created in <span className="font-medium">{database}</span>.
-          </p>
-          {asked ? (
-            <Notice tone="warning" title={`Restart ${name} to load it`}>
-              {asked.description}
-            </Notice>
-          ) : (
-            <Notice title="Restart it where it runs">
-              {restart.can ? "" : restart.reason} Once it is back, Turn on statement statistics
-              creates the extension from this page.
-            </Notice>
-          )}
-        </>
-      ) : (
-        <FormNote>
-          <span className="font-medium">{name}</span> is back with pg_stat_statements loaded.
-          Creating the extension in <span className="font-medium">{database}</span> is what is left.
-        </FormNote>
-      )}
+      <SetupSequence
+        label="Stages"
+        steps={setupPhases(progress).map((phase, index) => ({
+          ...phase,
+          detail: SETUP_STEPS[index].key === progress.step ? detail : undefined,
+        }))}
+      />
     </TaskDialog>
   )
 }

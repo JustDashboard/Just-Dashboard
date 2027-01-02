@@ -13,7 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { siteRoutes } from "@/components/proxy/site-routes"
-import { Field } from "@/components/proxy/site-form/fields"
+import { SiteField } from "@/components/proxy/site-form/fields"
 
 export const REDIRECT_CODES = [
   { code: 301, hint: "Permanent. Browsers keep it more or less forever." },
@@ -40,7 +40,7 @@ export function IndexFilesField({
 }) {
   const [text, setText] = useState(spec.indexFiles?.join(" ") ?? "")
   return (
-    <Field
+    <SiteField
       label="Index files"
       htmlFor="site-index"
       tip="Looked for in this order in each folder. Empty is the usual order."
@@ -56,7 +56,7 @@ export function IndexFilesField({
         placeholder={spec.kind === "php" ? "index.php index.html" : "index.html index.htm"}
         className="font-mono text-xs"
       />
-    </Field>
+    </SiteField>
   )
 }
 

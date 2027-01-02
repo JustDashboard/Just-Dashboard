@@ -27,27 +27,13 @@ import { Spinner } from "@/components/loading"
 import { RowActions } from "@/components/icon-action"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useDropTarget, type DropMode } from "@/components/files/dnd"
-
-/** What the inline confirm surface needs; the tools panel renders it. */
-export type ConfirmRequest = {
-  title: string
-  body?: React.ReactNode
-  confirmLabel?: string
-  danger?: boolean
-  run: () => Promise<void> | void
-}
+import type { ConfirmRequest } from "@/components/confirm-dialog"
 
 /**
  * A lazy, git-aware file tree rooted at one directory.
  *
- * The dialogs here are deliberately inline — a create row is an input woven
- * into the tree, delete goes through the panel's own confirm — because this
- * panel is expected to be open while the terminal is in the browser's real
- * fullscreen, where anything portalled to `document.body` renders outside the
- * fullscreen element and is simply invisible. Tooltips are the exception and
- * no longer have to be: `usePortalContainer` mounts them inside whatever is
- * fullscreen, so an icon button here can carry a real label rather than a
- * native `title` the browser sits on for a second before showing.
+ * Creation stays in the tree. The deletion confirmation and tooltips use
+ * the shared portal, which follows the terminal into browser fullscreen.
  *
  * Each folder fetches its children the first time it is opened and caches them;
  * `reload` drops one folder's cache so a change (a new file, a delete, a git
@@ -251,9 +237,8 @@ export function FileTree({
     const inside = entry.isDir ? ", along with everything inside it" : ""
     onConfirm({
       title: forGood ? `Delete ${entry.name} permanently` : `Move ${entry.name} to Trash`,
-      danger: true,
       confirmLabel: forGood ? "Delete permanently" : "Move to Trash",
-      body: forGood ? (
+      description: forGood ? (
         <>
           <span className="font-mono break-all">{entry.path}</span> cannot go to the Trash:{" "}
           {plan.reason}. It is deleted permanently{inside}, and this cannot be undone.
@@ -264,7 +249,7 @@ export function FileTree({
           {keepSentence(plan?.keepDays)}, and can be restored from there.
         </>
       ),
-      run: async () => {
+      action: async () => {
         const result = await del<DeleteResult>("/files/delete", {
           query: {
             path: entry.path,
@@ -290,6 +275,7 @@ export function FileTree({
           })
         }
         await refresh()
+        return "reported"
       },
     })
   }

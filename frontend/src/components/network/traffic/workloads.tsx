@@ -123,7 +123,7 @@ export function TrafficWorkloads({
       />
 
       {peers && (
-        <Panel plain aria-label={`Who ${peers.name} talks to`}>
+        <Panel aria-label={`Who ${peers.name} talks to`}>
           <PanelHeader
             title={
               <span>
@@ -238,7 +238,7 @@ function Reading({
   note?: React.ReactNode
 }) {
   return (
-    <Panel plain aria-label={label}>
+    <Panel aria-label={label}>
       <PanelHeader title={title} className="h-10 flex-nowrap" actions={figure || undefined} />
       <PanelBody className="pt-2">
         <div className="min-h-40 pointer-coarse:min-h-55">
@@ -391,6 +391,7 @@ function ContainerReading({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        phoneTitle="Container traffic"
         align="end"
         className="[--menu-limit:--spacing(72)] [--menu-min:--spacing(56)]"
       >

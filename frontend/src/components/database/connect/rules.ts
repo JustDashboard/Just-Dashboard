@@ -75,3 +75,11 @@ export function suggestedName(
           : host.split(".")[0]
   return freeName(base, taken)
 }
+
+/** The example must stay inside a configured root, even on servers where
+ * /var/lib is outside the dashboard's reach. No root, no suggested path. */
+export function databaseFileExample(roots: readonly string[] | undefined): string | undefined {
+  const root = roots?.find((path) => path.startsWith("/"))
+  if (!root) return undefined
+  return `${root.replace(/\/+$/, "")}/myapp/data.db`
+}

@@ -10,11 +10,16 @@ Inline file edits keep each draft and its opened content/revision in memory per 
 Selecting another file or preview, History, Blame, Close and dashboard navigation preserve them;
 the workspace's unsaved-file count reopens a held draft. Contents never reach browser storage or the
 URL. Save uses the Files revision precondition, retains the draft on `409 content_conflict`, and
-offers **Review current file** or confirmed discard/reload. A successful save or confirmed discard
-clears that file's held draft. The unload guard remains active while any repository has a draft,
-including previews closed or left on another page; signing out clears the memory store and guard.
+offers **Review current file** or confirmed discard/reload. A reopened editor shares any pending
+write for that path. Success clears only the submitted contents and gives any newer edits the
+returned revision. Review and confirmed discard apply only to the draft that requested the read.
+A later edit, a different preview or sign-out cancels the read. The unload guard remains active
+while any repository has a draft, including previews closed or left on another page. Signing out
+clears the memory store and guard.
 A reload or closed tab still loses those in-memory drafts after the browser's confirmation.
-`git-features.spec.ts` checks preserved drafts, stale revisions, storage exclusion and unload cleanup.
+`git-features.spec.ts` checks preserved drafts, delayed reads and saves, stale revisions, storage
+exclusion and unload cleanup. `file-drafts.test.js` covers late responses after edits, undo and
+replacement drafts.
 
 `internal/gitx` discovers repositories at most five levels below `JD_GIT_ROOTS`, skips generated and
 hidden trees, and stops descending once it finds `.git` — a `.git` *file* counts as much as a directory,
@@ -40,8 +45,10 @@ shares are rounded down so they never add up past the whole. The answer is cache
 the HEAD it was measured at, so the minute's poll re-reads it only after HEAD moves. `Resolve` cleans and
 symlink-resolves every repository path, checks the configured roots, and verifies either a normal `.git`
 directory or worktree file; `ResolveDir` is the containment half alone, for a clone's parent or an
-`init` target that is not a repository yet. Remote URLs are scrubbed before they are returned because
-credentials embedded in HTTPS remotes must not reach the list page.
+`init` target that is not a repository yet. Checkout summaries, remotes and submodules mask URL
+userinfo and omit query strings and fragments. Git command displays and transport diagnostics
+apply the same rule to URLs, including failures that echo the remote. Destination checks still
+read Git's original addresses.
 
 Summary reads combine the abbreviated HEAD with commit metadata in one `log` call and use
 `for-each-ref`'s upstream tracking counts for divergence. A normal attached summary needs five Git
@@ -63,8 +70,10 @@ in progress, including operations started by the workspace. History takes a limi
 over messages (`--grep` inside one argument, so a dashed term is a term), an author filter, and a single
 path followed across renames. `Show` reads one commit's record, body and changed files (status letters
 and line counts from two NUL-separated `diff-tree` reads against the first parent, or the empty tree
-for a root commit); `Compare` counts what `head` has that `base` lacks and the merge-base diffstat. A
-commit's diff is its first-parent diff with no header, for a merge as much as for an ordinary commit,
+for a root commit); `Compare` counts what `head` has that `base` lacks and the merge-base diffstat.
+For a tracking name longer than 255 bytes, it validates the remote and branch separately and
+resolves the exact ref under `refs/remotes/`. A commit's diff is its first-parent diff with
+no header, for a merge as much as for an ordinary commit,
 and is truncated at a line boundary. A diff of an untracked path shows it as the addition it will be:
 `git diff` has nothing to say about a file with no earlier version, so `Diff` lists the path with
 `ls-files --others` (a directory becomes the files in it) and runs `diff --no-index` against `/dev/null`
@@ -849,7 +858,13 @@ deleting, disabling, locking, removing a password or the last key, changing the 
 removing or replacing a sudo rule, a home changed without its files, a rename outside AllowUsers, a main group
 that carried a rule, or password rules that have already run out is refused with `409 last_way_in` when it
 would leave none. Each judgement and its write happen under the service's lock, so two changes cannot each
-pass on the strength of the other's account. A host with no way in has
+pass on the strength of the other's account. At the exact password-inactivity boundary, newer
+`pam_unix` versions refuse login and older versions allow one final day. The guard checks both
+possibilities. An account on that day cannot be relied on as the replacement administrator, and it
+may itself be the last usable administrator. Account settings retain long finite password limits,
+including 10,000 days. An unset limit and the shadow sentinel `99999` display as never.
+A change to maximum age or inactivity is judged today
+and tomorrow, including whether each replacement account will still be usable then. A host with no way in has
 nothing left to lose and is not stopped from mending itself. The dashboard's own terminal is not counted: it
 stops working the day the stack does, and that is the day somebody needs SSH.
 

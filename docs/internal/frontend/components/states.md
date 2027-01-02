@@ -99,6 +99,21 @@ keep its own button as the single way to try again. Pass just `error` so the com
 the pause without repeating the action. A failed read uses the cross and `role="alert"`. Other
 props reach the root (`data-slot="error-state"`, `data-kind` missing, throttled or failed).
 
+## ServerEvidence
+
+For the original output behind an explanation, use `<ServerEvidence raw={detail} />` as
+`ErrorState` does. Only pass distinct text the current reader may see, after any filtering.
+The caller owns the explanation, actions and retry policy. Keep form disclosures,
+Markdown and dedicated log viewers in their own controls.
+
+Each native disclosure starts closed. `summary` defaults to “What the server said”.
+The hub link names the source of its message and keeps its own `data-slot`. `className`
+sets the spacing in the surrounding notice. On touch the summary has at least 44px
+of height. Enter or Space toggles it. Tab into an open transcript to scroll with the
+keyboard. Long lines wrap, and long output scrolls inside the disclosure so the
+recovery controls follow it within reach. See `state.test.js`, `server-map.spec.ts`,
+`hub-link.spec.ts` and `proxy-sites-list.spec.ts`.
+
 ## Stale and StaleNotice
 
 When a poll fails over data already drawn, the data stays and says it is old. One word for it:

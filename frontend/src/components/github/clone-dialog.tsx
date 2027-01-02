@@ -11,10 +11,11 @@ import { usePoll } from "@/hooks/use-poll"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Modal } from "@/components/modal"
 import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
-import { Notice } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectItem } from "@/components/ui/select"
+import { CloneDestination } from "@/components/git/clone-destination"
+import { useConnectedLogin } from "@/components/github/use-connected-login"
 import { cloneFolderProblem } from "@/components/github/list-model"
 
 export type CloneToServerProps = {
@@ -45,6 +46,7 @@ export function CloneToServerDialog(props: CloneToServerProps) {
 }
 
 function CloneBody({ open, onOpenChange, connection, repository, onCloned }: CloneToServerProps) {
+  const login = useConnectedLogin(connection)
   const roots = usePoll((signal) => get<{ roots: string[] }>("/git/roots", undefined, signal), 0)
   const [parent, setParent] = useState("")
   const [name, setName] = useState(repository.name)
@@ -154,35 +156,25 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
             <span className="break-words whitespace-pre-wrap">{refused}</span>
           </Notice>
         )}
-        <FieldRow>
-          <Field label="Into">
-            <Select
-              value={destination}
-              onValueChange={setParent}
-              disabled={running || succeeded}
-              className="w-full font-mono"
-              aria-label="Into"
-              placeholder={roots.data ? "No Local Git roots" : "Reading the roots…"}
-            >
-              {rootList.map((root) => (
-                <SelectItem key={root} value={root} className="font-mono">
-                  {root}
-                </SelectItem>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Folder" htmlFor="github-clone-name" error={name ? problem : undefined}>
-            <Input
-              id="github-clone-name"
-              autoComplete="off"
-              spellCheck={false}
-              value={name}
-              disabled={running || succeeded}
-              onChange={(event) => setName(event.target.value)}
-              className="font-mono"
-            />
-          </Field>
-        </FieldRow>
+        <p className="text-body wrap-anywhere">
+          <span className="font-medium">{repository.fullName}</span> ·{" "}
+          {login ? "@" + login : "GitHub account " + connection}
+        </p>
+        {roots.error && <ErrorState error={roots.error} onRetry={roots.refresh} retryable />}
+        {roots.data && !rootList.length && (
+          <Notice tone="warning" title="No Local Git roots">
+            An administrator can set JD_GIT_ROOTS to an existing folder on the server.
+          </Notice>
+        )}
+        <CloneDestination
+          roots={roots.data?.roots}
+          parent={destination}
+          onParent={setParent}
+          name={name}
+          onName={setName}
+          problem={name ? problem : undefined}
+          disabled={running || succeeded}
+        />
         <FieldRow>
           <Field label="Branch" htmlFor="github-clone-branch">
             <Input
@@ -200,6 +192,7 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
             <OptionList className="w-full">
               <OptionRow
                 title="Latest commit only"
+                hint={shallow ? "Clone depth 1." : "Clone with the full history."}
                 checked={shallow}
                 onCheckedChange={setShallow}
                 disabled={running || succeeded}
@@ -210,12 +203,12 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
         {destination && !problem && (
           <FormNote>
             Lands at{" "}
-            <span className="font-mono text-foreground">
+            <span className="font-mono wrap-anywhere text-foreground">
               {destination.replace(/\/+$/, "")}/{name.trim()}
             </span>
             .{" "}
             {repository.private
-              ? "Fetched with a one-time read-only token; later pulls use this server's own git sign-in."
+              ? "Fetched with a one-time read-only token. Later pulls use this server's own git sign-in."
               : "Public, so no token is used."}
           </FormNote>
         )}

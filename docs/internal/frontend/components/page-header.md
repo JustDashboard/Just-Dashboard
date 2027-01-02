@@ -186,6 +186,10 @@ shape while it loads and nothing under the line moves when the words land (D11).
   Tailscale") is never a Tab stop the eye cannot see. Write a fact whose link matters early. A fact that only states the expected answer ("Auto-deploy on" when
   it is on) is not on a phone's line at all: it takes `max-sm:hidden` at its call site, so the line
   keeps the facts that differ.
+- Mark a fact as `priority` if the reader needs it to assess a risk, such as an exposed
+  listener or an unread file. On phones those facts replace the ordinary line. They can
+  move below the state and wrap, including at normal text sizes. Leave `oneLine` for
+  summaries where the secondary facts can safely disappear.
 - The row has a control's height and the facts a line's whatever is in them, so a loading line is
   as tall as the line it becomes, with nothing reserved. The verbs' cell is 32px tall even with no
   verb in it, so a tile smaller than 32px (an account's mark) does not leave a loading row short of

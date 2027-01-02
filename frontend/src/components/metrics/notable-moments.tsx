@@ -131,7 +131,7 @@ export function NotableMoments({
   const signals = incidents.reduce((n, i) => n + 1 + i.rest.length, 0)
 
   return (
-    <Panel plain className={className}>
+    <Panel className={className}>
       <PanelHeader
         title="Notable moments"
         actions={

@@ -358,7 +358,7 @@ export function DNSPolicyEvidence({
           )}
         </div>
       )}
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Kept reports"
           actions={

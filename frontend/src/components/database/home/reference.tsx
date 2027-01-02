@@ -914,7 +914,9 @@ function CreateDatabase({
       size="sm"
       footer={
         <>
-          <FormNote className="mr-auto">It is connected with the same account.</FormNote>
+          <FormNote className="min-w-0 basis-full wrap-anywhere">
+            It is connected with the same account.
+          </FormNote>
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>

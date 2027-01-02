@@ -164,7 +164,7 @@ export function ScheduleBand({
   const skipped = rest.filter((lane) => lane.skipped).length
 
   return (
-    <Panel plain aria-label="Next 24 hours">
+    <Panel aria-label="Next 24 hours">
       <PanelHeader title="Next 24 hours">
         <ChipStrip aria-label="Kind" className="mr-auto">
           {(Object.keys(KIND) as ScheduleKind[]).map((key) =>

@@ -1,5 +1,5 @@
 import { plural } from "@/lib/format"
-import type { SecretStore, SecretStoreOutcome, SecretStoreUse } from "@/lib/types"
+import type { SecretStore, SecretStoreOutcome } from "@/lib/types"
 import { shortAge } from "@/components/deploy/short-age"
 
 /**
@@ -82,25 +82,4 @@ export function storeReaders(
     }
   }
   return [...readers.values()]
-}
-
-/**
- * The variables reading one store, a project at a time, so a store read in
- * production and a preview says the project's name once.
- */
-export function storeUsesByProject(uses: SecretStoreUse[]) {
-  const projects = new Map<
-    number,
-    { projectId: number; projectName: string; uses: SecretStoreUse[] }
-  >()
-  for (const use of uses) {
-    const entry = projects.get(use.projectId) ?? {
-      projectId: use.projectId,
-      projectName: use.projectName,
-      uses: [],
-    }
-    entry.uses.push(use)
-    projects.set(use.projectId, entry)
-  }
-  return [...projects.values()]
 }

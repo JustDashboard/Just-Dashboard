@@ -39,6 +39,38 @@ test("the text editor leaves room to type in landscape and keeps Save beside Sav
   })
 })
 
+test("a draft survives the switch to single panes when only text grows", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockWorkbench(page)
+  await openEditor(page, "README.md")
+  const code = page.locator(".monaco-editor")
+  await expect(code).toContainText("Just Dashboard", { timeout: 20_000 })
+  await code.click()
+  await page.keyboard.insertText("draft")
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px"
+  })
+  const panes = page.getByRole("navigation", { name: "File editor" })
+  await expect(panes).toBeVisible()
+  await expect(page.getByRole("complementary", { name: "File explorer" })).toBeHidden()
+  await expect.poll(() => code.evaluate((node) => node.clientHeight)).toBeGreaterThan(180)
+  await expect(page.getByRole("button", { name: "Find", exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeInViewport({ ratio: 1 })
+  await page.getByRole("button", { name: "More editor commands" }).click()
+  await expect(page.getByRole("menuitem", { name: "Replace", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await panes.getByRole("button", { name: "Files", exact: true }).click()
+  await expect(page.locator("[data-workbench-header]").getByText("Unsaved changes")).toBeVisible()
+  await panes.getByRole("button", { name: "Editor", exact: true }).click()
+  await expect(code).toContainText("draft")
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty("font-size")
+  })
+  await expect(panes).toBeHidden()
+  await expect(page.getByRole("complementary", { name: "File explorer" })).toBeVisible()
+  await expect(code).toContainText("draft")
+})
+
 test("a panned keyboard leaves the code and Save together, then restores navigation", async ({
   page,
 }) => {
@@ -98,6 +130,12 @@ test("a landscape image leaves the picture and Save in view while cropping", asy
   await page.getByRole("button", { name: "Crop", exact: true }).tap()
   await expect(canvas).toBeInViewport({ ratio: 0.9 })
   await expect(save).toBeDisabled()
+  const cancel = page.getByRole("button", { name: "Cancel crop" })
+  await expect(cancel).toBeInViewport({ ratio: 1 })
+  await cancel.tap()
+  await expect(canvas).toHaveAttribute("width", "640")
+  await expect(page.getByRole("combobox", { name: "Crop aspect ratio" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Crop", exact: true }).tap()
   await page.getByRole("button", { name: /^Apply \d/ }).tap()
   await expect(save).toBeEnabled()
   await page.setViewportSize({ width: 360, height: 640 })

@@ -37,6 +37,7 @@ export function ShortcutsDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const title = useRef<HTMLSpanElement>(null)
   const map = useKeymap()
   const [recording, setRecording] = useState<ShortcutAction | null>(null)
   const [rejected, setRejected] = useState<string | null>(null)
@@ -90,7 +91,12 @@ export function ShortcutsDialog({
       open={open}
       onOpenChange={change}
       size="lg"
-      title="Keyboard shortcuts"
+      initialFocus={title}
+      title={
+        <span ref={title} tabIndex={-1}>
+          Keyboard shortcuts
+        </span>
+      }
       description="Select a shortcut, then press a new key combination. Try Ctrl+Alt or Ctrl+Shift."
       footer={
         <>
@@ -116,7 +122,7 @@ export function ShortcutsDialog({
         <Notice tone="warning" icon={Warning} live="alert" title={rejected} className="mb-3" />
       )}
 
-      <div className="max-h-[55svh] space-y-4 overflow-y-auto pr-1">
+      <div className="space-y-4">
         {groups.map(([group, specs]) => (
           <section key={group}>
             <h3 className="mb-1 text-body font-medium">{group}</h3>

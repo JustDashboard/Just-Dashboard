@@ -340,7 +340,11 @@ export function HealthChecks({
                 Remove
               </Button>
             )}
-            {!disabled && <FormNote className="max-sm:hidden">Saved with the page</FormNote>}
+            {!disabled && (
+              <FormNote className="max-sm:order-first max-sm:basis-full">
+                Save this draft on the Runtime page
+              </FormNote>
+            )}
             <Button type="button" onClick={() => setOpen(undefined)}>
               Done
             </Button>
@@ -403,6 +407,7 @@ function CheckEditor({
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Segments
+          activation="manual"
           label={`Health check ${n} kind`}
           value={kind}
           options={KINDS}

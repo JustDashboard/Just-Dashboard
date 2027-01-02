@@ -440,6 +440,22 @@ test("the logs open on every site's requests, each row naming its site", async (
   const under = (await origins.first().boundingBox())!
   expect(Math.abs(over.x - under.x)).toBeLessThan(1)
   await expect(pane).toContainText("/v1/orders")
+  const rows = pane.locator("[data-inspect-row]")
+  // The overview starts above the log. Measure after bringing it into view,
+  // so a click's automatic page scroll cannot look like a moving neighbour.
+  await rows.first().scrollIntoViewIfNeeded()
+  await risen(page)
+  const next = await rows.nth(1).boundingBox()
+  await rows.first().click()
+  const inspector = pane.locator("[data-slot=request-inspector]")
+  await expect(inspector).toContainText("shop.example.com")
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true")
+  expect((await rows.nth(1).boundingBox())!.y).toBe(next!.y)
+  await inspector.getByRole("button", { name: "Older request" }).click()
+  await expect(inspector).toContainText("api.example.com")
+  await page.keyboard.press("Escape")
+  await expect(rows.nth(1)).toBeFocused()
+  expect(asked.some((url) => url.pathname.endsWith("/requests/record"))).toBe(false)
   // One read across every record, with no tail to follow and no file to export.
   expect(asked.some((url) => url.pathname === "/api/v1/proxy/requests")).toBe(true)
   await expect(pane.getByRole("button", { name: /^Live/ })).toHaveCount(0)

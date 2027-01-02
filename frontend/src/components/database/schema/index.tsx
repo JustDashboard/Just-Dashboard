@@ -17,17 +17,18 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
-import { useColumnWidth } from "@/hooks/use-column-width"
 import { FormFact } from "@/components/form"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import type { Verb } from "@/components/verbs"
+import { ROW_OBJECT_KINDS, rowObjectKind } from "@/components/database/data/kinds"
 import { useCatalog, useTableDetail } from "@/components/database/data/use-table"
 import { SchemaHeadSkeleton } from "@/components/database/kit/schema-head"
 import { SectionFrame } from "@/components/database/kit"
 import {
   WorkbenchFrame,
+  WorkbenchMain,
   WorkbenchSide,
   sideVerbs,
   useSideColumn,
@@ -78,14 +79,22 @@ export function SqlSchema() {
   const catalog = useCatalog(id, selection.schema)
   const table = selected?.type === "table" ? selected : null
   const detail = useTableDetail(id, table?.schema ?? "", table?.name ?? "", table !== null)
+  const kind = rowObjectKind(detail.data?.type)
+  const PaneIcon = table ? ROW_OBJECT_KINDS[kind].icon : Table
+  const paneLabel = table
+    ? kind === "materialized view"
+      ? "View"
+      : ROW_OBJECT_KINDS[kind].label
+    : selected
+      ? "Object"
+      : "Schema"
   const { destroy, dialog } = useDestroy()
 
   /* --------------------------------------------------- how the columns lie */
 
   // Every database workbench's rule and widths (`useSideColumn`): beside the
   // object while the frame leaves it room, over it where it does not.
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const column = useSideColumn("databases.schema.rail", frameWidth)
+  const { frame, column } = useSideColumn("databases.schema.rail")
   const beside = column.beside
   const [railPinned, setRailPinned] = useViewState("databases.schema.rail", true)
   // Where the rail lies over the object it is what opens when nothing is
@@ -247,10 +256,8 @@ export function SqlSchema() {
                 { key: "objects", label: "Objects", icon: <Layers /> },
                 {
                   key: "open",
-                  // Named for what is beside the tree: the table, the object,
-                  // or the schema itself.
-                  label: table ? "Table" : selected ? "Object" : "Schema",
-                  icon: <Table />,
+                  label: paneLabel,
+                  icon: <PaneIcon />,
                 },
               ]}
             />
@@ -272,9 +279,7 @@ export function SqlSchema() {
           </WorkbenchSide>
         )}
 
-        {/* Under the tree, where the tree lies over it, the object is not
-            there to the keyboard or to a screen reader either. */}
-        <div className="flex min-h-0 min-w-0 flex-1" inert={!beside && railShown}>
+        <WorkbenchMain covered={!beside && railShown}>
           {table ? (
             <TableView
               key={`${table.schema}\u0000${table.name}`}
@@ -358,7 +363,7 @@ export function SqlSchema() {
               </div>
             </div>
           )}
-        </div>
+        </WorkbenchMain>
       </WorkbenchFrame>
 
       {may("table") && (

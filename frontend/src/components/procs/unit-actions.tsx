@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import { canStartUnit } from "@/components/procs/units"
 import {
   Backspace,
   Copy,
@@ -53,6 +54,7 @@ export function useUnitControl(onChanged?: () => void) {
 
   const act = useCallback(
     async (unit: SystemdUnit, action: string, progressive: string, confirmText?: string) => {
+      if (action === "start" && !canStartUnit(unit)) return
       setPending((p) => ({ ...p, [unit.name]: progressive }))
       try {
         await post(`/systemd/${encodeURIComponent(unit.name)}/${action}`, undefined, {
@@ -121,7 +123,7 @@ export function useUnitVerbs({
     const failed = unit.activeState === "failed"
     const startup = unit.unitFileState
 
-    if (can("service.control") && !active) {
+    if (can("service.control") && canStartUnit(unit)) {
       lifecycle.push({
         key: "start",
         progressive: "Starting",

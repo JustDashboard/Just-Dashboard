@@ -416,6 +416,19 @@ test("clock labels are the host's wall clock", () => {
   })
 })
 
+test("24 real hours keep the midnight and changing-clock markers distinct", () => {
+  const zone = "Europe/Berlin"
+  for (const [at, early] of [
+    ["2026-03-28T22:55:00Z", [23, 0, 1, 3, 4]],
+    ["2026-10-24T21:55:00Z", [23, 0, 1, 2, 2]],
+  ]) {
+    const hours = dayHours(Date.parse(at), zone)
+    expect(hours.slice(0, 5).map((slot) => slot.hour)).toEqual(early)
+    expect(hours[1].day).toBe("Sun")
+    expect(new Set(hours.map((slot) => slot.at)).size).toBe(24)
+  }
+})
+
 test("dayHours starts at this hour on the host's clock", () => {
   const now = Date.parse("2026-11-09T22:35:00Z")
   const hours = dayHours(now, "UTC")

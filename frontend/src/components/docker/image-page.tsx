@@ -29,7 +29,7 @@ import {
 } from "@/components/docker/images"
 import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
-import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
+import { DetailHead, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
 import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -38,7 +38,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
-import { Workspace } from "@/components/workspace/workspace"
+import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
 
 /**
  * Every view an image's page has, in navigation order. `history` and
@@ -70,33 +70,18 @@ type View = (typeof VIEWS)[number]
 export function ImagePage() {
   const params = useParams<{ id: string }>()
   const request = imageRequest(params.id ?? "")
-  const refresh = useRef<() => void>(() => {})
-  const onRefresh = useCallback((run: () => void) => {
-    refresh.current = run
-  }, [])
   return (
-    <Workspace
-      name="Image"
-      stateKey={`image.${request}`}
-      refresh={() => refresh.current()}
-      search={false}
-      rows={false}
-    >
-      <DetailFrame>
-        <ImageBody key={request} request={request} onRefresh={onRefresh} />
-      </DetailFrame>
-    </Workspace>
+    <DetailWorkspace name="Image" stateKey={`image.${request}`}>
+      <ImageBody key={request} request={request} />
+    </DetailWorkspace>
   )
 }
 
 function ImageBody({
   request,
-  onRefresh,
 }: {
   /** What the address asks Docker for: an id with its `sha256:`, or a reference. */
   request: string
-  /** Hands the page what its refresh key reads again. */
-  onRefresh: (run: () => void) => void
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -157,7 +142,7 @@ function ImageBody({
     refreshReading()
     refreshUpdates()
   }, [refreshReading, refreshUpdates])
-  useEffect(() => onRefresh(changed), [onRefresh, changed])
+  useDetailRefresh(changed)
 
   const check = async () => {
     if (!detail || checking) return

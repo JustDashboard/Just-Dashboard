@@ -387,7 +387,7 @@ export async function mockDatabases(page: Page, options: DatabaseMock = {}) {
         route,
         options.logSources ?? {
           sources: [],
-          reason: "This server runs on another machine, so its log is not here.",
+          reason: "No log source was found for this connection.",
         },
       )
     }

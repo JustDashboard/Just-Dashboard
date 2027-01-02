@@ -30,6 +30,7 @@ export function MemberDialog({
   error,
   disabled,
   size = "md",
+  initialFocus,
   children,
 }: {
   open: boolean
@@ -50,6 +51,7 @@ export function MemberDialog({
   error?: string
   disabled?: boolean
   size?: "md" | "lg"
+  initialFocus?: React.RefObject<HTMLElement | null>
   children: React.ReactNode
 }) {
   return (
@@ -58,6 +60,7 @@ export function MemberDialog({
       onOpenChange={(next) => !busy && onOpenChange(next)}
       title={title}
       size={size}
+      initialFocus={initialFocus}
       footer={
         <>
           <Button variant="outline" onClick={onCancel} disabled={busy}>

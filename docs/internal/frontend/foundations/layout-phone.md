@@ -16,13 +16,25 @@ a pane is shown.
 No other viewport widths. In code, `lib/breakpoints.ts` exports `BREAKPOINTS` (in rem, as
 Tailwind writes them), `breakpointQuery`, `useBreakpoint("lg")` (from that width up) and
 `useBelow("sm")`, so nothing writes `useMediaQuery("(min-width: …px)")` by hand.
-`useIsPhone()` in `hooks/use-mobile.ts` is the one phone: below `sm`. `useIsMobile()` tracks the sidebar drawer below `xl`. Use `useIsPhone` for a phone.
+`useIsPhone()` in `hooks/use-mobile.ts` means below `sm`.
+`useIsMobile(shellRem)` tells the shell to hide the permanent rail below `xl` or when text growth
+leaves less than 80rem. Navigation then fills a phone screen and uses a drawer on wider displays.
+
+When opening a screen, use `usePhoneScreen()` and the matching `phone-screen:` variant.
+This includes a phone turned sideways (coarse pointer and less than 30rem tall). Keep the
+query in `PHONE_SCREEN` and the variant in `globals.css` together. The [overlay](../components/overlays-confirm.md#the-phone)
+owns the safe edges and keyboard. The page underneath keeps its place.
 
 ## Container queries
 
 A block that can render at more than one width at one viewport width (a detail column beside a
 rail, a band's half, a sheet, a card grid) answers to its container, not to the viewport. So does
 any rule that would otherwise have to subtract a rail's width.
+
+Changing the root text size can leave the column just as wide. The shared observer in
+`use-column-width.ts` measures one rem and gives the body the same text size through
+`--measured-rem`. This lets Firefox update container queries without waiting for a
+window resize. Check both enlarging and restoring text on the same page before rotating.
 
 | Container | Declared on | Sizes |
 | --- | --- | --- |
@@ -118,7 +130,7 @@ Count the home indicator once. `PaneBar` includes it in the bar's measured heigh
 a pane bar, the first floating bar or dock clears it directly. `--bottom-stack` reports how
 much of the window the controls cover. Leave enough scroll room to reach the last field and
 put feedback above the controls. Test a wrapped Save bar, a long error, an open keyboard,
-a panned drawer and rotation with a cutout on one edge in `phone-actions.spec.ts`,
+panning in navigation and rotation with a cutout on one edge in `phone-actions.spec.ts`,
 `phone-toasts.spec.ts` and `phone-overlays.spec.ts`.
 
 | Rule | Held by |

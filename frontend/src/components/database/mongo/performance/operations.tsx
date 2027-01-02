@@ -113,7 +113,7 @@ export function OperationsView({
     })
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Operations in progress" />
       <div className="pt-3">
         <OptionList>

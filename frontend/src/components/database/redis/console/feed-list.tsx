@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef } from "react"
+import { useTextScale } from "@/hooks/use-column-width"
 import { cn } from "@/lib/utils"
 import { useRowWindow } from "@/components/database/redis/use-row-window"
 
@@ -26,7 +27,8 @@ export function FeedList<R>({
   row: (entry: R) => React.ReactNode
   className?: string
 }) {
-  const { attach, onScroll, slice, height, offset } = useRowWindow(rows.length, ROW_HEIGHT)
+  const rowHeight = Math.ceil(ROW_HEIGHT * useTextScale())
+  const { attach, onScroll, slice, height, offset } = useRowWindow(rows.length, rowHeight)
   const scroller = useRef<HTMLDivElement | null>(null)
   const following = useRef(true)
   // One callback for the element's life: a new one each render would be
@@ -42,14 +44,25 @@ export function FeedList<R>({
   useEffect(() => {
     const el = scroller.current
     if (el && following.current) el.scrollTop = el.scrollHeight
-  }, [rows.length])
+  }, [rows.length, rowHeight])
+
+  // The keyboard or a folded publisher can resize a quiet feed too.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   return (
     <div
       ref={hold}
       onScroll={(event) => {
         const el = event.currentTarget
-        following.current = el.scrollHeight - el.scrollTop - el.clientHeight < ROW_HEIGHT * 2
+        following.current = el.scrollHeight - el.scrollTop - el.clientHeight < rowHeight * 2
         onScroll()
       }}
       role="log"
@@ -65,7 +78,8 @@ export function FeedList<R>({
           {rows.slice(slice.start, slice.end).map((entry, index) => (
             <div
               key={slice.start + index}
-              className="flex h-6 min-w-0 items-center gap-3 px-3 whitespace-nowrap hover:bg-row-hover"
+              style={{ height: rowHeight }}
+              className="flex min-w-0 items-center gap-3 px-3 whitespace-nowrap hover:bg-row-hover"
             >
               {row(entry)}
             </div>

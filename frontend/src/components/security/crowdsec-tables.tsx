@@ -2,12 +2,13 @@
 
 import { Fragment, useState } from "react"
 import { del } from "@/lib/api"
-import { relativeTime } from "@/lib/format"
+import { relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { CrowdSecView } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { Explain } from "@/components/explain"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Panel, PanelHeader } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
@@ -82,14 +83,20 @@ export function useRelease(onChanged: () => void) {
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const allowed = can("system.admin") && can("destructive")
-  const release = (decision: Pick<Decision, "id" | "value">) =>
+  const release = (decision: Decision) =>
     confirm({
       title: `Release ${decision.value}`,
       confirmLabel: "Release",
       description: (
         <p>
-          The decision is deleted and the address may connect again at the bouncers&apos; next pull.
-          If it misbehaves again, CrowdSec decides about it again.
+          CrowdSec decision <span className="font-mono">#{decision.id}</span> is deleted and the
+          address may connect again at the bouncers&apos; next pull. If it misbehaves again,
+          CrowdSec decides about it again.
+          <span className="mt-2 block wrap-anywhere">
+            {originWords(decision.origin)}
+            {decision.scenario && ` · ${decision.scenario}`}
+            {decision.until && ` · until ${timestamp(decision.until)}`}
+          </span>
         </p>
       ),
       action: async (c) => {
@@ -178,13 +185,17 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
         </p>
       )}
       {rows.length > 0 ? (
-        <Table aria-label="Decisions in force">
+        <Table
+          aria-label="Decisions in force"
+          containerClassName="@container/decisions"
+          className="@max-sm/decisions:block @max-sm/decisions:compact-toolbar @max-sm/decisions:[&_tbody]:block @max-sm/decisions:[&_thead]:sr-only"
+        >
           <TableHeader>
             <TableRow>
               <TableHead className="pl-5">Decided about</TableHead>
               <TableHead>Type</TableHead>
-              <TableHead className="hidden lg:table-cell">From</TableHead>
-              <TableHead className="hidden lg:table-cell">Scenario</TableHead>
+              <TableHead className="hidden @3xl/decisions:table-cell">From</TableHead>
+              <TableHead className="hidden @3xl/decisions:table-cell">Scenario</TableHead>
               <TableHead className={cn(!allowed && "pr-5")}>Until</TableHead>
               {allowed && (
                 <TableHead className="pr-5">
@@ -198,28 +209,38 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
               const scope = scopeWord(d.scope)
               const yours = view.yours?.includes(d.id)
               return (
-                <TableRow key={d.id} data-decision={d.id}>
-                  {/* Until the scenario has a column the value takes what
-                      Type, Until and Release leave, so an IPv4 address is
-                      whole on one line: a third of the table, beside a
-                      tablet's open sidebar, cut one. There the marks lead a
-                      second line with where the decision came from (that
-                      column is a desk's), the reader's own address first;
-                      at a desk they stand beside the value, and one with no
-                      room there goes under it rather than being cut. */}
-                  <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-mono text-ellipsis whitespace-normal lg:w-1/3">
+                <TableRow
+                  key={d.id}
+                  data-decision={d.id}
+                  className={cn(
+                    "@max-sm/decisions:grid @max-sm/decisions:grid-cols-[minmax(0,1fr)_auto_auto] @max-sm/decisions:items-center @max-sm/decisions:gap-x-3 @max-sm/decisions:gap-y-2 @max-sm/decisions:px-5 @max-sm/decisions:py-3",
+                    "@max-sm/decisions:[&>td]:min-w-0 @max-sm/decisions:[&>td]:p-0 @max-sm/decisions:[&>td]:wrap-anywhere @max-sm/decisions:[&>td]:whitespace-normal",
+                    "@max-sm/decisions:[&>td:first-child]:col-span-full @max-sm/decisions:[&>td:first-child]:max-w-full @max-sm/decisions:[&>td:first-child]:overflow-visible",
+                    "@max-3xs/decisions:grid-cols-main-end @max-3xs/decisions:[&>td:nth-child(2)]:col-span-full",
+                  )}
+                >
+                  {/* The address takes the whole first line below 24rem.
+                      Only a wide pane has room to compare scenario columns. */}
+                  <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-mono text-ellipsis whitespace-normal @3xl/decisions:w-1/3">
                     <DecisionValue value={d.value} />
                     {scope && (
-                      <Tag className="ml-2 align-middle font-sans max-lg:hidden" tone="default">
+                      <Tag
+                        className="ml-2 align-middle font-sans @max-3xl/decisions:hidden"
+                        tone="default"
+                      >
                         {scope}
                       </Tag>
                     )}
                     {yours && (
-                      <Tag className="ml-2 align-middle font-sans max-lg:hidden" tone="danger">
+                      <Tag
+                        className="ml-2 align-middle font-sans @max-3xl/decisions:hidden"
+                        tone="danger"
+                      >
                         {YOUR_ADDRESS}
                       </Tag>
                     )}
                     <DecisionMarks
+                      decision={d}
                       words={[
                         ...(yours ? [YOUR_ADDRESS] : []),
                         ...[scope, originWords(d.origin)].filter((word): word is string =>
@@ -241,17 +262,19 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground lg:table-cell">
+                  <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground @3xl/decisions:table-cell">
                     {originWords(d.origin)}
                   </TableCell>
                   <TableCell
                     className={cn(
-                      "hidden py-2.5 font-mono text-muted-foreground lg:table-cell",
+                      "hidden py-2.5 font-mono text-muted-foreground @3xl/decisions:table-cell",
                       ONE_LINE,
                     )}
                     title={d.scenario}
                   >
-                    {d.scenario}
+                    <DecisionDetail decision={d}>
+                      <span className="block truncate">{d.scenario || "Details"}</span>
+                    </DecisionDetail>
                   </TableCell>
                   <TableCell
                     className={cn("numeric py-2.5 whitespace-nowrap", !allowed && "pr-5")}
@@ -302,34 +325,74 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
   )
 }
 
-/**
- * A phone's second line under a decision's value: the reader's own address
- * first, then the scope and where it came from. Every word is read whole:
- * each mark moves to a line of its own rather than being cut, which only a
- * narrow column with a long list's name needs, so a row is one height unless
- * one of its marks wraps. A bare decision keeps the line, blank.
- */
-function DecisionMarks({ words, yours }: { words: string[]; yours: boolean }) {
+function DecisionDetail({ decision, children }: { decision: Decision; children: React.ReactNode }) {
   return (
-    <span
-      data-slot="decision-marks"
-      className="block font-sans text-hint break-words text-muted-foreground lg:hidden"
+    <Explain
+      face="term"
+      label={`CrowdSec decision #${decision.id} for ${decision.value}`}
+      className="flex w-full min-w-0 items-center text-left decoration-muted-foreground pointer-coarse:min-h-11"
+      entry={{
+        title: (
+          <span className="font-mono wrap-anywhere">
+            {decision.value} · #{decision.id}
+          </span>
+        ),
+        body: (
+          <div className="space-y-1 wrap-anywhere">
+            <p>
+              {originWords(decision.origin)} · {decision.type}
+            </p>
+            {decision.scenario && <p className="font-mono">{decision.scenario}</p>}
+            <p>{decision.until ? `Until ${timestamp(decision.until)}` : "Expiry not reported"}</p>
+          </div>
+        ),
+      }}
     >
-      {words.length === 0
-        ? "\u00a0"
-        : words.map((word, index) => (
-            <Fragment key={index}>
-              {index > 0 && " · "}
-              <span
-                className={cn(
-                  "inline-block max-w-full",
-                  yours && index === 0 && "text-destructive",
-                )}
-              >
-                {word}
-              </span>
-            </Fragment>
-          ))}
+      {children}
+    </Explain>
+  )
+}
+
+/** In a narrow pane the source doubles as the full decision's read-only
+ * trigger. The reader's own address must stand out even on a long list. */
+function DecisionMarks({
+  decision,
+  words,
+  yours,
+}: {
+  decision: Decision
+  words: string[]
+  yours: boolean
+}) {
+  return (
+    <span className="block min-w-0 @3xl/decisions:hidden">
+      <DecisionDetail decision={decision}>
+        <span
+          data-slot="decision-marks"
+          className="block font-sans text-hint wrap-anywhere text-muted-foreground"
+        >
+          {words.length === 0
+            ? "Details"
+            : words.map((word, index) => (
+                <Fragment key={index}>
+                  {index > 0 &&
+                    (index === 1 && yours ? (
+                      <span className="@max-sm/decisions:hidden"> · </span>
+                    ) : (
+                      " · "
+                    ))}
+                  <span
+                    className={cn(
+                      "inline-block max-w-full",
+                      yours && index === 0 && "text-destructive @max-sm/decisions:block",
+                    )}
+                  >
+                    {word}
+                  </span>
+                </Fragment>
+              ))}
+        </span>
+      </DecisionDetail>
     </span>
   )
 }

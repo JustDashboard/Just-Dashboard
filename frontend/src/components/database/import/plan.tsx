@@ -6,6 +6,7 @@ import { plural } from "@/lib/format"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { FlowActions, FlowPanel, FlowPanelBody, FlowPanelHeader } from "@/components/flow"
 import { Disclosure, Field, FormNote, OptionList, OptionRow, Statement } from "@/components/form"
+import { ConnectionRefusal } from "@/components/database/connect/connection-refusal"
 import { Notice } from "@/components/state"
 import { hasProductLogo, ProductLogo } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
@@ -44,6 +45,7 @@ export function PlanStep({
   starting,
   checking,
   refusal,
+  recheckRefusal,
   onPlan,
   onStart,
   onRecheck,
@@ -57,6 +59,7 @@ export function PlanStep({
   starting: boolean
   checking: boolean
   refusal?: string
+  recheckRefusal?: string
   onPlan: (plan: Plan) => void
   onStart: () => void
   onRecheck: () => void
@@ -110,10 +113,9 @@ export function PlanStep({
         }
       />
       <FlowPanelBody className="space-y-4">
-        {refusal && (
-          <Notice tone="danger" title="It was not started">
-            <span className="break-words whitespace-pre-wrap">{refusal}</span>
-          </Notice>
+        {refusal && <ConnectionRefusal title="It was not started" reason={refusal} />}
+        {recheckRefusal && (
+          <ConnectionRefusal title="The source could not be read" reason={recheckRefusal} />
         )}
 
         {inspection.forms.length > 1 && (
@@ -241,10 +243,10 @@ export function PlanStep({
         }
         secondary={
           <>
-            <Button variant="ghost" disabled={starting} onClick={onChangeSource}>
+            <Button variant="ghost" disabled={starting || checking} onClick={onChangeSource}>
               Change source
             </Button>
-            {blockers.length > 0 && (
+            {(blockers.length > 0 || recheckRefusal || checking) && (
               <Button variant="outline" pending={checking} disabled={starting} onClick={onRecheck}>
                 Check again
               </Button>
@@ -252,7 +254,11 @@ export function PlanStep({
           </>
         }
       >
-        <Button disabled={!ready} pending={starting} onClick={onStart}>
+        <Button
+          disabled={!ready || checking || Boolean(recheckRefusal)}
+          pending={starting}
+          onClick={onStart}
+        >
           <CloudDownload />
           Start the import
         </Button>

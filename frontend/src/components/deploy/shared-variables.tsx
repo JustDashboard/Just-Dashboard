@@ -1,11 +1,12 @@
 "use client"
 
+import { readersByProject } from "@/components/deploy/readers-by-project"
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { ApiError, del, get, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
-import { NOT_A_SIGN_IN, secretValueField } from "@/lib/secret-field"
+import { NOT_A_SIGN_IN } from "@/lib/secret-field"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
@@ -28,18 +29,16 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group"
 import { Select, SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select"
 import { Copy, Eye, EyeOff, Linked, Pencil, Plus, Trash } from "@/components/icons"
-import { RevealedValue, ValueType, VariableMark } from "@/components/deploy/settings/variable-type"
+import {
+  RevealedValue,
+  ValueType,
+  VariableMark,
+  VariableValueInput,
+} from "@/components/deploy/settings/variable-type"
 import {
   parseSharedReference,
-  readersByProject,
   removalNote,
   SHARED_NAME,
   sharedBase,
@@ -71,7 +70,7 @@ type Sensitivity = DeploymentVariable["sensitivity"]
 type Draft = { name: string; value: string; sensitivity: Sensitivity; editing: boolean }
 
 const EDITOR_FORM = "shared-variable-editor"
-const COLUMN_WIDTH = 600
+const COLUMN_WIDTH = 37.5
 
 function without(values: Record<string, string>, key: string) {
   const rest = { ...values }
@@ -111,7 +110,7 @@ export function SharedVariables({
   const base = sharedBase(scope)
   const variables = useSharedVariables(scope)
   const list = variables.data
-  const [column, columnWidth] = useColumnWidth()
+  const [column, columnWidth] = useColumnWidth("rem")
   useFocusTrail()
   const { confirm, dialog } = useConfirm()
   const [draft, setDraft] = useState<Draft>()
@@ -225,7 +224,7 @@ export function SharedVariables({
     const isShown = value !== undefined
     // Below 330px a second action clips STRIPE_SECRET_KEY and its type.
     // Keep copying direct if it is the only action the account can take.
-    const inlineReference = columnWidth >= 330 || (!canEdit && !canRemove)
+    const inlineReference = columnWidth >= 20.625 || (!canEdit && !canRemove)
     // Copying a reference stays safe even while the value is visible.
     const verbs: Verb[] = [
       {
@@ -468,29 +467,16 @@ export function SharedVariables({
               htmlFor="shared-variable-value"
               hint={draft.editing ? "Leave it empty to keep the saved value." : undefined}
             >
-              <InputGroup>
-                <InputGroupInput
-                  id="shared-variable-value"
-                  {...secretValueField(draft.sensitivity === "secret" && !shown)}
-                  required={!draft.editing}
-                  value={draft.value}
-                  onChange={(event) => {
-                    if (!event.target.value) setShown(false)
-                    setDraft({ ...draft, value: event.target.value })
-                  }}
-                  placeholder={draft.editing ? "Unchanged" : undefined}
-                />
-                {draft.sensitivity === "secret" && draft.value && (
-                  <InputGroupAddon align="inline-end" className="gap-0 p-0">
-                    <InputGroupButton
-                      aria-label={shown ? "Hide value" : "Show value"}
-                      onClick={() => setShown(!shown)}
-                    >
-                      {shown ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                )}
-              </InputGroup>
+              <VariableValueInput
+                id="shared-variable-value"
+                secret={draft.sensitivity === "secret"}
+                shown={shown}
+                onShownChange={setShown}
+                required={!draft.editing}
+                value={draft.value}
+                onChange={(value) => setDraft({ ...draft, value })}
+                placeholder={draft.editing ? "Unchanged" : undefined}
+              />
             </Field>
             {formError && (
               <FormNote
@@ -538,7 +524,7 @@ function SharedRow({
   const wide = width >= COLUMN_WIDTH
   // In a settings column a reference beside the pending state fits only
   // "${{ser…". Give the space to the state and keep the reference in Details.
-  const full = width >= 900
+  const full = width >= 56.25
   const waiting = waitingReaders(variable) > 0
   const mark = <VariableMark variable={variable} product={variableProduct(variable.name)} />
   const type = variable.sensitivity === "secret" ? "Secret" : "Config"
@@ -570,7 +556,7 @@ function SharedRow({
       onSelect={onEdit}
       leading={wide ? mark : <SharedReaders variable={variable} changed={changed} mark={mark} />}
       title={
-        <span className="font-mono" title={variable.name}>
+        <span className="block font-mono wrap-anywhere whitespace-normal" title={variable.name}>
           {variable.name}
         </span>
       }
@@ -621,7 +607,7 @@ function SharedReaders({
 }) {
   const count = variable.usedBy.length ? `Read by ${variable.usedBy.length}` : "Not read"
   return (
-    <Popover>
+    <Popover phoneTitle={`Details for ${variable.name}`}>
       <PopoverTrigger
         aria-label={`${count}, details for ${variable.name}`}
         className={cn(

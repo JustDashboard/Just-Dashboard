@@ -141,7 +141,9 @@ function TooltipTrigger({
 function TooltipContent({
   className,
   collisionPadding = 0,
-  sideOffset = 0,
+  // Leave the trigger's extra touch area clear when the keyboard opens the tip.
+  // A 32px icon receives presses up to 6px outside each edge.
+  sideOffset = 8,
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {

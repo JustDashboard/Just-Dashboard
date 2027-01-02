@@ -103,7 +103,7 @@ function CanaryPanel({
     })
 
   return (
-    <Panel plain aria-label="Canary trial">
+    <Panel aria-label="Canary trial">
       <PanelHeader
         title={canaryTitle(canary)}
         actions={

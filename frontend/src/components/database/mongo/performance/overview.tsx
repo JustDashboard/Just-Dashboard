@@ -7,18 +7,11 @@ import { ChartPanel } from "@/components/chart-panel"
 import { ChartReadings, SeriesReading } from "@/components/metrics/chart-reading"
 import type { Series } from "@/components/metrics/metric-chart"
 import { Detail, DetailList } from "@/components/detail-list"
-import { RowLink } from "@/components/row-link"
+import { DatabaseBreakdown } from "@/components/database/ops/performance-readings"
+import { Stale } from "@/components/stale"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { BusiestCollections } from "@/components/database/mongo/performance/busiest"
 import { latest, type StatRow } from "@/components/database/mongo/performance/samples"
 import { NameMark } from "@/components/database/kit/marks"
@@ -119,7 +112,7 @@ export function OverviewView({
   const cached = latest(rows, "cacheBytes")
 
   const serverPanel = (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="The server" />
       <PanelBody>
         {!server ? (
@@ -169,7 +162,6 @@ export function OverviewView({
         <>
           <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 [&>*]:min-w-0">
             <ChartPanel
-              plain
               stacked
               title="Operations"
               actions={
@@ -188,7 +180,6 @@ export function OverviewView({
               note={waiting}
             />
             <ChartPanel
-              plain
               title="Connections"
               actions={
                 <ChartReadings>
@@ -216,7 +207,6 @@ export function OverviewView({
             />
             {hasCache && (
               <ChartPanel
-                plain
                 title="Cache"
                 actions={
                   <ChartReadings>
@@ -240,7 +230,6 @@ export function OverviewView({
               />
             )}
             <ChartPanel
-              plain
               title="Documents"
               actions={
                 <ChartReadings>
@@ -264,7 +253,6 @@ export function OverviewView({
               note={waiting}
             />
             <ChartPanel
-              plain
               title="Time an operation takes"
               actions={
                 <ChartReadings>
@@ -288,7 +276,6 @@ export function OverviewView({
               note="Shown once an operation of each kind has run between two readings."
             />
             <ChartPanel
-              plain
               title="Network"
               actions={
                 <ChartReadings>
@@ -328,9 +315,12 @@ export function OverviewView({
         {serverPanel}
       </div>
 
-      <Panel plain>
-        <PanelHeader title="Databases on this server" />
-        <PanelBody flush className="group-data-[plain]/panel:-mx-4">
+      <Panel>
+        <PanelHeader
+          title="Databases on this server"
+          actions={<Stale error={databases.data ? databases.error : undefined} />}
+        />
+        <PanelBody flush>
           {databases.error && !databases.data ? (
             <ErrorState
               retryable
@@ -343,64 +333,27 @@ export function OverviewView({
           ) : databases.data.length === 0 ? (
             <EmptyNote>The server holds no database yet.</EmptyNote>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Database</TableHead>
-                  <TableHead className="text-right">Collections</TableHead>
-                  <TableHead className="text-right">Documents</TableHead>
-                  <TableHead className="text-right">Data</TableHead>
-                  <TableHead className="text-right max-sm:hidden">On disk</TableHead>
-                  <TableHead className="text-right max-sm:hidden">Indexes</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {databases.data.map((entry) => (
-                  <TableRow key={entry.name}>
-                    <TableCell>
-                      <span className="flex min-w-0 items-center gap-2">
-                        <NameMark name={entry.name} />
-                        <RowLink
-                          mono
-                          title={`Open ${entry.name} in Documents`}
-                          onClick={() => mongo.goto("data", { db: entry.name, collection: null })}
-                        >
-                          {entry.name}
-                        </RowLink>
-                        {entry.name === mongo.conn.database && (
-                          <span className="shrink-0 text-hint text-muted-foreground">
-                            connects here
-                          </span>
-                        )}
-                      </span>
-                    </TableCell>
-                    {entry.statsKnown ? (
-                      <>
-                        <TableCell className="numeric text-right">
-                          {grouped(entry.collections)}
-                        </TableCell>
-                        <TableCell className="numeric text-right">
-                          {grouped(entry.objects)}
-                        </TableCell>
-                        <TableCell className="numeric text-right">
-                          {bytes(entry.dataSize)}
-                        </TableCell>
-                        <TableCell className="numeric text-right text-muted-foreground max-sm:hidden">
-                          {bytes(entry.storageSize)}
-                        </TableCell>
-                        <TableCell className="numeric text-right text-muted-foreground max-sm:hidden">
-                          {grouped(entry.indexes)} · {bytes(entry.indexSize)}
-                        </TableCell>
-                      </>
-                    ) : (
-                      <TableCell colSpan={5} className="text-right text-muted-foreground">
-                        this account may not measure it
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DatabaseBreakdown
+              columns={["Collections", "Documents", "Data", "On disk", "Indexes"]}
+              primary={1}
+              rows={databases.data.map((entry) => ({
+                name: entry.name,
+                mark: <NameMark name={entry.name} />,
+                link: `Open ${entry.name} in Documents`,
+                open: () => mongo.goto("data", { db: entry.name, collection: null }),
+                connected: entry.name === mongo.conn.database,
+                selected: entry.name === mongo.database,
+                values: entry.statsKnown
+                  ? [
+                      grouped(entry.collections),
+                      grouped(entry.objects),
+                      bytes(entry.dataSize),
+                      bytes(entry.storageSize),
+                      `${grouped(entry.indexes)} · ${bytes(entry.indexSize)}`,
+                    ]
+                  : undefined,
+              }))}
+            />
           )}
         </PanelBody>
       </Panel>

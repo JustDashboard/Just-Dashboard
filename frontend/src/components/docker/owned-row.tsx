@@ -1,8 +1,10 @@
+import { Explain } from "@/components/explain"
+
 /**
  * Container and volume lists open the resource by name and filter by owner.
  * Give each line 24px under a mouse and 44px under a finger. Borrow from
  * the row's padding at either end so the desktop list keeps its density.
- * Below xl the name and owner join the row grid. Lists with an owned-list
+ * In a compact list the name and owner join the row grid. Lists with an owned-list
  * container give each its own line when enlarged text leaves too little
  * space between the mark and the menu.
  */
@@ -14,7 +16,7 @@ export function OwnedRowIdentity({
   children: React.ReactNode
 }) {
   return (
-    <div className="-my-1 flex min-w-0 flex-1 flex-col max-xl:contents pointer-coarse:-my-2">
+    <div className="-my-1 flex min-w-0 flex-1 flex-col in-data-[compact-inventory]:contents pointer-coarse:-my-2">
       <div className="flex h-6 min-w-0 items-center @max-3xs/owned-list:col-span-full @max-3xs/owned-list:row-start-2 @max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11 pointer-coarse:h-11">
         {name}
       </div>
@@ -46,6 +48,24 @@ export const RUN_ROW =
 export const RUN_FACTS = "col-span-full mt-1.5 min-w-0 text-hint"
 export const RUN_NAME =
   "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11 @max-3xs/owned-list:whitespace-normal"
-export const RUN_MENU_GHOST = "hidden size-8 @max-3xs/owned-list:block pointer-coarse:size-10"
+export const RUN_MENU_GHOST = "size-8 pointer-coarse:size-10"
 export const RUN_USAGE =
   "numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap @max-3xs/owned-list:h-auto @max-3xs/owned-list:min-h-4 @max-3xs/owned-list:flex-wrap @max-3xs/owned-list:gap-y-0.5 @max-3xs/owned-list:[&>span]:whitespace-normal"
+
+/** A first sample can measure memory before it can measure CPU. */
+export function MissingReading({ reason }: { reason?: string }) {
+  return (
+    <p className="text-right font-mono text-faint">
+      {reason ? (
+        <Explain face="term" tip={reason} className="min-w-6 text-right pointer-coarse:min-w-11">
+          <span aria-hidden>—</span>
+          <span className="sr-only">{reason}</span>
+        </Explain>
+      ) : (
+        <span role="img" aria-label="Unavailable">
+          —
+        </span>
+      )}
+    </p>
+  )
+}

@@ -307,14 +307,6 @@ function Statement({ address }: { address: string | null }) {
             label={hasPlaceholder(text) ? "The statement, as a shape" : "The statement"}
             // As tall as the statement, up to what a page shows without a scroll of its own.
             className={heightFor(text)}
-            actions={
-              mayQuery && (
-                <Button size="xs" variant="ghost" onClick={() => toQuery(text)}>
-                  <CodeBracket />
-                  Open in Query
-                </Button>
-              )
-            }
           />
         ) : tab === "plan" ? (
           <StatementPlan text={text} onQuery={mayQuery ? toQuery : undefined} />

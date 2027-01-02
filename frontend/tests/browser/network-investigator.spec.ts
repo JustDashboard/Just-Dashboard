@@ -562,3 +562,17 @@ test("Connection path left the Network rail and stands among the reachability to
   await expect(run(page)).toBeVisible()
   await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("")
 })
+
+test("Back restores a bookmarked investigator prefix without running a test", async ({ page }) => {
+  const requests = await setup(page)
+  const prefix = "2001:db8:8:42::/64"
+  await page.goto(`/network/investigate?target=${encodeURIComponent(prefix)}&family=inet6&port=443`)
+  await expect(page).toHaveURL(/tools\?tool=path/)
+  const destination = page.getByLabel("Destination", { exact: true })
+  await expect(destination).toHaveValue(prefix)
+  await page.goto("/network/interfaces")
+  await page.goBack()
+  await expect(destination).toHaveValue(prefix)
+  expect(new URL(page.url()).searchParams.get("family")).toBe("inet6")
+  expect(requests).toEqual([])
+})

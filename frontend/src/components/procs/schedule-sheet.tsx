@@ -2,14 +2,7 @@
 
 import { useMemo } from "react"
 import { cn } from "@/lib/utils"
-import {
-  clockLabel,
-  countdown,
-  cronRunsBetween,
-  longClock,
-  RUN_CAP,
-  wallClock,
-} from "@/lib/schedule"
+import { cronRunsBetween, longClock, RUN_CAP, wallClock } from "@/lib/schedule"
 import { useNow } from "@/hooks/use-now"
 import { describeCron } from "@/lib/cron"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -24,7 +17,7 @@ const DAY = 24 * HOUR
  *
  *   1. what the schedule is, in a sentence, with the expression it was
  *      written as under it (`ScheduleSummary`);
- *   2. its figures as tiles;
+ *   2. its reading lines;
  *   3. when it runs: the next few times as a list beside the week as a
  *      picture (`WhenItRuns`);
  *   4. what it runs, the details, and the runs it left in a log, each a
@@ -107,6 +100,15 @@ export function ScheduleSummary({
   )
 }
 
+/** Use the same clock for the next run and the later slots on both pages. */
+export function ScheduleInstant({ at, zone }: { at: number; zone?: string }) {
+  return (
+    <time className="numeric" dateTime={new Date(at).toISOString()}>
+      {longClock(at, zone)}
+    </time>
+  )
+}
+
 /**
  * The next runs as a list beside the week as a picture: the list is the
  * answer to "when exactly", the week the answer to "how often, and when in
@@ -114,6 +116,7 @@ export function ScheduleSummary({
  */
 export function WhenItRuns({
   times,
+  next,
   dense,
   zone,
   week,
@@ -121,6 +124,8 @@ export function WhenItRuns({
 }: {
   /** The next runs, soonest first. */
   times: number[]
+  /** Already named by the next-run reading. */
+  next?: number
   dense?: boolean
   zone?: string
   week?: React.ReactNode
@@ -128,45 +133,42 @@ export function WhenItRuns({
   empty: React.ReactNode
 }) {
   const now = useNow(1000)
-  const shown = times.filter((t) => t >= now).slice(0, 5)
+  const shown = times.filter((at) => at >= now && (next === undefined || at > next)).slice(0, 5)
+  const list = shown.length > 0 || next === undefined
   return (
-    <div className="grid min-w-0 gap-6 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
-      <div className="min-w-0">
-        <p className="eyebrow mb-2">Next runs</p>
-        {shown.length === 0 ? (
-          <p className="text-body text-muted-foreground">{empty}</p>
-        ) : (
-          <ol aria-label="Upcoming" className="divide-y divide-hairline">
-            {shown.map((at) => {
-              const label = clockLabel(at, now, zone)
-              return (
-                <li
-                  key={at}
-                  className="flex h-8 items-center justify-between gap-3 text-body"
-                  title={longClock(at, zone)}
-                >
-                  <span className="numeric">
-                    {label.day && <span className="mr-1.5 text-muted-foreground">{label.day}</span>}
-                    <span className="font-medium">{label.time}</span>
-                  </span>
-                  <span className="numeric text-hint text-muted-foreground">
-                    in {countdown(at - now)}
-                  </span>
-                </li>
-              )
-            })}
-          </ol>
+    <div className="@container/runs">
+      <div
+        className={cn(
+          "grid min-w-0 gap-6",
+          list && week && "@xl/runs:grid-cols-[13rem_minmax(0,1fr)]",
         )}
-        {dense && shown.length > 0 && (
-          <p className="mt-2 text-hint text-muted-foreground">and every few minutes after</p>
+      >
+        {list && (
+          <div className="min-w-0">
+            <p className="eyebrow mb-2">{next === undefined ? "Schedule" : "Later runs"}</p>
+            {shown.length === 0 ? (
+              <p className="text-body text-muted-foreground">{empty}</p>
+            ) : (
+              <ol aria-label="Upcoming" className="divide-y divide-hairline">
+                {shown.map((at) => (
+                  <li key={at} className="py-1.5 text-body">
+                    <ScheduleInstant at={at} zone={zone} />
+                  </li>
+                ))}
+              </ol>
+            )}
+            {dense && shown.length > 0 && (
+              <p className="mt-2 text-hint text-muted-foreground">and every few minutes after</p>
+            )}
+          </div>
+        )}
+        {week && (
+          <div className="min-w-0">
+            <p className="eyebrow mb-2">This week</p>
+            {week}
+          </div>
         )}
       </div>
-      {week && (
-        <div className="min-w-0">
-          <p className="eyebrow mb-2">This week</p>
-          {week}
-        </div>
-      )}
     </div>
   )
 }

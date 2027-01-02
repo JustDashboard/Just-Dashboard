@@ -31,7 +31,7 @@ const VERDICT_TONE: Record<NetworkEgressIdentity["public"], DotTone> = {
  */
 export function WaysOut({ identity }: { identity: NetworkEgressIdentity[] }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Ways out" />
       <PanelBody>
         <ul aria-label="Ways out" className="@container/ways min-w-0">

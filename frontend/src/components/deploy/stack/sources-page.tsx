@@ -178,7 +178,7 @@ export function StackSourcesPage() {
         enabled={named}
         canRemove={can("destructive") && !project.archived}
       />
-      <Panel plain data-slot="source-catalogue">
+      <Panel data-slot="source-catalogue">
         <PanelHeader
           title="Add a source"
           count={catalogue.data ? matching.length.toLocaleString("en") : undefined}
@@ -345,7 +345,7 @@ function CurrentSources({
     })
 
   return (
-    <Panel plain data-slot="stack-sources">
+    <Panel data-slot="stack-sources">
       <PanelHeader title="Media sources" count={sources.data ? list.length : undefined} />
       <PanelBody className="pt-3">
         {sources.loading && !sources.data ? (

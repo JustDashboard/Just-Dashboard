@@ -59,7 +59,7 @@ export function DriftRepairs({
   const byObservation = new Map(rows.map((row) => [row.id, row]))
   const picked = plan.items.filter((item) => selected.includes(item.id))
   return (
-    <Panel plain aria-label="Owned repair plan">
+    <Panel aria-label="Owned repair plan">
       <PanelHeader
         title="Owned repair plan"
         actions={
@@ -73,7 +73,7 @@ export function DriftRepairs({
               </Explain>
             )}
             {plan.excluded.length > 0 && (
-              <Popover>
+              <Popover phoneTitle="Excluded resources">
                 <PopoverTrigger asChild>
                   <Button size="sm" variant="ghost" className="text-muted-foreground">
                     {plural(plan.excluded.length, "excluded resource")}
@@ -244,7 +244,7 @@ export function DriftReview({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="Review selected owned repairs"
       description="Inspect the selected exact changes and their preconditions before applying."
       size="lg"

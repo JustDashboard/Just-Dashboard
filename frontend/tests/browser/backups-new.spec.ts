@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
 import { jobs, mockWorkbench, pickName } from "./workbench-fixture"
 
@@ -110,6 +111,85 @@ test("three questions, one at a time, and Continue says why it waits", async ({ 
 
 test.describe("picking sources on a touch phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("Options and the first landscape source are clear of Continue before any scroll", async ({
+    page,
+  }) => {
+    for (const [width, height] of [
+      [360, 780],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.goto("/backups/new")
+      const sources = page.getByRole("group", { name: "On this server" })
+      const first = sources.getByRole("button").first()
+      const options = page.getByRole("button", { name: /^Options/ })
+      const target = width === 360 ? options : first
+      await expect(first).toBeVisible()
+      await risen(page)
+      await expect(target).toBeInViewport({ ratio: 1 })
+      await expect
+        .poll(async () => {
+          const box = (await target.boundingBox())!
+          return box.y + box.height <= (await foot(page).boundingBox())!.y
+        })
+        .toBe(true)
+      await expectPressBox(target)
+      await expect(foot(page)).toContainText("0 sources selected")
+      await expect(next(page)).toBeDisabled()
+      if (width === 360) {
+        await options.focus()
+        await expectPressBox(options)
+      } else {
+        await first.tap()
+        await expect(foot(page)).toContainText("1 source selected")
+        await expectPressBox(next(page))
+      }
+    }
+  })
+
+  test("the keyboard leaves retention and recovery fields clear of Create and keeps the destination", async ({
+    page,
+  }) => {
+    await page.goto("/backups/new")
+    await pick(page, "LOL").tap()
+    await onward(page)
+    await destination(page, /^S3 bucket/).tap()
+    await field(page, "Bucket").fill("nightly-copies")
+    await onward(page)
+    await expect(summary(page)).toContainText("S3 · nightly-copies")
+    await expect(summary(page)).toContainText("Encrypted")
+    const retention = panel(page).getByRole("spinbutton", { name: "And none older than" })
+    await retention.fill("28")
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 375 },
+        offsetTop: { configurable: true, value: 48 },
+      })
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    const visible = async (id: string) => {
+      const input = page.locator("#" + id)
+      await expect(input).toBeFocused()
+      await expect
+        .poll(async () => {
+          const label = (await page.locator(`label[for="${id}"]`).boundingBox())!
+          const box = (await input.boundingBox())!
+          const actions = (await foot(page).boundingBox())!
+          return label.y >= 48 && box.y + box.height <= Math.min(actions.y, 423)
+        })
+        .toBe(true)
+    }
+    await visible("job-retention-days")
+    await page.getByRole("button", { name: /^Recovery check/ }).tap()
+    await page.getByRole("switch", { name: "Application recovery check" }).tap()
+    await field(page, "Expected canary output").fill("fixture-only")
+    await visible("job-recovery-output")
+    await expect(retention).toHaveValue("28")
+    await expect(summary(page)).toContainText("S3 · nightly-copies")
+    await expect(summary(page)).toContainText("Encrypted")
+  })
 
   test("double-size text keeps the source picker, Options and commands reachable", async ({
     page,

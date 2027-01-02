@@ -276,7 +276,7 @@ function SetupSteps({
   return (
     // A plain block, not a notice: these are steps with their own states,
     // and the one that needs doing carries the page's command.
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={missing ? "This nginx cannot forward streams yet" : "nginx is not reading these yet"}
       />

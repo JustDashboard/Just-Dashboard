@@ -76,7 +76,6 @@ export function ChartView({ result }: { result: QueryResult | undefined }) {
     return (
       <div className="min-h-0 flex-1 overflow-auto p-4">
         <ChartPanel
-          plain
           title={`${series.map((entry) => entry.label).join(", ")} by ${read.time}`}
           actions={
             all.length > 1 && (

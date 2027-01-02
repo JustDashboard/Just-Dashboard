@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 
 /**
@@ -257,8 +258,145 @@ const ruleRow = (page: Page, sentence: string) =>
 const reading = (page: Page, kind: string) =>
   page.getByRole("dialog", { name: `What ${kind} read` })
 
+test("enlarged alert rules retain an editable name, the full condition and their own status", async ({
+  page,
+}) => {
+  await mockAlerts(page, { alerts: watching() })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await visit(page)
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const edits = rules(page).getByRole("button", { name: /^Edit / })
+  for (const edit of [edits.first(), edits.last()]) {
+    await expect(edit).toBeVisible()
+    expect(await edit.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(80)
+    await edit.focus()
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("dialog", { name: "Edit alert" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(edit).toBeFocused()
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 840 })
+    const condition = ruleRow(page, "Backup missed").getByText(/no successful run/)
+    await expect(condition).toBeVisible()
+    expect(
+      await condition.evaluate(
+        (el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth + 1,
+      ),
+    ).toBe(true)
+    await expect(
+      recent(page)
+        .getByText(/connection refused/)
+        .first(),
+    ).toBeVisible()
+  }
+})
+
 test.describe("database alerts on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the database name and the fleet choice keep their own space at double text", async ({
+    page,
+  }) => {
+    const name = "production-west-long-running-warehouse-primary"
+    const { sent } = await mockAlerts(page, { rows: { 1: { name } } })
+    await page.setViewportSize({ width: 320, height: 760 })
+    await visit(page)
+    await page.addStyleTag({ content: "html { font-size: 200% }" })
+    await rules(page).getByRole("button", { name: "Add alert" }).click()
+    const watch = page.getByRole("radiogroup", { name: "Which databases the alert watches" })
+    const one = watch.getByRole("radio", { name, exact: true })
+    const every = watch.getByRole("radio", { name: "Every database" })
+    await expect(one).toBeChecked()
+    for (const choice of [one, every]) {
+      await expect(choice).toBeVisible()
+      expect(
+        await choice.evaluate((el) => {
+          const label = document.createRange()
+          label.selectNodeContents(el)
+          const text = label.getBoundingClientRect()
+          const row = el.getBoundingClientRect()
+          return (
+            row.height >= 44 &&
+            text.left >= row.left - 1 &&
+            text.right <= row.right + 1 &&
+            text.top >= row.top - 1 &&
+            text.bottom <= row.bottom + 1
+          )
+        }),
+      ).toBe(true)
+    }
+    await every.tap()
+    await expect(every).toBeChecked()
+    await every.press("ArrowUp")
+    await expect(one).toBeChecked()
+    await expect(one).toBeFocused()
+    expect(sent).toHaveLength(0)
+  })
+
+  test("editing keeps unavailable recipients and links a rejection to its field", async ({
+    page,
+  }) => {
+    const alerts = watching()
+    alerts.rules[0].channels = [76]
+    const { sent } = await mockAlerts(page, { alerts })
+    const attempts: number[][] = []
+    await page.route("**/api/v1/databases/alerts/rules/11", (route) => {
+      const { channels } = route.request().postDataJSON()
+      attempts.push(channels)
+      if (!channels.includes(76)) return route.fallback()
+      return route.fulfill({
+        status: 422,
+        json: {
+          error: { code: "invalid_alert", message: "Notification channel 76 does not exist." },
+        },
+      })
+    })
+    await visit(page)
+    await page.addStyleTag({ content: "html { font-size: 150% }" })
+    await page.getByRole("button", { name: /^Edit Disk filling up/ }).press("Enter")
+    const sheet = page.getByRole("dialog", { name: "Edit alert" })
+    const tell = sheet.getByRole("group", { name: "Tell", exact: true })
+    await expect(tell).toContainText("Some selected channels aren’t listed")
+    await expect(tell).toContainText("Choosing none tells every enabled channel.")
+    await expect(tell).not.toContainText("None chosen")
+    const missing = tell.getByRole("switch", { name: "Unavailable channel #76" })
+    await expect(missing).toBeChecked()
+    const cooldown = sheet.getByLabel("Cooldown in minutes")
+    await cooldown.fill("invalid")
+    // Keep the field and the draft through the space a keyboard takes and returns.
+    await page.setViewportSize({ width: 390, height: 460 })
+    await cooldown.scrollIntoViewIfNeeded()
+    await expect(cooldown).toBeFocused()
+    await expect(cooldown).toBeInViewport()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(cooldown).toHaveValue("invalid")
+    const save = sheet.getByRole("button", { name: "Save alert" })
+    await expect(save).toBeInViewport()
+    await save.press("Enter")
+    await expect(cooldown).toHaveAccessibleDescription("Between 0 min and 7 days.")
+    await expect(cooldown).toHaveAttribute("aria-invalid", "true")
+    expect(sent).toHaveLength(0)
+    await cooldown.fill("15")
+    await tell.getByRole("switch", { name: "on-call" }).press("Space")
+    await expect(save).toBeInViewport()
+    await save.press("Enter")
+    await expect(sheet.getByRole("alert")).toContainText("Notification channel 76 does not exist.")
+    expect(attempts).toEqual([[76, 4]])
+    await missing.press("Space")
+    await expect(missing).not.toBeChecked()
+    await expect(missing).toBeFocused()
+    await expect(tell).not.toContainText("aren’t listed")
+    await save.press("Enter")
+    await expect(sheet).toHaveCount(0)
+    expect(sent).toMatchObject([
+      {
+        method: "PUT",
+        path: "/databases/alerts/rules/11",
+        body: { channels: [4], cooldownMinutes: 15, kind: "disk", threshold: 90, minutes: 5 },
+      },
+    ])
+  })
 
   test("touching just below the firing status opens its reading and leaves the rule alone", async ({
     page,
@@ -270,8 +408,14 @@ test.describe("database alerts on a phone", () => {
     await risen(page)
     const box = (await status.boundingBox())!
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 19)
-    await expect(reading(page, "Disk filling up")).toContainText("92% of the volume")
+    const detail = reading(page, "Disk filling up")
+    await expectPhoneScreen(detail, "task", 390, 844)
+    await expect(detail.getByText("What Disk filling up read", { exact: true })).toHaveCount(1)
+    await expect(detail).toContainText("92% of the volume")
     await expect(page.getByRole("dialog")).toHaveCount(1)
+    const close = await expectPhoneBack(detail, "Close")
+    await close.tap()
+    await expect(status).toBeFocused()
   })
 })
 
@@ -314,7 +458,7 @@ test.describe("database alerts", () => {
     await expect(missed).toContainText("no successful run 1 h after one is due · every database")
     await missed.getByRole("button", { name: /^Quiet/ }).click()
     await expect(reading(page, "Backup missed")).toContainText("follows nightly-db")
-    // Its scope is said here too: a phone may cut it off the end of a long condition.
+    // The status keeps the scope alongside the detailed reading.
     await expect(reading(page, "Backup missed")).toContainText("watches every database")
     await expect(reading(page, "Backup missed")).toContainText("The next run of nightly-db is due")
     await page.keyboard.press("Escape")
@@ -362,12 +506,14 @@ test.describe("database alerts", () => {
         .filter({ hasText: "told 1 channel, 1 failed" })
       await expect(failed).toContainText("Server down")
       await expect(failed).toContainText("Fired")
-      await expect(failed).not.toContainText("connection refused")
-      const height = (await failed.boundingBox())!.height
-      const name = "Details for Server down on shop"
-      await failed.getByRole("button", { name }).click()
-      await expect(page.getByRole("dialog", { name })).toContainText(state.events[2].detail)
-      expect((await failed.boundingBox())!.height).toBe(height)
+      await expect(failed.getByText(state.events[2].detail)).toBeVisible()
+      await expect(failed.getByRole("button", { name: /^Details for/ })).toHaveCount(0)
+      const delivered = recent(page).getByRole("listitem").first()
+      const height = (await delivered.boundingBox())!.height
+      const name = "Details for Disk filling up on shop"
+      await delivered.getByRole("button", { name }).click()
+      await expect(page.getByRole("dialog", { name })).toContainText(state.events[0].detail)
+      expect((await delivered.boundingBox())!.height).toBe(height)
       await page.keyboard.press("Escape")
       await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
       expect(
@@ -621,7 +767,10 @@ test.describe("database alerts", () => {
 
     await rules(page).getByRole("button", { name: "Add alert" }).click()
     const sheet = page.getByRole("dialog", { name: "Add alert" })
-    await sheet.getByRole("button", { name: /^Replication behind/ }).click()
+    await sheet
+      .getByRole("radiogroup", { name: "Alert kind" })
+      .getByRole("radio", { name: /^Replication behind/ })
+      .click()
     await sheet.getByLabel("Alert line").fill("30")
     await sheet.getByRole("switch", { name: /on-call/ }).click()
     await expect(sheet.getByText(/more than 30 s behind/)).toBeVisible()

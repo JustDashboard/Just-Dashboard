@@ -4,7 +4,13 @@ import { expect, type Locator } from "@playwright/test"
  * A label can be visible while its text runs under an ellipsis or onto a
  * hidden line. Measure the words against each ancestor that clips them.
  */
-export async function expectTextFits(locator: Locator) {
+export async function expectTextFits(locator: Locator, { scroll = false } = {}) {
+  // A reading in a long list must be reachable in its scroll region. Keep
+  // placement checks strict for controls expected on screen on arrival.
+  if (scroll) {
+    await locator.scrollIntoViewIfNeeded()
+    await expect(locator).toBeInViewport()
+  }
   await expect(locator).toBeVisible()
   await expect
     .poll(

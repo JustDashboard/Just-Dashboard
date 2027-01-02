@@ -106,6 +106,28 @@ export function grantsByAccount(grants: readonly DbGrant[]): Map<string, DbGrant
   return map
 }
 
+/** Count objects with explicit grants, including each overload once.
+ * Owning an object and a default for future objects are separate rights. */
+export function explicitGrantCount(grants: readonly DbGrant[], level: DbGrant["level"]): number {
+  return new Set(
+    grants
+      .filter(
+        (grant) =>
+          grant.level === level && !grant.owner && !grant.future && grant.privileges.length > 0,
+      )
+      .map((grant) =>
+        [
+          grant.database,
+          grant.schema,
+          grant.table,
+          grant.routine,
+          grant.arguments,
+          grant.column,
+        ].join("\u0000"),
+      ),
+  ).size
+}
+
 /**
  * What an account's grants add up to, in a line: how many databases, schemas
  * and tables it was given something on. What it holds by owning an object is
@@ -121,21 +143,7 @@ export function grantSummary(
     (grant) => grant.level === "server" && grant.privileges.some((one) => /^ALL\b/i.test(one)),
   )
   if (everywhere) return "Every privilege on the server"
-  const count = (level: DbGrant["level"]) =>
-    new Set(
-      given
-        .filter((grant) => grant.level === level)
-        .map((grant) =>
-          [
-            grant.database,
-            grant.schema,
-            grant.table,
-            grant.routine,
-            grant.arguments,
-            grant.column,
-          ].join("\u0000"),
-        ),
-    ).size
+  const count = (level: DbGrant["level"]) => explicitGrantCount(grants, level)
   const objects: string[] = []
   const databases = count("database")
   const schemas = count("schema")

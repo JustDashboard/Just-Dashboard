@@ -16,7 +16,7 @@ import { copyText } from "@/lib/clipboard"
 import { bytes, grouped } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import { IconAction } from "@/components/icon-action"
+import { IconAction, PlainActions } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -194,7 +194,7 @@ export function RowInspector({
 
   return (
     <aside aria-label="Row" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline bg-surface-header pr-1.5 pl-3">
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-hairline bg-surface-header pr-1.5 pl-3">
         <span className="min-w-0 truncate text-body font-medium">
           {row ? (rowNumber !== null ? `Row ${grouped(rowNumber)}` : "New row") : "Row"}
         </span>
@@ -204,26 +204,31 @@ export function RowInspector({
             {CHANGE_STATE[row.state].short}
           </span>
         )}
-        <span className="flex-1" />
-        <IconAction
-          label="Previous row"
-          className="size-7 max-sm:size-8"
-          disabled={!row || row.index <= 0}
-          onClick={() => row && onMove(row.index - 1)}
-        >
-          <ChevronUp />
-        </IconAction>
-        <IconAction
-          label="Next row"
-          className="size-7 max-sm:size-8"
-          disabled={!row || row.index >= rows - 1}
-          onClick={() => row && onMove(row.index + 1)}
-        >
-          <ChevronDown />
-        </IconAction>
-        <IconAction label="Hide the row" className="size-7 max-sm:size-8" onClick={onClose}>
-          <SidebarRightClose />
-        </IconAction>
+        <PlainActions className="ml-auto">
+          <IconAction
+            label="Previous row"
+            className="size-7 pointer-coarse:size-11"
+            disabled={!row || row.index <= 0}
+            onClick={() => row && onMove(row.index - 1)}
+          >
+            <ChevronUp />
+          </IconAction>
+          <IconAction
+            label="Next row"
+            className="size-7 pointer-coarse:size-11"
+            disabled={!row || row.index >= rows - 1}
+            onClick={() => row && onMove(row.index + 1)}
+          >
+            <ChevronDown />
+          </IconAction>
+          <IconAction
+            label="Hide the row"
+            className="size-7 pointer-coarse:size-11"
+            onClick={onClose}
+          >
+            <SidebarRightClose />
+          </IconAction>
+        </PlainActions>
       </div>
 
       {!row ? (

@@ -24,6 +24,7 @@ import { Fact } from "@/components/fact-line"
 import { LogoGlyph } from "@/components/logo"
 import { Page, PageContext } from "@/components/page"
 import { Status, StatusDot } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 
@@ -339,18 +340,13 @@ function Verdict({
       </span>
     )
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      title="Show only the differences"
-      onClick={onPress}
-      className={cn(
-        "hit-area -mx-1.5 inline-flex h-6 items-center gap-2 rounded-md px-1.5 focus-ring transition-colors hover:bg-row-hover",
-        pressed && "bg-accent",
-      )}
+    <VerdictButton
+      pressed={pressed}
+      title={pressed ? "Show all comparisons" : "Show only the differences"}
+      onPress={onPress}
     >
       {dot}
       {words}
-    </button>
+    </VerdictButton>
   )
 }

@@ -105,47 +105,79 @@ func TestViewPullInAddressesTheRepository(t *testing.T) {
 	}
 }
 
-// Merging pinned to a head commit is what makes "merge what I reviewed" true:
-// the flag reaches gh only with a full SHA, and never with anything else.
 func TestMergePullPinsTheHeadCommit(t *testing.T) {
-	s, calls := recordingService(t, "")
-	ctx := context.Background()
-	if err := s.MergePullIn(ctx, "", "Wayy01/lampino", 7, "squash", true, reviewSHA); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.MergePull(ctx, "", 8, "", false, ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.MergePull(ctx, "", 9, "rebase", false, reviewSHA); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{
-		"pr merge 7 --repo Wayy01/lampino --squash --delete-branch --match-head-commit " + reviewSHA,
-		"pr merge 8 --merge",
-		"pr merge 9 --rebase --match-head-commit " + reviewSHA,
-	}
-	for i, w := range want {
-		if got := strings.Join((*calls)[i], " "); got != w {
-			t.Errorf("call %d argv = %q\nwant %q", i, got, w)
-		}
-	}
-	before := len(*calls)
-	for _, bad := range []struct {
-		repo, method, sha string
+	const repository = "Wayy01/lampino"
+	const url = "https://github.com/" + repository
+	const current = `{"number":7,"url":"` + url + `/pull/7","state":"OPEN","baseRefName":"release","headRefOid":"` + reviewSHA + `"}`
+	target := PullTarget{Repository: url, Base: "release", HeadSHA: reviewSHA}
+	for _, tc := range []struct {
+		method, flags string
+		remove        bool
 	}{
-		{"Wayy01/lampino", "fast-forward", ""},
-		{"Wayy01/lampino", "merge", "abc123"},
-		{"Wayy01/lampino", "merge", "--match-head-commit"},
-		{"Wayy01/lampino/x", "merge", ""},
+		{"squash", "--squash --delete-branch", true},
+		{"merge", "--merge", false},
+		{"rebase", "--rebase", false},
 	} {
-		if err := s.MergePullIn(ctx, "", bad.repo, 7, bad.method, false, bad.sha); err == nil {
-			t.Errorf("accepted %+v", bad)
+		s, calls := recordingService(t, current)
+		if err := s.MergePullIn(t.Context(), repository, 7, tc.method, tc.remove, target); err != nil {
+			t.Fatal(err)
+		}
+		if len(*calls) != 2 || strings.Join((*calls)[0], " ") != "pr view 7 --repo github.com/Wayy01/lampino --json "+pullDetailFields ||
+			strings.Join((*calls)[1], " ") != "pr merge 7 --repo github.com/Wayy01/lampino "+tc.flags+" --match-head-commit "+reviewSHA {
+			t.Fatalf("read and merge = %v", *calls)
 		}
 	}
-	if err := s.MergePull(ctx, "", 7, "merge", false, "not-a-sha"); err == nil {
-		t.Error("MergePull accepted a partial SHA")
+
+	s, calls := recordingService(t, current)
+	for _, sha := range []string{"", "abc123", "--match-head-commit", strings.Repeat("a", 41)} {
+		bad := target
+		bad.HeadSHA = sha
+		if err := s.MergePullIn(t.Context(), repository, 7, "merge", false, bad); err == nil {
+			t.Fatalf("accepted head %q", sha)
+		}
+		if _, err := s.MergePull(t.Context(), "checkout", 7, "merge", false, bad); err == nil {
+			t.Fatalf("checkout accepted head %q", sha)
+		}
 	}
-	if len(*calls) != before {
-		t.Fatalf("a refused merge still reached gh: %v", (*calls)[before:])
+	for _, repo := range []string{"Wayy01/lampino/x", "another/lampino"} {
+		if err := s.MergePullIn(t.Context(), repo, 7, "merge", false, target); err == nil {
+			t.Fatalf("accepted repository %q", repo)
+		}
+	}
+	for _, method := range []string{"", "fast-forward", "--admin"} {
+		if err := s.MergePullIn(t.Context(), repository, 7, method, false, target); err == nil {
+			t.Fatalf("accepted method %q", method)
+		}
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("invalid target or method reached gh: %v", *calls)
+	}
+}
+
+func TestDeploymentMergeRechecksTheReviewedPull(t *testing.T) {
+	target := PullTarget{Repository: "https://github.com/acme/app", Base: "release", HeadSHA: reviewSHA}
+	for _, tc := range []struct {
+		field string
+		value any
+	}{
+		{"baseRefName", "main"}, {"baseRefName", "Release"}, {"headRefOid", strings.Repeat("b", 40)},
+		{"number", 8}, {"url", "https://github.com/acme/other/pull/7"},
+		{"url", "https://github.example/acme/app/pull/7"}, {"url", ""}, {"state", "CLOSED"},
+		{"isDraft", true}, {"mergeable", "CONFLICTING"},
+	} {
+		body := map[string]any{
+			"number": 7, "url": target.Repository + "/pull/7", "state": "OPEN",
+			"baseRefName": target.Base, "headRefOid": target.HeadSHA,
+		}
+		body[tc.field] = tc.value
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, calls := recordingService(t, string(raw))
+		err = s.MergePullIn(t.Context(), "acme/app", 7, "merge", true, target)
+		if err != ErrPullChanged || len(*calls) != 1 || (*calls)[0][1] != "view" {
+			t.Fatalf("with %s = %v: err = %v, calls = %v", tc.field, tc.value, err, *calls)
+		}
 	}
 }

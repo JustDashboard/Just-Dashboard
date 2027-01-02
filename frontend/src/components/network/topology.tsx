@@ -54,6 +54,7 @@ export function Topology({
       {nodes.map((node) => (
         <ReadingLine
           key={node.id}
+          className="[&_.text-hint]:h-auto [&_.text-hint]:whitespace-normal"
           href={node.href}
           mark={node.mark}
           name={
@@ -179,9 +180,9 @@ export function TopologyLoading({
 function hintLine(first: React.ReactNode, devices: NetworkLink[]) {
   const rates = linkRates(devices)
   return (
-    <span className="flex min-w-0 items-baseline gap-1 @max-3xs/readings:flex-wrap @max-3xs/readings:gap-y-0">
-      <span className="truncate @max-3xs/readings:whitespace-normal">{first}</span>
-      {rates && <span className="numeric max-w-full shrink-0">· {rates}</span>}
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+      <span className="min-w-0 wrap-anywhere">{first}</span>
+      {rates && <span className="numeric max-w-full shrink-0 wrap-anywhere">{rates}</span>}
     </span>
   )
 }

@@ -349,7 +349,11 @@ export function ReleaseTasks({
                 Remove
               </Button>
             )}
-            {!disabled && <FormNote className="max-sm:hidden">Saved with the page</FormNote>}
+            {!disabled && (
+              <FormNote className="max-sm:order-first max-sm:basis-full">
+                Save this draft on the Build page
+              </FormNote>
+            )}
             <Button type="button" onClick={() => setOpen(undefined)}>
               Done
             </Button>

@@ -17,6 +17,8 @@ import {
 } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -31,7 +33,8 @@ import { Row, RowList, ROW_BLEED } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { VerbActions, VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -337,13 +340,14 @@ function PM2Applications() {
                   </>
                 )}
                 <Fact className="numeric">{plural(apps.length, "application")}</Fact>
+                <Fact className="numeric">{plural(processes.length, "worker")}</Fact>
               </FactLine>
             </PM2FactsLine>
           }
         />
 
         {daemons.length > 1 && (
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Daemons" />
             <PanelBody flush>
               <RowList>
@@ -468,7 +472,7 @@ function PM2Applications() {
             <PanelFooter className="text-hint text-muted-foreground">
               <span className="numeric">
                 {visible.length !== processes.length && `${visible.length} of `}
-                {plural(processes.length, "process", "processes")} ·{" "}
+                {plural(processes.length, "worker")} · all applications use{" "}
                 {bytes(apps.reduce((s, a) => s + a.memory, 0))}
               </span>
               <span className="text-faint">·</span>
@@ -645,15 +649,17 @@ function PM2Rows({
     position: positions.get(pm2Key(process)),
     ...rest,
   })
+  const [measure, fits] = useComparisonTable(56)
+  const wide = useBreakpoint("xl") && fits
   return (
-    <>
-      <div className="hidden min-w-0 xl:block">
-        <Table className="table-fixed" containerClassName="max-h-rail">
+    <div ref={measure} className="min-w-0">
+      {wide ? (
+        <Table className="table-fixed" containerClassName="@container/workers max-h-rail">
           <TableHeader className={stickyTableHeader}>
             <TableRow>
               <TableHead>Application</TableHead>
               <TableHead className="w-36">Status</TableHead>
-              <TableHead className="hidden w-28 2xl:table-cell">Mode</TableHead>
+              <TableHead className="hidden w-28 @6xl/workers:table-cell">Mode</TableHead>
               <TableHead className="w-24 text-right">CPU</TableHead>
               <TableHead className="w-32 text-right">Memory</TableHead>
               <TableHead className="w-28 text-right">Restarts</TableHead>
@@ -668,13 +674,14 @@ function PM2Rows({
             ))}
           </TableBody>
         </Table>
-      </div>
-      <ul className="@container/processes divide-y divide-hairline px-4 xl:hidden">
-        {rows.map((process) => (
-          <PM2NarrowRow key={pm2Key(process)} {...props(process)} />
-        ))}
-      </ul>
-    </>
+      ) : (
+        <ul className="@container/processes divide-y divide-hairline px-4">
+          {rows.map((process) => (
+            <PM2NarrowRow key={pm2Key(process)} {...props(process)} />
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
@@ -744,7 +751,7 @@ function PM2Row(props: RowProps) {
         <div className="flex w-full min-w-0 items-center gap-3">
           <ApplicationMark process={process} />
           <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <RowLink {...ROW_NAME} title={process.name} onClick={() => onOpen(process)}>
                 {process.name}
               </RowLink>
@@ -754,7 +761,7 @@ function PM2Row(props: RowProps) {
               {/* Mode has a column of its own only where the table has room
                   for one; narrower, a cluster's instance says which it is here. */}
               {props.position && (
-                <span className="numeric shrink-0 text-hint text-muted-foreground 2xl:hidden">
+                <span className="numeric shrink-0 text-hint text-muted-foreground @6xl/workers:hidden">
                   {props.position[0]} of {props.position[1]}
                 </span>
               )}
@@ -781,7 +788,7 @@ function PM2Row(props: RowProps) {
         <AppState process={process} busy={pending[pm2Key(process)]} />
         <Uptime {...props} className="mt-0.5 block" />
       </TableCell>
-      <TableCell className="hidden py-2 2xl:table-cell">
+      <TableCell className="hidden py-2 @6xl/workers:table-cell">
         <ModeCell {...props} />
       </TableCell>
       <TableCell className="py-2">
@@ -836,12 +843,17 @@ function PM2NarrowRow(props: RowProps) {
           )}
           {unsaved && <Tag tone="warning">not saved</Tag>}
         </div>
-        <p className="truncate font-mono text-hint text-muted-foreground">{process.scriptPath}</p>
+        <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
+          {process.scriptPath}
+        </p>
       </div>
       <WorkerActions row={props} />
       <div className={cn(PROCESS_FACTS, "items-center")}>
         <AppState process={process} busy={pending[pm2Key(process)]} />
         <Uptime {...props} />
+        {process.pid > 0 && (
+          <span className="numeric font-mono text-muted-foreground">PID {process.pid}</span>
+        )}
         {process.status === "online" && (
           <>
             <span
@@ -877,12 +889,7 @@ function PM2NarrowRow(props: RowProps) {
 /** The state, or the verb in flight while one is out — lit, because it is happening. */
 function AppState({ process, busy }: { process: PM2Process; busy?: string }) {
   if (busy) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-        <StatusDot tone="notice" />
-        <TextShimmer>{`${busy}…`}</TextShimmer>
-      </span>
-    )
+    return <PendingStatus verb={busy} />
   }
   return <Status state={process.status} />
 }

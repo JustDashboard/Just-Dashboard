@@ -187,7 +187,7 @@ export function PortList({
     <div className="flex min-w-0 items-center gap-1">
       {tags.slice(0, max)}
       {rest.length > 0 && (
-        <Popover>
+        <Popover phoneTitle={more}>
           <PopoverTrigger asChild>
             <button
               type="button"
@@ -271,7 +271,11 @@ function TailnetPortTag({
   const stop = () => share && run(() => shares.unshare(share.id), "The port is still shared")
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      phoneTitle={live ? "Shared on your tailnet" : port.label}
+      open={open}
+      onOpenChange={setOpen}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -291,7 +295,9 @@ function TailnetPortTag({
         onClick={(event) => event.stopPropagation()}
         className="w-80 space-y-2 text-xs leading-relaxed"
       >
-        <p className="text-body font-medium">{live ? "Shared on your tailnet" : port.label}</p>
+        <p className="text-body font-medium phone-screen:hidden">
+          {live ? "Shared on your tailnet" : port.label}
+        </p>
         {share && live ? (
           <>
             <a

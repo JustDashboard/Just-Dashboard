@@ -26,7 +26,7 @@ export function VPNLog({ vpn }: { vpn: VPNView }) {
       />
     )
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="VPN log" />
       <PanelBody flush className="pt-3">
         <ServiceLogs

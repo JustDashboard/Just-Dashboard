@@ -2,6 +2,7 @@
 
 import { useMemo } from "react"
 import { ApiError } from "@/lib/api"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { relativeTime, timestamp } from "@/lib/format"
 import type { AttackSummary, Exposure, LoginHistory, LoginSession } from "@/lib/types"
@@ -158,7 +159,7 @@ function findingRow(
 const COLUMNS =
   "grid-cols-[minmax(0,1fr)_minmax(9.5rem,1.1fr)_5.5rem_7rem_6.5rem_4.5rem_minmax(0,1fr)_3rem]"
 const ROW_HEIGHT = "h-12"
-const ITEM_HEIGHT = "h-16"
+const ITEM_HEIGHT = "min-h-22"
 
 const HEADING = [
   { label: "Account" },
@@ -178,41 +179,43 @@ function SessionsTable({
   poll: PollState<LoginSession[]>
   end: ReturnType<typeof useEndSession>
 }) {
-  const wide = useBreakpoint("lg")
+  const [measure, fits] = useComparisonTable(54)
+  const wide = useBreakpoint("lg") && fits
   const { data, error, refresh } = poll
   if (error && !data)
     return <ErrorState error={error} onRetry={refresh} retryable what="sessions" />
-  if (!wide) {
-    return (
-      <LoginList label="Signed in now" className="@container/sessions">
-        {!data ? (
-          <WaitingItems rows={2} height={ITEM_HEIGHT} />
-        ) : data.length === 0 ? (
-          <li className={cn(LIST_ROW, ITEM_HEIGHT, "text-body text-muted-foreground")}>
-            Nobody is signed in.
-          </li>
-        ) : (
-          data.map((session, i) => (
-            <SessionItem key={sessionKey(session, i)} session={session} end={end} />
-          ))
-        )}
-      </LoginList>
-    )
-  }
   return (
-    <LoginTable label="Signed in now" columns={COLUMNS} heading={HEADING} busy={!data}>
-      {!data ? (
-        <WaitingRows rows={2} height={ROW_HEIGHT} columns={COLUMNS} cells={7} />
-      ) : data.length === 0 ? (
-        <NothingRow height={ROW_HEIGHT}>Nobody is signed in.</NothingRow>
+    <div ref={measure} className="min-w-0">
+      {!wide ? (
+        <LoginList label="Signed in now" className="@container/sessions">
+          {!data ? (
+            <WaitingItems rows={2} height={ITEM_HEIGHT} />
+          ) : data.length === 0 ? (
+            <li className={cn(LIST_ROW, ITEM_HEIGHT, "text-body text-muted-foreground")}>
+              Nobody is signed in.
+            </li>
+          ) : (
+            data.map((session, i) => (
+              <SessionItem key={sessionKey(session, i)} session={session} end={end} />
+            ))
+          )}
+        </LoginList>
       ) : (
-        <div role="rowgroup">
-          {data.map((session, i) => (
-            <SessionRow key={sessionKey(session, i)} session={session} end={end} />
-          ))}
-        </div>
+        <LoginTable label="Signed in now" columns={COLUMNS} heading={HEADING} busy={!data}>
+          {!data ? (
+            <WaitingRows rows={2} height={ROW_HEIGHT} columns={COLUMNS} cells={7} />
+          ) : data.length === 0 ? (
+            <NothingRow height={ROW_HEIGHT}>Nobody is signed in.</NothingRow>
+          ) : (
+            <div role="rowgroup">
+              {data.map((session, i) => (
+                <SessionRow key={sessionKey(session, i)} session={session} end={end} />
+              ))}
+            </div>
+          )}
+        </LoginTable>
       )}
-    </LoginTable>
+    </div>
   )
 }
 
@@ -221,7 +224,7 @@ const sessionKey = (session: LoginSession, i: number) =>
 
 function Account({ session }: { session: LoginSession }) {
   return (
-    <span className="flex min-w-0 items-center gap-2.5 @max-3xs/sessions:flex-wrap @max-3xs/sessions:gap-y-0">
+    <span className="flex min-w-0 items-center gap-2.5 @max-xs/sessions:flex-wrap @max-xs/sessions:gap-y-0">
       <InitialsMark name={session.user} className="size-6" />
       <span className="truncate font-mono text-body text-foreground">{session.user}</span>
       {session.you && <Tag className="shrink-0">{YOUR_ADDRESS}</Tag>}
@@ -328,14 +331,14 @@ function SessionItem({
         ITEM_HEIGHT,
         // Keep End beside the account and let the source and terminal
         // use the full line beneath them when the words grow.
-        "@max-3xs/sessions:grid @max-3xs/sessions:h-auto @max-3xs/sessions:min-h-16 @max-3xs/sessions:grid-cols-main-end @max-3xs/sessions:gap-1 @max-3xs/sessions:py-2",
-        "@max-3xs/sessions:[&_.truncate]:wrap-anywhere @max-3xs/sessions:[&_.truncate]:whitespace-normal",
+        "py-2 @max-xs/sessions:grid @max-xs/sessions:grid-cols-main-end @max-xs/sessions:gap-1",
+        "[&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal",
       )}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-1 @max-3xs/sessions:contents">
-        <span className="flex min-w-0 items-center gap-2 @max-3xs/sessions:flex-col @max-3xs/sessions:items-start @max-3xs/sessions:gap-1">
+      <span className="flex min-w-0 flex-1 flex-col gap-1 @max-xs/sessions:contents">
+        <span className="flex min-w-0 items-center gap-2 @max-xs/sessions:flex-col @max-xs/sessions:items-start @max-xs/sessions:gap-1">
           <Account session={session} />
-          <span className="flex-1 @max-3xs/sessions:hidden" />
+          <span className="flex-1 @max-xs/sessions:hidden" />
           <span
             className="numeric shrink-0 text-hint text-muted-foreground"
             title={session.loginTime ? timestamp(session.loginTime) : undefined}
@@ -343,14 +346,20 @@ function SessionItem({
             {session.loginTime ? relativeTime(session.loginTime) : ""}
           </span>
         </span>
-        <span className="flex min-w-0 items-center gap-2 pl-8.5 text-hint text-muted-foreground @max-3xs/sessions:col-span-full @max-3xs/sessions:row-start-2 @max-3xs/sessions:flex-wrap @max-3xs/sessions:gap-y-0.5 @max-3xs/sessions:pl-0">
-          <span className="min-w-0 truncate @max-3xs/sessions:basis-full">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-8.5 text-hint text-muted-foreground @max-xs/sessions:col-span-full @max-xs/sessions:row-start-2 @max-xs/sessions:pl-0">
+          <span className="min-w-0 truncate @max-xs/sessions:basis-full">
             <From session={session} />
           </span>
           <span className="shrink-0 font-mono">{session.tty}</span>
           <span className="shrink-0">{howWords(session)}</span>
           <span className="numeric shrink-0">{idleWords(session)}</span>
         </span>
+        {session.running && (
+          <span className="min-w-0 pl-8.5 font-mono text-hint wrap-anywhere text-muted-foreground @max-xs/sessions:col-span-full @max-xs/sessions:row-start-3 @max-xs/sessions:pl-0">
+            <span className="sr-only">Running </span>
+            {session.running}
+          </span>
+        )}
       </span>
       <EndButton session={session} end={end} />
     </li>

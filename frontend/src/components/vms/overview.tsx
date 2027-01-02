@@ -43,7 +43,7 @@ export function MachineOverview({ machine, controls }: Details) {
   const machineID = displayID(machine)
   if (machine.provider === "standalone")
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Detected process"
           link={{ label: provider, href: providerHref(machine.provider) }}
@@ -59,7 +59,7 @@ export function MachineOverview({ machine, controls }: Details) {
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {machine.note && <Notice tone="warning" title={machine.note} />}
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Resources"
           actions={
@@ -110,7 +110,7 @@ export function MachineOverview({ machine, controls }: Details) {
           </ReadingLines>
         </PanelBody>
       </Panel>
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Configuration"
           link={{ label: provider, href: providerHref(machine.provider) }}
@@ -143,7 +143,7 @@ export function MachineOverview({ machine, controls }: Details) {
         </PanelBody>
       </Panel>
       {!!disks?.length && (
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Disks" count={disks.length} />
           <PanelBody flush>
             <RowList reflow>
@@ -160,7 +160,7 @@ export function MachineOverview({ machine, controls }: Details) {
         </Panel>
       )}
       {(!!networks?.length || addresses.length > 0) && (
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Network" />
           <PanelBody flush>
             <RowList reflow>
@@ -256,7 +256,7 @@ export function MachineSnapshots({ machine, controls }: Details) {
   for (const { name } of snapshots) counts.set(name, (counts.get(name) ?? 0) + 1)
   const canCreate = controls.allowed(machine, "snapshot")
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Snapshots"
         actions={

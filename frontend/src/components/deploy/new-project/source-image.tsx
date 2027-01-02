@@ -358,10 +358,7 @@ export function SourceImage({
       </FlowPanel>
 
       {/* Keep the focus ring clear of the registry column's scrollbar. */}
-      <Panel
-        plain
-        className="min-w-0 xl:-mx-3 xl:-my-1 xl:min-h-0 xl:overflow-y-auto xl:px-3 xl:py-1"
-      >
+      <Panel className="min-w-0 xl:-mx-3 xl:-my-1 xl:min-h-0 xl:overflow-y-auto xl:px-3 xl:py-1">
         <PanelHeader className="xl:mt-3.5" title="Pull from a registry" />
         <PanelBody>
           <form

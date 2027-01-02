@@ -222,7 +222,7 @@ export function CreateIndexDialog({
       description={`Create an index on ${collection}`}
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+          <p className="mr-auto min-w-0 text-hint text-muted-foreground @max-lg/overlay:basis-full">
             {busy
               ? "The request stays open while the index is built."
               : "Building an index over a large collection takes a while."}
@@ -260,22 +260,23 @@ export function CreateIndexDialog({
             Fields
           </p>
           {draft.keys.map((key, index) => (
-            <div key={key.id} className="flex min-w-0 items-center gap-2">
+            <div key={key.id} className="flex min-w-0 flex-wrap items-center gap-2">
               <Input
                 value={key.field}
                 list="mongo-index-fields"
                 spellCheck={false}
                 autoComplete="off"
                 aria-label={`Field ${index + 1}`}
-                placeholder={index === 0 ? "email, address.city, $** for every field" : "field"}
-                className="min-w-0 flex-1 font-mono"
+                aria-describedby="mongo-index-path-hint"
+                placeholder="Field"
+                className="min-w-0 flex-1 font-mono @max-md/overlay:basis-full"
                 onChange={(event) => setKey(key.id, { field: event.target.value })}
               />
               <Select
                 value={key.type}
                 onValueChange={(type) => setKey(key.id, { type: type as MongoIndexKeyType })}
                 aria-label={`How field ${index + 1} is indexed`}
-                className="w-36"
+                className="w-36 @max-md/overlay:flex-1"
               >
                 {KEY_TYPES.map((entry) => (
                   <SelectItem key={entry.value} value={entry.value}>
@@ -285,6 +286,7 @@ export function CreateIndexDialog({
               </Select>
               <IconAction
                 label={`Remove field ${index + 1}`}
+                className="pointer-coarse:size-11"
                 disabled={draft.keys.length === 1}
                 onClick={() => set({ keys: draft.keys.filter((held) => held.id !== key.id) })}
               >
@@ -292,6 +294,10 @@ export function CreateIndexDialog({
               </IconAction>
             </div>
           ))}
+          <p id="mongo-index-path-hint" className="text-hint text-muted-foreground">
+            Use a field such as <code>email</code>, a path such as <code>address.city</code>, or{" "}
+            <code>$**</code> for every field.
+          </p>
           <datalist id="mongo-index-fields">
             {known.map((path) => (
               <option key={path} value={path} />

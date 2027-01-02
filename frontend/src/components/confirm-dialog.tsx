@@ -71,9 +71,11 @@ export type ConfirmRequest = {
 export function ConfirmDialog({
   request,
   onOpenChange,
+  role = "dialog",
 }: {
   request: ConfirmRequest | null
   onOpenChange: (open: boolean) => void
+  role?: "dialog" | "alertdialog"
 }) {
   if (!request) return null
   // Keyed on the phrase so a second dialog never opens pre-filled with what
@@ -82,6 +84,7 @@ export function ConfirmDialog({
     <ConfirmBody
       key={request.phrase ?? request.title}
       request={request}
+      role={role}
       onOpenChange={onOpenChange}
     />
   )
@@ -90,9 +93,11 @@ export function ConfirmDialog({
 function ConfirmBody({
   request,
   onOpenChange,
+  role,
 }: {
   request: ConfirmRequest
   onOpenChange: (open: boolean) => void
+  role: "dialog" | "alertdialog"
 }) {
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
@@ -126,11 +131,9 @@ function ConfirmBody({
       onOpenChange={(open) => !busy && onOpenChange(open)}
       title={request.title}
       variant="alert"
-      // Announced as a dialog a little longer: some three hundred browser
-      // spec lines find a confirmation as `getByRole("dialog")`, and to
-      // Playwright an `alertdialog` is not one. The role flips in this one
-      // line, together with the specs that move with it.
-      role="dialog"
+      // Existing confirmations are named dialogs. An interrupt such as a
+      // terminal file deletion keeps its alert announcement on the same frame.
+      role={role}
       initialFocus={request.phrase ? "first" : cancel}
       progress={busy && { ...progress, startedAt }}
       footer={

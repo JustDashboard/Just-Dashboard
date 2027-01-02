@@ -51,7 +51,7 @@ export function ForeignKeyPicker({
   const [open, setOpen] = useState(false)
   const target = foreignKey.schema ?? schema
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle={`Choose from ${foreignKey.table}`} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" size="xs" variant="outline" className="min-w-0">
           <ListUnordered />
@@ -206,7 +206,10 @@ function Rows({
         role="listbox"
         aria-label={`Rows of ${foreignKey.table}`}
         aria-busy={loading || undefined}
-        className={cn("max-h-72 overflow-y-auto p-1", loading && page && "opacity-70")}
+        className={cn(
+          "max-h-72 overflow-y-auto p-1 in-[[data-screen-content]]:max-h-none",
+          loading && page && "opacity-70",
+        )}
         onKeyDown={(event) => step(event, "list")}
       >
         {error && !unsearchable ? (
@@ -241,7 +244,7 @@ function Rows({
                 role="option"
                 aria-selected={chosen}
                 className={cn(
-                  "flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left focus-ring-inset transition-colors",
+                  "flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left focus-ring-inset transition-colors in-[[data-screen-content]]:min-h-11",
                   chosen ? "bg-accent" : "hover:bg-menu-hover",
                 )}
                 onClick={() => onPick(row[at] ?? null)}

@@ -1,11 +1,13 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CornerDownLeft, LockClosed, Trash } from "@/components/icons"
+import { BookOpen, CornerDownLeft, LockClosed, Trash } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useMemoryState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
+import { useBelow } from "@/lib/breakpoints"
+import { SidePanel } from "@/components/side-panel"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { FormFact, FormFacts } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
@@ -102,6 +104,10 @@ export function ConsoleView({
   // Replies can hold anything the database holds: kept for the page's life, never written down.
   const [log, setLog] = useMemoryState<Entry[]>(`databases.${id}.mongo.console.log`, [])
   const [filter, setFilter] = useState("")
+  const narrow = useBelow("lg")
+  const [referenceOpen, setReferenceOpen] = useState(false)
+  const prompt = useRef<HTMLTextAreaElement>(null)
+  const picked = useRef(false)
   const end = useRef<HTMLDivElement>(null)
   const commands = usePoll((signal) => mongoCommands(id, signal), 0, [id])
 
@@ -269,9 +275,77 @@ export function ConsoleView({
   const databases = catalog.databases.data?.map((entry) => entry.name) ?? []
   const listedDatabases = databases.includes(database) ? databases : [database, ...databases]
 
+  const commandsList = (
+    <>
+      <div className="shrink-0 border-b border-hairline p-1.5">
+        <SearchInput
+          dense
+          value={filter}
+          placeholder="Find a command"
+          aria-label="Find a command"
+          containerClassName="sm:w-full"
+          onChange={(event) => setFilter(event.target.value)}
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+        {commands.error && !commands.data ? (
+          <ErrorState retryable error={commands.error} onRetry={commands.refresh} />
+        ) : !commands.data ? (
+          <LoadingRows rows={8} className="p-1.5" />
+        ) : reference.length === 0 ? (
+          <EmptyNote className="py-6">No command is called that.</EmptyNote>
+        ) : (
+          <ul>
+            {reference.map((entry) => (
+              <li key={entry.command}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  title={canRun ? `Write { ${entry.command}: 1 } into the prompt` : undefined}
+                  // Without a prompt there is nothing to write it into: the row is then a reading.
+                  disabled={!canRun}
+                  onClick={() => {
+                    setText(`{ ${entry.command}: 1 }`)
+                    if (referenceOpen) {
+                      picked.current = true
+                      setReferenceOpen(false)
+                    }
+                  }}
+                  className="h-7 w-full rounded-md px-2 py-0 text-left font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{entry.command}</span>
+                  <span
+                    className="shrink-0 text-hint"
+                    style={{ color: COMMAND_CLASS[CLASS[entry.class]].color }}
+                  >
+                    {COMMAND_CLASS[CLASS[entry.class]].word}
+                    {entry.admin ? " · admin" : ""}
+                  </span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  )
   return (
     <div data-slot="mongo-console" className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {(narrow || referenceOpen) && (
+          <div className="flex shrink-0 items-center border-b border-hairline px-1.5 pointer-coarse:py-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-haspopup="dialog"
+              aria-expanded={referenceOpen}
+              onClick={() => setReferenceOpen(true)}
+            >
+              <BookOpen />
+              Command reference
+            </Button>
+          </div>
+        )}
         <div
           role="log"
           aria-label="Commands run and their replies"
@@ -282,7 +356,7 @@ export function ConsoleView({
               icon={LockClosed}
               className="border-0"
               title="Your role cannot run commands"
-              description="Running a command takes the permission to control services. What each command would do is in the list beside this."
+              description="Running a command takes the permission to control services. The command reference explains what each command does."
             />
           ) : log.length === 0 ? (
             <EmptyNote className="py-10 text-pretty">
@@ -308,13 +382,13 @@ export function ConsoleView({
         {/* No prompt for a role that cannot run what is typed into it. */}
         {canRun && (
           <div className="shrink-0 space-y-1.5 border-t border-hairline bg-surface-header p-2.5">
-            <div className="flex min-w-0 items-start gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex">
               <Select
                 value={database}
                 onValueChange={setDatabase}
                 size="sm"
                 aria-label="Database the command runs in"
-                className="h-8 max-w-44 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
+                className="col-span-full h-8 max-w-full gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:max-w-44 sm:data-[size=sm]:h-8"
                 contentClassName="[--menu-limit:--spacing(72)]"
               >
                 {listedDatabases.map((name) => (
@@ -325,6 +399,7 @@ export function ConsoleView({
                 ))}
               </Select>
               <CodeField
+                ref={prompt}
                 dense
                 value={text}
                 invalid={Boolean(shape)}
@@ -385,57 +460,31 @@ export function ConsoleView({
         )}
       </div>
 
-      <aside
-        aria-label="Commands the console knows"
-        className="flex w-64 shrink-0 flex-col border-l border-hairline max-lg:hidden"
-      >
-        <div className="shrink-0 border-b border-hairline p-1.5">
-          <SearchInput
-            dense
-            value={filter}
-            placeholder="Find a command"
-            aria-label="Find a command"
-            containerClassName="sm:w-full"
-            onChange={(event) => setFilter(event.target.value)}
-          />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-          {commands.error && !commands.data ? (
-            <ErrorState retryable error={commands.error} onRetry={commands.refresh} />
-          ) : !commands.data ? (
-            <LoadingRows rows={8} className="p-1.5" />
-          ) : reference.length === 0 ? (
-            <EmptyNote className="py-6">No command is called that.</EmptyNote>
-          ) : (
-            <ul>
-              {reference.map((entry) => (
-                <li key={entry.command}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    title={canRun ? `Write { ${entry.command}: 1 } into the prompt` : undefined}
-                    // Without a prompt there is nothing to write it into: the row is then a reading.
-                    disabled={!canRun}
-                    onClick={() => setText(`{ ${entry.command}: 1 }`)}
-                    className="h-7 w-full rounded-md px-2 py-0 text-left font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                      {entry.command}
-                    </span>
-                    <span
-                      className="shrink-0 text-hint"
-                      style={{ color: COMMAND_CLASS[CLASS[entry.class]].color }}
-                    >
-                      {COMMAND_CLASS[CLASS[entry.class]].word}
-                      {entry.admin ? " · admin" : ""}
-                    </span>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </aside>
+      {narrow || referenceOpen ? (
+        <SidePanel
+          open={referenceOpen}
+          onOpenChange={setReferenceOpen}
+          title="Command reference"
+          backLabel="Back"
+          initialFocus="heading"
+          bodyClassName="flex flex-col p-0"
+          onCloseAutoFocus={(event) => {
+            if (!picked.current || !prompt.current) return
+            picked.current = false
+            event.preventDefault()
+            prompt.current.focus()
+          }}
+        >
+          {commandsList}
+        </SidePanel>
+      ) : (
+        <aside
+          aria-label="Commands the console knows"
+          className="flex w-64 shrink-0 flex-col border-l border-hairline"
+        >
+          {commandsList}
+        </aside>
+      )}
     </div>
   )
 }

@@ -49,9 +49,9 @@ All under `/api/v1/github/connections/{connection}/repos/{owner}/{repo}`, capabi
 2. **Values** checked before anything is resolved: numbers and ids are positive integers
    (`ParsePositive`), branch names follow git's ref rules for one branch (`ValidBranchName`: no
    `refs/` prefix, nothing `check-ref-format` refuses, at most 255 bytes) and only reach a URL through
-   `EscapeRef`, usernames are `ValidOwner`, a merge names a full 40-hex head. A refusal is
-   `InvalidError` → **400 `bad_request`** (`githubResourceErr`, which then falls through to
-   `githubPageErr`).
+   `EscapeRef`, usernames are `ValidOwner`. A merge needs the reviewed repository, base branch,
+   40-hex head and method. A malformed value is `InvalidError` → **400 `bad_request`**
+   (`githubPageErr`).
 3. **Access**: `s.githubRepo(r)` resolves the account's own connection and the repository with its
    abilities (`ComputeAbilities`: the person's role × the App's grant on the installation × archived).
 4. **Ability**: `access.Require(can.X, "x")` refuses with the ability's reason → **403
@@ -78,7 +78,7 @@ the repository role GitHub requires of the person.
 | Pull requests | `GET /pulls?state=`, `GET /pulls/{n}`, `GET /pulls/{n}/reviews` (walk) | pull_requests: read | read | an error |
 | Checks | `GET /commits/{sha}/check-runs`, `GET /commits/{sha}/status` | checks: read, statuses: read | read | `checksReadable: false` + sentence; the half that answered is kept |
 | Merge methods | `GET /repos/{o}/{r}` `allow_*` | metadata: read | push (GitHub states them only then) | a missing flag offers the method; GitHub decides |
-| Merge | `PUT /pulls/{n}/merge` | contents: write | write (`merge`) | — |
+| Merge | `GET /pulls/{n}`, then `PUT /pulls/{n}/merge` | pull_requests: read, contents: write | write (`merge`) | an error |
 | Close / reopen | `PATCH /pulls/{n}` `{state}` | pull_requests: write | triage (`pulls`) | — |
 | Issues | `GET /issues?state=&labels=` (pull requests dropped), `GET /issues/{n}` | issues: read | read | an error |
 | Open issue | `POST /issues` | issues: write | read (`createIssues`); labels need triage (`issues`) | — |
@@ -116,10 +116,15 @@ Notes per area:
   withdraw an approval or a change request, as on GitHub. Check runs and commit statuses fold into one
   list in the check run's words (a status's `error` is a failed check, `pending` is status
   `pending`), failures first; a details address is kept only if it is http(s).
-- **Merge's head guard.** `sha` is required (40-hex, checked in the handler before the repository is
-  resolved, and again in the package) and sent to GitHub, which refuses the merge if the head moved
-  (409); a pull request GitHub will not merge answers 405. Both are **409 `github_conflict`** with
-  GitHub's message. Nobody merges commits they did not see.
+- **Merge.** The pull detail carries `base.repo` from GitHub's `base.repo.full_name`. The dialog
+  sends that `repository` (owner/name), the exact `base` branch, head `sha` and `method`.
+  The repository must match the route and the resolved access. After the ability check, `Merge`
+  reads the pull again without fetching its reviews or checks. A different number, base repository,
+  branch or head, a closed request, a draft or known conflicts stop the write with **409
+  `pull_request_changed`**. The audit includes the base and head. Only the head has an atomic
+  precondition at GitHub. The PUT sends `sha` and GitHub refuses a moved head (409) or a request
+  it cannot merge (405), both **409 `github_conflict`**. A retarget between the GET and PUT
+  remains possible.
 - **Issues.** A pull request's number is 404 on the issue routes (the issue endpoint would edit the
   pull request's title too). Title is required and at most 256 characters, body at most 65,536,
   labels at most 100 of at most 50 characters; a label filter cannot contain a comma (GitHub's list

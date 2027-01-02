@@ -237,17 +237,18 @@ header says *ready to stream* until HTML video playback is observed inside the s
 Playing video makes the header and held-session dock live; pause, waiting, stall, error, end and a
 new player document clear that evidence. A final `timeupdate` after a stall does not count as playback
 resuming. A canvas-only WebCodecs renderer supplies no HTML video playback evidence and remains at the
-readiness verdict. A paired Sunshine with no offered application displays its setup instruction and
-does not claim a live session. Initial computer-inventory and stream-read failures display their
-reason, with retry when the response permits it, instead of an indefinite skeleton or connecting
-screen.
+readiness verdict. A painted canvas or playing video clears the wait message in the screen.
+After 30 seconds without a picture the reader can switch to Control. The wait never reloads the
+player. A paired Sunshine with no offered application displays its setup instruction and
+does not claim a live session. Initial computer-inventory and stream-read failures offer a retry
+of the read. The retry respects the server's rate limit.
 
 **The session is the whole content area.** It is a `<Page fill>` without the page's measure or
 gutter, and its workspace has no frame of its own: the 1440 px measure, the gutter and the card's
 border were all space taken from the screen. Fullscreen still takes the whole window.
 
-**Session tools fit narrow screens.** From 1024 to 1279 px the visible tools button opens a
-`SidePanel` containing the same mode switch, clipboard, file transfer, quality, pointer and pairing
+**Session tools fit narrow screens.** From 1024 to 1279 px, and on larger screens with
+less than 60rem of workspace, the tools button opens a `SidePanel` with Disconnect and the same mode switch, clipboard, file transfer, quality, pointer and pairing
 controls as the desktop column. Switching modes closes the panel; Close and Escape return keyboard
 focus to the tools button so it can be opened again with Enter. Each mode exposes its own applicable
 controls. Below 1024 px there is no sheet and no tools button: the session is one pane at a time

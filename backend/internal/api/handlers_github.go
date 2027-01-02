@@ -10,6 +10,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/ghx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/gitx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/go-chi/chi/v5"
 )
@@ -88,6 +89,9 @@ func (s *Server) mountGitHubRoutes(r chi.Router) {
 }
 
 func ghError(err error) error {
+	if errors.Is(err, ghx.ErrPullChanged) {
+		return httpx.Err(http.StatusConflict, "pull_request_changed", err.Error())
+	}
 	if errors.Is(err, ghx.ErrNotInstalled) {
 		return httpx.Err(http.StatusServiceUnavailable, "not_installed", err.Error())
 	}
@@ -200,7 +204,7 @@ func (s *Server) handleGitHubPulls(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	pulls, err := s.modules.github.ListPulls(r.Context(), path, r.URL.Query().Get("state"), limit)
+	_, pulls, err := s.modules.github.ListPulls(r.Context(), path, r.URL.Query().Get("state"), limit)
 	if err != nil {
 		return ghError(err)
 	}
@@ -234,9 +238,9 @@ func (s *Server) handleGitHubPull(w http.ResponseWriter, r *http.Request) error 
 }
 
 type githubMergeRequest struct {
+	ghx.PullTarget
 	Method       string `json:"method"`
 	DeleteBranch bool   `json:"deleteBranch"`
-	HeadSHA      string `json:"headSha"`
 }
 
 func (s *Server) handleGitHubPullMerge(w http.ResponseWriter, r *http.Request) error {
@@ -249,15 +253,21 @@ func (s *Server) handleGitHubPullMerge(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	var req githubMergeRequest
-	_ = httpx.DecodeJSON(r, &req)
-	err = s.modules.github.MergePull(r.Context(), path, number, req.Method, req.DeleteBranch, req.HeadSHA)
-	httpx.SetAudit(r, "github.pull.merge", path, map[string]any{
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		return err
+	}
+	repo, err := s.modules.github.MergePull(r.Context(), path, number, req.Method, req.DeleteBranch, req.PullTarget)
+	detail := map[string]any{
 		"ok": err == nil, "number": number, "method": req.Method, "deleteBranch": req.DeleteBranch,
-	})
+	}
+	if repo != nil {
+		detail["repository"], detail["base"], detail["head"] = repo.URL, req.Base, req.HeadSHA
+	}
+	httpx.SetAudit(r, "github.pull.merge", path, detail)
 	if err != nil {
 		return ghError(err)
 	}
-	s.reconcileCheckoutMerge(r.Context(), path)
+	s.reconcileCheckoutMerge(r.Context(), repo.PublicName())
 	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }
@@ -265,20 +275,18 @@ func (s *Server) handleGitHubPullMerge(w http.ResponseWriter, r *http.Request) e
 // reconcileCheckoutMerge is what a merge from the Git page owes the deploy
 // side: the previews of that repository are read again — through the
 // trusted identity, not this checkout's — so the merged one closes now
-// rather than on the reconciler's next minute. The repository's name comes
-// from the checkout, which is fine: it only says which previews to ask
-// GitHub about, and GitHub's answer is what closes them.
-func (s *Server) reconcileCheckoutMerge(ctx context.Context, path string) {
-	info, err := s.modules.github.RepoInfo(ctx, path)
-	if err != nil || info.NameWithOwner == "" {
+// rather than on the reconciler's next minute. Use the verified merge
+// destination even if the checkout's default has changed in the meantime.
+func (s *Server) reconcileCheckoutMerge(ctx context.Context, repository string) {
+	if repository == "" {
 		return
 	}
-	s.modules.pullRequests.Invalidate(info.NameWithOwner)
+	s.modules.pullRequests.Invalidate(repository)
 	if s.modules.previewReconciler == nil {
 		return
 	}
-	if err := s.modules.previewReconciler.ReconcileRepository(ctx, info.NameWithOwner); err != nil {
-		s.Log.Warn("previews could not be reconciled after the merge", "repository", info.NameWithOwner, "error", err)
+	if err := s.modules.previewReconciler.ReconcileRepository(ctx, repository); err != nil {
+		s.Log.Warn("previews could not be reconciled after the merge", "repository", repository, "error", err)
 	}
 }
 
@@ -297,11 +305,7 @@ func (s *Server) handleGitHubPullChecks(w http.ResponseWriter, r *http.Request) 
 	if !gitRevisionRE.MatchString(head) {
 		return httpx.BadRequest("the pull request's full head commit is required")
 	}
-	info, err := s.modules.github.RepoInfo(r.Context(), path)
-	if err != nil {
-		return ghError(err)
-	}
-	checks, err := s.modules.github.PullChecks(r.Context(), path, info.NameWithOwner, head)
+	checks, err := s.modules.github.CheckoutPullChecks(r.Context(), path, r.URL.Query().Get("repository"), head)
 	if err != nil {
 		return ghError(err)
 	}
@@ -324,23 +328,24 @@ func (s *Server) handleGitHubPullComment(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		return err
 	}
-	var req pullRequestCommentRequest
+	var req struct {
+		Repository string `json:"repository"`
+		Body       string `json:"body"`
+	}
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
 	if strings.TrimSpace(req.Body) == "" {
 		return httpx.BadRequest("a comment body is required")
 	}
-	info, err := s.modules.github.RepoInfo(r.Context(), path)
-	if err != nil {
-		return ghError(err)
-	}
-	err = s.modules.github.CommentIssue(r.Context(), path, info.NameWithOwner, number, req.Body)
+	info, err := s.modules.github.CommentCheckoutIssue(r.Context(), path, req.Repository, number, req.Body)
 	httpx.SetAudit(r, "github.pull.comment", path, map[string]any{"ok": err == nil, "number": number})
 	if err != nil {
 		return ghError(err)
 	}
-	s.modules.pullRequests.Invalidate(info.NameWithOwner)
+	if repository := info.PublicName(); repository != "" {
+		s.modules.pullRequests.Invalidate(repository)
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }
@@ -376,7 +381,11 @@ func (s *Server) handleGitHubPullCheckout(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		return err
 	}
-	err = s.modules.github.CheckoutPull(r.Context(), path, number)
+	var target ghx.PullTarget
+	if err := httpx.DecodeJSON(r, &target); err != nil {
+		return err
+	}
+	err = s.modules.github.CheckoutPull(r.Context(), path, number, target)
 	httpx.SetAudit(r, "github.pull.checkout", path, map[string]any{"ok": err == nil, "number": number})
 	if err != nil {
 		return ghError(err)
@@ -401,6 +410,19 @@ func (s *Server) handleGitHubRuns(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
+// The audit middleware appends the error message to the recorded outcome.
+// Keep Git's and gh's diagnostics in the response's explanation only.
+func pullPublicationError(message string, err error) error {
+	reply := *httpx.Refused(err)
+	if reply.Reason == "" {
+		reply.Reason = reply.Message
+	}
+	reply.Reason = gitx.ScrubRemoteURLs(reply.Reason)
+	reply.Raw = gitx.ScrubRemoteURLs(reply.Raw)
+	reply.Message = message
+	return &reply
+}
+
 // handleGitHubPullCreate publishes the branch before opening the request.
 //
 // gh refuses to open a pull request for a branch the remote has never heard
@@ -417,21 +439,58 @@ func (s *Server) handleGitHubPullCreate(w http.ResponseWriter, r *http.Request) 
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	if req.Head == "" {
-		if branch, err := s.modules.git.CurrentBranch(r.Context(), path); err == nil {
-			req.Head = branch
-		}
+	detail := map[string]any{"ok": false, "pushed": false}
+	defer func() { httpx.SetAudit(r, "github.pull.create", path, detail) }()
+	unlock := s.modules.git.Lock(path)
+	defer unlock()
+	branch, err := s.modules.git.CurrentBranch(r.Context(), path)
+	if err != nil || (req.Head != "" && req.Head != branch) {
+		return httpx.BadRequest("check out the source branch and check the request again")
 	}
-	if res, err := s.modules.git.Push(r.Context(), path); err != nil {
-		httpx.SetAudit(r, "github.pull.create", path, map[string]any{"ok": false})
-		return httpx.BadRequest("the branch could not be pushed, so there is nothing to open a pull request from:\n%s", res.Output)
-	}
-	pull, err := s.modules.github.CreatePull(r.Context(), path, req)
-	httpx.SetAudit(r, "github.pull.create", path, map[string]any{"ok": err == nil, "head": req.Head, "base": req.Base})
+	req.Head = branch
+	destination, err := s.modules.github.CheckPullSource(r.Context(), path, req)
 	if err != nil {
-		return ghError(err)
+		return pullPublicationError("Could not verify the pull request source.", ghError(err))
 	}
-	httpx.JSON(w, http.StatusOK, pull)
+	detail["head"], detail["base"] = req.Head, req.Base
+	detail["host"], detail["source"], detail["target"] = destination.Repositories()
+	var trackingWarning string
+	if req.Review != nil || req.HeadOwner != "" {
+		target := s.modules.git.PullPushTarget(r.Context(), path, branch, destination.Matches)
+		if target == nil {
+			return httpx.BadRequest("the push destination changed or is unclear. Use separate remotes for different repositories and check the request again")
+		}
+		var reviewed string
+		if review := req.Review; review != nil {
+			if !s.modules.git.PullTipsMatch(r.Context(), path, req.Base, review.BaseRef, review.BaseSHA, review.HeadSHA, destination.MatchesBase) {
+				return httpx.BadRequest("the comparison changed or has no new commits, check the request again")
+			}
+			reviewed = review.HeadSHA
+			detail["baseSha"], detail["headSha"] = review.BaseSHA, reviewed
+		}
+		published, err := s.modules.git.PushPullBranch(r.Context(), path, target, reviewed)
+		if err != nil {
+			return pullPublicationError("Could not push the reviewed branch.", err)
+		}
+		trackingWarning = published.TrackingWarning
+		detail["headSha"], detail["trackingFailed"] = published.HeadSHA, trackingWarning != ""
+	} else if _, err := s.modules.git.Push(r.Context(), path); err != nil {
+		return pullPublicationError("Could not push the branch.", err)
+	}
+	detail["pushed"] = true
+	pull, err := s.modules.github.CreatePull(r.Context(), path, req, destination)
+	if err != nil {
+		message := "The branch was pushed, but the pull request could not be opened."
+		if trackingWarning != "" {
+			message = trackingWarning + " The pull request could not be opened."
+		}
+		return pullPublicationError(message, ghError(err))
+	}
+	detail["ok"] = true
+	httpx.JSON(w, http.StatusOK, struct {
+		*ghx.PullRequest
+		TrackingWarning string `json:"trackingWarning,omitempty"`
+	}{pull, trackingWarning})
 	return nil
 }
 

@@ -73,7 +73,7 @@ export function DriftRhythm({
   const moves = history.flatMap((entry) => entry.moves).reverse()
   const left = nextAt === undefined ? undefined : Math.max(0, Math.ceil((nextAt - now) / 1000))
   return (
-    <Panel plain aria-label="Since this page opened">
+    <Panel aria-label="Since this page opened">
       <PanelHeader
         title="Since this page opened"
         count={history.length > 0 ? plural(history.length, "inspection") : undefined}

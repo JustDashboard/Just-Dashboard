@@ -1,9 +1,54 @@
 package dbx
 
 import (
+	"context"
+	"database/sql"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+func TestCutoverWaitsForAnActiveSlotToConfirmTheMark(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// A NULL confirmation and an idle slot at the mark must both wait.
+		// A later confirmation can pass the mark while other databases write.
+		readings := []SlotLag{
+			slotLagFromDiff(true, sql.NullInt64{}),
+			slotLagFromDiff(false, sql.NullInt64{Valid: true}),
+			slotLagFromDiff(true, sql.NullInt64{Valid: true, Int64: 256}),
+			slotLagFromDiff(true, sql.NullInt64{Valid: true, Int64: -32}),
+		}
+		if readings[0].Bytes != -1 {
+			t.Fatalf("unconfirmed slot reported %d bytes", readings[0].Bytes)
+		}
+		var reported []int64
+		err := waitForSlot(t.Context(), "jd_import_shop", func(context.Context) (SlotLag, error) {
+			if len(readings) == 0 {
+				t.Fatal("still waiting after the slot passed the mark")
+			}
+			lag := readings[0]
+			readings = readings[1:]
+			return lag, nil
+		}, func(n int64) { reported = append(reported, n) })
+		if err != nil || len(readings) != 0 || !slices.Equal(reported, []int64{256, 0}) {
+			t.Fatalf("reported %v with %d readings left: %v", reported, len(readings), err)
+		}
+	})
+}
+
+func TestCutoverTimesOutWithoutAConfirmedPosition(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		err := waitForSlot(t.Context(), "jd_import_shop", func(context.Context) (SlotLag, error) {
+			return slotLagFromDiff(true, sql.NullInt64{}), nil
+		}, func(n int64) { t.Fatalf("reported %d bytes without a confirmation", n) })
+		if err == nil || !strings.Contains(err.Error(), "did not confirm") || time.Since(start) != CatchUpTimeout {
+			t.Fatalf("wait ended after %s: %v", time.Since(start), err)
+		}
+	})
+}
 
 func TestReplicationConninfoIsRebuiltFromTheParts(t *testing.T) {
 	for name, c := range map[string]struct{ dsn, want string }{

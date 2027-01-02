@@ -29,23 +29,25 @@ const BITS = [
  */
 export function PermissionsDialog({
   entry,
-  onOpenChange,
-  onDone,
+  ...actions
 }: {
   entry: FileEntry | null
+  focusEntry: (entry: FileEntry) => void
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
   if (!entry) return null
-  return <Body key={entry.path} entry={entry} onOpenChange={onOpenChange} onDone={onDone} />
+  return <Body key={entry.path} entry={entry} {...actions} />
 }
 
 function Body({
   entry,
+  focusEntry,
   onOpenChange,
   onDone,
 }: {
   entry: FileEntry
+  focusEntry: (entry: FileEntry) => void
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
@@ -100,6 +102,12 @@ function Body({
     <Modal
       open
       onOpenChange={(o) => !busy && onOpenChange(o)}
+      onCloseAutoFocus={(event) => {
+        // A context menu has no surviving trigger. The listing owns the
+        // roving tab stop, including after a refresh or a change of view.
+        event.preventDefault()
+        focusEntry(entry)
+      }}
       size="sm"
       title={entry.name}
       footer={
@@ -148,9 +156,14 @@ function Body({
                     <tr key={scope} className="border-t border-hairline first:border-t-0">
                       <td className="py-1.5 ps-3 text-left text-xs capitalize">{scope}</td>
                       {BITS.map((b) => (
-                        <td key={b.key} className="py-1.5">
+                        <td
+                          key={b.key}
+                          className="py-1.5 pointer-coarse:h-[44px] pointer-coarse:min-w-[44px]"
+                        >
+                          {/* An inline button changes baseline with its checkmark in WebKit.
+                              Keep its entire press area in this row, including the bottom row. */}
                           <Checkbox
-                            className="mx-auto"
+                            className="mx-auto block"
                             checked={(digits[si] & b.value) !== 0}
                             onCheckedChange={(v) => setBit(si, b.value, v === true)}
                             aria-label={`${scope} ${b.label}`}

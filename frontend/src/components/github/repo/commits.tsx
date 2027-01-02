@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { GitBranch, ShieldCheck } from "@/components/icons"
 import { SourceCommit } from "@/components/git/glyphs"
@@ -20,7 +19,7 @@ import {
 } from "@/components/github/repo/branches"
 import { ShowMore, useOpenParam, usePages, useRepo } from "@/components/github/repo/shared"
 import { useSideColumn } from "@/components/github/repo/side-column"
-import { useCopy } from "@/hooks/use-copy"
+import { CopyIdentifier } from "@/components/copy"
 import { useNow } from "@/hooks/use-now"
 import { ApiError } from "@/lib/api"
 import { ago, timestamp } from "@/lib/format"
@@ -48,14 +47,12 @@ const COMMIT_ROW = "h-14 @max-xs/tool:h-auto @max-xs/tool:min-h-24"
  * one pane at a time over a bar: Commits first, Branches first for the old
  * `?tab=branches` address, and a press on a branch shows its history.
  */
-export function RepoCommitsWorkbench() {
+export function RepoCommitsWorkbench({ showPane }: { showPane: (pane: Stop) => void }) {
   const { repo } = useRepo()
   const search = useSearchParams()
   const [param, setParam] = useOpenParam("branch")
   const branch = param || repo.defaultBranch
-  const [shown, setShown] = useState<Stop>(() =>
-    search.get("tab") === "branches" ? "branches" : "commits",
-  )
+  const shown = search.get("tab") === "branches" ? "branches" : "commits"
   const { rowRef, side, most, resize, resetWidth } = useSideColumn(
     "github.repo.branches",
     SIDE,
@@ -67,7 +64,7 @@ export function RepoCommitsWorkbench() {
   // than writing `?branch=main`.
   const pick = (name: string) => {
     if (name !== branch) setParam(name === repo.defaultBranch ? null : name)
-    setShown("commits")
+    else if (shown === "branches") showPane("commits")
   }
 
   return (
@@ -110,7 +107,7 @@ export function RepoCommitsWorkbench() {
           { key: "commits", label: "Commits", icon: <SourceCommit /> },
         ]}
         active={shown}
-        onPick={setShown}
+        onPick={showPane}
       />
     </>
   )
@@ -254,23 +251,12 @@ function CommitRow({ commit, now }: { commit: GitHubCommit; now: number }) {
           <TooltipContent>Verified signature</TooltipContent>
         </Tooltip>
       )}
-      <CopySha sha={commit.sha} />
+      <CopyIdentifier
+        value={commit.sha}
+        title="Copy the sha"
+        display={(copied) => <ShortSha sha={commit.sha} className={cn(copied && "text-success")} />}
+        className="@max-xs/tool:col-start-2 pointer-coarse:min-h-11"
+      />
     </li>
-  )
-}
-
-/** The short sha as a press that copies the whole one, answering where it stands. */
-function CopySha({ sha }: { sha: string }) {
-  const { copy, copied } = useCopy()
-  return (
-    <button
-      type="button"
-      aria-label={copied ? "Copied" : `Copy ${sha.slice(0, 7)}`}
-      title={copied ? "Copied" : "Copy the sha"}
-      onClick={() => void copy(sha)}
-      className="relative inline-flex shrink-0 rounded-sm focus-ring @max-xs/tool:col-start-2 pointer-coarse:min-h-11 pointer-coarse:items-center"
-    >
-      <ShortSha sha={sha} className={cn(copied && "text-success")} />
-    </button>
   )
 }

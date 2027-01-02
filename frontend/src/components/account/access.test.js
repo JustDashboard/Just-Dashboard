@@ -4,6 +4,7 @@ import {
   HOUR,
   MINUTE,
   activeNow,
+  factorLabel,
   inKeyScope,
   inUserScope,
   peopleVerdict,
@@ -65,6 +66,18 @@ test("a session says what let it in", () => {
   expect(sessionGuard(session({ authMethod: undefined }))).toBe("unknown")
   // A hub session proved a second factor on the hub: not a password alone.
   expect(sessionGuard(session({ authMethod: "hub", twoFactorPassed: true }))).toBe("hub")
+})
+
+test("the sign-in method never hides an outstanding second factor", () => {
+  for (const authMethod of ["password", "passkey", "unknown"]) {
+    const label = factorLabel(session({ authMethod, twoFactorPassed: false }))
+    expect(label).toContain("second factor pending")
+    expect(label).toContain(authMethod === "unknown" ? "not recorded" : authMethod)
+  }
+  expect(factorLabel(session({ authMethod: "passkey+recovery" }))).toBe("passkey and recovery code")
+  expect(factorLabel(session({ authMethod: "passkey+totp" }))).toBe(
+    "passkey and authenticator code",
+  )
 })
 
 test("only keys that still open a door are usable, and the chips narrow them", () => {

@@ -1,3 +1,4 @@
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { choosePageView, openPageViews } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
@@ -6,8 +7,11 @@ import {
   blocks as blocksFixture,
   connectionsWithQuality,
   openMaturity,
+  pastHourFlows,
   peerDetail,
 } from "./network-traffic-maturity-fixture"
+import { expectPhoneScreen } from "./phone-screen"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 // The Connections list and a remote address's own page, against the Network
@@ -200,6 +204,7 @@ for (const width of [1280, 390]) {
       await expect(identity).toContainText("18 sockets, 14 active")
       await expect(identity).toContainText("connected")
       const tuples = page.getByLabel("Connections with 198.51.100.23", { exact: true })
+      await expect(tuples.getByRole("listitem")).toHaveCount(18)
       await expect(tuples).toContainText("203.0.113.10:443")
       const closed = page.getByLabel("Closed connections with 198.51.100.23")
       const range = closed.getByText(/closed between .+ and .+/)
@@ -227,7 +232,7 @@ for (const width of [1280, 390]) {
           }
         }),
       )
-      expect(lines).toHaveLength(2)
+      expect(lines).toHaveLength(18)
       // One height but for the hairline between them.
       const tall = lines.map((line) => line.height)
       expect(Math.max(...tall) - Math.min(...tall)).toBeLessThanOrEqual(1)
@@ -243,6 +248,20 @@ for (const width of [1280, 390]) {
         expect(
           Math.abs(command!.y + command!.height / 2 - (name!.y + name!.height / 2)),
         ).toBeLessThanOrEqual(1)
+
+      await page.getByRole("button", { name: "Actions for 198.51.100.23" }).click()
+      const menu = page.getByRole("menu")
+      const lookup = menu.getByRole("menuitem", { name: "Reverse lookup" })
+      await expect(lookup).toBeVisible()
+      if (width === 390) {
+        await expectPhoneScreen(menu, "destinations", width, 900)
+        await expectPressBox(lookup)
+      } else {
+        await expect(menu.getByRole("menuitem", { name: "Back" })).toHaveCount(0)
+        expect((await menu.boundingBox())!.width).toBeLessThan(width)
+      }
+      await lookup.click()
+      await expect(page).toHaveURL("/network/tools?tool=dns&target=198.51.100.23&record=PTR")
     })
 
     test(`an address's line opens in the same place before its reads land, at ${width}`, async ({
@@ -471,8 +490,14 @@ test("the address page blocks, lifts, and never offers a private address a block
   const mutations: Mutation[] = []
   await openMaturity(page, mutations)
   await page.goto("/network/connections/198.51.100.23")
-  await page.getByRole("button", { name: "Block at the firewall" }).click()
+  const block = page.getByRole("button", { name: "Block at the firewall" })
+  await block.click()
   const dialog = page.getByRole("dialog")
+  await expect(dialog.getByLabel("Reason")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(block).toBeFocused()
+  expect(mutations.some((m) => m.method !== "GET")).toBe(false)
+  await block.press("Enter")
   await expect(dialog.getByLabel("Reason")).toHaveValue("connected to HTTPS on 443")
   await dialog.getByLabel("Reason").fill("scraping")
   await dialog.getByRole("button", { name: "Block 198.51.100.23" }).click()
@@ -615,6 +640,65 @@ test("a first read that fails says so where the list would be, and can be tried 
   await expect(page.locator("[data-slot=choice-list] > [data-slot=choice-row]")).toHaveCount(8)
 })
 
+test("a recorded address returns to the selected hour and filter", async ({ page }) => {
+  await openMaturity(page, [])
+  await visit(page, "/network/connections?when=recorded&q=caddy")
+  const recorded = page.getByLabel("Recorded connections")
+  await recorded.getByRole("combobox", { name: "Which hour" }).click()
+  await page.getByRole("option").nth(2).click()
+  await expect(page).toHaveURL(/hour=/)
+  const selected = page.url()
+  const hour = new URL(selected).searchParams.get("hour")
+  await recorded.getByRole("link", { name: "Open 198.51.100.23" }).click()
+  await expect(page.getByLabel("Recorded sockets with 198.51.100.23")).toContainText("caddy")
+  expect(new URL(page.url()).searchParams.get("hour")).toBe(hour)
+  await page.goBack()
+  await expect(page).toHaveURL(selected)
+  await expect(recorded.getByRole("textbox", { name: "Filter connections" })).toHaveValue("caddy")
+  await expect(recorded.getByRole("listitem")).toHaveCount(1)
+})
+
+for (const single of [false, true]) {
+  test(`a failed socket history refresh preserves ${single ? "sockets" : "addresses"} at 320px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.clock.install()
+    await openMaturity(page, [])
+    let failed = false
+    const scoped: string[] = []
+    await page.route("**/api/v1/network/flows/**", (route) => {
+      const params = new URL(route.request().url()).searchParams
+      if (params.get("limit") !== (single ? "500" : "1000")) return route.fallback()
+      scoped.push(params.get("address") ?? "all")
+      return failed
+        ? json(route, { error: { message: "Socket history timed out", retryable: true } }, 503)
+        : json(route, { ...pastHourFlows, truncated: true })
+    })
+    await visit(
+      page,
+      single ? "/network/connections/198.51.100.23?tab=past" : "/network/connections?when=recorded",
+    )
+    const region = page.getByRole("region", {
+      name: single ? "Recorded sockets" : "Recorded connections",
+      exact: true,
+    })
+    await expect(region).toContainText("More rows were kept than are shown.")
+    await expect(region.getByRole("listitem")).toHaveCount(2)
+    await expect(region.getByRole("combobox", { name: "Which hour" })).toBeVisible()
+    failed = true
+    await page.clock.fastForward(60500)
+    await expect(region).toContainText("Showing the last known socket history")
+    await expect(region.getByRole("listitem")).toHaveCount(2)
+    failed = false
+    await region.getByRole("button", { name: "Refresh" }).click()
+    await expect(region).not.toContainText("Showing the last known socket history")
+    expect(scoped.length).toBeGreaterThanOrEqual(3)
+    expect(new Set(scoped)).toEqual(new Set([single ? "198.51.100.23" : "all"]))
+    expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  })
+}
+
 test("socket history that is off offers the page that turns it on", async ({ page }) => {
   await openMaturity(page, [])
   await page.route("**/api/v1/network/flows/**", (route) =>
@@ -694,4 +778,11 @@ test("a block in the list opens its address, on two lines whatever it carries", 
   expect(Math.abs(heights[0] - heights[1])).toBeLessThanOrEqual(1)
   await listed.getByRole("link", { name: "Open 203.0.113.77" }).click()
   await expect(page).toHaveURL(/\/network\/connections\/203\.0\.113\.77$/)
+})
+
+test("the list keeps every subject operable at twice the text size", async ({ page }) => {
+  await openMaturity(page, [])
+  await visit(page, "/network/connections")
+  await doubleNetworkText(page)
+  await expectNetworkSubjects(page)
 })

@@ -81,7 +81,7 @@ export function KernelObserverPanel({
   const retained = Boolean(settings.kernelObserverEnabled || observer.attachmentsRetained)
   const supported = settings.kernelObserverEnabled !== undefined
   return (
-    <Panel plain id="flow-observer" aria-label="Kernel packet observer" className="scroll-mt-6">
+    <Panel id="flow-observer" aria-label="Kernel packet observer" className="scroll-mt-6">
       <PanelHeader
         title="Kernel packet observer"
         actions={

@@ -1890,9 +1890,11 @@ function SnippetMenu({
         </TooltipTrigger>
         <TooltipContent>Send one of your saved commands to this shell</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="text-xs">Send a command</DropdownMenuLabel>
-        <DropdownMenuSeparator />
+      <DropdownMenuContent phoneTitle="Send a saved command" align="end" className="w-60">
+        <DropdownMenuLabel className="text-xs phone-screen:hidden">
+          Send a command
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator className="phone-screen:hidden" />
         {snippets.map((snippet) => (
           <DropdownMenuItem key={snippet.id} onSelect={() => onSend(snippet.command)}>
             <MenuItemText
@@ -1900,7 +1902,9 @@ function SnippetMenu({
                 <span className="font-mono text-hint text-muted-foreground">{snippet.command}</span>
               }
             >
-              <span className="min-w-0 flex-1 truncate">{snippet.label}</span>
+              <span className="min-w-0 flex-1 truncate phone-screen:wrap-anywhere phone-screen:whitespace-normal">
+                {snippet.label}
+              </span>
             </MenuItemText>
           </DropdownMenuItem>
         ))}
@@ -1913,7 +1917,7 @@ function SettingsMenu() {
   const settings = useTerminalSettings()
   const readAloud = useScreenReaderMode()
   return (
-    <Popover>
+    <Popover phoneTitle="Terminal settings">
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>

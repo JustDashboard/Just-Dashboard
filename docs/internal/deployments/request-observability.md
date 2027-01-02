@@ -493,7 +493,9 @@ or what is firing and since when — naming the channels each rule tells by thei
 so in amber when a rule tells no channel at all. With no rule yet, the first is written in a sheet
 on the page itself, opening on the reading as it stands so the line is chosen against it, and the
 form in it is Automation's own (`AlertForm`, drawn in `add-alert-sheet.tsx`), so one rule has one
-form wherever it opens.
+form wherever it opens. The [shared editor](../frontend/components/alerts.md) keeps a
+selected channel visible if it disappears from the list. The operator can clear that
+selection explicitly before saving. The traffic form still chooses the threshold and window.
 
 Automation lists firing rules first. Each rule shows its threshold, state and latest reading
 even on a phone. Except for silence rules, wide rows with a reading add a meter with a tick
@@ -794,7 +796,9 @@ Requests and Insights open on the window's controls (`RequestsWorkspace`'s filte
 field with Pages only, **Everyone / People / Bots** as `Segments` over the API's `who`, the
 narrowings as chips, the window, Took, Live and Export). Below `sm`, deployment Logs groups the
 audience and HTTP methods under **Filters**, which shows the active choices. The path, Pages only
-and response classes stay visible. On a touch screen under 30rem tall, **Filters** also holds
+and response classes stay visible. The field measures the space left beside Pages only and
+shortens **Filter by path** to **Path** when the full prompt would clip.
+On a touch screen under 30rem tall, **Filters** also holds
 the active filter chips, the filter bar scrolls horizontally and the totals follow the last
 request. Jump to the newest then sits with the other commands so scrolling leaves the same
 height for the rows. On **Requests** the rows follow at once and
@@ -808,12 +812,13 @@ back the record reaches when that is less than the window ("Recorded since Nov 2
 `coverage.history`; "Held since …, so the figures are a floor" where nothing is kept; the words are
 the unit-tested `window-headline-model.ts`), and at its end the alerts in a word with the channels
 they tell (the rules' sentences are the word's title). The sentence and its line are one height with
-a reading and without one. Under it are the charts and the lists. The host Logs page and a site's
-pane (`RequestsWorkspace` without `inspect`) keep their chart, with its own count, over their rows.
+a reading and without one. Under it are the charts and the lists. The host Logs page, a site's
+pane and the proxy's combined record keep their chart above the rows where it fits. In a narrow
+or short reader the chart opens from the filters. The project keeps the chart in Insights.
 The ranges are 15 minutes to **30 days**; a window of a day or more is read again a minute apart, a
 shorter one every ten seconds.
 
-The deployment's rows read on past the window's newest 500 (`use-older-requests.ts` over
+Only the project's Requests page reads past the window's newest 500 (`use-older-requests.ts` over
 `/requests/rows`): the next page is asked for as the list's foot comes into sight, or by its button.
 The first such page holds the rows on screen as they are — a window read again would slide its newest
 500 on and leave a gap above the older ones — and **Jump to the newest** releases them, as a new
@@ -821,10 +826,16 @@ filter, window or Live does. The footer says how many of the window are on scree
 held (Export has the rest), and under the oldest row the list says that was the whole window or, when
 the window reaches back further than the record, when the record starts and how long it is kept.
 
-A pressed request opens in the **inspector** beside the rows (`request-inspector.tsx`, from `lg`; the
-pane itself below, with the way back), never under its row, which grew the row and moved the next
-one away from the pointer reaching for it (the shared console keeps the inline disclosure for the
-proxy site page, which has not been passed). The inspector reads in the order the questions come:
+All five readers open a pressed request in the same **inspector** (`request-inspector.tsx`).
+The inspector has its own scroll beside the list when the pane has room. In a single pane
+**Back to the requests** returns focus to the selected row at the same offset. The header,
+chart and neighbouring rows keep their places. A live arrival above the selection keeps that
+row in place, including when resuming a paused stream. If the selected request leaves the
+window its details stay open, both arrows are disabled and closing returns focus to the list.
+The proxy's combined record names the site
+in the inspector and has no Live or Export cursor. Only a deployment record can ask for
+the additional proxy record, and only with `system.admin`.
+The inspector reads in the order the questions come:
 the code and its word and the time it took against the window, the request line whole; **Who** — the
 client drawn as itself, Person, Crawler or Program as a tag (`senderOf`, the browser's side of the
 server's `who` rule), the address on its network, the site it came from and the agent string; then
@@ -873,14 +884,13 @@ itself. Its verbs are **Open in Output**, History a minute either side on that c
 it is gone), and Events scoped to two minutes either side. The address says which view, the moment of
 the view on screen (each view keeps its own: Events' two minutes around a request does not leak into
 Output, whose moment is kept for the tab with the History it opened), the service on Output, and the
-request query in the API's own words, through `history.replaceState` as the host Logs page does: they
-were read on arrival and never written, so pressing the tab changed nothing in the address bar and a
-reload landed back on Requests with the scoping gone — and a link to the minute a deployment broke is
-exactly the thing somebody pastes into a chat. `?service=` alone opens Output on that container, which
-is what a Runtime service's and the game console's Logs verbs send. The request query is kept for the
-tab too (`deploy.<id>.requests`), and a preset window is resolved at every poll rather than when it
-was chosen, so half an hour on "Last hour" is still the last hour and the export asks the rows' own
-question.
+request query in the API's own words. Changes inside Logs use `history.replaceState` so recording the
+current view neither restarts the workbench nor adds a history entry. Links, Back and Forward can
+change just the query while Logs stays open. Read that address as a new visit, including the
+sidebar's bare link to Requests for a routed project or Output for a worker. `?service=` alone opens
+Output on that container, which is what a Runtime service's and the game console's Logs verbs send.
+The tab remembers the request query (`deploy.<id>.requests`). Each poll resolves a preset window
+again, so half an hour on "Last hour" is still the last hour and the export covers the visible range.
 
 **Output** (`project-output.tsx`) is the service logs every page embeds, flush in the page's pane:
 one source per container the runtime reports — the live release's first, the one readiness follows or
@@ -921,10 +931,11 @@ can identify the image by its reference in the event name. A container name alon
 identify its product. Rows from the poll or the socket rise as they
 arrive. A crash loop is one row: consecutive exit-and-start pairs on one container with one exit code
 fold into "Restarted ×N in M min · exit X" (`foldRestarts` in `logs-model.ts`), an OOM kill folded with
-its exit and a loop of clean exits said to be clean, and the row unfolds onto its events and says
-"docker itself". An exit or an OOM kill has its **Last lines** — the minute before it, through the
-container's lens — folded under it while the container exists, open by default only on the newest
-failure. A removed container's newest failure records that the container is gone.
+its exit and a loop of clean exits said to be clean. Press the event count to read the loop’s
+events in a popover. **Last lines** reads the minute before an exit or OOM kill through the
+container’s lens on demand. The sample keeps the exit time, container and **Open in Output**
+destination together as new events arrive. Closing either popover returns to the same row.
+A removed container’s newest failure records that the container is gone.
 
 The project's Overview and fleet card read the last hour's traffic from `/deploy/traffic`. Cards show
 the rate, the failing share from 1%, and page views when space permits. (The run page's Metrics view,
@@ -962,7 +973,7 @@ device, the address on its network, the site that sent them, the pages they open
 many — each narrowing the window to its address. The address list is **Addresses** now, keeping Block. On Insights the readings and both charts scroll with
 the lists under them, in one scroller under the filter bar: pinned above the lists, they left a pane of
 fixed height a strip a few rows tall to scroll the lists in. In the host's and a site's panes the
-chart stays over the rows, which own their scroll.
+chart stays over the rows where it fits. In a short or narrow pane it opens from the filters.
 
 `TrafficFacets` (Insights) draws each reading as a `RankList` (`components/rank-list.tsx`): a name, its
 figure and its share of the whole in columns that end on the head's right edge, with no bar per row.

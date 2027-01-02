@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { notify } from "@/lib/toast"
 import { del, errorMessage, get, post } from "@/lib/api"
 import type { Container, DockerNetwork } from "@/lib/types"
@@ -16,14 +16,13 @@ import { usePoll } from "@/hooks/use-poll"
 
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { FormNote } from "@/components/form"
+import { Field, FormNote } from "@/components/form"
 import { ConflictList, NetworkChangeDialog } from "@/components/docker/network-conflicts"
 import { ownerLabel } from "@/components/docker/networks"
-import { Modal } from "@/components/modal"
+import { DialogSubject, Modal } from "@/components/modal"
 import { Explain } from "@/components/explain"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Select, SelectItem } from "@/components/ui/select"
 
 /**
@@ -150,6 +149,12 @@ export function AttachDialog({
       }
     >
       <div className="space-y-3">
+        {networkName && (
+          <DialogSubject
+            mono
+            name={<span className="wrap-anywhere whitespace-normal">{networkName}</span>}
+          />
+        )}
         {candidates.data && (
           <StaleNotice
             error={candidates.error}
@@ -167,14 +172,19 @@ export function AttachDialog({
           </div>
         )}
         {candidates.loading && <LoadingRows rows={2} />}
-        <div className="space-y-1.5">
-          <Label className="text-xs" htmlFor="network-attach-container">
-            Container
-          </Label>
+        <Field
+          label="Container"
+          htmlFor="network-attach-container"
+          hint={
+            candidates.data && !candidates.error && available.length === 0
+              ? "Every container is already on this network."
+              : undefined
+          }
+        >
           <Select
             value={picked}
             onValueChange={setPicked}
-            disabled={candidates.loading || Boolean(candidates.error)}
+            disabled={busy || candidates.loading || Boolean(candidates.error)}
             id="network-attach-container"
             className="w-full"
             placeholder="Pick one"
@@ -185,30 +195,28 @@ export function AttachDialog({
               </SelectItem>
             ))}
           </Select>
-          {candidates.data && !candidates.error && available.length === 0 && (
-            <FormNote>Every container is already on this network.</FormNote>
-          )}
-        </div>
-        <div className="space-y-1.5">
-          <span className="flex items-center gap-1">
-            <Label className="text-xs" htmlFor="network-attach-alias">
-              Alias
-            </Label>
+        </Field>
+        <Field
+          htmlFor="network-attach-alias"
+          label="Alias"
+          trailing={
             <Explain label="What an alias is">
               Another name the others on {networkName} reach it by, beside its own, for an
               application whose settings expect a name that is not the container&apos;s. It joins at
               once, without a restart.
             </Explain>
-          </span>
+          }
+        >
           <Input
             id="network-attach-alias"
+            disabled={busy}
             value={alias}
             spellCheck={false}
             className="font-mono text-xs"
             placeholder="db"
             onChange={(e) => setAlias(e.target.value)}
           />
-        </div>
+        </Field>
         {picked && (
           <section aria-label="Before attaching" className="space-y-1.5">
             <p className="eyebrow">Before attaching</p>
@@ -325,8 +333,11 @@ export function PruneDialog({
       ? new Error("The prune preview came back in a shape this page cannot read.")
       : undefined)
   const plan = preview ? prunePlan(preview.candidates) : undefined
+  const cancel = useRef<HTMLButtonElement>(null)
+  const pending = useRef(false)
   const prune = async () => {
-    if (!plan || plan.removed.length === 0) return
+    if (pending.current || stale || error || !plan || plan.removed.length === 0) return
+    pending.current = true
     setBusy(true)
     try {
       const result = await post<NetworkPruneResult>("/docker/networks/prune", {
@@ -345,6 +356,7 @@ export function PruneDialog({
       setRereadSince(Date.now())
       reading.refresh()
     } finally {
+      pending.current = false
       setBusy(false)
     }
   }
@@ -355,11 +367,17 @@ export function PruneDialog({
       onOpenChange={(next) => !busy && onOpenChange(next)}
       size="sm"
       title="Remove unused networks"
+      initialFocus={cancel}
       description="The networks a prune would remove, and the ones it keeps because something still names them."
       progress={busy && { label: "Removing unused networks…" }}
       footer={
         <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button
+            ref={cancel}
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
             Cancel
           </Button>
           <Button

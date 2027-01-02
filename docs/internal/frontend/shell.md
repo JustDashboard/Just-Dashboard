@@ -37,8 +37,15 @@ The authenticated workspace is keyed by account ID. Session recovery for a diffe
 its providers and pages after account working-state cleanup, removing mounted editor buffers and held
 sessions. Recovery for the same account keeps those mounts and their drafts.
 
-**The scroll container is on the `SidebarInset`, not the document.** That is what lets a page ask for
-the remaining height (`<Page fill>`) instead of growing past the viewport.
+**The pane inside `SidebarInset` owns the scroll.** A page can ask for the remaining height
+(`<Page fill>`). Keep `data-workspace-shell-scroll` positioned. It contains absolutely positioned
+form inputs and screen reader text so they scroll with their rows. If they extend the outer
+`main`, a section link can move both containers and leave part of the phone screen blank.
+For the same reason, the vertical scrolling utilities inside the shell establish a local
+positioning context in the base layer of `globals.css`. Explicit positioning still wins.
+At the last row of a tall database page or container tab the shell must stay in place, even
+if a chart has a visually hidden table at the bottom. The Usage checks in
+`tests/browser/container-page.spec.ts` cover both widths.
 
 **The first Tab on every page is "Skip to content"** (`SkipToContent` in
 `(dashboard)/layout.tsx`). It stands above the window until it has the focus. Enter moves the
@@ -59,24 +66,52 @@ scrolls the page and is left alone, as are a table with nothing to scroll, sidew
 wheels; reduced motion jumps rather than glides. The database `DataGrid` fills its frame and has no
 page around it to move.
 
-From `xl` the rail stays open. `SidebarProvider` ignores the old `shell.sidebar` preference and
+From `xl` the rail stays open if the shell has 80rem available. When text grows without a
+viewport resize, the rail yields its width to the workspace. The top strip then opens navigation.
+`SidebarProvider` ignores the old `shell.sidebar` preference and
 Ctrl/Cmd+B leaves the rail in place. There is no collapse button across the rail's edge, so Back
-and the first workspace controls keep their full targets. Below `xl` the rail is a drawer. Ctrl/Cmd+B or the button
-in the top strip opens it. The `<header>` above `<main>` normally gives the strip 48px
+and the first workspace controls keep their full targets. When the rail is hidden, Ctrl/Cmd+B
+or the button in the top strip opens navigation. The `<header>` above `<main>` gives the strip 48px
 plus the top safe area. Below 18rem of strip width or on a touch screen under 30rem tall,
-compact spacing keeps that height even with enlarged text. Search, the drawer toggle and
+compact spacing keeps that height even with enlarged text. Search, the navigation button and
 the linked server switcher have targets at least 44px tall. The compact strip keeps the product
 mark 28px tall. The version follows the text size when it fits, and below 18rem it stays available
-to screen readers. Inside the
-drawer the top, bottom and leading insets keep the controls clear of the screen edges. The
-leading inset is added to the rail width, leaving a strip of backdrop. The header, navigation,
-notices and account scroll together within the visible height, even when the keyboard pans
-the drawer in landscape.
+to screen readers. On a phone the strip opens a full navigation screen. The controls clear
+all four safe edges, including when turned sideways. The header, navigation, notices and
+account scroll together within the visible height, even when the keyboard pans the screen.
+The named Back button takes focus on entry. Use `SidebarTrigger` with `backTo` inside
+the screen. It acts as the sheet's close button unless a nested group handles the press
+to return to its parent. It opens no tooltip, so one press of Escape closes navigation
+and returns focus to the strip.
+On wider displays without a permanent rail, navigation opens in a drawer. The drawer adds
+the leading inset to the rail width and leaves a strip of backdrop.
 
-Choosing a destination closes the drawer, including a link to the current page. Changing panels
-within it leaves it open. Dismissal returns focus to the opener unless the destination already
-claimed focus. On supported phones Back closes the top layer first. See
+Choosing a destination closes navigation, even if it links to the current page. Opening a
+section keeps navigation open. Dismissal returns focus to the opener unless the destination already
+claimed focus. On supported phones Back leaves an open account or server screen first,
+then retraces groups opened in navigation, then returns to the page. See
 [phone overlays](components/overlays-confirm.md#the-phone), `shell-phone.spec.ts` and `hub-link.spec.ts`.
+
+### Links to a section
+
+`app/(dashboard)/section-links.ts` follows named sections after a direct visit, reload, in-app
+link or history traversal. The route chooses its own tab and decides whether the operator can
+see the section. Give the destination an `id`, register the fragment in `sections` and use the
+page's usual scroll margin. If a heading arrives before the panel is ready, set
+`data-section-pending` until the first reading settles. On a `SettingSection` or `FormSection`,
+pass `sectionPending`. Include earlier rows that can still shift the destination. For example,
+Traffic alerts waits for the webhook, schedule and preview lists above it, and Unknown hosts
+waits for its settings to replace the loading rows. The shell waits for a visible box, scrolls
+it into view once and focuses its heading. The firewall link targets the status text.
+Pending navigation expires after 30 seconds and yields to a new address, scrolling, a press or
+keyboard input. Polling leaves the reader in place. Sign-in, board imports, validation, selections
+and old addresses continue to handle their own fragments. The shell, DNS and TLS
+share the address subscription in `hooks/use-location-hash.ts`. It observes history
+traversal and hash changes, including client navigation on browsers with the
+Navigation API.
+
+The direct, reload, history and slow-loading cases run in `section-links.spec.ts` and
+`recovery-checklist.spec.ts`.
 
 ### Home screen
 
@@ -254,7 +289,7 @@ What a hidden section loses is exactly three things, each read through `useHidde
   are. It says why the row is there, too — `HiddenHere` in `app-sidebar.tsx` puts one line under the
   panel's head, "Proxy & TLS is hidden from your sidebar. Show it", and Show it removes the section
   from the list. The line is in the rail rather than over the page so a `fill` page (the terminal, a
-  database workbench) keeps its exact height; on a phone it is in the sheet.
+  database workbench) keeps its exact height. On a phone the line appears in navigation.
 - **Its tiles, blocks, shortcuts and reads on the Overview.** Each Services tile, each block (Deployments,
   Terminal, Drawings & boards, Databases, Backups), each shortcut and the read behind it are gated on the
   section, so the page asks the server only about what it draws.
@@ -412,14 +447,15 @@ command palette's inventory (`command-search/inventory.ts`).
 
 The notice uses [RailNotice](components/overlays-confirm.md#rail-notices). An available update shows
 the dashboard's J, the installed and offered versions in words ("0.9.21 to 0.9.22"), the title and a
-band of changes by kind. An admin on an install that updates in place gets *Update now*, which opens
-the update dialog (`update-dialog.tsx`, *Installed* and *Latest*, *Not now* and *Update*). While the
+band of changes by kind. On installs that update in place, admins get *Update now* except on
+Version, where the page has its own install command. Both open `update-dialog.tsx`, with the
+installed and latest versions, restart impact, manual steps, *Not now* and *Update*. While the
 update runs, the card shows the border beam, current stage and *View progress*.
 
 Success leaves a green check beside *Updated to* and the installed version, with *See what's new*
 underneath. The run supplies the version, so the notice needs no history request. Failure keeps the
 red surface, the updater's error and *See what went wrong*. Only a finished run can be dismissed.
-All four states link to the Version page (`/dashboard`). The phone drawer shows the same notice.
+All four states link to the Version page (`/dashboard`). On a phone the same notice appears in navigation.
 
 ### A server linked to a Just Hub
 
@@ -463,7 +499,7 @@ offers *Open in Just Hub*.
   server's row reads *First report due*, and the shell reads the status every three seconds until the
   report has gone rather than every fifteen. Every address is checked again in the
   browser (`openable`: `https`, or loopback `http` for the test origin) before it becomes a link. On a
-  phone the strip's wordmark is the same trigger and menu.
+  phone the strip's wordmark and navigation open the same full-screen server list.
 - **Servers in the palette** — a scope after Recent, offered only on a linked server
   (`searchScopes(hubLinked)`; unlinked, `server:` is plain text again). Each server is a result with its
   state and where it opens, found by name or address, its preview saying who listed it (*Just Hub
@@ -513,7 +549,9 @@ neighbour's preview. Nothing moved to another section. `nav.test.js` holds the r
 and, for `system.admin`, Users — drawn three times from the one array: `ACCOUNT_SECTION`, which is that list as a
 panel the rail drills into once you are inside `/account`; the palette's Account group; and the menu on
 the rail's foot. Its button is a row like the rail's, 48px and unframed under a hairline, with a
-circular picture, display name and role on the rows' glyph line, and no chevron. Above the card the menu is exactly the card's width (Radix's trigger width),
+circular picture, display name and role on the rows' glyph line, and no chevron. On a phone
+the account opens a full screen with Back at its head. On a wider display, above the card
+the menu is exactly the card's width (Radix's trigger width),
 so it reads as the card opening rather than a panel overhanging the rail. It
 opens with a small picture, display name, sign-in name and a role `Tag`, then the six pages
 (Security carries a `Status` for two-factor) and a separate neutral Sign out row. It grows out of the
@@ -541,12 +579,15 @@ the shortcut in keycaps for the reader's platform — ⌘K on Apple keyboards, C
 holding both: a control is named by the words it shows, and inside the button the caps were words
 it showed. The button's `::after` covers the well, so a press on the caps is a press on Search,
 and the shortcut is said by `aria-keyshortcuts`), or the search button in the top strip a phone gets in place of the rail.
-On a phone **Cancel** restores focus to the button that opened search. Back, where supported,
-returns from search to the drawer before dismissing the drawer. Picking a result closes both
-layers even when only the query changes. Before opening a result or starting a chat about the
+On a phone search fills the visible screen. **Cancel** restores focus to the button that
+opened search. If search opened from navigation, supported browsers return there on Back.
+A second Back closes the current navigation level. Picking a result closes both layers even
+when only the query changes. Before opening a result or starting a chat about the
 current page, search consults the same leave guards as regular links (`lib/link-guard.ts`).
 If the reader stays with a draft, the destination never enters recent history.
-On touch, scopes, results, Search all and Retry have 44px targets. The drawer keeps the
+While a dialog awaits or shows a [one-time result](components/overlays-confirm.md#protecting-one-time-results),
+choosing a destination or command in Search returns to the dialog without running the action.
+On touch, scopes, results, Search all and Retry have 44px targets. Navigation keeps the
 shortcut available to assistive technology and hides its keycaps. Scope counts replace
 repeated group totals. The result count is still announced. Progress, incomplete results,
 Retry and the warning about results beyond the limit stay visible. The scopes share the

@@ -116,9 +116,10 @@ export function TakeDump({
   const [typed, setTyped] = useState("")
   const [filter, setFilter] = useState("")
   const [compression, setCompression] = useState<Compression>("default")
-  // The numbered database this connection is on: the one a dump is of unless told otherwise.
-  const own = Number(conn.database || "0")
-  const [numbered, setNumbered] = useState<number[]>([own])
+  // Only a numbered database has a selection to compare. Coercing a SQL
+  // name to NaN made even an untouched dump compare unequal to itself.
+  const own = options.databases ? Number(conn.database || "0") : conn.database
+  const [numbered, setNumbered] = useState<number[]>(typeof own === "number" ? [own] : [])
   const [every, setEvery] = useState(false)
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
@@ -163,9 +164,7 @@ export function TakeDump({
     scope !== "all" ||
     mode !== "all" ||
     compression !== "default" ||
-    every ||
-    numbered.length !== 1 ||
-    numbered[0] !== own ||
+    (options.databases && (every || numbered.length !== 1 || numbered[0] !== own)) ||
     note.trim() !== ""
 
   const start = async () => {
@@ -213,7 +212,7 @@ export function TakeDump({
           </FormFact>
           {(conn.database || options.databases) && (
             <FormFact label={engine.databaseField} mono>
-              {options.databases ? own : conn.database}
+              {own}
             </FormFact>
           )}
         </>,

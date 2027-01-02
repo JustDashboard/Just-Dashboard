@@ -1,10 +1,7 @@
+import { cakeNumberProblem, type CakeNumbers } from "./cake-profile"
 import type { SQMProfile } from "@/lib/types"
 
-export type SQMDraft = Omit<SQMProfile, "overhead" | "mpu" | "rttMillis"> & {
-  overhead: string
-  mpu: string
-  rttMillis: string
-}
+export type SQMDraft = Omit<SQMProfile, "overhead" | "mpu" | "rttMillis"> & CakeNumbers
 
 export function sqmDraft(profile?: SQMProfile): SQMDraft {
   return {
@@ -23,16 +20,8 @@ export function sqmProblem(draft: SQMDraft, downloadKbit: number): string | unde
   if (!Number.isFinite(downloadKbit) || downloadKbit <= 0)
     return "Download SQM needs a positive download limit."
   if (downloadKbit > 100_000_000) return "The download limit cannot exceed 100 Gbit/s."
-  for (const [key, min, max, label] of [
-    ["overhead", -64, 256, "Overhead"],
-    ["mpu", 0, 256, "Minimum packet size"],
-    ["rttMillis", 10, 1000, "RTT"],
-  ] as const) {
-    const text = draft[key].trim()
-    const value = Number(text)
-    if (!/^-?\d+$/.test(text) || !Number.isSafeInteger(value) || value < min || value > max)
-      return `${label} must be a whole number from ${min} to ${max}.`
-  }
+  const numberProblem = cakeNumberProblem(draft)
+  if (numberProblem) return numberProblem
   if (
     !["besteffort", "diffserv3", "diffserv4"].includes(draft.diffserv) ||
     !["dual-dsthost", "triple-isolate", "flows"].includes(draft.flowMode) ||

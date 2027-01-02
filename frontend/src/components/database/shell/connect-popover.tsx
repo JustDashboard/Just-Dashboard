@@ -1,29 +1,10 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { Linked } from "@/components/icons"
-import { get } from "@/lib/api"
-import { notify } from "@/lib/toast"
-import { useSessionState } from "@/lib/view-state"
-import type { DbAccess, DbPooler } from "@/lib/types"
-import { usePoll } from "@/hooks/use-poll"
-import { FormNote } from "@/components/form"
-import { Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Segments } from "@/components/segments"
-import { ConnectionString } from "@/components/database/kit/connection-string"
-import { EngineMark } from "@/components/database/kit/engine-mark"
-import {
-  connectFormats,
-  connectSnippet,
-  connectTargets,
-  holdsSecret,
-  maskedParts,
-  pooledTargets,
-  revealedParts,
-  type ConnectTargetId,
-} from "@/components/database/shell/connection-string"
+import { ConnectDetails } from "@/components/database/connect/connect-details"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 
@@ -48,105 +29,8 @@ export function ConnectPopover({ className }: { className?: string }) {
   const { conn, engine } = useDatabase()
   const { admin } = useDatabases()
   const [open, setOpen] = useState(false)
-  const [from, setFrom] = useState<ConnectTargetId>("host")
-  const [through, setThrough] = useState<"direct" | "pooler">("direct")
-  const [format, setFormat] = useSessionState("databases.connect.format", "url")
-  // The real string per target, once shown; pressing again hides it.
-  const [shown, setShown] = useState<Partial<Record<string, string>>>({})
-  const [busy, setBusy] = useState(false)
-
-  // Where the server is published is an administrator's reading, asked for
-  // when the popover opens and not before.
-  const access = usePoll(
-    (signal) => get<DbAccess>(`/databases/${conn.id}/access`, undefined, signal),
-    0,
-    [conn.id],
-    { enabled: open && admin && engine.can("server") },
-  )
-
-  // The pooler is any role's to read; a database without one has one string.
-  const pooler = usePoll(
-    (signal) => get<DbPooler>(`/databases/${conn.id}/pooler`, undefined, signal),
-    0,
-    [conn.id],
-    { enabled: open && engine.can("pooler") },
-  )
-  const pooled = pooler.data?.enabled ? pooler.data : undefined
-  const pooledNow = through === "pooler" && pooled !== undefined
-  const targets =
-    pooledNow && pooled
-      ? pooledTargets(conn, pooled, access.data)
-      : connectTargets(conn, engine, access.data)
-  const target = targets.find((t) => t.id === from) ?? targets[0]
-  const shownKey = `${pooledNow ? "pooler" : "direct"}:${target.id}`
-  const formats = connectFormats(engine)
-  const shape = formats.some((f) => f.id === format) ? format : "url"
-
-  const masked = maskedParts(conn, engine, target)
-  const real = shown[shownKey]
-  const text = connectSnippet(engine, real ? revealedParts(masked, engine, real) : masked, shape)
-  const secret = holdsSecret(connectSnippet(engine, masked, shape))
-
-  // Which opening of the popover this is. The real string is asked for while
-  // it is open and may arrive after it has closed; an answer that belongs to
-  // an earlier opening is dropped, so a password is never put on the screen
-  // or the clipboard of somebody who has already looked away from it.
-  const opening = useRef(0)
-
-  /** The real string, or `null` when the popover closed while it was being read. */
-  const read = async () => {
-    const asked = opening.current
-    const { url } = await get<{ url: string }>(`/databases/${conn.id}/url`, {
-      target: target.id,
-      pooled: pooledNow ? 1 : undefined,
-    })
-    return asked === opening.current ? url : null
-  }
-
-  const reveal = async () => {
-    if (real) {
-      setShown((s) => ({ ...s, [shownKey]: undefined }))
-      return
-    }
-    setBusy(true)
-    try {
-      const url = await read()
-      if (url !== null) setShown((s) => ({ ...s, [shownKey]: url }))
-    } catch (err) {
-      notify.error("Could not read the connection string", err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  /** The string to copy: as drawn where it holds no password, else read for real. */
-  const copied = async () => {
-    if (!secret) return text
-    setBusy(true)
-    try {
-      const url = real ?? (await read())
-      return url === null ? null : connectSnippet(engine, revealedParts(masked, engine, url), shape)
-    } catch (err) {
-      notify.error("Could not read the connection string", err)
-      return null
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        // A revealed password does not outlive the popover it was shown in,
-        // and one still on its way is not shown in the next.
-        if (!next) {
-          opening.current += 1
-          setShown({})
-        }
-      }}
-    >
+    <Popover phoneTitle="Connect" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline" className={className}>
           <Linked className="size-3.5" />
@@ -159,64 +43,9 @@ export function ConnectPopover({ className }: { className?: string }) {
         data-slot="connect-popover"
         className="flex w-[30rem] max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-lg p-3"
       >
-        <div className="flex min-w-0 items-center gap-2.5">
-          <EngineMark engine={engine} size="sm" />
-          <div className="min-w-0">
-            <p className="truncate text-body font-medium">{conn.name}</p>
-            <p className="truncate text-hint text-muted-foreground">
-              {engine.label}
-              {conn.user ? ` · as ${conn.user}` : ""}
-            </p>
-          </div>
-        </div>
-
-        {pooled && (
-          <Segments
-            label="Connect through"
-            value={through}
-            onChange={setThrough}
-            options={[
-              { value: "direct", label: "The database" },
-              { value: "pooler", label: "The pooler" },
-            ]}
-            fill
-          />
-        )}
-
-        {targets.length > 1 && (
-          <Segments
-            label="Connect from"
-            value={target.id}
-            options={targets.map((t) => ({ value: t.id, label: t.label }))}
-            onChange={setFrom}
-            fill
-          />
-        )}
-
-        {target.unavailable ? (
-          <Well plain className="text-hint leading-relaxed text-muted-foreground">
-            {target.unavailable}
-          </Well>
-        ) : (
-          <>
-            <ConnectionString
-              formats={formats}
-              shape={shape}
-              onShape={setFormat}
-              text={text}
-              muted={!real}
-              copy={admin || !secret}
-              onCopy={copied}
-              busy={busy}
-              reveal={admin && secret ? { shown: Boolean(real), onToggle: reveal } : undefined}
-            />
-            <p className="text-hint text-pretty text-muted-foreground">
-              {target.note}
-              {secret && !admin && " Only an administrator can show or copy the password."}
-            </p>
-            {target.warning && <FormNote tone="warning">{target.warning}</FormNote>}
-          </>
-        )}
+        {/* Drop the revealed string as soon as dismissal starts. Radix keeps
+            the surface itself mounted while the exit animation plays. */}
+        {open && <ConnectDetails key={conn.id} conn={conn} engine={engine} admin={admin} />}
       </PopoverContent>
     </Popover>
   )

@@ -15,7 +15,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ChangeDialog } from "@/components/database/schema/change-dialog"
-import { BLANK_INDEX, indexRequest } from "@/components/database/schema/changes"
+import { BLANK_INDEX, indexRequest, qualified } from "@/components/database/schema/changes"
 import { NotAvailable } from "@/components/database/ops/performance-parts"
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
@@ -235,10 +235,11 @@ function WhatIfDialog({ sql, onClose }: { sql: string; onClose: () => void }) {
                 <Field
                   label="Columns"
                   htmlFor={fieldId}
-                  hint={`In the order the index is built, on ${candidate.schema}.${candidate.table}.`}
+                  hint={`In the order the index is built, on ${qualified(candidate.schema, candidate.table)}.`}
                   trailing={
                     <Button
                       size="xs"
+                      className="pointer-coarse:min-h-11"
                       onClick={() => void tryIt()}
                       pending={trying}
                       disabled={advice.hypopg.state !== "ready" || columns.length === 0}
@@ -282,7 +283,7 @@ function WhatIfDialog({ sql, onClose }: { sql: string; onClose: () => void }) {
           onDone={onClose}
           title="Create index"
           subject={{
-            name: `${candidate.schema ? `${candidate.schema}.` : ""}${candidate.table}`,
+            name: qualified(candidate.schema, candidate.table),
             facts: (
               <FormFact label="Columns" mono>
                 {columns.join(", ")}
@@ -292,7 +293,7 @@ function WhatIfDialog({ sql, onClose }: { sql: string; onClose: () => void }) {
           request={real}
           waiting="Name at least one column."
           command="Create index"
-          done={`Created an index on ${candidate.table}`}
+          done={`Created an index on ${qualified(candidate.schema, candidate.table)}`}
           dirty={false}
         >
           <FormNote>
@@ -331,12 +332,11 @@ function CandidateRow({
         className="sr-only"
         checked={selected}
         onChange={onSelect}
-        aria-label={`${candidate.table} (${candidate.columns.join(", ")})`}
+        aria-label={`${qualified(candidate.schema, candidate.table)} (${columnsText(candidate.columns)})`}
       />
       <span className="min-w-0 flex-1 space-y-0.5">
         <span className="block font-mono text-xs font-medium break-all">
-          {candidate.schema ? `${candidate.schema}.` : ""}
-          {candidate.table} ({columnsText(candidate.columns)})
+          {qualified(candidate.schema, candidate.table)} ({columnsText(candidate.columns)})
         </span>
         <span className="block text-hint text-muted-foreground">{usesText(candidate)}</span>
       </span>
@@ -505,14 +505,16 @@ function MissingIndexesDialog({
                       </FormFact>
                     </FormFacts>
                   </div>
-                  <p className="font-mono text-hint break-words text-muted-foreground">
+                  <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
                     {missingColumnsText(index)}
                   </p>
-                  <p className="font-mono text-hint break-words">{index.statement}</p>
-                  <div className="flex gap-1.5">
+                  <p className="font-mono text-hint wrap-anywhere">{index.statement}</p>
+                  <div className="flex flex-wrap gap-1.5">
                     <Button
                       size="xs"
                       variant="ghost"
+                      className="pointer-coarse:min-h-11"
+                      aria-label={`Copy statement for ${qualified(index.schema, index.table)}`}
                       onClick={() => void copyText(index.statement, "Statement copied")}
                     >
                       Copy
@@ -521,8 +523,13 @@ function MissingIndexesDialog({
                       <Button
                         size="xs"
                         variant="ghost"
+                        className="pointer-coarse:min-h-11"
+                        aria-label={`Open in the editor for ${qualified(index.schema, index.table)}`}
                         onClick={() => {
-                          onOpenStatement(index.statement, `Index on ${index.table}`)
+                          onOpenStatement(
+                            index.statement,
+                            `Index on ${qualified(index.schema, index.table)}`,
+                          )
                           onClose()
                         }}
                       >

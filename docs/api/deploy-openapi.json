@@ -2674,6 +2674,9 @@
       },
       "api.pullRequestMergeRequest": {
         "properties": {
+          "base": {
+            "type": "string"
+          },
           "deleteBranch": {
             "type": "boolean"
           },
@@ -2681,6 +2684,9 @@
             "type": "string"
           },
           "method": {
+            "type": "string"
+          },
+          "repository": {
             "type": "string"
           }
         },
@@ -27370,6 +27376,7 @@
         }
       ],
       "post": {
+        "description": "Send the reviewed repository URL (https://github.com/owner/name), base branch, full headSha and method (merge, squash or rebase). A changed target returns 409 pull_request_changed and needs a new review.",
         "operationId": "deploymentPullRequestMerge",
         "requestBody": {
           "content": {

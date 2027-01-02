@@ -12,13 +12,14 @@ import { Modal } from "@/components/modal"
 import { Disclosure, Field, FieldRow, FormNote } from "@/components/form"
 import { Textarea } from "@/components/ui/textarea"
 import { SearchInput } from "@/components/search-input"
-import { EmptyNote, Notice } from "@/components/state"
+import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Tag } from "@/components/tag"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectItem } from "@/components/ui/select"
+import { CloneDestination } from "@/components/git/clone-destination"
+import { cloneFolderProblem } from "@/components/github/list-model"
 
 type Mode = "clone" | "init"
 
@@ -139,8 +140,11 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
   const validDepth =
     depth === "" ||
     (Number.isInteger(Number(depth)) && Number(depth) >= 1 && Number(depth) <= 100000)
-  const canClone = url.trim().length > 0 && destination.length > 0 && validDepth && !busy
-  const canInit = dir.trim().startsWith("/") && !busy
+  const folder = name.trim() || suggested
+  const problem = folder ? cloneFolderProblem(folder) : undefined
+  const canClone =
+    url.trim().length > 0 && destination.length > 0 && !problem && validDepth && !busy
+  const canInit = rootList.length > 0 && dir.trim().startsWith("/") && !busy
 
   return (
     <Modal
@@ -176,13 +180,24 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
           label="Repository source"
           className="-mx-4 -mt-4 border-b border-hairline px-2"
           value={mode}
-          onValueChange={setMode}
+          onValueChange={(next) => {
+            if (!busy) {
+              setError(undefined)
+              setMode(next)
+            }
+          }}
           views={[
             { key: "clone", label: "Clone from a URL" },
             { key: "init", label: "Start an empty one" },
           ]}
         />
 
+        {roots.error && <ErrorState error={roots.error} onRetry={roots.refresh} retryable />}
+        {roots.data && !rootList.length && (
+          <Notice tone="warning" title="No Local Git roots">
+            An administrator can set JD_GIT_ROOTS to an existing folder on the server.
+          </Notice>
+        )}
         {error && (
           <Notice title={mode === "clone" ? "The clone failed" : "git refused"} tone="danger">
             <span className="break-words whitespace-pre-wrap">{error}</span>
@@ -221,7 +236,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                             setName(r.name)
                           }}
                           className={cn(
-                            "flex w-full min-w-0 items-center gap-2 px-2.5 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover",
+                            "flex w-full min-w-0 items-center gap-2 px-2.5 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
                             url === r.cloneUrl && "bg-accent",
                           )}
                         >
@@ -260,7 +275,13 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
             <Field
               label="Repository URL"
               htmlFor="clone-url"
-              hint="https://, ssh:// or git@host:owner/repo.git. A private HTTPS repository needs the GitHub sign-in above."
+              hint={
+                <span className="wrap-anywhere">
+                  For example, <span className="font-mono">https://github.com/owner/repo.git</span>.
+                  SSH and git@host addresses work too. Private HTTPS repositories need GitHub
+                  sign-in.
+                </span>
+              }
             >
               <Input
                 id="clone-url"
@@ -268,41 +289,19 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                 spellCheck={false}
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://github.com/owner/repo.git"
                 className="font-mono"
               />
             </Field>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <Field label="Into" hint="One of the folders Local Git looks in.">
-                <Select
-                  value={destination}
-                  onValueChange={setParent}
-                  className="w-full font-mono"
-                  placeholder={rootList.length ? "Choose a folder" : "No roots exist"}
-                >
-                  {rootList.map((r) => (
-                    <SelectItem key={r} value={r} className="font-mono">
-                      {r}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </Field>
-              <Field
-                label="Folder name"
-                htmlFor="clone-name"
-                hint="Left empty, git picks it from the URL."
-              >
-                <Input
-                  id="clone-name"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={suggested || "repo"}
-                  className="font-mono"
-                />
-              </Field>
-            </div>
+            <CloneDestination
+              roots={roots.data?.roots}
+              parent={destination}
+              onParent={setParent}
+              name={name}
+              onName={setName}
+              problem={problem}
+              suggested={suggested}
+              disabled={busy}
+            />
             <Disclosure
               summary="Clone options"
               facts="Choose a branch, limit history or check out selected folders."
@@ -355,32 +354,51 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                 </Field>
               </div>
             </Disclosure>
-            {destination && (
+            {destination && !problem && (
               <FormNote>
                 Lands at{" "}
-                <span className="font-mono text-foreground">
-                  {destination}/{name.trim() || suggested || "…"}
+                <span className="font-mono wrap-anywhere text-foreground">
+                  {destination.replace(/\/+$/, "")}/{folder || "…"}
                 </span>
                 , owned by the account that owns {destination}.
               </FormNote>
             )}
           </>
         ) : (
-          <Field
-            label="Folder"
-            htmlFor="init-dir"
-            hint="An existing folder inside one of the Git roots that is not a repository yet. It starts on a branch called main."
-          >
-            <Input
-              id="init-dir"
-              autoComplete="off"
-              spellCheck={false}
-              value={dir}
-              onChange={(e) => setDir(e.target.value)}
-              placeholder={rootList[0] ? `${rootList[0]}/my-project` : "/srv/my-project"}
-              className="font-mono"
-            />
-          </Field>
+          <>
+            <Field
+              label="Folder"
+              htmlFor="init-dir"
+              hint={
+                <span className="wrap-anywhere">
+                  Use an existing folder that is not a repository yet.
+                  {rootList.length > 0 && (
+                    <>
+                      {" "}
+                      Allowed roots · <span className="font-mono">{rootList.join(", ")}</span>
+                    </>
+                  )}
+                </span>
+              }
+            >
+              <Input
+                id="init-dir"
+                autoComplete="off"
+                spellCheck={false}
+                value={dir}
+                onChange={(e) => setDir(e.target.value)}
+                placeholder={rootList[0] ? `${rootList[0]}/my-project` : "/srv/my-project"}
+                className="font-mono"
+              />
+            </Field>
+            {dir.trim() && (
+              <FormNote>
+                Initialise{" "}
+                <span className="font-mono wrap-anywhere text-foreground">{dir.trim()}</span> on
+                branch <span className="font-mono">main</span>.
+              </FormNote>
+            )}
+          </>
         )}
       </div>
     </Modal>

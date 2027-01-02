@@ -91,7 +91,8 @@ Package updates, system users, roles, passkeys, API keys, an audit log and signe
 <td width="50%" valign="top">
 <a href="docs/features/everywhere.md"><img src="docs/readme/command-palette.png" alt="The command palette"></a>
 <h3><a href="docs/features/everywhere.md">Everywhere</a></h3>
-Ctrl/⌘K search with previews, keyboard shortcuts, a server assistant, touch controls and home screen launch on supported phones.
+Ctrl/⌘K search with previews, keyboard shortcuts and a server assistant. On phones, navigation, search and forms
+fill the screen, with touch controls and home screen launch where supported.
 </td>
 </tr>
 </table>

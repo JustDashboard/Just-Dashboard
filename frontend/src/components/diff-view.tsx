@@ -110,8 +110,10 @@ export function DiffView({
             key={i}
             className={cn(
               "grid w-max min-w-full",
+              // The adjacent column's resize handle reaches 4px into this
+              // pane. Keep that strip clear even after scrolling sideways.
               selection
-                ? "grid-cols-[var(--jd-selection)_var(--jd-gutter)_var(--jd-gutter)_1fr] [--jd-selection:1.75rem] pointer-coarse:[--jd-selection:var(--control-regular)] pointer-coarse:*:content-center"
+                ? "grid-cols-[var(--jd-selection)_var(--jd-gutter)_var(--jd-gutter)_1fr] [--jd-selection:max(32px,2rem)] *:content-center pointer-coarse:[--jd-selection:max(52px,3.25rem)]"
                 : "grid-cols-[var(--jd-gutter)_var(--jd-gutter)_1fr]",
             )}
             style={{ background: ROW_TINT[row.kind] }}
@@ -119,7 +121,7 @@ export function DiffView({
             {selection && (
               // Only rows with a checkbox need space for its full press box.
               // Otherwise the next checkbox takes taps meant for this line.
-              <span className="sticky left-0 z-raised flex items-center justify-center bg-card pointer-coarse:has-[button]:min-h-11">
+              <span className="sticky left-0 z-raised flex items-center justify-center bg-card has-[button]:min-h-6 pointer-coarse:has-[button]:min-h-11">
                 {row.kind === "hunk" && hunkLines(i).length > 0 ? (
                   <Checkbox
                     aria-label={`Select chunk at ${row.text}`}

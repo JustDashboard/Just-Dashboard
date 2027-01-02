@@ -126,7 +126,7 @@ function PeerSide({
     title === "Devices" ? "more device" : "more site",
   )
   return (
-    <Panel plain aria-label={title}>
+    <Panel aria-label={title}>
       <PanelHeader title={title} count={peers.length} />
       <PanelBody>
         {peers.length === 0 ? (
@@ -166,7 +166,7 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
       href={href}
       verb={`Open ${name}`}
       workspaceItem={{ id: href, name }}
-      className="max-sm:gap-2 max-sm:px-2.5"
+      className="@max-xl/choice:gap-2 @max-xl/choice:px-2.5"
       leading={
         <span className="relative flex">
           <WireMark tone={tunnel.up ? tone : "neutral"} size="sm">
@@ -209,14 +209,16 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
       trailing={
         // The pair belongs together. Beside the address the row clipped the
         // sent figure first, then part of the received one on a small phone.
-        <span className="flex flex-col items-end text-hint whitespace-nowrap text-muted-foreground md:flex-row md:items-center md:gap-4">
-          <span className="md:order-last md:min-w-32 md:text-right">{peerSeen(peer)}</span>
+        <span className="flex flex-col items-end text-hint whitespace-nowrap text-muted-foreground @3xl/choice:flex-row @3xl/choice:items-center @3xl/choice:gap-4">
+          <span className="@3xl/choice:order-last @3xl/choice:min-w-32 @3xl/choice:text-right">
+            {peerSeen(peer)}
+          </span>
           {moved && (
             <InOut
               rx={peer.rxBytes}
               tx={peer.txBytes}
               unit="bytes"
-              className="max-sm:font-sans sm:text-xs"
+              className="@max-xl/choice:font-sans @max-3xs/choice:flex @max-3xs/choice:flex-col @xl/choice:text-xs"
             />
           )}
         </span>
@@ -237,7 +239,7 @@ export function TunnelPeersWaiting({ whole = false }: { whole?: boolean }) {
       {(["Devices", "Sites"] as const).map((title) => {
         const rows = title === "Devices" ? kept.devices : kept.sites
         return (
-          <Panel plain key={title}>
+          <Panel key={title}>
             <PanelHeader title={title} />
             <PanelBody>
               {rows === 0 ? (

@@ -180,7 +180,7 @@ function BanForm({
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!blocked && !boundary.checking && crossing !== "refused") void submit()
+          if (!busy && !blocked && !boundary.checking && crossing !== "refused") void submit()
         }}
       >
         {targets.length > 1 && (

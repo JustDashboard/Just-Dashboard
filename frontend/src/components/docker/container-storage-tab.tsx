@@ -89,11 +89,14 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
     return <NoMounts layer={layer} />
   }
 
-  const pick = (key: string) => {
+  const pick = (key: string, showFolder: () => void) => {
     const at = mounts.findIndex((m) => mountKey(m) === key)
     const source = sources.data?.[at]
-    if (source?.state === "file" && source.entry) setFile(source.entry)
-    else setChosen(key)
+    // A single file opens over Mounts. Keep its row mounted for focus
+    // return even when the file manager can show only one pane.
+    if (source?.state === "file" && source.entry) return setFile(source.entry)
+    setChosen(key)
+    showFolder()
   }
 
   // Writing into a live database's own files is how a volume stops being
@@ -119,10 +122,7 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
           sources={sources.data}
           current={current}
           notKept={unknown ? undefined : notKept.length}
-          onPick={(key) => {
-            pick(key)
-            shown()
-          }}
+          onPick={(key) => pick(key, shown)}
         />
       ),
     },
@@ -175,6 +175,7 @@ export function MountFile({ entry, onClose }: { entry: FileEntry | null; onClose
         onOpenEditor={setEdit}
       />
       <FileEditorSheet
+        grouped
         path={entry && !media ? (edit ?? entry.path) : null}
         onOpenChange={(open) => {
           if (open) return

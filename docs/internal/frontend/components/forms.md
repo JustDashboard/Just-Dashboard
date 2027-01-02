@@ -50,6 +50,9 @@ and a screen reader hears its hint and its error wherever it is.
   field 8px clear of the measured [bottom stack](overlays-confirm.md#the-bottom-stack-save-bar-and-docks).
 - **`SettingSection`**: a `FormSection aside`: an h2, under it what the section currently is as data
   (`state`), at its far end one `settingStatus` and the section's small outline buttons.
+  Both components accept `sectionPending` alongside `id` for a [link to a section](../shell.md#links-to-a-section).
+  Set it only while the initial reads can still move the heading or change the section's height.
+  A later refresh leaves the reader where they are.
 - **`DangerRows` and `DangerRow`**: the danger zone's one frame in `border-rule-danger`, a hairline
   between acts; each act is an optional mark (what it is done to, drawn as itself), an h3 title, one
   sentence, its facts, and its one button beside them.
@@ -94,6 +97,17 @@ field only where a mistake is costly or the value has a unit or a format. An exp
 in the label after a dash ("Backup before deploy — the release waits for this job") — the dash
 clause is the ⓘ's.
 
+Keep the `SwitchRow` container positioned. In a form, Radix adds an invisible, absolutely
+positioned checkbox. Without a local containing block, a switch below the fold can extend the
+outer shell's scroll range. Centring Save would then move the whole shell, including the bar.
+The settings column should scroll while the bar stays at the foot of the window.
+
+Let long switch names wrap and give the help button its own space with `Explain layout="control"`.
+The switch's touch target extends outside the visible track. Use the reading panel's gutter
+so that the scroll boundary does not clip it. For an immediate change, `pending` blocks
+activation through the label, the row and the switch while preserving keyboard focus.
+Use `disabled` for an unavailable setting.
+
 ## Props
 
 - `SecretField({ id, label, hint?, value, onChange, error?, shown? = true, generate? = true,
@@ -121,6 +135,27 @@ clause is the ⓘ's.
   goes quiet and the sentence says why the act cannot be taken, or what comes first. `children`
   outlives the row's own block, so the confirmation an act opens goes there.
 
+## HSTS
+
+Use `HSTSFields` inside an enabled HSTS option. The deployment route in
+`deploy/settings/domains.tsx` and the site in `proxy/site-form/encryption.tsx` each own
+HTTPS eligibility, the outer switch, review and save. The field group takes the age
+control’s `id`, a domain for the warning, a controlled `value` and an `onChange` callback.
+A change lists only the affected settings. An explicit `undefined` clears an override.
+A site stores the inverse of *Include subdomains*. A route supplies its current policy
+as the trailing status and keeps any refusal beside the options. A reader without edit
+access gets the disabled controls. The lifetime tip stays inline in the new-site flow
+and moves behind the info button in site Settings.
+
+*Remember for* keeps an existing custom duration and omits the six-month default when
+chosen. At large type the switches can move below their text. Turning on *Preload* first
+opens a confirmation with Cancel focused. The consequences come first and a long domain
+wraps inside the warning on a phone. Accepting includes subdomains and raises the lifetime
+to at least a year, preserving a longer one. Shorter options stay disabled until preload
+is cleared. Turning subdomains off clears preload too. The page still has to save the
+draft. `hsts-fields.test.js`, `route-access.test.js` and `tests/browser/hsts-fields.spec.ts`
+check these dependencies, keyboard access, previews and pending or refused saves.
+
 ## States
 
 - **A field:** empty, typed, invalid (the error replaces the hint, the edge turns red through
@@ -138,6 +173,13 @@ Fields are 44px under a finger and 16px text, so iOS does not zoom (`Input`'s gu
 stacks below `sm`. `SecretField` keeps its whole value editable. The action labels give way
 to icons in a narrow field. Below 16rem the actions share a row under the input, within
 the same border. Each keeps a 44px touch target and its accessible name.
+
+When a native date and time field sits beside other controls, let the browser size it for the
+locale, font and precision. Recovery and Traffic use `numeric w-auto max-w-full` on `Input`.
+This keeps the month, seconds where applicable and AM/PM visible together. A fixed width can hide
+a segment even when the input reports no overflow. The browser tests in `database-pitr.spec.ts`
+and `network-traffic-maturity.spec.ts` compare the field to its intrinsic width after an edit.
+
 A danger act's button goes full width under its sentence. The pending strip folds its items under its
 headline. Each linked change and the link to the current deployment get separate 44px
 targets. Where a field has an explanation, the label row reserves room for its full press
@@ -282,9 +324,16 @@ instead (`components/settings/save-bar.tsx`): `SettingsPage` mounts a `SaveBarPr
 puts itself on it with its dirty state, its count and its `onSave` (which resolves true when the
 write went through), and while any form holds an edit a bar floats at the foot of the content area. It is the one thing on a settings page that floats, so it takes a
 popover's surface and shadow (§2), and it rises in (§11). It counts the edits across the page,
-names the parts they are in and when they apply, and carries Discard and Save; ⌘S (Ctrl+S) and
-Enter in a field are the same Save. Save writes each dirty form in page order, one after another,
-because two forms on one page write the same configuration: `useConfiguration.save` sends the
+names the parts they are in and when they apply, and carries Discard and Save. ⌘S (Ctrl+S) and
+Enter in a field are the same Save. The shortcut leaves handled keys alone and waits while a
+dialog or menu owns the keyboard, including the question about leaving a draft.
+Save normally writes dirty forms one at a time in page order. Set `saveLast` on a form whose
+write leaves the page, as Profile does for a system account rename. It waits for every other
+edited form to succeed so a refusal leaves both drafts available for retry.
+Where a later write depends on the fields staying fixed, `SaveBarProvider` accepts a
+function as its child. It receives `saving` for the whole sequence, so System users can
+disable its settings fieldset from the first write through the rename.
+For forms that share a configuration, `useConfiguration.save` sends the
 revision the last write handed back and fills what a form does not own from that copy, and a form
 that owns only a field of a part (Build's release tasks are a field of `build`) passes a function
 of the latest copy. A refused form keeps its edits and says why under the field, and the bar stays
@@ -294,17 +343,36 @@ so the forms no longer toast their own success. What the bar says is one rule
 reloads, when the server restarts, on the next deployment), a page holding several is told which is
 soonest and what the rest wait for, a form whose save does something none of them says gives the
 line and the command in its own words (`note`, `verb`; the note is also where it says why it cannot
-be saved), and a form without one gets the bar's words for a value that cannot be saved.
-`SettingForm`'s `held` is that note for a Save held while no field is wrong: a backup job's edit holds
-it while "changed while you were editing" is up, since the save could only be refused again. A column beside a rail asks for the bar `inline`, at the foot of that column. A proxy
+be saved). Without a note, the bar names the first field in the way by its label (*Fix “Restore limit”
+before saving*), and pressing that moves the focus to the field and scrolls it into view. It used to
+say only that a value was out of range, on pages whose fields run to several screens. The bar reads this
+from the form (`components/settings/save-bar-fault.ts`): the first control with `aria-invalid`, which
+`Field`'s `error` sets, or with `data-fault`. Use `data-fault` for a problem no control is drawn with:
+`true` keeps the control's own name, and words name something that has none (*Rule 2*, *Password for
+api.example.com*). A `<details>` it is folded in opens first. A form that sets `invalid` marks what is
+wrong in one of those two ways, or the bar can only name the form. When a view stays mounted
+and its bar remains visible in other views, give `SaveBarProvider` an `onReveal` callback.
+It opens the owning view before the bar looks for the field, as in System users and DNS.
+`SettingForm`'s `held` explains why Save is disabled when the fields are valid, as when a
+backup job changed during editing. If `canEdit` becomes false, a dirty form with a `held`
+reason stays registered for Discard and the leave guard. Clear the reason when editing resumes.
+A column beside a rail asks for the bar `inline`, at the foot of that column. A proxy
 site's form keeps a bar of its own, since it is one draft with two saves. A clean page has nothing to save and no button:
 re-checking an untouched Source means saving an edit to it. The game server's settings take the
 same bar, and hold its Save while a value is outside its declared range; so does Account → Workspace,
 whose purposes and rail switches are one draft of the sidebar, and the profile, whose display name
 and sign-in name are a draft beside the rail's card drawn from it (the picture still applies the
-moment it is chosen). Each form keeps its draft keyed on
-a digest of its own saved value (`useSettingDraft`): every save writes a new revision of the whole
-configuration, and a draft keyed on the revision was thrown away by a save of the section beside it.
+moment it is chosen). A deployment form keys its draft on a digest of its own saved value
+(`useSettingDraft`). Saving a neighbouring section writes a new revision of the whole
+configuration, so the revision alone would throw away the draft.
+
+**Ask once before leaving a draft.** A `SaveBarProvider` with `guard="page"` asks
+when leaving the page. Use `guard="view"` if changing the `tab` also drops the draft.
+`guardEdits` accepts the names of sections with their own commands, so the one question
+covers those edits too. The bar's Save and Discard still act only on registered forms.
+A mounted view with `showBar={false}` keeps its guard while disabling its bar and shortcuts.
+Where the view unmounts and the page keeps the draft, put `SettingsExit` on the page
+with the changed section names in `edits`. Leave the provider's guard off in that case.
 
 **A setting on a reading page takes the same bar.** Routing's forwarding is two switches on a
 page that otherwise reports, and stood mid-page as two half-width blocks with a sentence and
@@ -341,17 +409,34 @@ choice, the file's own key on the label's hover and in the folded file view, wha
 was at the far end of its own label line so an edit moves nothing, and *Applies when the server
 restarts* on the save bar (`SettingApplies` `"restart"`).
 
+**Ask before leaving a draft that lives only on the page.** On a `SaveBarProvider` that stays
+mounted with its forms, `guard="page"` asks when the path changes. The question names the
+forms with unsaved edits. *Keep editing* has focus. *Discard and go on* continues to the
+chosen destination without saving. Switching views within the page can keep the same draft.
+Use `guard="view"` when changing `?tab=` also removes the form, as in nginx Configuration.
+Pass the view change through [`holdNavigation`](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
+before replacing the address. Neither guard stores field values.
+
+Keep one question at the level that owns the edits. A database account, for example,
+can have staged grants as well as edits in its Settings. The account asks for both, so
+its inline provider leaves `guard` unset. When a page stages changes separately from
+the forms on its save bar, `guardEdits` takes their labels. Firewall includes staged
+rules in the question about Defaults without adding them to the bar's Save.
+
 **A settings view can hold its save bar at its own foot.** A database account
 (`database/ops/access-account.tsx`, `access-redis-account.tsx`) keeps its `SaveBarProvider`
 `inline` within the view that owns the draft. Staged grants use a sticky `FloatingBar` named
-*Pending grants* in their own view. It joins the stack while visible. *Review…* opens the
-server's statements for inspection before anything is sent.
+*Pending grants* in their own view. It joins the stack while visible. *Review…* requests the
+server's statements for inspection before applying changes. The floating bar announces its
+headline and note through a polite status, or uses the supplied `announce` message. A modal
+review hides the covered actions from screen readers until it closes.
 sshd's Settings (`security/ssh-settings.tsx`) centre the Jump to menu (`SettingsIndex`), fields
 and save bar together in the space left by the view list. The provider inside `SettingsColumn`
 is `inline` so the bar stays under the fields as the list gives way to the picker.
-An inline bar still joins the bottom stack, so the view's scroller keeps room
-for it at its foot as it does for any bar there (`VIEW_SCROLL`'s `scroll-padding-bottom` over
-`--bottom-occupied`), and a directive the keyboard brings into view stands clear of it.
+An inline bar still joins the bottom stack. `VIEW_SCROLL` uses the shell's
+[`--focus-scroll-padding`](overlays-confirm.md#the-bottom-stack-save-bar-and-docks)
+so a directive reached by keyboard clears both the bar and any floating conversation
+or remote session.
 
 **A database's Settings are that shape too, as pages.** They were one page of six sections under a
 sticky strip of anchors, and the section a reader most often came for — the danger zone, one
@@ -458,13 +543,17 @@ icon control, and a `HoverCard` only a decorative preview: neither opens for a f
 Hovering another mark cannot replace a pinned explanation, even if the page scrolls
 under the pointer. Escape returns focus to its mark without reopening the tip. If the pointer
 has already opened a neighbouring tip during the fade, that tip stays open when focus returns.
-Tabbing away and back opens the original tip again. A reader who has moved to another control keeps focus
-there (`tooltip-focus.spec.ts`). A long explanation wraps and scrolls on the available
-side of its trigger. Pinning it gives the overflowing text keyboard focus for Page Down
+Tabbing away and back opens the original tip again. In a dialog, Tab and Shift+Tab stay inside
+even when the first or last control opens an explanation. The loop is held for 100ms after the
+explanation has gone, because the dialog resumes its own only a moment later. When focus moves
+on, the unpinned tip closes without a fade so a single Escape reaches the dialog. A reader who
+has moved to another control keeps focus there (`tooltip-focus.spec.ts`). A long explanation wraps
+and scrolls on the available side of its trigger. Pinning it gives the overflowing text keyboard focus for Page Down
 and End. Keep the pointer outside the scroll area so it stays aligned with the trigger.
 
 An icon beside a button, a segment or a field takes `layout="control"` when its row needs to
-reserve the whole 44px touch target. Account actions, optional features, search help on Ports
+reserve the whole 44px touch target. Account actions, the scope explanation above the Hub cards,
+optional features, search help on Ports
 and the IPAM pool header use it. Routing keeps that same space while the answer loads. An inline icon (the default) borrows
 15px on each side of its 14px glyph on touch screens. Use it where that space is already clear, as
 in a `Field` label. With an info icon, `Field` adds 8px below that label on touch screens so the
@@ -560,6 +649,9 @@ stops where a line stops being readable, and children indented behind a rule —
 gives a `Group`, drawn as one line rather than four sides because this fence already has a head.
 The switch is centred on the row rather than hung off the title's line: a two-line option put it
 against the top edge of a box it was nowhere near the middle of, and it read as having slipped.
+The minimum gap between text and switch grows with the available width, from two spacing
+steps to six. This keeps the label in the normal flow when a new choice changes several
+hints and dependent settings at once, as it does when a stream changes transport.
 
 **And on `/deploy/new`, an option's title says the whole thing.** §5 took the sentence out from under
 every page, panel and chart title in the product and left it under a switch, one rung smaller — so a

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { ChevronDown, Download, Globe, Play, RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { ago, duration, plural } from "@/lib/format"
+import { duration, plural } from "@/lib/format"
 import type {
   EngineAction,
   Job,
@@ -23,7 +23,7 @@ import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { engineProduct } from "@/components/proxy/marks"
 import { VerbMenu, type MenuVerb } from "@/components/verbs"
-import { useNow } from "@/hooks/use-now"
+import { Ago } from "@/components/ago"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -606,6 +606,7 @@ export function EngineMenu({
   return (
     <VerbMenu
       label={label}
+      phoneTitle={service.length || lead.some((verb) => verb.href) ? label : undefined}
       groups={[
         [
           ...lead,
@@ -628,9 +629,8 @@ export function EngineMenu({
 
 /** How old the page's oldest reading is, counted only while it is on screen. */
 function PageAge({ at, refreshing }: { at: number | undefined; refreshing: boolean }) {
-  const now = useNow(1000, at !== undefined && !refreshing)
   if (refreshing) return "reading…"
-  return at === undefined ? null : `updated ${ago(at, now, { units: 2 })}`
+  return at === undefined ? null : <Ago at={at} verb="updated" units={2} />
 }
 
 /**
@@ -862,7 +862,7 @@ export function ModulesFact({
   return (
     <>
       {" "}
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover phoneTitle="nginx modules" open={open} onOpenChange={setOpen}>
         {/* When it wraps below the version, keep its press area clear of the routes link. */}
         <PopoverTrigger className="hit-area rounded-sm align-middle text-xs font-medium whitespace-nowrap text-warning focus-ring transition-colors hover:text-foreground hover:underline max-sm:min-h-8 sm:ml-1 @max-3xs/identity:max-w-full @max-3xs/identity:text-left @max-3xs/identity:whitespace-normal">
           {plural(missing, "module")} missing
@@ -871,7 +871,7 @@ export function ModulesFact({
           <ChevronDown aria-hidden className="ml-0.5 inline size-3 align-[-0.1em]" />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-3">
-          <p className="eyebrow mb-2">nginx modules</p>
+          <p className="eyebrow mb-2 phone-screen:hidden">nginx modules</p>
           <ul aria-label="nginx modules" className="space-y-1.5 text-xs">
             {chips.map((chip) => (
               <li

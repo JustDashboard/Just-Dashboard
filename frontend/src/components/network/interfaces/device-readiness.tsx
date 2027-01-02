@@ -58,7 +58,7 @@ export function DeviceReadiness({ link }: { link: NetworkLink }) {
         ? "What uses it"
         : "Underlay and liveness"
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={title}
         actions={

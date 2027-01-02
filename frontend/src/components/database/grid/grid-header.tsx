@@ -59,9 +59,11 @@ function ColumnFacts({ column }: { column: GridColumn }) {
   if (column.generated) facts.push(["Computed", "by the database"])
   if (column.comment) facts.push(["Comment", column.comment])
   return (
-    <div className="max-w-72 px-2 pt-2 pb-1">
+    <div className="max-w-72 px-2 pt-2 pb-1 phone-screen:max-w-none">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 truncate font-mono text-body font-medium">{column.name}</span>
+        <span className="min-w-0 truncate font-mono text-body font-medium phone-screen:wrap-anywhere phone-screen:whitespace-normal">
+          {column.name}
+        </span>
         <Tag mono className="min-w-0 shrink">
           <span className="truncate">{column.typeName || column.kind}</span>
         </Tag>
@@ -116,6 +118,7 @@ function ColumnMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        phoneTitle="Column options"
         align="start"
         className="[--menu-min:--spacing(52)]"
         // The trigger is a mouse affordance and not a tab stop; focus belongs

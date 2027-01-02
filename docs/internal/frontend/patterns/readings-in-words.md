@@ -15,7 +15,7 @@ Ask what the reader opened the page for, then put each figure in the first place
 | A part of the project Overview's chain (what a node carries) | the node's line of detail | `WireNode` `hint` |
 | A current measure | Its mark, name, value and any context needed to read it. Link to its chart if history matters. | `ReadingLine` in `ReadingLines`, `ReadingMark`, `NoReading` while it waits |
 | A count that narrows the log under it | the same line, pressed | `LensReadingLine` |
-| The last day on SSH or fail2ban | a button for each count that opens the matching log lines | `DayCounts` with `FilterChip` and `ChipCount` |
+| The last day on SSH or fail2ban | one group of label and figure, each a press into the matching log lines, no edge round any | `DayCounts` |
 | Parts of one whole | one bar with a legend | `SplitBar` |
 | The heaviest few | a ranked list, figures in aligned columns | `RankList`, never a list of growing bars |
 | A series over time | a chart with Min / Mean / Max, then Now for live readings or Last average for recorded traffic. At cursor replaces the last column during inspection. | `ChartPanel` |

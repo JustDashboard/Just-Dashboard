@@ -23,13 +23,16 @@ export function SharedVariablesPage() {
             <IdentityHeader
               slot="panel-header"
               label="About server variables"
-              title="Server variables"
+              title="Shared variables"
               fallback={Linked}
               oneLine
               loading={!variables && !failed}
               facts={
                 variables ? (
-                  <Fact>{sharedCount(variables)}</Fact>
+                  <>
+                    <Fact>Server</Fact>
+                    <Fact>{sharedCount(variables)}</Fact>
+                  </>
                 ) : failed ? (
                   <Fact className="text-warning">Server variables unavailable</Fact>
                 ) : undefined

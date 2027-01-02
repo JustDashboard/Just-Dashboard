@@ -29,6 +29,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, ProductLogos, hasProductLogo } from "@/components/product-logo"
+import { SettingsExit } from "@/components/settings/save-bar"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
@@ -202,6 +203,7 @@ export default function NetworkProtectionPage() {
   return (
     <Page rise>
       <PageContext title="Protection" />
+      <SettingsExit edits={staged > 0 ? ["Kernel protections"] : []} />
       <div className="flex min-w-0 flex-col gap-6">
         <IdentityHeader
           label="About protection"
@@ -297,7 +299,7 @@ export default function NetworkProtectionPage() {
             <TabsContent value="overview" className="flex min-w-0 flex-col gap-6 md:gap-8">
               <TableReading view={view} />
 
-              <Panel plain id="blocklists" className="scroll-mt-6">
+              <Panel id="blocklists" className="scroll-mt-6">
                 <PanelHeader title="Blocklists">
                   <SectionFact>
                     {totals && totals.lists > 0 && (
@@ -357,7 +359,7 @@ export default function NetworkProtectionPage() {
                 </PanelBody>
               </Panel>
 
-              <Panel plain id="limits" className="scroll-mt-6">
+              <Panel id="limits" className="scroll-mt-6">
                 <PanelHeader
                   title="Rate limits"
                   actions={
@@ -407,7 +409,7 @@ export default function NetworkProtectionPage() {
                 </PanelBody>
               </Panel>
 
-              <Panel plain id="exceptions" className="scroll-mt-6">
+              <Panel id="exceptions" className="scroll-mt-6">
                 <PanelHeader
                   title="Exceptions"
                   actions={
@@ -439,7 +441,7 @@ export default function NetworkProtectionPage() {
                 </PanelBody>
               </Panel>
 
-              <Panel plain id="never-refused" className="scroll-mt-6">
+              <Panel id="never-refused" className="scroll-mt-6">
                 <PanelHeader
                   title="Never refused"
                   actions={

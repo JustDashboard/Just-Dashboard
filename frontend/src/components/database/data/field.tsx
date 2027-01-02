@@ -472,7 +472,8 @@ function JsonControl({ id, column, value, onStage }: ControlProps) {
               { value: "tree", label: "Tree" },
               { value: "text", label: "Text" },
             ]}
-            className="p-0.5 [&_[data-slot=toggle-group-item]]:h-4.5"
+            size="inline"
+            className="pointer-coarse:[&_[data-slot=toggle-group-item]]:min-h-11 pointer-coarse:[&_[data-slot=toggle-group-item]]:min-w-11"
             onChange={setMode}
           />
         )}

@@ -1,10 +1,20 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { post } from "@/lib/api"
 import type { EntryFlow, GatewayImpact, GatewayPreview } from "@/lib/types"
+import { ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
-import { flowWord, impactTone, layerTone } from "@/components/network/gateway/reading"
+import { Button } from "@/components/ui/button"
+import {
+  flowWord,
+  gatewayReview,
+  impactTone,
+  layerTone,
+  type ForwardRequest,
+  type NATRequest,
+  type PreviewAnswer,
+} from "@/components/network/gateway/reading"
 
 /**
  * What saving a forward or a NAT entry would do, asked of the server while the
@@ -14,35 +24,44 @@ import { flowWord, impactTone, layerTone } from "@/components/network/gateway/re
  * the limits and lists that also judge the traffic, the connections left on an
  * old translation, and the host's other chains as modeled for this flow.
  */
-export function useGatewayPreview(body: unknown, enabled: boolean) {
-  const [state, setState] = useState<{ preview?: GatewayPreview; pending: boolean }>({
-    pending: false,
-  })
-  // The body object is rebuilt on every render; its content is what changes.
-  const key = JSON.stringify(body ?? null)
-  const latest = useRef(body)
+export function useGatewayPreview(
+  draft?:
+    | { kind: "forward"; id: number; forward: ForwardRequest }
+    | { kind: "nat"; id: number; nat: NATRequest },
+) {
+  const [answer, setAnswer] = useState<PreviewAnswer>()
+  const [attempt, setAttempt] = useState(0)
+  // Give each edit its own identity immediately, before the debounce starts.
+  const body = draft && JSON.stringify(draft)
+  const request = useMemo(() => (body ? { body, attempt } : undefined), [body, attempt])
+  // A save refusal (including the switch for forwarding) belongs to that review alone.
+  const [refusal, setRefusal] = useState<{ request: typeof request; error: unknown }>()
   useEffect(() => {
-    latest.current = body
-  })
-  useEffect(() => {
-    if (!enabled || latest.current === undefined) return
+    if (!request) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      setState((s) => ({ ...s, pending: true }))
-      post<GatewayPreview>("/network/gateway/preview", latest.current, {
+      post<GatewayPreview>("/network/gateway/preview", JSON.parse(request.body), {
         signal: controller.signal,
       })
-        .then((preview) => setState({ preview, pending: false }))
-        .catch(() => {
-          if (!controller.signal.aborted) setState({ pending: false })
+        .then((preview) => {
+          if (!controller.signal.aborted) setAnswer({ request, preview })
+        })
+        .catch((err) => {
+          if (!controller.signal.aborted)
+            setAnswer({ request, error: err instanceof Error ? err : new Error(String(err)) })
         })
     }, 400)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [key, enabled])
-  return state
+  }, [request])
+  return {
+    ...gatewayReview(request, answer),
+    retry: () => setAttempt((n) => n + 1),
+    saveError: refusal?.request === request ? refusal?.error : undefined,
+    setSaveError: (error: unknown) => setRefusal({ request, error }),
+  }
 }
 
 const SEVERITY_WORD: Record<GatewayImpact["severity"], string> = {
@@ -52,7 +71,14 @@ const SEVERITY_WORD: Record<GatewayImpact["severity"], string> = {
 }
 
 /** The preview, as the section at the foot of the editor. */
-export function ImpactList({ preview, pending }: { preview?: GatewayPreview; pending: boolean }) {
+export function ImpactList({
+  preview,
+  pending,
+  error,
+  canSave,
+  retry,
+}: ReturnType<typeof useGatewayPreview>) {
+  if (error) return <ErrorState what="the gateway preview" error={error} onRetry={retry} />
   if (!preview) {
     return pending ? (
       <p className="text-hint text-muted-foreground" aria-live="polite">
@@ -60,7 +86,6 @@ export function ImpactList({ preview, pending }: { preview?: GatewayPreview; pen
       </p>
     ) : null
   }
-  if (!preview.valid) return null
   const nothing =
     preview.impacts.length === 0 && !preview.connections?.tracked && preview.flows.length === 0
   return (
@@ -68,9 +93,13 @@ export function ImpactList({ preview, pending }: { preview?: GatewayPreview; pen
       aria-label="What saving does"
       className="min-w-0 space-y-3 border-t border-hairline pt-4"
     >
-      <p className="flex items-center gap-2 text-body font-medium">
+      <p className="flex flex-wrap items-center gap-2 text-body font-medium">
         What saving does
-        {pending && <span className="text-hint font-normal text-muted-foreground">updating…</span>}
+        {!canSave && (
+          <Button type="button" size="xs" variant="outline" onClick={retry}>
+            Check again
+          </Button>
+        )}
       </p>
       {nothing && (
         <p className="text-hint text-muted-foreground">

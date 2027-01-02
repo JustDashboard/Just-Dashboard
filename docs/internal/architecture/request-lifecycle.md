@@ -16,6 +16,10 @@ instead, and credentials that fail are counted per address (below).
   handler at all. `httpx.RealIP` takes the last hop of the last `X-Forwarded-For` field from a
   trusted proxy, falling back to the last `X-Real-IP` only when that field is absent. A forwarded
   request without a valid client address gets a 403 before the allowlist can admit the proxy itself.
+  In `deploy/Caddyfile`, the dashboard's Caddy sets `X-Forwarded-For` from `{remote_host}`.
+  It disables HTTP/3 early data (`0rtt off`) because that placeholder is empty until the TLS
+  handshake completes. This keeps the first request on a resumed connection subject to the
+  same address check as every later request.
 - **Five limiters**, `NewLimiter(perMinute, burst)`: `loginLim` (10/5, per address, on top of the
   per-account lockout), `apiLim` (600/120, per credential), `destrLim` (30/10, destructive routes).
   The other two are narrower and described where they apply, below: `passkeyLim` (60/20, a passkey

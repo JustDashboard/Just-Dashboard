@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Segments } from "@/components/segments"
 import { Field, FormFact, FormFacts, FormNote, OptionRow } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -9,7 +9,7 @@ import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { useAccount } from "@/components/system-users/account-page"
 import { AccountMark } from "@/components/system-users/marks"
-import { Button } from "@/components/ui/button"
+import { ACCOUNT_CHOICES, AccountActions } from "@/components/system-users/form-parts"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import { usePoll } from "@/hooks/use-poll"
@@ -31,13 +31,14 @@ const NOBODY = "__nobody__"
  */
 export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter()
+  const cancel = useRef<HTMLButtonElement>(null)
   const { user, path, query } = useAccount()
   const [home, setHome] = useState<HomeChoice>("keep")
   const [endSessions, setEndSessions] = useState(true)
   const [transferTo, setTransferTo] = useState(NOBODY)
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
-  const { data, error, loading } = usePoll(
+  const { data, error, loading, refresh } = usePoll(
     (signal) => get<AccountRemoval>(`${path}/removal`, undefined, signal),
     0,
     [path],
@@ -54,6 +55,7 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
   const ready = data && !blocked && (!needsPhrase || typed === user.username)
 
   const remove = async () => {
+    if (!ready || busy) return
     setBusy(true)
     try {
       const result = await del<{ archive?: string }>(path, {
@@ -80,30 +82,36 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
+      initialFocus={cancel}
       title={
         <span className="flex items-center gap-2">
           <AccountMark user={user} size="sm" />
-          <span>
+          <span className="min-w-0 wrap-anywhere">
             Delete <span className="font-mono">{user.username}</span>
           </span>
         </span>
       }
       footer={
-        <Button
-          variant="destructive"
-          onClick={() => void remove()}
+        <AccountActions
+          cancelRef={cancel}
+          destructive
+          onCancel={onClose}
+          onSubmit={remove}
           disabled={!ready}
-          pending={busy}
+          busy={busy}
         >
           Delete account
-        </Button>
+        </AccountActions>
       }
     >
       {loading && !data && <LoadingRows rows={3} />}
-      {error && <ErrorState error={error} />}
+      {error && <ErrorState error={error} what="what the account owns" onRetry={refresh} />}
       {data && (
-        <div className="grid gap-4" data-slot="account-removal">
+        <div
+          className="@container/choices grid min-w-0 gap-4 wrap-anywhere"
+          data-slot="account-removal"
+        >
           {data.blocked && (
             <Notice tone="danger" title="This account cannot be deleted">
               {data.blocked}
@@ -126,7 +134,9 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
               tone="warning"
               title={`It also owns files elsewhere${data.elsewhereTruncated ? ", at least" : ""}: ${data.elsewhere.length}`}
             >
-              <span className="block font-mono">{data.elsewhere.slice(0, 5).join("\n")}</span>
+              <span className="block font-mono whitespace-pre-wrap">
+                {data.elsewhere.slice(0, 5).join("\n")}
+              </span>
               Left alone, they belong to whichever account is next given this number. Hand them to
               someone below.
             </Notice>
@@ -147,7 +157,8 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
                     setHome(next)
                     setTyped("")
                   }}
-                  fill
+                  disabled={busy}
+                  className={ACCOUNT_CHOICES}
                   options={[
                     { value: "keep", label: "Keep it" },
                     { value: "archive", label: "Archive, then remove", disabled: data.homeUnsafe },
@@ -168,7 +179,12 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
               )}
               {home === "keep" && others.length > 0 && (
                 <Field label="Hand its files to" htmlFor="removal-transfer">
-                  <Select value={transferTo} onValueChange={setTransferTo} id="removal-transfer">
+                  <Select
+                    disabled={busy}
+                    value={transferTo}
+                    onValueChange={setTransferTo}
+                    id="removal-transfer"
+                  >
                     <SelectItem value={NOBODY}>Nobody, leave them as they are</SelectItem>
                     {others.map((other) => (
                       <SelectItem key={other.username} value={other.username}>
@@ -182,6 +198,7 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
                 <OptionRow
                   title="End what it is running"
                   hint="Without this the delete is refused while it has processes."
+                  disabled={busy}
                   checked={endSessions}
                   onCheckedChange={setEndSessions}
                 />
@@ -193,6 +210,7 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
                 >
                   <Input
                     id="removal-phrase"
+                    disabled={busy}
                     className="font-mono"
                     autoComplete="off"
                     value={typed}

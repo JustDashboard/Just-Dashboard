@@ -663,7 +663,8 @@ for (const width of [1440, 820, 390]) {
     const boxes = (all: Element[]) =>
       all.map((el) => {
         const { top, height } = el.getBoundingClientRect()
-        return { top, height }
+        const { gridTemplateColumns, columnGap, paddingInline } = getComputedStyle(el)
+        return { top, height, gridTemplateColumns, columnGap, paddingInline }
       })
     const before = await ghosts.evaluateAll(boxes)
     expect(before.length).toBeGreaterThan(4)
@@ -676,3 +677,76 @@ for (const width of [1440, 820, 390]) {
     expect(after.slice(0, before.length)).toEqual(before)
   })
 }
+
+test("a shared status wins over the last chip and clears without losing other parameters", async ({
+  page,
+}) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers?status=stopped")
+  await expect(row(page, "mailhog")).toBeVisible()
+  await expect(row(page, "shop-web")).toHaveCount(0)
+  await page.goto("/docker/containers?status=running&from=overview")
+  await expect(row(page, "shop-web")).toBeVisible()
+  await expect(row(page, "mailhog")).toHaveCount(0)
+  await expect(row(page, "monitoring-uptime-kuma")).toHaveCount(0)
+  await page.reload()
+  await expect(
+    page.getByRole("group", { name: "Filters" }).getByRole("button", { name: /^Running/ }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "Clear every filter" }).click()
+  await expect(page).toHaveURL(/\/docker\/containers\?from=overview$/)
+  await expect(rows(page)).toHaveCount(ALL.length)
+  await page.reload()
+  await expect(rows(page)).toHaveCount(ALL.length)
+})
+
+test("the project view returns after rotation without reviving a desktop selection", async ({
+  page,
+}) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+  const grouped = page.getByRole("radio", { name: "By project" })
+  await grouped.click()
+  const check = row(page, "shop-web").getByRole("checkbox")
+  await check.check()
+  await expect(bar(page)).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(grouped).toBeHidden()
+  await expect(page.locator('li[data-workspace-name="shop-web"]')).toBeVisible()
+  await expect(bar(page)).toBeHidden()
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(grouped).toBeChecked()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByRole("rowgroup", { name: "shop", exact: true })).toBeVisible()
+  await expect(check).not.toBeChecked()
+  await expect(bar(page)).toBeHidden()
+})
+
+test("a first CPU sample explains the missing reading to the keyboard and retains a measured zero", async ({
+  page,
+}) => {
+  await mockContainers(page)
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    ws.send(JSON.stringify({ type: "containers", data: ALL }))
+    ws.send(
+      JSON.stringify({
+        type: "stats",
+        data: dockerStats().map((stat) => ({ ...stat, cpuReady: false, memUsage: 0 })),
+      }),
+    )
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+  const item = row(page, "shop-web")
+  const waiting = item.getByRole("button", { name: "Waiting for a second reading" })
+  await waiting.focus()
+  await expect(page.locator("[data-slot=explain-content]")).toHaveText(
+    "Waiting for a second reading",
+  )
+  await expect(item).toContainText("0 B")
+  await expect(item).not.toContainText("idle")
+  await page.keyboard.press("Escape")
+  await expect(waiting).toBeFocused()
+})

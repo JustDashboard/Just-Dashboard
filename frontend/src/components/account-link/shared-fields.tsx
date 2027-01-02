@@ -26,6 +26,7 @@ import {
 import { relativeTime, timestamp } from "@/lib/format"
 import type { AccountLinkScope } from "@/lib/types"
 import { MarkTile, type Mark } from "@/components/account-link/marks"
+import { CopyAction } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
 import { platformProduct } from "@/components/product-logo"
@@ -197,7 +198,7 @@ function Withheld({ peer }: { peer: "site" | "hub" }) {
         {neverSent(peer).map((item) => (
           <li key={item} className="flex min-w-0 items-center gap-2">
             <Slash aria-hidden className="size-3.5 shrink-0 text-muted-foreground/60" />
-            <span className="min-w-0 truncate">{item}</span>
+            <span className="min-w-0 wrap-anywhere">{item}</span>
           </li>
         ))}
       </ul>
@@ -211,14 +212,23 @@ function Group({ group, mark }: { group: SharedGroup; mark: Mark }) {
     <section aria-labelledby={heading} className="mb-8 min-w-0 break-inside-avoid">
       <div className="flex min-w-0 items-center gap-2.5 pb-2.5">
         <MarkTile mark={mark} />
-        <h3 id={heading} className="truncate text-body font-semibold">
+        <h3 id={heading} className="text-body font-semibold wrap-anywhere">
           {group.label}
         </h3>
       </div>
-      <DetailList ruled labelWidth="fixed" size="body">
+      <DetailList ruled stackOnNarrow labelWidth="fixed" size="body">
         {group.rows.map((row, i) => (
-          <Detail key={`${row.label}-${i}`} label={row.label} className="break-words">
-            {row.time ? timestamp(row.time) : row.value}
+          <Detail key={`${row.label}-${i}`} label={row.label} className="wrap-anywhere">
+            {group.key === "access" && row.copyLabel ? (
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 select-all">{row.value}</span>
+                <CopyAction label={row.copyLabel} text={row.value} />
+              </span>
+            ) : row.time ? (
+              timestamp(row.time)
+            ) : (
+              row.value
+            )}
             {row.records && (
               <Records
                 records={row.records}

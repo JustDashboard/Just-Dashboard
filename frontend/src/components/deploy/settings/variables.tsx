@@ -10,7 +10,7 @@ import { useMediaQuery } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
-import { NOT_A_SIGN_IN, secretValueField } from "@/lib/secret-field"
+import { NOT_A_SIGN_IN } from "@/lib/secret-field"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
@@ -45,13 +45,7 @@ import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-  InputGroupToggle,
-} from "@/components/ui/input-group"
+import { InputGroupButton, InputGroupToggle } from "@/components/ui/input-group"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -79,7 +73,12 @@ import {
   REFUSAL_WORD,
 } from "@/components/deploy/settings/dotenv"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { RevealedValue, ValueType, VariableMark } from "@/components/deploy/settings/variable-type"
+import {
+  RevealedValue,
+  ValueType,
+  VariableMark,
+  VariableValueInput,
+} from "@/components/deploy/settings/variable-type"
 import { SharedReferencePicker, SharedVariables } from "@/components/deploy/shared-variables"
 import { StoreReferenceLabel, StoreReferencePicker } from "@/components/deploy/secret-store-picker"
 import { parseStoreTarget } from "@/components/deploy/secret-stores"
@@ -301,8 +300,8 @@ function VariablesBody({
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   // Measure the list's column, which can be narrower than the page.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 600
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 37.5
   const touch = useMediaQuery("(pointer: coarse)")
   // Keep the entire draft in memory across navigation. Only list filters
   // belong in session storage, never a variable name, value or pasted .env.
@@ -344,7 +343,10 @@ function VariablesBody({
     setInput((current) => ({ ...current, [mode]: { value, sensitivity: type } }))
     setValueError("")
   }
-  const setSensitivity = (next: Sensitivity) => setValue(value, next)
+  const setSensitivity = (next: Sensitivity) => {
+    setShown(false)
+    setValue(value, next)
+  }
   const [scopes, setScopes] = useMemoryState<Scope[]>(
     `${draft}.scopes`,
     ["runtime"],
@@ -814,59 +816,50 @@ function VariablesBody({
           hint={reference ? undefined : valueHint(name, value, Boolean(editingName))}
           error={valueError || undefined}
         >
-          <InputGroup>
-            <InputGroupInput
-              key={mode}
-              id="variable-value"
-              {...secretValueField(!reference && sensitivity === "secret" && !shown)}
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              aria-invalid={Boolean(valueError)}
-              placeholder={reference ? "${{database.11}}" : undefined}
+          <VariableValueInput
+            key={mode}
+            id="variable-value"
+            secret={!reference && sensitivity === "secret"}
+            shown={shown}
+            onShownChange={setShown}
+            value={value}
+            onChange={setValue}
+            invalid={Boolean(valueError)}
+            placeholder={reference ? "${{database.11}}" : undefined}
+          >
+            {!reference && editingName && !value && (
+              <InputGroupButton
+                aria-label="Reveal current value"
+                pending={revealingIntoForm}
+                onClick={() => void revealIntoForm()}
+              >
+                <Eye className="size-3.5" />
+                <span className="max-sm:hidden">Reveal current</span>
+              </InputGroupButton>
+            )}
+            {!reference && !editingName && sensitivity === "secret" && (
+              <InputGroupButton
+                aria-label="Generate secret"
+                pending={busy === "generate"}
+                disabled={Boolean(busy)}
+                onClick={generate}
+              >
+                <Sparkles className="size-3.5" />
+                <span className="max-sm:hidden">Generate</span>
+              </InputGroupButton>
+            )}
+            <InputGroupToggle
+              icon={Linked}
+              label="Reference"
+              aria-label="Reference a stored value"
+              pressed={reference}
+              onPressedChange={(next) => {
+                setInput({ ...input, reference: next })
+                setShown(false)
+                setValueError("")
+              }}
             />
-            <InputGroupAddon align="inline-end" className="gap-0 p-0">
-              {!reference && sensitivity === "secret" && value && (
-                <InputGroupButton
-                  aria-label={shown ? "Hide value" : "Show value"}
-                  onClick={() => setShown(!shown)}
-                >
-                  {shown ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                </InputGroupButton>
-              )}
-              {!reference && editingName && !value && (
-                <InputGroupButton
-                  aria-label="Reveal current value"
-                  pending={revealingIntoForm}
-                  onClick={() => void revealIntoForm()}
-                >
-                  <Eye className="size-3.5" />
-                  <span className="max-sm:hidden">Reveal current</span>
-                </InputGroupButton>
-              )}
-              {!reference && !editingName && sensitivity === "secret" && (
-                <InputGroupButton
-                  aria-label="Generate secret"
-                  pending={busy === "generate"}
-                  disabled={Boolean(busy)}
-                  onClick={generate}
-                >
-                  <Sparkles className="size-3.5" />
-                  <span className="max-sm:hidden">Generate</span>
-                </InputGroupButton>
-              )}
-              <InputGroupToggle
-                icon={Linked}
-                label="Reference"
-                aria-label="Reference a stored value"
-                pressed={reference}
-                onPressedChange={(next) => {
-                  setInput({ ...input, reference: next })
-                  setShown(false)
-                  setValueError("")
-                }}
-              />
-            </InputGroupAddon>
-          </InputGroup>
+          </VariableValueInput>
         </Field>
         {reference && (links.data?.length ?? 0) > 0 && (
           <ReferencePicker links={links.data ?? []} value={value} onChange={setValue} />
@@ -1121,7 +1114,7 @@ function VariableFilters({
       <SearchInput
         aria-label="Search variables"
         placeholder="Search…"
-        containerClassName="sm:order-last sm:w-auto sm:min-w-32 sm:flex-1"
+        containerClassName="sm:w-auto sm:min-w-32 sm:flex-1"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
@@ -1270,7 +1263,11 @@ function VariableRow({
           mark
         )
       }
-      title={<VariableName name={variable.name} hue={hue} />}
+      title={
+        <span className="block wrap-anywhere whitespace-normal">
+          <VariableName name={variable.name} hue={hue} />
+        </span>
+      }
       columns={wide}
       className={cn(
         wide ? "min-h-11 py-1.5" : "py-2",
@@ -1739,6 +1736,7 @@ function ImportSheet({
       open={open}
       onOpenChange={(next) => (next ? onOpenChange(true) : close())}
       title="Import a .env"
+      initialFocus="body"
       description="Paste or choose a dotenv file; every name in it is listed with what importing it does."
       size="lg"
       footer={

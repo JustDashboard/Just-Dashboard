@@ -4,7 +4,7 @@ import { StaleNotice } from "@/components/stale"
 import { Explain } from "@/components/explain"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useFilterHistory } from "@/components/workspace/history"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useBelow } from "@/lib/breakpoints"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
@@ -113,6 +113,7 @@ type PanelProps = {
  */
 export function FirewallPanel(props: PanelProps) {
   const phone = useBelow("md")
+  const [staged, setStaged] = useState<StagedChange[]>([])
   const tab = useSearchParams().get("tab")
   const pane = PANES.find((stop) => stop.key === tab)?.key ?? "rules"
   const scroll = useRef<HTMLDivElement>(null)
@@ -125,13 +126,22 @@ export function FirewallPanel(props: PanelProps) {
     scroll.current?.scrollTo(0, 0)
   }
   return (
-    <SaveBarProvider>
+    <SaveBarProvider
+      guard="page"
+      guardEdits={staged.length ? ["staged firewall rules"] : undefined}
+    >
       <div
         ref={scroll}
         data-slot="firewall-panes"
         className="flex min-h-0 flex-1 flex-col gap-6 max-md:-mx-(--page-inset) max-md:scroll-pb-(--stack-clearance) max-md:overflow-y-auto max-md:px-(--page-inset) max-md:pt-6 max-md:pb-[max(1.5rem,var(--stack-clearance))] md:contents max-md:[&>*]:shrink-0"
       >
-        <FirewallWorkspace {...props} pane={phone ? pane : undefined} show={show} />
+        <FirewallWorkspace
+          {...props}
+          pane={phone ? pane : undefined}
+          show={show}
+          staged={staged}
+          setStaged={setStaged}
+        />
       </div>
       {props.status?.available && (
         <PaneBar
@@ -156,9 +166,13 @@ function FirewallWorkspace({
   handoff,
   pane,
   show,
+  staged,
+  setStaged,
 }: PanelProps & {
   pane?: FirewallPane
   show: (next: FirewallPane) => void
+  staged: StagedChange[]
+  setStaged: (next: StagedChange[]) => void
 }) {
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
@@ -179,7 +193,6 @@ function FirewallWorkspace({
   // capability is refused them, so it is not offered them.
   const mayDestroy = can("destructive")
   const [handoffEdit, setHandoffEdit] = useState(handoff?.edit)
-  const [staged, setStaged] = useState<StagedChange[]>([])
 
   // ufw and firewalld both say "off" in words; iptables says nothing, and its
   // LOG rules are the operator's own, so only a firewall that says so is
@@ -217,12 +230,6 @@ function FirewallWorkspace({
     profiles: false,
   }
   const writable = admin && Boolean(status?.available) && caps.editable
-  useEffect(() => {
-    if (!status?.available || window.location.hash !== "#firewall-enabled") return
-    const control = document.getElementById("firewall-enabled")
-    control?.scrollIntoView({ block: "center" })
-    control?.focus({ preventScroll: true })
-  }, [status?.available])
   // The rule is looked up by number and opened only while it still names the
   // port the link was about: ufw renumbers on every delete, and the form
   // would otherwise replace whichever rule took the number since.
@@ -410,6 +417,7 @@ function FirewallWorkspace({
         title={status.backend}
         state={
           <Status
+            id="firewall-enabled"
             verdict={status.enabled ? "ok" : "warning"}
             label={status.enabled ? "Active" : "Inactive"}
           />
@@ -828,7 +836,7 @@ function FirewallDefaults({
     new Promise<boolean>((resolve) => {
       settle.current = resolve
       setReview({
-        title: "Deny inbound by default",
+        title: policy === "reject" ? "Reject inbound by default" : "Deny inbound by default",
         confirmLabel: "Apply",
         description: (
           <div className="space-y-3">
@@ -905,7 +913,7 @@ function FirewallDefaults({
           void saveAll?.()
         }}
       >
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Defaults" actions={settingStatus({ dirty: staged.length > 0 })} />
           <PanelBody>
             <div className="divide-y divide-hairline">
@@ -921,7 +929,10 @@ function FirewallDefaults({
                   >
                     <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                       {row.label}
-                      <Explain label={`About the ${row.label.toLowerCase()} default`}>
+                      <Explain
+                        layout="control"
+                        label={`About the ${row.label.toLowerCase()} default`}
+                      >
                         {row.why}
                       </Explain>
                     </span>
@@ -931,6 +942,7 @@ function FirewallDefaults({
                         label={row.name}
                         value={value}
                         options={row.options.map((option) => ({ value: option, label: option }))}
+                        scrollable
                         onChange={(next) => setDraft((held) => ({ ...held, [row.key]: next }))}
                         disabled={busy}
                       />

@@ -15,7 +15,9 @@ import type {
 } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceRow } from "@/components/choice-row"
-import { DiffView } from "@/components/diff-view"
+import { CopyButton } from "@/components/copy"
+import { OutputReading } from "@/components/proxy/nginx-output"
+import { ConfigDiff } from "@/components/proxy/config-diff"
 import { unifiedDiff } from "@/lib/diff"
 import { Modal } from "@/components/modal"
 import { Pane, Well } from "@/components/panel"
@@ -101,14 +103,21 @@ export function ConfigHistoryView({
             : file.current.drift
               ? { tone: "warning" as const, label: "Changed outside" }
               : undefined
+          const latest =
+            state?.label === actionLabel(file.latest)
+              ? [file.latest.actor, when(file.latest)].filter(Boolean).join(" · ")
+              : revisionLine(file.latest)
           return (
             <ChoiceRow
               key={file.path}
               onSelect={() => onOpen(file.path)}
               verb={`History of ${relativePath(file.path, root)}`}
               className="min-h-0 gap-3 px-3 py-2.5"
-              title={<span className="font-mono">{relativePath(file.path, root)}</span>}
-              description={`${revisionLine(file.latest)} · ${plural(file.revisions, "revision")}`}
+              wrapTitle
+              title={
+                <span className="font-mono wrap-anywhere">{relativePath(file.path, root)}</span>
+              }
+              description={`${plural(file.revisions, "revision")} · ${latest}`}
               trailing={state && <Status tone={state.tone} label={state.label} />}
             />
           )
@@ -116,6 +125,10 @@ export function ConfigHistoryView({
       </ProxyGrid>
     </div>
   )
+}
+
+function revisionLabel(revision: ProxyRevision) {
+  return `Revision ${revision.id} · ${revisionLine(revision)}`
 }
 
 type Compare = "previous" | "current"
@@ -183,6 +196,15 @@ function HistoryBody({
       ? unifiedDiff(shown.previous?.content ?? "", shown.content, path)
       : unifiedDiff(shown.currentContent, shown.content, path)
     : undefined
+  const from = !shown
+    ? ""
+    : compare === "current"
+      ? shown.current.exists
+        ? "File on disk now"
+        : "No file on disk"
+      : shown.previous
+        ? revisionLabel(shown.previous.revision)
+        : "No earlier revision"
   const sameAsDisk =
     shown?.current.exists === true && shown.current.sha256 === shown.revision.sha256
   const restorable = shown?.revision.existed === true && !sameAsDisk
@@ -194,7 +216,7 @@ function HistoryBody({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="@container/history flex min-h-0 flex-1 flex-col gap-3">
       {current.drift && current.exists && (
         <Notice tone="warning" icon={Warning} title="Changed outside the dashboard">
           The file on disk no longer holds the newest revision here. Compare a revision with the
@@ -206,8 +228,11 @@ function HistoryBody({
           Restore a revision from before its removal to write it back.
         </Notice>
       )}
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] [&>*]:min-w-0">
-        <RowList aria-label="Revisions" className="max-h-64 overflow-y-auto lg:max-h-none">
+      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 @3xl/history:grid-cols-[16rem_minmax(0,1fr)] @3xl/history:grid-rows-1 [&>*]:min-w-0">
+        <RowList
+          aria-label="Revisions"
+          className="max-h-[min(16rem,28dvh)] overflow-y-auto @3xl/history:max-h-none"
+        >
           {/* A Row is its own list item. */}
           {revisions.map((revision) => (
             <Row
@@ -234,7 +259,14 @@ function HistoryBody({
               ]}
               onChange={setCompare}
             />
-            <span className="flex-1" />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {shown && (
+              <div className="min-w-0 flex-[1_1_13rem] text-hint wrap-anywhere">
+                <p className="text-muted-foreground">From {from}</p>
+                <p>To {revisionLabel(shown.revision)}</p>
+              </div>
+            )}
             <Button
               size="sm"
               onClick={() => setConfirming(true)}
@@ -266,7 +298,7 @@ function HistoryBody({
                     : "The first revision kept, so there is nothing before it to compare."
                   : "The file on disk holds exactly this revision."
               }
-              className="min-h-64 flex-1"
+              className="min-h-[min(14rem,36dvh)] flex-1"
             />
           )}
         </div>
@@ -304,7 +336,7 @@ function RevisionDiff({
   if (!diff) return <EmptyNote>{empty}</EmptyNote>
   return (
     <Pane className={cn("min-h-0 overflow-hidden", className)}>
-      <DiffView body={diff} singleFile lineNumbers className="h-full" />
+      <ConfigDiff body={diff} />
     </Pane>
   )
 }
@@ -420,13 +452,13 @@ function RestoreDialog({
         <p className="text-body leading-relaxed">
           {detail.current.exists ? (
             <>
-              What changes in <span className="font-mono">{name}</span>, from the file now to the
-              revision ({revisionLine(revision)}):
+              What changes in <span className="font-mono wrap-anywhere">{name}</span>, from the file
+              now to the revision ({revisionLine(revision)}):
             </>
           ) : (
             <>
-              <span className="font-mono">{name}</span> is not on disk, so the whole revision is
-              written back.
+              <span className="font-mono wrap-anywhere">{name}</span> is not on disk, so the whole
+              revision is written back.
               {revision.path.includes("/sites-available/") &&
                 " Removing a site also removed its link in sites-enabled, so it comes back disabled until it is enabled again."}
             </>
@@ -438,14 +470,27 @@ function RestoreDialog({
           className="h-[45svh]"
         />
         {refused && (
-          <div className="space-y-2">
-            <Notice tone="danger" icon={Warning} title="Not restored: the config test refuses it">
+          <OutputReading result={refused} label="Restore refused" className="space-y-2">
+            <Notice
+              live="alert"
+              tone="danger"
+              icon={Warning}
+              title="Not restored: the config test refuses it"
+            >
               {refused.note && <p>{refused.note}</p>}
             </Notice>
             {refused.output && (
-              <Well className="max-h-40 break-words whitespace-pre-wrap">{refused.output}</Well>
+              <>
+                <Well
+                  tabIndex={0}
+                  className="max-h-40 wrap-anywhere whitespace-pre-wrap focus-ring-inset select-text"
+                >
+                  {refused.output}
+                </Well>
+                <CopyButton label="Copy output" text={refused.output} />
+              </>
             )}
-          </div>
+          </OutputReading>
         )}
       </div>
     </Modal>

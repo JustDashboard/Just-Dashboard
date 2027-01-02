@@ -1,5 +1,20 @@
 import { describe, expect, test } from "bun:test"
-import { boxToDays, countChanged, daysToBox, validDays, validLimit, validWhole } from "./fields"
+import {
+  boxToDays,
+  countChanged,
+  daysToBox,
+  validDays,
+  validLimit,
+  validWhole,
+  validAccountName,
+} from "./fields"
+
+test("group and account names match the host's creation rule", () => {
+  for (const name of ["_ops", "d-b_7", "a".repeat(32)]) expect(validAccountName(name)).toBe(true)
+  for (const name of ["", "a".repeat(33), "Ops", "-ops", "7ops", " ops", "a b", "a/.."]) {
+    expect(validAccountName(name)).toBe(false)
+  }
+})
 
 describe("days", () => {
   test("no rule is an empty box, and an empty box is the host's -1", () => {

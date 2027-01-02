@@ -12,7 +12,7 @@ import type { GitGraphCommit } from "@/lib/types"
  * as a branch leaving or joining rather than as a line with a kink in it.
  */
 
-export const GRAPH_ROW = 34 // px per commit row — matches the history list's rhythm
+export const GRAPH_ROW = 44 // Row, hit area and SVG lane geometry must agree on the row pitch.
 export const GRAPH_COL = 16 // px between lanes
 export const GRAPH_PAD = 14 // px from the left edge to lane 0
 

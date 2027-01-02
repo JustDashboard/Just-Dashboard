@@ -18,6 +18,7 @@ import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -66,6 +67,8 @@ import {
   siteTab,
   type SiteTab,
 } from "@/components/proxy/site-tabs"
+import { upstreamsOf } from "@/components/proxy/upstream-health"
+import { upstreamProblem } from "@/components/proxy/site-overview"
 import { poolsOfSite } from "@/components/proxy/upstream-pools"
 import { decodeSegment } from "@/lib/route-params"
 import { cn } from "@/lib/utils"
@@ -169,6 +172,7 @@ export function SitePage() {
       setTab={setTab}
       view={view}
       guardRef={guardRef}
+      guarded={guarded}
     />
   )
 }
@@ -182,6 +186,7 @@ function SiteMain({
   setTab,
   view,
   guardRef,
+  guarded,
 }: {
   name: string
   admin: boolean
@@ -191,6 +196,7 @@ function SiteMain({
   setTab: (tab: string) => void
   view: ReturnType<typeof settingsView>
   guardRef: React.RefObject<LeaveGuard | null>
+  guarded: LeaveGuard
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -356,6 +362,14 @@ function SiteMain({
   const cert = siteCert(vhost, certs.data)
   const summary = hour.data?.status === "available" ? hour.data.summary : undefined
   const verdict = siteVerdict({ vhost, summary, pools, cert })
+  const problem =
+    nginx &&
+    upstreamProblem(
+      vhost,
+      upstreamsOf(upstreams.error ? undefined : upstreams.data, vhost.path),
+      ports.error ? undefined : ports.data,
+    )
+
   const owner = activeOwner(vhost)
   const origin = siteOrigin(vhost)
 
@@ -423,12 +437,27 @@ function SiteMain({
       title={<span className="truncate">{title}</span>}
       state={
         <>
-          <ServingStatus vhost={vhost} busy={busy} />
-          {verdict && <Verdict verdict={verdict} pressed={failedOnly} onPress={narrowToFailed} />}
+          <ServingStatus vhost={vhost} busy={busy} engine={nginx ? engine : undefined} />
+          {verdict &&
+            (!problem ||
+              verdict.narrows ||
+              verdict.tone === "warning" ||
+              verdict.tone === "danger") && (
+              <Verdict verdict={verdict} pressed={failedOnly} onPress={narrowToFailed} />
+            )}
         </>
       }
       facts={
         <>
+          {problem && (
+            <Fact
+              className={
+                problem.tone === "danger" ? "font-medium text-destructive" : "text-muted-foreground"
+              }
+            >
+              {problem.label}
+            </Fact>
+          )}
           {plainWarned && tlsFact}
           <Fact>{kindWord(vhost, spec)}</Fact>
           {/* The file, where the title is the domain: what the address and
@@ -456,6 +485,7 @@ function SiteMain({
       <SiteRenameDialog
         vhost={renaming}
         onOpenChange={(open) => !open && setRenaming(null)}
+        beforeRename={guarded}
         onRename={changes.rename}
       />
       {/* Chosen by a press, not by focus: Settings ask before they are
@@ -489,7 +519,7 @@ function SiteMain({
                 recorded={Boolean(plan.requests)}
                 cert={cert}
                 pools={pools}
-                listeners={ports.data}
+                listeners={ports.error ? undefined : ports.data}
               />
               <SiteAbout vhost={vhost} origin={origin?.kind === "leftover" ? undefined : origin} />
               {nginx && upstreams.data && (
@@ -571,7 +601,13 @@ function SiteMain({
                   }
                 />
               ) : (
-                <SiteSettings name={name} view={view} guardRef={guardRef} onSaved={refresh} />
+                <SiteSettings
+                  name={name}
+                  path={vhost.path}
+                  view={view}
+                  guardRef={guardRef}
+                  onSaved={refresh}
+                />
               ))}
           </TabsContent>
         )}
@@ -672,17 +708,17 @@ function Unrecorded({ kind, href }: { kind: "off" | "shared"; href?: string }) {
   return (
     <p
       data-slot="site-unrecorded"
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-body text-muted-foreground"
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-body text-muted-foreground pointer-coarse:pb-2"
     >
       <Logs aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0">
         {kind === "off"
-          ? "This site keeps no access log, so there are no requests to read; its errors still are."
-          : "This site has no access log of its own: its requests go to nginx's shared log, syslog or a stream."}
+          ? "This site keeps no access log. Requests and Insights need one."
+          : "This site has no access log of its own. Requests and Insights need a site log. Requests currently go to nginx's shared log, syslog or a stream."}
       </span>
       {href && (
         <Button size="xs" variant="outline" asChild>
-          <Link href={href}>Turn it on</Link>
+          <Link href={href}>Turn on logging</Link>
         </Button>
       )}
     </p>
@@ -712,15 +748,12 @@ function Verdict({
   )
   if (!verdict.narrows) return body
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={pressed ? "Show every request again" : "Show the requests that failed"}
-      onClick={onPress}
-      className="-mx-1.5 rounded-md px-1.5 py-0.5 focus-ring transition-colors hover:bg-row-hover aria-pressed:bg-accent"
-    >
+    <VerdictButton pressed={pressed} onPress={onPress}>
       {body}
-    </button>
+      <span className="sr-only">
+        {pressed ? "Show every request again" : "Show the requests that failed"}
+      </span>
+    </VerdictButton>
   )
 }
 

@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils"
 import type { FileEntry } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { useFilePlaces } from "@/components/files/file-places"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { useFocusTrail } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -27,7 +29,7 @@ import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-r
 import { DialogSubject, Modal } from "@/components/modal"
 import { Page } from "@/components/page"
 import { PaneSection } from "@/components/panel"
-import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
+import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { SidePanel } from "@/components/side-panel"
 import { VerbBar, type VerbSpec } from "@/components/verbs"
 import { WorkbenchHeader } from "@/components/workbench-header"
@@ -129,8 +131,12 @@ export function TrashView() {
   const now = useMinuteClock()
   const [recent] = useViewState<string[]>("files.recent", [])
   const [pane, setPane] = useState<TrashPane>("trash")
-  const phone = useBelow("lg")
-  const overlay = useBelow("xl")
+  // The two rails need 36.5rem between them. Give up Details, then Places,
+  // before a larger text size can leave the listing with no width.
+  const [workspace, width] = useColumnWidth("rem")
+  const phone = useBelow("lg") || (width > 0 && width < 48)
+  const overlay = useBelow("xl") || (width > 0 && width < 60)
+  useFocusTrail()
   const [lastId, setLastId] = useState<string | null>(null)
   const [restoreId, setRestoreId] = useState<string | null>(null)
   const [restoring, setRestoring] = useState<string | null>(null)
@@ -313,6 +319,7 @@ export function TrashView() {
   return (
     <Page fill="workspace" data-files-workspace className="gap-2">
       <div
+        ref={workspace}
         style={{ "--panel-ground": "var(--card)" } as React.CSSProperties}
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
@@ -330,11 +337,12 @@ export function TrashView() {
           menu={<VerbBar menuLabel="Trash actions" verbs={verbs} />}
         />
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1">
           <div
             className={cn(
-              "flex shrink-0 border-hairline max-lg:min-h-0 max-lg:flex-1 lg:w-66 lg:border-r",
-              paneShown(pane === "places"),
+              "flex min-h-0 shrink-0 border-hairline",
+              phone ? "flex-1" : "w-66 border-r",
+              phone && pane !== "places" && "hidden",
             )}
           >
             <FilesSidebar
@@ -353,7 +361,7 @@ export function TrashView() {
           <div
             className={cn(
               "@container relative flex min-h-0 min-w-0 flex-1 flex-col",
-              paneShown(pane !== "places"),
+              phone && pane === "places" && "hidden",
             )}
           >
             {trash.error && !trash.data ? (
@@ -406,7 +414,10 @@ export function TrashView() {
                             aria-label={`Restore ${item.name}`}
                             disabled={!!restoring}
                             pending={restoring === item.id}
-                            onClick={() => setRestoreId(item.id)}
+                            onClick={(event) => {
+                              event.currentTarget.focus({ preventScroll: true })
+                              setRestoreId(item.id)
+                            }}
                           >
                             Restore
                           </Button>
@@ -478,16 +489,19 @@ export function TrashView() {
             </div>
           )}
         </div>
-        <PaneBar
-          label="Trash"
-          stops={PANES}
-          active={pane}
-          onPick={(next) => {
-            const last = next === "details" && items.find((item) => item.id === lastId)
-            if (last) choose(last)
-            else setPane(next)
-          }}
-        />
+        {phone && (
+          <PaneBar
+            until="measured"
+            label="Trash"
+            stops={PANES}
+            active={pane}
+            onPick={(next) => {
+              const last = next === "details" && items.find((item) => item.id === lastId)
+              if (last) choose(last)
+              else setPane(next)
+            }}
+          />
+        )}
       </div>
       {target && (
         <Modal
@@ -562,10 +576,11 @@ function TrashRow({
       </TableCell>
       <TableCell className={COLUMN.from}>
         <span
-          className="block truncate font-mono text-xs text-muted-foreground"
+          dir="rtl"
+          className="block truncate text-left font-mono text-xs text-muted-foreground"
           title={cameFrom(item)}
         >
-          {cameFrom(item)}
+          <bdi dir="ltr">{cameFrom(item)}</bdi>
         </span>
       </TableCell>
       <TableCell className="truncate text-xs text-muted-foreground" title={deletedWhen(item, now)}>
@@ -587,7 +602,10 @@ function TrashRow({
               tooltip="Restore"
               disabled={!!restoring}
               pending={restoring === item.id}
-              onClick={onRestore}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true })
+                onRestore()
+              }}
             >
               <RotateCounterClockwise />
             </IconAction>

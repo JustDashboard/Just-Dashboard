@@ -43,7 +43,7 @@ import {
   traceLinkProblem,
   type DrainHeaderDraft,
 } from "@/components/deploy/log-drains"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 const KINDS: {
   kind: LogDrainKind
@@ -164,7 +164,8 @@ export function LogDrainsPage() {
   const projects = fleet.projects
   // Beside the name where a row has the room, under it on a phone, as a
   // channel's card does.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 40
   const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
@@ -297,7 +298,7 @@ export function LogDrainsPage() {
   return (
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Log drains" />
-      <Panel plain aria-busy={drains.loading}>
+      <Panel aria-busy={drains.loading}>
         <IdentityHeader
           slot="panel-header"
           label="About log drains"
@@ -325,7 +326,7 @@ export function LogDrainsPage() {
             )
           }
         />
-        <PanelBody>
+        <PanelBody ref={column}>
           {list && drains.error && (
             <Stale
               form="strip"
@@ -563,7 +564,7 @@ function DrainStatus({ drain, reach, wide }: { drain: LogDrain; reach: string; w
   ]
   if (drain.headerNames.length > 0) facts.push(["Sends", `${drain.headerNames.join(", ")}, sealed`])
   return (
-    <Popover>
+    <Popover phoneTitle={`Delivery to ${drain.name}`}>
       <PopoverTrigger className="hit-area flex min-w-0 flex-col gap-2 rounded-sm text-left text-hint text-muted-foreground underline-offset-4 focus-ring hover:underline data-[state=open]:underline">
         <span className="flex w-full items-center justify-between gap-3 sm:w-60">
           <Status tone={word.tone} label={word.label} />

@@ -37,7 +37,7 @@ export function PendingStrip({
   nginxDir,
   admin,
   onChanged,
-  onOutput,
+  showOutput,
 }: {
   pending: ProxyPending & { lastReload: string; generation: string }
   nginxDir: string | undefined
@@ -45,16 +45,16 @@ export function PendingStrip({
   /** Read the list and what is pending again, after a test or a reload. */
   onChanged: () => void
   /** Show the whole of what nginx printed. */
-  onOutput: (title: string, output: string) => void
+  showOutput: (
+    title: string,
+    output: string,
+    retry: () => void,
+  ) => { label: string; onClick: () => void } | undefined
 }) {
   const [busy, setBusy] = useState<"test" | "reload" | "">("")
   const [review, setReview] = useState(false)
   const count = pending.files.length
   const loaded = pending.lastReload
-  const showOutput = (output: string) => ({
-    label: "Show nginx output",
-    onClick: () => onOutput("nginx -t", output),
-  })
 
   const test = async () => {
     // The result may offer the full nginx output. Leave the review before
@@ -69,12 +69,12 @@ export function PendingStrip({
             count > 0
               ? `A reload would put ${count === 1 ? "the change" : `the ${count} changes`} live.`
               : undefined,
-          action: res.warnings ? showOutput(res.output) : undefined,
+          action: res.warnings ? showOutput("nginx -t", res.output, test) : undefined,
         })
       } else {
         notify.error("nginx refuses the configuration on disk", undefined, {
           description: failureHeadline(res),
-          action: showOutput(res.output),
+          action: showOutput("nginx -t", res.output, test),
         })
       }
     } catch (err) {
@@ -98,7 +98,7 @@ export function PendingStrip({
       if (err instanceof ApiError && err.code === "invalid_config") {
         notify.error("nginx refused the reload", undefined, {
           description: outputHeadline(err.message),
-          action: showOutput(err.message),
+          action: showOutput("nginx -t", err.raw || err.message, test),
         })
       } else if (err instanceof ApiError && err.code === "load_refused") {
         // The test passed and the master refused what it read: it serves

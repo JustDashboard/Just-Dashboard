@@ -62,7 +62,7 @@ export function IPAMPools({
   const pools = view?.pools ?? []
   const active = pools.filter((pool) => !pool.retiredAt).length
   return (
-    <Panel plain aria-label="Pools">
+    <Panel aria-label="Pools">
       <PanelHeader
         title="Pools"
         count={

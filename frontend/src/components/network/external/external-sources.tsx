@@ -48,7 +48,7 @@ export function ExternalSources({
   // a second line under its name on every card alike.
   const wide = useBreakpoint("sm")
   return (
-    <Panel plain aria-label="Sources">
+    <Panel aria-label="Sources">
       <PanelHeader
         title="Sources"
         actions={

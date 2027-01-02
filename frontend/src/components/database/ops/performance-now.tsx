@@ -28,6 +28,7 @@ import type {
   DbServerStats,
   DbSessionStatus,
 } from "@/components/database/ops/performance-types"
+import { NotAvailable } from "./performance-parts"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { staleOf } from "@/components/database/kit/read"
 
@@ -97,7 +98,7 @@ export function NowBlock({
     <Block
       title="Right now"
       count={
-        waiting
+        !sessions
           ? undefined
           : ceiling
             ? `${open.toLocaleString()} of ${ceiling.toLocaleString()} sessions`
@@ -108,6 +109,8 @@ export function NowBlock({
     >
       {activity.error && !activity.data ? (
         <ErrorState what="the sessions" error={activity.error} onRetry={activity.refresh} />
+      ) : activity.data && !activity.data.supported ? (
+        <NotAvailable title="The sessions cannot be listed" reason={activity.data.reason} />
       ) : (
         <>
           <ul aria-label="Doing" className="grid grid-cols-2 gap-x-6 gap-y-2 lg:grid-cols-4">

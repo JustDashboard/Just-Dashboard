@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { errorMessage } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import {
@@ -95,8 +95,12 @@ export function NetworkChangeDialog({
   const preview = isChangePreview(reading.data) ? reading.data : undefined
   const malformed = reading.data !== undefined && !preview
 
+  const cancel = useRef<HTMLButtonElement>(null)
+  const pending = useRef(false)
   const confirm = async () => {
-    if (!preview || preview.blocked) return
+    if (pending.current || reading.loading || stale || reading.error || !preview || preview.blocked)
+      return
+    pending.current = true
     setBusy(true)
     try {
       await onConfirm(preview)
@@ -106,6 +110,7 @@ export function NetworkChangeDialog({
       setRereadSince(Date.now())
       reading.refresh()
     } finally {
+      pending.current = false
       setBusy(false)
     }
   }
@@ -116,10 +121,16 @@ export function NetworkChangeDialog({
       onOpenChange={(next) => !busy && onOpenChange(next)}
       size="sm"
       title={title}
+      initialFocus={cancel}
       description={description}
       footer={
         <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button
+            ref={cancel}
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
             Cancel
           </Button>
           <Button

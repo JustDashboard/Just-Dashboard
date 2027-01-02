@@ -1,14 +1,14 @@
 "use client"
 
 import { Fragment } from "react"
-import { Copy, Layers } from "@/components/icons"
+import { Layers } from "@/components/icons"
 import { bytes, duration, percent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { Container, ContainerStats } from "@/lib/types"
 import { Explain } from "@/components/explain"
 import { Meter, utilisationTone } from "@/components/meter"
 import { Status } from "@/components/status-dot"
-import { copyText } from "@/lib/clipboard"
+import { CopyIdentifier } from "@/components/copy"
 
 /**
  * The cells that were saying something other than what they meant.
@@ -76,19 +76,15 @@ export function ContainerIdentity({
 
 /** The short id, one press from the clipboard as the full one. */
 export function ContainerId({ container }: { container: Container }) {
+  // The description clips the press box to its line. Reserve its height here.
   return (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.stopPropagation()
-        void copyText(container.id, "Container id copied")
-      }}
+    <CopyIdentifier
+      value={container.id}
+      display={container.id.slice(0, 12)}
       title="Copy the full container id"
-      className="inline-flex shrink-0 items-center gap-1 rounded-sm font-mono focus-ring hover:text-foreground"
-    >
-      {container.id.slice(0, 12)}
-      <Copy className="size-2.5" />
-    </button>
+      announce="Container id copied"
+      className="min-h-[24px] pointer-coarse:min-h-[44px] [&_svg]:size-2.5"
+    />
   )
 }
 
@@ -411,8 +407,13 @@ export function MemoryReading({
           tone={nearLimit ? "warning" : undefined}
           value={
             <>
-              {bytes(stat.memUsage)}
-              {limited && <span className="text-muted-foreground"> / {bytes(limit)}</span>}
+              <span className="whitespace-nowrap">{bytes(stat.memUsage)}</span>
+              {limited && (
+                <>
+                  {" "}
+                  <span className="whitespace-nowrap text-muted-foreground">/ {bytes(limit)}</span>
+                </>
+              )}
             </>
           }
           meter={limited ? stat.memPercent : undefined}

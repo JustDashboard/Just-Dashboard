@@ -17,7 +17,9 @@ import {
   StopCircle,
 } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
+import { itemRepository, listedPull, pullTarget, samePull } from "@/lib/git-pull-target"
 import { notify } from "@/lib/toast"
+import { githubPushSource, pullFromCheckout } from "@/lib/git-request"
 import { relativeTime } from "@/lib/format"
 import {
   canTest,
@@ -31,7 +33,8 @@ import type {
   DeploymentEngineRun,
   DeploymentPreview,
   GitBranch,
-  GitComparison,
+  GitRemote,
+  GitRepo,
   GitHubIssue,
   GitHubRepo,
   GitHubStatus,
@@ -49,27 +52,120 @@ import { MergePullDialog } from "@/components/git/merge-pull-dialog"
 import type { GitPreview } from "@/components/git/preview-panel"
 import { openPreview } from "@/components/git/pull-request-row"
 import type { GitRun } from "@/components/git/run"
-import { TestPullDialog } from "@/components/git/test-pull-dialog"
-import { EmptyState, ErrorState, Notice } from "@/components/state"
+import { TestCheckoutPull } from "@/components/git/test-pull-dialog"
+import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { Modal } from "@/components/modal"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Field, FormFacts, FormFact, OptionList, OptionRow } from "@/components/form"
+import { CreatePullDialog } from "@/components/git/request-dialog"
 import { ViewTabs, type TabView } from "@/components/tabs"
 import { Tabs as TabsPrimitive } from "radix-ui"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Select, SelectItem } from "@/components/ui/select"
 import { VerbActions, type Verb } from "@/components/verbs"
 
 type PullState = "open" | "merged" | "closed"
 type Section = "pulls" | "issues" | "runs"
-type Deployment = GitPullRequestSummary["repos"][number]["deployments"][number]
+
+function PullControls({
+  state,
+  setState,
+  count,
+  branch,
+  mine,
+  canControl,
+  onSelect,
+  onCreate,
+}: {
+  state: PullState
+  setState: (state: PullState) => void
+  count?: number
+  branch: string
+  mine?: PR
+  canControl: boolean
+  onSelect: (p: GitPreview) => void
+  onCreate: () => void
+}) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
+      {(["open", "merged", "closed"] as const).map((key) => (
+        <FilterChip key={key} selected={state === key} onClick={() => setState(key)}>
+          {key === "open" ? "Open" : key === "merged" ? "Merged" : "Closed"}
+          {key === state && <ChipCount className="min-w-[2ch]">{count}</ChipCount>}
+        </FilterChip>
+      ))}
+      <span className="flex-1" />
+      {canControl &&
+        (mine ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => onSelect({ kind: "pull", number: mine.number, title: mine.title })}
+          >
+            Yours is #{mine.number}
+          </Button>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="xs" variant="outline" onClick={onCreate}>
+                <Plus className="size-3" />
+                New
+                <span className="sr-only"> pull request</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {branch ? (
+                <>
+                  Propose <span className="font-mono">{branch}</span> for review and merging
+                </>
+              ) : (
+                "Check out a branch to propose a change"
+              )}
+            </TooltipContent>
+          </Tooltip>
+        ))}
+    </div>
+  )
+}
+
+function useCheckoutPulls(
+  repoPath: string,
+  checkout: GitRepo,
+  state: PullState,
+  signedIn: boolean,
+) {
+  const branch = checkout.detached ? "" : checkout.branch
+  const repo = usePoll(
+    (signal) => get<GitHubRepo>("/git/github/repo", { path: repoPath }, signal),
+    300_000,
+    [repoPath],
+    { enabled: signedIn },
+  )
+  const pulls = usePoll(
+    (signal) => get<PR[]>("/git/github/pulls", { path: repoPath, state }, signal),
+    60_000,
+    [repoPath, state],
+    { enabled: signedIn },
+  )
+  // No local reads are needed until a candidate shares this branch name.
+  const candidate = !!branch && !!pulls.data?.some((p) => p.head === branch)
+  const source = usePoll(
+    async (signal) => {
+      const [branches, remotes] = await Promise.all([
+        get<GitBranch[]>("/git/branches", { path: repoPath }, signal),
+        get<GitRemote[]>("/git/remotes", { path: repoPath }, signal),
+      ])
+      return githubPushSource(branches, remotes, branch)
+    },
+    60_000,
+    [repoPath, branch, checkout.head, checkout.upstream, checkout.gone, checkout.remote, candidate],
+    { enabled: signedIn && candidate },
+  )
+  const fromCheckout = (p: PR) => !source.error && pullFromCheckout(p, branch, source.data)
+  const mine = state === "open" ? pulls.data?.find(fromCheckout) : undefined
+  return { repo, pulls, fromCheckout, mine }
+}
 
 /**
  * What GitHub knows about this repository: its pull requests, with their
@@ -97,7 +193,7 @@ type Deployment = GitPullRequestSummary["repos"][number]["deployments"][number]
  */
 export function GitHubPanel({
   repoPath,
-  branch,
+  checkout,
   github,
   summary,
   busy,
@@ -111,7 +207,7 @@ export function GitHubPanel({
   onChanged,
 }: {
   repoPath: string
-  branch: string
+  checkout: GitRepo
   github?: GitHubStatus
   /** The checkout's open requests joined to their previews, read by the workspace. */
   summary: PollState<GitPullRequestSummary>
@@ -126,12 +222,12 @@ export function GitHubPanel({
   activePull?: number
   onChanged: () => void
 }) {
+  const branch = checkout.detached ? "" : checkout.branch
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [merging, setMerging] = useState<PR | null>(null)
-  const [testing, setTesting] = useState<{ pull: PR; deployment: Deployment }>()
-  const [choosing, setChoosing] = useState<PR>()
-  const [commenting, setCommenting] = useState<{ number: number; title: string }>()
+  const [testing, setTesting] = useState<PR>()
+  const [commenting, setCommenting] = useState<GitHubIssue>()
   // A cleanup retry in flight, so no row offers a second one until it answers.
   const [retrying, setRetrying] = useState(false)
   const [state, setState] = useSessionState<PullState>("git.github.pulls", "open")
@@ -143,40 +239,8 @@ export function GitHubPanel({
   const signedIn = Boolean(github?.available && github.account?.loggedIn)
   const listRef = useRef<HTMLUListElement>(null)
 
-  const repo = usePoll(
-    (signal) => get<GitHubRepo>("/git/github/repo", { path: repoPath }, signal),
-    300_000,
-    [repoPath],
-    { enabled: signedIn },
-  )
-  const pulls = usePoll(
-    (signal) => get<PR[]>("/git/github/pulls", { path: repoPath, state }, signal),
-    60_000,
-    [repoPath, state],
-    { enabled: signedIn },
-  )
-  const runs = usePoll(
-    (signal) =>
-      get<GitHubWorkflowRun[]>(
-        "/git/github/runs",
-        { path: repoPath, branch: branch || undefined, limit: 8 },
-        signal,
-      ),
-    60_000,
-    [repoPath, branch],
-    { enabled: signedIn && Boolean(branch) },
-  )
-  const issues = usePoll(
-    (signal) =>
-      get<GitHubIssue[]>(
-        "/git/github/issues",
-        { path: repoPath, state: "open", limit: 10 },
-        signal,
-      ),
-    120_000,
-    [repoPath],
-    { enabled: signedIn },
-  )
+  const { repo, pulls, fromCheckout, mine } = useCheckoutPulls(repoPath, checkout, state, signedIn)
+  const { runs, issues } = useCheckoutActivity(repoPath, branch, signedIn)
 
   // The row the address bar named, brought into view once the list has it.
   // Only that: the preview column already opened on it.
@@ -214,14 +278,19 @@ export function GitHubPanel({
   }
 
   const list = pulls.data ?? []
-  const mine = state === "open" ? list.find((p) => p.head === branch) : undefined
   const q = { path: repoPath }
-  // The summary answers `[]` for a checkout gh cannot read, and one entry
-  // otherwise; either way it is the one place a preview and a project meet.
-  const joined = summary.data?.repos?.[0]
+  // The list and the summary poll separately. A changed gh default can leave
+  // both showing #7 while only one of them belongs to this project.
+  const repository = list.length ? itemRepository(list[0]) : repo.data?.url
+  const joined = summary.data?.repos?.find(
+    (entry) =>
+      !summary.error &&
+      entry.path === repoPath &&
+      !entry.error &&
+      repository?.toLowerCase() === `https://github.com/${entry.repository}`.toLowerCase(),
+  )
   const deployments = joined?.deployments ?? []
-  const previewOf = (number: number): DeploymentPreview | undefined =>
-    joined?.pulls.find((p) => p.number === number)?.preview ?? undefined
+  const previewOf = (p: PR) => listedPull(p, joined)?.preview ?? undefined
   const refreshPulls = () => {
     pulls.refresh()
     summary.refresh()
@@ -271,7 +340,7 @@ export function GitHubPanel({
   }
 
   const verbsFor = (p: PR): Verb[] => {
-    const preview = previewOf(p.number)
+    const preview = previewOf(p)
     const verbs: Verb[] = []
     // Merge first and the removal last: the order a menu is read in is the
     // order the verbs are wanted in, and the one that takes something away
@@ -288,16 +357,19 @@ export function GitHubPanel({
     // Held while its preview is ready at this commit, building, closing or
     // waiting on a failed cleanup: the Overview's rule, so pressing it here
     // never announces a build the route would not run.
-    if (canAdmin && deployments.length > 0 && canTest(p) && !previewHeld(preview)) {
+    if (
+      canAdmin &&
+      deployments.length > 0 &&
+      listedPull(p, joined) &&
+      canTest(p) &&
+      !previewHeld(preview)
+    ) {
       verbs.push({
         key: "test",
         label: previewOutOfDate(preview) ? "Update preview" : "Test this pull request",
         icon: Play,
         disabled: !!busy,
-        run: () =>
-          deployments.length === 1
-            ? setTesting({ pull: p, deployment: deployments[0] })
-            : setChoosing(p),
+        run: () => setTesting(p),
       })
     }
     if (preview?.lastRun && cleanupFailed(preview) && canControl) {
@@ -334,11 +406,13 @@ export function GitHubPanel({
         disabled: !!busy,
         run: () =>
           void run(`Checked out ${p.head}`, () =>
-            post(`/git/github/pulls/${p.number}/checkout`, undefined, { query: q }).then(() => ({
-              command: "gh pr checkout",
-              output: `On ${p.head}`,
-              ok: true,
-            })),
+            post(`/git/github/pulls/${p.number}/checkout`, pullTarget(p), { query: q }).then(
+              () => ({
+                command: "gh pr checkout",
+                output: `On ${p.head}`,
+                ok: true,
+              }),
+            ),
           ).catch(() => undefined),
       })
     }
@@ -367,7 +441,7 @@ export function GitHubPanel({
 
   const sections: TabView<Section>[] = [
     { key: "pulls", label: "Pull requests" },
-    { key: "issues", label: "Issues", count: issues.data?.length },
+    { key: "issues", label: "Issues", count: issues.data?.length, countRoom: 2 },
   ]
   if (branch) {
     sections.push({
@@ -375,9 +449,12 @@ export function GitHubPanel({
       label: (
         <>
           Actions
-          {runsFailing && (
-            <CrossCircle role="img" aria-label="failing" className="size-3.5 text-destructive" />
-          )}
+          <CrossCircle
+            role="img"
+            aria-hidden={!runsFailing}
+            aria-label="failing"
+            className={cn("size-3.5 text-destructive", !runsFailing && "invisible")}
+          />
         </>
       ),
     })
@@ -397,47 +474,28 @@ export function GitHubPanel({
       rootClassName="min-h-0 flex-1"
     >
       {section === "pulls" && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5">
-          {(["open", "merged", "closed"] as const).map((key) => (
-            <FilterChip key={key} selected={state === key} onClick={() => setState(key)}>
-              {key === "open" ? "Open" : key === "merged" ? "Merged" : "Closed"}
-              {key === state && pulls.data && <ChipCount>{pulls.data.length}</ChipCount>}
-            </FilterChip>
-          ))}
-          <span className="flex-1" />
-          {canControl &&
-            (mine ? (
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => onSelect({ kind: "pull", number: mine.number, title: mine.title })}
-              >
-                Yours is #{mine.number}
-              </Button>
-            ) : (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button size="xs" variant="outline" onClick={() => setCreating(true)}>
-                    <Plus className="size-3" />
-                    New
-                    <span className="sr-only"> pull request</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  Propose <span className="font-mono">{branch}</span> for review and merging
-                </TooltipContent>
-              </Tooltip>
-            ))}
-        </div>
+        <PullControls
+          state={state}
+          setState={setState}
+          branch={branch}
+          canControl={canControl}
+          count={pulls.data?.length}
+          mine={mine}
+          onSelect={onSelect}
+          onCreate={() => setCreating(true)}
+        />
       )}
 
       {/* The projects built from this repository, as the way across to them:
           the Overview links back here the same way. */}
       {section === "pulls" && deployments.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-3 py-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-hairline px-3 py-1.5 pointer-coarse:py-0">
           {deployments.map((d) => (
             <Tag key={d.projectId} asChild>
-              <Link href={`/deploy/${d.projectId}`} className="hover:text-foreground">
+              <Link
+                href={`/deploy/${d.projectId}`}
+                className="hit-area inline-flex min-w-0 items-center wrap-anywhere whitespace-normal hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              >
                 deployed as {d.name}
               </Link>
             </Tag>
@@ -468,7 +526,7 @@ export function GitHubPanel({
             {list.length > 0 && (
               <ul ref={listRef} className="animate-rise divide-y divide-hairline">
                 {list.map((p) => {
-                  const reading = previewStatus(previewOf(p.number))
+                  const reading = previewStatus(previewOf(p))
                   const selected = active === `pull:${p.number}`
                   const when = p.updatedAt ?? p.createdAt
                   return (
@@ -485,9 +543,9 @@ export function GitHubPanel({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => onSelect({ kind: "pull", number: p.number, title: p.title })}
-                        className="min-w-0 flex-1 text-left focus-ring-inset"
+                        className="min-w-0 flex-1 text-left focus-ring-inset pointer-coarse:min-h-11"
                       >
-                        <span className="line-clamp-2 text-body leading-snug font-medium">
+                        <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">
                           {p.title}
                         </span>
                         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
@@ -501,7 +559,7 @@ export function GitHubPanel({
                           )}
                           <span aria-hidden>·</span>
                           <span className="numeric shrink-0">#{p.number}</span>
-                          {p.head === branch && <Tag>this branch</Tag>}
+                          {fromCheckout(p) && <Tag>this branch</Tag>}
                           {defaultBranch && p.base !== defaultBranch && (
                             <span
                               className="min-w-0 truncate font-mono text-micro"
@@ -558,7 +616,7 @@ export function GitHubPanel({
                   >
                     <IssueMark aria-hidden className="mt-px size-4 shrink-0 text-pull-open" />
                     <div className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-body leading-snug font-medium">
+                      <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">
                         {issue.title}
                       </span>
                       <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
@@ -586,8 +644,7 @@ export function GitHubPanel({
                                 label: "Comment",
                                 icon: PaperAirplane,
                                 inline: true,
-                                run: () =>
-                                  setCommenting({ number: issue.number, title: issue.title }),
+                                run: () => setCommenting(issue),
                               } satisfies Verb,
                             ]
                           : []),
@@ -637,7 +694,9 @@ export function GitHubPanel({
                         <span className="block truncate text-body leading-snug font-medium">
                           {r.workflow || r.name}
                         </span>
-                        <span className="mt-1 flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+                        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-hint text-muted-foreground">
+                          <span className="font-mono wrap-anywhere">{r.branch || branch}</span>
+                          <span aria-hidden>·</span>
                           {r.event && <span className="truncate">{r.event}</span>}
                           {r.event && <span aria-hidden>·</span>}
                           {r.createdAt && (
@@ -659,7 +718,9 @@ export function GitHubPanel({
       </TabsPrimitive.Content>
 
       <CreatePullDialog
-        open={creating}
+        open={creating && canControl}
+        revision={checkout.head}
+        login={github?.account?.login}
         onOpenChange={setCreating}
         repoPath={repoPath}
         branch={branch}
@@ -668,65 +729,38 @@ export function GitHubPanel({
           onChanged()
         }}
       />
-      {merging && (
+      {merging && canControl && (
         <MergePullDialog
           open
           onOpenChange={(o) => !o && setMerging(null)}
           repoPath={repoPath}
           pull={merging}
-          headSha={merging.headSha}
+          login={github?.account?.login}
+          current={pulls.error ? undefined : list.find((p) => samePull(merging, p))}
           onMerged={() => {
             refreshPulls()
             onChanged()
           }}
         />
       )}
-      {choosing && (
-        <Modal
-          open
-          onOpenChange={(o) => !o && setChoosing(undefined)}
-          title={`Which project tests #${choosing.number}?`}
-          description={`${deployments.length} projects deploy this repository.`}
-          size="sm"
-        >
-          <ChoiceList>
-            {deployments.map((d) => (
-              <ChoiceRow
-                key={d.projectId}
-                title={d.name}
-                verb={`Test in ${d.name}`}
-                description={`project ${d.projectId}`}
-                onSelect={() => {
-                  setTesting({ pull: choosing, deployment: d })
-                  setChoosing(undefined)
-                }}
-              />
-            ))}
-          </ChoiceList>
-        </Modal>
-      )}
-      {testing && (
-        <TestPullDialog
-          open
-          onOpenChange={(o) => !o && setTesting(undefined)}
-          projectId={testing.deployment.projectId}
-          projectName={testing.deployment.name}
-          pull={testing.pull}
-          preview={previewOf(testing.pull.number)}
-          onStarted={(runId) => {
-            refreshPulls()
-            router.push(`/deploy/${testing.deployment.projectId}/runs/${runId}`)
-          }}
+      {testing && canAdmin && (
+        <TestCheckoutPull
+          pull={testing}
+          deployments={listedPull(testing, joined) ? deployments : []}
+          preview={previewOf(testing)}
+          onClose={() => setTesting(undefined)}
           onRefresh={refreshPulls}
         />
       )}
-      {commenting && (
+      {commenting && canControl && (
         <CommentDialog
           open
           onOpenChange={(o) => !o && setCommenting(undefined)}
           repoPath={repoPath}
           number={commenting.number}
+          repository={itemRepository(commenting, "issues")}
           title={commenting.title}
+          login={github?.account?.login}
           onCommented={() => issues.refresh()}
         />
       )}
@@ -734,214 +768,30 @@ export function GitHubPanel({
   )
 }
 
-/**
- * Opening a pull request, with the two things gh would otherwise have prompted
- * for filled in: which branch it targets, and whether it is a draft — and the
- * one thing GitHub's own form shows that this one used not to: what the
- * request would carry, counted before anything is pushed.
- *
- * The branch is pushed by the server before gh is asked, because a pull
- * request from a branch the remote has never seen is not a thing GitHub can
- * make — and being told that after writing a description is the worst moment
- * to learn it.
- */
-function CreatePullDialog({
-  open,
-  onOpenChange,
-  repoPath,
-  branch,
-  onCreated,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  repoPath: string
-  branch: string
-  onCreated: () => void
-}) {
-  const [title, setTitle] = useState("")
-  const [body, setBody] = useState("")
-  const [base, setBase] = useState("")
-  const [draft, setDraft] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
-  const [repo, setRepo] = useState<GitHubRepo>()
-  const [branches, setBranches] = useState<GitBranch[]>([])
-  // The comparison, tagged with what it compares, so a stale answer for the
-  // previous base is never shown against the new one.
-  const [compare, setCompare] = useState<{ key: string; data: GitComparison }>()
-
-  // Closing is where the form resets, rather than opening: setting state on
-  // the way in is a second render before anything is on screen.
-  const change = (next: boolean) => {
-    if (!next) {
-      setError(undefined)
-      setBusy(false)
-    }
-    onOpenChange(next)
-  }
-
-  useEffect(() => {
-    if (!open) return
-    let alive = true
-    void (async () => {
-      try {
-        const [info, list] = await Promise.all([
-          get<GitHubRepo>("/git/github/repo", { path: repoPath }),
-          get<GitBranch[]>("/git/branches", { path: repoPath }),
-        ])
-        if (!alive) return
-        setRepo(info)
-        setBranches(list.filter((b) => !b.remote && b.name !== branch))
-        setBase((b) => b || info.defaultBranch)
-      } catch (err) {
-        if (alive) setError(errorMessage(err))
-      }
-    })()
-    return () => {
-      alive = false
-    }
-  }, [open, repoPath, branch])
-
-  // What the request would carry, from the local branches: an answer before
-  // the push, and a warning when there is nothing to propose.
-  const compareKey = `${base}|${branch}`
-  useEffect(() => {
-    if (!open || !base || !branch) return
-    let alive = true
-    get<GitComparison>("/git/compare", { path: repoPath, base, head: branch })
-      .then((data) => alive && setCompare({ key: compareKey, data }))
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [open, repoPath, base, branch, compareKey])
-  const carrying = compare?.key === compareKey ? compare.data : undefined
-
-  const create = async () => {
-    setBusy(true)
-    setError(undefined)
-    try {
-      const pr = await post<PR>(
-        "/git/github/pulls",
-        { title: title.trim(), body, base, head: branch, draft },
-        { query: { path: repoPath } },
-      )
-      notify.success("Pull request opened", { description: pr.url })
-      onCreated()
-      change(false)
-      setTitle("")
-      setBody("")
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onOpenChange={change}
-      title="New pull request"
-      description={`${branch} into ${base || "…"}. The branch is pushed first.`}
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => change(false)}>
-            Cancel
-          </Button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button disabled={busy || !title.trim() || !base} onClick={create} pending={busy}>
-                <SourcePull className="size-4" />
-                Push and open
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Pushes {branch} to the remote, then opens the pull request as your GitHub account
-            </TooltipContent>
-          </Tooltip>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <FormFacts>
-          {repo?.nameWithOwner && <FormFact label="on">{repo.nameWithOwner}</FormFact>}
-          <FormFact label="from" mono>
-            {branch}
-          </FormFact>
-          <FormFact label="into" mono>
-            {base || "…"}
-          </FormFact>
-          {carrying && (
-            <FormFact label="carrying">
-              {carrying.ahead} commit{carrying.ahead === 1 ? "" : "s"} · {carrying.files} file
-              {carrying.files === 1 ? "" : "s"}
-            </FormFact>
-          )}
-        </FormFacts>
-        {error && (
-          <Notice title="Could not open the pull request" tone="danger">
-            <span className="break-words whitespace-pre-wrap">{error}</span>
-          </Notice>
-        )}
-        {repo?.permission === "READ" && (
-          <Notice title="You have read access to this repository" tone="warning">
-            GitHub will refuse a pull request from a branch here — it has to come from a fork.
-          </Notice>
-        )}
-        {carrying && carrying.ahead === 0 && (
-          <Notice title={`${branch} has nothing ${base} lacks`} tone="warning">
-            GitHub refuses a pull request with no commits in it. Commit something first, or pick
-            another base.
-          </Notice>
-        )}
-        <Field label="Title" htmlFor="pr-title">
-          <Input
-            id="pr-title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="What does this change?"
-          />
-        </Field>
-        <Field label="Merge into">
-          <Select
-            value={base}
-            onValueChange={setBase}
-            className="w-full"
-            placeholder="Choose a branch"
-          >
-            {branches.map((b) => (
-              <SelectItem key={b.name} value={b.name}>
-                {b.name}
-                {b.name === repo?.defaultBranch ? " · default" : ""}
-              </SelectItem>
-            ))}
-          </Select>
-        </Field>
-        <Field
-          label="Description"
-          htmlFor="pr-body"
-          hint="What a reviewer needs to know. Markdown works."
-        >
-          <Textarea
-            id="pr-body"
-            rows={5}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            className="resize-none text-body"
-          />
-        </Field>
-        <OptionList>
-          <OptionRow
-            title="Open as a draft"
-            hint="Nobody is asked to review it yet."
-            checked={draft}
-            onCheckedChange={setDraft}
-          />
-        </OptionList>
-      </div>
-    </Modal>
+function useCheckoutActivity(repoPath: string, branch: string, signedIn: boolean) {
+  const runs = usePoll(
+    (signal) =>
+      get<GitHubWorkflowRun[]>(
+        "/git/github/runs",
+        { path: repoPath, branch: branch || undefined, limit: 8 },
+        signal,
+      ),
+    60_000,
+    [repoPath, branch],
+    { enabled: signedIn && Boolean(branch) },
   )
+  const issues = usePoll(
+    (signal) =>
+      get<GitHubIssue[]>(
+        "/git/github/issues",
+        { path: repoPath, state: "open", limit: 10 },
+        signal,
+      ),
+    120_000,
+    [repoPath],
+    { enabled: signedIn },
+  )
+  return { runs, issues }
 }
 
 /**

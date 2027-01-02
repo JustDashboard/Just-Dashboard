@@ -1,13 +1,10 @@
 "use client"
 
-import { MenuItemText } from "@/components/ui/menu-item-text"
-
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import {
   CloudUpload,
   Cross,
-  Download,
   Plus,
   RefreshClockwise,
   SidebarRightClose,
@@ -35,14 +32,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu"
 import {
   DataGrid,
   buildChanges,
@@ -68,7 +58,8 @@ import {
   useHeadMenu,
 } from "@/components/database/workbench/chrome"
 import { clamp } from "@/components/database/workbench/side-model"
-import { EXPORT_FORMATS, EXPORT_ROWS, EXPORT_ROWS_MAX } from "@/components/database/data/export"
+import { RowExportMenu } from "@/components/database/data/export-menu"
+import { EXPORT_ROWS } from "@/components/database/data/export"
 import { FilterBar } from "@/components/database/data/filter-bar"
 import { focusAfterDialog } from "@/components/database/data/focus"
 import {
@@ -147,6 +138,37 @@ interface Review {
 }
 
 const NO_REVIEW: Review = { open: false, title: "", summary: "", statements: [], danger: false }
+
+/** A menu, a shortcut or the address can open a question with no lasting trigger. */
+function useRowFocus(
+  grid: React.RefObject<DataGridHandle | null>,
+  setReview: React.Dispatch<React.SetStateAction<Review>>,
+) {
+  const cardList = useRef<HTMLDivElement>(null)
+  const reviewFrom = useRef<HTMLElement | null>(null)
+  const rememberOrigin = useCallback(() => {
+    const asking = document.activeElement
+    reviewFrom.current = asking instanceof HTMLElement ? asking : null
+  }, [])
+  const focusRows = useCallback(() => {
+    if (grid.current) return grid.current.focus()
+    const list = cardList.current
+    const row =
+      list?.querySelector<HTMLElement>("[data-slot=row-card][aria-current]") ??
+      list?.querySelector<HTMLElement>("[data-slot=row-card]")
+    row?.focus()
+  }, [grid])
+  const toRows = useCallback(() => focusAfterDialog(focusRows), [focusRows])
+  const closeReview = useCallback(() => {
+    setReview((held) => ({ ...held, open: false }))
+    focusAfterDialog(() => {
+      const from = reviewFrom.current
+      if (from?.isConnected && from.closest("[data-slot=change-bar]")) from.focus()
+      else focusRows()
+    })
+  }, [focusRows, setReview])
+  return { cardList, rememberOrigin, closeReview, toRows, focusRows }
+}
 
 /**
  * One table, worked on: the strip that names it, switches between its rows,
@@ -376,13 +398,10 @@ export function TableWorkbench({
     [built.refs, drawnIndex],
   )
 
-  const reviewFrom = useRef<HTMLElement | null>(null)
+  const { cardList, rememberOrigin, closeReview, toRows, focusRows } = useRowFocus(grid, setReview)
   const openReview = useCallback(async () => {
     if (!payload || reviewing) return
-    // What asked for the review, to go back to: the bar's own button, or —
-    // from the shortcut or the question before leaving — nothing in particular.
-    const asking = document.activeElement
-    reviewFrom.current = asking instanceof HTMLElement ? asking : null
+    rememberOrigin()
     setReviewing(true)
     try {
       const planned = await post<ChangesResponse>(`/databases/${id}/changes`, {
@@ -403,21 +422,7 @@ export function TableWorkbench({
     } finally {
       setReviewing(false)
     }
-  }, [id, payload, reviewing, turnedDown, counts, table])
-
-  // The review, the question before leaving and the change bar are all opened
-  // from the rows and return to none of them: when one goes, the keyboard is
-  // put back on the grid rather than left on the document.
-  const toRows = useCallback(() => focusAfterDialog(() => grid.current?.focus()), [])
-  const closeReview = useCallback(() => {
-    setReview((held) => ({ ...held, open: false }))
-    focusAfterDialog(() => {
-      const from = reviewFrom.current
-      // The button that opened it, while it still stands in the bar.
-      if (from?.isConnected && from.closest("[data-slot=change-bar]")) from.focus()
-      else grid.current?.focus()
-    })
-  }, [])
+  }, [id, payload, reviewing, turnedDown, counts, table, rememberOrigin])
 
   // On a database its operator marked production, Apply in the bar reads the
   // statements back first: the one press that writes is made looking at them.
@@ -471,9 +476,9 @@ export function TableWorkbench({
         forget()
         reload()
       },
-      focus: () => grid.current?.focus(),
+      focus: focusRows,
     }),
-    [openReview, forget, reload],
+    [openReview, forget, reload, focusRows],
   )
 
   // Ctrl/Cmd+S reads the set back before anything is written: the reader's
@@ -623,56 +628,23 @@ export function TableWorkbench({
         </Button>
       )}
       {engine.capabilities.exportFormats.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm" variant="outline" pending={exporting}>
-              <Download />
-              <span data-verb-label="">Export</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            {/* A fact about what the menu's words will save, in the
-                  quiet voice: a sentence is not a group's name. */}
-            <p className="px-2 pt-1.5 pb-1 text-hint text-muted-foreground">
-              {filtered ? "The rows these filters match" : "Every row of the table"}, up to{" "}
-              {grouped(exportRows)}
-            </p>
-            {engine.capabilities.exportFormats.map((format) => (
-              <DropdownMenuItem key={format} onSelect={() => exportAs(format)}>
-                <MenuItemText
-                  hint={
-                    <span className="text-hint text-muted-foreground">
-                      {EXPORT_FORMATS[format].detail}
-                    </span>
-                  }
-                >
-                  <span className="w-20 shrink-0">{EXPORT_FORMATS[format].label}</span>
-                </MenuItemText>
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            {/* The cap is the reader's to raise before the export,
-                  not only after one came back short. */}
+        <RowExportMenu
+          source={{ kind: "table", filtered }}
+          pending={exporting}
+          rows={exportRows}
+          onRowsChange={setExportRows}
+          onExport={exportAs}
+        >
+          {hidden && engine.can("exportColumns") && (
             <DropdownMenuCheckboxItem
-              checked={exportRows === EXPORT_ROWS_MAX}
+              checked={onlyShown}
               onSelect={(event) => event.preventDefault()}
-              onCheckedChange={(checked) =>
-                setExportRows(checked === true ? EXPORT_ROWS_MAX : EXPORT_ROWS)
-              }
+              onCheckedChange={(checked) => setOnlyShown(checked === true)}
             >
-              Up to {grouped(EXPORT_ROWS_MAX)} rows
+              Only the columns shown
             </DropdownMenuCheckboxItem>
-            {hidden && engine.can("exportColumns") && (
-              <DropdownMenuCheckboxItem
-                checked={onlyShown}
-                onSelect={(event) => event.preventDefault()}
-                onCheckedChange={(checked) => setOnlyShown(checked === true)}
-              >
-                Only the columns shown
-              </DropdownMenuCheckboxItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          )}
+        </RowExportMenu>
       )}
     </>
   ) : (
@@ -720,14 +692,14 @@ export function TableWorkbench({
     // The strip lays itself out by its own width, not the window's: the rail
     // and the row panel beside it decide how much of the window it has. With
     // room it is one line, and the name gives way — down to a floor, never to
-    // nothing — before anything else does. Without, the views take a second
-    // line under the name.
+    // nothing — before the views take a second line under the name.
     <ObjectHead
+      className="@max-xl/short-db:compact-toolbar"
       mark={<KindGlyph kind={kind} />}
       prefix={schema || undefined}
       name={table}
       kind={kind !== "table" ? <Tag>{word}</Tag> : undefined}
-      identityClassName="@max-stack/object:max-w-[calc(100%-13.5rem)]"
+      identityClassName="@max-stack/object:max-w-[calc(100%-13.5rem)] @max-xl/short-db:py-0"
       views={
         !missing && (
           <ViewTabList
@@ -953,6 +925,7 @@ export function TableWorkbench({
     }
     body = cards ? (
       <RowCards
+        ref={cardList}
         {...presentation}
         source={source}
         position={browse.position}
@@ -994,6 +967,7 @@ export function TableWorkbench({
     <>
       <HeadVerbs>{commands}</HeadVerbs>
       <Tabs
+        inert={inspectorShown && panel.over}
         value={view.view}
         onValueChange={(next) => setView({ view: next as TableView })}
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
@@ -1039,7 +1013,10 @@ export function TableWorkbench({
             defaultOnUpdate={engine.can("updateDefault")}
             changeSet={changeSet}
             onMove={(index) => (grid.current ? grid.current.revealRow(index) : setActiveRow(index))}
-            onClose={() => setInspecting(false)}
+            onClose={() => {
+              setInspecting(false)
+              requestAnimationFrame(focusRows)
+            }}
           />
         </WorkbenchSide>
       )}

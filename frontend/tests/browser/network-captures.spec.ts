@@ -1,3 +1,4 @@
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
@@ -186,6 +187,10 @@ test("a refused launch preserves its full bounded IPv6 filter and incident befor
   await page.getByLabel("Artifact byte limit", { exact: true }).fill("65536")
   await page.getByText("Snapshot and incident", { exact: true }).click()
   await pick(page, "Related saved diagnostic", "Related private path")
+  await expect(
+    dialog.getByText(/Original bytes · 20 packets · 10 s · 65536 B total/),
+  ).toBeInViewport()
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Start capture", exact: true }).click()
   await expect(dialog).toContainText("Native interface replaced")
   await expect(page.getByLabel("Capture name", { exact: true })).toHaveValue(run.name)
@@ -218,6 +223,20 @@ test("failed polls keep dated retained evidence and expose a retry", async ({ pa
   await expect(page.locator("time").first()).toHaveAttribute("datetime", /.+/)
   await expect(page.getByRole("link", { name: `Open ${run.name}` })).toBeVisible()
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible()
+})
+
+test("a measured zero is kept with the retained download and on Facts", async ({ page }) => {
+  await setup(page, () => ({ ...run, result: { ...run.result!, kernelDropped: 0 } }))
+  await page.goto(`/network/captures/${id}`)
+  await expect(detail(page)).toContainText("0 kernel drops")
+  await expect(detail(page)).not.toContainText("kernel drops unknown")
+  await expect(page.getByRole("link", { name: "Download PCAP" })).toHaveAttribute(
+    "href",
+    new RegExp(`/network/captures/${id}/pcap$`),
+  )
+  await choosePageView(page, "Facts", true)
+  const value = detail(page).locator('dt:text-is("Kernel drops") + dd')
+  await expect(value).toHaveText(/^0 · only when the native tool reports it/)
 })
 
 test("stop waits for native cleanup and reload never replays an interrupted capture", async ({
@@ -318,6 +337,9 @@ for (const width of [390, 1280]) {
       const portBox = (await port.boundingBox())!
       expect(portBox.x + portBox.width).toBeLessThan((await actions.boundingBox())!.x)
       await expect(first).toContainText("Completed · UDP 8443")
+      const target = first.getByText("ens3 · IPv6", { exact: true })
+      await expect(target).toBeVisible()
+      expect((await target.boundingBox())!.y).toBeGreaterThan(portBox.y)
     }
     const [a, b] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()]
     expect(a!.height).toBe(b!.height)
@@ -409,4 +431,11 @@ test("an empty capture list keeps one New capture action in the empty state", as
   ).toHaveAttribute("href", "/network/tools?tool=capture")
   await create.click()
   await expect(page.getByRole("dialog")).toContainText("Original packet bytes will be retained")
+})
+
+test("the list keeps every subject operable at twice the text size", async ({ page }) => {
+  await setup(page)
+  await page.goto("/network/captures")
+  await doubleNetworkText(page)
+  await expectNetworkSubjects(page)
 })

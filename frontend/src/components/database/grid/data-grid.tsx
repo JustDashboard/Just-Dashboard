@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Sweep } from "@/components/loading"
 import { errorMessage } from "@/lib/api"
+import { useTextScale } from "@/hooks/use-column-width"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { canPaste, copyText, pasteText as readClipboard } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
@@ -41,7 +42,7 @@ import {
   type RowInsertion,
 } from "./change-set"
 import { previewNote, toJSONRows } from "./clipboard"
-import { hitTest, measureColumn, trackPointer, type Hit } from "./dom"
+import { hitTest, measureColumn, measureHeaders, trackPointer, type Hit } from "./dom"
 import { GridHeader, type ColumnActions } from "./grid-header"
 import {
   CellMenuItems,
@@ -130,8 +131,10 @@ const COLUMN_OVERSCAN = 2
 const FRAME =
   "flex min-h-0 min-w-0 flex-1 flex-col [--jd-grid-ground:var(--panel-ground,var(--card))]"
 const STRIP =
-  "flex-wrap @max-xl/short-db:compact-toolbar @max-xl/short-db:py-0 @max-xl/short-db:[&_button]:min-h-11"
+  "flex-wrap @max-xl/short-db:compact-toolbar @max-xl/short-db:py-0 @max-xl/short-db:[&_button]:min-h-11 @max-xl/short-db:[&_button[data-size=xs]]:h-auto"
 const VIEWPORT = "group/grid relative min-h-0 flex-1 overflow-auto overscroll-contain"
+const COMPACT_VIEWPORT =
+  "min-h-24 overscroll-y-auto pointer-coarse:min-h-[max(108px,var(--jd-grid-head)_+_2_*_var(--jd-grid-row))]"
 const EMPTY_SORT: GridSort = []
 const indexId = (_row: GridRow, index: number) => String(index)
 
@@ -273,6 +276,35 @@ function useGridSize(viewport: React.RefObject<HTMLDivElement | null>) {
   return size
 }
 
+function useGridSizing(
+  viewport: React.RefObject<HTMLDivElement | null>,
+  ordered: ReturnType<typeof orderColumns>,
+  saved: GridLayout["widths"],
+  pitch: number,
+  sort: GridSort,
+) {
+  const touch = useMediaQuery("(pointer: coarse)")
+  const scale = useTextScale()
+  const [draft, setDraft] = useState<{ key: string; width: number } | null>(null)
+  const [measured, setMeasured] = useState<number[]>([])
+  useLayoutEffect(() => {
+    const frame = viewport.current
+    if (!frame) return
+    const read = () => setMeasured(measureHeaders(frame, ordered, touch, scale, sort))
+    read()
+    document.fonts.addEventListener("loadingdone", read)
+    return () => document.fonts.removeEventListener("loadingdone", read)
+  }, [viewport, ordered, touch, scale, sort])
+  const widths = useMemo(() => {
+    const current = draft ? { ...saved, [draft.key]: draft.width } : saved
+    return columnWidths(ordered, current, touch, measured, scale)
+  }, [ordered, saved, draft, touch, measured, scale])
+  // The same heights drive scrolling, dragging, and Page Up and Page Down.
+  const headerHeight = touch ? Math.max(45, Math.ceil(20 * scale)) : Math.ceil(36 * scale)
+  const rowHeight = Math.max(pitch, Math.ceil(18 * scale))
+  return { touch, widths, headerHeight, rowHeight, setDraft }
+}
+
 function useControlled<T>(
   value: T | undefined,
   fallback: T,
@@ -358,7 +390,7 @@ export function DataGrid({
   footer,
   banner,
   compact,
-  rowHeight = 30,
+  rowHeight: rowPitch = 30,
   rowNumberOffset = 0,
   className,
 }: DataGridProps) {
@@ -421,16 +453,13 @@ export function DataGrid({
     () => orderColumns(columns, { order, hidden, pinned: pinnedKeys }),
     [columns, order, hidden, pinnedKeys],
   )
-  // The width a column is being dragged to, before it is committed to the layout.
-  const [draft, setDraft] = useState<{ key: string; width: number } | null>(null)
-  // The sticky row includes its bottom rule. Scrolling, dragging and Page Down
-  // must all see the same space below the column menu as the reader does.
-  const touch = useMediaQuery("(pointer: coarse)")
-  const headerHeight = touch ? 45 : 36
-  const widths = useMemo(() => {
-    const current = draft ? { ...storedWidths, [draft.key]: draft.width } : storedWidths
-    return columnWidths(ordered, current, touch)
-  }, [ordered, storedWidths, draft, touch])
+  const { touch, widths, headerHeight, rowHeight, setDraft } = useGridSizing(
+    viewportRef,
+    ordered,
+    storedWidths,
+    rowPitch,
+    sort,
+  )
   const offsets = useMemo(() => offsetsOf(widths), [widths])
   const total = offsets[offsets.length - 1]
 
@@ -1674,10 +1703,10 @@ export function DataGrid({
             ref={viewportRef}
             data-slot="data-grid-viewport"
             style={style as React.CSSProperties}
-            className={cn(
-              VIEWPORT,
-              compact && "min-h-24 overscroll-y-auto pointer-coarse:min-h-[108px]",
-            )}
+            // The controls and pager scroll in the outer frame. Reserve the
+            // sticky header and two rows inside it, using the same measured
+            // heights as keyboard navigation when the reader enlarges text.
+            className={cn(VIEWPORT, compact && COMPACT_VIEWPORT)}
             onScroll={syncWindow}
             onFocus={(event) => {
               ownsFocus.current = true

@@ -45,7 +45,7 @@ export function TunnelEndpoint({ tunnel }: { tunnel: WGInterface }) {
     }
   }
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Endpoint"
         actions={
@@ -100,7 +100,7 @@ export function TunnelTraffic({
   const total = peers.reduce((sum, p) => sum + p.rxBytes + p.txBytes, 0)
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Traffic" actions={<WindowToggle value={span} onChange={onSpan} />} />
         <PanelBody>
           {history.error && !history.data ? (
@@ -121,7 +121,7 @@ export function TunnelTraffic({
         </PanelBody>
       </Panel>
       {tunnel && peers.length > 0 && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Moved since it came up"
             actions={

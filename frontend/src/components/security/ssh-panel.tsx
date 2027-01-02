@@ -36,6 +36,7 @@ import {
   ViewBody,
   WorkbenchView,
 } from "@/components/security/view-frame"
+import { SettingsExit } from "@/components/settings/save-bar"
 import { EmptyState, ErrorState } from "@/components/state"
 import { ViewTabList } from "@/components/tabs"
 import { Tabs } from "@/components/ui/tabs"
@@ -445,6 +446,7 @@ function SSHBody({
 
   return (
     <>
+      <SettingsExit edits={dirty ? ["sshd settings"] : []} />
       <Frame
         header={header}
         line={

@@ -1,10 +1,8 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { ArrowRight, ArrowUpRight, Heart, RefreshClockwise, Warning } from "@/components/icons"
 import { commandWords } from "@/lib/account-link"
-import { errorMessage } from "@/lib/api"
 import { relativeTime, timestamp } from "@/lib/format"
 import {
   exchangeFailure,
@@ -25,10 +23,12 @@ import {
 } from "@/components/account-link/marks"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Section } from "@/components/section"
+import { ServerEvidence } from "@/components/server-evidence"
 import { Row, RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { VerbMenu } from "@/components/verbs"
 import { cn } from "@/lib/utils"
 
 type LinkState = NonNullable<NonNullable<HubLinkStatus["admin"]>["link"]>
@@ -152,12 +152,12 @@ export function FailureWords({
     <>
       <p className="break-words">{message}</p>
       {raw && (
-        <details data-slot="hub-link-raw-error" className="mt-1 min-w-0">
-          <summary className="cursor-pointer hover:text-foreground">{summary}</summary>
-          <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-            {raw}
-          </pre>
-        </details>
+        <ServerEvidence
+          data-slot="hub-link-raw-error"
+          className="mt-1"
+          raw={raw}
+          summary={summary}
+        />
       )}
     </>
   )
@@ -227,48 +227,25 @@ export function HubNotices({
 }
 
 /**
- * Sync now and Disconnect, for the identity line: the two things done to a link that exists. An
- * idle link offers only Disconnect: a sync would be refused (`409 hub_url_refused`), and the hub
+ * An idle link offers only Disconnect: a sync would be refused (`409 hub_url_refused`), and the hub
  * is not told of the disconnect, since this server no longer sends it anything. The link is
  * cleared here whether or not the hub heard, so afterwards the page says which it was: a hub that
  * was not told still lists this server until it is removed there.
  */
-export function HubLinkActions({
+export function HubLinkMenu({
   host,
   name,
   idle,
-  onSync,
   onDisconnect,
 }: {
   host: string
   /** "Just Hub (hub)", or the host before the hub has a name. */
   name: string
   idle?: boolean
-  onSync: () => Promise<HubLinkStatus>
   /** Disconnects, and answers whether the hub was told. */
   onDisconnect: () => Promise<boolean>
 }) {
   const { confirm, dialog } = useConfirm()
-  const [syncing, setSyncing] = useState(false)
-
-  const sync = async () => {
-    setSyncing(true)
-    try {
-      const next = await onSync()
-      const failure = next.admin?.link?.lastError
-      if (next.reachable === false)
-        notify.error(
-          `Report not sent to ${host}`,
-          failure ? exchangeFailure(failure, host).message : undefined,
-        )
-      else notify.success(`Report sent to ${host}`)
-    } catch (err) {
-      notify.error("Could not sync", errorMessage(err))
-    } finally {
-      setSyncing(false)
-    }
-  }
-
   const askDisconnect = () =>
     confirm({
       title: "Disconnect from Just Hub",
@@ -307,17 +284,10 @@ export function HubLinkActions({
   return (
     <>
       {dialog}
-      <div className="flex flex-wrap items-center gap-2">
-        {!idle && (
-          <Button variant="outline" size="sm" onClick={sync} pending={syncing}>
-            <RefreshClockwise />
-            Sync now
-          </Button>
-        )}
-        <Button variant="outline" size="sm" className="text-destructive" onClick={askDisconnect}>
-          Disconnect
-        </Button>
-      </div>
+      <VerbMenu
+        label={`More actions for ${host}`}
+        verbs={[{ key: "disconnect", label: "Disconnect", danger: true, run: askDisconnect }]}
+      />
     </>
   )
 }

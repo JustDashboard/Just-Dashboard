@@ -128,13 +128,13 @@ export function BlamePreview({
           {blame.data?.lines.map((line) => (
             <li
               key={line.line}
-              className="flex min-w-max items-start gap-3 px-3 py-1 font-mono text-xs"
+              className="flex min-w-max items-center gap-3 px-3 font-mono text-xs"
             >
               <span className="numeric w-8 shrink-0 text-right text-muted-foreground">
                 {line.line}
               </span>
               <button
-                className="w-32 shrink-0 truncate text-left text-hint text-muted-foreground focus-ring-inset hover:text-foreground"
+                className="min-h-6 w-32 shrink-0 truncate text-left text-hint text-muted-foreground focus-ring-inset hover:text-foreground pointer-coarse:min-h-11"
                 title={`${line.subject} · ${timestamp(line.at)}`}
                 onClick={() => ctx.onSelect({ kind: "commit", sha: line.sha, file })}
               >

@@ -253,7 +253,9 @@ func ComputeAbilities(repository Repository, installation Installation, hasIssue
 	abilities.Administer = check("administer", "admin", "administration", "write", false)
 	abilities.Delete = check("delete", "admin", "administration", "write", false)
 	abilities.Push = check("push", "write", "contents", "write", true)
-	abilities.Merge = check("merge", "write", "contents", "write", true)
+	// Confirming the reviewed base requires reading the pull before the merge.
+	abilities.Merge = check("merge", "write", "contents", "write", true) &&
+		check("merge", "write", "pull_requests", "read", true)
 	abilities.Pulls = check("pulls", "triage", "pull_requests", "write", true)
 	abilities.Issues = check("issues", "triage", "issues", "write", true)
 	abilities.CreateIssues = check("createIssues", "read", "issues", "write", true)

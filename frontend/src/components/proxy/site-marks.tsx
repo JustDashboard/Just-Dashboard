@@ -153,6 +153,7 @@ export function SiteTLS({ vhost }: { vhost: VHost }) {
  */
 export function ServingStatus({
   vhost,
+  engine,
   busy,
   unread,
   stopped,
@@ -160,6 +161,7 @@ export function ServingStatus({
   notLive,
 }: {
   vhost: VHost
+  engine?: string
   busy?: string
   unread?: boolean
   stopped?: boolean
@@ -194,10 +196,10 @@ export function ServingStatus({
   if (vhost.kind === "nginx" && !vhost.enabledPath && vhost.enabled) {
     // conf.d: every present .conf file is active and there is nothing to
     // toggle, which "always on" says without offering a control.
-    return <Status state="active" label="always on" />
+    return <Status state="active" label={engine ? `${engine} always on` : "always on"} />
   }
   return vhost.enabled ? (
-    <Status state="active" label="serving" />
+    <Status state="active" label={engine ? `${engine} enabled` : "serving"} />
   ) : (
     <Status state="inactive" label="disabled" />
   )

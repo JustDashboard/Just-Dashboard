@@ -69,7 +69,7 @@ export function UpstreamPicker({
   return (
     // Modal so the list scrolls: the sheet it opens from holds the page's
     // scroll lock, and a non-modal popover's list sits outside it.
-    <Popover open={open} onOpenChange={setOpen} modal>
+    <Popover phoneTitle="Running services" open={open} onOpenChange={setOpen} modal>
       <PopoverAnchor asChild>
         <InputGroup>
           <InputGroupInput

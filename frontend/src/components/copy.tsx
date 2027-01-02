@@ -1,13 +1,13 @@
 "use client"
 
 import { Check, Copy } from "@/components/icons"
-import { IconAction } from "@/components/icon-action"
+import { IconAction, rowReveal } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { useCopy } from "@/hooks/use-copy"
 import { cn } from "@/lib/utils"
 
 /*
- * The copy controls. Each answers with a tick where it stands (`useCopy`),
+ * The copy controls. Each answers where it stands (`useCopy`),
  * which is what a value about to be pasted into a terminal wants: the reader's
  * eye stays on it. A bulk copy ("340 rows as SQL") calls `copyText` from
  * lib/clipboard and says in a toast what was copied; that is a different job
@@ -27,14 +27,16 @@ export function CopyButton({
   label,
   size = "xs",
   className,
+  onRefusalChange,
 }: {
   text: string
   /** What the button copies, for a screen reader: "Copy command". */
   label: string
   size?: "xs" | "sm"
   className?: string
+  onRefusalChange?: (message: string | null) => void
 }) {
-  const { copy, copied } = useCopy()
+  const { copy, copied } = useCopy({ onRefusalChange })
   return (
     <Button
       type="button"
@@ -47,6 +49,73 @@ export function CopyButton({
       {copied ? <Check /> : <Copy />}
       {copied ? "Copied" : "Copy"}
     </Button>
+  )
+}
+
+/**
+ * The value itself is the button. The full identifier stays in the name
+ * even when the row only has room for a suffix or a short revision.
+ */
+export function CopyIdentifier({
+  value,
+  display = value,
+  label = `Copy ${value}`,
+  title,
+  announce,
+  reveal,
+  framed,
+  className,
+}: {
+  value: string
+  /** A shorter reading, or a mark like a commit's that owns its feedback. */
+  display?: string | ((copied: boolean) => React.ReactNode)
+  label?: string
+  title?: string
+  /** Keep the toast when it says which value went to the clipboard. */
+  announce?: string
+  reveal?: boolean
+  framed?: boolean
+  className?: string
+}) {
+  const { copy, copied } = useCopy()
+  const Icon = copied ? Check : Copy
+  return (
+    <button
+      type="button"
+      data-slot="copy-identifier"
+      aria-label={copied ? `${label}, copied` : label}
+      title={copied ? "Copied" : title}
+      onClick={(event) => {
+        event.stopPropagation()
+        // Dragging out part of the value is a manual copy, including after
+        // a refusal. A keyboard press still copies the whole identifier.
+        const selection = window.getSelection()
+        if (
+          event.detail &&
+          selection?.containsNode(event.currentTarget, true) &&
+          !selection.isCollapsed
+        )
+          return
+        void copy(value, announce)
+      }}
+      className={cn(
+        "group relative font-mono focus-ring select-text",
+        framed
+          ? "w-full rounded-md border border-hairline bg-surface-sunken p-2 text-left text-micro break-all transition-colors hover:border-border-strong pointer-coarse:min-h-[44px]"
+          : // A drag has to start on the text, above the enlarged press box.
+            "hit-area isolate inline-flex shrink-0 items-center gap-1 rounded-sm hover:text-foreground [&>span]:z-raised",
+        className,
+      )}
+    >
+      {typeof display === "function" ? (
+        display(copied)
+      ) : (
+        <>
+          <span className="relative">{display}</span>
+          <Icon aria-hidden className={cn("size-3 shrink-0", reveal && !copied && rowReveal())} />
+        </>
+      )}
+    </button>
   )
 }
 

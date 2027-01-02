@@ -12,11 +12,14 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
-import { SidePanel } from "@/components/side-panel"
+import {
+  GatewayAddress,
+  GatewayDevice,
+  GatewayEditor,
+  GatewayEffect,
+} from "@/components/network/gateway/editor"
 import { Status } from "@/components/status-dot"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectItem } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Cidr, cidrText } from "@/components/address"
 import { flowOf } from "@/components/network/gateway/evidence"
@@ -25,7 +28,7 @@ import {
   ForwardingOff,
   forwardingFamily,
 } from "@/components/network/gateway/notices"
-import { STATE_COLUMN, arrivalDevices } from "@/components/network/gateway/forwards"
+import { STATE_COLUMN } from "@/components/network/gateway/forwards"
 import { ImpactList, useGatewayPreview } from "@/components/network/gateway/impacts"
 import {
   natMode,
@@ -33,11 +36,12 @@ import {
   natWord,
   ownerOf,
   splitList,
+  translationEffect,
   type NATMode,
   type NATRequest,
 } from "@/components/network/gateway/reading"
 import { useAuth } from "@/hooks/use-auth"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useNetworkColumns } from "@/components/network/use-network-columns"
 
 /**
  * Every NAT entry as a lit card: the network and where it leaves over how,
@@ -63,7 +67,7 @@ export function NATList({
 }) {
   const { confirm, dialog } = useConfirm()
   const { can } = useAuth()
-  const wide = useBreakpoint("sm")
+  const { ref, wide } = useNetworkColumns("md")
   const [busy, setBusy] = useState<number>()
   // The source as the row shows it, a host route without its /32.
   const label = (n: GatewayNAT) => `${cidrText(n.source)} out through ${n.interface}`
@@ -97,7 +101,7 @@ export function NATList({
   }
   return (
     <>
-      <ChoiceList>
+      <ChoiceList ref={ref}>
         {entries.map((n, index) => {
           const owner = n.owner ? ownerOf(n.owner) : undefined
           const movable =
@@ -159,10 +163,12 @@ export function NATList({
               trailing={
                 <span className="flex items-center gap-4">
                   {wide && <span className={cn("flex min-w-0", STATE_COLUMN)}>{state}</span>}
-                  <span className="numeric hidden w-24 text-right font-mono text-micro leading-tight text-muted-foreground sm:grid">
-                    <span>{carried.packets} packets</span>
-                    <span>{carried.bytes}</span>
-                  </span>
+                  {wide && (
+                    <span className="numeric grid w-24 text-right font-mono text-micro leading-tight text-muted-foreground">
+                      <span>{carried.packets} packets</span>
+                      <span>{carried.bytes}</span>
+                    </span>
+                  )}
                   {movable ? (
                     <Switch
                       checked={n.enabled}
@@ -239,10 +245,8 @@ export function NATSheet({
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
-  const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const uplink = links.find((l) => l.uplink)?.name
-  const devices = arrivalDevices(links)
   const [name, setName] = useState(entry?.name ?? "")
   const [source, setSource] = useState(entry?.source ?? "")
   const [device, setDevice] = useState(entry?.interface ?? uplink ?? "")
@@ -251,10 +255,9 @@ export function NATSheet({
   const [translated, setTranslated] = useState(entry?.translated ?? "")
   const [destinations, setDestinations] = useState(entry?.destinations?.join(", ") ?? "")
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>()
 
   const mapped = mode === "one-to-one" || mode === "nptv6"
-  const body = (): NATRequest => ({
+  const body: NATRequest = {
     name: name.trim(),
     source: source.trim(),
     interface: device,
@@ -262,29 +265,32 @@ export function NATSheet({
     mode,
     translated: mapped ? translated.trim() : "",
     destinations: mapped ? [] : splitList(destinations),
-  })
+  }
   const ready =
     name.trim() &&
     source.trim() &&
     device &&
     (mode === "snat" ? toAddress.trim() : mapped ? translated.trim() : true)
-  const { preview, pending } = useGatewayPreview(
-    ready ? { kind: "nat", id: entry?.id ?? 0, nat: body() } : undefined,
-    Boolean(ready && writable),
+  const review = useGatewayPreview(
+    ready && writable ? { kind: "nat", id: entry?.id ?? 0, nat: body } : undefined,
   )
+  const error = review.saveError
+  const family = forwardingFamily(error, review.preview)
+  const canSave = review.canSave && !family
   const submit = async () => {
+    if (!canSave || busy) return
     setBusy(true)
-    setError(undefined)
+    review.setSaveError(undefined)
     try {
-      if (entry) await put(`/network/gateway/nat/${entry.id}`, body())
-      else await post("/network/gateway/nat", body())
+      if (entry) await put(`/network/gateway/nat/${entry.id}`, body)
+      else await post("/network/gateway/nat", body)
       notify.success(entry ? "NAT entry saved" : "NAT entry made", {
         description: "It is made again at every boot.",
       })
       onOpenChange(false)
       onSaved()
     } catch (err) {
-      setError(err)
+      review.setSaveError(err)
     } finally {
       setBusy(false)
     }
@@ -309,194 +315,139 @@ export function NATSheet({
     })
   }
 
-  const family = forwardingFamily(error)
   const message = error instanceof Error ? error.message : undefined
   const refused = (field: string) =>
     error instanceof ApiError && error.field === field ? error.message : undefined
   return (
     <>
-      <SidePanel
-        open
-        onOpenChange={onOpenChange}
+      <GatewayEditor
+        id="nat-form"
         size="sm"
         title={entry ? entry.name : "Share a network out"}
         description="Let a private network reach beyond this server through one of its devices"
-        actions={
-          entry && (
-            <>
-              <Status
-                tone={entry.enabled ? "running" : "stopped"}
-                label={entry.enabled ? "In force" : "Switched off"}
-              />
-              {can("destructive") && (
-                <Button size="sm" variant="outline" className="ml-auto" onClick={remove}>
-                  Remove
-                </Button>
-              )}
-            </>
-          )
-        }
-        footer={
-          <>
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="nat-form"
-              disabled={!ready || busy || !writable}
-              pending={busy}
-            >
-              {entry ? "Save entry" : "Share network"}
-            </Button>
-          </>
-        }
+        verb={entry ? "Save entry" : "Share network"}
+        entry={entry}
+        remove={remove}
+        writable={writable}
+        canSave={canSave}
+        busy={busy}
+        onClose={() => onOpenChange(false)}
+        onSubmit={submit}
       >
-        <form
-          id="nat-form"
-          className="flex min-w-0 flex-col gap-5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (ready && !busy && writable) void submit()
-          }}
+        <Field
+          label="Name"
+          htmlFor="nat-name"
+          hint="What it is for: Lab network, Office VLAN"
+          error={refused("name")}
         >
-          <Field
-            label="Name"
-            htmlFor="nat-name"
-            hint="What it is for: Lab network, Office VLAN"
-            error={refused("name")}
+          <Input
+            id="nat-name"
+            value={name}
+            placeholder="Lab network"
+            onChange={(event) => setName(event.target.value)}
+            autoComplete="off"
+          />
+        </Field>
+        <FieldRow>
+          <GatewayAddress
+            label="Network"
+            id="nat-source"
+            hint="The private network, in CIDR form"
+            error={refused("source")}
+            value={source}
+            placeholder="10.20.0.0/24"
+            onChange={setSource}
+          />
+          <GatewayDevice
+            label="Leaves through"
+            id="nat-device"
+            error={refused("interface")}
+            links={links}
+            value={device}
+            onChange={setDevice}
+          />
+        </FieldRow>
+
+        <fieldset className="min-w-0 space-y-1.5">
+          <legend className="mb-1.5 text-body font-medium">It goes out as</legend>
+          <ChoiceGrid
+            columns="fill"
+            className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
           >
-            <Input
-              id="nat-name"
-              value={name}
-              placeholder="Lab network"
-              onChange={(event) => setName(event.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-          <FieldRow>
-            <Field
-              label="Network"
-              htmlFor="nat-source"
-              hint="The private network, in CIDR form"
-              error={refused("source")}
-            >
-              <Input
-                id="nat-source"
-                value={source}
-                placeholder="10.20.0.0/24"
-                onChange={(event) => setSource(event.target.value)}
-                className="font-mono"
-                autoComplete="off"
-              />
-            </Field>
-            <Field label="Leaves through" htmlFor="nat-device" error={refused("interface")}>
-              <Select
-                value={device}
-                onValueChange={setDevice}
-                id="nat-device"
-                className="w-full"
-                placeholder="Choose a device"
+            {MODES.map((m) => (
+              <ChoiceCard
+                key={m.value}
+                selected={mode === m.value}
+                onClick={() => setMode(m.value)}
               >
-                {devices.map((l) => (
-                  <SelectItem key={l.name} value={l.name}>
-                    <span className="font-mono">{l.name}</span>
-                  </SelectItem>
-                ))}
-              </Select>
-            </Field>
-          </FieldRow>
+                <ChoiceCardTitle>{m.title}</ChoiceCardTitle>
+                <ChoiceCardHint>{m.hint}</ChoiceCardHint>
+              </ChoiceCard>
+            ))}
+          </ChoiceGrid>
+        </fieldset>
+        {mode === "snat" && (
+          <GatewayAddress
+            label="Address"
+            id="nat-to"
+            hint="An address this server owns on that device"
+            error={refused("toAddress")}
+            value={toAddress}
+            placeholder="203.0.113.20"
+            onChange={setToAddress}
+          />
+        )}
+        {mapped && (
+          <GatewayAddress
+            label={mode === "nptv6" ? "Public IPv6 network" : "Public address or network"}
+            id="nat-translated"
+            hint={
+              mode === "nptv6"
+                ? "The same length as the private network, routed to this server by the provider"
+                : "The same size as the network above; one address must be on that device"
+            }
+            error={refused("translated")}
+            value={translated}
+            placeholder={mode === "nptv6" ? "2001:db8:3::/48" : "203.0.113.25"}
+            onChange={setTranslated}
+          />
+        )}
+        {!mapped && (
+          <GatewayAddress
+            label="Only to these destinations"
+            id="nat-destinations"
+            hint="Optional, comma-separated. Empty translates traffic to everywhere."
+            error={refused("destinations")}
+            value={destinations}
+            placeholder="192.0.2.0/24"
+            onChange={setDestinations}
+          />
+        )}
 
-          <fieldset className="min-w-0 space-y-1.5">
-            <legend className="mb-1.5 text-body font-medium">It goes out as</legend>
-            <ChoiceGrid columns={2}>
-              {MODES.map((m) => (
-                <ChoiceCard
-                  key={m.value}
-                  selected={mode === m.value}
-                  onClick={() => setMode(m.value)}
-                >
-                  <ChoiceCardTitle>{m.title}</ChoiceCardTitle>
-                  <ChoiceCardHint>{m.hint}</ChoiceCardHint>
-                </ChoiceCard>
-              ))}
-            </ChoiceGrid>
-          </fieldset>
-          {mode === "snat" && (
-            <Field
-              label="Address"
-              htmlFor="nat-to"
-              hint="An address this server owns on that device"
-              error={refused("toAddress")}
-            >
-              <Input
-                id="nat-to"
-                value={toAddress}
-                placeholder="203.0.113.20"
-                onChange={(event) => setToAddress(event.target.value)}
-                className="font-mono"
-                autoComplete="off"
-              />
-            </Field>
-          )}
-          {mapped && (
-            <Field
-              label={mode === "nptv6" ? "Public IPv6 network" : "Public address or network"}
-              htmlFor="nat-translated"
-              hint={
-                mode === "nptv6"
-                  ? "The same length as the private network, routed to this server by the provider"
-                  : "The same size as the network above; one address must be on that device"
-              }
-              error={refused("translated")}
-            >
-              <Input
-                id="nat-translated"
-                value={translated}
-                placeholder={mode === "nptv6" ? "2001:db8:3::/48" : "203.0.113.25"}
-                onChange={(event) => setTranslated(event.target.value)}
-                className="font-mono"
-                autoComplete="off"
-              />
-            </Field>
-          )}
-          {!mapped && (
-            <Field
-              label="Only to these destinations"
-              htmlFor="nat-destinations"
-              hint="Optional, comma-separated. Empty translates traffic to everywhere."
-              error={refused("destinations")}
-            >
-              <Input
-                id="nat-destinations"
-                value={destinations}
-                placeholder="192.0.2.0/24"
-                onChange={(event) => setDestinations(event.target.value)}
-                className="font-mono"
-                autoComplete="off"
-              />
-            </Field>
-          )}
+        {ready && (
+          <GatewayEffect
+            current={entry && translationEffect(natRequest(entry))}
+            draft={translationEffect(body)}
+          />
+        )}
+        <ImpactList {...review} />
 
-          <ImpactList preview={preview} pending={pending} />
-
-          {family && message ? (
-            <ForwardingOff
-              family={family}
-              message={message}
-              disabled={busy}
-              onTurnedOn={() => void submit()}
-            />
-          ) : (
-            message &&
-            !(error instanceof ApiError && error.field) && (
-              <p role="alert" className="animate-rise text-body text-destructive">
-                {message}
-              </p>
-            )
-          )}
-        </form>
-      </SidePanel>
+        {family ? (
+          <ForwardingOff
+            family={family}
+            message={message}
+            disabled={busy}
+            onTurnedOn={review.retry}
+          />
+        ) : (
+          message &&
+          !(error instanceof ApiError && error.field) && (
+            <p role="alert" className="animate-rise text-body text-destructive">
+              {message}
+            </p>
+          )
+        )}
+      </GatewayEditor>
       {dialog}
     </>
   )

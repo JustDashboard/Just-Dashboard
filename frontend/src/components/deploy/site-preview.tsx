@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 import { External, LockClosed } from "@/components/icons"
 import { API_BASE } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { useSessionState } from "@/lib/view-state"
 import type { DeploymentDomainRoute, DeploymentSummary } from "@/lib/types"
 import { Segments } from "@/components/segments"
 import { ProjectMark, projectFavicon } from "@/components/project-mark"
@@ -72,10 +73,15 @@ export function SitePreview({
 }) {
   const url = deploymentURL(deployment.endpoint)
   const [failed, setFailed] = useState(false)
-  const live = Boolean(url && deployment.liveReleaseId && !stopped && !asleep && !failed)
+  const eligible = Boolean(url && deployment.liveReleaseId && !stopped && !asleep)
+  const live = eligible && !failed
   const screen = useRef<HTMLDivElement>(null)
   const size = useSize(screen)
-  const [device, setDevice] = useState<Device>("desktop")
+  const [remembered, setDevice] = useSessionState<Device>(
+    `deploy.${deployment.id}.${deployment.environmentId}.preview.width`,
+    "desktop",
+  )
+  const device = remembered === "phone" ? "phone" : "desktop"
   const [loaded, setLoaded] = useState(false)
   const frame = DEVICES[device]
   const scale = device === "desktop" ? size.width / frame.width : size.height / frame.height
@@ -107,35 +113,36 @@ export function SitePreview({
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`Open ${hostOf(url)} in a new tab`}
-          className="absolute inset-0 z-raised rounded-xl focus-ring"
+          aria-label={`Open ${hostOf(url)} in a new tab · Open site`}
+          className="absolute inset-0 z-raised rounded-xl focus-ring-inset"
         />
       )}
       {url && (
         <div
           className={cn(
-            "relative flex h-9 items-center gap-3 border-b border-hairline bg-surface-header px-3 pointer-coarse:h-11",
-            // Keep the strip's height while the address fits on its own
-            // line, and let longer hostnames grow it above the frame.
-            "@max-3xs/preview:h-auto @max-3xs/preview:min-h-[2.25rem] @max-3xs/preview:compact-toolbar @max-3xs/preview:flex-col @max-3xs/preview:justify-center @max-3xs/preview:gap-0.5 @max-3xs/preview:p-1 @max-3xs/preview:pointer-coarse:h-auto @max-3xs/preview:pointer-coarse:min-h-[2.75rem]",
+            "relative flex min-h-9 items-center gap-x-3 gap-y-1 border-b border-hairline bg-surface-header px-3 pointer-coarse:min-h-11",
+            // A cross-origin site can block its own frame. Keep the way in
+            // beside the switch even when the address needs its own line.
+            "@max-sm/preview:flex-wrap @max-sm/preview:justify-between @max-sm/preview:py-1 @max-3xs/preview:compact-toolbar @max-3xs/preview:justify-center @max-3xs/preview:px-1",
           )}
         >
           {/* A browser window's three buttons, drawn: not a state. */}
-          <span aria-hidden="true" className="flex shrink-0 gap-1 @max-3xs/preview:hidden">
+          <span aria-hidden="true" className="flex shrink-0 gap-1 @max-sm/preview:hidden">
             {[0, 1, 2].map((dot) => (
               // eslint-disable-next-line retired-apis/retired -- a browser window's buttons, drawn: not a state
               <span key={dot} className="size-1.5 rounded-full bg-muted-foreground/40" />
             ))}
           </span>
-          <span className="flex min-w-0 flex-1 items-center justify-center gap-1.5 @max-3xs/preview:w-full @max-3xs/preview:flex-none">
+          <span className="flex min-w-0 flex-1 items-center justify-center gap-1.5 @max-sm/preview:grow-0 @max-sm/preview:basis-full">
             <ProjectMark deployment={deployment} product={product} size="xs" />
             {https && <LockClosed aria-hidden className={cn("size-3 shrink-0", lockTone)} />}
             <span className="truncate font-mono text-hint text-muted-foreground @max-3xs/preview:wrap-anywhere @max-3xs/preview:whitespace-normal">
               {hostOf(url)}
             </span>
           </span>
-          {live && (
+          {eligible && (
             <Segments<Device>
+              disabled={failed}
               label="Preview width"
               scrollable
               size="inline"
@@ -150,9 +157,9 @@ export function SitePreview({
           )}
           <span
             aria-hidden="true"
-            className="hidden shrink-0 items-center gap-1 text-hint text-muted-foreground transition-colors group-hover:text-foreground xl:inline-flex xl:@max-3xs/preview:hidden"
+            className="inline-flex shrink-0 items-center gap-1 text-hint font-medium text-foreground group-hover:underline pointer-coarse:min-h-[44px]"
           >
-            Open <External className="size-3" />
+            Open site <External className="size-3" />
           </span>
         </div>
       )}
@@ -178,13 +185,13 @@ export function SitePreview({
                 tabIndex={-1}
                 referrerPolicy="no-referrer"
                 loading="lazy"
+                onError={() => setFailed(true)}
                 onLoad={(event) => {
-                  // The wrapper is served from this origin, so its document
-                  // is readable: an error body where the page would be is no
-                  // preview. A frame from another origin cannot be read, and
-                  // counts as loaded.
+                  // Only the same-origin wrapper is observable. Its load
+                  // cannot certify the deployed site inside it.
                   const page = event.currentTarget.contentDocument
-                  if (page && page.contentType !== "text/html") setFailed(true)
+                  if (page && (page.contentType !== "text/html" || !page.body?.hasChildNodes()))
+                    setFailed(true)
                   else setLoaded(true)
                 }}
                 className={cn(
@@ -231,12 +238,12 @@ function Glass({
   unavailable?: boolean
 }) {
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center @max-3xs/preview:gap-1 @max-3xs/preview:px-1">
       <WorkloadMark
         profile={deployment.profile}
         product={product}
         favicon={projectFavicon(deployment)}
-        className="size-14 rounded-xl [&_img]:size-8 [&_svg]:size-6"
+        className="size-14 rounded-xl @max-3xs/preview:hidden [&_img]:size-8 [&_svg]:size-6"
       />
       {!deployment.liveReleaseId ? (
         <div className="space-y-1">
@@ -260,7 +267,9 @@ function Glass({
       ) : unavailable ? (
         <div className="space-y-1">
           <p className="text-body font-medium">No preview of the site</p>
-          <p className="text-hint text-muted-foreground">Open it to see it live</p>
+          <p className="text-hint text-muted-foreground @max-3xs/preview:hidden">
+            Open it to see it live
+          </p>
         </div>
       ) : (
         <div className="space-y-1">

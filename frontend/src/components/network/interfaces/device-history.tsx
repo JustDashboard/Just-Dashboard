@@ -47,7 +47,7 @@ export function DeviceHistory({
 }) {
   const { changes } = history
   return (
-    <Panel plain className="pb-6">
+    <Panel className="pb-6">
       <PanelHeader
         title="Changes made here"
         actions={

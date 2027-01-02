@@ -1,19 +1,16 @@
 "use client"
 
 import { useState } from "react"
-import { External, Warning } from "@/components/icons"
-import { countdown, REQUEST_LIFETIME, scopeName, siteHost } from "@/lib/account-link"
+import { Warning } from "@/components/icons"
+import { siteHost } from "@/lib/account-link"
 import { errorMessage } from "@/lib/api"
-import { notify } from "@/lib/toast"
 import type { AccountLinkScope, AccountLinkStatus } from "@/lib/types"
-import { useNow } from "@/hooks/use-now"
+import { Approval } from "@/components/account-link/approval"
 import { ScopeCards } from "@/components/account-link/scope-cards"
 import { ShellWords } from "@/components/code"
-import { Meter } from "@/components/meter"
 import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
-import { BorderBeam } from "@/components/ui/border-beam"
 import { Button } from "@/components/ui/button"
 import { CopyButton } from "@/components/copy"
 
@@ -147,88 +144,28 @@ function Waiting({
   onCancel: () => Promise<void>
   className?: string
 }) {
-  const now = useNow(1000)
-  const left = countdown(request.expiresAt, now)
-  const remaining = Math.max(0, Date.parse(request.expiresAt) - now)
-  const [busy, setBusy] = useState(false)
   const host = siteHost(status.siteUrl)
-
-  const cancel = async () => {
-    setBusy(true)
-    try {
-      await onCancel()
-    } catch (err) {
-      notify.error("Could not cancel the request", errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <Section title={`Approve this server on ${host}`} className={className}>
-      <div className="grid min-w-0 items-end gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,22rem)]">
-        <div className="min-w-0 space-y-2">
-          <p className="eyebrow">Code</p>
-          {/* The request is work in flight until the site answers, so its frame carries the
-              light that says so (§11). */}
-          <Well plain className="relative flex items-center justify-between gap-4 px-4 py-3">
-            {!left.expired && <BorderBeam duration={6} />}
-            <span className="min-w-0 truncate font-mono text-2xl font-semibold tracking-widest select-all">
-              {request.userCode}
-            </span>
-            <CopyButton label="Copy code" text={request.userCode} />
-          </Well>
-        </div>
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-baseline justify-between gap-4">
-            <p className="eyebrow">Expires in</p>
-            <p className="text-xs text-muted-foreground">
-              Scope <span className="font-medium text-foreground">{scopeName(request.scope)}</span>
-            </p>
-          </div>
-          <p
-            className={
-              left.expired
-                ? "numeric text-2xl font-semibold text-destructive"
-                : "numeric text-2xl font-semibold"
-            }
-          >
-            {left.label}
+      <Approval
+        key={request.userCode}
+        code={request.userCode}
+        copy={<CopyButton label="Copy code" text={request.userCode} />}
+        expiresAt={request.expiresAt}
+        scope={request.scope}
+        approveUrl={request.approveUrl}
+        label={`Approve on ${host}`}
+        onCancel={onCancel}
+      >
+        {status.fingerprint && (
+          <p className="text-xs wrap-anywhere text-muted-foreground">
+            {host} shows this server&apos;s fingerprint,{" "}
+            <span className="font-mono text-foreground">{status.fingerprint}</span>, before you
+            approve. Check that it matches.
           </p>
-          <Meter
-            label="Time left to approve"
-            value={(remaining / REQUEST_LIFETIME) * 100}
-            tone={left.expired ? "danger" : remaining < 120_000 ? "warning" : "default"}
-          />
-        </div>
-      </div>
-
-      <div className="flex min-w-0 flex-wrap items-center gap-2 pt-2">
-        {left.expired ? (
-          <Button size="lg" disabled>
-            Approve on {host}
-          </Button>
-        ) : (
-          <Button size="lg" asChild>
-            <a href={request.approveUrl} target="_blank" rel="noopener noreferrer">
-              Approve on {host}
-              <External aria-hidden />
-            </a>
-          </Button>
         )}
-        <Button size="lg" variant="outline" onClick={cancel} pending={busy}>
-          Cancel
-        </Button>
-      </div>
-
-      {status.fingerprint && (
-        <p className="text-xs text-muted-foreground">
-          {host} shows this server&apos;s fingerprint,{" "}
-          <span className="font-mono text-foreground">{status.fingerprint}</span>, before you
-          approve. Check that it matches.
-        </p>
-      )}
-      {note}
+        {note}
+      </Approval>
     </Section>
   )
 }

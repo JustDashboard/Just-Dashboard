@@ -35,7 +35,7 @@ import { Button } from "@/components/ui/button"
  */
 export default function AccountWorkspacePage() {
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <Workspace />
     </SaveBarProvider>
   )

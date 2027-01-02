@@ -115,7 +115,7 @@ Backups' on a `StandingBar` (removed after 0.8.5). Backups and
 the Sites page's Certificates had also drawn a track under every row with a dot on it until 0.7.5, which
 went at the operator's request: the track had no scale, so the dot said less than the age beside
 it, a database never backed up was drawn at a place it did not have, and the track's hairline
-under each row's own rule read as a double line. Each database kept one hue (`fleetHues`) for the
+under each row's own rule read as a double line. Each database kept one hue for the
 line of its last hour on its card until that line went on 24 Nov 2026; the card's edge carries
 none (removed in 0.7.5 with every card's stripe, at the operator's request). Until 0.8.6 the cards could be laid across as a table and the page
 carried a picture of what the databases feed — two lanes of marks drawn the way Configuration
@@ -144,6 +144,13 @@ just failed adds a line, in full. The fleet's cards are one height whatever they
 carry: the failure block holds the figures' height, and the figures and the facts are each one
 line that cuts a whole item rather than wraps, so cards on shelves standing side by side (separate
 grids) still line up.
+
+The fleet and *Add a database* open the same `FoundConnectDialog`. When the server offers two
+ways to sign in, keep both choices available as the fields below them change. These cards use
+the grid's viewport columns and need no container queries. `@container-normal` keeps Chromium
+from dropping both cards from the layout and the accessibility tree on a change of method.
+`database-control-center.spec.ts` switches back with the keyboard from both entry points and
+checks that the account draft survives without a request to create it.
 
 ## The section's pages (§15)
 
@@ -204,8 +211,8 @@ it leaves and the page's own gutters. Three kinds of page keep a line of their o
 rule is where each is named: **a workbench that heads itself** (Data, Query, Schema, the Diagram)
 carries the database's line as its frame's head and the shell draws nothing over it; **the page of
 one item two levels down** (a statement, a table or a session under Performance, an account under
-Access) opens on that item's identity line and keeps the one-line strip above it (a smaller copy of
-the header with the state beside the name, Open, Connect and the menu). **Import** is a flow
+Access) opens on that item's identity line and keeps a compact strip above it. The strip reserves
+space for the database switcher and lets Open, Connect and the menu wrap together on a phone. **Import** is a flow
 and opens with its question and a way back to the database. Until 0.8.7 only Home had the header and every other page
 the strip. Where the line itself is under 42rem wide (a tablet beside the rail, a phone) the
 command, Connect and the menu stand in a row of their own under the facts (`HostIdentity foot`), so
@@ -229,7 +236,7 @@ the database, and three columns of 12px label-and-value pairs that ran into each
 identity line and no tiles (the Databases rule above); what changed, block by block
 (`components/database/home/`):
 
-- **How it is used** (`picture.tsx`) is the Runtime map's three lanes on the page's own ground:
+- **How it is used** in `picture.tsx` (removed) drew the Runtime map's three lanes on the page's own ground:
   what reads the database on the left (the consumers route the cards listed, drawn with
   the fleet map's `ConsumerMark` (removed)), the database in the middle as its engine with its sessions and
   size, and on the right what it holds — a SQL engine's schemas summed from its table sizes
@@ -257,7 +264,7 @@ identity line and no tiles (the Databases rule above); what changed, block by bl
   warning wash), held to the foot while the reader is there. Its head counts the errors and warnings it
   holds and carries the socket's `Status live`. A reconnect keeps what is drawn and takes only what is
   newer, through the console's own `resumeFrom`/`unseen` (`logs/resume.ts`). A server whose log is not
-  on this machine says why in the block's place.
+  on this machine says why in the block's place and has one link to Logs.
 - **The rankings** keep their rows and gain colour that names a kind: a statement's bar in its verb's
   `--tag-*` hue, a table's or a collection's in its name's hue, the one the picture draws it in.
 - **The reference blocks** — Runs as, Reachable from, Backups — and the file's facts are `FactRow`s
@@ -283,7 +290,7 @@ of the identity line, where it arrived late and wrapped it. A sentence under a b
 on its title's line with the whole of it on the pointer ("share of runtime since 42d ago", "by
 rows", "of the last 20 kept · slower than 100 ms"). The header keeps one brand-faced command (*Open
 data*, in the engine's own word) and *Connect* as the one outline verb; *Query* is a word in the `⋯`
-menu, on every page of the database, a workbench's own head included (`useOpenVerbs`).
+menu, on every page of the database, a workbench's own head included (`DatabaseVerbs`).
 
 **A database's Performance took the home's shape in 0.7.5**, at the operator's request — "more
 alive, more real logos and colouring" — because beside the new home it read as the grey page of the

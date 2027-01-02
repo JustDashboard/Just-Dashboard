@@ -3915,9 +3915,11 @@ export interface PullRequestCommentRequest {
 
 /** api.pullRequestMergeRequest in the dashboard's source. */
 export interface PullRequestMergeRequest {
+  base?: string
   deleteBranch?: boolean
   headSha?: string
   method?: string
+  repository?: string
 }
 
 /** api.pullRequestPreviewRequest in the dashboard's source. */

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { choosePageView, openPageViews } from "./page-views"
 import { risen } from "./risen"
 import { AWS_ID, INCUS_ID, mockVMs, vmTarget } from "./vms-fixture"
@@ -539,8 +539,77 @@ test("running creation blocks only its own provider, even on a deep link", async
   await expect.poll(() => stops).toEqual(["POST"])
 })
 
+// A locator tap or a trial click would scroll the field into view and hide an overlap.
+async function expectExposedInput(input: Locator) {
+  await expect
+    .poll(() =>
+      input.evaluate(async (field) => {
+        await new Promise(requestAnimationFrame)
+        const box = field.getBoundingClientRect()
+        const x = box.left + box.width / 2
+        return [box.top + 1, box.bottom - 1].every((y) => document.elementFromPoint(x, y) === field)
+      }),
+    )
+    .toBe(true)
+}
+
 test.describe("phone VM pages", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the image alias stays clear of the commands on a landscape phone", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    const { requests } = await mockVMs(page)
+    await page.goto("/vms/new?provider=incus&step=source")
+    const alias = input(page, "Image alias")
+    await expect(alias).toBeVisible()
+    await risen(page)
+    await expectExposedInput(alias)
+    const box = (await alias.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(alias).toBeFocused()
+    await alias.fill("ubuntu/24.04/cloud")
+    await expectExposedInput(alias)
+    await button(page, "Continue").tap()
+    const name = input(page, "Name")
+    await expect(name).toBeVisible()
+    await risen(page)
+    await expectExposedInput(name)
+    const nextBox = (await name.boundingBox())!
+    await page.touchscreen.tap(nextBox.x + nextBox.width / 2, nextBox.y + 5)
+    await expect(name).toBeFocused()
+    await page.goBack()
+    await expect(alias).toHaveValue("ubuntu/24.04/cloud")
+    await expect(alias).toBeFocused()
+    await risen(page)
+    await expectExposedInput(alias)
+    expect(requests.some(({ method }) => method === "POST")).toBe(false)
+  })
+
+  for (const [width, height] of [
+    [812, 375],
+    [844, 390],
+    [915, 412],
+  ]) {
+    test(`Back keeps the restored VM name clear of the commands at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      const { requests } = await mockVMs(page)
+      await page.goto("/vms/new")
+      await button(page, "Use Incus").tap()
+      await button(page, "Continue").tap()
+      const name = input(page, "Name")
+      await name.fill("fleet-check")
+      await button(page, "Review").tap()
+      await expect(button(page, "Create VM")).toBeEnabled()
+      await page.goBack()
+      await expect(name).toHaveValue("fleet-check")
+      await expect(name).toBeFocused()
+      await risen(page)
+
+      await expectExposedInput(name)
+      expect(requests.some(({ method }) => method === "POST")).toBe(false)
+    })
+  }
+
   test("list, details and creation stay within the screen, with drafts restored by browser Back", async ({
     page,
   }) => {
@@ -577,6 +646,30 @@ test.describe("phone VM pages", () => {
     await fit()
   })
 })
+
+for (const view of ["overview", "snapshots"]) {
+  test(`guest ${view} keeps row targets inside its scrolling pane`, async ({ page }) => {
+    await mockVMs(page)
+    await page.goto(`/vms/incus/${INCUS_ID}?tab=${view}`)
+    const pane = page.getByRole("tabpanel")
+    if (view === "overview") {
+      await expect(pane.getByText("Resources", { exact: true })).toBeVisible()
+    } else {
+      await expect(button(page, "Create snapshot")).toBeVisible()
+    }
+
+    // The frame itself can fit while the panel scrolls sideways by the row's margin.
+    for (const width of [1440, 844, 390, 320]) {
+      await page.setViewportSize({ width, height: width === 844 ? 390 : 844 })
+      if (width === 320) {
+        await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      }
+      await risen(page)
+      const overflow = await pane.evaluate((el) => el.scrollWidth - el.clientWidth)
+      expect.soft(overflow, `${view} at ${width}px`).toBeLessThanOrEqual(1)
+    }
+  })
+}
 
 // A narrow fleet row should leave secondary facts off whole instead of
 // truncating the provider, project, image and address all at once.

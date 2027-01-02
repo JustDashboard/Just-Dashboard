@@ -18,7 +18,7 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel } from "@/components/panel"
 import { Section } from "@/components/section"
-import { EmptyNote, Notice } from "@/components/state"
+import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import {
   Table,
   TableBody,
@@ -393,6 +393,14 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
   )
 }
 
+// The write bounds are netsec.jailParams. An untouched value can be outside
+// them, e.g. a permanent ban (-1). Only validate what we would send.
+const JAIL_FIELDS = [
+  { key: "maxRetry", label: "Failures", hint: "before a ban", min: 1, max: 100 },
+  { key: "findTime", label: "Window", hint: "seconds", min: 30, max: 604800 },
+  { key: "banTime", label: "Ban for", hint: "seconds", min: 60, max: 31536000 },
+] as const
+
 /**
  * One jail's policy: the three numbers that decide whether it is doing
  * anything.
@@ -417,7 +425,7 @@ export function JailTuning({
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
-  const { data, refresh } = usePoll<JailConfig>(
+  const { data, error, refresh } = usePoll<JailConfig>(
     (signal) => get(`/fail2ban/${encodeURIComponent(jail)}/config`, undefined, signal),
     0,
     [jail],
@@ -428,20 +436,26 @@ export function JailTuning({
   const addressInput = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
 
-  const value = (key: keyof JailConfig, fallback: number) =>
-    pending[key.toLowerCase()] ?? String((data?.[key] as number | undefined) ?? fallback)
+  const failed = error ?? (data?.error ? new Error(data.error) : undefined)
+  const fields = JAIL_FIELDS.map(({ key, label, hint, min, max }) => {
+    const current = String(data?.[key] ?? "")
+    const value = pending[key] ?? current
+    const changed = value !== current
+    const invalid = changed && (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max)
+    const error = invalid ? `Enter a whole number from ${min} to ${max}.` : undefined
+    return { key, label, hint, value, changed, error }
+  })
+  const changes = fields.filter((field) => field.changed)
+  const canSave = data && !failed && changes.length > 0 && !changes.some((field) => field.error)
 
   const save = async () => {
+    if (!canSave || busy) return
     setBusy(true)
     try {
-      // One request for the whole policy: the three numbers are one setting —
-      // this many failures inside this window earns this long a ban — and
-      // sending them separately leaves a jail half-tuned if the tab closes.
-      const params: Record<string, number> = {}
-      for (const [param, raw] of Object.entries(pending)) {
-        const parsed = Number(raw)
-        if (Number.isFinite(parsed)) params[param] = parsed
-      }
+      // One request for all changed numbers keeps the policy together.
+      const params = Object.fromEntries(
+        changes.map(({ key, value }) => [key.toLowerCase(), Number(value)]),
+      )
       const res = await post<JailParamResult>(`/fail2ban/${encodeURIComponent(jail)}/config`, {
         params,
       })
@@ -479,7 +493,7 @@ export function JailTuning({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       size="md"
       title={<>Tune {jail}</>}
       description="This many failures inside this window earns a ban of this length."
@@ -489,153 +503,128 @@ export function JailTuning({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            onClick={save}
-            pending={busy}
-            disabled={busy || Object.keys(pending).length === 0}
-          >
+          <Button onClick={save} pending={busy} disabled={busy || !canSave}>
             Apply
           </Button>
         </>
       }
     >
-      <div className="grid gap-4">
-        <div className="flex items-center gap-3">
-          <ProductLogo
-            id={jailProduct(jail)}
-            fallback={jail === "sshd" ? SecureConnection : Slash}
-          />
-          <div>
-            <span className="text-title font-medium">{jail}</span>
-            <p className="text-hint text-muted-foreground">fail2ban jail</p>
+      {failed ? (
+        <ErrorState error={failed} what={`${jail} settings`} onRetry={refresh} />
+      ) : !data ? (
+        <LoadingRows rows={4} hold />
+      ) : (
+        <div className="grid min-w-0 gap-4">
+          <div className="flex items-center gap-3">
+            <ProductLogo
+              id={jailProduct(jail)}
+              fallback={jail === "sshd" ? SecureConnection : Slash}
+            />
+            <div className="min-w-0 wrap-anywhere">
+              <span className="text-title font-medium">{jail}</span>
+              <p className="text-hint text-muted-foreground">fail2ban jail</p>
+            </div>
           </div>
-        </div>
-        <FormSection title="Ban policy">
-          <FieldRow columns={3}>
-            <NumberField
-              label="Failures"
-              hint="before a ban"
-              value={value("maxRetry", 5)}
-              onChange={(v) => setPending((p) => ({ ...p, maxretry: v }))}
-            />
-            <NumberField
-              label="Window"
-              hint="seconds"
-              value={value("findTime", 600)}
-              onChange={(v) => setPending((p) => ({ ...p, findtime: v }))}
-            />
-            <NumberField
-              label="Ban for"
-              hint="seconds"
-              value={value("banTime", 600)}
-              onChange={(v) => setPending((p) => ({ ...p, bantime: v }))}
-            />
-          </FieldRow>
-        </FormSection>
+          <FormSection title="Ban policy">
+            <FieldRow columns={3}>
+              {fields.map(({ key, label, value, hint, error }) => (
+                <Field key={key} label={label} hint={hint} error={error}>
+                  <Input
+                    value={value}
+                    inputMode="numeric"
+                    aria-label={label}
+                    disabled={busy}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      setPending((draft) => ({ ...draft, [key]: value }))
+                    }}
+                  />
+                </Field>
+              ))}
+            </FieldRow>
+          </FormSection>
 
-        <FormSection title="Never ban">
-          <div className="flex items-center justify-between gap-2">
-            {/* The address this browser arrived from, by name. Banning
+          <FormSection title="Never ban">
+            <div className="flex items-center justify-between gap-2">
+              {/* The address this browser arrived from, by name. Banning
                 yourself is the commonest way to lose a server you were in the
                 middle of hardening, and the allowlist is the control that
                 stops it — so the one address it most needs is one press. */}
-            {clientIp && !clientListed && (
-              <Button size="xs" variant="outline" onClick={() => allowlist(clientIp)}>
-                <Shield className="size-3" />
-                Never ban my address
-              </Button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {data?.ignoreIp.map((ip) => (
-              <Tag key={ip} mono className="max-w-full whitespace-normal">
-                <span className="min-w-0 wrap-anywhere">
-                  {ip}
-                  {ip === clientIp && <span className="text-faint"> (you)</span>}
-                </span>
-                <IconAction
-                  type="button"
-                  size="icon-xs"
-                  label={`Stop allowlisting ${ip}`}
-                  tooltip="Stop allowlisting"
-                  className="text-muted-foreground hover:text-destructive pointer-coarse:size-11"
-                  onClick={async (event) => {
-                    const trigger = event.currentTarget
-                    const byKeyboard = event.detail === 0
-                    try {
-                      await post(`/fail2ban/${encodeURIComponent(jail)}/ignore`, {
-                        ip,
-                        add: false,
-                      })
-                      // The refresh removes this button. Keep keyboard focus here
-                      // unless the user moved on while the request was in flight.
-                      if (byKeyboard && document.activeElement === trigger) {
-                        addressInput.current?.focus()
+              {clientIp && !clientListed && (
+                <Button size="xs" variant="outline" onClick={() => allowlist(clientIp)}>
+                  <Shield className="size-3" />
+                  Never ban my address
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {data?.ignoreIp.map((ip) => (
+                <Tag key={ip} mono className="max-w-full whitespace-normal">
+                  <span className="min-w-0 wrap-anywhere">
+                    {ip}
+                    {ip === clientIp && <span className="text-faint"> (you)</span>}
+                  </span>
+                  <IconAction
+                    type="button"
+                    size="icon-xs"
+                    label={`Stop allowlisting ${ip}`}
+                    tooltip="Stop allowlisting"
+                    className="text-muted-foreground hover:text-destructive pointer-coarse:size-11"
+                    onClick={async (event) => {
+                      const trigger = event.currentTarget
+                      const byKeyboard = event.detail === 0
+                      try {
+                        await post(`/fail2ban/${encodeURIComponent(jail)}/ignore`, {
+                          ip,
+                          add: false,
+                        })
+                        // The refresh removes this button. Keep keyboard focus here
+                        // unless the user moved on while the request was in flight.
+                        if (byKeyboard && document.activeElement === trigger) {
+                          addressInput.current?.focus()
+                        }
+                        refresh()
+                      } catch (err) {
+                        notify.error("Could not remove", err)
                       }
-                      refresh()
-                    } catch (err) {
-                      notify.error("Could not remove", err)
-                    }
-                  }}
-                >
-                  <Cross />
-                </IconAction>
-              </Tag>
-            ))}
-            {data?.ignoreIp.length === 0 && (
-              <EmptyNote className="py-2">Nothing allowlisted.</EmptyNote>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <Input
-              ref={addressInput}
-              value={ignore}
-              onChange={(e) => setIgnore(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && ignore && allowlist(ignore)}
-              placeholder="203.0.113.9 or 10.0.0.0/8"
-              aria-label="Address or range to never ban"
-              className="font-mono text-xs"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => allowlist(ignore)}
-              disabled={!ignore}
-            >
-              Add
-            </Button>
-          </div>
-        </FormSection>
+                    }}
+                  >
+                    <Cross />
+                  </IconAction>
+                </Tag>
+              ))}
+              {data?.ignoreIp.length === 0 && (
+                <EmptyNote className="py-2">Nothing allowlisted.</EmptyNote>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Input
+                ref={addressInput}
+                value={ignore}
+                onChange={(e) => setIgnore(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && ignore && allowlist(ignore)}
+                placeholder="203.0.113.9 or 10.0.0.0/8"
+                aria-label="Address or range to never ban"
+                className="font-mono text-xs"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => allowlist(ignore)}
+                disabled={!ignore}
+              >
+                Add
+              </Button>
+            </div>
+          </FormSection>
 
-        <Notice title="Applied now, and kept">
-          The change goes to the running fail2ban at once and is written to a drop-in under{" "}
-          <code className="font-mono">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so it
-          survives a restart and the distribution&rsquo;s own jail.conf is left alone.
-        </Notice>
-      </div>
+          <Notice title="Applied now, and kept">
+            The change goes to the running fail2ban at once and is written to a drop-in under{" "}
+            <code className="font-mono">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so
+            it survives a restart and the distribution&rsquo;s own jail.conf is left alone.
+          </Notice>
+        </div>
+      )}
     </Modal>
-  )
-}
-
-function NumberField({
-  label,
-  hint,
-  value,
-  onChange,
-}: {
-  label: string
-  hint: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <Field label={label} hint={hint}>
-      <Input
-        value={value}
-        inputMode="numeric"
-        aria-label={label}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </Field>
   )
 }

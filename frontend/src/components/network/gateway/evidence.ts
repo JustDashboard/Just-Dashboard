@@ -65,3 +65,18 @@ export function gatewayState(view: Pick<GatewayView, "loaded" | "forwards" | "na
   if (!view.loaded) return { label: "Not loaded", tone: "warning" }
   return { label: "In force", tone: "running" }
 }
+
+/** Chain installation and a translation's own admission are independent readings. */
+export function entryAdmission(view: Pick<GatewayView, "forwards" | "nat">) {
+  const counts = () => ({ active: 0, absent: 0, unreadable: 0, unsupported: 0 })
+  const families = { IPv4: counts(), IPv6: counts() }
+  for (const entry of [...view.forwards, ...view.nat]) {
+    if (!entry.enabled) continue
+    const address = "target" in entry ? entry.target : entry.source
+    const family = address.includes(":") ? families.IPv6 : families.IPv4
+    family.active++
+    const status = entry.readiness?.admission
+    if (status === "absent" || status === "unreadable" || status === "unsupported") family[status]++
+  }
+  return families
+}

@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
-import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { hold, mockDatabases, SHOP, summaryOf, type DatabaseMock } from "./database-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
@@ -169,6 +170,7 @@ const SETTINGS = {
       context: "postmaster",
       restartRequired: true,
       pendingRestart: true,
+      configured: "512MB",
       changed: true,
     }),
     setting("bgwriter_delay", {
@@ -689,7 +691,7 @@ test.describe("backup actions on a phone", () => {
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     for (const reading of [
       page.getByText("No scheduled backup job", { exact: true }),
-      page.getByRole("link", { name: "Manage backup schedule" }),
+      page.getByRole("link", { name: "Schedule", exact: true }),
       page.getByRole("button", { name: "About shop_main-new.dump" }),
     ]) {
       await reading.scrollIntoViewIfNeeded()
@@ -700,12 +702,51 @@ test.describe("backup actions on a phone", () => {
     await expect(setup).toBeInViewport({ ratio: 1 })
   })
 
+  test("a viewer opens backup details and returns to the same dump", async ({ page }) => {
+    await mockOperate(page, { viewer: true })
+    await visit(page, "/databases/1/backups")
+    const name = dumps(page).getByRole("button", { name: "About shop_main-new.dump" })
+    await name.tap()
+    const detail = page.getByRole("dialog", { name: "Backup details", exact: true })
+    await expectPhoneScreen(detail, "task", 320, 640)
+    await expect(detail.getByText("Backup details", { exact: true })).toHaveCount(1)
+    await expect(detail).toContainText("shop_main-new.dump")
+    await expect(detail).toContainText("by operator")
+    await expect(detail).toContainText("before the migration")
+    const close = await expectPhoneBack(detail, "Close")
+    await close.tap()
+    await expect(name).toBeFocused()
+    await expect(dumpMenu(page, "shop_main-new.dump")).toHaveCount(0)
+  })
+
   test("the schedule link stays separate from the dump list", async ({ page }) => {
     await mockOperate(page)
     await visit(page, "/databases/1/backups")
-    const schedule = page.getByRole("link", { name: "Manage backup schedule" })
+    const schedule = page.getByRole("link", { name: "Schedule", exact: true })
     await schedule.scrollIntoViewIfNeeded()
     await expectPressBoxes(schedule)
+  })
+
+  test("paused and running schedules own their full edit targets", async ({ page }) => {
+    await mockOperate(page, {
+      answers: {
+        "GET /backups/": [
+          { id: 8, name: "Weekly", databaseDumps: [1], enabled: false },
+          { id: 9, name: "Daily", databaseDumps: [1], enabled: true },
+        ],
+      },
+    })
+    await visit(page, "/databases/1/backups")
+    const edits = page.getByRole("link", { name: "Edit schedule", exact: true })
+    await expect(edits).toHaveCount(2)
+    for (const link of await edits.all()) {
+      await link.scrollIntoViewIfNeeded()
+      await expectPressBoxes(link)
+    }
+    const [first, second] = await edits.evaluateAll((links) =>
+      links.map((link) => link.getBoundingClientRect().y + link.getBoundingClientRect().height / 2),
+    )
+    expect(second - first).toBeGreaterThanOrEqual(44)
   })
 })
 
@@ -713,7 +754,7 @@ test("backups show their schedule action and every dump without metric cards", a
   await mockOperate(page)
   await visit(page, "/databases/1/backups")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  await expect(page.getByRole("link", { name: "Manage backup schedule" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Schedule", exact: true })).toHaveAttribute(
     "href",
     "/backups/new?database=1",
   )
@@ -844,13 +885,18 @@ test("the backup schedule keeps its state and next run beside its action", async
   })
   await visit(page, "/databases/1/backups")
   await expect(page.getByText("Nightly database dump · Paused")).toBeVisible()
-  await expect(page.getByRole("link", { name: "Manage backup schedule" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Edit schedule", exact: true })).toHaveAttribute(
     "href",
-    "/backups/new?database=1",
+    "/backups/9/edit",
   )
   enabled = true
   await page.reload()
   await expect(page.getByText(/Nightly database dump · Next/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "Edit schedule", exact: true })).toHaveAttribute(
+    "href",
+    "/backups/9/edit",
+  )
+  await expect(page.getByRole("link", { name: "Schedule", exact: true })).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 })
 
@@ -859,7 +905,8 @@ test("a schedule that could not be read says so, not that dumps are taken by han
 }) => {
   await mockOperate(page, {
     answers: {
-      "GET /backups/": { status: 500, body: { error: { code: "internal", message: "boom" } } },
+      "GET /backups/": (call: number) =>
+        call === 0 ? { status: 500, body: { error: { code: "internal", message: "boom" } } } : [],
     },
   })
   await visit(page, "/databases/1/backups")
@@ -867,7 +914,129 @@ test("a schedule that could not be read says so, not that dumps are taken by han
   await expect(lines).toContainText("Could not be read")
   await expect(lines).not.toContainText("Reading…")
   await expect(lines).not.toContainText("Dumps are taken by hand")
+  await expect(lines.getByRole("link")).toHaveCount(0)
+  await lines.getByRole("button", { name: "Retry" }).click()
+  await expect(lines.getByRole("link", { name: "Schedule", exact: true })).toHaveAttribute(
+    "href",
+    "/backups/new?database=1",
+  )
 })
+
+test("a pending schedule read offers no creation and every matching job gets its own edit link", async ({
+  page,
+}) => {
+  const read = hold()
+  const long = "Nightly " + "orders_export_".repeat(10)
+  await mockOperate(page, {
+    answers: {
+      "GET /backups/": async () => {
+        await read.until
+        return [
+          { id: 8, name: "Paused weekly", databaseDumps: [1, 4], enabled: false },
+          {
+            id: 9,
+            name: long,
+            databaseDumps: [1],
+            enabled: true,
+            nextRun: "2026-10-03T02:00:00Z",
+            encrypt: true,
+          },
+          { id: 10, name: "Unrelated job", databaseDumps: [4], enabled: true },
+        ]
+      },
+    },
+  })
+  await page.setViewportSize({ width: 390, height: 680 })
+  await visit(page, "/databases/1/backups")
+  const lines = page.locator("[data-slot=dumps-lines]")
+  await expect(lines).toContainText("Reading…")
+  await expect(lines.getByRole("link")).toHaveCount(0)
+  read.release()
+  const jobs = lines.getByRole("link", { name: "Edit schedule", exact: true })
+  await expect(jobs).toHaveCount(2)
+  await expect(jobs.first()).toHaveAttribute("href", "/backups/9/edit")
+  await expect(jobs.first()).toHaveAccessibleDescription(/Nightly orders_export_.*Next.*encrypted/)
+  await expect(jobs.last()).toHaveAttribute("href", "/backups/8/edit")
+  await expect(jobs.last()).toHaveAccessibleDescription(/Paused weekly.*Paused/)
+  await expect(lines).not.toContainText("Unrelated job")
+  const name = lines.getByText(long, { exact: false }).first()
+  await expectTextFits(name)
+  expect(
+    await jobs
+      .first()
+      .evaluate(
+        (el) =>
+          el.getBoundingClientRect().top >=
+          el.previousElementSibling!.getBoundingClientRect().bottom - 1,
+      ),
+  ).toBe(true)
+})
+
+test("a reader sees the schedule without an edit command", async ({ page }) => {
+  await mockOperate(page, {
+    viewer: true,
+    answers: { "GET /backups/": [{ id: 9, name: "Nightly", databaseDumps: [1], enabled: false }] },
+  })
+  await visit(page, "/databases/1/backups")
+  const lines = page.locator("[data-slot=dumps-lines]")
+  await expect(lines).toContainText("Nightly · Paused")
+  await expect(lines.getByRole("link")).toHaveCount(0)
+})
+
+test("the dump list chooses a compact record when text needs more than the table can fit", async ({
+  page,
+}) => {
+  await mockOperate(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await visit(page, "/databases/1/backups")
+  const name = dumps(page).getByRole("button", { name: "About shop_main-new.dump" })
+  await expect(name).toBeVisible()
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expect(dumps(page).locator("[data-slot=dump-card]").first()).toBeVisible()
+  await expect(name).toBeVisible()
+  expect(await name.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(80)
+  await expect(dumpMenu(page, "shop_main-new.dump")).toBeVisible()
+})
+
+for (const id of [1, 4]) {
+  test(`dump dismissal guards only edits and gives the keyboard back on connection ${id}`, async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, `/databases/${id}/backups`)
+    const launch = dumps(page).getByRole("button", { name: "Back up now" }).first()
+    await launch.click()
+    await expect(dialog(page).getByLabel("Note")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(launch).toBeFocused()
+    await launch.click()
+    const note = dialog(page).getByLabel("Note")
+    await note.fill("Before the cutover")
+    await page.keyboard.press("Escape")
+    const stay = dialog(page).getByRole("button", { name: "Keep editing" })
+    await expect(stay).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(note).toBeFocused()
+    await expect(note).toHaveValue("Before the cutover")
+    await page.keyboard.press("Escape")
+    await stay.click()
+    await expect(note).toBeFocused()
+    await note.fill("")
+    if (id === 4) {
+      const other = dialog(page).getByRole("button", { name: /db 3/ })
+      await other.click()
+      await page.keyboard.press("Escape")
+      await expect(stay).toBeFocused()
+      await stay.click()
+      await other.click()
+    }
+    await page.keyboard.press("Escape")
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(launch).toBeFocused()
+    expect(server.sent).toEqual([])
+  })
+}
 
 test("a dump is begun with the options chosen, shown in place, and followed to its end", async ({
   page,
@@ -1041,7 +1210,9 @@ test("a restore says where it goes, takes a safety dump first, and is confirmed 
   await page.keyboard.press("ArrowLeft")
   await expect(current).toBeChecked()
   await expect(safety).toBeChecked()
-  await dialog(page).getByRole("button", { name: "Restore…" }).click()
+  await expect(dialog(page)).toContainText("Review replacing shop_main on shop")
+  await dialog(page).getByRole("button", { name: "Continue", exact: true }).click()
+  expect(server.sent.filter((one) => one.request === "POST 1/restore")).toEqual([])
 
   // The ordinary confirmation, with the database named and no phrase to type.
   const confirm = page.getByRole("dialog", { name: "Restore over shop_main" })
@@ -1127,6 +1298,7 @@ test("a copy is a new database beside this one, and a transfer already running i
   await dialog(page)
     .getByRole("switch", { name: /Copy the structure only/ })
     .click()
+  await expect(dialog(page)).toContainText("shop → this server · shop2. Structure only.")
   await run.click()
 
   // Somebody else's transfer is on: the page shows that one, and starts nothing.
@@ -1174,6 +1346,9 @@ test("an uploaded dump is named before it is sent, and a refusal stays in the di
   await expect(send).toBeDisabled()
   await dialog(page).getByLabel("Kept as").fill("from-elsewhere.sql")
   await dialog(page).getByLabel("Note").fill("the old server")
+  await expect(dialog(page)).toContainText(
+    "Keep from-elsewhere.sql with the dumps of shop. Nothing is restored.",
+  )
 
   await send.click()
   await expect(dialog(page).getByRole("alert")).toContainText("larger than this server accepts")
@@ -1387,7 +1562,7 @@ test("a dump that reaches other numbered databases is restored only by a press t
 
   await dumpAction(page, "cache-all.jsonl.gz", "Restore")
   const back = dialog(page).getByRole("radio", { name: "Restore to databases 0, 1, 3" })
-  const run = dialog(page).getByRole("button", { name: "Restore…" })
+  const run = dialog(page).getByRole("button", { name: "Continue", exact: true })
   // Nothing is chosen for the reader, and nothing runs until they choose.
   await expect(back).not.toBeChecked()
   await expect(run).toBeDisabled()
@@ -1528,6 +1703,64 @@ test("an address from the one-page Settings lands on the page that holds its sec
   )
 })
 
+test.describe("leaving a database form on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("a settings draft is held through Back and a link to another settings page", async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/settings")
+    const notes = page.getByRole("form", { name: "Connection labels" }).getByLabel("Notes")
+    await expect(notes).toBeVisible()
+    await page.evaluate(() => {
+      location.hash = "connection"
+    })
+    await notes.fill("keep this connection note")
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+    // A fragment on this same form is safe. A different settings page
+    // would remove the fields that own the edits.
+    await page.evaluate(() => history.back())
+    await expect(page).not.toHaveURL(/#connection$/)
+    await expect(notes).toHaveValue("keep this connection note")
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await page.locator("a[href='/databases/1/settings/network']:visible").first().tap()
+    await expect(leaving(page)).toContainText("Connection labels")
+    await expect(leaving(page)).not.toHaveAttribute("data-phone-screen")
+    await expect(leaving(page).getByRole("button", { name: "Keep editing" })).toBeFocused()
+    await leaving(page).getByRole("button", { name: "Keep editing" }).tap()
+    await expect(notes).toHaveValue("keep this connection note")
+    await expect(page.locator('[data-phone-screen="navigation"]')).toHaveCount(0)
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await page.locator("a[href='/databases/1/settings/network']:visible").first().tap()
+    await leaving(page).getByRole("button", { name: "Discard and go on" }).tap()
+    await expect.poll(() => where(page)).toBe("/databases/1/settings/network")
+    expect(server.sent).toEqual([])
+  })
+
+  test("native Back asks before abandoning grants and keeps the account in Forward", async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/access")
+    await account(page, "reporting").getByRole("link", { name: "Open reporting" }).tap()
+    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
+    await expect(pending(page)).toContainText("1 change not applied")
+    await page.evaluate(() => history.back())
+    await expect(leaving(page)).toBeVisible()
+    await leaving(page).getByRole("button", { name: "Keep editing" }).tap()
+    await expect(pending(page)).toContainText("1 change not applied")
+    await page.evaluate(() => history.back())
+    await leaving(page).getByRole("button", { name: "Discard and go on" }).tap()
+    await expect.poll(() => where(page)).toBe("/databases/1/access")
+    await page.goForward()
+    await expect.poll(() => where(page)).toBe("/databases/1/access/reporting")
+    await expect(matrix(page).getByRole("button", { name: "UPDATE on orders" })).toBeVisible()
+    await expect(pending(page)).toHaveCount(0)
+    expect(server.sent).toEqual([])
+  })
+})
+
 test("saving the connection's labels sends only what changed", async ({ page }) => {
   const server = await mockOperate(page, {
     answers: {
@@ -1596,7 +1829,7 @@ test("a new password keeps every option the saved string carried, and is tested 
               flavor: "postgres",
               flavorLabel: "PostgreSQL",
             },
-      "PUT 1": { id: 1 },
+      "PUT 1": SHOP,
     },
   })
   await visit(page, "/databases/1/settings")
@@ -1607,6 +1840,9 @@ test("a new password keeps every option the saved string carried, and is tested 
   await expect(address(page).getByLabel("Port")).toHaveValue("5432")
   await expect(address(page).getByLabel("Account")).toHaveValue("app")
   await expect(address(page).getByLabel("shop_main", { exact: false })).toHaveCount(0)
+  const endpoint = address(page).locator("[data-slot=address-facts]")
+  await expect(endpoint).toContainText("Saved endpoint")
+  await expect(section(page, "address").getByText("127.0.0.1:5432", { exact: true })).toHaveCount(1)
   // The password is not put into the page.
   await expect(address(page).getByLabel("Password")).toHaveValue("")
   await expect(saveBar(page)).toHaveCount(0)
@@ -1636,6 +1872,11 @@ test("a new password keeps every option the saved string carried, and is tested 
   await expect(address(page).locator("[data-slot=test-result]")).toContainText(
     "Answered: PostgreSQL 16.4",
   )
+  const details = hold()
+  await page.route("**/api/v1/databases/1", async (route) => {
+    if (route.request().method() === "GET") await details.until
+    await route.fallback()
+  })
   await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
 
   const patched =
@@ -1655,6 +1896,22 @@ test("a new password keeps every option the saved string carried, and is tested 
   await expect(saveBar(page).getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
   await expect(address(page).getByLabel("Password")).toHaveValue("")
   expect(server.seen.filter((one) => one === "GET 1/url")).toHaveLength(1)
+
+  // Even an identical public address needs a fresh summary. Changing
+  // Settings pages while that check runs must not restore the old review.
+  try {
+    await rail(page).getByRole("link", { name: "Parameters", exact: true }).click()
+    await expect(section(page, "parameters")).toBeVisible()
+    await expect(
+      page.getByText("Waiting for the server details at the saved address."),
+    ).toBeVisible()
+    await expect(strip(page)).toHaveCount(0)
+    await expect(section(page, "parameters").locator("[data-parameter]")).toHaveCount(0)
+    await expectNoMenuRestart(page)
+  } finally {
+    details.release()
+  }
+  await expect(strip(page)).toContainText("shared_buffers")
 })
 
 test("a save dials the new address first, and one that does not answer is saved only when the reader says so", async ({
@@ -1669,6 +1926,10 @@ test("a save dials the new address first, and one that does not answer is saved 
   await visit(page, "/databases/1/settings")
   await address(page).getByLabel("Host").fill("db.internal")
   await expect(section(page, "address")).toContainText("Unsaved changes")
+  await expect(address(page).locator("[data-slot=address-facts]")).toContainText("127.0.0.1:5432")
+  await expect(address(page).locator("[data-slot=connection-preview]")).toContainText(
+    "db.internal:5432",
+  )
   await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
 
   // It was dialled, it refused, and nothing was written.
@@ -1846,6 +2107,18 @@ test("a binding that is not the dashboard's to change says whose it is, and offe
 /** The strip at the head of a settings column: what the server has stored and not yet read. */
 const strip = (page: Page) => page.getByRole("region", { name: "Waiting for a restart" })
 
+async function openActions(page: Page) {
+  await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
+  await expect(page.getByRole("menu")).toBeVisible()
+  return page.getByRole("menuitem", { name: "Restart", exact: true })
+}
+
+async function expectNoMenuRestart(page: Page) {
+  await expect(await openActions(page)).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+}
+
 test("parameters are grouped, searchable, and changed in their rows with what ran shown afterwards", async ({
   page,
 }) => {
@@ -1994,10 +2267,123 @@ test("several parameters are saved by one press, one request each, and a refused
   await expect(refused.getByLabel("Change work_mem")).toHaveValue("4096")
 })
 
+test("a lost summary guards parameter edits until the original server and its parameters return", async ({
+  page,
+}) => {
+  const details = {
+    container: { id: "first", name: "shop-db", image: "postgres:17", state: "running" },
+  }
+  const reread = hold()
+  let waiting = false
+  const server = await mockOperate(page, {
+    summaries: { 1: details },
+    answers: {
+      "GET 1/settings": async () => {
+        if (waiting) await reread.until
+        return SETTINGS
+      },
+    },
+  })
+  await visit(page, "/databases/1/settings/parameters?q=work_mem")
+  const value = section(page, "parameters").getByLabel("Change work_mem")
+  const save = saveBar(page).getByRole("button", { name: "Save", exact: true })
+  const general = rail(page).getByRole("link", { name: "General", exact: true })
+  await value.fill("8192")
+  await expect(save).toBeEnabled()
+
+  await page.route(
+    "**/api/v1/databases/1",
+    (route) => route.fulfill({ status: 502, json: refusal("unavailable", "No summary.").body }),
+    { times: 1 },
+  )
+  const refresh = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await refresh()
+  const checking = page.getByRole("status").filter({ hasText: "Waiting for the server details" })
+  await expect(checking).toBeVisible()
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  await expect(save).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  await general.click()
+  await expect(leaving(page)).toContainText("Server parameters")
+  await leaving(page).getByRole("button", { name: "Keep editing" }).click()
+
+  waiting = true
+  try {
+    await checking.getByRole("button", { name: "Try again" }).click()
+    await expect(checking).toHaveCount(0)
+    await expect(save).toBeDisabled()
+    await expect(value).toHaveCount(0)
+  } finally {
+    reread.release()
+  }
+  await expect(value).toHaveValue("8192")
+  await expect(save).toBeEnabled()
+
+  // The replacement has the same address, container name and parameter names.
+  details.container.id = "second"
+  await refresh()
+  await expect(saveBar(page)).toContainText("These edits belong to a different server")
+  await expect(save).toBeDisabled()
+  await expect(value).toHaveCount(0)
+  await saveBar(page).getByRole("button", { name: "Discard" }).click()
+  await expect(value).toHaveValue("4096")
+  await expect(saveBar(page)).toHaveCount(0)
+  await general.click()
+  await expect.poll(() => where(page)).toBe("/databases/1/settings")
+  expect(server.sent).toEqual([])
+})
+
+test("losing the server between parameter writes leaves the unsent edit available to discard", async ({
+  page,
+}) => {
+  const first = hold()
+  const details = { ok: true, state: "running" }
+  const server = await mockOperate(page, {
+    summaries: { 1: details },
+    answers: {
+      "PUT 1/settings": async () => {
+        await first.until
+        return {
+          name: "work_mem",
+          value: "8192",
+          statements: [],
+          persisted: true,
+          restartRequired: false,
+        }
+      },
+    },
+  })
+  await visit(page, "/databases/1/settings/parameters")
+  const parameters = section(page, "parameters")
+  await parameters.getByRole("button", { name: /Resource Usage/ }).click()
+  await parameters.getByLabel("Change work_mem").fill("8192")
+  await parameters.getByLabel("Change bgwriter_delay").fill("250")
+  const save = saveBar(page).getByRole("button", { name: "Save", exact: true })
+  const writes = () => server.sent.filter((one) => one.request === "PUT 1/settings")
+  try {
+    await save.click()
+    await expect.poll(writes).toHaveLength(1)
+    details.ok = false
+    details.state = "unreachable"
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+    await expect(parameters).toContainText("once shop answers again")
+  } finally {
+    first.release()
+  }
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  await expect(save).toBeDisabled()
+  await saveBar(page).getByRole("button", { name: "Discard" }).click()
+  await expect(saveBar(page)).toHaveCount(0)
+  expect(writes().map((one) => one.body)).toEqual([{ name: "work_mem", value: "8192" }])
+})
+
 test("what waits for a restart is restarted from the head of the page, after being asked", async ({
   page,
 }) => {
   const server = await mockOperate(page, {
+    summaries: {
+      1: { container: { id: "c1", name: "shop-db", image: "postgres:17", state: "running" } },
+    },
     answers: {
       "POST 1/power": { action: "restart", via: "docker", target: "shop-db", state: "running" },
     },
@@ -2014,15 +2400,382 @@ test("what waits for a restart is restarted from the head of the page, after bei
   await expect(section(page, "parameters").locator("[data-parameter]")).toHaveCount(1)
   const before = reads()
   await page.getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(dialog(page).getByRole("list", { name: "Waiting for this restart" })).toContainText(
+    "shared_buffers · Configured · 512MB",
+  )
   await expect(dialog(page)).toContainText("Restart shop")
   await expect(dialog(page)).toContainText("Every session on it is disconnected")
   expect(server.sent).toEqual([])
   await dialog(page).getByRole("button", { name: "Restart", exact: true }).click()
   await expect
     .poll(() => server.sent.find((one) => one.request === "POST 1/power")?.body)
-    .toEqual({ action: "restart" })
+    .toEqual({ action: "restart", expectedTarget: { containerId: "c1" } })
   // Restarted, what waited is in force: the page reads what the server holds again.
   await expect.poll(reads).toBeGreaterThan(before)
+})
+
+test("changing the saved server waits for matching details and new parameters before restart", async ({
+  page,
+}) => {
+  const details = hold()
+  const parameters = hold()
+  const row = { ...SHOP }
+  const container = (name: string) => ({ id: name, name, image: "postgres:17", state: "running" })
+  const server = await mockOperate(page, {
+    rows: { 1: row },
+    summaries: { 1: { container: container("first-db") } },
+    answers: {
+      "POST /databases/test": { ok: true, version: "PostgreSQL 17" },
+      "PUT 1": () => {
+        row.port = "5433"
+        return row
+      },
+      "GET 1/settings": async (call: number) => {
+        if (call === 1) {
+          await parameters.until
+          return refusal("query_failed", "The parameters could not be read.")
+        }
+        return {
+          ...SETTINGS,
+          settings: [
+            setting("max_connections", {
+              value: "100",
+              configured: row.port === "5432" ? "200" : "300",
+              type: "integer",
+              restartRequired: true,
+              pendingRestart: true,
+            }),
+          ],
+        }
+      },
+    },
+  })
+  let checks = 0
+  await page.route("**/api/v1/databases/1", async (route) => {
+    if (route.request().method() !== "GET" || row.port === "5432") return route.fallback()
+    if (++checks === 1) {
+      await details.until
+      return route.fulfill({ status: 502, json: refusal("unavailable", "No summary.").body })
+    }
+    return route.fulfill({ json: summaryOf(row, { container: container("second-db") }) })
+  })
+  await visit(page, "/databases/1/settings")
+  const restart = page
+    .locator("[data-slot=settings-pending]")
+    .getByRole("button", { name: "Restart" })
+  await restart.click()
+  await expect(dialog(page)).toContainText("first-db")
+  await expect(dialog(page)).toContainText("Configured · 200")
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+  await address(page).getByLabel("Port").fill("5433")
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  const checking = page.getByRole("status").filter({ hasText: "Waiting for the server details" })
+  try {
+    await expect(address(page).locator("[data-slot=address-facts]")).toContainText("127.0.0.1:5433")
+    await expect(checking).toBeVisible()
+    await expect(restart).toHaveCount(0)
+    await expectNoMenuRestart(page)
+    const failed = page.waitForResponse(
+      (response) => response.url().endsWith("/api/v1/databases/1") && response.status() === 502,
+    )
+    details.release()
+    await failed
+    await expect(restart).toHaveCount(0)
+    await expectNoMenuRestart(page)
+    await checking.getByRole("button", { name: "Try again" }).click()
+    await expect.poll(() => server.calls.get("GET 1/settings")).toBe(2)
+    await expect(checking).toHaveCount(0)
+    await expect(restart).toHaveCount(0)
+  } finally {
+    details.release()
+    parameters.release()
+  }
+  const retry = page.locator("[data-slot=stale]").getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(restart).toHaveCount(0)
+  await retry.click()
+  await restart.click()
+  await expect(dialog(page)).toContainText("second-db")
+  await expect(dialog(page)).toContainText("Configured · 300")
+  await expect(dialog(page)).not.toContainText("Configured · 200")
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+  await (await openActions(page)).click()
+  await expect(dialog(page)).toContainText("second-db")
+  await expect(dialog(page)).not.toContainText("first-db")
+  expect(server.sent.some((one) => one.request === "POST 1/power")).toBe(false)
+})
+
+test("a superseded address needs fresh matching reads and an explicit review after leaving Settings", async ({
+  page,
+}) => {
+  const row = { ...SHOP }
+  const details = {
+    port: row.port,
+    container: { id: "first", name: "first-db", image: "postgres:17", state: "running" },
+  }
+  const server = await mockOperate(page, {
+    rows: { 1: row },
+    summaries: { 1: details },
+    answers: {
+      "POST /databases/test": { ok: true },
+      "PUT 1": () => {
+        row.port = "5433"
+        return row
+      },
+      "POST 1/power": { action: "restart", via: "docker", target: "third-db", state: "running" },
+    },
+  })
+  await visit(page, "/databases/1/settings")
+  await expect(strip(page)).toContainText("shared_buffers")
+  await address(page).getByLabel("Port").fill("5433")
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(address(page).locator("[data-slot=address-facts]")).toContainText("127.0.0.1:5433")
+  await expectNoMenuRestart(page)
+  await page.getByRole("button", { name: /Database: shop. Switch database/ }).click()
+  await page.getByRole("link", { name: "All databases" }).click()
+  await expect.poll(() => where(page)).toBe("/databases")
+
+  // Another tab saves a third address before this tab ever sees the second summary.
+  row.port = "5434"
+  details.container = { ...details.container, id: "third", name: "third-db" }
+  await page.goBack()
+  const waiting = page.getByRole("status").filter({ hasText: "Waiting for the server details" })
+  const accept = page.getByRole("button", { name: "Use current address" })
+  await expect(waiting).toBeVisible()
+  await expect(accept).toHaveCount(0)
+  await expectNoMenuRestart(page)
+  const reads = server.calls.get("GET 1/settings")
+  details.port = row.port
+  await waiting.getByRole("button", { name: "Try again" }).click()
+  const review = page.getByRole("status").filter({ has: accept })
+  await expect(review).toContainText("127.0.0.1:5434")
+  await expect(review).toContainText("third-db")
+  await expectNoMenuRestart(page)
+  expect(server.calls.get("GET 1/settings")).toBe(reads)
+  await accept.click()
+  await expect(strip(page)).toContainText("shared_buffers")
+  await (await openActions(page)).click()
+  await expect(dialog(page)).toContainText("third-db")
+  expect(server.sent.some((one) => one.request === "POST 1/power")).toBe(false)
+  await dialog(page).getByRole("button", { name: "Restart", exact: true }).click()
+  await expect
+    .poll(() => server.sent.find((one) => one.request === "POST 1/power")?.body)
+    .toEqual({ action: "restart", expectedTarget: { containerId: "third" } })
+})
+
+/** Stay on General with the saved string still in the editor and its summary outstanding. */
+async function saveAddressOnGeneral(page: Page, nextDial?: Promise<void>) {
+  const row = { ...SHOP }
+  const details = { port: row.port }
+  const current = STORED_URL.replace(":5432", ":5434").replace(
+    "connect_timeout=5",
+    "connect_timeout=9",
+  )
+  const server = await mockOperate(page, {
+    rows: { 1: row },
+    summaries: { 1: details },
+    answers: {
+      "GET 1/url": () => ({
+        url: row.port === "5434" ? current : STORED_URL.replace(":5432", `:${row.port}`),
+      }),
+      "POST /databases/test": async (call: number) => {
+        if (call === 1) await nextDial
+        return { ok: true, version: "PostgreSQL 17" }
+      },
+      "PUT 1": (call: number) => {
+        if (call === 0) row.port = "5433"
+        return row
+      },
+    },
+  })
+  await visit(page, "/databases/1/settings")
+  const form = address(page)
+  const save = saveBar(page).getByRole("button", { name: "Save", exact: true })
+  await form.getByLabel("Port").fill("5433")
+  await save.click()
+  await expect(form.locator("[data-slot=address-facts]")).toContainText("127.0.0.1:5433")
+  const waiting = page.getByRole("status").filter({ hasText: "Waiting for the server details" })
+  await expect(waiting).toBeVisible()
+
+  const acceptNewer = async () => {
+    // Both fresh reads see another tab's change before the saved port ever gets a summary.
+    row.port = "5434"
+    details.port = row.port
+    await waiting.getByRole("button", { name: "Try again" }).click()
+    const accept = page.getByRole("button", { name: "Use current address" })
+    await expect(page.getByRole("status").filter({ has: accept })).toContainText("127.0.0.1:5434")
+    await accept.click()
+    await expect(accept).toHaveCount(0)
+  }
+  return { server, current, form, save, acceptNewer }
+}
+
+test("accepting a newer address on General tests and saves a password against that address", async ({
+  page,
+}) => {
+  const { server, current, form, save, acceptNewer } = await saveAddressOnGeneral(page)
+  const notes = page.getByRole("form", { name: "Connection labels" }).getByLabel("Notes")
+  await notes.fill("keep these edits")
+  await acceptNewer()
+  await expect(strip(page)).toContainText("shared_buffers")
+  await expect(notes).toHaveValue("keep these edits")
+  await notes.fill("")
+  expect(server.calls.get("GET 1/url")).toBe(1)
+
+  await form.getByLabel("Password").fill("new password")
+  await form.getByRole("button", { name: "Test", exact: true }).click()
+  await expect(form.locator("[data-slot=test-result]")).toContainText("Answered: PostgreSQL 17")
+  await save.click()
+  await expect(save).toHaveCount(0)
+  const patched = current.replace("s3cret", "new%20password")
+  expect(server.sent.slice(2).map(({ request, body }) => [request, body])).toEqual([
+    ["POST /databases/test", { driver: "postgres", dsn: patched }],
+    ["PUT 1", { dsn: patched }],
+  ])
+  expect(server.calls.get("GET 1/url")).toBe(2)
+  await expect(form.getByLabel("Port")).toHaveValue("5434")
+})
+
+test("accepting a newer address on General keeps the draft and stops a late test from saving it", async ({
+  page,
+}) => {
+  const dial = hold()
+  const { server, form, save, acceptNewer } = await saveAddressOnGeneral(page, dial.until)
+  try {
+    await form.getByLabel("Password").fill("for the previous server")
+    await save.click()
+    await expect.poll(() => server.calls.get("POST /databases/test")).toBe(2)
+    await acceptNewer()
+  } finally {
+    dial.release()
+  }
+  const discard = saveBar(page).getByRole("button", { name: "Discard" })
+  await expect(discard).toBeEnabled()
+  await expect(saveBar(page)).toContainText("These edits belong to a different address")
+  await expect(form.getByLabel("Password")).toHaveValue("for the previous server")
+  await expect(form.getByLabel("Port")).toHaveValue("5433")
+  await expect(form.getByRole("button", { name: "Test", exact: true })).toBeDisabled()
+  await expect(save).toBeDisabled()
+  await discard.click()
+  await expect(form.getByLabel("Port")).toHaveValue("5434")
+  await expect(form.getByLabel("Password")).toHaveValue("")
+  expect(server.calls.get("PUT 1")).toBe(1)
+  expect(server.calls.get("GET 1/url")).toBe(1)
+})
+
+test("the header closes an outdated restart and checks again before sending it", async ({
+  page,
+}) => {
+  const container = (name: string) => ({ id: name, name, image: "postgres:17", state: "running" })
+  const details = { container: container("first-db") }
+  const server = await mockOperate(page, { summaries: { 1: details } })
+  await visit(page, "/databases/1/settings")
+  await expect(strip(page)).toContainText("shared_buffers")
+  await (await openActions(page)).click()
+  await expect(dialog(page)).toContainText("first-db")
+
+  // A poll discovers a replacement while the question is open.
+  details.container = container("second-db")
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(dialog(page)).toHaveCount(0)
+  await (await openActions(page)).click()
+  await expect(dialog(page)).toContainText("second-db")
+
+  // Another replacement hasn't reached the poll when the reader confirms.
+  details.container = container("third-db")
+  await dialog(page).getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(page.getByText(/The server has changed\. Check its details/)).toBeVisible()
+  expect(server.sent.some((one) => one.request === "POST 1/power")).toBe(false)
+})
+
+test("restart waits for a successful read after Save and Put back and closes a superseded review", async ({
+  page,
+}) => {
+  const saved = hold()
+  const undone = hold()
+  let configured = "200"
+  let fail = true
+  const server = await mockOperate(page, {
+    answers: {
+      "GET 1/settings": async () => {
+        if (configured === "300" && fail) {
+          await saved.until
+          fail = false
+          return refusal("query_failed", "The parameters could not be read.")
+        }
+        if (configured === "100") await undone.until
+        return {
+          ...SETTINGS,
+          settings: [
+            setting("max_connections", {
+              value: "100",
+              type: "integer",
+              restartRequired: true,
+              pendingRestart: configured !== "100",
+              configured,
+            }),
+          ],
+        }
+      },
+      "PUT 1/settings": (_call: number, _url: URL, body: unknown) => {
+        configured = (body as { value: string }).value
+        return {
+          name: "max_connections",
+          value: configured,
+          persisted: true,
+          restartRequired: configured !== "100",
+          statements: [],
+        }
+      },
+    },
+  })
+  await visit(page, "/databases/1/settings/parameters?q=max_connections")
+  const parameters = section(page, "parameters")
+  const restart = page
+    .locator("[data-slot=settings-pending]")
+    .getByRole("button", { name: "Restart", exact: true })
+  const reads = () => server.seen.filter((one) => one === "GET 1/settings").length
+  await expect(parameters).toContainText("Configured · 200")
+  await expect(restart).toBeEnabled()
+  const before = reads()
+  await parameters.getByLabel("Change max_connections").fill("300")
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(parameters).toContainText("Set to 300.")
+  try {
+    // Both before the reload and while its answer is outstanding.
+    await expect(restart).toBeDisabled()
+    await expect.poll(reads).toBeGreaterThan(before)
+    await expect(restart).toBeDisabled()
+  } finally {
+    saved.release()
+  }
+  const retry = parameters.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(restart).toBeDisabled()
+  await retry.click()
+  await expect(parameters).toContainText("Configured · 300")
+  await restart.click()
+  await expect(dialog(page)).toContainText("Configured · 300")
+  // Returning to a visible tab runs the same poll as the two-minute timer.
+  configured = "400"
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(dialog(page)).toHaveCount(0)
+  await restart.click()
+  await expect(dialog(page)).toContainText("Configured · 400")
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+
+  const beforeUndo = reads()
+  await parameters.getByRole("button", { name: "Put back 100" }).click()
+  try {
+    await expect(parameters).toContainText("Put back to 100.")
+    await expect(restart).toBeDisabled()
+    await expect.poll(reads).toBeGreaterThan(beforeUndo)
+    await expect(restart).toBeDisabled()
+  } finally {
+    undone.release()
+  }
+  await expect(strip(page)).toHaveCount(0)
+  expect(server.sent.some((one) => one.request === "POST 1/power")).toBe(false)
 })
 
 test("an edit never makes the strip arrive, and a server with nothing waiting has none", async ({
@@ -2108,6 +2861,7 @@ test("a parameter says what it is: waiting for a restart, withheld, or not the r
   const parameters = section(page, "parameters")
   const buffers = parameters.locator("[data-parameter=shared_buffers]")
   await expect(buffers).toContainText("waiting for a restart")
+  await expect(buffers).toContainText("Configured · 512MB")
   await expect(buffers).toContainText("256.0 MB")
   await expect(parameters.locator("[data-parameter]")).toHaveCount(1)
 
@@ -2119,6 +2873,18 @@ test("a parameter says what it is: waiting for a restart, withheld, or not the r
   await parameters.getByLabel("Filter the parameters").fill("server_version")
   await expect(parameters.locator("[data-parameter=server_version]")).toBeVisible()
   await expect(parameters.getByLabel("Change server_version")).toHaveCount(0)
+})
+
+test("a viewer sees the pending name without the administrator's configured value", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  await mockOperate(page, { viewer: true })
+  await visit(page, "/databases/1/settings/parameters?only=pending")
+  const buffers = section(page, "parameters").locator("[data-parameter=shared_buffers]")
+  await expect(buffers).toContainText("Value unavailable")
+  await expect(buffers).not.toContainText("512MB")
+  await expect(page.getByRole("button", { name: "Restart", exact: true })).toHaveCount(0)
 })
 
 test("a parameter's row is one height, whatever it has to say", async ({ page }) => {
@@ -2426,6 +3192,44 @@ test("parameters that cannot be read say so and are tried again", async ({ page 
   await expect(parameters.getByRole("button", { name: /Resource Usage/ })).toBeVisible()
 })
 
+test.describe("database actions on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("sections fill the phone through rotation and Back keeps the current database", async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/backups")
+    const actions = page.getByRole("button", { name: "Actions for shop", exact: true })
+    await actions.tap()
+    const menu = page.getByRole("menu", { name: "Actions for shop", exact: true })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    const back = menu.getByRole("menuitem", { name: "Back", exact: true })
+    await expectPressBoxes(back)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(menu, "destinations", 844, 390)
+    const forget = menu.getByRole("menuitem", { name: "Forget this connection" })
+    await forget.scrollIntoViewIfNeeded()
+    await expectPressBoxes(forget)
+    await expectPressBoxes(back)
+    await back.tap()
+    await expect(actions).toBeFocused()
+    await expect(page).toHaveURL(/\/databases\/1\/backups$/)
+
+    await actions.tap()
+    await forget.tap()
+    await expect(menu).toBeHidden()
+    await expect(dialog(page)).toContainText("Removes the saved connection")
+    await dialog(page).getByRole("button", { name: "Cancel" }).tap()
+    await expect(dialog(page)).toBeHidden()
+    expect(server.sent.some((one) => one.request.startsWith("DELETE "))).toBe(false)
+    await actions.tap()
+    await menu.getByRole("menuitem", { name: "Settings", exact: true }).tap()
+    await expect(page).toHaveURL(/\/databases\/1\/settings(?:\/[^?]+)?$/)
+    await expect(menu).toBeHidden()
+  })
+})
+
 test("the database's menu backs it up, opens its settings and forgets it, for the role that may", async ({
   page,
 }) => {
@@ -2437,6 +3241,7 @@ test("the database's menu backs it up, opens its settings and forgets it, for th
   })
   await visit(page, "/databases/1/backups")
   await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
+  await expect(page.getByRole("menu")).not.toHaveAttribute("data-phone-screen")
   await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Forget this connection" })).toBeVisible()
   await page.getByRole("menuitem", { name: "Back up now" }).click()
@@ -2553,6 +3358,72 @@ test("Accounts keeps its action by the title and gives the phone search a row ab
   await expect(last).toBeInViewport({ ratio: 1 })
   await last.click()
   await expect(last).toHaveAttribute("aria-pressed", "true")
+  const all = filters.getByRole("button", { name: "All accounts" })
+  await all.scrollIntoViewIfNeeded()
+  await all.click()
+  await expect(all).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => where(page)).toBe("/databases/1/access")
+})
+
+test("new account privileges fit their track at phone widths", async ({ page }) => {
+  await mockOperate(page)
+  await page.setViewportSize({ width: 390, height: 720 })
+  await visit(page, "/databases/1/access")
+  await accounts(page).getByRole("button", { name: "New account" }).click()
+  const privileges = dialog(page).getByRole("radiogroup", {
+    name: "What it may do in the database",
+  })
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 720 })
+    const everything = privileges.getByRole("radio", { name: "Everything" })
+    await everything.focus()
+    await page.keyboard.press("Space")
+    await expect(everything).toBeChecked()
+    expect(
+      await privileges.evaluate((el) => {
+        const group = el.getBoundingClientRect()
+        return Array.from(el.querySelectorAll("button")).every((button) => {
+          const rect = button.getBoundingClientRect()
+          return (
+            rect.left > group.left &&
+            rect.right < group.right &&
+            rect.bottom < group.bottom &&
+            button.scrollWidth <= button.clientWidth + 1
+          )
+        })
+      }),
+    ).toBe(true)
+  }
+  await page.keyboard.press("Escape")
+  await expect(dialog(page).getByRole("button", { name: "Keep editing" })).toBeFocused()
+})
+
+test("a compact account header reserves the database name and keeps a session count together", async ({
+  page,
+}) => {
+  await mockOperate(page)
+  await page.setViewportSize({ width: 320, height: 700 })
+  await visit(page, "/databases/1/access/app")
+  const switcher = page.getByRole("button", { name: /Database: shop. Switch database/ })
+  await expect(switcher.getByText("shop")).toBeVisible()
+  expect(
+    await switcher.getByText("shop").evaluate((el) => el.getBoundingClientRect().width),
+  ).toBeGreaterThan(24)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const header = page.locator("[data-slot=account-identity]")
+  const sessions = header.getByText(/^[0-9]+ sessions? now$/)
+  await expect(sessions).toBeVisible()
+  expect(
+    await sessions.evaluate(
+      (el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 2,
+    ),
+  ).toBe(true)
+  for (const tag of ["administrator", "this connection"]) {
+    const label = header.getByText(tag, { exact: true })
+    await label.scrollIntoViewIfNeeded()
+    await expect(label).toBeInViewport({ ratio: 0.99 })
+  }
 })
 
 test("a new account shows the grant the server plans, and ends on the string it connects with", async ({
@@ -2641,6 +3512,10 @@ test("a new password is the only thing sent, and the connection's own account sa
 
   await expect(dialog(page).locator("[data-slot=secret-shown]")).toContainText(
     "its saved password was replaced with the new one",
+  )
+  await expect(dialog(page).getByRole("link", { name: "Settings" })).toHaveAttribute(
+    "target",
+    "_blank",
   )
   // No attribute travels with it: nothing the account is can be reset by a password change.
   expect(server.sent.find((one) => one.request === "PUT 1/server/roles/app")?.body).toEqual({
@@ -2776,6 +3651,163 @@ test("an account's attributes are saved one switch at a time, and its own accoun
   // And it cannot be dropped from here: its line has a new password and no menu.
   await expect(identity(page).getByRole("button", { name: "Change password" })).toBeVisible()
   await expect(identity(page).getByRole("button", { name: /^Actions for/ })).toHaveCount(0)
+})
+
+test("administrator access remains explicit when the account has no object grants", async ({
+  page,
+}) => {
+  await mockOperate(page)
+  await visit(page, "/databases/1/access/app")
+  await expect(matrix(page)).toContainText("0 objects with explicit grants")
+  await expect(matrix(page)).toContainText("An administrator may do everything on every database")
+  await expect(matrix(page).getByRole("button", { name: "CONNECT on shop_main" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  )
+})
+
+test.describe("all six grant levels on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 820 } })
+  test("the account, overload, selected table and pending SQL stay together", async ({ page }) => {
+    const signature = "timestamp with time zone, character varying, numeric, integer"
+    const server = await mockOperate(page, {
+      answers: {
+        "GET 1/server/privileges": {
+          ...PRIVILEGES,
+          levels: [
+            PRIVILEGES.levels[0],
+            { level: "schema", privileges: ["USAGE", "CREATE"], needs: ["schema"] },
+            PRIVILEGES.levels[1],
+            {
+              level: "sequence",
+              privileges: ["SELECT", "UPDATE", "USAGE"],
+              needs: ["schema", "table"],
+            },
+            {
+              level: "function",
+              privileges: ["EXECUTE"],
+              needs: ["schema", "routine"],
+              allObjects: true,
+            },
+            {
+              level: "column",
+              privileges: ["SELECT", "UPDATE"],
+              needs: ["schema", "table", "columns"],
+            },
+          ],
+        },
+        "GET 1/catalog": (_n: number, url: URL) => ({
+          ...CATALOG,
+          schema: url.searchParams.get("schema") ?? "public",
+          schemas: [...CATALOG.schemas, { name: "archive" }],
+          objects: {
+            ...CATALOG.objects,
+            sequences: [{ kind: "sequence", name: "orders_id_seq", schema: "public" }],
+            functions: [
+              { name: "total", kind: "function", schema: "public", signature: "integer" },
+              { name: "total", kind: "function", schema: "public", signature },
+            ],
+          },
+        }),
+        "GET 1/table": (_n: number, url: URL) => ({
+          columns: [{ name: url.searchParams.get("table") === "orders" ? "quantity" : "email" }],
+        }),
+        "POST 1/server/roles/reporting/privileges": {
+          preview: true,
+          statements: [`GRANT EXECUTE ON FUNCTION public.total(${signature}) TO reporting`],
+        },
+      },
+    })
+    await visit(page, "/databases/1/access/reporting")
+    const grants = matrix(page)
+    const pick = grants.getByRole("combobox", { name: "Grants by level" })
+    await expect(pick).toContainText("Tables · 2 with grants")
+    await expect(grants).toContainText("3 objects with explicit grants")
+    await expect(grants.locator("[data-slot=whole-scope]")).toContainText(
+      "Every table in public (3)",
+    )
+    const one = grants.getByRole("button", { name: "INSERT on orders" })
+    await one.tap()
+    await expect(one).toHaveAttribute("aria-pressed", "true")
+    await expect(
+      grants.getByRole("button", { name: "INSERT on every table in public" }),
+    ).toHaveAttribute("aria-pressed", "false")
+    await one.tap()
+    const choose = async (label: string) => {
+      await pick.tap()
+      const list = page.getByRole("listbox")
+      await expect(list.getByRole("option")).toHaveCount(6)
+      await list.getByRole("option", { name: new RegExp("^" + label + " ") }).tap()
+      await expect(pick).toContainText(label)
+      await expect(page.locator("[data-slot=account-identity]")).toContainText("reporting")
+    }
+    await choose("Databases")
+    await expect(grants.getByRole("button", { name: "CONNECT on shop_main" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await expect(grants.getByRole("button", { name: "CONNECT on shop_staging" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    await choose("Schemas")
+    await expect(grants.getByRole("button", { name: "USAGE on archive" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    await expect(grants).toContainText("Schemas of shop_main")
+    await choose("Sequences")
+    await expect(grants.getByRole("button", { name: "USAGE on orders_id_seq" })).toBeVisible()
+    await choose("Functions")
+    await expect(grants).toContainText("EXECUTE is taken from PUBLIC")
+    const row = grants.locator("[data-object]").filter({ hasText: signature })
+    const overload = row.getByText(`total(${signature})`, { exact: true })
+    await expectTextFits(overload, { scroll: true })
+    const execute = row.getByRole("button", { name: `EXECUTE on total(${signature})`, exact: true })
+    await execute.focus()
+    await page.keyboard.press("Space")
+    await expect(execute).toHaveAttribute("aria-pressed", "true")
+    await expect(
+      grants.getByRole("button", { name: "EXECUTE on total(integer)", exact: true }),
+    ).toHaveAttribute("aria-pressed", "false")
+    await choose("Columns")
+    const table = grants.getByRole("combobox", { name: "Columns of" })
+    await expect(grants.getByRole("button", { name: "SELECT on customers.email" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    await expect(grants).toContainText("Inherited from the table: SELECT")
+    await table.tap()
+    await page.getByRole("option", { name: "orders", exact: true }).tap()
+    await expect(grants.getByRole("button", { name: "UPDATE on orders.quantity" })).toBeVisible()
+    await expect(grants.getByRole("button", { name: "SELECT on customers.email" })).toHaveCount(0)
+    await expect(grants).toContainText("Table orders.")
+    expect(server.sent).toEqual([])
+    await pending(page).getByRole("button", { name: "Review…" }).tap()
+    const review = page.getByRole("dialog", { name: "Change what reporting holds" })
+    await expect(review).toContainText(`GRANT EXECUTE ON FUNCTION public.total(${signature})`)
+    await expect(review.locator("[data-overlay-footer]")).toContainText(
+      `reporting · public.total(${signature})`,
+    )
+    const cancel = review.getByRole("button", { name: "Cancel" })
+    const apply = review.getByRole("button", { name: "Apply" })
+    expect((await apply.boundingBox())!.y).toBeGreaterThan((await cancel.boundingBox())!.y)
+    expect(server.sent.map((one) => [one.query, one.body])).toEqual([
+      [
+        "?preview=1",
+        {
+          level: "function",
+          schema: "public",
+          routine: "total",
+          arguments: signature,
+          privileges: ["EXECUTE"],
+        },
+      ],
+    ])
+    await cancel.tap()
+    await expect(pending(page)).toContainText("1 change not applied")
+    await expect(table).toContainText("orders")
+  })
 })
 
 test("grants are pressed on a matrix, read as the server's statements, and only then applied", async ({
@@ -2973,6 +4005,49 @@ test.describe("touch database controls", () => {
 
 test.describe("staged grants on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 640 } })
+
+  test("a full-screen grants review hides pending actions until Cancel", async ({ page }) => {
+    const server = await mockOperate(page, {
+      answers: {
+        "POST 1/server/roles/reporting/privileges": {
+          preview: true,
+          statements: ['GRANT UPDATE ON TABLE "public"."orders" TO "reporting"'],
+        },
+      },
+    })
+    await visit(page, "/databases/1/access/reporting")
+    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
+    const bar = pending(page)
+    await expect(bar.getByRole("status")).toContainText("1 change not applied")
+    const review = bar.getByRole("button", { name: "Review…" })
+    await review.tap()
+    const screen = page.getByRole("dialog", { name: "Change what reporting holds" })
+    await expect(screen).toContainText('GRANT UPDATE ON TABLE "public"."orders" TO "reporting"')
+    await expect(bar).toHaveCount(0)
+    await screen.getByRole("button", { name: "Cancel" }).tap()
+    await expect(screen).toHaveCount(0)
+    await expect(review).toBeVisible()
+    await expect(bar.getByRole("status")).toContainText("1 change not applied")
+    expect(server.sent.every((request) => request.query === "?preview=1")).toBe(true)
+  })
+
+  test("a missing grants preview keeps Apply disabled and the draft intact", async ({ page }) => {
+    const server = await mockOperate(page, {
+      answers: { "POST 1/server/roles/reporting/privileges": { preview: true } },
+    })
+    await visit(page, "/databases/1/access/reporting")
+    const update = matrix(page).getByRole("button", { name: "UPDATE on orders" })
+    await update.tap()
+    await pending(page).getByRole("button", { name: "Review…" }).tap()
+    const screen = page.getByRole("dialog", { name: "Change what reporting holds" })
+    await expect(screen).toContainText("The server did not return a list of statements.")
+    await expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled()
+    await screen.getByRole("button", { name: "Cancel" }).tap()
+    await expect(screen).toHaveCount(0)
+    await expect(update).toHaveAttribute("aria-pressed", "true")
+    await expect(pending(page)).toContainText("1 change not applied")
+    expect(server.sent.every((request) => request.query === "?preview=1")).toBe(true)
+  })
 
   test("Review and Discard share the bottom stack only while Grants is visible", async ({
     page,

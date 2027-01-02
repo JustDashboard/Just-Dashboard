@@ -44,7 +44,7 @@ export {
 const RAIL_CONTROLS =
   "@max-xl/short-db:compact-toolbar pointer-coarse:[&>:is(button,a)]:min-h-11 pointer-coarse:[&>:is(button,a)]:min-w-11"
 
-/** The container and its verbs share a 40px strip, growing to fit touch controls. */
+/** On a narrow Data or Schema rail give the container its own line above its verbs. */
 export function RailHead({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -52,6 +52,7 @@ export function RailHead({ className, ...props }: React.ComponentProps<"div">) {
       className={cn(
         "flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-surface-header pr-1.5 pl-2 pointer-coarse:flex-wrap pointer-coarse:gap-0 pointer-coarse:px-1",
         RAIL_CONTROLS,
+        "@max-3xs/rail:compact-toolbar @max-3xs/rail:flex-wrap @max-3xs/rail:justify-end @max-3xs/rail:[&_[data-slot=container-picker]]:basis-full",
         className,
       )}
       {...props}

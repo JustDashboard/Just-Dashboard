@@ -4,6 +4,7 @@ import { createContext, useContext, useCallback, useLayoutEffect, useRef, useSta
 import Link from "next/link"
 import { Slot, Tabs as TabsPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
+import { NAVIGATION_HELD } from "@/lib/link-guard"
 import { ChipCount } from "@/components/chips"
 import { StatusDot, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -308,6 +309,12 @@ function PageViewControls<T extends string>({
   // Widening the sheet dismisses an open picker. If the sheet narrows again,
   // the new trigger should wait for a press.
   if (!compact && open) setOpen(false)
+  useLayoutEffect(() => {
+    if (!open || !links) return
+    const close = () => setOpen(false)
+    window.addEventListener(NAVIGATION_HELD, close)
+    return () => window.removeEventListener(NAVIGATION_HELD, close)
+  }, [open, links])
   // A picker already costs one press. Always give it every available view.
   const main =
     !links && !compact && fewer && views.length > 5
@@ -378,9 +385,26 @@ function PageViewControls<T extends string>({
           disabled={view.disabled}
           // Some pages mount only the selected panel. Keep Radix's ID for that one.
           {...(view.key !== value && { "aria-controls": undefined })}
-          onClick={() => setOpen(false)}
+          onMouseDown={(event) => {
+            // Radix normally switches here. A draft question opened on
+            // mousedown can intercept the click that dismisses the picker.
+            if (compact && layout.choose) event.preventDefault()
+          }}
+          onClick={(event) => {
+            if (event.detail > 0 && event.ctrlKey) return
+            setOpen(false)
+            // The wide rail already acted on mousedown, except when an
+            // assistive control sends a click without a pointer event.
+            if ((compact || event.detail === 0) && view.key !== value) layout.choose?.(view.key)
+          }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") setOpen(false)
+            if (event.key !== "Enter" && event.key !== " ") return
+            if (layout.choose) {
+              // Handle the key once, before the browser synthesises a click.
+              event.preventDefault()
+              if (view.key !== value) layout.choose(view.key)
+            }
+            setOpen(false)
           }}
           className={cn(TRIGGER, itemClass)}
         >
@@ -420,7 +444,7 @@ function PageViewControls<T extends string>({
       )}
     >
       {compact ? (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover phoneTitle={label} open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button
               type="button"
@@ -450,7 +474,7 @@ function PageViewControls<T extends string>({
             data-slot="page-view-menu"
             align="start"
             aria-label={label}
-            className="flex w-64 flex-col p-1"
+            className="flex w-64 flex-col p-1 phone-screen:px-3 phone-screen:py-2"
             onOpenAutoFocus={(event) => {
               const active = list.current?.querySelector<HTMLElement>(CURRENT_VIEW)
               if (active) {

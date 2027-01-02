@@ -88,11 +88,21 @@ export function SqlReview({
       initialFocus="body"
       footer={
         <>
-          {note && <p className="mr-auto min-w-0 text-hint text-muted-foreground">{note}</p>}
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+          {note && (
+            <p className="min-w-0 basis-full text-hint wrap-anywhere text-muted-foreground">
+              {note}
+            </p>
+          )}
+          <Button
+            variant="outline"
+            className="@max-md/overlay:w-full"
+            onClick={() => onOpenChange(false)}
+            disabled={pending}
+          >
             Cancel
           </Button>
           <Button
+            className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-md/overlay:w-full"
             variant={danger ? "destructive" : "default"}
             onClick={onRun}
             pending={pending}

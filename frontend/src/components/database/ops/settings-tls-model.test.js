@@ -7,11 +7,36 @@ import {
   daysUntil,
   portWords,
   shortFingerprint,
+  tlsClientTitle,
   tlsState,
 } from "./settings-tls-model"
 
 const NOW = Date.parse("2026-10-17T10:00:00Z")
 const days = (n) => new Date(NOW + n * 24 * 60 * 60 * 1000).toISOString()
+
+describe("where the TLS example works", () => {
+  test("loopback always describes a local client, even for a published server", () => {
+    for (const host of [
+      "127.0.0.1",
+      "127.4.0.8",
+      "::1",
+      "[::1]",
+      "0:0:0:0:0:0:0:1",
+      "::ffff:127.0.0.1",
+      "localhost",
+    ]) {
+      expect(tlsClientTitle(host, "public")).toBe("From this server")
+    }
+    expect(tlsClientTitle("db.home", "local")).toBe("From this server")
+  })
+  test("nonlocal addresses keep access restrictions and unknown exposure stays neutral", () => {
+    expect(tlsClientTitle("192.0.2.8", "public")).toBe("From another machine")
+    expect(tlsClientTitle("10.0.0.1", "private")).toBe("From the private network")
+    expect(tlsClientTitle("db.example", "allowlist")).toBe("From an allowed address")
+    expect(tlsClientTitle("db.example", undefined)).toBe("TLS client")
+    expect(tlsClientTitle("0.0.0.0", "public")).toBe("TLS client")
+  })
+})
 
 describe("how long a certificate has", () => {
   test("days are whole and negative once it ended", () => {

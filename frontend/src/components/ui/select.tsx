@@ -6,8 +6,11 @@ import { Select as SelectPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/lib/breakpoints"
+import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useFieldControl } from "@/components/form"
 import { Button } from "@/components/ui/button"
+import { DestinationHeader } from "@/components/ui/destination-header"
 import { MenuItemText } from "@/components/ui/menu-item-text"
 import {
   menuIndicatorClasses,
@@ -18,19 +21,7 @@ import {
 } from "@/components/ui/menu-styles"
 import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
-/** The field owns the control. Its children are the choices in the menu. */
-function Select({
-  value,
-  onValueChange,
-  disabled,
-  children,
-  placeholder,
-  leading,
-  displayValue,
-  align,
-  contentClassName,
-  ...trigger
-}: Pick<
+type SelectProps = Pick<
   React.ComponentProps<typeof SelectPrimitive.Root>,
   "value" | "onValueChange" | "disabled" | "children"
 > &
@@ -46,9 +37,86 @@ function Select({
     displayValue?: React.ReactNode
     align?: "start" | "end"
     contentClassName?: string
-  }) {
+    /** Only for switching sections of a page. Field choices stay local. */
+    phoneTitle?: string
+  }
+
+function Select({ phoneTitle, ...props }: SelectProps) {
+  return phoneTitle ? (
+    <SectionSelect phoneTitle={phoneTitle} {...props} />
+  ) : (
+    <SelectField {...props} />
+  )
+}
+
+function SectionSelect({ phoneTitle, ...props }: SelectProps & { phoneTitle: string }) {
+  const phone = usePhoneScreen()
+  const [open, setOpen] = React.useState(false)
+  const back = () => setOpen(false)
+  const surface = usePhoneOverlay(phone && open, back)
+  const resizing = React.useRef(false)
+  React.useEffect(() => {
+    if (!open || !phone) return
+    // Radix closes a positioned select synchronously on window resize.
+    // A section screen can stay mounted through a rotation. Ignore only
+    // the close from that resize. A tap or Escape afterwards must work.
+    let frame = 0
+    const remember = () => {
+      resizing.current = true
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        resizing.current = false
+      })
+    }
+    window.addEventListener("resize", remember, true)
+    return () => {
+      window.removeEventListener("resize", remember, true)
+      cancelAnimationFrame(frame)
+      resizing.current = false
+    }
+  }, [open, phone])
+  return (
+    <SelectField
+      {...props}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && resizing.current) {
+          resizing.current = false
+          return
+        }
+        setOpen(next)
+      }}
+      screen={phone ? { title: phoneTitle, surface, back } : undefined}
+    />
+  )
+}
+
+type SectionScreen = { title: string; surface: React.Ref<HTMLDivElement>; back: () => void }
+
+/** The field owns the control. Its children are the choices in the menu. */
+function SelectField({
+  value,
+  onValueChange,
+  disabled,
+  children,
+  placeholder,
+  leading,
+  displayValue,
+  align,
+  contentClassName,
+  open,
+  onOpenChange,
+  screen,
+  ...trigger
+}: SelectProps & {
+  open?: boolean
+  onOpenChange?: (next: boolean) => void
+  screen?: SectionScreen
+}) {
   return (
     <SelectPrimitive.Root
+      open={open}
+      onOpenChange={onOpenChange}
       data-slot="select"
       value={value}
       disabled={disabled}
@@ -58,13 +126,13 @@ function Select({
         if (next !== "") onValueChange?.(next)
       }}
     >
-      <SelectTrigger {...trigger}>
+      <SelectTrigger {...trigger} {...(screen && { "aria-haspopup": "dialog" as const })}>
         {leading}
         <SelectPrimitive.Value data-slot="select-value" placeholder={placeholder}>
           {displayValue}
         </SelectPrimitive.Value>
       </SelectTrigger>
-      <SelectContent align={align} className={contentClassName}>
+      <SelectContent align={align} className={contentClassName} screen={screen}>
         {children}
       </SelectContent>
     </SelectPrimitive.Root>
@@ -131,12 +199,13 @@ function SelectTrigger({
 function SelectContent({
   className,
   children,
+  screen,
   position = "popper",
   align = "start",
   sideOffset = 4,
   collisionPadding = 8,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: React.ComponentProps<typeof SelectPrimitive.Content> & { screen?: SectionScreen }) {
   // Radix scrolls the focused option back into view whenever an edge
   // arrow mounts. On touch that undoes a swipe to the end of a long list.
   const touch = useMediaQuery("(pointer: coarse)")
@@ -144,6 +213,30 @@ function SelectContent({
     <SelectPrimitive.Portal container={usePortalContainer()}>
       <SelectPrimitive.Content
         data-slot="select-content"
+        ref={screen?.surface}
+        data-phone-screen={screen && "destinations"}
+        {...(screen && { role: "dialog", "aria-modal": true, "aria-label": screen.title })}
+        onKeyDown={
+          screen
+            ? (event) => {
+                // Radix keeps Tab inside the select. A screen has one additional
+                // stop outside the list, and arrows still move between options.
+                if (event.key !== "Tab") return
+                event.preventDefault()
+                const root = event.currentTarget
+                const back = root.querySelector("button")
+                if (document.activeElement !== back) {
+                  back?.focus()
+                  return
+                }
+                const enabled = '[role="option"]:not([data-disabled])'
+                const option =
+                  root.querySelector<HTMLElement>(`${enabled}[data-state="checked"]`) ??
+                  root.querySelector<HTMLElement>(enabled)
+                option?.focus()
+              }
+            : undefined
+        }
         className={cn(
           menuSurfaceClasses,
           // A shorter list can cap its height without overriding the space
@@ -151,6 +244,7 @@ function SelectContent({
           "relative max-h-[min(var(--radix-select-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-select-content-available-width) origin-(--radix-select-content-transform-origin)",
           position === "popper" && "[--menu-min:var(--radix-select-trigger-width)]",
           className,
+          screen && "fixed min-w-0 overflow-hidden bg-background",
         )}
         position={position}
         align={align}
@@ -158,11 +252,20 @@ function SelectContent({
         collisionPadding={useCollisionPadding(collisionPadding)}
         {...props}
       >
-        {!touch && <SelectScrollUpButton />}
-        <SelectPrimitive.Viewport className="w-full scroll-my-1">
+        {screen && (
+          <DestinationHeader
+            title={screen.title}
+            back={<Button type="button" variant="ghost" size="icon" onClick={screen.back} />}
+          />
+        )}
+        {!touch && !screen && <SelectScrollUpButton />}
+        <SelectPrimitive.Viewport
+          {...(screen && { role: "listbox", "aria-label": screen.title })}
+          className={cn("w-full scroll-my-1", screen && "min-h-0 overscroll-contain px-3 py-2")}
+        >
           {children}
         </SelectPrimitive.Viewport>
-        {!touch && <SelectScrollDownButton />}
+        {!touch && !screen && <SelectScrollDownButton />}
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   )

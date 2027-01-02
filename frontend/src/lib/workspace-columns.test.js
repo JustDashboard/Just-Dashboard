@@ -24,6 +24,19 @@ test("Terminal lends the sessions column to tools and restores the desktop choic
   expect(fit(1600)).toMatchObject({ left: { value: 480 }, right: { value: 640 } })
 })
 
+test("Terminal lends its columns to the active shell when text grows", () => {
+  const fit = (width, rem) => terminalColumns(width, 288, 336, true, true, undefined, rem)
+  expect(fit(926, 32)).toMatchObject({ single: true, showRail: false, showTools: false })
+  expect(fit(1232, 32)).toMatchObject({ pair: true, left: { min: 416 }, right: { min: 512 } })
+  expect(fit(1648, 32)).toMatchObject({
+    showRail: true,
+    showTools: true,
+    left: { value: 416 },
+    right: { value: 512 },
+  })
+  expect(fit(1200, 16)).toMatchObject({ left: { value: 288 }, right: { value: 336 } })
+})
+
 test("Git keeps a 360px preview by lending the work list's column to the tree", () => {
   const fit = (width) => gitColumns(width, 2400, 2400)
   expect(fit(659).single).toBe(true)

@@ -795,3 +795,52 @@ func TestRedisAccountRulesAreListedWithoutTheirPasswordHashes(t *testing.T) {
 		t.Errorf("an account with no rule gained one: %v", roles[3].MemberOf)
 	}
 }
+
+func TestConfiguredSettingsAreOnlyForAnAdministratorsSafeRestartReview(t *testing.T) {
+	safe := dbx.Setting{Name: "max_connections", Type: "integer", Value: "100",
+		Source: "configuration file", Context: "postmaster", Editable: true, PendingRestart: true, PendingValue: "375"}
+	// A raw dialect row is also used by /server/settings, outside this review.
+	raw, err := json.Marshal(safe)
+	if err != nil || strings.Contains(string(raw), "375") {
+		t.Fatalf("raw catalogue exposed a pending value: %s, %v", raw, err)
+	}
+	for _, test := range []struct {
+		driver      dbx.Driver
+		name        string
+		admin, show bool
+	}{
+		{dbx.DriverPostgres, "max_connections", true, true},
+		{dbx.DriverPostgres, "max_connections", false, false},
+		{dbx.DriverPostgres, "primary_conninfo", true, false},
+		{dbx.DriverPostgres, "archive_command", false, false},
+		{dbx.DriverPostgres, "app.api_token", true, false},
+		{dbx.DriverMSSQL, "maximum workers", true, true},
+		{dbx.DriverMSSQL, "maximum workers", false, false},
+		{dbx.DriverMSSQL, "linked_server_password", true, false},
+		{dbx.DriverMSSQL, "linked_server_password", false, false},
+		{dbx.DriverMySQL, "max_connections", true, false},
+	} {
+		s := safe
+		s.Name = test.name
+		if test.driver == dbx.DriverMSSQL {
+			s.Context = "startup"
+		}
+		got := redactSettings(test.driver, []dbx.Setting{s}, test.admin)[0]
+		body, err := json.Marshal(got)
+		if err != nil || strings.Contains(string(body), `"configured":"375"`) != test.show || got.PendingValue != "" {
+			t.Errorf("%s %s admin=%t: %s, %v", test.driver, test.name, test.admin, body, err)
+		}
+		if !test.admin && sensitiveSetting(test.driver, test.name) {
+			if !got.Redacted || got.Value != "" {
+				t.Errorf("%s reached a viewer: %+v", test.name, got)
+			}
+		} else if got.Redacted || got.Value != safe.Value {
+			t.Errorf("%s lost its running value: %+v", test.name, got)
+		}
+	}
+	empty := dbx.Setting{Name: "primary_conninfo", Default: "secret", PendingValue: "secret", PendingRestart: true}
+	got := redactSettings(dbx.DriverPostgres, []dbx.Setting{empty}, false)[0]
+	if got.Default != "" || got.Configured != "" || !got.Redacted {
+		t.Errorf("a blank running value exposed defaults: %+v", got)
+	}
+}

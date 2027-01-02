@@ -276,7 +276,7 @@ export function InboxView({
   const total = pages.last?.total
   return (
     <div className="flex min-w-0 flex-col gap-4" data-slot={`github-inbox-${kind}`}>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
         <ChipStrip aria-label={`Which ${many}`}>
           {filters.map((option) => (
             <FilterChip
@@ -285,7 +285,9 @@ export function InboxView({
               onClick={() => choose({ filter: option.key })}
             >
               {option.label}
-              {filter === option.key && total !== undefined && <ChipCount>{total}</ChipCount>}
+              {filter === option.key && (
+                <ChipCount className="min-w-[3ch] text-center">{total}</ChipCount>
+              )}
             </FilterChip>
           ))}
         </ChipStrip>

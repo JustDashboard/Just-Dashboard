@@ -304,7 +304,7 @@ function RelatedRun({ id, capture }: { id: string; capture: CaptureRun }) {
   )
   const diagnostic = poll.data
   return (
-    <Panel plain aria-label="Related saved run">
+    <Panel aria-label="Related saved run">
       <PanelHeader
         title="Related saved run"
         actions={
@@ -458,7 +458,7 @@ function CaptureFacts({ run }: { run: CaptureRun }) {
         )}
       </DetailList>
       {run.limitations.length > 0 && (
-        <Panel plain aria-label="Scope and limitations">
+        <Panel aria-label="Scope and limitations">
           <PanelHeader title="Scope and limitations" />
           <PanelBody>
             <ul className="space-y-1.5">
@@ -472,7 +472,7 @@ function CaptureFacts({ run }: { run: CaptureRun }) {
         </Panel>
       )}
       {result?.nativeSummary && (
-        <Panel plain aria-label="Native capture summary">
+        <Panel aria-label="Native capture summary">
           <PanelHeader title="Native capture summary" />
           <PanelBody>
             <Well className="max-h-64 break-all whitespace-pre-wrap">{result.nativeSummary}</Well>

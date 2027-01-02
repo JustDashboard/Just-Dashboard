@@ -85,6 +85,18 @@ describe("SplitBar", () => {
 })
 
 describe("RankList", () => {
+  test("essential hints keep their own line and reserve it while loading", () => {
+    const items = [{ key: "a", label: "orders", hint: "Read by reporting-replica", value: "8 MB" }]
+    const draw = (wrapHint) => renderToStaticMarkup(createElement(RankList, { items, wrapHint }))
+    const wait = (wrapHint) =>
+      renderToStaticMarkup(createElement(RankSkeleton, { rows: 1, pressable: false, wrapHint }))
+    expect(draw(true)).toMatch(/wrap-anywhere[^>]*>Read by reporting-replica/)
+    expect(draw()).toMatch(/truncate[^>]*>Read by reporting-replica/)
+    expect(wait(true)).toContain("@max-3xs/ranks:h-16")
+    expect(wait(true).match(/data-slot="skeleton"/g)).toHaveLength(3)
+    expect(wait().match(/data-slot="skeleton"/g)).toHaveLength(2)
+  })
+
   test("loading rows reserve touch height only for a list with actions", () => {
     const drawRows = (props) =>
       renderToStaticMarkup(createElement(RankSkeleton, { rows: 3, ...props }))

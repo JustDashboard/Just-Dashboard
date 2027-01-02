@@ -5,18 +5,18 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowUpRight, Copy, Cpu, Logs } from "@/components/icons"
+import { ArrowUpRight, Cpu, Logs } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
-import { copyText } from "@/lib/clipboard"
+import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
 import type { ProcessRow, ProcessTree } from "@/lib/types"
 import { COPY_ID, COPY_TITLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
+import { useMemoryState } from "@/lib/view-state"
 import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
-import { rowReveal } from "@/components/icon-action"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -28,8 +28,9 @@ import {
   processProduct,
   unitProduct,
 } from "@/components/product-logo"
-import { EmptyState, ErrorState } from "@/components/state"
+import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -38,6 +39,7 @@ import { useProcessInspect, useProcessReading } from "@/components/procs/process
 import { processHref } from "@/components/procs/process-facts"
 import { ProcessOverview } from "@/components/procs/process-overview"
 import {
+  type DescriptorFilter,
   ProcessControl,
   ProcessEnvironment,
   ProcessFiles,
@@ -100,6 +102,12 @@ export function ProcessPage() {
   const { snapshot } = useMetrics()
   const memTotal = snapshot?.memory?.total ?? 0
   const { row, gone } = reading
+  // A filter can contain a private path. Remember it only in this tab's
+  // memory, and never give a reused PID the previous process's selection.
+  const [files, setFiles] = useMemoryState<DescriptorFilter>(
+    `processes.files.${row ? processKey(row) : ""}`,
+    {},
+  )
   const live = Boolean(row) && !gone
   const inspect = useProcessInspect(row, live)
   // usePoll never lends one resource's answer to another, so a process
@@ -125,6 +133,13 @@ export function ProcessPage() {
   const busy = row ? control.pending[processKey(row)] : undefined
   const missing = pid === null || (!row && reading.error)
 
+  const unavailable =
+    !inspect.data && gone ? (
+      <EmptyNote>This process ended before its details could be read.</EmptyNote>
+    ) : inspect.error ? (
+      <ErrorState error={inspect.error} what="the process details" onRetry={refreshInspect} />
+    ) : undefined
+
   const views: TabView<Tab>[] = row
     ? [
         { key: "overview", label: "Overview" },
@@ -149,8 +164,9 @@ export function ProcessPage() {
   return (
     <DetailPage
       name="Process"
-      stateKey="process.page"
-      refresh={reading.refresh}
+      stateKey={`process.page.${pid}.${shown}`}
+      rememberScroll
+      refresh={changed}
       back={BACK}
       title={missing ? "Process" : (row?.name ?? `Process ${pid}`)}
       identity={
@@ -215,22 +231,33 @@ export function ProcessPage() {
               memTotal={memTotal}
               onOpen={open}
               onTab={setTab}
+              onDeletedFiles={() => {
+                setFiles({ kind: "deleted" })
+                setTab("files")
+              }}
             />
           </TabsContent>
           <TabsContent value="threads" className="flex flex-col">
-            {shown === "threads" && <ProcessThreads inspect={inspect.data} />}
+            {shown === "threads" && (unavailable ?? <ProcessThreads inspect={inspect.data} />)}
           </TabsContent>
           <TabsContent value="files">
-            {shown === "files" && <ProcessFiles inspect={inspect.data} />}
+            {shown === "files" &&
+              (unavailable ?? (
+                <ProcessFiles inspect={inspect.data} filter={files} onFilter={setFiles} />
+              ))}
           </TabsContent>
           <TabsContent value="network">
-            {shown === "network" && <ProcessNetwork row={row} inspect={inspect.data} />}
+            {shown === "network" && (
+              <ProcessNetwork row={row} inspect={inspect.data} unavailable={unavailable} />
+            )}
           </TabsContent>
           <TabsContent value="environment" className="flex flex-col">
-            {shown === "environment" && <ProcessEnvironment inspect={inspect.data} />}
+            {shown === "environment" &&
+              (unavailable ?? <ProcessEnvironment inspect={inspect.data} />)}
           </TabsContent>
           <TabsContent value="limits">
-            {shown === "limits" && <ProcessLimits row={row} inspect={inspect.data} />}
+            {shown === "limits" &&
+              (unavailable ?? <ProcessLimits row={row} inspect={inspect.data} />)}
           </TabsContent>
           <TabsContent value="control">
             {shown === "control" && (
@@ -252,7 +279,7 @@ export function ProcessPage() {
           </TabsContent>
         </Tabs>
       )}
-      {dialog}
+      {live && dialog}
     </DetailPage>
   )
 }
@@ -366,23 +393,18 @@ function ProcessIdentity({
       title={
         <span className={COPY_TITLE}>
           <span className="truncate">{row.name}</span>
-          <button
-            type="button"
-            onClick={() => void copyText(String(row.pid), "PID copied")}
-            aria-label={`Copy PID ${row.pid}`}
+          <CopyIdentifier
+            value={String(row.pid)}
+            label={`Copy PID ${row.pid}`}
+            announce="PID copied"
+            reveal
             className={COPY_ID}
-          >
-            {row.pid}
-            <Copy aria-hidden className={cn("size-3", rowReveal())} />
-          </button>
+          />
         </span>
       }
       state={
         busy ? (
-          <span className="inline-flex items-center gap-1.5 text-body font-medium">
-            <StatusDot tone="notice" />
-            <TextShimmer>{`${busy}…`}</TextShimmer>
-          </span>
+          <PendingStatus verb={busy} size="body" />
         ) : (
           <Status state={state} live={!gone && row.state === "running"} label={gone ?? row.state} />
         )

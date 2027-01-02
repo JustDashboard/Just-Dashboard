@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectLogTools } from "./log-tools"
 import { HOST_LOG_SOURCES, mockHostLogs } from "./host-logs-fixture"
 import { loaded } from "./network-fixture"
 import { expectPressBox } from "./press-box"
@@ -1938,5 +1939,16 @@ test.describe("jail tuning on a narrow phone", () => {
     await loopback.press("Enter")
     await expect(loopback).toHaveCount(0)
     await expect(dialog.getByLabel("Address or range to never ban")).toBeFocused()
+  })
+})
+
+test.describe("SSH log tools on touch", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test("the embedded filter fits and Export stays with Live", async ({ page }) => {
+    const logs = await mockSecurity(page)
+    await page.goto("/security/ssh?tab=log")
+    await expectLogTools(page, true)
+    expect(logs.sockets.at(-1)?.get("source")).toBe("file:/var/log/auth.log")
+    expect(logs.searches.at(-1)?.get("source")).toBe("file:/var/log/auth.log")
   })
 })

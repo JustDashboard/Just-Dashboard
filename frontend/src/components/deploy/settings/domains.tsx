@@ -114,17 +114,12 @@ import { EdgeRulesForm } from "@/components/deploy/settings/edge-rules"
 import { recordHref } from "@/components/deploy/settings/dns-record-model"
 import { ServiceRoute } from "@/components/deploy/service-route"
 import { useServiceTitles } from "@/components/deploy/stack/use-stack"
-import {
-  HSTS_DEFAULT_MAX_AGE,
-  HSTS_MAX_AGES,
-  HSTS_PRELOAD_MAX_AGE,
-} from "@/components/proxy/site-form/hsts"
+import { HSTSFields } from "@/components/hsts-fields"
 import { HeaderListField } from "@/components/proxy/site-form"
 import { ListField } from "@/components/list-field"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { PAGE_LABEL, PageEditor } from "@/components/proxy/page-editor"
 import { siteHref } from "@/components/proxy/site-tabs"
-import { useConfirm } from "@/components/confirm-dialog"
 import {
   gatesHere,
   hstsOffered,
@@ -132,7 +127,6 @@ import {
   routeAccessState,
   savedHSTS,
   signInConflicts,
-  withPreload,
 } from "@/components/deploy/settings/route-access"
 import {
   readTailnetEntry,
@@ -317,7 +311,7 @@ function TailnetForm({
       dirty={draft.dirty}
       changes={draft.changes}
       saving={saving}
-      invalid={blockers.length > 0}
+      held={blockers.length > 0 ? `it cannot be tailnet-only while ${blockers[0]}` : undefined}
       canEdit={canAdmin}
       onDiscard={() => {
         setRefusal(undefined)
@@ -991,10 +985,13 @@ function DomainRow({
               it, so the list never grows under a row (PGD-26). The mark takes
               the warning ink while the sign-in is incomplete. */}
           {protection && (
-            <Popover open={asking} onOpenChange={setAsking}>
+            <Popover phoneTitle={`Password for ${host}`} open={asking} onOpenChange={setAsking}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
+                  // The fields are in the layer it opens, so the mark is what
+                  // the save bar can name and go to.
+                  data-fault={signInIncomplete ? `Password for ${host}` : undefined}
                   title={`Password · ${protection.username || "no user name"}`}
                   className={cn(
                     "inline-flex size-6 shrink-0 animate-rise items-center justify-center rounded-sm focus-ring hover:bg-row-hover pointer-coarse:size-11",
@@ -1068,7 +1065,11 @@ function DomainRow({
             </Popover>
           )}
           {domain.redirectTo && (
-            <Popover open={routeOpen} onOpenChange={onRouteOpen}>
+            <Popover
+              phoneTitle={`Redirect from ${host}`}
+              open={routeOpen}
+              onOpenChange={onRouteOpen}
+            >
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -1153,7 +1154,7 @@ function DomainRow({
           {/* A name under a handle this server no longer holds does not resolve, so it leads
               the line, and what to do about it is a layer over the row, never a band under it. */}
           {appDomain === "detached" && (
-            <Popover open={explaining} onOpenChange={setExplaining}>
+            <Popover phoneTitle="Detached domain" open={explaining} onOpenChange={setExplaining}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -1611,6 +1612,7 @@ function AddDomainPanel({
       open={open}
       onOpenChange={(next) => (next ? onOpenChange(true) : close())}
       title="Add domain"
+      initialFocus="body"
       description={
         tunnel
           ? "Route a name on Cloudflare through the tunnel."
@@ -2008,19 +2010,15 @@ function RouteRulesForm({
             disabled={!canAdmin}
           />
         )}
-        {/* Two narrow header inputs can each show as little as one letter.
-            Give both fields a line and let the saved pairs wrap too. */}
-        <div className="@container/headers @max-3xs/headers:[&_[data-slot=tag]]:max-w-full @max-3xs/headers:[&_[data-slot=tag]]:wrap-anywhere @max-3xs/headers:[&_[data-slot=tag]]:whitespace-normal @max-3xs/headers:[&_div:has(>input)]:flex-col @max-3xs/headers:[&_div:has(>input)]:items-end">
-          <HeaderListField
-            id="route-response-headers"
-            label="Response headers"
-            values={rules.responseHeaders}
-            onChange={(responseHeaders) => draft.set({ ...rules, responseHeaders })}
-            hint="Set on every answer, replacing a header of the same name the application sends."
-            error={refusal?.rule === "responseHeaders" ? refusal.message : undefined}
-            disabled={!canAdmin}
-          />
-        </div>
+        <HeaderListField
+          id="route-response-headers"
+          label="Response headers"
+          values={rules.responseHeaders}
+          onChange={(responseHeaders) => draft.set({ ...rules, responseHeaders })}
+          hint="Set on every answer, replacing a header of the same name the application sends."
+          error={refusal?.rule === "responseHeaders" ? refusal.message : undefined}
+          disabled={!canAdmin}
+        />
       </SettingSection>
     </SettingForm>
   )
@@ -2047,28 +2045,8 @@ function RouteHSTS({
   refusal?: string
   disabled: boolean
 }) {
-  const { confirm, dialog } = useConfirm()
   const https = domains.filter((domain) => domain.https && !domain.redirectTo)
   const plain = domains.filter((domain) => !domain.https && !domain.redirectTo)
-  const maxAge = hsts?.maxAge || HSTS_DEFAULT_MAX_AGE
-  const listed = HSTS_MAX_AGES.some((age) => age.value === maxAge)
-  const update = (patch: Partial<DeploymentRouteHSTS>) => hsts && onChange({ ...hsts, ...patch })
-  const askPreload = () =>
-    hsts &&
-    confirm({
-      title: "Ask browsers to preload HSTS",
-      description: (
-        <>
-          The header will carry <code className="font-mono">preload</code>, which lets{" "}
-          {https[0]?.hostname ?? "the domain"} be submitted to the list browsers ship with. Once it
-          is in, every subdomain must serve HTTPS, and leaving the list takes months of browser
-          releases. The policy is raised to at least a year and covers subdomains, as the list
-          requires.
-        </>
-      ),
-      confirmLabel: "Turn on preload",
-      action: async () => onChange(withPreload(hsts)),
-    })
   const sentOn =
     https.length > 0
       ? `Sent on ${https.map((domain) => domain.hostname).join(", ")}`
@@ -2089,73 +2067,29 @@ function RouteHSTS({
         onCheckedChange={(on) => onChange(on ? { includeSubDomains: true } : undefined)}
       >
         {hsts && (
-          <div className="space-y-3">
-            <Field
-              label="Remember for"
-              htmlFor="route-hsts-max-age"
-              hint="Start short while checking every subdomain works over HTTPS, then raise it."
-              trailing={
-                <Status
-                  key={hstsPolicyState(hsts)}
-                  tone="running"
-                  label={hstsPolicyState(hsts)}
-                  className="animate-rise"
-                />
-              }
-            >
-              <Select
-                value={String(maxAge)}
-                onValueChange={(value) =>
-                  update({
-                    maxAge: Number(value) === HSTS_DEFAULT_MAX_AGE ? undefined : Number(value),
-                  })
-                }
-                disabled={disabled}
-                id="route-hsts-max-age"
-                className="w-full"
-              >
-                {!listed && <SelectItem value={String(maxAge)}>{`${maxAge} seconds`}</SelectItem>}
-                {HSTS_MAX_AGES.map((age) => (
-                  <SelectItem
-                    key={age.value}
-                    value={String(age.value)}
-                    disabled={hsts.preload && age.value < HSTS_PRELOAD_MAX_AGE}
-                  >
-                    {age.label}
-                  </SelectItem>
-                ))}
-              </Select>
-            </Field>
-            <OptionList>
-              <OptionRow
-                title="Include subdomains"
-                hint="Every name under the HTTPS domains must serve HTTPS too, including ones on other servers."
-                checked={Boolean(hsts.includeSubDomains)}
-                disabled={disabled}
-                onCheckedChange={(on) =>
-                  update({
-                    includeSubDomains: on || undefined,
-                    preload: on ? hsts.preload : undefined,
-                  })
-                }
+          <HSTSFields
+            id="route-hsts-max-age"
+            domain={https[0]?.hostname}
+            disabled={disabled}
+            value={hsts}
+            onChange={(change) => onChange({ ...hsts, ...change })}
+            trailing={
+              <Status
+                key={hstsPolicyState(hsts)}
+                tone="running"
+                label={hstsPolicyState(hsts)}
+                className="animate-rise"
               />
-              <OptionRow
-                title="Preload"
-                hint="Lets the domain be built into browsers. Needs a year and subdomains; very slow to undo."
-                checked={Boolean(hsts.preload)}
-                disabled={disabled}
-                onCheckedChange={(on) => (on ? askPreload() : update({ preload: undefined }))}
-              />
-            </OptionList>
+            }
+          >
             {refusal && (
               <FormNote role="alert" tone="danger">
                 {refusal}
               </FormNote>
             )}
-          </div>
+          </HSTSFields>
         )}
       </OptionRow>
-      {dialog}
     </OptionList>
   )
 }
@@ -2431,6 +2365,7 @@ function RoutePagesForm({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
+  const { responseDrafts } = useProject()
   const { runtime } = configuration
   const saved: RoutePages = {
     retryAfter: runtime.maintenance?.retryAfter ? String(runtime.maintenance.retryAfter) : "",
@@ -2649,7 +2584,8 @@ function RoutePagesForm({
       </SettingForm>
       {canAdmin && (
         <PageEditor
-          key={editing ?? "none"}
+          key={`${projectId}:${environmentId}`}
+          drafts={responseDrafts}
           open={editing !== null}
           onOpenChange={(open) => !open && setEditing(null)}
           site={

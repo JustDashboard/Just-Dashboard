@@ -1501,6 +1501,10 @@ func (c *Client) DeploymentPullRequestComment(ctx context.Context, id int64, num
 // DeploymentPullRequestMerge is POST /deploy/{id}/pull-requests/{number}/merge: merge a pull
 // request on GitHub as the dashboard's own account, and say what production does next.
 //
+// Send the reviewed repository URL (https://github.com/owner/name), base branch, full headSha and
+// method (merge, squash or rebase). A changed target returns 409 pull_request_changed and needs a
+// new review.
+//
 // Only an interactive session may call it; no key reaches it.
 func (c *Client) DeploymentPullRequestMerge(ctx context.Context, id int64, number int64, body PullRequestMergeRequest, opts ...RequestOption) (*DeploymentPullRequestMergeResponse, error) {
 	var out DeploymentPullRequestMergeResponse

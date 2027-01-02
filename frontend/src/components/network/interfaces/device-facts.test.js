@@ -76,7 +76,16 @@ test("a device's page is its name, and a view other than traffic is in the addre
 
 test("a tunnel with no carrier to lose is up, and a card with nothing plugged in is not", () => {
   expect(deviceState({ adminUp: true, carrier: true, state: "up" }).label).toBe("Up")
-  expect(deviceState({ adminUp: true, carrier: false, state: "unknown" }).up).toBe(true)
+  expect(deviceState({ adminUp: true, carrier: false, state: "unknown", role: "tunnel" }).up).toBe(
+    true,
+  )
+  expect(
+    deviceState({ adminUp: true, carrier: false, state: "unknown", role: "physical" }),
+  ).toEqual({
+    up: false,
+    tone: "unknown",
+    label: "Unknown",
+  })
   expect(deviceState({ adminUp: true, carrier: false, state: "down" })).toEqual({
     up: false,
     tone: "warning",

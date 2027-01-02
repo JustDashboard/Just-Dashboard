@@ -113,8 +113,8 @@ taking a frame:
 
 - a run of figures. The Overview's Services used to be eight framed cards. Since 0.8.7 each
   service is a sentence in a row you open (§15, §16). Security's daily figures were the
-  last tiles. SSH and fail2ban now show each daily count in a `FilterChip` with a `ChipCount`.
-- a list that is the whole of a section — `Panel plain` keeps the panel's anatomy (header, toolbar,
+  last tiles. SSH and fail2ban now show the day's counts as one group with no edge round any (`DayCounts`).
+- a list that is the whole of a section — `Panel` keeps the panel's anatomy (header, toolbar,
   body, footer) and drops the border and ground, so the title and spacing mark the block. Recent
   activity on the Overview, every chart, list and hardware reading on the
   metrics page, every block on the Docker pages (the

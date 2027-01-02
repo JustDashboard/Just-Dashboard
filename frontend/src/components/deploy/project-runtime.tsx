@@ -93,7 +93,7 @@ import {
   ROUTE_TONE,
   humanize,
 } from "@/components/deploy/vocabulary"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 /** Who owns a route or a mount, as the tag in the line under its name. */
 const OWNERSHIP_WORD: Record<DeploymentOwnership, string> = {
@@ -155,7 +155,7 @@ export function ProjectRuntime() {
   )
   const running = services.filter((service) => service.state === "running")
   const [picked, setPicked] = useSessionState<string | undefined>(
-    `deploy.${project.projectId}.runtime.service`,
+    `deploy.${project.projectId}.${project.environmentId}.runtime.service`,
     undefined,
   )
   // Only a running container has a stats socket with anything to say.
@@ -163,6 +163,7 @@ export function ProjectRuntime() {
     running.find((service) => service.containerId === picked) ??
     running.find((service) => service.liveRelease) ??
     running[0]
+  const selectedRelease = selected && releaseById.get(selected.releaseId)
   // The selected service uses the chart's socket frame. The other services
   // use their most recent poll.
   const [liveStat, setLiveStat] = useState<{ containerId: string; stats: ContainerStats }>()
@@ -209,17 +210,16 @@ export function ProjectRuntime() {
     refreshStats()
   }, [refreshProject, refreshContainers, refreshStats])
   const { pending, act } = useContainerControl(changed)
-  // Where a service's release, state, CPU and memory stand beside its name and
-  // leave the name some 240px: inside the project's own navigation that is
-  // the extra-large width. Its ports and its id join them at the 2xl one.
-  const wide = useBreakpoint("xl")
-  const widest = useBreakpoint("2xl")
+  // Leave room for the service name after the release, state, usage and actions.
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 58
+  const widest = width >= 74
   // A domain's route and certificate beside its hostname, once its tags have
   // moved under it: from the large width the hostname keeps some 190px, and
   // below it the line is the hostname's alone.
-  const domainsWide = useBreakpoint("lg")
-  // Where a card's state fits on the line beside its name: all but a phone.
-  const roomy = useBreakpoint("sm")
+  const domainsWide = width >= 44
+  // Where a card's state fits on the line beside its name.
+  const roomy = width >= 36
 
   const operations = project.operations
   const loading = project.operationsLoading
@@ -324,8 +324,8 @@ export function ProjectRuntime() {
   )
 
   return (
-    <div className="space-y-6">
-      <Panel plain>
+    <div ref={column} className="@container/runtime space-y-6">
+      <Panel>
         <PanelHeader
           title="Services"
           actions={
@@ -389,27 +389,35 @@ export function ProjectRuntime() {
 
       {selected && (
         <RuntimeUsage
-          key={selected.containerId}
           containerId={selected.containerId}
           name={selected.name || selected.containerId}
           initial={polledStat(selected.containerId)}
           events={events}
           onStats={(frame) => setLiveStat({ containerId: selected.containerId, stats: frame })}
           picker={
-            running.length > 1 && (
-              <ServicePicker
-                services={services}
-                selected={selected.containerId}
-                onSelect={setPicked}
-                productOf={productOf}
-                releaseOf={(service) => releaseById.get(service.releaseId)?.number}
-              />
+            (services.length > 1 || (!selected.liveRelease && selectedRelease)) && (
+              <>
+                {services.length > 1 && (
+                  <ServicePicker
+                    services={services}
+                    selected={selected.containerId}
+                    onSelect={setPicked}
+                    productOf={productOf}
+                    releaseOf={(service) => releaseById.get(service.releaseId)?.number}
+                  />
+                )}
+                {!selected.liveRelease && selectedRelease && (
+                  <span className="numeric text-hint whitespace-nowrap text-muted-foreground">
+                    Release #{selectedRelease.number}
+                  </span>
+                )}
+              </>
             )
           }
         />
       )}
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Domains"
           actions={
@@ -470,8 +478,8 @@ export function ProjectRuntime() {
       {/* Side by side only once each half is wide enough to hold a card's
           readings beside its name: inside the project's own navigation that
           is the extra-large width, not the large one. */}
-      <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
-        <Panel plain>
+      <div className="grid gap-6 @4xl/runtime:grid-cols-2 [&>*]:min-w-0">
+        <Panel>
           <PanelHeader
             title="Storage"
             actions={
@@ -505,7 +513,7 @@ export function ProjectRuntime() {
           </PanelBody>
         </Panel>
 
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Backups"
             actions={
@@ -540,7 +548,7 @@ export function ProjectRuntime() {
         !dependencies ||
         dependencies.status !== "available" ||
         dependencies.items.length > 0) && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Dependencies"
             actions={
@@ -627,7 +635,7 @@ function ServicePicker({
               <>
                 <span className="max-w-32 truncate">{service.service || service.name}</span>
                 {!service.liveRelease && number !== undefined && (
-                  <span className="numeric text-muted-foreground">#{number}</span>
+                  <span className="numeric shrink-0 text-muted-foreground">#{number}</span>
                 )}
               </>
             ),
@@ -653,10 +661,12 @@ function ServicePicker({
               key={service.containerId}
               value={service.containerId}
               disabled={service.state !== "running"}
-              hint={number !== undefined ? `#${number}` : undefined}
             >
               <ProductGlyph id={productOf(service)} />
               <span className="truncate">{service.service || service.name}</span>
+              {number !== undefined && (
+                <span className="numeric shrink-0 text-muted-foreground">#{number}</span>
+              )}
             </SelectItem>
           )
         })}
@@ -932,6 +942,8 @@ function ServiceCard({
   const memory = container && <MemoryReading compact stat={stat} container={container} />
   const failing = wantsFailureReading(service.state)
   const below = !wide || (ports.length > 0 && !portsInline) || failing
+  // The container id has its own copy action directly below the service link.
+  const showsCopy = widest && container != null
 
   return (
     <ChoiceRow
@@ -939,8 +951,17 @@ function ServiceCard({
       href={`/docker/containers/${service.containerId}`}
       busy={Boolean(run)}
       index={index}
+      className={showsCopy ? "py-2" : undefined}
       leading={<ProductLogo id={product} size="sm" />}
-      title={name}
+      title={
+        showsCopy ? (
+          <span className="block min-h-[24px] content-center truncate pointer-coarse:min-h-[44px]">
+            {name}
+          </span>
+        ) : (
+          name
+        )
+      }
       description={
         portsInline ? (
           <span className="flex min-w-0 items-center gap-3">

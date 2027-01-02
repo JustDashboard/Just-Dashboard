@@ -234,6 +234,37 @@ test("the live resource readings keep per-core use and memory capacity", async (
   await expect(lines.first().getByRole("link")).toHaveAccessibleName("CPU on Metrics")
 })
 
+test("enlarged Overview readings wrap long rates and keep their own Metrics links", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 772 })
+  const show = await holdFrame(page, {
+    ...snapshot,
+    mounts: [],
+    net: [{ ...snapshot.net[0], recvRate: 999.1 * 1024 ** 4, sendRate: 999.9 * 1024 ** 3 }],
+  })
+  await page.goto("/")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const readings = page.locator("[data-slot=resources]")
+  const lines = readings.locator("[data-slot=reading-line]")
+  await expect(lines).toHaveCount(6)
+  const before = (await lines.first().boundingBox())!.height
+  show()
+  await expect(lines).toHaveCount(5)
+  await expect(lines.getByRole("link")).toHaveCount(5)
+  const network = lines.nth(3)
+  // The live counter starts when this row comes into view.
+  await network.scrollIntoViewIfNeeded()
+  await expect(network.getByRole("link")).toHaveAccessibleDescription(/999\.1\s+TB\/s in/)
+  await expectTextFits(network.getByText("999.1", { exact: true }))
+  await expectTextFits(network.getByText(/999\.9 GB\/s out/))
+  const disk = lines.nth(4)
+  await expect(disk).toContainText("Not reported")
+  await expect(disk.getByRole("link")).toHaveAttribute("href", "/metrics")
+  expect((await lines.first().boundingBox())!.height).toBeGreaterThanOrEqual(before)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test("no metric card is left on the page", async ({ page }) => {
   await page.goto("/")
   await expect(page.locator("[data-slot=resources] [data-slot=reading-line]")).toHaveCount(5)
@@ -353,8 +384,11 @@ test("a rename the host refuses keeps the form open with the host's reason", asy
   await page.goto("/")
   const dialog = await openRename(page)
 
-  // The name it has is not a rename: the form closes and nothing is asked.
-  await dialog.getByRole("button", { name: "Rename" }).click()
+  // An unchanged name cannot be submitted, including from the keyboard.
+  await expect(dialog.getByRole("button", { name: "Rename" })).toBeDisabled()
+  await dialog.getByRole("textbox", { name: "Name" }).press("Enter")
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toHaveCount(0)
   expect(asked).toBe(0)
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { TextLink } from "@/components/inline-link"
 import { IconAction } from "@/components/icon-action"
@@ -38,31 +38,27 @@ import type {
 import { useMemoryState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
 import { usePoll } from "@/hooks/use-poll"
-import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { useAuth } from "@/hooks/use-auth"
 import { workspaceTab } from "@/hooks/use-query-selection"
 import { useConfirm } from "@/components/confirm-dialog"
-import { FileTree, type ConfirmRequest as TreeConfirmRequest } from "@/components/files/file-tree"
-import { SourceBranch, SourceCommit, SourceFork, SourcePull } from "@/components/git/glyphs"
+import { FileTree } from "@/components/files/file-tree"
+import { SourceBranch, SourceCommit, SourceFork } from "@/components/git/glyphs"
 import { branchLabel, CommitAuthors } from "@/components/git/marks"
 import { AheadBehind } from "@/components/git/ahead-behind"
 import { ChangesPanel } from "@/components/git/changes-panel"
 import { HistoryPanel } from "@/components/git/history-panel"
 import { BranchesPanel } from "@/components/git/branches-panel"
-import { GraphPanel } from "@/components/git/graph-panel"
+import { usePreview } from "@/components/git/use-preview"
 import { GitHubAccountControl } from "@/components/git/github-account"
 import { GitHubPanel } from "@/components/git/github-panel"
 import { RepoMark } from "@/components/git/languages"
 import { useCheckoutRemoval } from "@/components/git/remove-checkout"
 import { IdentityDialog } from "@/components/git/identity-dialog"
 import { guardGitDrafts } from "@/components/git/draft-guard"
-import {
-  PreviewPanel,
-  type GitPreview,
-  type GitFileDraft,
-  type PreviewContext,
-} from "@/components/git/preview-panel"
+import { updateFileDraft, type GitFileDraft } from "@/components/git/file-drafts"
+import { PreviewPanel, type GitPreview, type PreviewContext } from "@/components/git/preview-panel"
 import { RemotesDialog } from "@/components/git/remotes-dialog"
 import { WorktreesDialog } from "@/components/git/worktrees-dialog"
 import { PullBlockedDialog, pullBlocked } from "@/components/git/pull-blocked"
@@ -83,10 +79,10 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 
 type Tab = "changes" | "history" | "branches" | "github"
 
-// The remote sits 10px below the middle of the first row. Grow its touch
-// box over the checkout name, away from the branch button in the next row.
+// Give the remote its own line clear of a draft button. On a phone the
+// branch is directly below, so borrow space from the checkout name above.
 const REMOTE_LINK =
-  "pointer-coarse:-mt-6 pointer-coarse:-mb-1.25 pointer-coarse:pt-6 pointer-coarse:pb-1.25"
+  "min-h-6 min-w-6 content-center pointer-coarse:-mt-6 pointer-coarse:-mb-1.25 pointer-coarse:min-w-11 pointer-coarse:pt-6 pointer-coarse:pb-1.25"
 
 // A draft opens its own file. Keep that button beside the two lines covered
 // by the remote instead of letting it wrap between them.
@@ -134,11 +130,13 @@ const SYNC_BUTTON = "h-full rounded-none px-2.5 @max-3xs:grow pointer-coarse:min
  */
 export function RepoWorkspace({
   repo,
+  checkouts,
   onBack,
   onRepoChanged,
   onRepoRemoved,
 }: {
   repo: GitRepo
+  checkouts: GitRepo[]
   onBack: () => void
   onRepoChanged: () => void
   /** The checkout was deleted from the server or removed as a worktree. */
@@ -155,14 +153,12 @@ export function RepoWorkspace({
   // The tab the reader pressed on this visit, which outranks the address.
   const [pressed, setPressed] = useState<Tab>()
   const shown = pressed ?? askedTab ?? tab
-  const [graphOpen, setGraphOpen] = useState(false)
-  const [preview, setPreviewState] = useState<GitPreview | null>(() =>
-    activePull ? { kind: "pull", number: activePull } : null,
-  )
+  const { entries, preview, open: setPreview, inspect, back } = usePreview(activePull)
+  const graphOpen = preview?.kind === "graph"
   // The file tree and the list share one column until all three fit.
   const [treeWidth, setTreeWidth, resetTreeWidth] = usePanelSize("git.tree", TREE.base)
   const [workWidth, setWorkWidth, resetWorkWidth] = usePanelSize("git.work", WORK.base)
-  const [rowRef, rowWidth] = useWorkspaceWidth()
+  const [rowRef, rowWidth] = useColumnWidth()
   const { single, pair, left, middle } = gitColumns(rowWidth, treeWidth, workWidth)
   const [treeShown, setTreeShown] = useState(false)
   const pick = useCallback(
@@ -171,29 +167,18 @@ export function RepoWorkspace({
       setTab(next)
       setTreeShown(false)
       // Asking for a list on a phone means seeing it, and a preview covers it.
-      if (single) {
-        setPreviewState(null)
-        setGraphOpen(false)
-      }
+      if (single) setPreview(null)
     },
-    [setTab, single],
+    [setTab, single, setPreview],
   )
   const [fileDrafts, setFileDrafts] = useMemoryState<Record<string, GitFileDraft>>(
     `git.repo.${repo.path}.drafts`,
     {},
   )
-  useEffect(() => {
-    guardGitDrafts(repo.path, Object.keys(fileDrafts).length > 0)
-  }, [repo.path, fileDrafts])
   const [historyFile, setHistoryFile] = useState<string>()
   const [remotesOpen, setRemotesOpen] = useState(false)
   const [identityOpen, setIdentityOpen] = useState(false)
   const [worktreesOpen, setWorktreesOpen] = useState(false)
-  // Opening a diff or a file takes the right column, so the graph steps aside.
-  const setPreview = useCallback((p: GitPreview | null) => {
-    setPreviewState(p)
-    if (p) setGraphOpen(false)
-  }, [])
 
   const forge = forgeRepository(repo.remote)
   const forgeMark = forge ? (hostProduct(forge.host) ?? "git") : undefined
@@ -208,6 +193,9 @@ export function RepoWorkspace({
     12000,
     [repo.path],
   )
+  useEffect(() => {
+    guardGitDrafts(repo.path, Object.keys(fileDrafts).length > 0, status.data)
+  }, [repo.path, fileDrafts, status.data])
   const stashes = usePoll(
     (signal) => get<GitStash[]>("/git/stashes", { path: repo.path }, signal),
     0,
@@ -245,6 +233,7 @@ export function RepoWorkspace({
     onRepoChanged()
   }, [status, onRepoChanged])
   const { busy, run } = useGitRun(onChanged)
+  const pullButton = useRef<HTMLButtonElement>(null)
   const [pullBlockedBy, setPullBlockedBy] = useState<GitPullBlocked>()
 
   // The tree badges changed files; git reports them relative to the repo root.
@@ -253,18 +242,6 @@ export function RepoWorkspace({
     for (const f of status.data?.files ?? []) map[`${repo.path.replace(/\/$/, "")}/${f.path}`] = f
     return map
   }, [repo.path, status.data])
-
-  // The tree speaks the fullscreen-safe ConfirmRequest shape; here it just maps
-  // onto the same confirmation dialog everything else uses.
-  const treeConfirm = (req: TreeConfirmRequest) =>
-    confirm({
-      title: req.title,
-      description: req.body,
-      confirmLabel: req.confirmLabel,
-      action: async () => {
-        await req.run()
-      },
-    })
 
   const branch = head.detached ? "" : head.branch
   const activeKey = previewKey(preview)
@@ -284,13 +261,8 @@ export function RepoWorkspace({
 
   const ctx: PreviewContext = {
     fileDrafts,
-    onFileDraft: (path, draft) =>
-      setFileDrafts((previous) => {
-        const next = { ...previous }
-        if (draft) next[path] = draft
-        else delete next[path]
-        return next
-      }),
+    onFileDraft: (path, update) =>
+      setFileDrafts((previous) => updateFileDraft(previous, path, update)),
     canAdmin: can("system.admin"),
     repoPath: repo.path,
     branch: branch || "HEAD",
@@ -301,7 +273,7 @@ export function RepoWorkspace({
     run,
     confirm,
     onChanged,
-    onSelect: setPreview,
+    onSelect: inspect,
     onFileHistory: (path) => {
       setHistoryFile(path)
       pick("history")
@@ -461,15 +433,12 @@ export function RepoWorkspace({
     label: "Branch graph",
     icon: SourceFork,
     group: "Repository",
-    run: () => {
-      setPreviewState(null)
-      setGraphOpen(true)
-    },
+    run: () => setPreview({ kind: "graph" }),
   })
 
   const operation = status.data?.operation
   // On a phone the one pane shown: a page opened from a list covers the rest.
-  const reading = Boolean(preview || graphOpen)
+  const reading = Boolean(preview)
 
   return (
     <Workspace
@@ -477,15 +446,7 @@ export function RepoWorkspace({
       search={shown === "history" || shown === "branches"}
       stateKey={`git.${repo.path}.${shown}`}
       refresh={onChanged}
-      escape={() => {
-        if (!preview) return false
-        const item = document.querySelector<HTMLElement>(
-          "[data-native-workspace='Git'] [data-workspace-item][aria-pressed='true']",
-        )
-        setPreview(null)
-        requestAnimationFrame(() => item?.focus())
-        return true
-      }}
+      escape={back}
       commands={[
         {
           id: "previous",
@@ -739,7 +700,7 @@ export function RepoWorkspace({
                         ? "bg-accent text-foreground"
                         : "text-muted-foreground hover:text-foreground",
                     )}
-                    onClick={() => setGraphOpen((v) => !v)}
+                    onClick={() => (graphOpen ? back() : setPreview({ kind: "graph" }))}
                   >
                     <SourceFork className="size-3.5" />
                   </IconAction>
@@ -786,6 +747,7 @@ export function RepoWorkspace({
                               variant="ghost"
                               className={SYNC_BUTTON}
                               disabled={!!busy}
+                              ref={pullButton}
                               pending={busy === "Pulled"}
                               onClick={() =>
                                 void run("Pulled", () =>
@@ -852,11 +814,11 @@ export function RepoWorkspace({
             {/* The three columns. Side by side they share the frame's height and
             each scrolls inside itself. On a small screen each takes the whole
             of it, one at a time, and scrolls inside itself the same way, so
-            the commit box stays above the fold. */}
+            the commit box stays above the fold. Column sizing never transitions. */}
             <div ref={rowRef} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
               <div
                 className={cn(
-                  "relative flex min-h-0 min-w-0 flex-col",
+                  "relative flex min-h-0 min-w-0 flex-col transition-none",
                   single ? "flex-1" : "w-(--jd-tree) shrink-0 border-r",
                   (single ? !treeShown || reading : pair && !treeShown) && "hidden",
                 )}
@@ -871,7 +833,7 @@ export function RepoWorkspace({
                   canDelete={canDestruct}
                   activeFile={preview?.kind === "file" ? preview.path : undefined}
                   onOpenFile={(path) => setPreview({ kind: "file", path })}
-                  onConfirm={treeConfirm}
+                  onConfirm={confirm}
                   onChanged={() => status.refresh()}
                   openInFiles="link"
                 />
@@ -897,7 +859,7 @@ export function RepoWorkspace({
                 value={shown}
                 onValueChange={(next) => pick(next as Tab)}
                 className={cn(
-                  "relative flex min-h-0 min-w-0 flex-col",
+                  "relative flex min-h-0 min-w-0 flex-col transition-none",
                   single ? "flex-1" : "w-(--jd-work) shrink-0 border-r",
                   (single ? treeShown || reading : pair && treeShown) && "hidden",
                 )}
@@ -915,11 +877,9 @@ export function RepoWorkspace({
                             <Pencil />
                           </TabGlyph>
                           Changes
-                          {changeCount > 0 && (
-                            <ChipCount className="text-git-modified opacity-100">
-                              {changeCount}
-                            </ChipCount>
-                          )}
+                          <ChipCount className="min-w-[2ch] text-left text-git-modified opacity-100">
+                            {changeCount || null}
+                          </ChipCount>
                         </>
                       ),
                     },
@@ -953,12 +913,9 @@ export function RepoWorkspace({
                             <GitHubMark />
                           </TabGlyph>
                           GitHub
-                          {openPulls > 0 && (
-                            <ChipCount className="inline-flex items-center gap-0.5 text-pull-open opacity-100">
-                              <SourcePull aria-hidden className="size-3" />
-                              {openPulls}
-                            </ChipCount>
-                          )}
+                          <ChipCount className="min-w-[2ch] text-left text-pull-open opacity-100">
+                            {openPulls || null}
+                          </ChipCount>
                         </>
                       ),
                     },
@@ -1015,8 +972,8 @@ export function RepoWorkspace({
                 </TabsPrimitive.Content>
                 <TabsPrimitive.Content value="github" className={PANEL}>
                   <GitHubPanel
+                    checkout={head}
                     repoPath={repo.path}
-                    branch={branch}
                     github={github.data}
                     summary={pullSummary}
                     busy={busy}
@@ -1048,19 +1005,23 @@ export function RepoWorkspace({
               <div
                 data-slot="git-preview"
                 className={cn(
-                  "flex min-h-0 min-w-0 flex-1 flex-col",
+                  "relative flex min-h-0 min-w-0 flex-1 flex-col",
                   single && !reading && "hidden",
                 )}
               >
-                {graphOpen ? (
-                  <GraphPanel
-                    repoPath={repo.path}
-                    onClose={() => setGraphOpen(false)}
-                    onSelect={setPreview}
-                  />
-                ) : (
-                  <PreviewPanel preview={preview} ctx={ctx} onClose={() => setPreview(null)} />
-                )}
+                {entries.length === 0 && <PreviewPanel preview={null} ctx={ctx} onClose={back} />}
+                {entries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    inert={entry.preview !== preview}
+                    className={cn(
+                      "flex min-h-0 min-w-0 flex-1 flex-col",
+                      entry.preview !== preview && "invisible absolute inset-0",
+                    )}
+                  >
+                    <PreviewPanel preview={entry.preview} ctx={ctx} onClose={back} />
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -1093,6 +1054,7 @@ export function RepoWorkspace({
             )}
           </div>
           <WorktreesDialog
+            checkouts={checkouts}
             open={worktreesOpen}
             onOpenChange={setWorktreesOpen}
             repoPath={repo.path}
@@ -1101,23 +1063,7 @@ export function RepoWorkspace({
             canTerminal={can("terminal")}
             confirm={confirm}
             onChanged={onChanged}
-            onDelete={(tree) =>
-              removal.deleteCheckout({
-                path: tree.path,
-                name: tree.path.split("/").pop() ?? tree.path,
-                branch: tree.branch,
-                dirty: false,
-                changes: 0,
-                staged: 0,
-                untracked: 0,
-                conflicts: 0,
-                ahead: 0,
-                behind: 0,
-                detached: !tree.branch,
-                worktree: true,
-                main: repo.path,
-              })
-            }
+            onDelete={removal.deleteCheckout}
           />
           <RemotesDialog
             open={remotesOpen}
@@ -1137,6 +1083,7 @@ export function RepoWorkspace({
           />
           {pullBlockedBy && (
             <PullBlockedDialog
+              returnTo={pullButton}
               repoPath={repo.path}
               blocked={pullBlockedBy}
               onClose={() => setPullBlockedBy(undefined)}

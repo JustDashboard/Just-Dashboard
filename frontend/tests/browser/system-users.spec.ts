@@ -1,10 +1,11 @@
 import { expectSettingsColumn } from "./detail-frame"
+import { checkCredentialResult } from "./credential-result"
 import { choosePageView, openPageViews } from "./page-views"
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
-import { mockSystemUsers, session } from "./system-users-fixture"
+import { defaults, mockSystemUsers, people, session } from "./system-users-fixture"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -145,6 +146,10 @@ test.describe("the list", () => {
       "href",
       "/system-users/user/root",
     )
+    await findings.getByRole("link", { name: "Add a key" }).click()
+    await expect(page).toHaveURL(/\/system-users\/user\/root$/)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Add key" })).toBeVisible()
   })
 
   test("each row says how it reaches root, and the chip narrows to them", async ({ page }) => {
@@ -237,6 +242,7 @@ test.describe("the list", () => {
     test(`every account is one height at ${width}, whatever it has`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await open(page, "/system-users")
+      await expect(cards(page)).toHaveCount(7)
       await risen(page)
       // root has no full name and no box, ubuntu never signed in, alex is disabled.
       await expectOneHeight(page.getByRole("list", { name: "Accounts" }).locator("> li"))
@@ -433,6 +439,7 @@ test.describe("an account", () => {
     test(`a key is one line at ${width}, whatever limits it`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await open(page, "/system-users/user/ion")
+      await expect(keyRows(page)).toHaveCount(4)
       await risen(page)
       // One has three restrictions, one is weak, one has nothing to say.
       await expectOneHeight(rowsIn(page, "Sign-in"), 1.25)
@@ -470,13 +477,109 @@ test.describe("an account", () => {
         expect((await box(row)).height).toBe(before.height)
         await page.keyboard.press("Escape")
         await expect(details).toHaveCount(0)
+        await expect(trigger).toBeFocused()
         await row.getByRole("button", { name: "More for github-actions" }).click()
         await page.getByRole("menuitem", { name: "Revoke" }).click()
         await expect(page.getByRole("dialog")).toContainText("Revoke SSH key")
+        await expect(page.getByRole("dialog")).toContainText(
+          "SHA256:Hg5TyU7iO9pL1kJ3hG5fD7sA9qW1eR3tY5uI7oP9aS1",
+        )
         expect(writes).toEqual([])
       })
     })
   }
+
+  test("a key's label and restrictions say whose key it is and are not lost to Escape", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/user/deploy")
+    const more = keyRows(page).getByRole("button", { name: "More for github-actions" })
+    const show = async () => {
+      await more.click()
+      await page.getByRole("menuitem", { name: "Label and restrictions" }).click()
+    }
+    await show()
+    const dialog = page.getByRole("dialog", { name: "Label and restrictions" })
+    // One key can open several accounts, so its label alone does not say which this is.
+    await expect(dialog.getByText("github-actions · deploy", { exact: true })).toBeVisible()
+    await expect(
+      dialog.getByText("SHA256:Hg5TyU7iO9pL1kJ3hG5fD7sA9qW1eR3tY5uI7oP9aS1", { exact: true }),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+
+    await show()
+    const label = dialog.getByLabel("Label", { exact: true })
+    await label.fill("release pipeline")
+    await page.keyboard.press("Escape")
+    await expect(dialog.getByText("Close and lose what you entered?")).toBeVisible()
+    await dialog.getByRole("button", { name: "Keep editing" }).click()
+    await expect(label).toHaveValue("release pipeline")
+    await page.keyboard.press("Escape")
+    await dialog.getByRole("button", { name: "Discard" }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(more).toBeFocused()
+
+    // A key pasted for a new entry is asked about in the same words.
+    await page.getByRole("button", { name: "Add key" }).click()
+    const adding = page.getByRole("dialog", { name: "Add a key to deploy" })
+    await adding.getByRole("textbox", { name: "Label" }).fill("laptop")
+    await page.keyboard.press("Escape")
+    await expect(adding.getByText("Close and lose what you entered?")).toBeVisible()
+    await adding.getByRole("button", { name: "Discard" }).click()
+    await expect(adding).toHaveCount(0)
+  })
+
+  test("giving a key names its fingerprint and retries only the refused accounts", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 790 })
+    await open(page, "/system-users/user/deploy")
+    const fingerprint = "SHA256:Hg5TyU7iO9pL1kJ3hG5fD7sA9qW1eR3tY5uI7oP9aS1"
+    const sent: unknown[] = []
+    await page.route(pathIs("/system-users/deploy/keys/copy"), (route) => {
+      sent.push(route.request().postDataJSON())
+      return route.fulfill({
+        json: {
+          results: sent.length === 1 ? { root: "Root refused this key", ion: "" } : { root: "" },
+        },
+      })
+    })
+    const more = keyRows(page).getByRole("button", { name: "More for github-actions" })
+    const show = async () => {
+      await more.click()
+      await page.getByRole("menuitem", { name: "Give to other accounts" }).click()
+    }
+    await show()
+    const dialog = page.getByRole("dialog", { name: "Give this key to other accounts" })
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(dialog).toHaveCount(0)
+    await expect(more).toBeFocused()
+    expect(sent).toEqual([])
+
+    await show()
+    await expect(dialog).toContainText("github-actions")
+    await expectTextFits(dialog.getByText(fingerprint, { exact: true }))
+    const root = dialog.getByRole("switch", { name: "root", exact: true })
+    const ion = dialog.getByRole("switch", { name: "ion", exact: true })
+    const give = dialog.getByRole("button", { name: "Give key" })
+    await expect(give).toBeDisabled()
+    await expect(root).not.toBeChecked()
+    await root.click()
+    await ion.click()
+    await give.click()
+    await expect(dialog.getByRole("alert")).toContainText("Root refused this key")
+    await expect(dialog).toContainText("Already given to ion.")
+    await expect(ion).toBeDisabled()
+    await expect(root).toBeChecked()
+    await give.click()
+    await expect(dialog).toHaveCount(0)
+    expect(sent).toEqual([
+      { fingerprint, to: ["root", "ion"] },
+      { fingerprint, to: ["root"] },
+    ])
+  })
 
   test("a key in another file can be inspected without offering a change", async ({ page }) => {
     await mockSystemUsers(page)
@@ -518,8 +621,33 @@ test.describe("an account", () => {
     const shown = page.locator("[data-slot='private-key-shown']")
     await expect(shown).toContainText("only time it is shown")
     await expect(shown.getByRole("textbox")).toHaveValue(/BEGIN OPENSSH PRIVATE KEY/)
+    await checkCredentialResult(dialog, "private key", "b3BlbnNzaC1rZXk")
+    const download = page.waitForEvent("download")
+    await shown.getByRole("button", { name: "Download" }).click()
+    expect((await download).suggestedFilename()).toBe("ion_ed25519")
     await page.getByRole("button", { name: "I have saved it" }).click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Add key" })).toBeFocused()
+  })
+
+  test("Back and rotation keep the only copy of a key available on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, "/system-users/user/ion")
+    await page.evaluate(() => history.pushState(null, "", location.href))
+    await page.getByRole("button", { name: "Add key" }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.getByRole("radio", { name: "Generate" }).click()
+    await dialog.getByRole("button", { name: "Generate" }).click()
+    const result = dialog.getByRole("textbox", { name: "Private key" })
+    await expect(result).toBeVisible()
+    await page.evaluate(() => history.back())
+    const stay = dialog.getByRole("button", { name: "Go back" })
+    await expect(stay).toBeFocused()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await stay.click()
+    await expect(result).toHaveValue(/BEGIN OPENSSH PRIVATE KEY/)
+    await dialog.getByRole("button", { name: "I have saved it" }).click()
+    await expect(result).toHaveCount(0)
   })
 
   test("github import asks only for a username, under GitHub's mark", async ({ page }) => {
@@ -621,9 +749,19 @@ test.describe("an account", () => {
 
   test("the account's own sudo rule is one segmented choice", async ({ page }) => {
     await open(page, "/system-users/user/zoro")
+    const writes: Request[] = []
+    page.on("request", (request) => {
+      if (request.method() !== "GET" && request.url().endsWith("/zoro/sudo")) writes.push(request)
+    })
+    const noPassword = page.getByRole("radio", { name: "No password" })
+    await page.getByRole("radio", { name: "Asks for password" }).press("ArrowRight")
+    await expect(noPassword).toBeFocused()
+    await expect(noPassword).toHaveAttribute("aria-checked", "false")
+    expect(writes).toEqual([])
     const sent = write(page, (r) => r.url().endsWith("/zoro/sudo"))
-    await page.getByRole("radio", { name: "No password" }).click()
+    await noPassword.press("Space")
     expect((await sent).postDataJSON()).toEqual({ level: "nopassword", commands: [] })
+    expect(writes).toHaveLength(1)
   })
 
   test("a daemon's account is read-only until asked, and then says so to the server", async ({
@@ -815,6 +953,36 @@ test.describe("an account's settings", () => {
     expect(width).toBeLessThanOrEqual(768)
   })
 
+  test("an open Shell picker keeps both save shortcuts off the profile", async ({ page }) => {
+    await open(page, "/system-users/user/ion?tab=settings")
+    const patches: string[] = []
+    page.on("request", (request) => {
+      if (request.method() === "PATCH") patches.push(request.url())
+    })
+    const fullName = page.getByLabel("Full name")
+    await fullName.fill("Ion P.")
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+    const shell = page.getByRole("combobox", { name: "Shell", exact: true })
+    await shell.click()
+    const picker = page.getByRole("listbox")
+    const selected = picker.getByRole("option", { name: "/bin/bash", exact: true })
+    const highlighted = picker.getByRole("option", { name: "/bin/sh", exact: true })
+    await expect(selected).toBeFocused()
+    await page.keyboard.press("ArrowDown")
+    await expect(highlighted).toBeFocused()
+    for (const chord of ["Control+s", "Meta+s"]) {
+      await page.keyboard.press(chord)
+      await expect(highlighted).toBeFocused()
+      await expect(selected).toHaveAttribute("data-state", "checked")
+    }
+    await page.keyboard.press("Escape")
+    await expect(shell).toBeFocused()
+    await expect(shell).toContainText("/bin/bash")
+    await expect(fullName).toHaveValue("Ion P.")
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+    expect(patches).toEqual([])
+  })
+
   test("two forms that hold an edit are two writes, each what it was", async ({ page }) => {
     await open(page, "/system-users/user/ion?tab=settings")
     await page.getByLabel("Full name").fill("Ion P.")
@@ -834,6 +1002,224 @@ test.describe("an account's settings", () => {
       tasks: 0,
     })
   })
+
+  test("an account number and limits hold Save before any write, even with a rename", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/user/ion?tab=settings")
+    const writes: object[] = []
+    page.on("request", (request) => {
+      if (request.method() !== "GET" && request.url().includes("/api/v1/system-users/ion"))
+        writes.push(request.postDataJSON())
+    })
+    const username = page.getByLabel("Username")
+    const number = page.getByLabel("Account number")
+    const memory = page.getByLabel("Memory")
+    const save = saveBar(page).getByRole("button", { name: /Save/ })
+    await username.fill("ionp")
+    await number.fill("1200")
+    await memory.fill("4")
+    await expect(saveBar(page)).toContainText("3 unsaved changes")
+    await expect(save).toBeDisabled()
+    await expect(saveBar(page)).toContainText("Save the account number and limits separately")
+    await page.keyboard.press("Control+s")
+    await expect(username).toHaveValue("ionp")
+    await expect(number).toHaveValue("1200")
+    await expect(memory).toHaveValue("4")
+
+    await number.fill("1002")
+    await expect(save).toBeEnabled()
+    await expect(saveBar(page)).toContainText("Profile and Limits")
+    await username.fill("ion")
+    await number.fill("1200")
+    await expect(save).toBeDisabled()
+    await memory.fill("")
+    await expect(save).toBeEnabled()
+    expect(writes).toEqual([])
+
+    // The address stays the same. The limits read there now belong to a different number.
+    const account = {
+      ...people.find((user) => user.username === "ion"),
+      uid: 1200,
+      failedAttempts: { available: true, count: 0 },
+      shells: defaults.shells,
+    }
+    await page.route(pathIs("/system-users/ion"), (route) => route.fulfill({ json: account }))
+    await answer(page, "/system-users/ion/limits", {
+      cpuPercent: 0,
+      memoryBytes: 2 * 1024 ** 3,
+      tasks: 0,
+      systemd: true,
+    })
+    await save.click()
+    await expect(page.locator("[data-slot='host-identity']")).toContainText("uid 1200")
+    await expect(memory).toHaveValue("2")
+    expect(writes).toEqual([{ uid: 1200 }])
+  })
+
+  test("limits stay held while a new account number is waiting for its own reading", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/user/ion?tab=settings")
+    const number = page.getByLabel("Account number")
+    const memory = page.getByLabel("Memory")
+    await expect(number).toHaveValue("1002")
+    await expect(memory).toBeEnabled()
+    const again = Promise.withResolvers<void>()
+    const writes: object[] = []
+    let checking = false
+    await page.route(pathIs("/system-users/ion"), async (route) => {
+      if (route.request().method() === "GET") {
+        checking = true
+        await again.promise
+      } else {
+        writes.push(route.request().postDataJSON())
+      }
+      return route.fulfill({
+        json: {
+          ...people.find((user) => user.username === "ion"),
+          uid: 1200,
+          failedAttempts: { available: true, count: 0 },
+          shells: defaults.shells,
+        },
+      })
+    })
+    const save = saveBar(page).getByRole("button", { name: /Save/ })
+    await number.fill("1200")
+    try {
+      await save.click()
+      await expect.poll(() => checking).toBe(true)
+      await page.getByLabel("Username").fill("ionp")
+      await memory.fill("4")
+      for (const former of ["01002", "1002"]) {
+        await number.fill(former)
+        await expect(saveBar(page)).toContainText("Save the account number and limits separately")
+        await expect(save).toBeDisabled()
+        await page.keyboard.press("Control+s")
+      }
+      expect(writes).toEqual([{ uid: 1200 }])
+    } finally {
+      again.resolve()
+    }
+    await expect(page.locator("[data-slot='host-identity']")).toContainText("uid 1200")
+  })
+
+  test("a deferred rename locks the profile through password rules and limits", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/user/ion?tab=settings")
+    const rules = Promise.withResolvers<void>()
+    const limits = Promise.withResolvers<void>()
+    const writes: object[] = []
+    await page.route(/\/api\/v1\/system-users\/ion(\/limits)?$/, async (route) => {
+      const request = route.request()
+      if (request.method() === "GET") return route.fallback()
+      const body = request.postDataJSON()
+      writes.push(body)
+      if (body.newName) return route.fulfill({ status: 403, json: refused })
+      await (body.aging ? rules : limits).promise
+      return route.fallback()
+    })
+    const username = page.getByLabel("Username")
+    const warn = page.getByLabel("Warn before it expires")
+    const memory = page.getByLabel("Memory")
+    await username.fill("ionp")
+    await warn.fill("14")
+    await memory.fill("4")
+    await expect(saveBar(page)).toContainText("3 unsaved changes")
+    await saveBar(page).getByRole("button", { name: /Save/ }).click()
+    try {
+      await expect.poll(() => writes.length).toBe(1)
+      await expect(username).toBeDisabled()
+      await expect(page.getByRole("combobox", { name: "Shell", exact: true })).toBeDisabled()
+      await expect(memory).toBeDisabled()
+      rules.resolve()
+      await expect.poll(() => writes.length).toBe(2)
+      await expect(username).toBeDisabled()
+      await expect(page.getByLabel("Account number")).toBeDisabled()
+      await expect(warn).toBeDisabled()
+    } finally {
+      rules.resolve()
+      limits.resolve()
+    }
+    await expect(username).toBeEnabled()
+    await expect(username).toHaveValue("ionp")
+    expect(writes).toMatchObject([
+      { aging: { warnDays: 14 } },
+      { memoryBytes: 4 * 1024 ** 3 },
+      { newName: "ionp" },
+    ])
+    await username.fill("ion-retry")
+    await expect(username).toHaveValue("ion-retry")
+    expect(writes).toHaveLength(3)
+  })
+
+  for (const failure of [undefined, "Password rules", "Limits"]) {
+    const title = failure
+      ? `a refusal in ${failure} keeps that edit and the rename for retry`
+      : "a rename waits for password rules and limits at the original address"
+    test(title, async ({ page }) => {
+      await mockSystemUsers(page)
+      const account = {
+        ...people.find((user) => user.username === "ion"),
+        failedAttempts: { available: true, count: 0 },
+        shells: defaults.shells,
+      }
+      const limits = { cpuPercent: 0, memoryBytes: 0, tasks: 0, systemd: true }
+      const writes: string[] = []
+      let refuse = failure
+      await answer(page, "/system-users/ionp/disk", { bytes: 0 })
+      await page.route(/\/api\/v1\/system-users\/(ion|ionp)(\/limits)?$/, (route) => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname
+        const isLimits = path.endsWith("/limits")
+        if (path !== `/api/v1/system-users/${account.username}${isLimits ? "/limits" : ""}`) {
+          return route.fulfill({ status: 404, json: { error: "not found" } })
+        }
+        if (request.method() !== "GET") {
+          const { newName, aging, memoryBytes } = request.postDataJSON()
+          const section = isLimits ? "Limits" : newName ? "Profile" : "Password rules"
+          writes.push(section)
+          if (section === refuse) {
+            refuse = undefined
+            return route.fulfill({ status: 403, json: refused })
+          }
+          if (isLimits) limits.memoryBytes = memoryBytes
+          else if (newName) account.username = newName
+          else account.aging = aging
+        }
+        return route.fulfill({ json: isLimits ? limits : account })
+      })
+
+      await page.goto("/system-users/user/ion?tab=settings")
+      const username = page.getByLabel("Username")
+      const warn = page.getByLabel("Warn before it expires")
+      const memory = page.getByLabel("Memory")
+      await username.fill("ionp")
+      await warn.fill("14")
+      await memory.fill("4")
+      await expect(saveBar(page)).toContainText("3 unsaved changes")
+      const save = saveBar(page).getByRole("button", { name: /Save/ })
+      await save.click()
+      if (failure) {
+        await expect(saveBar(page)).toContainText("2 unsaved changes")
+        await expect(saveBar(page)).toContainText(`Profile and ${failure}`)
+        await expect(page).toHaveURL("/system-users/user/ion?tab=settings")
+        await expect(username).toHaveValue("ionp")
+        await expect(warn).toHaveValue("14")
+        await expect(memory).toHaveValue("4")
+        expect(writes).toEqual(["Password rules", "Limits"])
+        await save.click()
+      }
+
+      await expect(page).toHaveURL("/system-users/user/ionp?tab=settings")
+      await expect(username).toHaveValue("ionp")
+      await expect(warn).toHaveValue("14")
+      await expect(memory).toHaveValue("4")
+      await expect(saveBar(page)).toHaveCount(0)
+      expect(writes).toEqual(["Password rules", "Limits", ...(failure ? [failure] : []), "Profile"])
+    })
+  }
 
   test("the rules of an account that can sign in carry its expiry, as they did", async ({
     page,
@@ -875,11 +1261,54 @@ test.describe("an account's settings", () => {
     await expect(page.getByLabel("Full name")).toHaveValue("Ion P.")
   })
 
+  for (const [command, destination] of [
+    ["Terminal", /\/terminal\?as=ion$/],
+    ["Files", /\/files\?path=%2Fhome%2Fion$/],
+  ] as const) {
+    test(`${command} asks before leaving a profile edit and never saves it`, async ({ page }) => {
+      await open(page, "/system-users/user/ion?tab=settings")
+      const writes: string[] = []
+      page.on("request", (request) => {
+        if (request.method() !== "GET" && request.url().includes("/api/v1/system-users/ion"))
+          writes.push(request.method())
+      })
+      const leave = async () => {
+        const line = page.locator("[data-slot='host-identity']")
+        if (command === "Terminal") await line.getByRole("button", { name: command }).click()
+        else {
+          await line.getByRole("button", { name: "More for ion", exact: true }).click()
+          await page.getByRole("menuitem", { name: command, exact: true }).click()
+        }
+      }
+      const fullName = page.getByLabel("Full name")
+      await fullName.fill("Ion P.")
+      await expect(saveBar(page)).toContainText("1 unsaved change")
+      await leave()
+      const question = page.getByRole("dialog", { name: "Unsaved changes" })
+      await expect(question).toContainText("Profile")
+      const keep = question.getByRole("button", { name: "Keep editing" })
+      await expect(keep).toBeFocused()
+      await keep.click()
+      await expect(page).toHaveURL(/\/system-users\/user\/ion\?tab=settings$/)
+      await expect(fullName).toHaveValue("Ion P.")
+      await leave()
+      await question.getByRole("button", { name: "Discard and go on" }).click()
+      await expect(page).toHaveURL(destination)
+      expect(writes).toEqual([])
+    })
+  }
+
   test("an emptied number holds the save rather than sending 0", async ({ page }) => {
     await open(page, "/system-users/user/ion?tab=settings")
     await page.getByLabel("Account number").fill("")
     await expect(page.getByText("A whole number, 0 or more.")).toBeVisible()
     await expect(saveBar(page).getByRole("button", { name: /Save/ })).toBeDisabled()
+    await page.getByRole("tab", { name: "Overview" }).click()
+    await expect(page.locator("[data-slot='account-settings']")).toBeHidden()
+    await saveBar(page).getByRole("button", { name: "Fix “Account number” before saving" }).click()
+    await expect(page).toHaveURL(/\?tab=settings$/)
+    await expect(page.getByLabel("Account number")).toBeFocused()
+    await expect(page.getByLabel("Account number")).toHaveValue("")
     await saveBar(page).getByRole("button", { name: "Discard" }).click()
     await expect(page.getByLabel("Account number")).toHaveValue("1002")
     await expect(saveBar(page)).toHaveCount(0)
@@ -901,6 +1330,54 @@ test.describe("deleting", () => {
     await expect(removal).toContainText("12 processes")
     await expect(removal).toContainText("/srv/shop/uploads")
     await expect(removal).toContainText("It also owns files elsewhere")
+  })
+
+  test("Delete account starts on Cancel, fits each home choice and waits for a pending archive", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    const removal = await dialog(page, "ion")
+    const modal = page.getByRole("dialog", { name: "Delete ion" })
+    const cancel = modal.getByRole("button", { name: "Cancel" })
+    await expect(removal).toBeVisible()
+    await expect(cancel).toBeFocused()
+    const requests: string[] = []
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(pathIs("/system-users/ion"), async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback()
+      requests.push(new URL(route.request().url()).searchParams.get("home") ?? "")
+      await gate
+      return route.fulfill({ json: { archive: "/var/backups/ion.tar.gz" } })
+    })
+    await page.keyboard.press("Space")
+    await expect(modal).toHaveCount(0)
+    expect(requests).toEqual([])
+    await expect(page.getByRole("button", { name: "More for ion", exact: true })).toBeFocused()
+    await page.getByRole("button", { name: "More for ion", exact: true }).click()
+    await page.getByRole("menuitem", { name: "Delete" }).click()
+    await expect(removal.getByRole("radio", { name: "Keep it" })).toBeChecked()
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 780 })
+      for (const choice of await removal.getByRole("radio").all()) await expectTextFits(choice)
+    }
+    await removal.getByRole("radio", { name: "Archive, then remove" }).click()
+    await expect(removal.getByLabel(/Type ion/)).toHaveCount(0)
+    const confirm = modal.getByRole("button", { name: "Delete account" })
+    try {
+      await confirm.click()
+      await expect.poll(() => requests).toEqual(["archive"])
+      await expect(cancel).toBeDisabled()
+      await expect(confirm).toBeDisabled()
+      await page.keyboard.press("Escape")
+      await expect(modal).toBeVisible()
+      expect(requests).toHaveLength(1)
+    } finally {
+      release()
+    }
+    await expect(page).toHaveURL(/\/system-users$/)
   })
 
   test("removing a home takes the typed name; keeping it does not", async ({ page }) => {
@@ -972,7 +1449,85 @@ test("an account sharing another's number can only lose its name", async ({ page
   expect(query.get("transferTo")).toBeNull()
 })
 
+for (const path of ["/system-users", "/system-users/groups"]) {
+  test(`enlarged desktop names and menus stay together on ${path}`, async ({ page }) => {
+    await open(page, path)
+    const rows = cards(page)
+    await expect(rows.first()).toBeVisible()
+    await risen(page)
+    for (const size of [100, 200, 100]) {
+      await page.evaluate((scale) => {
+        document.documentElement.style.fontSize = `${scale}%`
+      }, size)
+      await expect
+        .poll(() =>
+          rows.evaluateAll((all) =>
+            all.flatMap((row) => {
+              const name = row.querySelector<HTMLElement>("[data-slot=choice-press]")!
+              const menu = row.querySelector<HTMLElement>("button[aria-label^='More for']")!
+              const subject = name.getBoundingClientRect()
+              const more = menu.getBoundingClientRect()
+              const box = row.getBoundingClientRect()
+              return subject.width > 0 &&
+                subject.height > 0 &&
+                more.width > 0 &&
+                subject.left >= box.left - 1 &&
+                more.right <= box.right + 1 &&
+                more.right <= innerWidth &&
+                (subject.right <= more.left || subject.top >= more.bottom)
+                ? []
+                : [name.getAttribute("aria-label")]
+            }),
+          ),
+        )
+        .toEqual([])
+    }
+    const first = rows.first()
+    const name = first.getByRole("link")
+    await name.focus()
+    await expect(name).toBeFocused()
+    await first.getByRole("button", { name: /^More for/ }).click()
+    await expect(page.getByRole("menu")).toBeVisible()
+    expect(new URL(page.url()).pathname).toBe(path)
+  })
+}
+
 test.describe("a new account", () => {
+  test("a privileged role stays explicit when larger text stacks the choices and the summary", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/new")
+    const types = page.getByRole("radiogroup", { name: "Account type" })
+    const admin = types.getByRole("radio", { name: "Administrator" })
+    const summary = page.getByRole("region", { name: "Account summary" })
+    await types.getByRole("radio", { name: "Person" }).press("ArrowRight")
+    await expect(admin).toBeChecked()
+    await expect(summary).toContainText("Root, asks for its password")
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%"
+    })
+    await expect
+      .poll(
+        async () =>
+          new Set(
+            await types
+              .getByRole("radio")
+              .evaluateAll((choices) =>
+                choices.map((choice) => Math.round(choice.getBoundingClientRect().top)),
+              ),
+          ).size,
+      )
+      .toBe(5)
+    await expectTextFits(admin.getByText("Administrator", { exact: true }))
+    await expectTextFits(admin.getByText("Root access with a password"))
+    await expect(admin).toBeChecked()
+    const rootAccess = summary.getByText("Root, asks for its password")
+    await expectTextFits(rootAccess, { scroll: true })
+    const form = await box(page.locator("[data-slot=flow-panel]"))
+    expect((await box(summary)).y).toBeGreaterThanOrEqual(form.y + form.height)
+    await expect(page.getByRole("radio", { name: "Asks for password" })).toBeChecked()
+  })
+
   test("the way in is the question, so it cannot make a zoro by accident", async ({ page }) => {
     await open(page, "/system-users/new")
     await expect(page.locator("[data-register='flow']")).toHaveCount(1)
@@ -1100,6 +1655,14 @@ test.describe("groups", () => {
 
   test("the line's verdict narrows the rows to what reaches root", async ({ page }) => {
     await open(page, "/system-users/groups")
+    const all = page.getByRole("button", { name: /^All\b/ }).locator("[data-slot=chip-count]")
+    await expect(all).toHaveText("4 of 12")
+    const search = page.getByLabel("Search the groups")
+    await search.fill("docker")
+    await expect(cards(page)).toHaveCount(1)
+    await expect(cards(page).first().getByRole("link", { name: "Open docker" })).toBeVisible()
+    await expect(all).toHaveText("4 of 12")
+    await search.fill("")
     await page.getByRole("button", { name: /reach root, only those groups$/ }).click()
     await expect(cards(page)).toHaveCount(3)
     await expect(cards(page).filter({ hasText: "developers" })).toHaveCount(0)
@@ -1148,6 +1711,24 @@ test.describe("groups", () => {
     await open(page, "/system-users/groups")
     await page.getByRole("button", { name: "New group" }).click()
     const dialog = page.getByRole("dialog")
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible()
+    await dialog.getByLabel("Name").fill("Bad group")
+    await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled()
+    await expect(dialog).toContainText("up to 32 characters")
+    await page.route(pathIs("/system-accounts/groups"), (route) => {
+      const request = route.request()
+      if (request.method() !== "POST" || request.postDataJSON().name !== "taken") {
+        return route.fallback()
+      }
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "group_exists", message: "That group already exists." } },
+      })
+    })
+    await dialog.getByLabel("Name").fill("taken")
+    await dialog.getByLabel("Name").press("Enter")
+    await expect(dialog).toContainText("That group already exists.")
+    await expect(dialog.getByLabel("Name")).toHaveValue("taken")
     await dialog.getByLabel("Name").fill("developers")
     const sent = write(page, (r) => r.url().endsWith("/system-accounts/groups"))
     await dialog.getByRole("button", { name: "Create" }).click()
@@ -1218,6 +1799,21 @@ test.describe("a group", () => {
       "Nothing beyond the files it owns.",
     )
     await expect(page.getByRole("region", { name: "Rules" })).toHaveCount(0)
+  })
+
+  test("a member link opens the named account and Members edits only the group", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/groups/sudo")
+    const members = page.getByRole("list", { name: "Members" })
+    await members.getByRole("link", { name: "Open zoro" }).click()
+    await expect(page).toHaveURL(/\/system-users\/user\/zoro$/)
+    await page.goBack()
+    await expect(members).toBeVisible()
+    await choosePageView(page, "Members")
+    await expect(page).toHaveURL(/\/system-users\/groups\/sudo\?tab=members$/)
+    await expect(page.getByRole("switch", { name: "zoro" })).toBeChecked()
+    await expect(saveBar(page)).toHaveCount(0)
   })
 
   test("its members are switches, staged until the page's Save", async ({ page }) => {
@@ -1393,8 +1989,13 @@ test.describe("account defaults", () => {
   test("save together, from the one bar, what they always sent", async ({ page }) => {
     await open(page, "/system-users/defaults")
     await expect(saveBar(page)).toHaveCount(0)
+    await expect(page.getByLabel("Last for")).toHaveValue("")
     await page.getByLabel("Last for").fill("180")
+    // An empty grace period still means no deadline while maximum age is numeric.
+    await expect(page.getByLabel("Grace after a password expires")).toHaveValue("")
     await page.getByRole("radio", { name: "3", exact: true }).click()
+    await expect(saveBar(page)).toHaveCount(1)
+    await expect(saveBar(page).getByRole("button", { name: /Save/ })).toHaveCount(1)
     await expect(saveBar(page)).toContainText("2 unsaved changes")
     const sent = write(page, (r) => r.url().endsWith("/system-accounts/defaults"))
     await saveBar(page).getByRole("button", { name: /Save/ }).click()
@@ -1578,9 +2179,9 @@ test.describe("on a phone", () => {
   test("an account is one pane: its line, its views, no column of siblings", async ({ page }) => {
     await open(page, "/system-users/user/ion")
     await expect(page.locator("[data-slot='account-rail']")).toBeHidden()
+    await expect(page.getByRole("button", { name: "Next account" })).toHaveCount(0)
     await openPageViews(page)
     await expect(page.getByRole("tab", { name: "History" })).toBeInViewport()
-    await expect(page.getByRole("button", { name: "Next account" })).toHaveCount(0)
     await choosePageView(page, "Settings")
     await page.getByLabel("Full name").fill("Ion P.")
     await expect(saveBar(page)).toBeInViewport()

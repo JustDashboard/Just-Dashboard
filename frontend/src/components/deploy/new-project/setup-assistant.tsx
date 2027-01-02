@@ -1,8 +1,10 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Cross, Sparkles } from "@/components/icons"
+import { ArrowLeft, ArrowRight, Cross, Sparkles } from "@/components/icons"
+import { inertOthers } from "@/hooks/use-fullscreen"
+import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -31,27 +33,54 @@ export function draftScope(flow: ConfigureFlow): AgentScope {
   return { kind: "draft", draftId: flow.draft.id, name: flow.name || flow.sourceLabel }
 }
 
-/**
- * Handing a new deployment's settings to the assistant: "I do not want to bother
- * with the config." It works on the draft, so nothing it does runs anything, and each
- * thing it saves redraws the plan and the fields beside it. It cannot press Deploy;
- * that stays the person's, and is where this ends.
- *
- * A column beside the plan on a wide window, and the whole screen on a phone, whose
- * way back to the form is the cross (one pane at a time, never stacked).
- */
-export function SetupAssistant({
-  flow,
-  onClose,
-  onPrepare,
-  onReview,
-}: {
+type SetupProps = {
   flow: ConfigureFlow
+  takeover: boolean
   onClose: () => void
   /** Saves what the page holds, so the assistant starts from what the person sees. */
   onPrepare: () => Promise<void>
   onReview: () => void
-}) {
+}
+
+/** Keep an unsent question with its draft when the person checks the form.
+ * Until they choose the assistant, do not create a conversation at all. */
+export function SetupAssistant({ open, ...props }: SetupProps & { open: boolean }) {
+  const [started, setStarted] = useState(open)
+  if (!started && open) setStarted(true)
+  if (!started) return null
+  return (
+    <Activity mode={open ? "visible" : "hidden"}>
+      <SetupConversation {...props} />
+    </Activity>
+  )
+}
+
+/** The same conversation lives beside the form on a wide window and
+ * takes its place on a phone. The assistant can edit the draft, but
+ * only the form can deploy it. */
+function SetupConversation({ flow, takeover, onClose, onPrepare, onReview }: SetupProps) {
+  const root = useRef<HTMLElement | null>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  const surface = usePhoneOverlay(takeover, onClose)
+  const bind = useCallback(
+    (el: HTMLElement | null) => {
+      root.current = el
+      surface(el)
+    },
+    [surface],
+  )
+  useLayoutEffect(() => {
+    const screen = root.current
+    if (!takeover || !screen) return
+    const opener = document.activeElement
+    const restore = inertOthers(screen)
+    if (!screen.contains(opener)) back.current?.focus({ preventScroll: true })
+    return () => {
+      restore()
+      if (opener instanceof HTMLElement && opener.isConnected && !screen.contains(opener))
+        opener.focus({ preventScroll: true })
+    }
+  }, [takeover])
   const router = useRouter()
   const settings = useAssistantSettings(true)
   const view = settings.data
@@ -81,11 +110,27 @@ export function SetupAssistant({
 
   return (
     <aside
+      ref={bind}
+      role={takeover ? "dialog" : undefined}
+      aria-modal={takeover || undefined}
       aria-label="The assistant setting this up"
       data-slot="setup-assistant"
-      className="z-float flex min-h-0 min-w-0 flex-col overflow-hidden bg-background max-xl:fixed max-xl:inset-0 xl:col-start-1 xl:row-start-1 xl:rounded-xl xl:border xl:border-hairline"
+      data-phone-screen={takeover ? "task" : undefined}
+      data-state={takeover ? "open" : undefined}
+      onKeyDown={(event) => {
+        if (
+          !takeover ||
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          !event.currentTarget.contains(event.target as Node)
+        )
+          return
+        event.preventDefault()
+        onClose()
+      }}
+      className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-background max-xl:fixed max-xl:inset-0 max-xl:z-overlay xl:col-start-1 xl:row-start-1 xl:rounded-xl xl:border xl:border-hairline"
     >
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-hairline bg-surface-header p-2.5">
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-hairline bg-surface-header p-2.5 max-xl:py-1 max-xl:pl-1">
         <AssistantMark product={product} working={busy} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-body font-medium">Setting up {scope.name}</p>
@@ -97,8 +142,14 @@ export function SetupAssistant({
             )}
           </p>
         </div>
-        <IconAction label="Back to the form" onClick={onClose}>
-          <Cross />
+        <IconAction
+          ref={back}
+          data-screen-close={takeover ? "" : undefined}
+          className="max-xl:order-first max-xl:size-11"
+          label="Back to the form"
+          onClick={onClose}
+        >
+          {takeover ? <ArrowLeft className="size-5" /> : <Cross />}
         </IconAction>
       </div>
       {view && !view.configured ? (
@@ -122,7 +173,13 @@ export function SetupAssistant({
       )}
       {!busy && status.tone === "done" && (
         <div className="shrink-0 border-t border-hairline p-2.5">
-          <Button className="w-full animate-rise" onClick={onReview}>
+          <Button
+            className="w-full animate-rise"
+            onClick={() => {
+              if (takeover) onClose()
+              onReview()
+            }}
+          >
             Review and deploy
             <ArrowRight />
           </Button>

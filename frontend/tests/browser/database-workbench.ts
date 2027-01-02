@@ -64,3 +64,38 @@ export const paneBar = (page: Page) => page.locator("[data-slot=pane-bar]")
 export async function showPane(page: Page, name: string) {
   await paneBar(page).getByRole("button", { name, exact: true }).click()
 }
+
+/** A full-width side pane leaves drafts mounted but unavailable to the keyboard. */
+export async function expectOnlyPane(page: Page) {
+  const columns = page.locator("[data-slot=workbench-columns]")
+  const pane = columns.locator("[data-slot=workbench-side][data-over]")
+  await expect(pane).toBeVisible()
+  const hidden = await pane.evaluate((pane) => {
+    const controls = pane.parentElement!.querySelectorAll<HTMLElement>(
+      'button:enabled,a[href],input:enabled,textarea:enabled,[tabindex="0"]',
+    )
+    const covered = Array.from(controls).filter(
+      (el) => !pane.contains(el) && el.tabIndex >= 0 && el.getClientRects().length,
+    )
+    return covered.map((el) => {
+      el.focus({ preventScroll: true })
+      return el.closest("[inert]") !== null && document.activeElement !== el
+    })
+  })
+  expect(hidden.length).toBeGreaterThan(0)
+  expect(hidden.every(Boolean)).toBe(true)
+  const focused = pane
+    .locator("button:enabled,input:enabled,a[href]")
+    .filter({ visible: true })
+    .first()
+  await focused.focus()
+  await expect(focused).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  expect(
+    await pane.evaluate(
+      (pane) =>
+        !pane.parentElement!.contains(document.activeElement) ||
+        pane.contains(document.activeElement),
+    ),
+  ).toBe(true)
+}

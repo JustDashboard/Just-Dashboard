@@ -137,7 +137,7 @@ func (s *Service) SetRemoteURL(ctx context.Context, path, name, url, was string)
 		out, err := s.run(ctx, path, "config", "--get-all", "remote."+name+".url")
 		set := nonEmptyLines(out)
 		if err != nil || len(set) != 1 || (strings.TrimSpace(set[0]) != was && strings.TrimSpace(set[0]) != url) {
-			return nil, fmt.Errorf("%w: %s is not %s here", ErrRemoteMismatch, name, was)
+			return nil, fmt.Errorf("%w: %s is not %s here", ErrRemoteMismatch, name, scrubRemote(was))
 		}
 	}
 	return s.op(ctx, path, time.Minute, "remote", "set-url", "--", name, url)
@@ -153,5 +153,11 @@ func (s *Service) SetUpstream(ctx context.Context, path, branch, upstream string
 	if err := ValidateRef(upstream); err != nil {
 		return nil, err
 	}
+	return s.setUpstream(ctx, path, branch, upstream)
+}
+
+// setUpstream takes validated names. A tracking ref built from a checked
+// remote and branch can be longer than a single name supplied by a caller.
+func (s *Service) setUpstream(ctx context.Context, path, branch, upstream string) (*Result, error) {
 	return s.op(ctx, path, time.Minute, "branch", "--set-upstream-to="+upstream, "--", branch)
 }

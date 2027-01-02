@@ -55,6 +55,7 @@ import { ProductLogos, productsByFrequency } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
+import { ServerEvidence } from "@/components/server-evidence"
 import { LoadingRows } from "@/components/loading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { PlainActions } from "@/components/icon-action"
@@ -70,7 +71,7 @@ import { UnknownHostsFact } from "@/components/proxy/default-site"
 import { siteTraffic, sitesVerdict } from "@/components/proxy/site-apps"
 import { useProjects } from "@/hooks/use-projects"
 import { siteBackend, type Backend } from "@/components/proxy/site-backend"
-import { cardAnswering } from "@/components/proxy/site-card"
+import { cardAnswering, compactExposure, siteEncryption } from "@/components/proxy/site-card"
 import { SiteRenameDialog } from "@/components/proxy/site-rename"
 import { SiteImportDialog } from "@/components/proxy/site-import"
 import { SiteBackupsPanel } from "@/components/proxy/site-backups"
@@ -84,7 +85,6 @@ import {
 } from "@/components/proxy/site-marks"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { ExpiryStatus } from "@/components/proxy/expiry-status"
-import { certificateTone } from "@/lib/certificates"
 import {
   CHIP_LABEL,
   SORT_LABEL,
@@ -520,31 +520,22 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   }
   const failure = error ? sitesReadFailure(error) : undefined
 
-  const {
-    toggle,
-    remove,
-    retire,
-    rename,
-    reportLink,
-    reportRefusal,
-    showOutput,
-    setOutput,
-    outputDialog,
-  } = useSiteChanges({
-    confirm,
-    hosts,
-    begin: setBusy,
-    heard: noteReload,
-    settle: reread,
-    // Whatever pointed at the old name on this page — the URL's selection,
-    // the cursor, a ticked box — follows it, since that card is gone.
-    onRenamed: (vhost, res) => {
-      if (requested === vhost.name) setRequested(res.name)
-      const moved = siteKey({ ...vhost, name: res.name })
-      setCursor((c) => (c === siteKey(vhost) ? moved : c))
-      setSelected((list) => list.map((name) => (name === vhost.name ? res.name : name)))
-    },
-  })
+  const { toggle, remove, retire, rename, reportLink, reportRefusal, showOutput, outputDialog } =
+    useSiteChanges({
+      confirm,
+      hosts,
+      begin: setBusy,
+      heard: noteReload,
+      settle: reread,
+      // Whatever pointed at the old name on this page — the URL's selection,
+      // the cursor, a ticked box — follows it, since that card is gone.
+      onRenamed: (vhost, res) => {
+        if (requested === vhost.name) setRequested(res.name)
+        const moved = siteKey({ ...vhost, name: res.name })
+        setCursor((c) => (c === siteKey(vhost) ? moved : c))
+        setSelected((list) => list.map((name) => (name === vhost.name ? res.name : name)))
+      },
+    })
 
   /** Takes out a link in sites-enabled that no site's switch owns, and says how it went. */
   const removeLink = async (vhost: VHost): Promise<"reported"> => {
@@ -1084,16 +1075,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           <p className="break-words">{failure?.message}</p>
           {failure?.reason && <p className="break-words">{failure.reason}</p>}
           <p>The sites below are from the last read, and may be out of date.</p>
-          {failure?.raw && (
-            <details className="mt-1 min-w-0">
-              <summary className="cursor-pointer rounded-sm focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
-                What the server said
-              </summary>
-              <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-                {failure.raw}
-              </pre>
-            </details>
-          )}
+          {failure?.raw && <ServerEvidence raw={failure.raw} className="mt-1" />}
           <Button
             size="xs"
             variant="outline"
@@ -1146,7 +1128,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
                 refresh()
                 pendingPoll.refresh()
               }}
-              onOutput={(title, text) => setOutput({ title, output: text })}
+              showOutput={showOutput}
             />
           )}
         </NoticeLines>
@@ -1164,7 +1146,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           action={newSite}
         />
       ) : (
-        <Panel plain aria-label="Sites">
+        <Panel aria-label="Sites">
           <SiteToolbar
             searchRef={searchRef}
             query={filter}
@@ -1445,17 +1427,17 @@ function SiteRow({
   // to do about it is remove the route, which is the word it keeps.
   const down = plainlyServing && !leftover && health.some(isDown)
   const narrowHour = handlers.traffic && !linkOnly ? hour : undefined
-  // Only a certificate that wants something: a valid one is the expected answer.
-  const narrowCert = cert && !linkOnly && certificateTone(cert) !== "ok" ? cert : undefined
+  const encryption = siteEncryption(vhost, cert)
+  const risk = !linkOnly && compactExposure(encryption)
   // Where they are on the line, a kind the tile already says (its engine, the
   // application whose logo it draws) gives them its place; one that names an
   // owner or a leftover keeps it.
   const tileSaysKind = !activeOwner(vhost) && !leftover
   const kindHidden =
     tileSaysKind && narrowHour
-      ? "max-xl:hidden"
-      : tileSaysKind && narrowCert
-        ? "max-lg:hidden"
+      ? "@max-5xl/choice:hidden"
+      : tileSaysKind && risk
+        ? "@max-3xl/choice:hidden"
         : "max-sm:hidden"
   const state = down ? (
     <UpstreamHealth targets={health} />
@@ -1471,32 +1453,31 @@ function SiteRow({
   )
   const details = (
     <span className={cn("flex min-w-0 items-center gap-1.5", phone && "min-h-5 flex-wrap gap-y-0")}>
-      {/* Renewals and failed requests take precedence over the route.
-          The tile already identifies the engine and application. */}
+      {risk && (
+        <span
+          className={cn(
+            "shrink-0 @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal @3xl/choice:hidden",
+            encryption.tone === "danger" && "text-destructive",
+            encryption.tone === "warning" && "text-warning",
+          )}
+        >
+          {risk}
+        </span>
+      )}
       {narrowHour && (
         <HourWords
           hour={narrowHour}
           compact
-          className="shrink-0 xl:hidden @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal"
+          className="min-w-0 truncate @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal @5xl/choice:hidden"
         />
       )}
-      {narrowHour && narrowCert && (
-        <span aria-hidden className="shrink-0 lg:hidden @max-xs/site:hidden">
-          ·
-        </span>
-      )}
-      {narrowCert && (
-        <span className="flex max-w-full shrink-0 items-center lg:hidden @max-3xs/choice:*:whitespace-normal">
-          <ExpiryStatus cert={narrowCert} />
-        </span>
-      )}
-      {(narrowHour || narrowCert) && (
+      {(narrowHour || risk) && (
         <span
           aria-hidden
           className={cn(
             "shrink-0",
-            narrowHour ? "xl:hidden" : "lg:hidden",
-            narrowHour && narrowCert && "max-sm:hidden",
+            narrowHour ? "@5xl/choice:hidden" : "@3xl/choice:hidden",
+            narrowHour && risk && "@max-2xl/choice:hidden",
             narrowHour && "@max-xs/site:hidden",
           )}
         >
@@ -1516,7 +1497,7 @@ function SiteRow({
             data-slot="site-route"
             className={cn(
               "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-mono",
-              narrowHour && narrowCert && "max-sm:hidden",
+              narrowHour && risk && "@max-2xl/choice:hidden",
               narrowHour && "@max-xs/site:hidden",
             )}
             title={`${beside || names || "Default host"} → ${destination}`}
@@ -1550,7 +1531,7 @@ function SiteRow({
       verb={`Open ${title}`}
       index={index}
       busy={Boolean(busy)}
-      wrapTitle={phone}
+      wrapTitle
       className={cn(
         phone && "@container/site gap-2 px-2",
         cursor && "ring-2 ring-ring",
@@ -1591,23 +1572,25 @@ function SiteRow({
               answers, on every row or on none, so the columns after it stand
               in one line down the list. */}
             {handlers.traffic && (
-              <span className="flex w-36 justify-end max-xl:hidden">
+              <span className="flex w-36 justify-end @max-5xl/choice:hidden">
                 {hour && !linkOnly && <HourWords hour={hour} />}
               </span>
             )}
             <span
-              className="w-16 truncate text-right font-mono text-hint text-muted-foreground max-lg:hidden"
+              className="w-16 truncate text-right font-mono text-hint text-muted-foreground @max-4xl/choice:hidden"
               title={vhost.listen.join(" · ")}
             >
               {linkOnly ? "" : ports.map((port) => `:${port}`).join(" ")}
             </span>
-            <span className="flex w-24 text-hint max-md:hidden">
+            <span className="flex w-24 text-hint @max-3xl/choice:hidden">
               {!linkOnly && <SiteTLS vhost={vhost} />}
             </span>
-            <span className="flex w-20 text-hint max-lg:hidden">
+            <span className="flex w-20 text-hint @max-3xl/choice:hidden">
               {cert && !linkOnly && <ExpiryStatus cert={cert} />}
             </span>
-            <span className="flex w-36 justify-end">{state}</span>
+            <span className="flex w-36 justify-end @max-2xl/choice:w-auto @max-2xl/choice:max-w-28 @max-2xl/choice:*:whitespace-normal">
+              {state}
+            </span>
           </>
         )
       }
@@ -1772,7 +1755,7 @@ function SiteToolbar({
   return (
     <>
       <ListToolbar
-        className="@container/toolbar sm:flex-nowrap"
+        className="@container/toolbar"
         search={
           <>
             <SearchInput
@@ -1784,9 +1767,13 @@ function SiteToolbar({
               aria-keyshortcuts="/"
               title="Name, domain, upstream, port, file or path"
               clearable
-              containerClassName="flex-1 max-sm:basis-0 sm:w-auto @max-3xs/toolbar:basis-full"
+              containerClassName="flex-[1_1_11rem] max-sm:basis-36 sm:w-auto @max-3xs/toolbar:basis-full"
             />
-            <ChipStrip aria-label="Filter sites" bleed={false} className="max-xl:hidden">
+            <ChipStrip
+              aria-label="Filter sites"
+              bleed={false}
+              className="hidden xl:@4xl/toolbar:flex"
+            >
               {quick.map((key) => (
                 <FilterChip key={key} selected={chip === key} onClick={() => onChip(key)}>
                   <span className={CHIP_TONE[key]}>{CHIP_LABEL[key]}</span>
@@ -1805,14 +1792,19 @@ function SiteToolbar({
                   variant="outline"
                   className={cn(
                     "max-sm:h-11 pointer-coarse:h-11",
-                    choices.length === quick.length && "xl:hidden",
+                    choices.length === quick.length && "xl:@4xl/toolbar:hidden",
                   )}
                 >
-                  <span className="xl:hidden">Filters</span>
-                  <span className="max-xl:hidden">More filters</span>
+                  <span className="xl:@4xl/toolbar:hidden">Filters</span>
+                  <span className="hidden xl:@4xl/toolbar:inline">More filters</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52" aria-label="Site filters">
+              <DropdownMenuContent
+                phoneTitle={compactSort ? "Sort and filter sites" : "Site filters"}
+                align="end"
+                className="w-52"
+                aria-label="Site filters"
+              >
                 {compactSort && (
                   <>
                     <DropdownMenuLabel>Sort sites</DropdownMenuLabel>

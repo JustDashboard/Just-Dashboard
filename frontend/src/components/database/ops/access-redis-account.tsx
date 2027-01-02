@@ -196,7 +196,7 @@ export function RedisAccount({ name }: { name: string }) {
               acl.error ? (
                 <ErrorState what="the user" error={acl.error} onRetry={acl.refresh} />
               ) : (
-                <Panel plain aria-hidden>
+                <Panel aria-hidden>
                   <PanelHeader title="Rule" />
                   <PanelBody className="space-y-2.5 pt-3">
                     {[72, 34, 28, 22].map((width) => (
@@ -257,7 +257,7 @@ function RulePart({ label, rules, none }: { label: string; rules: string[]; none
 /** What the user is held to, read: the server's own line, then its three parts. */
 function RuleReading({ user }: { user: RedisACLUser }) {
   return (
-    <Panel plain aria-label="Rule" className="animate-rise">
+    <Panel aria-label="Rule" className="animate-rise">
       <PanelHeader title="Rule" />
       <PanelBody className="space-y-3 pt-3">
         <Well

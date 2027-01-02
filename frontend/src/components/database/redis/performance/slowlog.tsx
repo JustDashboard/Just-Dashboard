@@ -91,7 +91,7 @@ export function SlowlogView({ redis }: { redis: Redis }) {
         </p>
       )}
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Slow commands"
           actions={

@@ -1,17 +1,14 @@
 "use client"
 
 import { useId, useState } from "react"
-import Link from "next/link"
 import { post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { cn } from "@/lib/utils"
 import type { DbAlertKind, NotificationChannel } from "@/lib/types"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { AlertChannels } from "@/components/alerts/alert-channels"
+import { RuleEditor } from "@/components/alerts/rule-editor"
+import { AlertChoice } from "@/components/alerts/alert-choice"
+import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
-import { ChannelGlyph } from "@/components/deploy/vocabulary"
-import { Segments } from "@/components/segments"
-import { SidePanelFooter } from "@/components/side-panel"
-import { Button } from "@/components/ui/button"
 import {
   InputGroup,
   InputGroupAddon,
@@ -33,19 +30,6 @@ import {
 import { KIND_GLYPH } from "@/components/database/ops/alerts-rows"
 import type { DbAlertRule } from "@/components/database/ops/alerts-types"
 import { useDatabase } from "@/components/database/shell/database-context"
-
-const CHANNEL_KIND: Record<NotificationChannel["kind"], string> = {
-  discord: "Discord",
-  slack: "Slack",
-  telegram: "Telegram",
-  email: "E-mail",
-  webhook: "Webhook",
-  ntfy: "ntfy",
-  gotify: "Gotify",
-  pushover: "Pushover",
-  mattermost: "Mattermost",
-  teams: "Microsoft Teams",
-}
 
 /**
  * One rule as a form: which database, what to watch for, its line and how
@@ -79,7 +63,6 @@ export function AlertForm({
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
-  const formId = useId()
   const lineId = useId()
   const minutesId = useId()
   const cooldownId = useId()
@@ -117,26 +100,27 @@ export function AlertForm({
   }
 
   return (
-    <form
-      id={formId}
-      className="flex flex-col gap-6"
+    <RuleEditor
       noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        void save()
-      }}
+      editing={Boolean(rule)}
+      onCancel={onCancel}
+      sentence={`${sentence(draftRule(draft))}${draft.scope === "every" ? ", on every database." : "."}`}
+      saving={saving}
+      onSave={() => void save()}
     >
       <Field label="Watch">
-        <Segments
-          label="Which databases the alert watches"
-          fill
-          value={draft.scope}
-          onChange={scope}
-          options={[
-            { value: "this", label: conn.name },
-            { value: "every", label: "Every database" },
-          ]}
-        />
+        <ChoiceGrid mode="single" join="always" label="Which databases the alert watches">
+          <ChoiceCard
+            selected={draft.scope === "this"}
+            title={conn.name}
+            onClick={() => scope("this")}
+          />
+          <ChoiceCard
+            selected={draft.scope === "every"}
+            title="Every database"
+            onClick={() => scope("every")}
+          />
+        </ChoiceGrid>
       </Field>
 
       <Field label="Watch for">
@@ -144,33 +128,18 @@ export function AlertForm({
           mode="single"
           label="Alert kind"
           columns={2}
-          className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-2"
+          className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 @max-sm/overlay:grid-cols-1!"
         >
-          {offered.map((option) => {
-            const Glyph = KIND_GLYPH[option]
-            return (
-              <ChoiceCard
-                key={option}
-                selected={draft.kind === option}
-                onClick={() => choose(option)}
-                className="min-h-0 gap-1 p-2.5"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Glyph
-                    aria-hidden
-                    className={cn(
-                      "size-4 shrink-0",
-                      draft.kind === option ? "text-brand" : "text-muted-foreground",
-                    )}
-                  />
-                  <ChoiceCardTitle className="truncate">
-                    {ALERT_KINDS[option].label}
-                  </ChoiceCardTitle>
-                </span>
-                <ChoiceCardHint className="line-clamp-2">{ALERT_KINDS[option].hint}</ChoiceCardHint>
-              </ChoiceCard>
-            )
-          })}
+          {offered.map((option) => (
+            <AlertChoice
+              key={option}
+              glyph={KIND_GLYPH[option]}
+              label={ALERT_KINDS[option].label}
+              hint={ALERT_KINDS[option].hint}
+              selected={draft.kind === option}
+              onClick={() => choose(option)}
+            />
+          ))}
         </ChoiceGrid>
         {draft.scope === "every" && !own.includes(draft.kind) && (
           <FormNote className="mt-2 animate-rise">
@@ -271,68 +240,18 @@ export function AlertForm({
         />
       </OptionList>
 
-      <Field label="Tell">
-        {channels.length === 0 ? (
-          <FormNote>
-            No notification channels yet — the rule reaches every channel you add later.{" "}
-            <Link
-              href="/deploy/notifications"
-              className="text-foreground underline-offset-2 hover:underline"
-            >
-              Add a channel
-            </Link>
-          </FormNote>
-        ) : (
-          <div className="space-y-1.5">
-            <OptionList>
-              {channels.map((channel) => (
-                <OptionRow
-                  key={channel.id}
-                  title={
-                    <span className="inline-flex items-center gap-2">
-                      <ChannelGlyph channel={channel} />
-                      {channel.name}
-                    </span>
-                  }
-                  hint={`${CHANNEL_KIND[channel.kind]} · ${channel.target || channel.url}${channel.enabled ? "" : " · paused"}`}
-                  checked={draft.channels.includes(channel.id)}
-                  onCheckedChange={(on) =>
-                    change({
-                      channels: on
-                        ? [...draft.channels, channel.id]
-                        : draft.channels.filter((held) => held !== channel.id),
-                    })
-                  }
-                />
-              ))}
-            </OptionList>
-            {draft.channels.length === 0 && (
-              <FormNote className="animate-rise">
-                None chosen: every enabled channel is told.
-              </FormNote>
-            )}
-          </div>
-        )}
-      </Field>
+      <AlertChannels
+        detail="service"
+        channels={channels}
+        selected={draft.channels}
+        onSelected={(channels) => change({ channels })}
+      />
 
       {error && (
         <FormNote tone="danger" role="alert">
           {error}
         </FormNote>
       )}
-
-      <SidePanelFooter>
-        <p className="mr-auto min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
-          {sentence(draftRule(draft))}
-          {draft.scope === "every" ? ", on every database." : "."}
-        </p>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button type="submit" form={formId} pending={saving}>
-          {rule ? "Save alert" : "Add alert"}
-        </Button>
-      </SidePanelFooter>
-    </form>
+    </RuleEditor>
   )
 }

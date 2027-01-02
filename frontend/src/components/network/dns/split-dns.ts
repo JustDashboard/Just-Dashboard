@@ -5,7 +5,7 @@ import type { NativeFamily, NativeIntent } from "@/lib/network/native-profile"
  * A link's split DNS, as the native profile carries it. resolved keeps one
  * domain list per link, and networkd insists both enabled families carry the
  * same one, so the draft is link-level: servers split by family on the way
- * out, the same routing and search domains on every enabled family.
+ * out, and each edited domain list goes to every enabled family.
  */
 export type SplitDNSDraft = {
   servers: string
@@ -15,6 +15,12 @@ export type SplitDNSDraft = {
   search: string
   /** Use only these servers on the link, ignoring the ones DHCP or RA hand out. */
   exclusive: boolean
+}
+
+export type SplitDNSEdit = SplitDNSDraft & {
+  generation: string
+  initial: SplitDNSDraft
+  conflicts: (keyof SplitDNSDraft)[]
 }
 
 const words = (text: string) => [...new Set(text.split(/[\s,]+/).filter(Boolean))]
@@ -30,7 +36,7 @@ export function splitDNSSuffix(value: string) {
 
 export function splitDNSDraft(intent: NativeIntent): SplitDNSDraft {
   const families = [intent.ipv4, intent.ipv6].filter(enabled)
-  const domains = families[0]?.domains ?? []
+  const domains = [...new Set(families.flatMap((family) => family.domains))]
   return {
     servers: [...intent.ipv4.dns, ...intent.ipv6.dns].join("\n"),
     routing: domains
@@ -39,6 +45,35 @@ export function splitDNSDraft(intent: NativeIntent): SplitDNSDraft {
       .join("\n"),
     search: domains.filter((d) => !d.startsWith("~")).join("\n"),
     exclusive: families.length > 0 && families.every((f) => f.ignoreAutoDns),
+  }
+}
+
+/** A new generation is the baseline for both Apply and Discard. A second
+ * refresh cannot settle a conflict the operator hasn't answered yet. */
+export function rebaseSplitDNS(
+  intent: NativeIntent,
+  generation: string,
+  draft?: SplitDNSEdit,
+): SplitDNSEdit {
+  const initial = splitDNSDraft(intent)
+  const conflicts: (keyof SplitDNSDraft)[] = []
+  const merge = <K extends keyof SplitDNSDraft>(key: K): SplitDNSDraft[K] => {
+    if (!draft || draft[key] === draft.initial[key]) return initial[key]
+    if (
+      draft[key] !== initial[key] &&
+      (draft.initial[key] !== initial[key] || draft.conflicts.includes(key))
+    )
+      conflicts.push(key)
+    return draft[key]
+  }
+  return {
+    generation,
+    initial,
+    servers: merge("servers"),
+    routing: merge("routing"),
+    search: merge("search"),
+    exclusive: merge("exclusive"),
+    conflicts,
   }
 }
 
@@ -67,28 +102,48 @@ export function splitDNSIntent(
     return { error: "IPv6 is disabled on this profile, so it cannot carry an IPv6 DNS server." }
   if (v4.length > 8 || v6.length > 8)
     return { error: "A native profile takes at most eight DNS servers per family." }
-  const domains: string[] = []
+  const routing: string[] = []
   for (const suffix of words(draft.routing)) {
     if (suffix === "." || suffix === "~.") {
-      domains.push("~.")
+      routing.push("~.")
       continue
     }
     const bare = suffix.replace(/^~/, "").toLowerCase().replace(/\.$/, "")
     if (!splitDNSSuffix(bare)) return { error: `${suffix} is not a DNS suffix.` }
-    domains.push(`~${bare}`)
+    routing.push(`~${bare}`)
   }
+  const search: string[] = []
   for (const suffix of words(draft.search)) {
     const bare = suffix.toLowerCase().replace(/\.$/, "")
     if (!splitDNSSuffix(bare)) return { error: `${suffix} is not a DNS suffix.` }
-    domains.push(bare)
+    search.push(bare)
   }
-  const unique = [...new Set(domains)]
-  if (unique.length > 16) return { error: "A native profile takes at most sixteen domains." }
-  const family = (current: NativeFamily, dns: string[]): NativeFamily =>
-    enabled(current)
-      ? { ...current, dns, domains: unique, ignoreAutoDns: draft.exclusive }
-      : { ...current, dns: [], domains: [] }
-  return { intent: { ipv4: family(intent.ipv4, v4), ipv6: family(intent.ipv6, v6) } }
+  // The link-level fields can hide differences between the two native families.
+  // Preserve each family's own lists and automatic DNS choice unless edited.
+  const initial = splitDNSDraft(intent)
+  const routingChanged = draft.routing !== initial.routing
+  const searchChanged = draft.search !== initial.search
+  const family = (current: NativeFamily, dns: string[]): NativeFamily => {
+    if (!enabled(current)) return current
+    let domains = current.domains
+    if (routingChanged || searchChanged) {
+      const routes = routingChanged ? routing : domains.filter((d) => d.startsWith("~"))
+      const searches = searchChanged ? search : domains.filter((d) => !d.startsWith("~"))
+      domains = [...new Set([...routes, ...searches])]
+    }
+    return {
+      ...current,
+      dns: draft.servers === initial.servers ? current.dns : dns,
+      domains,
+      ignoreAutoDns:
+        draft.exclusive === initial.exclusive ? current.ignoreAutoDns : draft.exclusive,
+    }
+  }
+  const ipv4 = family(intent.ipv4, v4)
+  const ipv6 = family(intent.ipv6, v6)
+  if (ipv4.domains.length > 16 || ipv6.domains.length > 16)
+    return { error: "A native profile takes at most sixteen domains." }
+  return { intent: { ipv4, ipv6 } }
 }
 
 /**

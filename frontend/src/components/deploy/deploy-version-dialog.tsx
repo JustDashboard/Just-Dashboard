@@ -164,6 +164,9 @@ export function DeployVersionDialog({
         }}
       >
         <FormFacts>
+          <FormFact label="Target">
+            {project.detail.project.name} · {deployment.environmentName}
+          </FormFact>
           {branch && (
             <FormFact label="Follows">
               <BranchChip branch={branch} className="max-w-48" />

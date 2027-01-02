@@ -1,10 +1,10 @@
+import { readersByProject } from "./readers-by-project"
 import { describe, expect, test } from "bun:test"
 import {
   storeLatest,
   storeReaders,
   storeState,
   storeStateWord,
-  storeUsesByProject,
   storesCount,
 } from "./secret-store-state"
 
@@ -72,9 +72,9 @@ describe("storeReaders", () => {
   })
 })
 
-describe("storeUsesByProject", () => {
+describe("readersByProject", () => {
   test("says a project's name once", () => {
-    const grouped = storeUsesByProject(refused.usedBy)
+    const grouped = readersByProject(refused.usedBy)
     expect(grouped.map((project) => [project.projectName, project.uses.length])).toEqual([
       ["api", 2],
       ["shop", 1],

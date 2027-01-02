@@ -24,7 +24,7 @@ type TabsProps = React.ComponentProps<typeof TabsPrimitive.Root> & {
 }
 
 function PageTabs({ pageViews, className, children, ...props }: TabsProps) {
-  const { frame, layout, className: placement } = usePageViewLayout(pageViews)
+  const { frame, layout, className: placement } = usePageViewLayout(pageViews, props.onValueChange)
   return (
     <TabsPrimitive.Root
       data-slot="tabs"

@@ -72,7 +72,7 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
     })
 
   return (
-    <Panel plain className="pb-6">
+    <Panel className="pb-6">
       <PanelHeader
         title={
           <span className="inline-flex items-center gap-2">

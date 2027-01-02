@@ -157,7 +157,7 @@ export function RemoteDesktopOverview() {
           <>
             {identity}
             <div role="status" aria-label="Loading Remote Desktop">
-              <Panel plain>
+              <Panel>
                 <PanelHeader title="Computers" count={<Bone className="w-20" />} />
                 <PanelBody flush>
                   <ChoiceListSkeleton rows={2} lines={2} className="pt-3" />
@@ -218,7 +218,7 @@ export function RemoteDesktopOverview() {
           aside && "2xl:grid-cols-[minmax(0,1fr)_22rem]",
         )}
       >
-        <Panel plain aria-label="Computers">
+        <Panel aria-label="Computers">
           <PanelHeader
             title="Computers"
             count={
@@ -367,7 +367,7 @@ function OnTheTailnet({
   if (state !== "on") {
     const off = state === "off"
     return (
-      <Panel plain aria-label="On your tailnet">
+      <Panel aria-label="On your tailnet">
         <PanelHeader title="On your tailnet" />
         <MissingThing
           thing="tailscale"
@@ -388,7 +388,7 @@ function OnTheTailnet({
     )
   }
   return (
-    <Panel plain aria-label="On your tailnet">
+    <Panel aria-label="On your tailnet">
       <PanelHeader title="On your tailnet" count={`${offered.length} not added`} />
       <ul aria-label="Desktops on the tailnet" className="@container/peers flex min-w-0 flex-col">
         {offered.map((peer, index) => {

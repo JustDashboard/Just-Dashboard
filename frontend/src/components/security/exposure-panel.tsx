@@ -70,8 +70,8 @@ export function ExposureIdentity({
   if (!exposure && failed) {
     return (
       <IdentityHeader
-        label="About server security"
-        title="Server security"
+        label="About dashboard access"
+        title="Dashboard access"
         fallback={Globe}
         state={<Status tone="warning" label="Unreadable" />}
         facts={<Fact>How the dashboard is reached</Fact>}
@@ -99,8 +99,8 @@ export function ExposureIdentity({
     return (
       <IdentityHeader
         loading
-        label="About server security"
-        title="Server security"
+        label="About dashboard access"
+        title="Dashboard access"
         state
         aside={aside}
       />
@@ -119,8 +119,8 @@ export function ExposureIdentity({
     <IdentityHeader
       mark={exposure.grade === "tailscale" ? "tailscale" : undefined}
       fallback={GRADE_GLYPH[exposure.grade]}
-      label="About server security"
-      title="Server security"
+      label="About dashboard access"
+      title="Dashboard access"
       state={
         // Retry disappears when the read lands. Leave room for the focus
         // ring on the grade that replaces it.

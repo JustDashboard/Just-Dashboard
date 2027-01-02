@@ -227,7 +227,7 @@ export function OrphanRules({
   if (rules.length === 0) return null
   const writable = admin && firewall?.editable
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Rules with nothing behind them"
         actions={<span className="numeric text-hint text-muted-foreground">{rules.length}</span>}

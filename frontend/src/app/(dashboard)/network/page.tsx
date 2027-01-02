@@ -167,7 +167,7 @@ export default function NetworkOverviewPage() {
       {data?.persistence.change && <NetworkChange change={data.persistence.change} />}
 
       {!failed && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Topology"
             actions={
@@ -475,7 +475,7 @@ function Readings({ links, live }: { links?: NetworkLink[]; live: LiveTraffic })
   const names = uplinks.map((l) => l.name).join(", ")
   const waiting = !links ? "Reading the uplink…" : "No uplink"
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Throughput"
         actions={
@@ -603,7 +603,6 @@ function TrafficChart({ links, live }: { links: NetworkLink[]; live: LiveTraffic
   const breakdown = selected ? windowBreakdown(live.series, links, selected.from, selected.to) : []
   return (
     <ChartPanel
-      plain
       title="Last 15 minutes"
       rows={rows}
       series={SERIES}

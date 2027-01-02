@@ -127,6 +127,7 @@ export function FileManagerListing(props: ListingProps) {
   useStackOccupant(bar, "bar", {
     active: props.shown && (selected.size > 0 || !!clip),
     nested: true,
+    order: 1,
   })
   // A transfer can arrive, pause or disappear while the selection stays put.
   // The bottom stack observes this offset too, so a toast clears the new position.
@@ -398,7 +399,12 @@ export function FileManagerListing(props: ListingProps) {
         </div>
       </ListingContextMenu>
 
-      <div ref={watchFoot} className="shrink-0">
+      {/* The pane bar already has its own space. Reserve just the docks
+          above it so a held session cannot take the Files shortcuts tap. */}
+      <div
+        ref={watchFoot}
+        className="shrink-0 max-xl:pb-[calc(var(--bottom-stack,0px)-var(--bottom-occupied,0px))]"
+      >
         <UploadStrip
           className={
             beside

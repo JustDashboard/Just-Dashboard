@@ -205,8 +205,10 @@ function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grou
         </WireMark>
       }
       name={
-        <span className={cn("flex min-w-0 @max-3xs/readings:inline", up.current && "text-brand")}>
-          <span className="truncate @max-3xs/readings:whitespace-normal">
+        <span
+          className={cn("flex min-w-0 @max-3xs/readings:flex-wrap", up.current && "text-brand")}
+        >
+          <span className="min-w-0 truncate @max-3xs/readings:wrap-anywhere @max-3xs/readings:whitespace-normal">
             {scope}
             {domains}
           </span>

@@ -79,7 +79,7 @@ export function KeptPeersPanel({ admin, confirm }: { admin: boolean; confirm: Co
       : []
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Kept for other servers"
         actions={

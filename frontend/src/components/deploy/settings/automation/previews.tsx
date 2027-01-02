@@ -224,8 +224,8 @@ export function Previews({
   const [reviewing, setReviewing] = useState<DeploymentPreviewApproval>()
   // A card's facts and readings share one line where the lists' own column
   // has room for both, and the readings take a second line where it has not.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 560
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 35
   const triggerOf = (id: number) => triggers.data?.find((trigger) => trigger.id === id)
   const approvalOf = (preview: DeploymentPreview) =>
     approvals.data?.find(
@@ -279,6 +279,7 @@ export function Previews({
   return (
     <SettingSection
       id="previews"
+      sectionPending={automation.previewsPending}
       title="Preview environments"
       state={
         previewTriggers.length === 0

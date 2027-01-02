@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Plus, Trash } from "@/components/icons"
 import type {
   CORSMethod,
@@ -20,7 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem } from "@/components/ui/select"
-import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
+import { SiteField, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 const CORS_METHODS: CORSMethod[] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
@@ -150,7 +150,7 @@ export function HeadersSection({
                   onChange={(origins) => setCors({ origins })}
                   hint="Scheme and host, with a port if not the default, and no path. * alone allows any origin, without credentials."
                 />
-                <Field label="Methods">
+                <SiteField label="Methods">
                   <div className="flex flex-wrap gap-x-4 gap-y-2">
                     {CORS_METHODS.map((method) => (
                       <label
@@ -173,7 +173,7 @@ export function HeadersSection({
                       </label>
                     ))}
                   </div>
-                </Field>
+                </SiteField>
                 <SiteListField
                   id="site-cors-headers"
                   label="Allowed request headers"
@@ -246,7 +246,7 @@ export function HeadersSection({
           {permissions.length > 0 && (
             <div className="grid gap-2 sm:grid-cols-2">
               {features.map((feature) => (
-                <Field key={feature} label={feature} htmlFor={`site-permission-${feature}`}>
+                <SiteField key={feature} label={feature} htmlFor={`site-permission-${feature}`}>
                   <Select
                     value={permissions.find((rule) => rule.feature === feature)?.allow ?? "unset"}
                     onValueChange={(v) =>
@@ -262,13 +262,13 @@ export function HeadersSection({
                       </SelectItem>
                     ))}
                   </Select>
-                </Field>
+                </SiteField>
               ))}
             </div>
           )}
         </OptionRow>
       </OptionList>
-      <Field
+      <SiteField
         label="X-Frame-Options"
         htmlFor="site-frame-options"
         tip="Whether other sites may show this one in a frame. A CSP's frame-ancestors, where set, is what current browsers follow."
@@ -287,7 +287,7 @@ export function HeadersSection({
           <SelectItem value="sameorigin">SAMEORIGIN: only this site</SelectItem>
           <SelectItem value="deny">DENY: never in a frame</SelectItem>
         </Select>
-      </Field>
+      </SiteField>
       <HeaderListField
         id="site-response-headers"
         label="Response headers"
@@ -341,6 +341,7 @@ export function HeaderListField({
   /** Read-only: the values without the controls that change them. */
   disabled?: boolean
 }) {
+  const nameField = useRef<HTMLInputElement>(null)
   const [name, setName] = useState("")
   const [value, setValue] = useState("")
   const add = () => {
@@ -348,19 +349,29 @@ export function HeaderListField({
     onChange([...values, { name: name.trim(), value: value.trim() }])
     setName("")
     setValue("")
+    requestAnimationFrame(() => {
+      nameField.current?.focus({ preventScroll: true })
+      nameField.current?.scrollIntoView({ block: "center" })
+    })
   }
   return (
-    <Field label={label} htmlFor={id} tip={hint} error={error}>
-      <div className="space-y-2">
+    <SiteField label={label} htmlFor={id} tip={hint} error={error}>
+      <div className="@container/headers min-w-0 space-y-2">
         {values.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             {values.map((header, i) => (
-              <Tag key={`${header.name}-${i}`} mono className="gap-1.5 pr-0.5">
-                {header.name}: {header.value || "(empty)"}
+              <Tag
+                key={`${header.name}-${i}`}
+                mono
+                className="h-auto max-w-full gap-1.5 pr-0.5 whitespace-normal pointer-coarse:min-h-11"
+              >
+                <span className="min-w-0 wrap-anywhere">
+                  {header.name}: {header.value || "(empty)"}
+                </span>
                 {!disabled && (
                   <IconAction
                     type="button"
-                    label={`Remove ${header.name}`}
+                    label={`Remove ${header.name} from ${label.toLowerCase()}, row ${i + 1}`}
                     size="icon-xs"
                     className="size-4 text-muted-foreground hover:text-destructive [&_svg:not([class*='size-'])]:size-2.5"
                     onClick={() => onChange(values.filter((_, j) => j !== i))}
@@ -373,8 +384,9 @@ export function HeaderListField({
           </div>
         )}
         {!disabled && (
-          <div className="flex gap-2">
+          <div className="grid grid-cols-1 items-center gap-2 @3xs/headers:grid-cols-main-end @md/headers:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <Input
+              ref={nameField}
               id={id}
               aria-label={`${label}: name`}
               value={name}
@@ -388,10 +400,10 @@ export function HeaderListField({
                 }
               }}
               placeholder="Name"
-              className="font-mono text-xs"
+              className="font-mono text-xs @max-md/headers:col-span-full"
             />
             <Input
-              aria-label={`${label}: value`}
+              aria-label={`${label}: value${name.trim() ? ` for ${name.trim()}` : ""}`}
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
@@ -407,6 +419,7 @@ export function HeaderListField({
               type="button"
               size="sm"
               variant="outline"
+              className="@max-3xs/headers:justify-self-end"
               onClick={add}
               disabled={!name.trim()}
               aria-label={`Add to ${label.toLowerCase()}`}
@@ -416,6 +429,6 @@ export function HeaderListField({
           </div>
         )}
       </div>
-    </Field>
+    </SiteField>
   )
 }

@@ -5,7 +5,7 @@ import { Cpu, Layers, Play, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, percent } from "@/lib/format"
 import type { DockerEventFeed, DockerNetwork, PortRoute, StackDetail } from "@/lib/types"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useTableRoom } from "@/components/docker/use-table-room"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useSettled } from "@/hooks/use-settled"
 import { HUE, LiveBytes } from "@/components/live-figure"
@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button"
 import { coresOf } from "@/components/procs/shared"
 import { StackReach } from "@/components/docker/stack-reach"
 import { StackRecent } from "@/components/docker/stack-recent"
-import { ServicesPanel, TABLE_WIDTH } from "@/components/docker/stack-services-table"
+import { ServicesPanel, SERVICE_TABLE_REM } from "@/components/docker/stack-services-table"
 import {
   chipCounts,
   chipOf,
@@ -130,8 +130,8 @@ function Created({
   // The services are a table when their column holds its fixed columns and a
   // name beside them; narrower, each is drawn down its row. The column, not
   // the window: a phone, a tablet and a narrowed window all read as narrow.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= TABLE_WIDTH
+  const [column, columnWidth] = useTableRoom()
+  const wide = columnWidth >= SERVICE_TABLE_REM
   const counts = useMemo(() => chipCounts(readings), [readings])
   const visible = state ? readings.filter((r) => chipOf(r) === state) : readings
   const published = readings.some((r) => r.service.ports.some((p) => p.publicPort))

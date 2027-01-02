@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
 import { get, post } from "@/lib/api"
+import { findingAnchor } from "@/lib/tls/report"
 import { notify } from "@/lib/toast"
 import { applySiteFix, fixFor, fixLabel, type SiteFix, type TLSFix } from "@/lib/tls/fixes"
 import type {
@@ -17,7 +18,7 @@ import type {
 } from "@/lib/types"
 import type { Finding } from "@/components/finding-list"
 import { unifiedDiff } from "@/lib/diff"
-import { DiffView } from "@/components/diff-view"
+import { ConfigDiff } from "@/components/proxy/config-diff"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Pane } from "@/components/panel"
 import { RowList, Row } from "@/components/row-list"
@@ -60,6 +61,23 @@ export function useTLSFixes({
   const { reloading, reload } = useNginxReload(onRescan)
   const [open, setOpen] = useState<{ finding: ScanFinding; fix: SheetFix; session: number }>()
   const [editor, setEditor] = useState<EditorTarget>()
+  // The action disables itself while opening the sheet. By the time the
+  // sheet mounts, the browser may already have dropped its focus.
+  const origin = useRef<{ id: string; button: HTMLElement | null }>(null)
+  const returnToFinding = (event: Event) => {
+    const from = origin.current
+    if (!from) return
+    const row = document.getElementById(findingAnchor(from.id))
+    const target =
+      from.button?.isConnected && !from.button.matches(":disabled")
+        ? from.button
+        : (row?.querySelector<HTMLButtonElement>("button:not(:disabled)") ??
+          document.getElementById("tls-domain"))
+    if (target) {
+      event.preventDefault()
+      target.focus()
+    }
+  }
 
   const actionFor = (finding: ScanFinding): Finding["action"] => {
     const fix = scan ? fixFor(finding, scan) : undefined
@@ -73,7 +91,14 @@ export function useTLSFixes({
       default:
         return {
           label,
-          onClick: () => setOpen({ finding, fix, session: Date.now() }),
+          onClick: () => {
+            const button = document.activeElement
+            origin.current = {
+              id: finding.id,
+              button: button instanceof HTMLButtonElement ? button : null,
+            }
+            setOpen({ finding, fix, session: Date.now() })
+          },
         }
     }
   }
@@ -93,10 +118,12 @@ export function useTLSFixes({
             setEditor(target)
           }}
           onClose={() => setOpen(undefined)}
+          onCloseAutoFocus={returnToFinding}
         />
       )}
       <ConfigEditor
         open={editor !== undefined}
+        onCloseAutoFocus={returnToFinding}
         onOpenChange={(o) => !o && setEditor(undefined)}
         path={editor?.path ?? ""}
         kind={editor?.kind ?? "nginx"}
@@ -128,6 +155,7 @@ function FixSheet({
   onRescan,
   onEditor,
   onClose,
+  onCloseAutoFocus,
 }: {
   finding: ScanFinding
   fix: SheetFix
@@ -136,15 +164,32 @@ function FixSheet({
   onRescan: () => void
   onEditor: (target: EditorTarget) => void
   onClose: () => void
+  onCloseAutoFocus: (event: Event) => void
 }) {
+  const handedOff = useRef(false)
   const [busy, setBusy] = useState(false)
   const [applied, setApplied] = useState<Applied>()
-  const props = { scan, busy, setBusy, applied, setApplied, onRescan, onEditor }
+  const props = {
+    scan,
+    busy,
+    setBusy,
+    applied,
+    setApplied,
+    onRescan,
+    onEditor: (target: EditorTarget) => {
+      handedOff.current = true
+      onEditor(target)
+    },
+  }
 
   return (
     <SidePanel
       open
       onOpenChange={(o) => !o && !busy && onClose()}
+      onCloseAutoFocus={(event) => {
+        if (handedOff.current) event.preventDefault()
+        else onCloseAutoFocus(event)
+      }}
       size={fix.kind === "renew" ? "lg" : "xl"}
       initialFocus="body"
       bodyClassName="flex min-h-0 flex-col p-4"
@@ -354,7 +399,7 @@ function SiteFixBody({
         </Notice>
       ) : (
         <Pane className="min-h-64 flex-1">
-          <DiffView body={diff} singleFile lineNumbers className="min-h-0 flex-1" />
+          <ConfigDiff body={diff} />
         </Pane>
       )}
     </div>

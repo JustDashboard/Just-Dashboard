@@ -7,6 +7,7 @@ import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-r
 import { ForgeFace, ShortSha } from "@/components/git/marks"
 import { PullStateMark } from "@/components/git/pull-state"
 import { Markdown } from "@/components/markdown"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Section } from "@/components/section"
 import { EmptyNote } from "@/components/state"
 import { Status, type DotTone } from "@/components/status-dot"
@@ -77,7 +78,7 @@ export function RepoOverview({
   return (
     <div
       data-slot="github-repo-overview"
-      className="grid min-w-0 gap-10 pb-6 @3xl/reading:grid-cols-[minmax(0,1fr)_18rem] @3xl/reading:grid-rows-[auto_1fr] @3xl/reading:gap-x-12 @5xl/reading:gap-x-16"
+      className="grid min-w-0 gap-10 pt-1 pb-6 @3xl/reading:grid-cols-[minmax(0,1fr)_18rem] @3xl/reading:grid-rows-[auto_1fr] @3xl/reading:gap-x-12 @5xl/reading:gap-x-16 pointer-coarse:pt-3"
     >
       <RecentCommits read={commits} runs={runs.data?.runs} />
       <RepoAbout
@@ -284,7 +285,7 @@ function OpenPulls({ read }: { read: PollState<GitHubPullPage> }) {
     <Section
       title="Pull requests"
       count={all?.length ? `${all.length}${read.data?.hasMore ? "+" : ""} open` : undefined}
-      link={{ href: href("pulls"), label: "All" }}
+      link={{ href: href("pulls"), label: "All pulls" }}
       className="animate-rise"
     >
       <div data-slot="github-open-pulls" className="min-w-0">
@@ -357,7 +358,7 @@ function Readme({ read }: { read: PollState<GitHubReadme> }) {
     <a
       href={data.htmlUrl}
       rel="noopener noreferrer"
-      className="rounded-sm font-medium text-foreground focus-ring hover:underline"
+      className={cn(INLINE_LINK, "font-medium text-foreground")}
     >
       on GitHub
     </a>

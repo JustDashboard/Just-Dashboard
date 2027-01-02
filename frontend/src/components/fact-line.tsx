@@ -70,7 +70,7 @@ export function Fact({
   title?: string
   /** Set by `FactLine` on its first fact, which has no dot before it. */
   lead?: boolean
-  /** Keep this fact below the state when an identity header has room for only one. */
+  /** Keep these facts visible on a phone, wrapping below the state when necessary. */
   priority?: boolean
   /**
    * Keeps its dot as the line's first fact too: a fact drawn somewhere other

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import {
   deployment,
   json,
@@ -370,6 +371,36 @@ test("a ready copy reveals its URL, compares with live, is kept longer and is re
   expect(copies.sent()).toEqual(["url", "compare", "extend", "remove"])
 })
 
+test.describe("Phone rollback", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("Back keeps the side copy choice without starting either operation", async ({ page }) => {
+    const dashboard = await mockProject(page)
+    await mockRuns(page)
+    const copies = await mockCopies(page)
+    await page.goto("/deploy/7")
+    await page.getByRole("button", { name: "Production actions", exact: true }).tap()
+    await page.getByRole("menuitem", { name: "Roll back", exact: true }).tap()
+    const dialog = page.getByRole("dialog", { name: /^Roll back/ })
+    const choice = dialog.getByRole("button", { name: "Release #1", exact: true })
+    const next = dialog.getByRole("button", { name: "Continue" })
+    await expect(choice).toHaveAttribute("aria-pressed", "true")
+    await next.tap()
+    const copy = dialog.getByRole("checkbox", { name: /Also restore the database/ })
+    await copy.tap()
+    await expect(copy).toBeChecked()
+    const back = await expectPhoneBack(dialog)
+    await back.tap()
+    await expect(choice).toHaveAttribute("aria-pressed", "true")
+    await next.tap()
+    await expect(copy).toBeChecked()
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).tap()
+    await expect(dialog).toHaveCount(0)
+    expect(dashboard.actions()).toEqual([])
+    expect(copies.sent()).toEqual([])
+  })
+})
+
 test("the rollback dialog's side copy is off by default and, ticked, waits for the rollback", async ({
   page,
 }) => {
@@ -486,13 +517,25 @@ test("on a phone the copies panel fits the width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProject(page)
   await mockRuns(page)
-  await mockCopies(page, [readyCopy])
+  const copies = await mockCopies(page, [readyCopy])
   await page.goto("/deploy/7/deployments")
-  await expect(page.locator("#data-copies").getByText("orders-db", { exact: true })).toBeVisible()
+  const list = page.locator("#data-copies")
+  await expect(list.getByText("orders-db", { exact: true })).toBeVisible()
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(overflow).toBeLessThanOrEqual(0)
+
+  const actions = list.getByRole("button", { name: "Actions for the copy of orders-db" })
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Compare with live" }).click()
+  const comparison = page.getByRole("dialog", { name: "orders-db: copy and live" })
+  await expectPhoneScreen(comparison, "task", 390, 844)
+  await expect(comparison.getByText("1 of 2 tables differ")).toBeVisible()
+  await comparison.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(actions).toBeFocused()
+  await expect(actions).toHaveAttribute("aria-expanded", "false")
+  expect(copies.sent()).toEqual(["compare"])
 })
 
 test("every surface of data-aware rollback @shots", async ({ page }) => {

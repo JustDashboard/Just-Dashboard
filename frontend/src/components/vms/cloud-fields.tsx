@@ -212,10 +212,10 @@ export function SecretDocument({
           </Button>
         </div>
       ) : (
-        <input
+        <Input
           type="file"
           aria-label={`Choose ${label} file`}
-          className="max-w-full min-w-0 text-hint text-muted-foreground file:mr-2 file:rounded-md file:border file:border-hairline file:bg-transparent file:px-2 file:py-1 file:text-foreground"
+          className="max-w-full px-2 text-muted-foreground file:mr-2 file:rounded-md file:bg-muted file:px-2"
           onChange={(event) => {
             const file = event.target.files?.[0]
             event.target.value = ""

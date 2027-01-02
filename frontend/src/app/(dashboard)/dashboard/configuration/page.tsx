@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import { useSessionState } from "@/lib/view-state"
 import { INLINE_LINK } from "@/components/inline-link"
 import { cn } from "@/lib/utils"
@@ -116,14 +116,6 @@ export default function DashboardConfigurationPage() {
 }
 
 function Configuration() {
-  const landedAccess = useRef(false)
-  useEffect(() => {
-    if (landedAccess.current || window.location.hash !== "#allowlist") return
-    const target = document.getElementById("allowlist")
-    if (!target) return
-    landedAccess.current = true
-    target.scrollIntoView({ block: "start" })
-  })
   const { can } = useAuth()
   const { report, loading, error, restarting, running, apply, restart, issueCertificate, dismiss } =
     useSelfConfig()
@@ -390,7 +382,7 @@ function Configuration() {
       />
 
       {uninstallRun && (
-        <Panel plain className="settings-column animate-rise">
+        <Panel className="settings-column animate-rise">
           <PanelHeader title={removing ? "Uninstalling" : "Last uninstall"} />
           <PanelBody>
             <UninstallProgress
@@ -439,21 +431,18 @@ function Configuration() {
             )
           }
         >
-          {run && (
-            <RestartProgress
-              key={run.id}
-              run={run}
-              log={report.log}
-              restarting={restarting}
-              onDismiss={
-                admin
-                  ? () => {
-                      dismiss().catch((err) => notify.error("Could not dismiss", errorMessage(err)))
-                    }
-                  : undefined
-              }
-            />
-          )}
+          <RestartProgress
+            key={run?.id}
+            report={report}
+            restarting={restarting}
+            onDismiss={
+              admin
+                ? () => {
+                    dismiss().catch((err) => notify.error("Could not dismiss", errorMessage(err)))
+                  }
+                : undefined
+            }
+          />
           <SettingSection
             title="Certificate"
             state={<CertificateState report={report} />}
