@@ -41,18 +41,26 @@ test("the project header is one compact row that keeps its readings apart across
     return json(route, { runs: [completed], running: false })
   })
 
-  for (const width of [390, 768, 1280, 1720]) {
+  for (const width of [390, 430, 768, 1280, 1720]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/deploy/7")
     const identity = page.getByRole("region", { name: "About api-production" })
     await expect(identity.getByText("acme/api", { exact: true })).toBeVisible()
-    await expect(identity.getByText("Release #2", { exact: true })).toBeVisible()
     await expect(identity.getByText("Ready", { exact: true })).toBeVisible()
+    // At 390px the release wraps past the phone's single line of facts. It stays
+    // in the Overview, and a wider phone has room for it in the header too.
+    const release = identity.getByText("Release #2", { exact: true })
+    await expect(release).toHaveCount(1)
+    if (width === 390) {
+      await expect(release).toBeHidden()
+      const wiring = page.getByRole("list", { name: "How the project is wired" })
+      await expect(wiring.getByText("Release #2", { exact: true })).toBeVisible()
+    } else await expect(release).toBeVisible()
     await expect(identity.getByText("No priority issues found", { exact: true })).toHaveCount(0)
     await expect(identity.locator('a[href="#attention"]')).toHaveCount(0)
     // Auto-deploy on is the expected answer: a phone's one line of facts leaves it to the desktop.
     const automatic = identity.getByRole("link", { name: "Automatic deployment settings" })
-    if (width === 390) await expect(automatic).toHaveCount(0)
+    if (width < 640) await expect(automatic).toHaveCount(0)
     else
       await expect(automatic).toHaveAttribute(
         "href",
