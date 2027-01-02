@@ -35,8 +35,8 @@ An empty address causes a 403 even on a network you allow.
 | --- | --- | --- |
 | `JD_REQUIRE_2FA` | `false` | Whether an account with no authenticator may sign in. An account that *has* enrolled is always asked for its code, whatever this says; the one exception is [hub sign-in](linking-and-usage.md#signing-in-from-just-hub), where `JD_HUB_SIGNIN` is on and the account opted in. |
 | `JD_TERMINAL_ENABLED` | `true` | The web terminal and [VM consoles](vms.md#open-a-console), including SSH and graphical displays. |
-| `JD_TERMINAL_SHELL` | account's shell | The shell the web terminal opens. Empty honours `chsh`. Full setup offers the host's zsh, which the bundled startup gives inline history suggestions and command colouring; ssh is unaffected. The account's own login shell still reads its profile first, so a window finds the commands ssh finds. |
-| `JD_TERMINAL_USER` | lowest regular account | Host account a terminal session logs in as. |
+| `JD_TERMINAL_SHELL` | account's shell | Empty honours `chsh`. Full setup offers the host's zsh with inline suggestions and command colouring. The account's login shell reads its profile first. A missing absolute path falls back to the account's own shell, then `/bin/bash` or `/bin/sh`. Login-denial shells are never replaced. SSH is unaffected. |
+| `JD_TERMINAL_USER` | lowest regular account that can log in | Automatic selection skips expired or disabled accounts when another regular login is available. If all regular logins have expired, the lowest is retained and login fails. A named account is never replaced. Accounts with `nologin`, `false` or `sync` are refused. |
 | `JD_REMOTE_DESKTOP_BRIDGE` | none | A Moonlight Web stream bridge on another tailnet machine, as `host:port`, used in place of the container this server would run. Remote Desktop's picture always passes through the bridge; one near you and your computers spares it the trip to this server and back. The bridge must trust the dashboard's account header from this server only. |
 | `JD_SESSION_TTL` | `12h` | Absolute session lifetime. |
 | `JD_SESSION_IDLE_TTL` | `60m` | Idle timeout. |

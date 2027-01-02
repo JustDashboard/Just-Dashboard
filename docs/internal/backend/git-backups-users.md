@@ -858,7 +858,13 @@ deleting, disabling, locking, removing a password or the last key, changing the 
 removing or replacing a sudo rule, a home changed without its files, a rename outside AllowUsers, a main group
 that carried a rule, or password rules that have already run out is refused with `409 last_way_in` when it
 would leave none. Each judgement and its write happen under the service's lock, so two changes cannot each
-pass on the strength of the other's account. A host with no way in has
+pass on the strength of the other's account. At the exact password-inactivity boundary, newer
+`pam_unix` versions refuse login and older versions allow one final day. The guard checks both
+possibilities. An account on that day cannot be relied on as the replacement administrator, and it
+may itself be the last usable administrator. Account settings retain long finite password limits,
+including 10,000 days. An unset limit and the shadow sentinel `99999` display as never.
+A change to maximum age or inactivity is judged today
+and tomorrow, including whether each replacement account will still be usable then. A host with no way in has
 nothing left to lose and is not stopped from mending itself. The dashboard's own terminal is not counted: it
 stops working the day the stack does, and that is the day somebody needs SSH.
 

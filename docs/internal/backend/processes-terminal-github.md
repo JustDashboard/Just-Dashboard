@@ -328,6 +328,30 @@ and still reads the profile. The other half is `hostexec.CommandOnHostInDir`. Wi
 the shell su runs is the account's own POSIX login shell, so the profile read is the one ssh reads, and
 its bootstrap execs the window's shell (`JD_TERMINAL_SHELL` or the account's) for the interactive half.
 
+**A login that is refused is reported, never dropped** (`refusal.go`). Creating a window succeeds once the
+holder has started su, and it is su that then turns the login away: an expired account, a shell that is
+not installed, a profile that exits. The window was gone by the next listing with nothing said, so **Open
+session** looked dead. The `refusedWithin` interval starts once the holder has started the PTY,
+after directory checks and holder launch. A window whose shell ends in that interval with no input is
+kept as `Manager.Refused` with at most six lines and 600 bytes of output. `GET /terminal/` carries it
+as `refused` only for the user and session or key that opened the window. Opening another window with
+that credential clears it. An older window ending late cannot replace it. The entry expires after
+five minutes. Closing a window or typing `exit` never counts. A chosen account still requires
+`requireChosenAccount` at listing time. The notice stays inside the fullscreen workbench. A synchronous
+check would miss a refusal that su holds back for a second or for login.defs' `FAIL_DELAY`.
+
+The defaults also avoid a login that cannot open. With `JD_TERMINAL_USER` empty, the lowest regular
+account passes over one PAM turns away (`linuxusers.ClosedAccounts`: expired, which is what **Disable** on
+the Users page makes it, or a password past its grace) for the next regular one. When every regular
+account is closed the lowest is kept. Selection treats the day the maximum age plus grace is reached
+as potentially refused, even for long maximum ages. Older PAM versions can still allow that final
+day. The SSH administrator guard checks both cases. A named account is never substituted. The
+manager checks the default account at boot and another chosen account when opening its window.
+A missing absolute `JD_TERMINAL_SHELL` gives way to the account's own shell, then `/bin/bash` or
+`/bin/sh` (`useInstalledShell`). An empty shell field on the default account follows the same
+search. A replacement for a missing passwd shell reaches su explicitly,
+including without prompt setup. A login-denial shell (`nologin`, `false`, `sync`) is never replaced.
+
 **A requested directory is validated on the host, never with `os.Stat`.** The dashboard process sees the
 container's filesystem, in which only `/home`, `/opt`, `/srv`, `/root`, `/etc` and a few others are the
 host's, while the shell starts in the host's mount namespace. A local stat was wrong in both directions:
@@ -369,12 +393,12 @@ before native configuration runs. Their cleanup requests a native shell exit and
 including asynchronous editor helpers, before removing temporary HOME directories.
 PTY tests keep a background job in a different directory while
 checking the foreground prompt and new window, and also check a busy foreground program's directory,
-an empty argv and a pipeline whose leader has exited. These directory fixtures, and the API fixture
-(`terminalServer`, `terminalHolders`), own and wait for their detached holders before removing temporary
-HOME directories, so shell history writes cannot race cleanup: a holder exits only after it has reaped its
-shell, and a hung-up bash writes `.bash_history` into `$HOME` on the way out, which once in a while landed
-between `t.TempDir`'s listing of that directory and its removal ("directory not empty"). Waiting is also
-what showed the lost hangup above: a holder that was never hung up never exits.
+an empty argv and a pipeline whose leader has exited. The directory, account and login refusal fixtures
+(`ownedHeldManager`) and the API fixture (`terminalServer`, `terminalHolders`) close their windows and
+wait for each detached holder before removing temporary HOME directories. A holder exits only after
+it has reaped its shell. Bash can write `.bash_history` into `$HOME` as it exits, which once raced
+with `t.TempDir` cleanup ("directory not empty"). Waiting also exposed the lost hangup above, when
+a holder kept running after the test ended.
 API tests exercise live `cd` in a sibling source window, launch with a background job elsewhere, reject
 unknown agents and foreign source windows, and refuse an agent in a deleted source directory.
 For optional browser proof against real PTYs, set `JD_TERMINAL_BROWSER_EVIDENCE_DIR` to a temporary

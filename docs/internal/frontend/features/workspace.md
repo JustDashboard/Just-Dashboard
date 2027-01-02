@@ -1666,5 +1666,14 @@ row to the folder the shell started in.
 
 **The page has no separate header or workspace bar.** A terminal is the one screen whose content *is* the
 viewport. "New session" sits alone in the rail's strip; the emulator title bar contains the two
-panel toggles and window tabs, with no shell, user or working-directory title. The one banner that stays
-is a missing login account — a broken feature rather than information.
+panel toggles and window tabs, with no shell, user or working-directory title.
+
+**A failed login stays visible in fullscreen.** `TerminalNotices` sits inside `TerminalFrame`, above
+the panes. It reports unavailable restart protection, a missing login account and the listing's
+`refused` shell. Only the opening session sees its latest failure, for up to five minutes or until
+it opens another window. For a shell that closed immediately it shows the account and the last lines the
+shell wrote, or names the shell if it said nothing. Only a failure for the default account suggests
+changing `JD_TERMINAL_USER`. Long lines wrap. The notices share at most a third of the available
+height and scroll by touch or keyboard. That leaves room for a running terminal or, with no
+sessions, a pane that scrolls to **Open session**. `terminal-ui.spec.ts` checks a refusal that
+arrives in fullscreen and a long unbroken message on a 320px touch screen.
